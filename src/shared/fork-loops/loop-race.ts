@@ -52,6 +52,30 @@ export function isRaceWaiting({ state }: { state: RaceState }): boolean {
   return WAITING_RACES.has(state)
 }
 
+/** The results a person may still choose between, the one the race picked first. */
+export function offeredResults({
+  selected,
+  alternatives
+}: {
+  selected: number | null
+  alternatives: readonly number[]
+}): number[] {
+  return [...(selected === null ? [] : [selected]), ...alternatives]
+}
+
+/** Whether something a race had saved before it broke off can still be checked. */
+export function hasSavedResults(
+  state: RaceState,
+  startMeasured: object | null | undefined,
+  workers: readonly { state: RaceWorkerState }[]
+): boolean {
+  return (
+    state === 'interrupted' &&
+    Boolean(startMeasured) &&
+    workers.some((worker) => worker.state === 'submitted' || worker.state === 'checked')
+  )
+}
+
 /** What every client sees of a loop's latest race; `loops:races` has the rest. */
 export const LoopRaceSummarySchema = z
   .object({

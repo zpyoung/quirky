@@ -1,5 +1,6 @@
 import type { LoopRaceView } from '../../shared/fork-loops/loop-race'
 import { LOOP_RACE_REPORT_LIMIT } from '../../shared/fork-loops/loop-race-api'
+import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import type { AdaptiveLoopOperations } from './adaptive-loop-operations'
 import { requireAdaptiveLoop, type AdaptiveLoopSource } from './adaptive-loop-lookup'
@@ -26,7 +27,7 @@ export function createLoopRaceOperations(
 ): Pick<AdaptiveLoopOperations, 'races' | 'startRace' | 'answerRace'> {
   const { races, ownerDecisions, runtime } = deps
   const adaptiveLoop = (loopId: string): StoredLoop =>
-    requireAdaptiveLoop(deps, loopId, 'Only an adaptive loop can race approaches')
+    requireAdaptiveLoop(deps, loopId, RACE_NEEDS_ADAPTIVE)
   const viewOf = (loopId: string, raceId: string): LoopRaceView => {
     const view = races.views(loopId, LOOP_RACE_REPORT_LIMIT).find(({ id }) => id === raceId)
     if (!view) {

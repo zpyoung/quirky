@@ -21,18 +21,40 @@ export const RACE_REASONS = {
 /** Why a worktree was kept, and what a worker ends with, when its agent may still run. */
 export const RACE_WORKER_UNSEEN = 'nobody saw its agent stop'
 
+/** The fixed reasons a worker of a race ends with, for the same purpose. */
+export const RACE_WORKER_REASONS = {
+  'time-up': 'its time was used up',
+  'no-time-to-start': 'its time was used up before it could start',
+  'agent-ended': 'its agent ended by itself',
+  'agent-ended-early': 'its agent ended while starting',
+  'race-stopped': 'the race was stopped',
+  'race-ended': 'the race ended first',
+  'race-moved-on': 'the race had moved on',
+  'race-out-of-time': 'the race ran out of time',
+  'quirky-stopped': 'Quirky stopped while it worked',
+  unseen: RACE_WORKER_UNSEEN
+} as const
+
 export type RaceReasonCode = keyof typeof RACE_REASONS
+export type RaceWorkerReasonCode = keyof typeof RACE_WORKER_REASONS
 
-const CODE_BY_REASON = new Map<string, string>(
-  Object.entries(RACE_REASONS).map(([code, reason]) => [reason, code])
-)
-
-function isRaceReasonCode(code: string | undefined): code is RaceReasonCode {
-  return code !== undefined && Object.hasOwn(RACE_REASONS, code)
+function codeOf<Code extends string>(
+  reasons: Readonly<Record<Code, string>>,
+  reason: string
+): Code | null {
+  for (const code in reasons) {
+    if (reasons[code] === reason) {
+      return code
+    }
+  }
+  return null
 }
 
 /** Null for a reason that says more than a fixed sentence, or that another version wrote. */
 export function raceReasonCode(reason: string): RaceReasonCode | null {
-  const code = CODE_BY_REASON.get(reason)
-  return isRaceReasonCode(code) ? code : null
+  return codeOf<RaceReasonCode>(RACE_REASONS, reason)
+}
+
+export function raceWorkerReasonCode(reason: string): RaceWorkerReasonCode | null {
+  return codeOf<RaceWorkerReasonCode>(RACE_WORKER_REASONS, reason)
 }

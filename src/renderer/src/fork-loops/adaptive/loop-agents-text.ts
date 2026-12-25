@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import type { AgentIneligibleReason } from '../../../../shared/fork-loops/loop-agent-eligibility'
+import {
+  ineligibleReasonsFrom,
+  type AgentIneligibleReason
+} from '../../../../shared/fork-loops/loop-agent-eligibility'
 import {
   LOOP_CHANGE_DETAIL_TEXT,
   type LoopChangeDetail
@@ -148,7 +151,7 @@ export function changingText(
     case 'old-agent':
       return translate(
         'fork.loops.adaptive.agents.changing.oldAgent',
-        'Waiting for the previous session to close.'
+        'Waiting for the old session to close.'
       )
     case 'start':
       return step === 'new-approach'
@@ -232,6 +235,15 @@ function ineligibleText(
         "Didn't start. Resuming the loop tries it again"
       )
   }
+}
+
+/** Reasons a host wrote into a race's record; null for text that says something else. */
+export function hostIneligibleText(text: string): string | null {
+  return (
+    ineligibleReasonsFrom(text)
+      ?.map((reason) => ineligibleText(reason, {}))
+      .join('. ') ?? null
+  )
 }
 
 export function eligibilityText({ agent, model, eligibility }: LoopAgentMemberView): string {

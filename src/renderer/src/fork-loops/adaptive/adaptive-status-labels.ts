@@ -111,6 +111,8 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
       )
     case 'answer-decision':
       return translate('fork.loops.adaptive.next.answerDecision', 'Answer the pending decision.')
+    case 'answer-race':
+      return translate('fork.loops.adaptive.next.answerRace', 'Answer the race, then resume.')
     case 'applying-decision':
       return translate(
         'fork.loops.adaptive.next.applyingDecision',

@@ -635,7 +635,8 @@
           "none": "无。此循环已结束。",
           "checkChange": "Quirky 无法确认已批准的更改是否完成。继续之前请检查文件。",
           "acceptUsage": "请说明未测量的用量应计入多少，然后继续。",
-          "chooseResult": "选择您偏好的结果。"
+          "chooseResult": "选择您偏好的结果。",
+          "answerRace": "请先答复竞赛，然后继续。"
         },
         "unknownGoal": "此循环包含此版本 Quirky 无法显示的设置。请更新 Quirky。",
         "preview": {
@@ -1149,7 +1150,7 @@
           "passing": "{{distinct}} 个不同结果中有 {{passing}} 个可用",
           "overFirst": "最佳结果与仅用参与者 1 的比较",
           "keptCopies": "Quirky 保留的副本",
-          "keptUnseen": "Quirky 无法确认智能体已停止，因此保留了此工作区。",
+          "keptUnseen": "Quirky 无法确认智能体已停止，因此保留了此副本。",
           "comparison": "比较",
           "race": "竞赛",
           "afterStall": "停滞后",
@@ -1218,7 +1219,7 @@
             "requested": "正在等待循环进入下一步。",
             "calibrating": "正在测量起点",
             "checking": "正在检查结果",
-            "applying": "正在应用最佳结果",
+            "applying": "正在应用结果",
             "choice": "有两个或更多结果值得保留。请选择一个，或保留您的文件。",
             "oneResult": "有一个结果已就绪。请应用它，或保留您的文件。",
             "conflict": "竞赛期间文件发生了更改，因此未应用任何内容。",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "它们从不同的文件开始。",
             "differentGoal": "期间目标发生了更改。",
-            "differentMachine": "它们不是在同一系统上测量的。",
+            "differentMachine": "它们不是在同一台机器上测量的。",
             "differentWorkers": "它们使用了不同的智能体。",
             "differentShares": "它们的参与者限制不同。",
             "costUnknown": "它们的费用未全部测量。",
@@ -1294,7 +1295,19 @@
             "inconclusive": "没有足够的证据判断哪种工作方式更好。"
           },
           "exportedRemote": "已导出到循环所在的主机：{{path}}",
-          "answerFirst": "请先答复竞赛。"
+          "answerFirst": "请先答复竞赛。",
+          "pause": "上一场竞赛需要您答复",
+          "workerReason": {
+            "timeUp": "其时间已用完。",
+            "noTimeToStart": "在能够开始之前，其时间已用完。",
+            "agentEnded": "其智能体自行结束了。",
+            "agentEndedEarly": "其智能体在启动期间结束了。",
+            "raceStopped": "竞赛已停止。",
+            "raceEnded": "竞赛先结束了。",
+            "raceMovedOn": "竞赛已进入下一阶段。",
+            "raceOutOfTime": "竞赛时间已用完。",
+            "quirkyStopped": "工作期间 Quirky 停止了。"
+          }
         }
       }
     }

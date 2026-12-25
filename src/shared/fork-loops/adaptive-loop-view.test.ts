@@ -203,6 +203,21 @@ describe('adaptiveLoopView', () => {
     expect(adaptiveLoopView(complete(paused), NOW)?.next.code).toBe('keep-files')
   })
 
+  it('asks for an answer to the race before anything else a paused loop waits for', () => {
+    const nextOf = (state: 'needs-choice' | 'interrupted' | 'kept') =>
+      adaptiveLoopView(
+        complete({
+          state: 'paused',
+          pauseReason: 'cap-iterations',
+          race: { id: 'race-1', revision: 1, state, workers: { total: 2, working: 0 } }
+        }),
+        NOW
+      )?.next.code
+    expect(nextOf('needs-choice')).toBe('answer-race')
+    expect(nextOf('interrupted')).toBe('answer-race')
+    expect(nextOf('kept')).toBe('raise-limit')
+  })
+
   it('asks for the preferred result only when a loop ended with some to choose from', () => {
     const nextOf = (overrides: Partial<LoopSnapshot>, options = 3) =>
       adaptiveLoopView(

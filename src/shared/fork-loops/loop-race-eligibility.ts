@@ -4,6 +4,7 @@ import { raceMetrics } from './adaptive-objective'
 import type { LoopBudgetRefusal } from './loop-budget-allocation'
 import type { LoopExternalEffect } from './loop-checkpoint'
 import { hasRubric } from './loop-config-capabilities'
+import { RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import type { LoopConfig, LoopState } from './loop-types'
 
 export type RaceRefusalCode =
@@ -192,7 +193,7 @@ export function raceStartRefusal(facts: RaceStartFacts): RaceRefusal | null {
 
 const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string)> = {
   'not-set-up': 'Set up competing approaches for this loop first.',
-  'standard-loop': "This loop has no goal the host can check, so results can't be compared.",
+  'standard-loop': RACE_NEEDS_ADAPTIVE,
   'maintain-goal':
     'This goal watches a number and never finishes, so there is no result to compare.',
   'goal-needs-words':

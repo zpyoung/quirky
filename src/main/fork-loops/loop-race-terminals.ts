@@ -1,6 +1,7 @@
 import { ineligibleText } from '../../shared/fork-loops/loop-agent-eligibility'
 import { memberLaunchOverrides, modeLike } from '../../shared/fork-loops/loop-agent-permission'
 import type { RaceBinding } from '../../shared/fork-loops/loop-race'
+import { RACE_WORKER_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import type { RaceApproach } from '../../shared/fork-loops/loop-race-config'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { launchAgentInNewTab } from './agent-session-relaunch'
@@ -244,7 +245,7 @@ export function createRaceTerminals(deps: RaceTerminalDeps): RaceSessions {
         await stopAgentProcess(runtime, pane, sleep)
         throw new Error(
           readiness === 'crashed'
-            ? 'its agent ended while starting'
+            ? RACE_WORKER_REASONS['agent-ended-early']
             : 'it was stopped while starting'
         )
       }

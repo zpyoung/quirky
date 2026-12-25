@@ -4,7 +4,11 @@ import { getAgentLabel } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { MICROS_PER_DOLLAR } from '../../../../shared/fork-loops/loop-budget-terms'
-import type { LoopRaceView, RaceWorkerView } from '../../../../shared/fork-loops/loop-race'
+import {
+  offeredResults,
+  type LoopRaceView,
+  type RaceWorkerView
+} from '../../../../shared/fork-loops/loop-race'
 import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
 import { formatLoopDuration } from '../loop-duration-text'
 import { operationCostText } from './loop-money-text'
@@ -12,10 +16,10 @@ import { reasonText } from './loop-result-text'
 import { brokenRules, isOfGoal, raceChanges, type RaceMetricChange } from './race-measurements'
 import {
   isWorking,
-  offeredResults,
   raceValueText,
   relationText,
   workerName,
+  workerReasonText,
   workerStateText
 } from './race-text'
 
@@ -106,7 +110,7 @@ function usedText(worker: RaceWorkerView): string[] {
     ...(spent === null ? [] : [spent]),
     ...(isWorking(worker) && cost.heldUsd
       ? [
-          translate('fork.loops.adaptive.races.held', '{{amount}} set aside', {
+          translate('fork.loops.adaptive.races.held', '{{amount}} held', {
             amount: formatDollars(cost.heldUsd)
           })
         ]
@@ -124,7 +128,7 @@ function workerNotes(
   const saysAll = state === 'unchanged' || state === 'duplicate' || state === 'unknown-end'
   const broken = measured && isCurrentGoal ? brokenRules(adaptive, measured) : []
   return [
-    ...(reason === null || saysAll ? [] : [reason]),
+    ...(reason === null || saysAll ? [] : [workerReasonText(reason)]),
     ...broken.map(({ id, status }) =>
       reasonText(
         {

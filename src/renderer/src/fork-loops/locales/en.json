@@ -282,7 +282,7 @@
           "approachesTried": "A new session and a new approach didn't help. Add a note, change the level or stop.",
           "changesUsedUp": "All allowed changes of session, approach or agent are used.",
           "noEligibleAgent": "None of the other agents can take over. Open Agents to see why.",
-          "agentDidNotStop": "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+          "agentDidNotStop": "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
           "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
           "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
         },
@@ -635,7 +635,8 @@
           "none": "Nothing. This loop has ended.",
           "checkChange": "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
           "acceptUsage": "Say what to count for the usage that wasn't measured, then resume.",
-          "chooseResult": "Choose the result you prefer."
+          "chooseResult": "Choose the result you prefer.",
+          "answerRace": "Answer the race, then resume."
         },
         "unknownGoal": "This loop uses settings this version of Quirky can't show. Update Quirky.",
         "preview": {
@@ -923,7 +924,7 @@
           },
           "changing": {
             "person": "{{agent}} needs an answer in its tab before it can start.",
-            "oldAgent": "Waiting for the previous session to close.",
+            "oldAgent": "Waiting for the old session to close.",
             "start": "Starting {{agent}}"
           },
           "trigger": {
@@ -1149,7 +1150,7 @@
           "passing": "{{passing}} of {{distinct}} different results usable",
           "overFirst": "Best result compared with worker 1 alone",
           "keptCopies": "Copies Quirky kept",
-          "keptUnseen": "Quirky kept this workspace because it couldn't confirm the agent stopped.",
+          "keptUnseen": "Quirky kept this copy because it couldn't confirm that the agent stopped.",
           "comparison": "Comparison",
           "race": "Race",
           "afterStall": "After a stall",
@@ -1164,7 +1165,7 @@
           "change": "{{from}} → {{to}} · {{relation}}",
           "fromWorker": "Started from the result of worker {{n}}",
           "fromStart": "Started from the loop's files",
-          "held": "{{amount}} set aside",
+          "held": "{{amount}} held",
           "ruledOut": "It misses a limit of the goal, so it can't be used.",
           "outdone": "Another result or the start is better.",
           "ranInstead": "Ran {{agent}}",
@@ -1218,7 +1219,7 @@
             "requested": "Waiting for the loop to reach its next step.",
             "calibrating": "Measuring the start",
             "checking": "Checking results",
-            "applying": "Applying the best result",
+            "applying": "Applying a result",
             "choice": "Two or more results are worth keeping. Pick one, or keep your files.",
             "oneResult": "One result is ready. Apply it, or keep your files.",
             "conflict": "Files changed while the race ran, so nothing was applied.",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "They started from different files.",
             "differentGoal": "The goal changed in between.",
-            "differentMachine": "They weren't measured on the same system.",
+            "differentMachine": "They weren't measured on the same machine.",
             "differentWorkers": "They used different agents.",
             "differentShares": "Their workers had different limits.",
             "costUnknown": "Not all of their cost was measured.",
@@ -1294,7 +1295,19 @@
             "inconclusive": "There isn't enough evidence to tell which way of working did better."
           },
           "exportedRemote": "Exported on the loop's host: {{path}}",
-          "answerFirst": "Answer the race first."
+          "answerFirst": "Answer the race first.",
+          "pause": "The last race needs your answer",
+          "workerReason": {
+            "timeUp": "Its time was used up.",
+            "noTimeToStart": "Its time was used up before it could start.",
+            "agentEnded": "Its agent ended by itself.",
+            "agentEndedEarly": "Its agent ended while starting.",
+            "raceStopped": "The race was stopped.",
+            "raceEnded": "The race ended first.",
+            "raceMovedOn": "The race had moved on.",
+            "raceOutOfTime": "The race ran out of time.",
+            "quirkyStopped": "Quirky stopped while it worked."
+          }
         }
       }
     }

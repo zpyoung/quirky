@@ -59,6 +59,7 @@ export const ADAPTIVE_CHECK_TEXT: Record<AdaptiveCheckResult, string> = {
 export const ADAPTIVE_NEXT_STEP_TEXT: Record<AdaptiveNextStepCode, string> = {
   'reconnect-agent': "The loop continues when its agent's host answers.",
   'answer-decision': 'Answer the pending decision.',
+  'answer-race': 'Answer the race, then resume.',
   'applying-decision': 'Quirky is applying the change you approved.',
   'check-files':
     "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
@@ -106,15 +107,18 @@ type AgentPauseDetail =
   | typeof CRITIC_ROUNDS_USED
   | typeof CRITIC_UNAVAILABLE
 
+/** The CLI names its command instead. */
+export const SEE_WHY_IN_AGENTS = 'Open Agents to see why.'
+
 const AGENT_PAUSE_DETAIL_TEXT: Record<AgentPauseDetail, string> = {
   'approaches-tried':
     "A new session and a new approach didn't help. Add a note, change the level or stop.",
   'changes-used-up': 'All allowed changes of session, approach or agent are used.',
-  'no-eligible-agent': 'None of the other agents can take over. Open Agents to see why.',
+  'no-eligible-agent': `None of the other agents can take over. ${SEE_WHY_IN_AGENTS}`,
   'agent-did-not-stop':
-    "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+    "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
   'critic-rounds-used': 'The critic still has open findings after the last allowed review.',
-  'critic-unavailable': "The critic couldn't give a usable answer. Open Agents to see why."
+  'critic-unavailable': `The critic couldn't give a usable answer. ${SEE_WHY_IN_AGENTS}`
 }
 
 /** What the codes a goal's pause carries mean. Other details are already sentences. */

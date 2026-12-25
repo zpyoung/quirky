@@ -213,9 +213,9 @@ describe('what an open race holds back', () => {
     const { config } = h.host.row()
     const edit = (patch: Partial<LoopConfig>) => () =>
       assertRaceLetsEdit(h.host.races.openRace(LOOP), config, { ...config, ...patch })
-    expect(edit({ protectedPaths: ['src/**'] })).toThrow('Cancel the race first')
-    expect(edit({ race: undefined })).toThrow('Cancel the race first')
-    expect(edit({ adaptive: { ...scoring, constraints: [] } })).toThrow('Cancel the race first')
+    expect(edit({ protectedPaths: ['src/**'] })).toThrow('Stop the race first')
+    expect(edit({ race: undefined })).toThrow('Stop the race first')
+    expect(edit({ adaptive: { ...scoring, constraints: [] } })).toThrow('Stop the race first')
     expect(edit({ caps: { maxIterations: 9 }, protectedPaths: [] })).not.toThrow()
     await h.answer({ kind: 'cancel' })
     expect(edit({ protectedPaths: ['src/**'] })).not.toThrow()

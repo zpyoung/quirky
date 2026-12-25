@@ -635,7 +635,8 @@
           "none": "ありません。このループは終了しました。",
           "checkChange": "承認された変更が完了したか、Quirky には確認できません。再開する前にファイルを確認してください。",
           "acceptUsage": "計測できなかった使用量について計上する量を入力してから再開してください。",
-          "chooseResult": "希望する結果を選んでください。"
+          "chooseResult": "希望する結果を選んでください。",
+          "answerRace": "レースに答えてから、再開してください。"
         },
         "unknownGoal": "このループには、このバージョンの Quirky では表示できない設定があります。Quirky を更新してください。",
         "preview": {
@@ -1149,7 +1150,7 @@
           "passing": "異なる結果 {{distinct}} 件のうち {{passing}} 件が使用可能",
           "overFirst": "最良の結果とワーカー 1 だけの場合との比較",
           "keptCopies": "Quirky が残したコピー",
-          "keptUnseen": "Agent の停止を確認できなかったため、このワークスペースを残しました。",
+          "keptUnseen": "Agent の停止を確認できなかったため、Quirky がこのコピーを残しました。",
           "comparison": "比較",
           "race": "レース",
           "afterStall": "停滞後",
@@ -1218,7 +1219,7 @@
             "requested": "ループが次のステップに進むのを待っています。",
             "calibrating": "開始時を測定中",
             "checking": "結果を確認中",
-            "applying": "最良の結果を適用中",
+            "applying": "結果を適用中",
             "choice": "残す価値のある結果が 2 つ以上あります。1 つ選ぶか、自分のファイルを残してください。",
             "oneResult": "結果が 1 つあります。適用するか、自分のファイルを残してください。",
             "conflict": "レース中にファイルが変更されたため、何も適用していません。",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "開始時のファイルが違います。",
             "differentGoal": "途中で目標が変わりました。",
-            "differentMachine": "測定したシステムが違います。",
+            "differentMachine": "測定したマシンが違います。",
             "differentWorkers": "使った Agent が違います。",
             "differentShares": "ワーカーの上限が違います。",
             "costUnknown": "一部のコストが測定されていません。",
@@ -1294,7 +1295,19 @@
             "inconclusive": "どちらの進め方が良かったかを判断するには、根拠が足りません。"
           },
           "exportedRemote": "ループのホストに書き出しました: {{path}}",
-          "answerFirst": "先にレースに答えてください。"
+          "answerFirst": "先にレースに答えてください。",
+          "pause": "前回のレースへの回答が必要です",
+          "workerReason": {
+            "timeUp": "割り当て時間を使い切りました。",
+            "noTimeToStart": "開始する前に割り当て時間を使い切りました。",
+            "agentEnded": "Agent が自ら終了しました。",
+            "agentEndedEarly": "Agent が起動中に終了しました。",
+            "raceStopped": "レースが停止されました。",
+            "raceEnded": "先にレースが終了しました。",
+            "raceMovedOn": "レースはすでに次に進んでいました。",
+            "raceOutOfTime": "レースの制限時間に達しました。",
+            "quirkyStopped": "作業中に Quirky が停止しました。"
+          }
         }
       }
     }

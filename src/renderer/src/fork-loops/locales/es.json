@@ -635,7 +635,8 @@
           "none": "Nada. Este bucle ha terminado.",
           "checkChange": "Quirky no puede confirmar si el cambio aprobado se completó. Revisa los archivos antes de reanudar.",
           "acceptUsage": "Indica cuánto contar por el uso que no se midió y luego reanuda.",
-          "chooseResult": "Elige el resultado que prefieras."
+          "chooseResult": "Elige el resultado que prefieras.",
+          "answerRace": "Responde a la carrera y luego reanuda."
         },
         "unknownGoal": "Este bucle usa ajustes que esta versión de Quirky no puede mostrar. Actualiza Quirky.",
         "preview": {
@@ -1149,7 +1150,7 @@
           "passing": "{{passing}} de {{distinct}} resultados distintos se pueden usar",
           "overFirst": "Mejor resultado comparado con el participante 1 solo",
           "keptCopies": "Copias que Quirky conservó",
-          "keptUnseen": "Quirky conservó este espacio de trabajo porque no pudo confirmar que el agente se detuvo.",
+          "keptUnseen": "Quirky conservó esta copia porque no pudo confirmar que el agente se detuvo.",
           "comparison": "Comparación",
           "race": "Carrera",
           "afterStall": "Tras un estancamiento",
@@ -1218,7 +1219,7 @@
             "requested": "Esperando a que el bucle llegue a su siguiente paso.",
             "calibrating": "Midiendo el punto de partida",
             "checking": "Comprobando resultados",
-            "applying": "Aplicando el mejor resultado",
+            "applying": "Aplicando un resultado",
             "choice": "Vale la pena conservar dos o más resultados. Elige uno o conserva tus archivos.",
             "oneResult": "Hay un resultado listo. Aplícalo o conserva tus archivos.",
             "conflict": "Cambiaron archivos durante la carrera, así que no se aplicó nada.",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "Partieron de archivos distintos.",
             "differentGoal": "El objetivo cambió entre ambas.",
-            "differentMachine": "No se midieron en el mismo sistema.",
+            "differentMachine": "No se midieron en el mismo equipo.",
             "differentWorkers": "Usaron agentes distintos.",
             "differentShares": "Sus participantes tenían límites distintos.",
             "costUnknown": "No se midió todo su coste.",
@@ -1294,7 +1295,19 @@
             "inconclusive": "No hay pruebas suficientes para saber qué forma de trabajar fue mejor."
           },
           "exportedRemote": "Exportado en el host del bucle: {{path}}",
-          "answerFirst": "Primero responde a la carrera."
+          "answerFirst": "Primero responde a la carrera.",
+          "pause": "La última carrera necesita tu respuesta",
+          "workerReason": {
+            "timeUp": "Se agotó su tiempo.",
+            "noTimeToStart": "Se agotó su tiempo antes de que pudiera empezar.",
+            "agentEnded": "Su agente terminó por sí solo.",
+            "agentEndedEarly": "Su agente terminó mientras se iniciaba.",
+            "raceStopped": "Se detuvo la carrera.",
+            "raceEnded": "La carrera terminó antes.",
+            "raceMovedOn": "La carrera ya había seguido adelante.",
+            "raceOutOfTime": "A la carrera se le acabó el tiempo.",
+            "quirkyStopped": "Quirky se cerró mientras trabajaba."
+          }
         }
       }
     }

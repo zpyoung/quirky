@@ -9,16 +9,15 @@ const ANSWER_FIRST = {
   'needs-choice':
     'The last race waits for your choice. Apply a result or keep your files, then resume.',
   conflict:
-    'Nothing was applied after the last race, because files had changed. Answer the race, then resume.',
-  interrupted: 'The last race was interrupted. Check its saved results or cancel it, then resume.'
+    'Files changed while the last race ran, so nothing was applied. Answer the race, then resume.',
+  interrupted: 'The last race broke off. Check its saved results or keep your files, then resume.'
 } as const
 const PROTECTED_PATH_FIRST =
   'This loop changed a protected path. Review the change and resume the loop before you start a race.'
 const AGENT_MAY_WORK =
   "This loop's agent may still be running. Close its tab and resume the loop before you start a race."
 const PAUSE_FIRST = 'Pause the loop first.'
-const CANCEL_FIRST =
-  'Cancel the race first. Its results are judged by the settings it started with.'
+const STOP_FIRST = 'Stop the race first. Its results are judged by the settings it started with.'
 
 /** A resume may not work on files that an answer to the race would still replace. */
 export function assertRaceLetsResume(race: Pick<StoredRace, 'state'> | null): void {
@@ -30,7 +29,7 @@ export function assertRaceLetsResume(race: Pick<StoredRace, 'state'> | null): vo
     case 'applying':
       throw new LoopStoreError(
         'loop_invalid_transition',
-        "The race's result is still being applied. Try again in a moment."
+        'Quirky is still applying a result of the race. Try again in a moment.'
       )
     default:
   }
@@ -49,7 +48,7 @@ export function assertRaceLetsEdit(
     settings
   })
   if (race && isRaceOpen(race) && !structuralValuesEqual(judgedBy(before), judgedBy(after))) {
-    throw new LoopStoreError('loop_invalid_transition', CANCEL_FIRST)
+    throw new LoopStoreError('loop_invalid_transition', STOP_FIRST)
   }
 }
 

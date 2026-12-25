@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import type { LoopAnswerRaceParams } from '../../../../shared/fork-loops/loop-race-api'
 import {
+  hasSavedResults,
   isRaceOpen,
   isRaceWaiting,
+  offeredResults,
   type LoopRaceView
 } from '../../../../shared/fork-loops/loop-race'
 import { RACE_WORKER_UNSEEN } from '../../../../shared/fork-loops/loop-race-reasons'
@@ -15,7 +17,7 @@ import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
 import { formatLoopDuration } from '../loop-duration-text'
 import { LoopRaceWorkers, RaceChangeList, type RaceResultActions } from './LoopRaceWorkers'
 import { isOfGoal, namedChanges } from './race-measurements'
-import { offeredResults, raceModesText, raceReasonText, raceStateText } from './race-text'
+import { raceModesText, raceReasonText, raceStateText, workerReasonText } from './race-text'
 
 export type RaceAnswer = Exclude<LoopAnswerRaceParams['answer'], { kind: 'apply' }>
 
@@ -23,15 +25,6 @@ export type LoopRaceActions = RaceResultActions & {
   onAnswer: (answer: RaceAnswer) => void
   /** Runs the same agents again in the other order; null when that would tell nothing. */
   onCompare: (() => void) | null
-}
-
-/** Whether something an interrupted race had saved can still be checked. */
-function hasSavedResults({ start, state, workers }: LoopRaceView): boolean {
-  return (
-    state === 'interrupted' &&
-    Boolean(start?.measured) &&
-    workers.some((worker) => worker.state === 'submitted' || worker.state === 'checked')
-  )
 }
 
 function RaceAnswers({
@@ -47,7 +40,7 @@ function RaceAnswers({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {hasSavedResults(race) ? (
+        {hasSavedResults(race.state, race.start?.measured, race.workers) ? (
           <Button
             type="button"
             variant="outline"
@@ -141,9 +134,9 @@ function KeptWorktrees({ retained }: Pick<LoopRaceView, 'retained'>): React.JSX.
               {reason === RACE_WORKER_UNSEEN
                 ? translate(
                     'fork.loops.adaptive.races.keptUnseen',
-                    "Quirky kept this workspace because it couldn't confirm the agent stopped."
+                    "Quirky kept this copy because it couldn't confirm that the agent stopped."
                   )
-                : reason}
+                : workerReasonText(reason)}
             </span>
           </li>
         ))}

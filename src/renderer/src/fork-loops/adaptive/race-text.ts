@@ -1,24 +1,24 @@
 import type { MeasurementRelation } from '../../../../packages/plugin-sdk/objective-comparison'
 import { translate } from '@/i18n/i18n'
-import type { LoopRaceView, RaceWorkerView } from '../../../../shared/fork-loops/loop-race'
+import {
+  offeredResults,
+  type LoopRaceView,
+  type RaceWorkerView
+} from '../../../../shared/fork-loops/loop-race'
 import type {
   RaceModeDoubt,
   RaceModeVerdict
 } from '../../../../shared/fork-loops/loop-race-comparison'
 import { raceRefusalFrom } from '../../../../shared/fork-loops/loop-race-eligibility'
-import { raceReasonCode } from '../../../../shared/fork-loops/loop-race-reasons'
+import {
+  raceReasonCode,
+  raceWorkerReasonCode
+} from '../../../../shared/fork-loops/loop-race-reasons'
+import { hostIneligibleText } from './loop-agents-text'
 import { raceRefusalMessage } from './race-refusal-text'
 
 export function workerName(lane: number): string {
   return translate('fork.loops.adaptive.races.worker', 'Worker {{n}}', { n: lane })
-}
-
-/** The results a person may still choose between, the one the race picked first. */
-export function offeredResults({
-  selected,
-  alternatives
-}: Pick<LoopRaceView, 'selected' | 'alternatives'>): number[] {
-  return selected === null ? alternatives : [selected, ...alternatives]
 }
 
 function workingText(count: number): string {
@@ -51,7 +51,7 @@ export function raceStateText(race: LoopRaceView): string {
       return translate('fork.loops.adaptive.races.state.checking', 'Checking results')
     case 'selected':
     case 'applying':
-      return translate('fork.loops.adaptive.races.state.applying', 'Applying the best result')
+      return translate('fork.loops.adaptive.races.state.applying', 'Applying a result')
     case 'needs-choice':
       return offeredResults(race).length > 1
         ? translate(
@@ -238,6 +238,55 @@ export function workerStateText({
   }
 }
 
+/** Why a worker ended as it did; what a launch or a command printed stays as it is. */
+export function workerReasonText(reason: string): string {
+  switch (raceWorkerReasonCode(reason)) {
+    case 'time-up':
+      return translate('fork.loops.adaptive.races.workerReason.timeUp', 'Its time was used up.')
+    case 'no-time-to-start':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.noTimeToStart',
+        'Its time was used up before it could start.'
+      )
+    case 'agent-ended':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.agentEnded',
+        'Its agent ended by itself.'
+      )
+    case 'agent-ended-early':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.agentEndedEarly',
+        'Its agent ended while starting.'
+      )
+    case 'race-stopped':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.raceStopped',
+        'The race was stopped.'
+      )
+    case 'race-ended':
+      return translate('fork.loops.adaptive.races.workerReason.raceEnded', 'The race ended first.')
+    case 'race-moved-on':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.raceMovedOn',
+        'The race had moved on.'
+      )
+    case 'race-out-of-time':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.raceOutOfTime',
+        'The race ran out of time.'
+      )
+    case 'quirky-stopped':
+      return translate(
+        'fork.loops.adaptive.races.workerReason.quirkyStopped',
+        'Quirky stopped while it worked.'
+      )
+    case 'unseen':
+      return workerStateText({ state: 'unknown-end', duplicateOf: null })
+    case null:
+      return hostIneligibleText(reason) ?? reason
+  }
+}
+
 export function relationText(relation: MeasurementRelation): string {
   switch (relation) {
     case 'better':
@@ -280,7 +329,7 @@ function doubtText(doubt: RaceModeDoubt): string {
     case 'different-machine':
       return translate(
         'fork.loops.adaptive.races.doubt.differentMachine',
-        "They weren't measured on the same system."
+        "They weren't measured on the same machine."
       )
     case 'different-workers':
       return translate(

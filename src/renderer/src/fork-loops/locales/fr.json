@@ -635,7 +635,8 @@
           "none": "Rien. Cette boucle est terminée.",
           "checkChange": "Quirky ne peut pas confirmer que la modification approuvée est allée au bout. Vérifiez les fichiers avant de reprendre.",
           "acceptUsage": "Indiquez ce qu’il faut compter pour l’utilisation non mesurée, puis reprenez.",
-          "chooseResult": "Choisissez le résultat que vous préférez."
+          "chooseResult": "Choisissez le résultat que vous préférez.",
+          "answerRace": "Répondez à la course, puis reprenez."
         },
         "unknownGoal": "Cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Mettez Quirky à jour.",
         "preview": {
@@ -1149,7 +1150,7 @@
           "passing": "{{passing}} résultats utilisables sur {{distinct}} différents",
           "overFirst": "Meilleur résultat comparé au participant 1 seul",
           "keptCopies": "Copies conservées par Quirky",
-          "keptUnseen": "Quirky a conservé cet espace de travail, car il n’a pas pu confirmer l’arrêt de l’agent.",
+          "keptUnseen": "Quirky a conservé cette copie, car il n’a pas pu confirmer l’arrêt de l’agent.",
           "comparison": "Comparaison",
           "race": "Course",
           "afterStall": "Après un blocage",
@@ -1218,7 +1219,7 @@
             "requested": "En attente de la prochaine étape de la boucle.",
             "calibrating": "Mesure du point de départ",
             "checking": "Vérification des résultats",
-            "applying": "Application du meilleur résultat",
+            "applying": "Application d’un résultat",
             "choice": "Au moins deux résultats valent la peine d’être gardés. Choisissez-en un, ou gardez vos fichiers.",
             "oneResult": "Un résultat est prêt. Appliquez-le, ou gardez vos fichiers.",
             "conflict": "Des fichiers ont changé pendant la course, donc rien n’a été appliqué.",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "Elles sont parties de fichiers différents.",
             "differentGoal": "L’objectif a changé entre les deux.",
-            "differentMachine": "Elles n’ont pas été mesurées sur le même système.",
+            "differentMachine": "Elles n’ont pas été mesurées sur la même machine.",
             "differentWorkers": "Elles ont utilisé des agents différents.",
             "differentShares": "Leurs participants avaient des limites différentes.",
             "costUnknown": "Leur coût n’a pas été entièrement mesuré.",
@@ -1294,7 +1295,19 @@
             "inconclusive": "Il n’y a pas assez de preuves pour dire quelle façon de travailler était la meilleure."
           },
           "exportedRemote": "Exporté sur l’hôte de la boucle : {{path}}",
-          "answerFirst": "Répondez d’abord à la course."
+          "answerFirst": "Répondez d’abord à la course.",
+          "pause": "La dernière course attend votre réponse",
+          "workerReason": {
+            "timeUp": "Son temps est épuisé.",
+            "noTimeToStart": "Son temps était épuisé avant qu’il ne puisse démarrer.",
+            "agentEnded": "Son agent s’est arrêté de lui-même.",
+            "agentEndedEarly": "Son agent s’est arrêté pendant le démarrage.",
+            "raceStopped": "La course a été arrêtée.",
+            "raceEnded": "La course s’est terminée avant.",
+            "raceMovedOn": "La course était déjà passée à la suite.",
+            "raceOutOfTime": "La course a manqué de temps.",
+            "quirkyStopped": "Quirky s’est arrêté pendant qu’il travaillait."
+          }
         }
       }
     }

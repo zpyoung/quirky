@@ -1,4 +1,9 @@
 import { Text } from 'react-native'
+import {
+  isRaceOpen,
+  isRaceWaiting,
+  RaceStateSchema
+} from '../../../../src/shared/fork-loops/loop-race'
 import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
 import { colors } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
@@ -42,22 +47,14 @@ const GOAL_STATUS_TEXT = new Map<string, string>([
   ['verified', 'verified complete']
 ])
 
-const RUNNING_RACES: ReadonlySet<string> = new Set([
-  'requested',
-  'calibrating',
-  'running',
-  'checking',
-  'selected',
-  'applying'
-])
-const WAITING_RACES: ReadonlySet<string> = new Set(['needs-choice', 'conflict', 'interrupted'])
-
 /** Null without a race, and for a race state that only a newer host knows. */
 function describeRace({ race }: LoopWorktreeSummary['primary']): string | null {
-  if (race && WAITING_RACES.has(race.state)) {
-    return 'needs your choice on your computer'
+  if (!race || !RaceStateSchema.safeParse(race.state).success || !isRaceOpen(race)) {
+    return null
   }
-  return race && RUNNING_RACES.has(race.state) ? `racing ${race.workers.total} approaches` : null
+  return isRaceWaiting(race)
+    ? 'needs your choice on your computer'
+    : `racing ${race.workers.total} approaches`
 }
 
 function describeLoopState(loop: LoopWorktreeSummary['primary']): string {

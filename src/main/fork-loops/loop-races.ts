@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  hasSavedResults,
   isRaceOpen,
   isRaceWaiting,
   type LoopRaceSummary,
@@ -248,10 +249,7 @@ export class LoopRaces {
   checkSaved(raceId: string, revision: number, paused?: RacePausedFor): StoredRace {
     const { store, now } = this.deps
     const race = this.unchanged(raceId, revision, isRaceWaiting)
-    const hasResults = store
-      .workers(raceId)
-      .some(({ state }) => state === 'submitted' || state === 'checked')
-    if (race.state !== 'interrupted' || !race.startMeasured || !hasResults) {
+    if (!hasSavedResults(race.state, race.startMeasured, store.workers(raceId))) {
       throw new LoopStoreError('loop_invalid_transition', 'This race has no saved results to check')
     }
     const checking = store.move(race, 'checking', {

@@ -11,13 +11,18 @@ import {
   raceOf
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { LOOPS_RACES_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
+import { INELIGIBLE_TEXT } from '../../../../shared/fork-loops/loop-agent-eligibility'
 import type { LoopRestorePreview } from '../../../../shared/fork-loops/loop-checkpoint'
 import type { LoopRaceView } from '../../../../shared/fork-loops/loop-race'
 import {
   raceRefusalText,
   type RaceRefusal
 } from '../../../../shared/fork-loops/loop-race-eligibility'
-import { RACE_REASONS, RACE_WORKER_UNSEEN } from '../../../../shared/fork-loops/loop-race-reasons'
+import {
+  RACE_REASONS,
+  RACE_WORKER_REASONS,
+  RACE_WORKER_UNSEEN
+} from '../../../../shared/fork-loops/loop-race-reasons'
 import {
   checkedMeasurement,
   measuredNumber,
@@ -335,10 +340,27 @@ describe('what a race shows', () => {
     )
     const kept = within(screen.getByRole('region', { name: 'Copies Quirky kept' }))
     expect(kept.getByText('/work/.race/a')).toBeInTheDocument()
-    expect(kept.getByText(/couldn't confirm the agent stopped/)).toBeInTheDocument()
+    expect(kept.getByText(/couldn't confirm that the agent stopped/)).toBeInTheDocument()
     expect(kept.getByText('it has a commit of its own')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent("The race didn't change your files.")
     expect(screen.getByText('No result was better than the start.')).toBeInTheDocument()
+  })
+
+  it('says why a worker ended in its own words, and leaves what a command printed alone', async () => {
+    const ending = (lane: number, reason: string) =>
+      raceWorker(lane, { state: 'failed', candidate: null, reason })
+    await openWith(
+      raceView({
+        workers: [
+          ending(1, RACE_WORKER_REASONS['time-up']),
+          ending(2, `${INELIGIBLE_TEXT['turned-off']}; ${INELIGIBLE_TEXT['usage-limit']}`),
+          ending(3, 'npm ERR! missing script')
+        ]
+      })
+    )
+    expect(worker(1)).toHaveTextContent('Its time was used up.')
+    expect(worker(2)).toHaveTextContent('Turned off in Settings. At its usage limit')
+    expect(worker(3)).toHaveTextContent('npm ERR! missing script')
   })
 
   it('does not guess at a state from a newer host', async () => {

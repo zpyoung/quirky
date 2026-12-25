@@ -1,5 +1,9 @@
 import { shownAgentQuestion } from '../../shared/fork-loops/adaptive-iteration-detail'
-import { adaptiveStatusText, pauseDetailText } from '../../shared/fork-loops/adaptive-loop-text'
+import {
+  adaptiveStatusText,
+  pauseDetailText,
+  SEE_WHY_IN_AGENTS
+} from '../../shared/fork-loops/adaptive-loop-text'
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAdaptiveLines } from './adaptive-format'
@@ -87,7 +91,9 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
   }
   const pauseDetail = pauseDetailText(loop)
   if (pauseDetail !== undefined) {
-    lines.push(`Detail: ${pauseDetail}`)
+    lines.push(
+      `Detail: ${pauseDetail.replace(SEE_WHY_IN_AGENTS, `See why with: quirky loop agents ${loop.id}`)}`
+    )
   }
   if (loop.currentIteration !== undefined) {
     lines.push(`Now: iteration ${loop.currentIteration.n} ${loop.currentIteration.phase}`)

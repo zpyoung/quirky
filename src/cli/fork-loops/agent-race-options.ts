@@ -74,8 +74,8 @@ export function readRaceOption(
 
 /** Where the shared text names a control of the setup form. */
 const FLAG_PROBLEM_TEXT: Partial<Record<AgentPlanSetupProblem['code'], string>> = {
-  'needs-adaptive': 'Exploration, other agents and a critic need a goal; add --objective',
-  'needs-no-progress': 'This exploration level acts when progress stalls, so add --no-progress',
+  'needs-adaptive': 'Exploration, other agents and a critic need an Adaptive loop; add --objective',
+  'needs-no-progress': 'This level acts when progress stalls; add --no-progress',
   'pool-empty': 'Add at least one other agent to "pool" in the --agents-file',
   'pool-unused':
     'The agents in "pool" are never used. Use --exploration other-agents, or set "rotateEvery" in the --agents-file'

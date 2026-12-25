@@ -1,6 +1,6 @@
-import type {
-  AgentEligibilityNote,
-  AgentIneligibleReason
+import {
+  INELIGIBLE_TEXT,
+  type AgentEligibilityNote
 } from '../../shared/fork-loops/loop-agent-eligibility'
 import { LOOP_CHANGE_DETAIL_TEXT } from '../../shared/fork-loops/loop-agent-change-detail'
 import { MAIN_MEMBER_ID, type LoopAgentStep } from '../../shared/fork-loops/loop-agent-plan'
@@ -23,31 +23,17 @@ import { textOfCode } from './newer-host-code'
 
 type NameOf = (member: string) => string
 
-const INELIGIBLE_TEXT = {
-  'not-installed': 'not installed on the host',
-  'install-unknown': "the host can't tell whether it is installed",
-  'turned-off': 'turned off in Settings',
-  'model-not-accepted': "it doesn't accept this model",
-  'effort-not-accepted': "its model doesn't accept this effort",
-  'more-permissions': 'it has more permissions than the agent the loop started with',
-  'permissions-unknown':
-    "its permissions can't be compared with those of the agent the loop started with",
-  'cost-unmeasured': "its cost can't be measured, and this loop has a cost cap",
-  'usage-limit': 'at its usage limit',
-  'failed-to-start': "it didn't start; it is tried again after a person resumes the loop"
-} as const satisfies Record<AgentIneligibleReason, string>
-
 const NOTE_TEXT = {
   'model-not-confirmed': "its model hasn't been confirmed yet"
 } as const satisfies Record<AgentEligibilityNote, string>
 
 const SKIP_TEXT = {
   ...INELIGIBLE_TEXT,
-  level: 'the exploration level leaves it out',
-  'already-tried': 'already tried since the last improvement',
-  'always-fresh': 'every iteration starts a new session anyway',
-  'reset-limit': 'no resets are left',
-  'allowance-too-small': 'too few iterations are left'
+  level: 'not part of the exploration level',
+  'already-tried': 'already tried',
+  'always-fresh': 'every iteration already starts a new session',
+  'reset-limit': 'no fresh starts are left',
+  'allowance-too-small': 'too few iterations are left to show whether it helps'
 } as const satisfies Record<LoopStrategySkip['reason'], string>
 
 const STEP_TEXT = {
@@ -57,16 +43,16 @@ const STEP_TEXT = {
 } as const satisfies Record<LoopAgentStep, string>
 
 const TRIGGER_TEXT = {
-  stalled: 'progress stalled',
+  stalled: 'progress had stalled',
   'low-value': 'recent retries gained nothing',
-  scheduled: 'the fixed rotation',
-  settings: 'the settings changed'
+  scheduled: 'its turn had come',
+  settings: "the loop's settings were edited"
 } as const satisfies Record<LoopAgentChangeView['trigger']['kind'], string>
 
 const OUTCOME_TEXT = {
   improved: 'improved',
   'none-yet': 'no improvement yet',
-  'no-improvement': 'no improvement in 3 iterations',
+  'no-improvement': 'no improvement',
   'not-measured': 'not measured'
 } as const satisfies Record<LoopAgentChangeOutcome, string>
 
@@ -74,10 +60,10 @@ const CHANGE_STATE_TEXT = {
   launching: 'starting',
   launched: 'started, not working yet',
   releasing: 'closing the old agent',
-  blocked: 'waits, because the old agent may still run',
+  blocked: 'waiting for you',
   done: 'done',
   failed: 'failed',
-  abandoned: 'given up',
+  abandoned: 'called off',
   skipped: 'skipped'
 } as const satisfies Record<LoopAgentChangeView['state'], string>
 
@@ -99,18 +85,18 @@ const DETAIL_TEXT: Readonly<Record<string, string>> = {
 const WAITING_TEXT = {
   start: 'it is starting',
   person: 'it needs an answer in its tab before it can start',
-  'old-agent': 'the old agent is closing'
+  'old-agent': 'waiting for the old session to close'
 } as const satisfies Record<NonNullable<LoopAgentsSummary['changing']>['waitingFor'], string>
 
 const PAUSE_CAUSE_TEXT = {
-  'changes-used-up': 'no changes are left',
-  'approaches-tried': 'everything it may do was tried',
-  'no-eligible-agent': 'none of the other agents can take over'
+  'changes-used-up': 'every allowed change is used',
+  'approaches-tried': 'nothing is left to try',
+  'no-eligible-agent': 'no other agent can take over'
 } as const satisfies Record<Extract<LoopNextStep, { kind: 'pause' }>['detail'], string>
 
 const ROTATION_ENDED_TEXT = {
-  'changes-used-up': 'no changes are left',
-  'reset-limit': 'no resets are left'
+  'changes-used-up': 'every allowed change is used',
+  'reset-limit': 'no fresh starts are left'
 } as const satisfies Record<Extract<LoopNextStep, { kind: 'rotation-ended' }>['reason'], string>
 
 /** A failed start stores what the launch printed, which can hold anything. */
@@ -145,7 +131,7 @@ function nextStepText(next: LoopNextStep, nameOf: NameOf): string {
     case 'pause':
       return `the loop pauses ${whenText(next.cause, next.afterIterations)}, because ${textOfCode(PAUSE_CAUSE_TEXT, next.detail)}`
     case 'rotation-ended':
-      return `the same agent goes on, because ${textOfCode(ROTATION_ENDED_TEXT, next.reason)}`
+      return `this agent goes on, because ${textOfCode(ROTATION_ENDED_TEXT, next.reason)}`
     case 'review':
       return 'the critic reviews the work once the checks pass'
     default:
@@ -212,7 +198,9 @@ function formatMember({
     ...(permission === null ? [] : [`${permission} permissions`])
   ].join(', ')
   const standing = eligibility.eligible
-    ? ['ready', ...eligibility.notes.map((note) => textOfCode(NOTE_TEXT, note))].join(', but ')
+    ? ['can take over', ...eligibility.notes.map((note) => textOfCode(NOTE_TEXT, note))].join(
+        ', but '
+      )
     : `can't take over: ${eligibility.reasons.map((reason) => textOfCode(INELIGIBLE_TEXT, reason)).join('; ')}`
   return `  ${memberName(id, agent)}  ${binding}  ${standing}`
 }
@@ -250,8 +238,8 @@ function formatSession({ seq, member, agent, model, state, detail }: LoopAgentSe
 }
 
 const REVIEW_TEXT = {
-  clear: 'no objections',
-  objected: 'objections',
+  clear: 'nothing open',
+  objected: 'sent back',
   unknown: 'no usable answer'
 } as const satisfies Record<LoopCriticReviewView['result'], string>
 
@@ -273,20 +261,24 @@ function formatReview({
   ].join('  ')
 }
 
-function closedText({ state, closed }: LoopFinding): string {
+function closedText({ state, closed }: LoopFinding, isEarlierGoal: boolean): string {
   if (!closed) {
-    return state
+    return state === 'open' && isEarlierGoal ? 'about an earlier goal' : state
   }
   const { by } = closed
   return 'review' in by ? `${state} in review ${by.review}` : `dismissed by a person: ${by.reason}`
 }
 
-function formatFinding(finding: LoopFinding, loopId: string): string[] {
-  const { id, claim, artifact, quote, raised, state } = finding
+function isOpenNow({ state, objectiveRevision }: LoopFinding, goalRevision: number): boolean {
+  return state === 'open' && objectiveRevision === goalRevision
+}
+
+function formatFinding(finding: LoopFinding, loopId: string, goalRevision: number): string[] {
+  const { id, claim, artifact, quote, raised, objectiveRevision } = finding
   return [
-    `  ${id}  ${closedText(finding)}  ${claim}`,
+    `  ${id}  ${closedText(finding, objectiveRevision !== goalRevision)}  ${claim}`,
     `    In ${artifact}: ${JSON.stringify(quote)}, after iteration ${raised.n}`,
-    ...(state === 'open'
+    ...(isOpenNow(finding, goalRevision)
       ? [`    Dismiss it: quirky loop dismiss-finding ${loopId} ${id} --reason "<why>"`]
       : [])
   ]
@@ -297,7 +289,12 @@ function section<T>(title: string, rows: readonly T[], format: (row: T) => strin
 }
 
 /** Who works on a loop, why, who else may, and what the critic found. */
-export function formatLoopAgents(report: LoopAgentsReport, loopId: string): string {
+export function formatLoopAgents(
+  report: LoopAgentsReport,
+  loopId: string,
+  /** The goal's revision now; an earlier goal's findings hold nothing back. */
+  goalRevision: number
+): string {
   const { plan, summary, members, sessions, changes, reviews, findings } = report
   const nameOf: NameOf = (member) =>
     memberName(
@@ -308,7 +305,7 @@ export function formatLoopAgents(report: LoopAgentsReport, loopId: string): stri
     )
   const { critic, rotateEvery } = plan
   const openFirst = [...findings].sort(
-    (left, right) => Number(right.state === 'open') - Number(left.state === 'open')
+    (left, right) => Number(isOpenNow(right, goalRevision)) - Number(isOpenNow(left, goalRevision))
   )
   return [
     formatSummary('Current agent', summary, nameOf),
@@ -319,7 +316,7 @@ export function formatLoopAgents(report: LoopAgentsReport, loopId: string): stri
           `Critic: ${critic.agent}, ${critic.model}. Reads ${critic.artifacts.map(({ id }) => id).join(', ')}. The loop pauses after ${plural(critic.maxRounds, 'review')} with objections.`
         ]
       : []),
-    ...section('Findings:', openFirst, (finding) => formatFinding(finding, loopId)),
+    ...section('Findings:', openFirst, (finding) => formatFinding(finding, loopId, goalRevision)),
     ...section('Changes:', changes, (change) => formatChange(change, nameOf)),
     ...section('Reviews:', reviews, (review) => [formatReview(review)]),
     ...section('Sessions:', sessions, (session) => [formatSession(session)])

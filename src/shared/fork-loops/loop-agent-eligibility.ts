@@ -100,22 +100,36 @@ export function poolMemberEligibility({
       }
 }
 
-const INELIGIBLE_TEXT: Record<AgentIneligibleReason, string> = {
+/** For the CLI and the host's records and refusals; the UI translates the code. */
+export const INELIGIBLE_TEXT: Record<AgentIneligibleReason, string> = {
   'not-installed': "it isn't installed on this host",
-  'install-unknown': "this host couldn't tell whether it is installed",
+  'install-unknown': "Quirky can't tell whether it is installed on this host",
   'turned-off': 'it is turned off in Settings',
-  'model-not-accepted': "it can't be started on this model",
-  'effort-not-accepted': "it can't be started with this effort",
-  'more-permissions': "it would have more permissions than the loop's own agent",
-  'permissions-unknown': "its permissions can't be compared with those of the loop's own agent",
-  'cost-unmeasured': "its cost can't be measured, and the loop has a cost limit",
-  'usage-limit': 'it has reached its usage limit',
-  'failed-to-start': "it didn't start the last time"
+  'model-not-accepted': "it doesn't accept this model",
+  'effort-not-accepted': "its model doesn't accept this effort",
+  'more-permissions': 'it has more permissions than the agent you chose',
+  'permissions-unknown': "Quirky can't compare its permissions with the agent you chose",
+  'cost-unmeasured': "its cost can't be measured, and this loop has a cost cap",
+  'usage-limit': 'it is at its usage limit',
+  'failed-to-start': "it didn't start. Resuming the loop tries it again"
 }
 
-/** For records and refusals the host writes; null for an agent that may work. */
+const REASON_SEPARATOR = '; '
+
+/** Null for an agent that may work. */
 export function ineligibleText(eligibility: PoolMemberEligibility): string | null {
   return eligibility.eligible
     ? null
-    : eligibility.reasons.map((reason) => INELIGIBLE_TEXT[reason]).join('; ')
+    : eligibility.reasons.map((reason) => INELIGIBLE_TEXT[reason]).join(REASON_SEPARATOR)
+}
+
+/** The reasons `ineligibleText` wrote into a record; null for any other text. */
+export function ineligibleReasonsFrom(text: string): AgentIneligibleReason[] | null {
+  const reasons = text
+    .split(REASON_SEPARATOR)
+    .map((part) =>
+      AgentIneligibleReasonSchema.options.find((reason) => INELIGIBLE_TEXT[reason] === part)
+    )
+  const known = reasons.filter((reason) => reason !== undefined)
+  return known.length === reasons.length ? known : null
 }

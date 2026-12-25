@@ -19,6 +19,7 @@ import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-
 import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
 import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
 import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
+import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
@@ -442,7 +443,7 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
     case 'agent-did-not-stop':
       return translate(
         'fork.loops.adaptive.pauseDetail.agentDidNotStop',
-        "Quirky couldn't confirm that the previous agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped."
+        "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped."
       )
     case 'critic-rounds-used':
       return translate(
@@ -464,7 +465,11 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
   const last = loop.config.adaptive
     ? undefined
     : loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
-  const reason = loop.pauseReason ? pauseReasonLabel(loop.pauseReason) : null
+  const reason = !loop.pauseReason
+    ? null
+    : loop.race && isRaceWaiting(loop.race)
+      ? translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
+      : pauseReasonLabel(loop.pauseReason)
   const detail = pauseDetailText(loop)
   if (!last && !reason && !detail) {
     return null

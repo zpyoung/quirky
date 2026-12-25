@@ -20,6 +20,7 @@ import type {
 import { signalName } from './adaptive-signal-name'
 import { CRITIC_UNAVAILABLE } from './loop-critic-hold'
 import type { SettledLoopDecision } from './loop-owner-decision'
+import { isRaceWaiting } from './loop-race'
 import type { IterationPhase, LoopSnapshot, PauseReason } from './loop-types'
 
 /** `unclaimed` waits for the agent to say it is done; `unknown` was never measured. */
@@ -50,6 +51,7 @@ export type AdaptiveBestEffort = 'target-not-met' | 'result-unknown' | 'no-targe
 export type AdaptiveNextStepCode =
   | 'reconnect-agent'
   | 'answer-decision'
+  | 'answer-race'
   | 'applying-decision'
   | 'check-files'
   | 'raise-limit'
@@ -414,7 +416,8 @@ function nextStepOf(
     return { code: 'answer-agent' }
   }
   if (loop.state === 'paused') {
-    return { code: pausedStep(loop) }
+    // nothing else goes on while a race may still replace the loop's files
+    return { code: loop.race && isRaceWaiting(loop.race) ? 'answer-race' : pausedStep(loop) }
   }
   const phase = loop.currentIteration?.phase
   if (phase && WORKING_PHASES.has(phase)) {

@@ -318,7 +318,7 @@ describe('the critic', () => {
 
   it('is refused for a goal that never finishes', () => {
     openForm({ agents: reviewing }, { objective: maintainObjective })
-    type('Name', 'Renamed')
+    type('Most review rounds', '5')
     expect(screen.getByRole('alert')).toHaveTextContent('so it needs a Complete goal')
     expect(saveButton()).toBeDisabled()
   })
@@ -358,6 +358,20 @@ describe('hosts and settings this form can not fully serve', () => {
     ).toBeInTheDocument()
     type('Name', 'Renamed')
     expect(save()).toEqual({ name: 'Renamed' })
+  })
+
+  it('saves another setting beside a plan the host can not act on, but no edit that breaks one', () => {
+    mocks.capabilities = AGENTS
+    const { save } = openForm({ agents: rotating })
+    type('Name', 'Renamed')
+    expect(save()).toEqual({ name: 'Renamed' })
+    cleanup()
+    mocks.capabilities = ROTATION
+    openForm({ agents: rotating })
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Pause after 3 iterations with no changes' })
+    )
+    expect(saveButton()).toBeDisabled()
   })
 
   it('does not count a plan as changed when another setting is edited', () => {

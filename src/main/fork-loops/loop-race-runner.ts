@@ -4,7 +4,7 @@ import {
   nextWaveParent
 } from '../../shared/fork-loops/loop-race-results'
 import { raceBudgetProblem, raceRefusalText } from '../../shared/fork-loops/loop-race-eligibility'
-import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
+import { RACE_REASONS, RACE_WORKER_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
 import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
 import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
@@ -142,7 +142,7 @@ export class RaceRun {
     }
     if (this.control.isPausing()) {
       store.move(this.race(), 'cancelled', {
-        reason: 'the loop was paused before any worker started'
+        reason: RACE_REASONS['loop-paused']
       })
       return
     }
@@ -279,7 +279,7 @@ export class RaceRun {
       return
     }
     this.deps.ledger.atomically(() => {
-      this.cancelUnsent(race, 'the race ended before its turn came')
+      this.cancelUnsent(race, RACE_WORKER_REASONS['race-ended'])
       const selected = report.picked
       if (store.workers(race.id).every(({ ran }) => ran === null)) {
         store.move(race, 'failed', { reason: RACE_REASONS['none-started'], report })
@@ -383,7 +383,7 @@ export class RaceRun {
     const loop = this.loop()
     const timeLeft = args.deadlineAt === null ? null : args.deadlineAt - now()
     if (timeLeft !== null && timeLeft <= 0) {
-      return { failed: 'the race ran out of time' }
+      return { failed: RACE_WORKER_REASONS['race-out-of-time'] }
     }
     const signal = timeLeft === null ? this.signal : endingAfter(timeLeft, this.signal)
     const openedAt = now()
@@ -421,7 +421,11 @@ export class RaceRun {
         return 'aborted'
       }
       return {
-        failed: signal.aborted ? 'the race ran out of time' : opened.ok ? '' : opened.reason
+        failed: signal.aborted
+          ? RACE_WORKER_REASONS['race-out-of-time']
+          : opened.ok
+            ? ''
+            : opened.reason
       }
     } finally {
       await workspaces.closeMarked(

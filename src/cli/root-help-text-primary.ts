@@ -112,7 +112,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  loop dismiss-finding      Close a critic's finding that is not a defect",
   '  loop race                 Let several agents work on a goal at once',
   "  loop races                Show a loop's races and what each worker did",
-  '  loop race-answer          Apply a result of a race, keep your files, or cancel it',
+  '  loop race-answer          Apply a result of a race, keep your files, or stop it',
   '',
   'Accounts:',
   '  account add               Add a managed agent account on this Quirky host',

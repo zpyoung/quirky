@@ -1,5 +1,5 @@
 import type { RaceBinding, RaceWorkerState } from '../../shared/fork-loops/loop-race'
-import { RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
+import { RACE_WORKER_REASONS, RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
 import { submissionOf } from '../../shared/fork-loops/loop-race-results'
 import { composeRacePrompt } from '../../shared/fork-loops/loop-race-prompt'
 import { errorMessage, LoopPromptOutcomeUnknownError } from './loop-agent-session'
@@ -25,7 +25,6 @@ import { observeWithinLimit } from './loop-turn-limit'
 import { workspaceInput } from './loop-workspace-input'
 
 const MINUTE_MS = 60_000
-const NO_TIME_TO_START = 'its time was used up before it could start'
 const UNUSABLE_REMOTE = 'file:///quirky-race-workers-do-not-push/'
 
 export type RaceWorkerDeps = {
@@ -106,7 +105,7 @@ export class RaceWorkerRun {
     if (!opened.ok) {
       const isOverdue = this.timeLeftMs() <= 0
       this.giveUp(
-        signal.aborted ? null : isOverdue ? 'its time was used up during setup' : opened.reason
+        signal.aborted ? null : isOverdue ? RACE_WORKER_REASONS['no-time-to-start'] : opened.reason
       )
       return workspaces.closeMarked(loop, race.id, opened.marker)
     }
@@ -134,7 +133,13 @@ export class RaceWorkerRun {
       })
     } catch (error) {
       const isOverdue = this.timeLeftMs() <= 0
-      this.giveUp(signal.aborted ? null : isOverdue ? NO_TIME_TO_START : errorMessage(error))
+      this.giveUp(
+        signal.aborted
+          ? null
+          : isOverdue
+            ? RACE_WORKER_REASONS['no-time-to-start']
+            : errorMessage(error)
+      )
       if (await sessions.closeIn(workspace.worktreeId, null).catch(() => false)) {
         await close()
       } else {
@@ -158,7 +163,7 @@ export class RaceWorkerRun {
     if (refused) {
       const isStopped = await session.stop()
       if (signal.aborted || isOverdue) {
-        this.giveUp(isOverdue ? NO_TIME_TO_START : null)
+        this.giveUp(isOverdue ? RACE_WORKER_REASONS['no-time-to-start'] : null)
       } else {
         this.move('cancelled', {
           reason: `the budget refused it: ${refused.reason}`,
@@ -180,7 +185,7 @@ export class RaceWorkerRun {
     } catch (error) {
       if (!(error instanceof LoopPromptOutcomeUnknownError)) {
         const isLate = this.timeLeftMs() <= 0
-        const reason = isLate ? 'its time was used up before its prompt' : errorMessage(error)
+        const reason = isLate ? RACE_WORKER_REASONS['no-time-to-start'] : errorMessage(error)
         return this.failUnsent(session, workspace, signal.aborted ? null : reason)
       }
       return this.end(session, workspace, `the prompt may not have arrived: ${error.message}`)
@@ -199,9 +204,9 @@ export class RaceWorkerRun {
     }
     const reason =
       overrun !== null
-        ? 'its time was used up'
+        ? RACE_WORKER_REASONS['time-up']
         : settlement.kind === 'crashed'
-          ? 'its agent ended by itself'
+          ? RACE_WORKER_REASONS['agent-ended']
           : null
     return this.end(session, workspace, reason, overrun === 'stopped')
   }
@@ -276,7 +281,7 @@ export class RaceWorkerRun {
       store.atomically(() => {
         const answer = submissionOf(store.require(race.id), this.worker)
         if (answer !== 'accepted') {
-          this.move('late', { reason: 'the race had moved on', diff })
+          this.move('late', { reason: RACE_WORKER_REASONS['race-moved-on'], diff })
           return
         }
         this.move('submitted', {
@@ -353,7 +358,7 @@ export class RaceWorkerRun {
     ledger.atomically(() => {
       ledger.release(this.ctx.loop.id, this.worker.opId, this.elapsedMs())
       this.move(reason === null ? 'cancelled' : 'failed', {
-        reason: reason ?? 'the race was stopped',
+        reason: reason ?? RACE_WORKER_REASONS['race-stopped'],
         endedAt: now(),
         activeMs: this.elapsedMs()
       })

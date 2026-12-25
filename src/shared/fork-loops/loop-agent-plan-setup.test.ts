@@ -157,7 +157,7 @@ describe('agentPlanSetupProblem', () => {
   it('names the agent in the text a person reads', () => {
     const found = problem({ plan: critic({ agent: 'codex' }) })
     expect(found && agentPlanSetupProblemText(found)).toBe(
-      "Codex can't be a critic, because Quirky can't run it without tools"
+      "Codex can't be a critic, because Quirky can't run it without tools."
     )
   })
 })

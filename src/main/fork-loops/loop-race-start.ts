@@ -6,6 +6,7 @@ import {
   type RaceRefusal
 } from '../../shared/fork-loops/loop-race-eligibility'
 import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCheckpointStore } from './loop-checkpoint-store'
 import { gitWorkspaceRoot } from './loop-checkpoint-tree'
@@ -85,7 +86,7 @@ async function unavailableAgents(
 ): Promise<{ agent: string; reason: string }[]> {
   const answers = await Promise.all(
     approaches.map(async (approach) => ({
-      agent: approach.agent,
+      agent: TUI_AGENT_DISPLAY_NAMES[approach.agent],
       reason: await sessions.refusal(loop, approach)
     }))
   )

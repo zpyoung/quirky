@@ -66,9 +66,9 @@ export const LOOP_RACE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['loop', 'race-answer'],
-    summary: 'Apply a result of a race, keep your files, or cancel the race',
+    summary: 'Apply a result of a race, keep your files, or stop the race',
     usage:
-      'quirky loop race-answer <loopId> <raceId> (--apply <checkpoint> --token <token> (--path <file>... | --owned) | --keep | --cancel | --check-saved) [--json]',
+      'quirky loop race-answer <loopId> <raceId> (--apply <checkpoint> --token <token> (--path <file>... | --owned) | --keep | --stop | --check-saved) [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'loop-id',
@@ -78,17 +78,17 @@ export const LOOP_RACE_COMMAND_SPECS: CommandSpec[] = [
       'path',
       'owned',
       'keep',
-      'cancel',
+      'stop',
       'check-saved'
     ],
-    booleanFlags: ['owned', 'keep', 'cancel', 'check-saved'],
+    booleanFlags: ['owned', 'keep', 'stop', 'check-saved'],
     positionalArgs: ['loop-id', 'race-id'],
     repeatableFlags: ['path'],
     destructive: true,
     notes: [
       '`quirky loop restore <loopId> <checkpoint>` shows what a result would change and prints the token. It is refused when a listed file changed after that.',
       '--path names the files to write; --owned names every file only the loop changed.',
-      '--check-saved finishes an interrupted race from what its workers had saved. No worker starts.',
+      '--check-saved finishes a race that broke off from what its workers had saved. No worker starts.',
       NOT_FOR_ITS_OWN_AGENTS
     ],
     examples: [

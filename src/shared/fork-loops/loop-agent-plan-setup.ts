@@ -4,30 +4,34 @@ import { AGENT_PLAN_NEEDS_ADAPTIVE, type LoopCritic } from './loop-agent-plan'
 import { judgedArtifactsProblem, type JudgedArtifactsProblem } from './loop-rubric-setup'
 import type { LoopConfig } from './loop-types'
 
-const PROBLEM_TEXT = {
+export const AGENT_PLAN_SETUP_PROBLEM_TEXT = {
   'needs-adaptive': AGENT_PLAN_NEEDS_ADAPTIVE,
   'needs-no-progress':
-    'This exploration level acts when progress stalls. Turn on "Pause when progress stalls"',
+    'This level acts when progress stalls. Turn on "Pause after 3 iterations with no changes".',
   'rotation-with-level':
-    'Choose either a fixed rotation or a level that acts when progress stalls, not both',
-  'pool-empty': 'Add at least one other agent to rotate',
-  'pool-unused': 'These agents are never used. Choose "Bring in other agents" or a fixed rotation',
-  'effort-needs-model': 'Choose a model for {agent} before its effort',
+    'Choose either a fixed rotation or a level that acts when progress stalls, not both.',
+  'pool-empty': 'Add at least one other agent.',
+  'pool-unused':
+    'These agents are never used. Choose "Bring in other agents", or say after how many iterations the agent changes.',
+  'effort-needs-model': 'Choose a model for {agent} before its effort.',
   'critic-goal':
-    'A critic reviews finished work, so it needs a Complete goal, or an Improve goal with a target',
-  'critic-agent': "{agent} can't be a critic, because Quirky can't run it without tools",
+    'A critic reviews finished work, so it needs a Complete goal, or an Improve goal with a target.',
+  'critic-agent': "{agent} can't be a critic, because Quirky can't run it without tools.",
   'critic-folder-diff':
-    'A folder workspace has no diff to review. Choose the files the critic should read',
-  'critic-screenshot': "A critic can't read screenshots. Choose text, the test report or the diff",
+    'A folder workspace has no diff to review. Choose the files the critic should read.',
+  'critic-screenshot': "A critic can't read screenshots.",
   'critic-protected-paths':
-    "Quirky can't check protected paths in a folder workspace, so a critic can't run with them",
+    "Quirky can't check protected paths in a folder workspace, so a critic can't run with them.",
   'critic-no-checks':
-    'The critic is asked to read a test report, but no command checks this loop. Add a check or choose something else to read',
-  'critic-unmetered': "This host can't count the critic's own cost against the loop's cost cap"
+    'The critic should read the output of the checks, but this loop has none. Add a check or choose something else to read.',
+  'critic-unmetered': "This host can't count the critic's own cost against the loop's cost cap."
 } as const
 
 /** `agent` is set for the problems that are about one agent. */
-export type AgentPlanSetupProblem = { code: keyof typeof PROBLEM_TEXT; agent?: TuiAgent }
+export type AgentPlanSetupProblem = {
+  code: keyof typeof AGENT_PLAN_SETUP_PROBLEM_TEXT
+  agent?: TuiAgent
+}
 
 export type AgentPlanSetup = {
   config: Pick<LoopConfig, 'adaptive' | 'agents' | 'caps' | 'noProgress' | 'protectedPaths'>
@@ -101,5 +105,8 @@ export function agentPlanSetupProblem(setup: AgentPlanSetup): AgentPlanSetupProb
 
 /** For the CLI and the host's errors; the UI translates the code. */
 export function agentPlanSetupProblemText({ code, agent }: AgentPlanSetupProblem): string {
-  return PROBLEM_TEXT[code].replace('{agent}', agent ? TUI_AGENT_DISPLAY_NAMES[agent] : '')
+  return AGENT_PLAN_SETUP_PROBLEM_TEXT[code].replace(
+    '{agent}',
+    agent ? TUI_AGENT_DISPLAY_NAMES[agent] : ''
+  )
 }

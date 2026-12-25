@@ -1,5 +1,5 @@
 import { isRaceOpen, isRaceWaiting } from '../../shared/fork-loops/loop-race'
-import { RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
+import { RACE_WORKER_REASONS, RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCheckpointStore } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
@@ -70,7 +70,10 @@ export class RaceRecovery {
       case 'reserved':
       case 'creating':
       case 'launching': {
-        store.moveWorker(worker, 'cancelled', { reason: 'the race ended first', endedAt })
+        store.moveWorker(worker, 'cancelled', {
+          reason: RACE_WORKER_REASONS['race-ended'],
+          endedAt
+        })
         if (worker.state === 'launching' && row && !(await this.isClosed(row, worker))) {
           workspaces.keep(row.marker, RACE_WORKER_UNSEEN)
         }
@@ -80,7 +83,7 @@ export class RaceRecovery {
       case 'stopping': {
         const isGone = row !== undefined && (await this.isClosed(row, worker))
         store.moveWorker(worker, isGone ? 'failed' : 'unknown-end', {
-          reason: isGone ? 'Quirky stopped while it worked' : RACE_WORKER_UNSEEN,
+          reason: isGone ? RACE_WORKER_REASONS['quirky-stopped'] : RACE_WORKER_UNSEEN,
           endedAt
         })
         if (row) {
@@ -95,7 +98,7 @@ export class RaceRecovery {
       }
       default:
         if (isOver || !(await this.submit(loop, worker, row))) {
-          store.moveWorker(worker, 'cancelled', { reason: 'the race ended first' })
+          store.moveWorker(worker, 'cancelled', { reason: RACE_WORKER_REASONS['race-ended'] })
         }
     }
   }

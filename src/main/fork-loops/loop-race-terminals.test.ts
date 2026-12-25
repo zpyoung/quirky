@@ -106,11 +106,7 @@ describe('the agent of a race worker', () => {
 
   it.each<[RegExp, Parameters<typeof world>[0], RaceApproach]>([
     [/isn't installed/, { sources: { detectInstalled: async () => ['codex'] } }, claude],
-    [
-      /couldn't tell/,
-      { sources: { detectInstalled: () => Promise.reject(new Error('x')) } },
-      claude
-    ],
+    [/can't tell/, { sources: { detectInstalled: () => Promise.reject(new Error('x')) } }, claude],
     [/turned off/, { sources: { settings: () => ({ disabledTuiAgents: ['codex'] }) } }, codex],
     [
       /usage limit/,

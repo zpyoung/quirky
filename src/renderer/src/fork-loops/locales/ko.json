@@ -635,7 +635,8 @@
           "none": "없습니다. 이 루프는 끝났습니다.",
           "checkChange": "승인된 변경이 끝났는지 Quirky가 확인할 수 없습니다. 재개하기 전에 파일을 확인하세요.",
           "acceptUsage": "측정되지 않은 사용량을 얼마로 계산할지 입력한 뒤 재개하세요.",
-          "chooseResult": "선호하는 결과를 선택하세요."
+          "chooseResult": "선호하는 결과를 선택하세요.",
+          "answerRace": "경쟁에 답한 뒤 재개하세요."
         },
         "unknownGoal": "이 루프에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. Quirky를 업데이트하세요.",
         "preview": {
@@ -1149,7 +1150,7 @@
           "passing": "서로 다른 결과 {{distinct}}개 중 {{passing}}개 사용 가능",
           "overFirst": "최선의 결과와 작업자 1만 쓴 경우의 비교",
           "keptCopies": "Quirky가 보관한 사본",
-          "keptUnseen": "에이전트가 멈췄는지 확인할 수 없어 Quirky가 이 작업 공간을 보관했습니다.",
+          "keptUnseen": "에이전트가 멈췄는지 확인할 수 없어 Quirky가 이 사본을 보관했습니다.",
           "comparison": "비교",
           "race": "경쟁",
           "afterStall": "정체 후",
@@ -1164,7 +1165,7 @@
           "change": "{{from}} → {{to}} · {{relation}}",
           "fromWorker": "작업자 {{n}}의 결과에서 시작",
           "fromStart": "루프의 파일에서 시작",
-          "held": "{{amount}} 예약됨",
+          "held": "{{amount}} 확보됨",
           "ruledOut": "목표의 한도를 충족하지 않아 사용할 수 없습니다.",
           "outdone": "다른 결과나 시작 상태가 더 낫습니다.",
           "ranInstead": "실제 실행: {{agent}}",
@@ -1218,7 +1219,7 @@
             "requested": "루프가 다음 단계에 도달하기를 기다리는 중입니다.",
             "calibrating": "시작 시점 측정 중",
             "checking": "결과 확인 중",
-            "applying": "최선의 결과 적용 중",
+            "applying": "결과 적용 중",
             "choice": "남길 만한 결과가 둘 이상 있습니다. 하나를 고르거나 내 파일을 유지하세요.",
             "oneResult": "결과 하나가 준비되었습니다. 적용하거나 내 파일을 유지하세요.",
             "conflict": "경쟁 중에 파일이 바뀌어 아무것도 적용하지 않았습니다.",
@@ -1277,7 +1278,7 @@
           "doubt": {
             "differentStart": "서로 다른 파일에서 시작했습니다.",
             "differentGoal": "그사이에 목표가 바뀌었습니다.",
-            "differentMachine": "같은 시스템에서 측정하지 않았습니다.",
+            "differentMachine": "같은 컴퓨터에서 측정하지 않았습니다.",
             "differentWorkers": "서로 다른 에이전트를 사용했습니다.",
             "differentShares": "작업자의 한도가 서로 달랐습니다.",
             "costUnknown": "비용이 모두 측정되지 않았습니다.",
@@ -1294,7 +1295,19 @@
             "inconclusive": "어느 작업 방식이 더 나았는지 판단할 근거가 부족합니다."
           },
           "exportedRemote": "루프의 호스트로 내보냈습니다: {{path}}",
-          "answerFirst": "먼저 경쟁에 답하세요."
+          "answerFirst": "먼저 경쟁에 답하세요.",
+          "pause": "마지막 경쟁에 답이 필요합니다",
+          "workerReason": {
+            "timeUp": "주어진 시간을 모두 사용했습니다.",
+            "noTimeToStart": "시작하기 전에 주어진 시간을 모두 사용했습니다.",
+            "agentEnded": "에이전트가 스스로 종료되었습니다.",
+            "agentEndedEarly": "에이전트가 시작 중에 종료되었습니다.",
+            "raceStopped": "경쟁이 중지되었습니다.",
+            "raceEnded": "경쟁이 먼저 끝났습니다.",
+            "raceMovedOn": "경쟁이 이미 다음으로 넘어갔습니다.",
+            "raceOutOfTime": "경쟁 시간이 다 되었습니다.",
+            "quirkyStopped": "작업 중에 Quirky가 중지되었습니다."
+          }
         }
       }
     }

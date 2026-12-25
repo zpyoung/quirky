@@ -51,7 +51,7 @@ const LIMIT_NAMES: Record<keyof BudgetLimits, string> = {
   costMicros: 'cost limit',
   activeMs: 'time limit',
   iterations: 'iteration limit',
-  resets: 'reset limit',
+  resets: 'limit on fresh starts',
   concurrency: 'concurrency limit'
 }
 

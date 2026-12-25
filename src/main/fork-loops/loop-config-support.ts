@@ -79,7 +79,7 @@ export function assertLoopSupported(
   // a newer build may have saved it, and an edit of anything else must still work
   if (config.race && !structuralValuesEqual(config.race, stored?.race)) {
     if (!driverDeps.raceWorker) {
-      refuse('This host does not race approaches')
+      refuse("This host can't race approaches yet")
     }
     const raceProblem = raceSettingsRefusal(config)
     if (raceProblem) {

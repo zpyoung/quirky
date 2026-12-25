@@ -74,7 +74,7 @@ export const LoopAgentPlanSchema = z
 export type LoopAgentPlan = z.infer<typeof LoopAgentPlanSchema>
 
 export const AGENT_PLAN_NEEDS_ADAPTIVE =
-  'Exploration, an agent pool and a critic need an Adaptive loop'
+  'Exploration, other agents and a critic need an Adaptive loop.'
 
 /** Whether the plan can hand the work to an agent the person didn't start the loop with. */
 export function rotatesAgents(

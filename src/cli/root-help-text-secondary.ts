@@ -81,7 +81,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky loop dismiss-finding <loopId> <findingId> --reason <text> [--json]',
   '  quirky loop race <loopId> [--compare <raceId> --waves <n>] [--json]',
   '  quirky loop races <loopId> [--limit <n>] [--json]',
-  '  quirky loop race-answer <loopId> <raceId> (--apply <checkpoint> --token <token> (--path <file>... | --owned) | --keep | --cancel | --check-saved) [--json]',
+  '  quirky loop race-answer <loopId> <raceId> (--apply <checkpoint> --token <token> (--path <file>... | --owned) | --keep | --stop | --check-saved) [--json]',
   '  quirky account add [--agent claude|codex] [--json]',
   '  quirky account list [--json]',
   '  quirky account select --agent claude --account <id|email|system> [--json]',

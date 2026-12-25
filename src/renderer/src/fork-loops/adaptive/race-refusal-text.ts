@@ -3,6 +3,14 @@ import {
   raceRefusalFrom,
   type RaceRefusal
 } from '../../../../shared/fork-loops/loop-race-eligibility'
+import { hostIneligibleText } from './loop-agents-text'
+
+/** The host names the agent first, then why it can't start. */
+function agentReasonText(detail: string): string {
+  const [agent, ...why] = detail.split(': ')
+  const reason = hostIneligibleText(why.join(': '))
+  return reason === null ? detail : `${agent}: ${reason}`
+}
 
 /** Says the same as `raceRefusalText`, which the host puts in its errors and the CLI prints. */
 export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
@@ -119,7 +127,7 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
       return translate(
         'fork.loops.adaptive.races.refusal.agentNotEligible',
         "An agent can't start here. {{reason}}",
-        { reason: varied }
+        { reason: agentReasonText(varied) }
       )
     case 'race-open':
       return translate(

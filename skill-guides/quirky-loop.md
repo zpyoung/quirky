@@ -271,7 +271,7 @@ checks every result itself and applies one at most. `--race <path>` only sets it
 QUIRKY loop race <loopId> [--compare <raceId> --waves <n>] [--json]
 QUIRKY loop races <loopId> [--limit <n>] [--json]
 QUIRKY loop race-answer <loopId> <raceId> --apply <checkpoint> --token <token> (--path <file>... | --owned) [--json]
-QUIRKY loop race-answer <loopId> <raceId> (--keep | --cancel | --check-saved) [--json]
+QUIRKY loop race-answer <loopId> <raceId> (--keep | --stop | --check-saved) [--json]
 ```
 
 - `race` asks for one. A running loop starts it after the current iteration; a paused loop resumes for
@@ -281,8 +281,8 @@ QUIRKY loop race-answer <loopId> <raceId> (--keep | --cancel | --check-saved) [-
   takes an answer with. A cost nobody measured is unknown, not free.
 - `race-answer` settles a race that waits for a person. `restore <loopId> <checkpoint>` shows what a
   result would change and prints the token for `--apply`. It exits with code 1 when nothing was
-  applied. `--keep` leaves the files as they are, `--cancel` ends the race, and `--check-saved`
-  finishes an interrupted race without starting a worker.
+  applied. `--keep` leaves the files as they are, `--stop` stops the race, and `--check-saved`
+  finishes a race that broke off without starting a worker.
 
 #### If you work for the loop
 

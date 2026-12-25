@@ -44,4 +44,4 @@ export const LoopRaceConfigSchema = z
 export type LoopRaceConfig = z.infer<typeof LoopRaceConfigSchema>
 
 export const RACE_NEEDS_ADAPTIVE =
-  'Only an adaptive loop can race approaches, because the host has to judge the results'
+  "This loop has no goal the host can check, so results can't be compared."

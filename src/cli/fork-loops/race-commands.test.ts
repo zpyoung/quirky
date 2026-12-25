@@ -13,6 +13,7 @@ import { LOOPS_RACES_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capabili
 import type {
   LoopRaceView,
   RaceMeasurement,
+  RaceState,
   RaceWorkerView
 } from '../../shared/fork-loops/loop-race'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
@@ -170,7 +171,7 @@ describe('quirky loop race', () => {
       purpose: 'apply',
       expectedRevision: { action: 4, config: 2 }
     })
-    expect(output).toContain('Race race-1: waiting until the loop can start it.')
+    expect(output).toContain('Race race-1: waiting for the loop to reach its next step.')
     expect(output).toContain('10 minutes and $1.00 for each of 2 workers')
   })
 
@@ -205,7 +206,7 @@ describe('quirky loop race-answer', () => {
 
   it.each<[string, string]>([
     ['keep', 'keep-current'],
-    ['cancel', 'cancel'],
+    ['stop', 'cancel'],
     ['check-saved', 'check-saved']
   ])('sends --%s for the race as it is now', async (flag, kind) => {
     await run('loop race-answer', [...TARGET, [flag, true]])
@@ -249,7 +250,7 @@ describe('quirky loop race-answer', () => {
 
   it.each<{ flags: FlagEntries }>([
     { flags: TARGET },
-    { flags: [...TARGET, ['keep', true], ['cancel', true]] },
+    { flags: [...TARGET, ['keep', true], ['stop', true]] },
     { flags: [...APPLY, ['keep', true]] },
     { flags: [...TARGET, ['keep', true], ['owned', true]] },
     { flags: [...TARGET, ['apply', '5'], ['owned', true]] },
@@ -316,7 +317,7 @@ describe('quirky loop races', () => {
     )
     expect(lines).toContain('    Result: checkpoint 5, from checkpoint 3  not measured')
     expect(output).toContain('same files as worker 1')
-    expect(output).toContain('node bench.mjs 120 to not measured (unknown)')
+    expect(output).toContain("node bench.mjs 120 to not measured (can't be compared)")
     expect(output).toContain('Cost not measured')
   })
 
@@ -343,18 +344,20 @@ describe('quirky loop races', () => {
       ],
       undefined
     )
-    expect(output).toContain('Best result against the start: node bench.mjs Fail to Pass (better)')
+    expect(output).toContain(
+      'Best result compared with the start: node bench.mjs Fail to Pass (better)'
+    )
   })
 
   it('offers only the answers the race takes', () => {
     const waiting = formatLoopRaces([raceView()], adaptive)
     expect(waiting).toContain('Results to apply: checkpoint 4, checkpoint 5')
     expect(waiting).toContain('quirky loop race-answer loop-1 race-1 --keep')
-    expect(waiting).not.toContain('--check-saved')
+    expect(waiting).not.toMatch(/--check-saved|--stop/)
 
     const running = formatLoopRaces([raceView({ state: 'running', alternatives: [] })], adaptive)
     expect(running).not.toMatch(/--apply|--keep/)
-    expect(running).toContain('--cancel')
+    expect(running).toContain('--stop')
 
     const interrupted = raceView({
       state: 'interrupted',
@@ -400,7 +403,7 @@ describe('quirky loop races', () => {
       adaptive
     )
     expect(output).toContain("There isn't enough evidence to tell")
-    expect(output).toContain('some cost was not measured')
+    expect(output).toContain('not all of their cost was measured')
   })
 
   it('prints the races as the host sent them with --json, and says when there are none', async () => {
@@ -427,6 +430,17 @@ describe('a race where its loop is listed and shown', () => {
     )
     const waiting = racing({ id: 'race-1', revision: 2, state: 'needs-choice', workers })
     expect(formatLoopList([waiting])).toMatch(/race: needs your choice$/)
+  })
+
+  it('asks a person to answer the race before anything else a paused loop waits for', () => {
+    const paused = (state: RaceState): string =>
+      formatLoopDetail({
+        ...racing({ id: 'race-1', revision: 2, state, workers }),
+        state: 'paused',
+        pauseReason: 'cap-iterations'
+      })
+    expect(paused('conflict')).toContain('Next: Answer the race, then resume.')
+    expect(paused('kept')).not.toContain('Answer the race')
   })
 
   it('lists no race that is over, but says when a worker may still run', () => {

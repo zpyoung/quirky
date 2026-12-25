@@ -172,6 +172,27 @@ describe('LoopRail', () => {
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
   })
 
+  it('says that a race needs an answer, not that the loop waits for a go-ahead', () => {
+    installApi()
+    seed(
+      makeAdaptiveLoop(completeObjective, null, {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'ask-before-next',
+        race: {
+          id: 'race-1',
+          revision: 1,
+          state: 'needs-choice',
+          workers: { total: 2, working: 0 }
+        }
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText('The last race needs your answer')).toBeInTheDocument()
+    expect(screen.queryByText('Waiting for your go-ahead')).not.toBeInTheDocument()
+  })
+
   it('drops what came of a decision once the loop has gone on past it', () => {
     installApi()
     const answered = makeAdaptiveLoop(completeObjective, null, {

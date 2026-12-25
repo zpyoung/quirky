@@ -26,7 +26,7 @@ type RaceAnswer = LoopAnswerRaceParams['answer']
 
 const SIMPLE_ANSWERS = [
   { flag: 'keep', kind: 'keep-current' },
-  { flag: 'cancel', kind: 'cancel' },
+  { flag: 'stop', kind: 'cancel' },
   { flag: 'check-saved', kind: 'check-saved' }
 ] as const
 
@@ -42,7 +42,7 @@ function readAnswer({ client, flags }: HandlerContext): (loopId: string) => Prom
   const owned = flags.get('owned') === true
   const [simple, another] = SIMPLE_ANSWERS.filter(({ flag }) => flags.get(flag) === true)
   if (another || (simple !== undefined) === (checkpoint !== undefined)) {
-    throw invalid('Pass one of --apply <checkpoint>, --keep, --cancel or --check-saved')
+    throw invalid('Pass one of --apply <checkpoint>, --keep, --stop or --check-saved')
   }
   if (checkpoint === undefined) {
     if (token !== undefined || named.length > 0 || owned) {

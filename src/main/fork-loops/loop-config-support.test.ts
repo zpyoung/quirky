@@ -52,7 +52,9 @@ describe('an agent plan', () => {
 
   it('is refused when another setting makes it pointless, whichever was changed last', () => {
     const { config, support } = checking()
-    expect(support({ ...config, noProgress: false }, config)).toThrow('Pause when progress stalls')
+    expect(support({ ...config, noProgress: false }, config)).toThrow(
+      'Pause after 3 iterations with no changes'
+    )
     const plan: LoopAgentPlan = { ...TWO_AGENTS, pool: [] }
     expect(support({ ...config, agents: plan }, config)).toThrow('Add at least one other agent')
     // a problem from before stays the person's to fix, and must not hold up anything else

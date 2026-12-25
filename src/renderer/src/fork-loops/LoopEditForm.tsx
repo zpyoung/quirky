@@ -376,14 +376,20 @@ export function LoopEditForm({
     config: next,
     workspaceKind: isFolderWorkspace ? 'folder' : 'git'
   })
-  const agentPlanProblem = agentPlanProblemText(
-    {
-      config: next,
-      workspaceKind: isFolderWorkspace ? 'folder' : 'git',
-      callsAreMetered: support.budget
-    },
-    support
-  )
+  const planProblemOf = (config: LoopConfig): string | null =>
+    agentPlanProblemText(
+      {
+        config,
+        workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+        callsAreMetered: support.budget
+      },
+      support
+    )
+  const agentPlanProblem = planProblemOf(next)
+  // like the host, which lets other edits through beside a plan that never fitted
+  const agentPlanBlocked =
+    agentPlanProblem !== null &&
+    (Boolean(patch.agents) || agentPlanProblem !== planProblemOf(baseline.config))
   const builder = loop.agents?.builder
   const mainModel = builder?.isMain ? (builder.model ?? undefined) : undefined
   const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
@@ -398,7 +404,7 @@ export function LoopEditForm({
     rubricProblem === null &&
     budgetProblem === null &&
     tradeoffProblem === null &&
-    agentPlanProblem === null &&
+    !agentPlanBlocked &&
     !raceBlocked &&
     !(patch.adaptive && support.blockedReason !== null)
 

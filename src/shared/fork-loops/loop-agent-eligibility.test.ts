@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ineligibleReasonsFrom,
+  ineligibleText,
   memberModelProblem,
   poolMemberEligibility,
   type AgentHostFacts
@@ -67,6 +69,15 @@ describe('poolMemberEligibility', () => {
         'failed-to-start'
       ]
     })
+  })
+
+  it('reads the reasons back from what a host wrote, and none from any other text', () => {
+    const refused = eligibility({ installed: false, failedToStart: true })
+    expect(ineligibleReasonsFrom(ineligibleText(refused) ?? '')).toEqual([
+      'not-installed',
+      'failed-to-start'
+    ])
+    expect(ineligibleReasonsFrom('it is turned off in Settings; spawn failed')).toBeNull()
   })
 
   it('needs a measured cost only under a cost cap', () => {
