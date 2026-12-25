@@ -4,6 +4,7 @@ import {
   tradeoffMetrics,
   type AdaptiveLoopConfig
 } from './adaptive-objective'
+import type { LoopRaceConfig } from './loop-race-config'
 import type { LoopConfig } from './loop-types'
 
 export const MICROS_PER_DOLLAR = 1_000_000
@@ -15,7 +16,7 @@ const LOOP_MODEL_CALL_TIMEOUT_MS = 120_000
 export const LOOP_MODEL_CALL_MAX_MICROS = 250_000
 /** How long an interrupted turn may take to end, inside a required time limit. */
 export const LOOP_INTERRUPT_GRACE_MS = 30_000
-/** One worker, until a loop can run several. */
+/** One worker, unless the loop's settings race several. */
 const DEFAULT_LOOP_CONCURRENCY = 1
 
 /** An amount the ledger can store. Anything larger is far beyond every limit, so it only clamps. */
@@ -68,6 +69,21 @@ export function finalCheckTimeMs(config: Pick<LoopConfig, 'adaptive'>): number {
   return finalCheckNeeds(config.adaptive).activeMs
 }
 
+/**
+ * What one worker of a race holds: its cost share, and its time with that of checking its result.
+ * The check is promised with the work, so a race never starts that couldn't be judged.
+ */
+export function raceWorkerShare(
+  config: Pick<LoopConfig, 'adaptive'>,
+  { workerMinutes, workerCostUsd }: Pick<LoopRaceConfig, 'workerMinutes' | 'workerCostUsd'>
+): { costMicros: number | null; activeMs: number } {
+  return {
+    // rounded to nothing it would read as no share at all
+    costMicros: workerCostUsd === null ? null : Math.max(1, toMicros(workerCostUsd)),
+    activeMs: wholeAmount(workerMinutes * MS_PER_MINUTE + finalCheckTimeMs(config))
+  }
+}
+
 /** An unset reserve never takes more than half a limit, so a small limit still funds work. */
 function defaultReserve(need: number, limit: number): number {
   return Math.min(need, Math.floor(limit / 2))
@@ -76,8 +92,9 @@ function defaultReserve(need: number, limit: number): number {
 export function loopBudgetTerms({
   adaptive,
   budget,
-  caps
-}: Pick<LoopConfig, 'adaptive' | 'budget' | 'caps'>): LoopBudgetTerms {
+  caps,
+  race
+}: Pick<LoopConfig, 'adaptive' | 'budget' | 'caps' | 'race'>): LoopBudgetTerms {
   const { maxIterations, maxActiveMinutes, maxCostUsd } = caps
   const activeMs =
     maxActiveMinutes === undefined ? undefined : wholeAmount(maxActiveMinutes * MS_PER_MINUTE)
@@ -91,7 +108,7 @@ export function loopBudgetTerms({
       ...(activeMs === undefined ? {} : { activeMs }),
       ...(maxIterations === undefined ? {} : { iterations: maxIterations }),
       ...(budget?.maxResets === undefined ? {} : { resets: budget.maxResets }),
-      concurrency: budget?.maxConcurrency ?? DEFAULT_LOOP_CONCURRENCY
+      concurrency: budget?.maxConcurrency ?? race?.approaches.length ?? DEFAULT_LOOP_CONCURRENCY
     },
     strict: [
       ...(budget?.required?.includes('cost') ? (['costMicros'] as const) : []),

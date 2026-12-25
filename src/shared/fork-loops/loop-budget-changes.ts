@@ -10,7 +10,7 @@ type LoopLimitRelaxation =
   | { kind: 'final-reserve'; dimension: BudgetAmount; from: number; to: number }
   | { kind: 'strict'; dimension: BudgetAmount; from: true; to: false }
 
-type LimitSettings = Pick<LoopConfig, 'adaptive' | 'budget' | 'caps'>
+type LimitSettings = Pick<LoopConfig, 'adaptive' | 'budget' | 'caps' | 'race'>
 
 const LIMITS = ['costMicros', 'activeMs', 'iterations', 'resets', 'concurrency'] as const
 const AMOUNTS = ['costMicros', 'activeMs'] as const

@@ -17,6 +17,7 @@ import type {
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { readAgentActivity } from './loop-pane-activity'
+import { raceIdOf } from './loop-race-requests'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -47,26 +48,33 @@ export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
 
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
-function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
-  return `${loop.agent}:${sessionId}`
+/** How the ledger names a session, for the loop's own agent and for a race worker alike. */
+export function sourceKeyOf({ agent }: Pick<StoredLoop, 'agent'>, sessionId: string): string {
+  return `${agent}:${sessionId}`
 }
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'raceWorker'>
 ): LoopSessionReader {
-  return async ({ sourceKey, loop }) => {
-    const prefix = sourceKeyOf(loop, '')
+  return async ({ opId, sourceKey, loop }) => {
+    // a race worker ran elsewhere, so the loop's own agent and pane say nothing about it
+    const worker = raceIdOf(opId) === null ? undefined : (deps.raceWorker?.(opId) ?? null)
+    const ran = worker === undefined ? loop : worker
+    if (ran === null) {
+      return null
+    }
+    const prefix = sourceKeyOf(ran, '')
     if (!sourceKey.startsWith(prefix) || !deps.tools.readSessionUsage) {
       return null
     }
     const totals = await deps.tools.readSessionUsage(
       sourceKey.slice(prefix.length),
-      loop.worktreeId,
-      loop.agent
+      ran.worktreeId,
+      ran.agent
     )
     // a dialog in the pane holds a turn that is not over
-    const isFinal = readAgentActivity(deps, loop.paneKey) === 'idle'
+    const isFinal = worker ? worker.isOver : readAgentActivity(deps, loop.paneKey) === 'idle'
     return totals && { ...sessionCostOf(totals), isFinal }
   }
 }

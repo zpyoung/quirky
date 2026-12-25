@@ -16,7 +16,7 @@ import type { StoredLoop } from './loop-database'
 import { isFree, isUnmeasured } from './loop-budget-records'
 import {
   holdsRequiredTime,
-  lastSentWorker,
+  lastSentWorkers,
   wasSent,
   type AttemptSlot
 } from './loop-budget-requests'
@@ -80,12 +80,13 @@ export function attemptActiveMs(
 
 /**
  * Agent sessions whose total may still rise for the operation that used them last: work whose
- * usage is incomplete, and the newest turn, which a scan may have read before all of it was logged.
+ * usage is incomplete, and the newest turn or race, which a scan may have read before all of it was
+ * logged.
  */
 export function usageSources(
   state: BudgetState
 ): { opId: string; sourceKey: string; isMeasured: boolean }[] {
-  const newest = lastSentWorker(state)
+  const newest = lastSentWorkers(state)
   return Object.entries(state.sources).flatMap(([sourceKey, { opId }]) => {
     const record = state.operations[opId]
     if (!record || sourceKey.startsWith(CALL_SOURCE)) {
@@ -93,7 +94,9 @@ export function usageSources(
     }
     const isMeasured = !isUnmeasured(record, 'costMicros')
     const isOpen = !isMeasured && (record.state === 'uncertain' || record.assumed !== null)
-    return isOpen || (isMeasured && record === newest) ? [{ opId, sourceKey, isMeasured }] : []
+    return isOpen || (isMeasured && newest.includes(record))
+      ? [{ opId, sourceKey, isMeasured }]
+      : []
   })
 }
 

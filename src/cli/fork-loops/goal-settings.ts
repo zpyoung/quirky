@@ -2,6 +2,7 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
@@ -26,7 +27,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --tradeoffs-file and --keep-output.",
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file."
+    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
+  [LOOPS_RACES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't race approaches. Update Quirky on the host first."
 }
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>

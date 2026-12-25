@@ -50,6 +50,13 @@ import {
 import type { LoopCallRound, LoopCallUsage, LoopMeteredCall } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
+import {
+  raceBudgetRefusal,
+  reserveRaceWorkers,
+  type LoopRaceRefusal,
+  type LoopRaceRequest,
+  type LoopRaceReservation
+} from './loop-race-requests'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
@@ -70,6 +77,7 @@ type LoopCallReservation =
 
 /** A session's running total, read again after its turn. Null is unknown. */
 export type LoopSessionReader = (args: {
+  opId: string
   sourceKey: string
   loop: StoredLoop
 }) => Promise<(ProviderSessionCost & { isFinal: boolean }) | null>
@@ -134,7 +142,7 @@ export class LoopBudgetLedger {
       sampling &&
       trial(read.state, {
         type: 'reserve',
-        operation: planCall(read.state, loop, 'sample', sampling),
+        operation: planCall(read.state, loop, { reason: 'sample' }, sampling),
         now: this.now()
       })
     return {
@@ -171,6 +179,18 @@ export class LoopBudgetLedger {
       )
       return { ok: true, opId: operation.opId, activeLimitMs: operation.bound.activeMs }
     })
+  }
+
+  /** Why a race would not fit now, counting the check of its start; null when it fits. */
+  raceRefusal(loop: StoredLoop, request: LoopRaceRequest): LoopRaceRefusal | null {
+    return raceBudgetRefusal(this.store.read(loop).state, loop, request, this.now())
+  }
+
+  /** Holds every worker of a race, or none. Nothing may be created for a worker before this. */
+  reserveRace(loopId: string, request: LoopRaceRequest): LoopRaceReservation {
+    return this.store.update(loopId, (transaction) =>
+      reserveRaceWorkers(transaction, request, this.now())
+    )
   }
 
   /** The last check before bytes are sent; a refusal gives the hold back. */
@@ -284,7 +304,7 @@ export class LoopBudgetLedger {
   startCall(round: LoopCallRound, call: LoopMeteredCall): LoopCallReservation {
     return this.store.update(round.loopId, (transaction) => {
       const { state, loop } = transaction
-      const operation = planCall(state, loop, round.reason, call)
+      const operation = planCall(state, loop, round, call)
       const verified = transaction.operations.find(({ opId }) => opId === operation.round)
       const now = this.now()
       const reserved = transaction.fold(
@@ -389,7 +409,7 @@ export class LoopBudgetLedger {
     const totals = await Promise.all(
       sources.map(async (source) => ({
         ...source,
-        total: await readSession({ sourceKey: source.sourceKey, loop }).catch(() => null)
+        total: await readSession({ ...source, loop }).catch(() => null)
       }))
     )
     const read = totals.flatMap(({ opId, sourceKey, isMeasured, total }) =>

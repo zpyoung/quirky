@@ -1,4 +1,5 @@
 import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
+import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import {
   LoopConfigSchema,
   type LoopConfig,
@@ -6,22 +7,27 @@ import {
 } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 
-/** The settings after an edit; a loop made Standard keeps neither its budget nor its policy. */
+/** The settings after an edit; a loop made Standard keeps none of its budget, policy and races. */
 export function editedLoopConfig(
   current: LoopConfig,
   { name: _name, ...patch }: LoopEditPatch
 ): LoopConfig {
   const { adaptive = current.adaptive, checkpoints = current.checkpoints } = patch
   const { budget = adaptive ? current.budget : undefined } = patch
+  const { race = current.race } = patch
   if (patch.checkpoints && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
+  }
+  if (patch.race && !adaptive) {
+    throw new LoopStoreError('loop_invalid_transition', RACE_NEEDS_ADAPTIVE)
   }
   return LoopConfigSchema.parse({
     ...current,
     ...patch,
     adaptive: adaptive ?? undefined,
     checkpoints: (adaptive && checkpoints) || undefined,
-    budget: budget ?? undefined
+    budget: budget ?? undefined,
+    race: (adaptive && race) || undefined
   })
 }
 

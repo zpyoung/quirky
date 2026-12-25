@@ -9,6 +9,7 @@ import type { ObjectiveExplanation } from './adaptive-observation'
 import { LOOPS_ADAPTIVE_RUNTIME_CAPABILITY, LOOPS_RUNTIME_CAPABILITY } from './capability'
 import type { LoopActionId, LoopUnavailableReason } from './loop-action-availability'
 import type { PendingLoopDecision } from './loop-owner-decision'
+import type { LoopRaceConfig } from './loop-race-config'
 import type { LoopConfig, LoopSnapshot } from './loop-types'
 
 export const completeObjective: CompleteObjective = {
@@ -38,6 +39,24 @@ export const maintainObjective: MaintainObjective = {
   healthy: { max: 200 },
   sampleEveryMinutes: 60,
   recovery: { consecutiveSamples: 1 }
+}
+
+const approach = { agent: 'claude', model: null, effort: null, hint: null } as const
+
+/** `workers` side by side, each with ten minutes and a dollar. */
+export function raceOf(workers: number, overrides: Partial<LoopRaceConfig> = {}): LoopRaceConfig {
+  return {
+    version: 1,
+    approaches: Array.from({ length: workers }, () => approach),
+    waves: 1,
+    workerMinutes: 10,
+    workerCostUsd: 1,
+    wallMinutes: 60,
+    onStall: false,
+    maxRaces: 1,
+    filesOnly: true,
+    ...overrides
+  }
 }
 
 export function makeExplanation(

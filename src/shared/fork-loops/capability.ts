@@ -13,3 +13,8 @@ export const LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY = 'loops.objective-draft.v
 export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as const
 /** The host measures trade-offs, compares results and serves `loops:chooseCheckpoint`. */
 export const LOOPS_TRADEOFFS_RUNTIME_CAPABILITY = 'loops.tradeoffs.v1' as const
+/**
+ * Accepts `config.race`. No host publishes it until it can also run a race, and an older host
+ * rejects the key.
+ */
+export const LOOPS_RACES_RUNTIME_CAPABILITY = 'loops.races.v1' as const

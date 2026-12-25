@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { LoopBudgetConfigSchema } from '../../shared/fork-loops/loop-budget-config'
+import { LoopRaceConfigSchema } from '../../shared/fork-loops/loop-race-config'
 import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
 import type { LoopConfig, LoopState } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
 
-/** What a loop's row holds for its budget and for anyone acting on what they last saw of it. */
+/** What a loop's row holds for its budget, its races and for anyone acting on what they last saw of it. */
 export type LoopAdaptiveFields = {
   /** Adaptive loops only: time spent waiting on pacing, limit resets or people. */
   externalWaitMs: number
@@ -14,11 +15,12 @@ export type LoopAdaptiveFields = {
   revisions: LoopRevisions
 }
 
-export const ADAPTIVE_READ_COLUMNS = `budget_json, external_wait_ms, pause_requested,
+export const ADAPTIVE_READ_COLUMNS = `budget_json, race_json, external_wait_ms, pause_requested,
   config_revision, action_revision`
 
 export const ADAPTIVE_ROW_SHAPE = {
   budget_json: z.string().nullable(),
+  race_json: z.string().nullable(),
   external_wait_ms: z.number(),
   pause_requested: z.number(),
   config_revision: z.number(),
@@ -34,11 +36,16 @@ export function adaptiveFieldsOf(row: AdaptiveRow): LoopAdaptiveFields {
   }
 }
 
-/** The stored config with its budget, which older builds can't parse as part of `config_json`. */
-export function withStoredBudget(config: LoopConfig, { budget_json: budget }: AdaptiveRow) {
-  return budget === null
-    ? config
-    : { ...config, budget: LoopBudgetConfigSchema.parse(JSON.parse(budget)) }
+/** The stored config with the settings older builds can't parse as part of `config_json`. */
+export function withStoredSettings(
+  config: LoopConfig,
+  { budget_json: budget, race_json: race }: AdaptiveRow
+): LoopConfig {
+  return {
+    ...config,
+    ...(budget === null ? {} : { budget: LoopBudgetConfigSchema.parse(JSON.parse(budget)) }),
+    ...(race === null ? {} : { race: LoopRaceConfigSchema.parse(JSON.parse(race)) })
+  }
 }
 
 export function adaptiveAssignments(
@@ -46,7 +53,8 @@ export function adaptiveAssignments(
 ): [string, Database.BindValue][] {
   const out: [string, Database.BindValue][] = []
   if (patch.config) {
-    out.push(['budget_json', encodeBudget(patch.config)])
+    out.push(['budget_json', encodeSetting(patch.config.budget)])
+    out.push(['race_json', encodeSetting(patch.config.race)])
   }
   if (patch.externalWaitMs !== undefined) {
     out.push(['external_wait_ms', patch.externalWaitMs])
@@ -57,12 +65,20 @@ export function adaptiveAssignments(
   return out
 }
 
-function encodeBudget({ budget }: LoopConfig): string | null {
-  return budget ? JSON.stringify(budget) : null
+function encodeSetting(setting: LoopConfig['budget'] | LoopConfig['race']): string | null {
+  return setting ? JSON.stringify(setting) : null
 }
 
-export function insertBudget(db: Database.Database, loopId: string, config: LoopConfig): void {
-  db.prepare('UPDATE loops SET budget_json = ? WHERE id = ?').run(encodeBudget(config), loopId)
+export function insertSettings(
+  db: Database.Database,
+  loopId: string,
+  { budget, race }: LoopConfig
+): void {
+  db.prepare('UPDATE loops SET budget_json = ?, race_json = ? WHERE id = ?').run(
+    encodeSetting(budget),
+    encodeSetting(race),
+    loopId
+  )
 }
 
 /** Moves the counters that `patch` moves; see `LoopRevisions`. */

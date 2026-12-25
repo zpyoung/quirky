@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopErrorCode } from '../../shared/fork-loops/loop-types'
 import { sessionReaderOf } from './loop-attempt-spending'
@@ -73,6 +74,32 @@ describe('changing the limits of a loop', () => {
     await expect(
       service.edit('loop-1', { budget: { required: ['time'] } }, {}, DESKTOP)
     ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+
+  it('refuses races on a host that can not run them, and still edits a loop that has them', async () => {
+    const race = raceOf(2)
+    const plain = createService({ config: adaptiveLoop() })
+    await expect(plain.service.edit('loop-1', { race }, {}, DESKTOP)).rejects.toEqual(
+      refusedWith('loop_config_unsupported')
+    )
+    // saved by a newer build
+    const { h, service } = createService({ config: adaptiveLoop({ race }) })
+    await service.edit('loop-1', { caps: { maxIterations: 5 } }, {}, DESKTOP)
+    expect(h.row().config.race).toEqual(race)
+    await service.edit('loop-1', { race: null }, {}, DESKTOP)
+    expect(h.row().config).not.toHaveProperty('race')
+  })
+
+  it('drops the races of a loop made Standard, and counts a race as a raised limit', async () => {
+    const { h, service } = createService({ config: adaptiveLoop() })
+    h.deps.raceWorker = () => null
+    await service.edit('loop-1', { race: raceOf(3) }, {}, DESKTOP)
+    expect(h.ledger.events('loop-1').at(-1)?.detail).toContain('from 1 to 3')
+    await expect(service.edit('loop-1', { race: raceOf(4) }, {}, OWN_AGENT)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    await service.edit('loop-1', { adaptive: null }, {}, DESKTOP)
+    expect(h.row().config).not.toHaveProperty('race')
   })
 
   it('still renames a stored loop whose evaluator it would refuse today, and moves its cap', async () => {

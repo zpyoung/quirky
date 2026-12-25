@@ -3,6 +3,7 @@ import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
+import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import {
   RUBRIC_SETUP_PROBLEM_TEXT,
   rubricSetupProblem
@@ -17,6 +18,7 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../shared/fork-loops/loop-types'
+import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
@@ -37,7 +39,7 @@ export function assertLoopSupported(
     driverDeps,
     runtime
   }: {
-    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints'>
+    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints' | 'raceWorker'>
     runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
   },
   stored?: LoopConfig
@@ -47,6 +49,13 @@ export function assertLoopSupported(
   }
   if (config.budget && !config.adaptive) {
     refuse(BUDGET_NEEDS_ADAPTIVE)
+  }
+  if (config.race && !config.adaptive) {
+    refuse(RACE_NEEDS_ADAPTIVE)
+  }
+  // a newer build may have saved it, and an edit of anything else must still work
+  if (config.race && !driverDeps.raceWorker && !structuralValuesEqual(config.race, stored?.race)) {
+    refuse('This host does not race approaches')
   }
   if (config.checkpoints && !driverDeps.checkpoints) {
     throw new LoopStoreError(

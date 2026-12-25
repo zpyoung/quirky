@@ -1,0 +1,119 @@
+import { z } from 'zod'
+import type { BudgetQuality } from '../../packages/plugin-sdk/budget-reservations'
+import type { CandidateStanding } from '../../packages/plugin-sdk/objective-comparison'
+import type { TuiAgent } from '../tui-agent'
+import { isTuiAgent } from '../tui-agent-config'
+import { LoopObservationSchema } from './adaptive-observation'
+import { CheckpointMeasuresSchema } from './loop-checkpoint'
+import type { RaceGain } from './loop-race-comparison'
+import type { LoopRaceConfig, RaceApproach } from './loop-race-config'
+
+/** `compare` never writes to the loop's workspace. */
+export const RacePurposeSchema = z.enum(['apply', 'compare'])
+export type RacePurpose = z.infer<typeof RacePurposeSchema>
+
+export const RaceStateSchema = z.enum([
+  'requested',
+  'calibrating',
+  'running',
+  'checking',
+  'selected',
+  'applying',
+  // open until a person answers
+  'needs-choice',
+  'conflict',
+  'interrupted',
+  // ended
+  'applied',
+  'kept',
+  'compared',
+  'cancelled',
+  'failed'
+])
+export type RaceState = z.infer<typeof RaceStateSchema>
+
+export const RaceWorkerStateSchema = z.enum([
+  'reserved',
+  'creating',
+  'launching',
+  'sent',
+  'stopping',
+  'stopped',
+  'submitted',
+  'checked',
+  // ended without a usable result
+  'duplicate',
+  'unchanged',
+  'unverified',
+  'failed',
+  'late',
+  'cancelled',
+  'unknown-end'
+])
+export type RaceWorkerState = z.infer<typeof RaceWorkerStateSchema>
+
+/** What really ran, never what was asked for. */
+export const RaceBindingSchema = z.object({
+  agent: z.custom<TuiAgent>(isTuiAgent),
+  model: z.string().nullable(),
+  effort: z.string().nullable(),
+  /** The worker's own worktree. */
+  worktreeId: z.string(),
+  paneKey: z.string(),
+  ptyId: z.string().nullable(),
+  sessionId: z.string().nullable()
+})
+export type RaceBinding = z.infer<typeof RaceBindingSchema>
+
+export const RaceMeasurementSchema = z.object({
+  observations: z.array(LoopObservationSchema),
+  doubts: CheckpointMeasuresSchema.shape.doubts,
+  elapsedMs: z.number().int().nonnegative()
+})
+export type RaceMeasurement = z.infer<typeof RaceMeasurementSchema>
+
+export type RaceWorkerView = {
+  lane: number
+  wave: number
+  opId: string
+  state: RaceWorkerState
+  reason: string | null
+  asked: RaceApproach
+  ran: RaceBinding | null
+  /** The checkpoint this worker started from. */
+  parent: number
+  /** The checkpoint of its saved files. */
+  candidate: number | null
+  /** The lane that ended with the same files first. */
+  duplicateOf: number | null
+  measured: RaceMeasurement | null
+  standing: CandidateStanding | null
+  startedAt: number | null
+  endedAt: number | null
+  activeMs: number | null
+  cost: { usd: number | null; heldUsd: number | null; quality: BudgetQuality | 'none' }
+}
+
+export type LoopRaceView = {
+  id: string
+  loopId: string
+  state: RaceState
+  reason: string | null
+  purpose: RacePurpose
+  trigger: 'person' | 'stall'
+  /** The race whose start and shares this one repeats. */
+  compareWith: string | null
+  config: LoopRaceConfig
+  start: { checkpoint: number; measured: RaceMeasurement | null }
+  workers: RaceWorkerView[]
+  selected: number | null
+  /** The comparison's own code. */
+  selectionReason: string | null
+  alternatives: number[]
+  gain: RaceGain | null
+  createdAt: number
+  deadlineAt: number | null
+  endedAt: number | null
+  /** Worktrees Quirky did not remove, and why. */
+  retained: { path: string; reason: string }[]
+}

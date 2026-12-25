@@ -8,6 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import type { AttemptOrigin } from './loop-attempt-input'
+import type { RaceBinding } from '../../shared/fork-loops/loop-race'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -128,6 +129,12 @@ export type LoopEvidenceTools = {
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
+/** Where a race worker's session ran. */
+export type LoopRaceWorkerSession = Pick<RaceBinding, 'agent' | 'worktreeId'> & {
+  /** Its process was seen to end, so its total can't rise any more. */
+  isOver: boolean
+}
+
 export type LoopDriverDeps = {
   store: LoopStore
   runtime: LoopDriverRuntime
@@ -144,6 +151,8 @@ export type LoopDriverDeps = {
   attempts?: LoopAttemptRecorder
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
+  /** What a race worker's operation really ran; null when unknown. Without it no loop may race. */
+  raceWorker?(opId: string): LoopRaceWorkerSession | null
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void

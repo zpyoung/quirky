@@ -10,7 +10,7 @@ import type {
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
-import { insertBudget, revisionAssignments } from './loop-adaptive-columns'
+import { insertSettings, revisionAssignments } from './loop-adaptive-columns'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
 import {
   boundCheck,
@@ -109,7 +109,7 @@ export class LoopStore {
         encodeCheckpointPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.checkpoints)
       )
-      insertBudget(db, input.id, input.config)
+      insertSettings(db, input.id, input.config)
       writeObjective(db, input.id, null, input.config, timestamp)
       return this.requireLoop(db, input.id)
     })

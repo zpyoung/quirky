@@ -69,8 +69,8 @@ type AdaptiveDecisionInput = DecideNextInput & Required<Pick<DecideNextInput, 'a
 export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
-  // older builds parse this strictly, and no decision here reads either setting
-  const { checkpoints: _checkpoints, budget: _budget, ...loop } = input.loop
+  // older builds parse this strictly, and no decision here reads any of these settings
+  const { checkpoints: _checkpoints, budget: _budget, race: _race, ...loop } = input.loop
   return {
     loop,
     state: input.state,
