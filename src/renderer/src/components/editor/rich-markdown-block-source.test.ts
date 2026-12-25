@@ -161,3 +161,45 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
     tildeEditor.destroy()
   }
 })
+
+const NESTED_FENCE = ['````markdown', '```js', 'code', '```', '````', '']
+
+it.each([
+  ['a small file', 'End', [...NESTED_FENCE, 'End', ''].join('\n')],
+  ['a file beyond the character-level cap', 'Intro paragraph.', createBigSource(NESTED_FENCE)]
+])('keeps an untouched code fence that wraps another fence in %s', (_, edited, source) => {
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    appendToText(editor, edited, 'XYZ')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace(edited, `${edited}XYZ`)
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it.each([
+  ['a fence', '```js\ncode\n```', '````'],
+  ['a longer fence', '````md\n```\n````', '`````'],
+  ['an indented fence', '  ```\n  code\n  ```', '````'],
+  ['backticks inside a line', "const fence = '```'", '```']
+])('reopens a code block after %s is added to its code', (_, added, fence) => {
+  const editor = createEditor('```text\nTemplate:\n```\n\nEnd\n')
+  let reopened: Editor | undefined
+  try {
+    appendToText(editor, 'Template:', `\n${added}`)
+    const markdown = editor.getMarkdown()
+    expect(markdown).toBe(`${fence}text\nTemplate:\n${added}\n${fence}\n\nEnd`)
+    reopened = createEditor(markdown)
+    expect(reopened.state.doc.toJSON()).toEqual(editor.state.doc.toJSON())
+  } finally {
+    editor.destroy()
+    reopened?.destroy()
+  }
+})
