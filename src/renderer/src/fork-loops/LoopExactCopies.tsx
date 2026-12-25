@@ -117,8 +117,8 @@ function ExactCopyRow({
         onCheckedChange={(checked) => onToggle(ref, checked === true)}
       />
       <div className="min-w-0 space-y-1">
-        <Label htmlFor={id} className="block leading-snug break-words">
-          {name}
+        <Label htmlFor={id} className="block break-words">
+          <span className="leading-snug">{name}</span>
         </Label>
         <p id={`${id}-detail`} className="text-xs break-words text-muted-foreground">
           {detail}
@@ -132,9 +132,7 @@ function ExactCopyRow({
               checked={chosen.required}
               onCheckedChange={(checked) => onRequire(ref, checked === true)}
             />
-            <Label htmlFor={`${id}-required`} className="text-xs font-normal">
-              {required}
-            </Label>
+            <Label htmlFor={`${id}-required`}>{required}</Label>
           </div>
         ) : null}
       </div>
