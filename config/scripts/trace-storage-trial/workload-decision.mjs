@@ -4,7 +4,7 @@ import { FAILURE_CLASSES } from './workload-problems.mjs'
 const CONTROL = '-control'
 
 /** One round's p95 of a workload. An erase happens once in a round. */
-export function roundP95(trial, workload) {
+function roundP95(trial, workload) {
   return workload === 'erasure'
     ? trial.once.eraseMs
     : nearestRank(
