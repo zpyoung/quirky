@@ -113,6 +113,8 @@ async function arrangeWithKeyboard(page: Page, frame: FrameLocator) {
   await frame.locator('#refresh').press('Tab')
   await expectKeyboardOn(frame.locator('#go-home'))
   await frame.locator('#go-home').press('Tab')
+  await expectKeyboardOn(control('Start work'))
+  await control('Start work').press('Tab')
   await expectKeyboardOn(control('Compact'))
   await control('Compact').press('Enter')
   await expect(frame.locator('#home')).toHaveClass(/compact/)
