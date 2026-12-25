@@ -396,6 +396,8 @@ describe('stop and erase', () => {
     now += 1000
 
     const erasing = service.erase(ALPHA, 'pi')
+    // The erase has noted its time by now, so only the event's own tombstone can refuse it.
+    await service.status()
     now += 1000
     expect((await send(['beta-1'], session(BETA_WORKSPACE))).receipts).toMatchObject([
       { status: 'accepted' }

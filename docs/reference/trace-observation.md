@@ -180,7 +180,7 @@ including one that is offline or no longer connected, and is asked again after a
 The host's copy is confirmed once its file is rebuilt, because SQLite can keep copies of deleted rows.
 The events go in steps, and the host goes on with its chats in between. At the default limit that takes
 a second or two. A history of hundreds of megabytes can take half a minute, and the erase then shows as
-pending meanwhile. Two parts can't be split, and each can hold up the whole host for a second or two with
+pending meanwhile. Two parts can't be split, and each can hold up the whole host for a few seconds with
 a file that large: burying the erased events at the start, and rebuilding the file at the end, which
 also copies what other grants keep in it.
 Tombstones refuse an erased event that is sent again. They hold a keyed hash and no content.

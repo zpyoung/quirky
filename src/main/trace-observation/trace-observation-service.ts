@@ -1,7 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { setImmediate as otherWork } from 'node:timers/promises'
 import {
   negotiateTrajectory,
   readTrajectoryEvent,
@@ -40,6 +39,7 @@ import {
 import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
+import { TraceHistoryPurge } from './trace-history-purge'
 import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
@@ -108,19 +108,23 @@ type Admission = { grant: TraceScopeRecord & { collection: string }; place: Trac
 export class TraceObservationService {
   private readonly now: () => number
   private readonly dispatch: TraceStoreDispatch
+  private readonly hostPurge: TraceHistoryPurge
   private control: TraceControlStore | null = null
   private events: TraceEventStore | null = null
   private opening: Promise<void> | null = null
-  private purging: Promise<void> = Promise.resolve()
   private sweepTimer: NodeJS.Timeout | null = null
   private closed = false
 
   constructor(private readonly deps: TraceObservationDeps) {
     this.now = deps.now ?? Date.now
-    this.dispatch = new TraceStoreDispatch({
+    const stores = {
       control: () => this.control,
       events: () => this.openEvents(),
-      now: this.now,
+      now: this.now
+    }
+    this.hostPurge = new TraceHistoryPurge(stores)
+    this.dispatch = new TraceStoreDispatch({
+      ...stores,
       callTimeoutMs: deps.callTimeoutMs
     })
   }
@@ -200,7 +204,7 @@ export class TraceObservationService {
   async erase(project: string, agent: string, waitMs = 0): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
     control.erase(grant, this.now())
-    const purged = this.purgeHost()
+    const purged = this.hostPurge.run()
     this.dispatch.wakeForErase()
     await (waitMs > 0
       ? Promise.race([
@@ -426,7 +430,7 @@ export class TraceObservationService {
   private async sweep(): Promise<void> {
     try {
       if (await this.openControl()) {
-        await this.purgeHost()
+        await this.hostPurge.run()
         this.applyLimits()
         if (this.control && this.events) {
           forgetEmptyCollections(this.control, this.events)
@@ -437,45 +441,6 @@ export class TraceObservationService {
       }
     } catch (error) {
       console.warn('[trace-observation] the sweep failed:', failureName(error))
-    }
-  }
-
-  /** One run at a time. A failed deletion stays pending and is no error here. */
-  private purgeHost(): Promise<void> {
-    this.purging = this.purging.then(async () => {
-      try {
-        await this.purgePending()
-      } catch (error) {
-        console.warn('[trace-observation] a deletion is still pending:', failureName(error))
-      }
-    })
-    return this.purging
-  }
-
-  private async purgePending(): Promise<void> {
-    for (const purge of this.control?.pendingPurges(HOST_TRACE_STORE) ?? []) {
-      const { control } = this
-      control?.notePurgeAttempt(purge.id, HOST_TRACE_STORE)
-      const events = this.openEvents()
-      if (!control || !events) {
-        control?.notePurgeFailure(purge.id, HOST_TRACE_STORE, 'offline')
-        return
-      }
-      try {
-        // Buried first, so a retry that arrives after the delete is still refused.
-        while (events.eraseSome(purge.collections, (tags) => control.bury(purge.scope, tags))) {
-          await otherWork()
-          if (this.closed) {
-            return
-          }
-        }
-        events.purge(purge.collections)
-        control.discardDeletedKeys()
-        control.acknowledgePurge(purge.id, HOST_TRACE_STORE, this.now())
-      } catch (error) {
-        console.warn('[trace-observation] a deletion is still pending:', failureName(error))
-        control.notePurgeFailure(purge.id, HOST_TRACE_STORE, 'failed')
-      }
     }
   }
 
@@ -517,8 +482,8 @@ export class TraceObservationService {
     if (!this.events && !this.closed) {
       try {
         this.events = TraceEventStore.open(join(this.deps.directory, 'events.sqlite'))
-        // This storage may have missed an erase while it was offline.
-        void this.purgeHost()
+        // Before anything is read or written: this storage may have missed an erase while offline.
+        this.hostPurge.run().catch(() => {})
       } catch (error) {
         console.warn('[trace-observation] event storage is offline:', failureName(error))
       }

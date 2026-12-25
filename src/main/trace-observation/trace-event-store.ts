@@ -211,27 +211,28 @@ export class TraceEventStore {
     })
   }
 
-  /** Deletes some of these collections' events, once `bury` has their tags. False when none are left. */
-  eraseSome(collections: readonly string[], bury: (tags: Buffer[]) => void): boolean {
-    for (const id of collections) {
-      const rows = this.db
-        .prepare(
-          `SELECT position, tag FROM event INDEXED BY event_order
-           WHERE collection = ? ORDER BY position LIMIT ${ERASE_STEP}`
-        )
+  tags(collections: readonly string[]): Buffer[] {
+    return collections.flatMap((id) =>
+      this.db
+        .prepare('SELECT tag FROM event INDEXED BY event_order WHERE collection = ?')
         .all(id)
-      const last = rows.at(-1)
-      if (last) {
-        bury(rows.map(tagOf))
-        this.db
-          .prepare(
-            'DELETE FROM event INDEXED BY event_order WHERE collection = ? AND position <= ?'
-          )
-          .run(id, integer(last, 'position'))
-        return true
-      }
-    }
-    return false
+        .map(tagOf)
+    )
+  }
+
+  /** Deletes some of these collections' events. False when none are left. */
+  eraseSome(collections: readonly string[]): boolean {
+    return collections.some((id) => {
+      const { changes } = this.db
+        .prepare(
+          `DELETE FROM event WHERE position IN (
+             SELECT position FROM event INDEXED BY event_order
+             WHERE collection = ? ORDER BY position LIMIT ${ERASE_STEP}
+           )`
+        )
+        .run(id)
+      return Number(changes) > 0
+    })
   }
 
   /** Returns only when the bytes are gone from the file and its log. */
