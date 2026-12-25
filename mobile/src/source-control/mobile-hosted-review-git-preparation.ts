@@ -4,7 +4,14 @@ import {
   refusedRpcMessageOrFallback
 } from '../transport/rpc-refusal-message'
 import type { RpcResponse } from '../transport/types'
-import { gitBulkStageRun, gitCommitRun, gitPushRun } from './mobile-git-mutation-operations'
+import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import {
+  GIT_COMMIT_RPC_TIMEOUT_MS,
+  GIT_COMMIT_UNCONFIRMED,
+  gitBulkStageRun,
+  gitCommitRun,
+  gitPushRun
+} from './mobile-git-mutation-operations'
 import { gitStatusProjectionRead } from './mobile-git-read-operations'
 import type { MobileGitStatusResult } from './mobile-git-status'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
@@ -14,6 +21,11 @@ export type MobileHostedReviewStatusReadResult =
   | { ok: false; error: string }
 
 export type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
+
+/** `unconfirmed`: the reply was lost, so the host may still commit. */
+export type MobileHostedReviewCommitResult =
+  | { ok: true }
+  | { ok: false; error: string; unconfirmed?: true }
 
 export async function readMobileHostedReviewGitStatus(
   client: RpcOperationSender,
@@ -90,11 +102,18 @@ export async function commitMobileHostedReviewStagedChanges(
   client: RpcOperationSender,
   worktreeId: string,
   message: string
-): Promise<MobileHostedReviewMutationResult> {
+): Promise<MobileHostedReviewCommitResult> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(client, { worktree: `id:${worktreeId}`, message })
+    reply = await gitCommitRun.request(
+      client,
+      { worktree: `id:${worktreeId}`, message },
+      { timeoutMs: GIT_COMMIT_RPC_TIMEOUT_MS }
+    )
   } catch (error) {
+    if (isRpcDeliveryUnknown(error)) {
+      return { ok: false, error: GIT_COMMIT_UNCONFIRMED, unconfirmed: true }
+    }
     return { ok: false, error: error instanceof Error ? error.message : 'Commit failed' }
   }
   let outcome: ReturnType<typeof gitCommitRun.interpret>

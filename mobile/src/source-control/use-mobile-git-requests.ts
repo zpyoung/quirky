@@ -1,12 +1,21 @@
 import { useCallback } from 'react'
 import type { ConnectionState, RpcSuccess } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
+import { isRpcDeliveryUnknown, markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../src/shared/git-rebase-source'
+import { GIT_COMMIT_RPC_TIMEOUT_MS, GIT_COMMIT_UNCONFIRMED } from './mobile-git-mutation-operations'
 import {
   isMobileGitUnavailable,
   type MobileGitStatusResult,
   type MobileGitUpstreamStatus
 } from './mobile-git-status'
 import type { GitCommitResult, GitRequestError } from './mobile-source-control-screen-state'
+
+// Methods the host lets run past the default RPC deadline.
+const GIT_REQUEST_TIMEOUT_MS = new Map([
+  ['git.commit', GIT_COMMIT_RPC_TIMEOUT_MS],
+  ['git.rebaseFromBase', REBASE_FROM_BASE_RPC_TIMEOUT_MS]
+])
 
 type Params = {
   client: RpcClient | null
@@ -22,10 +31,12 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
       if (!client || connState !== 'connected') {
         throw new Error('Waiting for desktop...')
       }
-      const response = await client.sendRequest(method, {
-        worktree: `id:${worktreeId}`,
-        ...params
-      })
+      const timeoutMs = GIT_REQUEST_TIMEOUT_MS.get(method)
+      const response = await client.sendRequest(
+        method,
+        { worktree: `id:${worktreeId}`, ...params },
+        timeoutMs === undefined ? undefined : { timeoutMs }
+      )
       if (!response.ok) {
         const error = new Error(
           response.error?.message || 'Source control action failed'
@@ -40,7 +51,13 @@ export function useMobileGitRequests({ client, connState, worktreeId }: Params) 
 
   const sendCommitRequest = useCallback(
     async (message: string): Promise<GitCommitResult> => {
-      const result = await sendGitRequest<GitCommitResult>('git.commit', { message })
+      const result = await sendGitRequest<GitCommitResult>('git.commit', { message }).catch(
+        (err: unknown) => {
+          throw isRpcDeliveryUnknown(err)
+            ? markRpcDeliveryUnknown(new Error(GIT_COMMIT_UNCONFIRMED, { cause: err }))
+            : err
+        }
+      )
       if (!result || result.success !== true) {
         throw new Error(result?.error || 'Commit failed')
       }

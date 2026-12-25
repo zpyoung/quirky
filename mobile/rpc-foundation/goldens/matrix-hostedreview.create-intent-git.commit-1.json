@@ -62,68 +62,6 @@
         }
       }
     },
-    "0e4c5b9b4b61": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "success": true
-          }
-        }
-      }
-    },
-    "0f6982ada2e6": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
     "10f528114aef": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 9,
@@ -202,97 +140,6 @@
         }
       }
     },
-    "1b8d094a21ff": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
-          "id": "frame-5",
-          "ok": false
-        }
-      }
-    },
-    "1d83527e29e1": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
-    },
     "1dcf573f4df7": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -353,6 +200,44 @@
       "ordinal": 15,
       "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
+    "2046d39fa70b": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
+          }
+        }
+      }
+    },
     "22cb4850c7e9": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 9,
@@ -388,37 +273,59 @@
         }
       }
     },
-    "2c2046d134fc": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
+    "2532668b9e98": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "commitMessage": "feat: recorded",
+        "committed": {
+          "$rpc": "undefined"
         },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "error": "refused"
+        "error": "The host did not confirm the commit, so it may still be running. Refresh to check before committing again.",
+        "ok": false,
+        "status": {
+          "branch": "feature",
+          "conflictOperation": "unknown",
+          "entries": [
+            {
+              "added": {
+                "$rpc": "undefined"
+              },
+              "area": "staged",
+              "conflictKind": {
+                "$rpc": "undefined"
+              },
+              "conflictStatus": {
+                "$rpc": "undefined"
+              },
+              "conflictStatusSource": {
+                "$rpc": "undefined"
+              },
+              "oldPath": {
+                "$rpc": "undefined"
+              },
+              "path": "src/app.ts",
+              "removed": {
+                "$rpc": "undefined"
+              },
+              "status": "modified"
+            }
+          ],
+          "head": "abc1234",
+          "upstreamStatus": {
+            "ahead": 1,
+            "behind": 0,
+            "behindCommitsArePatchEquivalent": {
+              "$rpc": "undefined"
+            },
+            "hasConfiguredPushTarget": {
+              "$rpc": "undefined"
+            },
+            "hasUpstream": true,
+            "upstreamName": {
+              "$rpc": "undefined"
+            }
           }
         }
       }
@@ -530,10 +437,82 @@
         }
       }
     },
+    "35f486d33d8c": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-5",
+          "ok": false
+        }
+      }
+    },
     "395c47c3d42e": {
       "name": "hostedReview.getCreationEligibility#1",
       "ordinal": 17,
       "json": "{\"id\":\"frame-7\",\"deviceToken\":\"recording-device\",\"method\":\"hostedReview.getCreationEligibility\",\"params\":{\"repo\":\"id:repo42\",\"worktree\":\"id:repo42::/p\",\"branch\":\"feature\",\"base\":null,\"hasUncommittedChanges\":false,\"hasUpstream\":true,\"ahead\":1,\"behind\":0,\"linkedGitHubPR\":null,\"linkedGitLabMR\":null}}"
+    },
+    "41a3787fb556": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-5",
+          "ok": false
+        }
+      }
     },
     "42e0a785c289": {
       "name": "hostedReview.getCreationEligibility#1",
@@ -574,38 +553,6 @@
       "settlement": {
         "status": "pending",
         "startedAt": 0
-      }
-    },
-    "4363d8f64a82": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true
-        }
       }
     },
     "43ccfe31d2a4": {
@@ -652,12 +599,7 @@
         }
       }
     },
-    "49a4ef454656": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 10,
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"git.generateCommitMessage\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
-    },
-    "4c0e79676616": {
+    "442a95da5bb3": {
       "name": "git.commit#1",
       "ordinal": 12,
       "args": [
@@ -675,18 +617,79 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
       "settlement": {
-        "status": "rejected",
+        "status": "fulfilled",
         "startedAt": 0,
         "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
+        }
+      }
+    },
+    "49a4ef454656": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"git.generateCommitMessage\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
+    },
+    "4e41eb07f074": {
+      "outcome": {
+        "commitMessage": "feat: recorded",
+        "committed": {
+          "$rpc": "undefined"
+        },
+        "error": "The host did not confirm the commit, so it may still be running. Refresh to check before committing again.",
+        "ok": false,
+        "status": {
+          "branch": "feature",
+          "conflictOperation": "unknown",
+          "entries": [
+            {
+              "added": {
+                "$rpc": "undefined"
+              },
+              "area": "staged",
+              "conflictKind": {
+                "$rpc": "undefined"
+              },
+              "conflictStatus": {
+                "$rpc": "undefined"
+              },
+              "conflictStatusSource": {
+                "$rpc": "undefined"
+              },
+              "oldPath": {
+                "$rpc": "undefined"
+              },
+              "path": "src/app.ts",
+              "removed": {
+                "$rpc": "undefined"
+              },
+              "status": "modified"
+            }
+          ],
+          "head": "abc1234",
+          "upstreamStatus": {
+            "ahead": 1,
+            "behind": 0,
+            "behindCommitsArePatchEquivalent": {
+              "$rpc": "undefined"
+            },
+            "hasConfiguredPushTarget": {
+              "$rpc": "undefined"
+            },
+            "hasUpstream": true,
+            "upstreamName": {
+              "$rpc": "undefined"
+            }
+          }
         }
       }
     },
@@ -801,42 +804,6 @@
         }
       }
     },
-    "6aba87c37f1b": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-5",
-          "ok": false
-        }
-      }
-    },
     "6b3d90cdf382": {
       "name": "hostedReview.create#1",
       "ordinal": 26,
@@ -868,91 +835,6 @@
       "settlement": {
         "status": "pending",
         "startedAt": 0
-      }
-    },
-    "6b56f90b3abe": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "transport failure",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "6ba30d61e50b": {
-      "outcome": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
       }
     },
     "6e12eca3f727": {
@@ -1046,61 +928,6 @@
       "ordinal": 22,
       "json": "{\"id\":\"frame-9\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
-    "71d1010eb04f": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "transport failure",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
-    },
     "72b388fd3302": {
       "outcome": "unrun"
     },
@@ -1160,6 +987,41 @@
       "name": "hostedReview.create#1",
       "ordinal": 27,
       "json": "{\"id\":\"frame-11\",\"deviceToken\":\"recording-device\",\"method\":\"hostedReview.create\",\"params\":{\"repo\":\"id:repo42\",\"worktree\":\"id:repo42::/p\",\"provider\":\"github\",\"base\":\"main\",\"head\":\"feature\",\"title\":\"Host title\",\"body\":\"Host body\",\"draft\":false}}"
+    },
+    "7a95afc12d69": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
+        }
+      }
     },
     "7b98416e2b81": {
       "name": "git.status#3",
@@ -1257,6 +1119,39 @@
         }
       }
     },
+    "7fa0418b65d2": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
     "81faa0ecff79": {
       "name": "git.bulkStage#1",
       "ordinal": 4,
@@ -1288,41 +1183,6 @@
           "ok": true,
           "result": {
             "ok": true
-          }
-        }
-      }
-    },
-    "824c192eecf6": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "$rpc": "null"
           }
         }
       }
@@ -1627,6 +1487,41 @@
       "ordinal": 7,
       "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
+    "a5179846f347": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "success": true
+          }
+        }
+      }
+    },
     "aceb861a4f8d": {
       "outcome": {
         "commitMessage": "feat: recorded",
@@ -1684,7 +1579,7 @@
       "ordinal": 8,
       "value": "generating_commit_message"
     },
-    "ba600028c3e1": {
+    "c0ceed1f2123": {
       "name": "git.commit#1",
       "ordinal": 12,
       "args": [
@@ -1702,7 +1597,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -1714,47 +1609,9 @@
           "id": "frame-5",
           "ok": true,
           "result": {
-            "error": {
-              "message": "inner refused"
-            },
+            "error": "inner refused",
             "ok": false
           }
-        }
-      }
-    },
-    "c905a961561a": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-5",
-          "ok": false
         }
       }
     },
@@ -1811,6 +1668,69 @@
             }
           }
         }
+      }
+    },
+    "d6d48abd921c": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-5",
+          "ok": false
+        }
+      }
+    },
+    "d799362a2e70": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
       }
     },
     "d7fed979e629": {
@@ -1891,22 +1811,7 @@
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
-    "e20a71f63f51": {
-      "name": "git.bulkStage#1",
-      "ordinal": 5,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"git.bulkStage\",\"params\":{\"worktree\":\"id:repo42::/p\",\"filePaths\":[\"src/new.ts\"]}}"
-    },
-    "e6dbcef99c41": {
-      "name": "hostedReview.getCreationEligibility#2",
-      "ordinal": 24,
-      "json": "{\"id\":\"frame-10\",\"deviceToken\":\"recording-device\",\"method\":\"hostedReview.getCreationEligibility\",\"params\":{\"repo\":\"id:repo42\",\"worktree\":\"id:repo42::/p\",\"branch\":\"feature\",\"base\":null,\"hasUncommittedChanges\":false,\"hasUpstream\":true,\"ahead\":0,\"behind\":0,\"linkedGitHubPR\":null,\"linkedGitLabMR\":null}}"
-    },
-    "e83dca631c9c": {
-      "name": "progress",
-      "ordinal": 3,
-      "value": "staging"
-    },
-    "ef22f82ab412": {
+    "deeb59fdadf9": {
       "name": "git.commit#1",
       "ordinal": 12,
       "args": [
@@ -1924,75 +1829,35 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
+        "status": "rejected",
         "startedAt": 0,
         "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
+        "error": {
+          "category": "Error",
+          "message": "transport failure",
+          "isRpcDeliveryUnknown": true
         }
       }
     },
-    "f16335c11521": {
-      "outcome": {
-        "commitMessage": "feat: recorded",
-        "committed": false,
-        "error": "transport failure",
-        "ok": false,
-        "status": {
-          "branch": "feature",
-          "conflictOperation": "unknown",
-          "entries": [
-            {
-              "added": {
-                "$rpc": "undefined"
-              },
-              "area": "staged",
-              "conflictKind": {
-                "$rpc": "undefined"
-              },
-              "conflictStatus": {
-                "$rpc": "undefined"
-              },
-              "conflictStatusSource": {
-                "$rpc": "undefined"
-              },
-              "oldPath": {
-                "$rpc": "undefined"
-              },
-              "path": "src/app.ts",
-              "removed": {
-                "$rpc": "undefined"
-              },
-              "status": "modified"
-            }
-          ],
-          "head": "abc1234",
-          "upstreamStatus": {
-            "ahead": 1,
-            "behind": 0,
-            "behindCommitsArePatchEquivalent": {
-              "$rpc": "undefined"
-            },
-            "hasConfiguredPushTarget": {
-              "$rpc": "undefined"
-            },
-            "hasUpstream": true,
-            "upstreamName": {
-              "$rpc": "undefined"
-            }
-          }
-        }
-      }
+    "e20a71f63f51": {
+      "name": "git.bulkStage#1",
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"git.bulkStage\",\"params\":{\"worktree\":\"id:repo42::/p\",\"filePaths\":[\"src/new.ts\"]}}"
+    },
+    "e6dbcef99c41": {
+      "name": "hostedReview.getCreationEligibility#2",
+      "ordinal": 24,
+      "json": "{\"id\":\"frame-10\",\"deviceToken\":\"recording-device\",\"method\":\"hostedReview.getCreationEligibility\",\"params\":{\"repo\":\"id:repo42\",\"worktree\":\"id:repo42::/p\",\"branch\":\"feature\",\"base\":null,\"hasUncommittedChanges\":false,\"hasUpstream\":true,\"ahead\":0,\"behind\":0,\"linkedGitHubPR\":null,\"linkedGitLabMR\":null}}"
+    },
+    "e83dca631c9c": {
+      "name": "progress",
+      "ordinal": 3,
+      "value": "staging"
     },
     "f192f1898bef": {
       "name": "git.commit#1",
@@ -2003,6 +1868,38 @@
       "name": "progress",
       "ordinal": 18,
       "value": "pushing"
+    },
+    "fe096b11229e": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true
+        }
+      }
     },
     "ffef2a178ce4": {
       "name": "worktree.set#1",
@@ -2057,7 +1954,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2081,7 +1978,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -2109,7 +2006,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -2139,7 +2036,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2181,7 +2078,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2225,7 +2122,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4363d8f64a82"
+            "fe096b11229e"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2249,7 +2146,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4363d8f64a82"
+            "fe096b11229e"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2273,7 +2170,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4363d8f64a82"
+            "fe096b11229e"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2297,7 +2194,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4363d8f64a82"
+            "fe096b11229e"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2321,7 +2218,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "824c192eecf6"
+            "442a95da5bb3"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2345,7 +2242,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "824c192eecf6"
+            "442a95da5bb3"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2369,7 +2266,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "824c192eecf6"
+            "442a95da5bb3"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2393,7 +2290,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "824c192eecf6"
+            "442a95da5bb3"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2417,7 +2314,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "2c2046d134fc"
+            "7a95afc12d69"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2441,7 +2338,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "2c2046d134fc"
+            "7a95afc12d69"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2465,7 +2362,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "2c2046d134fc"
+            "7a95afc12d69"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2489,7 +2386,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "2c2046d134fc"
+            "7a95afc12d69"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2513,7 +2410,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ef22f82ab412"
+            "c0ceed1f2123"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2537,7 +2434,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ef22f82ab412"
+            "c0ceed1f2123"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2561,7 +2458,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ef22f82ab412"
+            "c0ceed1f2123"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2585,7 +2482,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ef22f82ab412"
+            "c0ceed1f2123"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2609,7 +2506,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ba600028c3e1"
+            "2046d39fa70b"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2633,7 +2530,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ba600028c3e1"
+            "2046d39fa70b"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2657,7 +2554,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ba600028c3e1"
+            "2046d39fa70b"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2681,7 +2578,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "ba600028c3e1"
+            "2046d39fa70b"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2705,7 +2602,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "c905a961561a"
+            "d6d48abd921c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2729,7 +2626,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "c905a961561a"
+            "d6d48abd921c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2753,7 +2650,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "c905a961561a"
+            "d6d48abd921c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2777,7 +2674,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "c905a961561a"
+            "d6d48abd921c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2801,7 +2698,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "1b8d094a21ff"
+            "41a3787fb556"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2825,7 +2722,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "1b8d094a21ff"
+            "41a3787fb556"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2849,7 +2746,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "1b8d094a21ff"
+            "41a3787fb556"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2873,7 +2770,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "1b8d094a21ff"
+            "41a3787fb556"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2897,7 +2794,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6aba87c37f1b"
+            "35f486d33d8c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2921,7 +2818,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6aba87c37f1b"
+            "35f486d33d8c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2945,7 +2842,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6aba87c37f1b"
+            "35f486d33d8c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2969,7 +2866,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6aba87c37f1b"
+            "35f486d33d8c"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2993,7 +2890,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6b56f90b3abe"
+            "deeb59fdadf9"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3003,9 +2900,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3017,7 +2914,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6b56f90b3abe"
+            "deeb59fdadf9"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3027,9 +2924,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3041,7 +2938,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6b56f90b3abe"
+            "deeb59fdadf9"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3051,9 +2948,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3065,7 +2962,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "6b56f90b3abe"
+            "deeb59fdadf9"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3075,9 +2972,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "71d1010eb04f"
+            "run": "2532668b9e98"
           },
-          "state": "f16335c11521",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3089,7 +2986,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4c0e79676616"
+            "7fa0418b65d2"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3099,9 +2996,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3113,7 +3010,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4c0e79676616"
+            "7fa0418b65d2"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3123,9 +3020,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3137,7 +3034,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4c0e79676616"
+            "7fa0418b65d2"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3147,9 +3044,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       },
@@ -3161,7 +3058,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "4c0e79676616"
+            "7fa0418b65d2"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -3171,9 +3068,9 @@
             "f192f1898bef"
           ],
           "settlements": {
-            "run": "1d83527e29e1"
+            "run": "2532668b9e98"
           },
-          "state": "6ba30d61e50b",
+          "state": "4e41eb07f074",
           "effects": ["e83dca631c9c", "b2ae4b8e30b7", "682fbd1f6b74"]
         }
       }

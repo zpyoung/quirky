@@ -71,68 +71,6 @@
         "ok": false
       }
     },
-    "0e4c5b9b4b61": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "success": true
-          }
-        }
-      }
-    },
-    "0f6982ada2e6": {
-      "name": "git.commit#1",
-      "ordinal": 12,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.commit"
-        },
-        {
-          "name": "params",
-          "value": {
-            "message": "feat: recorded",
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
     "10f528114aef": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 9,
@@ -1018,6 +956,41 @@
         "ok": false
       }
     },
+    "a5179846f347": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "success": true
+          }
+        }
+      }
+    },
     "aa8b30457cff": {
       "outcome": {
         "error": "outer refused",
@@ -1095,6 +1068,33 @@
             "error": "refused"
           }
         }
+      }
+    },
+    "d799362a2e70": {
+      "name": "git.commit#1",
+      "ordinal": 12,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.commit"
+        },
+        {
+          "name": "params",
+          "value": {
+            "message": "feat: recorded",
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 600000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
       }
     },
     "d7fed979e629": {
@@ -1383,7 +1383,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -1407,7 +1407,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -1435,7 +1435,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -1465,7 +1465,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1507,7 +1507,7 @@
             "81faa0ecff79",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1563,7 +1563,7 @@
             "ea96738de3dd",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -1587,7 +1587,7 @@
             "ea96738de3dd",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -1615,7 +1615,7 @@
             "ea96738de3dd",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -1645,7 +1645,7 @@
             "ea96738de3dd",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1687,7 +1687,7 @@
             "ea96738de3dd",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1743,7 +1743,7 @@
             "e0f9e0ca3b8c",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -1767,7 +1767,7 @@
             "e0f9e0ca3b8c",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -1795,7 +1795,7 @@
             "e0f9e0ca3b8c",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -1825,7 +1825,7 @@
             "e0f9e0ca3b8c",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1867,7 +1867,7 @@
             "e0f9e0ca3b8c",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -1923,7 +1923,7 @@
             "d6e53bbca2a1",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -1947,7 +1947,7 @@
             "d6e53bbca2a1",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -1975,7 +1975,7 @@
             "d6e53bbca2a1",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -2005,7 +2005,7 @@
             "d6e53bbca2a1",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2047,7 +2047,7 @@
             "d6e53bbca2a1",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2103,7 +2103,7 @@
             "5fbbfb4b027a",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2127,7 +2127,7 @@
             "5fbbfb4b027a",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -2155,7 +2155,7 @@
             "5fbbfb4b027a",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -2185,7 +2185,7 @@
             "5fbbfb4b027a",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2227,7 +2227,7 @@
             "5fbbfb4b027a",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2283,7 +2283,7 @@
             "3d2c64102f04",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0f6982ada2e6"
+            "d799362a2e70"
           ],
           "payloads": [
             "ddee63fd3bf5",
@@ -2307,7 +2307,7 @@
             "3d2c64102f04",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
           ],
@@ -2335,7 +2335,7 @@
             "3d2c64102f04",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "d7fed979e629"
@@ -2365,7 +2365,7 @@
             "3d2c64102f04",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
@@ -2407,7 +2407,7 @@
             "3d2c64102f04",
             "d921a388f59f",
             "22cb4850c7e9",
-            "0e4c5b9b4b61",
+            "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
             "6e227482ca80",
