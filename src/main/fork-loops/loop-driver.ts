@@ -21,7 +21,7 @@ import {
   relaunchLoopAgent,
   resolvePane
 } from './loop-agent-session'
-import type { StoredLoop, LoopPatch } from './loop-database'
+import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
   buildRuntimeState,
@@ -456,17 +456,15 @@ export class LoopDriver {
     if (freshForUsage && !ctx.usageBefore) {
       ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
     }
-    await this.endIteration(ctx, settlement, undefined, pane.handle)
-    if (item && settlement.kind === 'settled') {
-      store.setQueueItemState(this.loopId, item.id, 'done')
-    }
+    await this.endIteration(ctx, settlement, undefined, pane.handle, item)
   }
 
   private async endIteration(
     ctx: IterationContext,
     settlement: IterationSettlement,
     failure?: string,
-    paneHandle?: string
+    paneHandle?: string,
+    item: QueueItem | null = null
   ): Promise<void> {
     if (this.disposed || settlement.kind === 'unverifiable') {
       return
@@ -510,6 +508,10 @@ export class LoopDriver {
       ...(gathered ? { outputTail: gathered.outputTail } : {}),
       error
     })
+    // written with the iteration's end so a quit cannot leave one recorded without the other
+    if (item && settlement.kind === 'settled') {
+      store.setQueueItemState(this.loopId, item.id, 'done')
+    }
     const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
     this.latestDone = ctx.loop.config.done
     this.latest = {

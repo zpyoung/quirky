@@ -170,8 +170,10 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
-[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts). While the host is running, a crashed
-iteration is retried once, and a send that fails after writing counts as a crash.
+[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts). Quitting during a check leaves the
+queue item in flight, so the repeat works on the same item. **Test**: "repeats the same queue item after
+quitting during its check" in that file. While the host is running, a crashed iteration is retried once, and
+a send that fails after writing counts as a crash.
 
 ## What providers can do
 
@@ -329,7 +331,6 @@ Nobody has shown these either way. Don't build on them.
 - Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
 - Heimdall: whether a worker's question can be lost when the host exits while saving it.
 - Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
-- Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
 - Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.
