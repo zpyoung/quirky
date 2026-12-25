@@ -48,14 +48,10 @@ export function readBrowserGuestDiscardBlock(
   if (options.devToolsActive) {
     return 'devtools'
   }
-  if (guest.debugger.isAttached()) {
-    return 'debugger'
-  }
+  // Page content comes before 'debugger' and 'loading', which would otherwise hide it from
+  // holdsUnrestorableBrowserGuestState.
   if (hasBrowserGuestEdits(guest)) {
     return 'edits'
-  }
-  if (guest.isLoading()) {
-    return 'loading'
   }
   if (formResults.has(guest)) {
     return 'form-data'
@@ -66,8 +62,30 @@ export function readBrowserGuestDiscardBlock(
     formResults.add(guest)
     return 'form-data'
   }
+  if (guest.debugger.isAttached()) {
+    return 'debugger'
+  }
+  if (guest.isLoading()) {
+    return 'loading'
+  }
   if (formData === 'unknown') {
     return 'history-unavailable'
   }
   return null
+}
+
+const UNRESTORABLE_STATE_BLOCKS: ReadonlySet<BrowserGuestDiscardBlock | null> = new Set([
+  'audio',
+  'capture',
+  'devtools',
+  'edits',
+  'form-data'
+])
+
+/** The worktree budget must bound memory, so transient or unknown blocks do not hold a page there. */
+export function holdsUnrestorableBrowserGuestState(
+  guest: Electron.WebContents,
+  options: { devToolsActive: boolean }
+): boolean {
+  return UNRESTORABLE_STATE_BLOCKS.has(readBrowserGuestDiscardBlock(guest, options))
 }
