@@ -304,6 +304,112 @@ describe('orchestration federation control mail', () => {
     expect(workerDb.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
   })
 
+  it('relays a reply to a remote worker escalation back to that worker', async () => {
+    const escalation = await escalateFromWorker()
+
+    const replied = await homeDispatcher.dispatch(
+      replyRequest('reply-escalation', escalation.id, 'term_coord')
+    )
+    await syncFederationBarrier(homeRuntime, homeDb)
+
+    const delivered = workerDb.getUnreadMessages(`dispatch:${dispatchId}`)
+    expect(delivered).toMatchObject([
+      { subject: 'Re: Blocked', body: 'Use the fallback.', thread_id: escalation.id }
+    ])
+    expect(replied).toMatchObject({ ok: true, result: { message: { id: delivered[0].id } } })
+    expect(homeDb.getMessageById(escalation.id)?.read).toBe(1)
+  })
+
+  it.each([
+    {
+      worker: 'has settled',
+      code: 'dispatch_inactive',
+      arrange: () => {
+        const taskId = homeDb.getDispatchContextById(dispatchId)!.task_id
+        homeDb.settleWorkerReport({ taskId, dispatchId, outcome: 'succeeded', result: 'done' })
+      }
+    },
+    {
+      worker: 'predates control mail',
+      code: 'capability_unsupported',
+      arrange: () =>
+        homeDb.db
+          .prepare('UPDATE federated_dispatches SET protocol_version = 1 WHERE dispatch_id = ?')
+          .run(dispatchId)
+    }
+  ])('refuses a reply when the remote worker $worker', async ({ code, arrange }) => {
+    const escalation = await escalateFromWorker()
+    arrange()
+
+    await expect(
+      homeDispatcher.dispatch(replyRequest('refused-reply', escalation.id, 'term_coord'))
+    ).resolves.toMatchObject({ ok: false, error: { code } })
+    expect(homeDb.getMessageById(escalation.id)?.read).toBe(0)
+  })
+
+  it('relays a remote worker reply to its Run home, but not one to its own helper', async () => {
+    vi.spyOn(homeRuntime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    await dispatchImport(importRequest('import-control', 1, 'relay-control'))
+    const ownRun = workerDb.createRun({
+      objective: 'Nested work',
+      coordinatorHandle: 'term_worker',
+      coordinatorPaneKey: workerPaneKey
+    })
+    const helperMail = workerDb.insertMessage({
+      from: 'term_helper',
+      to: `run:${ownRun.id}`,
+      runId: ownRun.id,
+      subject: 'Helper update'
+    })
+
+    const toHelper = await workerDispatcher.dispatch(
+      replyRequest('reply-helper', helperMail.id, 'term_worker')
+    )
+    const toHome = await workerDispatcher.dispatch(
+      replyRequest('reply-home', 'relay-control', 'term_worker')
+    )
+    await syncFederationBarrier(homeRuntime, homeDb)
+
+    expect(toHelper).toMatchObject({ ok: true, result: { message: { to_handle: 'term_helper' } } })
+    const received = homeDb.getRunMailboxHistory(runId, 10)
+    expect(received).toMatchObject([
+      {
+        from_handle: `dispatch:${dispatchId}`,
+        subject: 'Re: Continue',
+        body: 'Use the fallback.',
+        thread_id: 'relay-control'
+      }
+    ])
+    expect(toHome).toMatchObject({ ok: true, result: { message: { id: received[0].id } } })
+  })
+
+  async function escalateFromWorker() {
+    vi.spyOn(homeRuntime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    await workerDispatcher.dispatch({
+      id: 'worker-escalation',
+      authToken: workerToken,
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'worker-escalation-request',
+      method: 'orchestration.send',
+      params: { from: 'term_worker', subject: 'Blocked', body: 'Which path?', type: 'escalation' }
+    })
+    await syncFederationBarrier(homeRuntime, homeDb)
+    const [escalation] = homeDb.getRunMailboxHistory(runId, 10)
+    expect(escalation).toMatchObject({ type: 'escalation', read: 0 })
+    return escalation
+  }
+
+  function replyRequest(id: string, messageId: string, from: string): RpcRequest {
+    return {
+      id,
+      authToken: from === 'term_coord' ? 'coordinator-token' : workerToken,
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: `${id}-request`,
+      method: 'orchestration.reply',
+      params: { id: messageId, body: 'Use the fallback.', from }
+    }
+  }
+
   function checkRequest(id: string, wait = false, timeoutMs = 5_000, types?: string): RpcRequest {
     return {
       id,
