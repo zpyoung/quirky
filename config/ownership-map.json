@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 10,
-  "sourceRevision": "9b52fb2fa4be79312db1ae82a5c892ad8f38d654",
+  "revision": 11,
+  "sourceRevision": "daecdbe776441f55600a51b2d1f2b74d690f0333",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -68,12 +68,17 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "eb630bcdaa3bcce2dcc31d707234c2230d6cfe06e440a5c6797fec35aa137a9a"
+            "digest": "be949b02f0be6d706f2c38b9ecbbd4c0a1e696a267c07b6b88efc7d5887a6bfd"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
-            "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "980ab7d8f1c3d63ab371895325d06b29a34e758fdaf3ab75b93d5a3e3d428ca8"
+            "declares": ["provide.operations.get"],
+            "digest": "b0d97fbb05c5629e454a8e76fa73b0e89195ed9af148cc2cc76f7fb9ff833277"
+          },
+          {
+            "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
+            "declares": ["startOutcome"],
+            "digest": "2a22f5edcdaefc8a24b2b07a117ebfbf43dedc1a8a5cabf387ad7210aad662e9"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -325,7 +330,8 @@
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
         "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
-        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since.",
+        "An answer that reopens a one-off stage starts a new agent with that answer. Work and verdicts from before it no longer count."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

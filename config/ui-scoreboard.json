@@ -1382,8 +1382,8 @@
     },
     {
       "id": "decision-cards-on-every-client",
-      "sourceSha": "6eac0491ce89f45d1964adacb7c548f016142e8e",
-      "runId": 51768191243,
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
       "specs": [
         "tests/e2e/chat-view-producer-guide.spec.ts",
         "tests/e2e/headless-phone-decision-card.spec.ts",
@@ -1419,6 +1419,74 @@
         "tests/e2e/packaged-workstreams.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issue-pipeline-reviewed-start",
+      "sourceSha": "74a2e443a773c3e6478fde4e4ace29c5b3151932",
+      "runId": 51789940532,
+      "specs": [
+        "tests/e2e/issue-pipeline-qualification.spec.ts",
+        "tests/e2e/issue-work-start.spec.ts",
+        "tests/e2e/issue-workstream-review.spec.ts",
+        "tests/e2e/issues-live-provider.spec.ts",
+        "tests/e2e/paired-issues.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-library-and-home",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/project-home.spec.ts",
+        "tests/e2e/project-home-live.spec.ts",
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/project-resources-capture.spec.ts",
+        "tests/e2e/project-resources-health.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts",
+        "tests/e2e/project-resources-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "saved-resource-views",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": ["tests/e2e/resource-view-review.spec.ts"],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "live-pipeline-runs",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/packaged-plugin-pilots.spec.ts",
+        "tests/e2e/paired-live-run.spec.ts",
+        "tests/e2e/run-history-live.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "behavior-changes-in-reviews-and-chats",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/folder-source-control.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
+    },
+    {
+      "id": "system-explorer-comparison-and-recorded-runs",
+      "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
+      "runId": 51796192381,
+      "specs": [
+        "tests/e2e/system-explorer.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
     }
   ]
 }

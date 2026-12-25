@@ -51,6 +51,8 @@ jobs:
     env:
       QUIRKY_RECOVERY_REPORT: ${{ github.workspace }}/recovery-report/observations.jsonl
       QUIRKY_RECOVERY_SPANS: ${{ github.workspace }}/recovery-report/spans
+      # the checkout is the merge commit, so the published result also names the head
+      QUIRKY_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
