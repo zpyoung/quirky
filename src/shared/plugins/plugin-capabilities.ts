@@ -27,6 +27,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'sourceSnapshots:read',
   'liveResources:provide',
   'liveResources:read',
+  'resourceViews:propose',
   'fileReferences:use',
   'captures:review',
   'projectActivity:read',
@@ -81,6 +82,8 @@ export const workflowCapabilities = {
     'Share the live data it declares with the plugins it names, in projects both can use',
   'liveResources:read':
     'Read live data shared by the plugins it names, in projects both can use, without changing it',
+  'resourceViews:propose':
+    'Ask you to review read-only views that an agent composes from live data this plugin can read. A view is saved only if you approve it, and is never code',
   'fileReferences:use':
     'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
   'captures:review':

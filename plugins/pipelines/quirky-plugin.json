@@ -329,7 +329,13 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "One pipeline run and each of its stages, in the order they run",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       },
       {
         "type": "run-status",
@@ -371,7 +377,13 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history", "quirky.project-resources"]
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "How far one pipeline run and each of its stages came",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       },
       {
         "type": "run-stage",
@@ -427,7 +439,13 @@
             ]
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "One page of one stage: its gates, checks, sessions and decisions",
+          "key": {
+            "description": "<run ID>.<stage ordinal>, then .1 for the second page and so on"
+          }
+        }
       },
       {
         "type": "run-cost",
@@ -449,7 +467,13 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "What one pipeline run cost and how that splits between its stages",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       },
       {
         "type": "run-verification",
@@ -476,7 +500,45 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history", "quirky.project-resources"]
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "Each stage's required check in one pipeline run and what it found on which commit",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
+      },
+      {
+        "type": "recent-runs",
+        "keyspace": 1,
+        "handler": "live.recent-runs",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "pipelineName",
+              "oneOff",
+              "status",
+              "stageName",
+              "pendingDecision",
+              "progress.done",
+              "progress.total",
+              "startedAt",
+              "updatedAt",
+              "finishedAt"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "The project's 20 pipeline runs that changed last. Start here to get a run ID",
+          "key": {
+            "description": "Always recent",
+            "only": ["recent"]
+          }
+        }
       },
       {
         "type": "run-delivery",
@@ -555,7 +617,13 @@
             "fields": ["verification"]
           }
         ],
-        "consumers": ["lab.run-history", "quirky.project-resources"]
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "Whether one pipeline run was delivered. Only verified means that it completed and every required check passed",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       }
     ],
     "requests": [

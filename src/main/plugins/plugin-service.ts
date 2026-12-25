@@ -1,4 +1,4 @@
-import { toolSourceResolver, type VerifyToolAgent } from './plugin-session-tool-scope'
+import { toolSourceResolver } from './plugin-session-tool-scope'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { createPluginApprovals } from './plugin-approvals'
@@ -43,7 +43,7 @@ import { PluginContentPackRegistry } from './plugin-content-pack-registry'
 import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
-import { invokePluginCommand } from './plugin-command-invocation'
+import { invokePluginCommand, type CommandHostScope } from './plugin-command-invocation'
 import { createProviderReader } from './plugin-provider-read'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginDevelopmentState } from './plugin-development-state'
@@ -65,7 +65,6 @@ export class PluginService {
     () => this.whenReady('invocation').then(() => this.options.projectCatalog?.())
   )
   readonly workflows: PluginWorkflows
-  readonly options: PluginServiceOptions
   readonly development: PluginDevelopmentState
   private readonly reloads = new PluginReloadCoordinator()
   private readonly generations = new PluginGenerations()
@@ -103,18 +102,18 @@ export class PluginService {
     notifyChanged: () => this.notifyChanged(false)
   })
 
-  constructor(options: PluginServiceOptions) {
-    this.options = options
+  constructor(readonly options: PluginServiceOptions) {
+    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.workflows = bindWorkflows(
       options,
       (key, id, args, caller) => this.invokeCommand(key, id, args, caller),
       (key) => this.findValidPlugin(key),
       (plugin) => this.canStartPluginWork(plugin),
-      (plugin) => this.workerController.ensure(plugin)
+      (plugin) => this.workerController.ensure(plugin),
+      this.audit
     )
     this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
-    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
       pluginsDataDir: getPluginsDataDir(options.userDataPath),
       profileDataDir: getPluginsDataDir(options.profileDirectory ?? options.userDataPath),
@@ -457,8 +456,7 @@ export class PluginService {
     commandId: string,
     args?: unknown,
     caller?: PluginCaller,
-    verifyAgent?: VerifyToolAgent,
-    checkBot?: () => void
+    ...[verifyAgent, checkBot, chat]: CommandHostScope
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -468,7 +466,8 @@ export class PluginService {
       args,
       caller,
       verifyAgent && toolSourceResolver(this.options, verifyAgent, this.approvedPlugin.bind(this)),
-      checkBot
+      checkBot,
+      chat
     )
   }
 

@@ -16,6 +16,7 @@ import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import { pairedLiveResourceMethods } from './plugins-live-resources'
+import { resourceViewMethods } from './plugins-resource-views'
 import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
@@ -131,6 +132,7 @@ export const PLUGIN_METHODS = [
   ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   ...pluginApprovalMethods(requirePluginService),
   ...pairedLiveResourceMethods(requirePluginService),
+  ...resourceViewMethods(requirePluginService),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',
@@ -492,7 +494,9 @@ export const PLUGIN_METHODS = [
         },
         context.caller.kind === 'local-cli' && request.method === 'call'
           ? () => context.runtime.verifiedTerminalAgent(context.orchestrationCompatibilityEvidence)
-          : undefined
+          : undefined,
+        undefined,
+        request.method === 'call' ? context.orchestrationCaller : undefined
       )
     }
   }),

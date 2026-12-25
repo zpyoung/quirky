@@ -118,6 +118,10 @@ the placeholder uses the CLI's stamped version.
   and commit. Use the host's invocation only. Tool input cannot supply an identity.
   Calls without a verified agent have no source. The host refuses to share a verified
   source outside its project or after a session or grant change.
+- With `resourceCatalog@1`, the same tools can let an agent search and read the live resources
+  that your plugin may read. See [Agent catalogs](plugin-sdk.md#agent-catalogs).
+- With `resourceViews@1`, an agent can also propose a read-only view of them, which the owner reviews
+  before anything is saved. See [Agent-authored views](plugin-sdk.md#agent-authored-views).
 - With `tools@1`, declare `botActions@1` and list the tool names in
   `contributes.botActions`. On the owning host grant the bot access to specific
   plugin projects in `QUIRKY_BOT_PLUGIN_SCOPES`, for example

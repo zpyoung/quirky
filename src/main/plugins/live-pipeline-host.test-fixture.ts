@@ -6,7 +6,11 @@ import {
   recordedRuns,
   RUN
 } from '../../../plugins/pipelines/src/history/recorded-run-fixture'
-import { deriveRunDelivery } from '../../../plugins/pipelines/src/history/run-delivery'
+import { LIVE_RUN_TYPES } from '../../../plugins/pipelines/src/history/live-run-records'
+import {
+  deriveRunDelivery,
+  RUN_DELIVERY_TYPE
+} from '../../../plugins/pipelines/src/history/run-delivery'
 import { reportRunChanges } from '../../../plugins/pipelines/src/worker-live-runs'
 import {
   applyResourceFrame,
@@ -36,9 +40,26 @@ export function shippedManifest(path: string): Record<string, unknown> {
   return z.record(z.string(), z.unknown()).parse(JSON.parse(text))
 }
 
+const pipelines = z.looseObject({
+  contributes: z.looseObject({
+    liveResources: z.array(z.looseObject({ type: z.string(), consumers: z.array(z.string()) }))
+  })
+})
+
+/** Pipelines as shipped, except for which plugins may read the types in `consumers`. */
+export function pipelinesFor(consumers: Record<string, string[]>) {
+  const manifest = pipelines.parse(shippedManifest('plugins/pipelines'))
+  const { contributes } = manifest
+  const liveResources = contributes.liveResources.map((resource) => ({
+    ...resource,
+    consumers: consumers[resource.type] ?? resource.consumers
+  }))
+  return { ...manifest, contributes: { ...contributes, liveResources } }
+}
+
 /** The host with the real Pipelines manifest, run store and change signals. Needs fake timers. */
-export function livePipelineHost() {
-  const host = liveResourceHost()
+export function livePipelineHost(options?: Parameters<typeof liveResourceHost>[0]) {
+  const host = liveResourceHost(options)
   host.identities.current = {
     ...IDENTITIES,
     projects: ['p1', 'other'].map((id) => ({ id, displayName: id, sourceRepoIds: [] }))
@@ -88,7 +109,7 @@ export function installRunReader(
   id: string,
   projects = [PROJECT]
 ) {
-  const types = ['run', 'run-status', 'run-stage', 'run-cost', 'run-verification', 'run-delivery']
+  const types = [...LIVE_RUN_TYPES, RUN_DELIVERY_TYPE]
   const liveResourceReads = types.map((type) => ({ pluginKey: PIPELINES, type, schemas: [1] }))
   return host.install(
     { ...readerManifest(id), publisher, contributes: { liveResourceReads } },

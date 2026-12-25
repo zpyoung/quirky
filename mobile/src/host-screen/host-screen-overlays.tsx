@@ -5,10 +5,12 @@ import type { Worktree } from '../worktree/workspace-list-sections'
 import { worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
 import {
+  Activity,
   Archive,
   ArchiveRestore,
   Bell,
   BellOff,
+  LayoutDashboard,
   List,
   Moon,
   Pencil,
@@ -34,9 +36,13 @@ import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
 import { useWorkspaceServer } from '../transport/workspace-server'
 import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
+import { LazyMobileLiveRunsPage } from '../live-runs/LazyMobileLiveRunsPage'
+import { LazyMobileSavedViewsPage } from '../resource-views/LazyMobileSavedViewsPage'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   const {
     actions,
     catalog,
@@ -60,6 +66,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const itemsOwner = items ? actions.ownerForRow(items) : null
   const [tagging, setTagging] = useState<{ hostId: string | undefined; row: Worktree } | null>(null)
   const tagsRow = tagging?.hostId === hostId ? (tagging?.row ?? null) : null
+  const [runs, setRuns] = useState<{ hostId: string; row: Worktree } | null>(null)
+  const [views, setViews] = useState<{ hostId: string; row: Worktree } | null>(null)
   // Why after close: iOS can't present a second sheet while the long-press one is still up.
   const openAfterClose = useRef<(() => void) | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
@@ -227,6 +235,28 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                           }
                         ]
                       : []),
+                    ...(targetOwner?.client
+                      ? [
+                          {
+                            label: t('components.pluginTab.liveRun.title', 'Pipeline runs'),
+                            icon: Activity,
+                            onPress: () => {
+                              openAfterClose.current = () =>
+                                hostId && setRuns({ hostId, row: actionTarget })
+                              closeWorktreeActions()
+                            }
+                          },
+                          {
+                            label: t('components.pluginTab.resourceView.title', 'Saved views'),
+                            icon: LayoutDashboard,
+                            onPress: () => {
+                              openAfterClose.current = () =>
+                                hostId && setViews({ hostId, row: actionTarget })
+                              closeWorktreeActions()
+                            }
+                          }
+                        ]
+                      : []),
                     ...(hostId && (!isFolder || canWriteFolder)
                       ? [
                           {
@@ -334,6 +364,26 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
             pluginsHostId: itemsOwner?.executionHost ? null : hostId
           }}
           onClose={() => setItems(null)}
+        />
+      ) : null}
+      {runs && runs.hostId === hostId ? (
+        <LazyMobileLiveRunsPage
+          client={actions.ownerForRow(runs.row).client}
+          connState={controller.connState}
+          workspace={runs.row.worktreeId}
+          onClose={() => setRuns(null)}
+          onOpenNeedsYou={() => {
+            setRuns(null)
+            controller.router.push('/needs-you')
+          }}
+        />
+      ) : null}
+      {views && views.hostId === hostId ? (
+        <LazyMobileSavedViewsPage
+          client={actions.ownerForRow(views.row).client}
+          connState={controller.connState}
+          workspace={views.row.worktreeId}
+          onClose={() => setViews(null)}
         />
       ) : null}
 

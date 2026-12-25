@@ -165,6 +165,20 @@ export type LiveResourceDeclaration = {
   }[]
   consumers: string[]
   /**
+   * Lists this type in the agent catalogs of its consumers that use `resourceCatalog@1`. Agents see
+   * the text even if a source or a field is withheld from them, so name nothing private in it.
+   */
+  catalog?: {
+    /** One line of up to 200 characters. */
+    description: string
+    key: {
+      /** What the key is and where an agent finds one. */
+      description: string
+      /** The only keys there are, for a type with a fixed set. */
+      only?: string[]
+    }
+  }
+  /**
    * Makes this a derived resource. The host reads the sources that the reader may read itself, and
    * the handler gets a `ResourceDerivationRequest` instead of a `ResourceProviderRequest`.
    */

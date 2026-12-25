@@ -1,16 +1,26 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { FrameLocator, Page } from '@stablyai/playwright-test'
-import { buildLiveRunProvider, withholdLiveType } from './helpers/live-run-provider'
+import { join, resolve } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import type { Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
+import { buildLiveRunProvider } from './helpers/live-run-provider'
 import { expect, test } from './helpers/quirky-app'
-import { buildPilot, linkPilot } from './helpers/run-history-pilot'
+import { buildPilot } from './helpers/run-history-pilot'
+import {
+  adjustRun,
+  approvePlugin,
+  linkAndApprove,
+  openRunHistory,
+  releaseWithout
+} from './helpers/run-history-panels'
 
 const history = 'lab.run-history'
 const pipelines = 'quirky.pipelines'
 const alpha = 'folder:alpha-history'
 const beta = 'folder:beta-history'
-const PANEL = 'iframe[title="Run History"]'
 
 test.use({
   quirkyAppExtraEnv: {
@@ -20,70 +30,6 @@ test.use({
     })
   }
 })
-
-const fingerprintOf = (page: Page, pluginKey: string) =>
-  page.evaluate(
-    async (pluginKey) =>
-      (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey)
-        ?.consentFingerprint ?? null,
-    pluginKey
-  )
-
-async function approve(page: Page, pluginKey: string) {
-  const reviewedFingerprint = await fingerprintOf(page, pluginKey)
-  if (!reviewedFingerprint) {
-    throw new Error(`Missing plugin: ${pluginKey}`)
-  }
-  await page.evaluate((input) => window.api.plugins.consent(input), {
-    pluginKey,
-    reviewedFingerprint,
-    decision: 'approve' as const
-  })
-}
-
-async function linkAndApprove(page: Page, root: string, pluginKey: string) {
-  await linkPilot(page, root)
-  await approve(page, pluginKey)
-}
-
-const adjust = (page: Page, change: { finished?: boolean; micros?: string }) =>
-  page.evaluate(
-    ({ pluginKey, args }) =>
-      window.api.plugins.invokeCommand({ pluginKey, commandId: 'adjust', args }),
-    { pluginKey: pipelines, args: { projectKey: alpha, ...change } }
-  )
-
-/** Opens the panel once for each place, beside each other, because a hidden panel stops following. */
-async function openPanels(page: Page, count: number): Promise<FrameLocator[]> {
-  await page.evaluate(
-    async ({ pluginKey, count }) => {
-      const panel = (await window.api.plugins.list())
-        .find((entry) => entry.pluginKey === pluginKey)
-        ?.panels.find(({ id }) => id === 'history')
-      const state = window.__store?.getState()
-      const worktreeId = state?.activeWorktreeId
-      if (!panel || !state || !worktreeId) {
-        throw new Error('Run History has nowhere to open')
-      }
-      let groupId: string | undefined = state.activeGroupIdByWorktree[worktreeId]
-      for (let index = 0; index < count; index += 1) {
-        if (index > 0 && groupId) {
-          groupId = state.createEmptySplitGroup(worktreeId, groupId, 'right') ?? undefined
-        }
-        state.createUnifiedTab(worktreeId, 'plugin', {
-          entityId: panel.tabKey,
-          label: panel.title,
-          activate: true,
-          ...(groupId ? { targetGroupId: groupId } : {})
-        })
-      }
-      state.setActiveTabType('plugin', worktreeId)
-    },
-    { pluginKey: history, count }
-  )
-  await expect(page.locator(PANEL)).toHaveCount(count, { timeout: 30_000 })
-  return Array.from({ length: count }, (_, index) => page.locator(PANEL).nth(index).contentFrame())
-}
 
 async function capture(page: Page, name: string) {
   const cdp = await page.context().newCDPSession(page)
@@ -96,6 +42,49 @@ async function capture(page: Page, name: string) {
     await writeFile(join(directory, `${name}.png`), Buffer.from(data, 'base64'))
   } finally {
     await cdp.detach()
+  }
+}
+
+const listed = z.object({
+  value: z.object({ entries: z.array(z.object({ type: z.string(), handle: z.string() })) })
+})
+const delivered = z.object({
+  value: z.object({
+    coverage: z.object({ missing: z.array(z.string()) }),
+    records: z.array(z.object({ id: z.string(), value: z.looseObject({}) }))
+  })
+})
+const deliverySummary = z.looseObject({
+  sources: z.array(z.object({ id: z.string(), revision: z.number().nullable() }))
+})
+
+/** What an agent gets from Run History's tools in a shell of its own. */
+function agentIn(userDataDir: string) {
+  const run = (...args: string[]) =>
+    runCompiledQuirkyCli(userDataDir, ['plugin', ...args, '--json'], 30_000)
+  const call = async (name: string, input: object, project = alpha) => {
+    const args = ['--project', project, '--input', JSON.stringify(input)]
+    return run('call', history, name, ...args)
+  }
+  return {
+    call,
+    async handles(query = '') {
+      const answer = await call('resources_list', { query })
+      const { entries } = listed.parse(answer.json).value
+      return new Map(entries.map(({ type, handle }) => [type, handle]))
+    },
+    async delivery(handle?: string) {
+      const answer = await call('resources_read', { handle, key: 'run_alpha' })
+      const { records, coverage } = delivered.parse(answer.json).value
+      const summary = deliverySummary.parse(records.find(({ id }) => id === 'summary')?.value)
+      const read = summary.sources.filter(({ revision }) => revision !== null)
+      return {
+        text: answer.stdout,
+        missing: coverage.missing,
+        /** The line that the panel ends its summary with. */
+        readFrom: `Read from ${read.map(({ id, revision }) => `${id} ${revision}`).join(' · ')}`
+      }
+    }
   }
 }
 
@@ -121,7 +110,7 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   await linkAndApprove(page, await buildLiveRunProvider(base, true), pipelines)
   await linkAndApprove(page, (await buildPilot(base)).root, history)
-  const panels = await openPanels(page, 2)
+  const panels = await openRunHistory(page, 2)
   try {
     for (const panel of panels) {
       await expect(panel.locator('#live')).toHaveText('Live', { timeout: 30_000 })
@@ -130,7 +119,7 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
       await expect(panel.locator('#delivery')).toContainText('0 of 1 required checks passed')
     }
 
-    await adjust(page, { finished: true })
+    await adjustRun(page, alpha, { finished: true })
     for (const panel of panels) {
       await expect(panel.locator('#live')).toHaveText('Archived · late costs still appear here')
       await expect(panel.locator('#runs')).toContainText('completed')
@@ -140,7 +129,7 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
       await expect(delivery).toContainText('tested c0ffee12')
     }
     // Nobody refreshes: the adjustment has to arrive by itself.
-    await adjust(page, { micros: '4500000' })
+    await adjustRun(page, alpha, { micros: '4500000' })
     for (const panel of panels) {
       await expect(panel.locator('#stage-list')).toContainText('4.50')
       await expect(panel.locator('#runs')).toContainText('4.50')
@@ -164,7 +153,7 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
     await expect(first.locator('#delivery')).toContainText('In progress')
     await expect(first.locator('main')).not.toContainText('run_alpha')
     await expect(first.locator('main')).not.toContainText('4.50')
-    await adjust(page, { micros: '5100000' })
+    await adjustRun(page, alpha, { micros: '5100000' })
     await expect(second.locator('#stage-list')).toContainText('5.10')
     await expect(first.locator('main')).not.toContainText('5.10')
     await capture(page, 'run-history-live-project-switch')
@@ -183,27 +172,15 @@ test('takes the costs out of the delivery once Pipelines stops sharing them', as
   const provider = await buildLiveRunProvider(base, true)
   await linkAndApprove(page, provider, pipelines)
   await linkAndApprove(page, (await buildPilot(base)).root, history)
-  const [panel] = await openPanels(page, 1)
+  const [panel] = await openRunHistory(page, 1)
   const delivery = panel.locator('#delivery')
   try {
     await expect(delivery).toContainText('1.20', { timeout: 30_000 })
-    const approved = await fingerprintOf(page, pipelines)
-
-    await withholdLiveType(provider, 'run-cost')
     // The changed right needs a new review, and nothing may stay on screen until then.
-    await expect
-      .poll(
-        async () => {
-          await page.evaluate(() => window.api.plugins.refresh())
-          const current = await fingerprintOf(page, pipelines)
-          return current !== null && current !== approved
-        },
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await releaseWithout(page, provider, 'run-cost')
     await expect(delivery).toBeHidden({ timeout: 15_000 })
 
-    await approve(page, pipelines)
+    await approvePlugin(page, pipelines)
     await expect(async () => {
       await panel.getByRole('button', { name: 'Refresh' }).dispatchEvent('click')
       await expect(delivery).toContainText('Costs aren’t shared with this panel.', {
@@ -218,6 +195,73 @@ test('takes the costs out of the delivery once Pipelines stops sharing them', as
   }
 })
 
+test('gives an agent in a shell the revisions that the panel shows, and only what is still shared', async ({
+  electronApp,
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(240_000)
+  const base = await mkdtemp(join(tmpdir(), 'run-history-agent-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  const provider = await buildLiveRunProvider(base, true)
+  await linkAndApprove(page, provider, pipelines)
+  await linkAndApprove(page, (await buildPilot(base)).root, history)
+  const [panel] = await openRunHistory(page, 1)
+  const delivery = panel.locator('#delivery')
+  const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const agent = agentIn(userDataDir)
+  try {
+    await adjustRun(page, alpha, { micros: '4500000' })
+    await expect(delivery).toContainText('4.50', { timeout: 30_000 })
+    const handles = await agent.handles()
+    expect([...handles.keys()]).toEqual(expect.arrayContaining(['run-cost', 'run-delivery']))
+    const handle = handles.get('run-delivery')
+    const answer = await agent.delivery(handle)
+    expect(answer.text).toContain('4500000')
+    expect(answer.missing).toEqual([])
+    await expect(delivery).toContainText(answer.readFrom)
+    const elsewhere = await agent.call('resources_list', {}, 'folder:elsewhere')
+    expect(elsewhere.code).not.toBe(0)
+    expect(elsewhere.stdout).not.toContain('run-delivery')
+
+    // Claude Code, Codex and opencode start this same bridge.
+    const client = new Client({ name: 'run-history-check', version: '1' })
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve('out/cli/index.js'), 'plugin', 'mcp', history, '--project', alpha],
+        env: { QUIRKY_USER_DATA_PATH: userDataDir, QUIRKY_DEV_CLI_INVOCATION: '1' },
+        stderr: 'pipe'
+      })
+    )
+    try {
+      const input = { handle, key: 'run_alpha', fields: ['delivery'] }
+      const { content } = await client.callTool({ name: 'resources_read', arguments: input })
+      expect(JSON.stringify(content)).toContain('running')
+      expect(JSON.stringify(content)).not.toContain('4500000')
+    } finally {
+      await client.close()
+    }
+
+    await releaseWithout(page, provider, 'run-cost')
+    expect((await agent.call('resources_read', { handle, key: 'run_alpha' })).json).toMatchObject({
+      ok: false,
+      code: 'stale_handle'
+    })
+    await approvePlugin(page, pipelines)
+    await expect(async () => {
+      expect((await agent.handles()).has('run-delivery')).toBe(true)
+    }).toPass({ timeout: 45_000, intervals: [2_000, 5_000, 10_000] })
+    const remaining = await agent.handles()
+    expect(remaining.has('run-cost')).toBe(false)
+    const withheld = await agent.delivery(remaining.get('run-delivery'))
+    expect(withheld.text).not.toContain('4500000')
+    expect(withheld.missing).toEqual(['cost'])
+  } finally {
+    await attachLogs(page)
+  }
+})
+
 test('keeps the older reads when Pipelines has no live runs', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
@@ -227,7 +271,7 @@ test('keeps the older reads when Pipelines has no live runs', async ({
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   await linkAndApprove(page, await buildLiveRunProvider(base, false), pipelines)
   await linkAndApprove(page, (await buildPilot(base)).root, history)
-  const [panel] = await openPanels(page, 1)
+  const [panel] = await openRunHistory(page, 1)
   try {
     await expect(panel.locator('#live')).toHaveText(
       'Live updates need a newer Pipelines plugin. Refresh to see changes.',
@@ -235,7 +279,7 @@ test('keeps the older reads when Pipelines has no live runs', async ({
     )
     await expect(panel.locator('#stage-list')).toContainText('1.20')
     await expect(panel.locator('#delivery')).toBeHidden()
-    await adjust(page, { micros: '4500000' })
+    await adjustRun(page, alpha, { micros: '4500000' })
     await panel.getByRole('button', { name: 'Refresh' }).dispatchEvent('click')
     await expect(panel.locator('#stage-list')).toContainText('4.50')
     await capture(page, 'run-history-older-provider')

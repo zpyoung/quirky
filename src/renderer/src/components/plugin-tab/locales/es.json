@@ -6,6 +6,146 @@
         "updateBody": "Se actualizó desde la última vez que lo aprobaste. Revisa la actualización para mostrar esta pestaña.",
         "firstBody": "Revisa lo que pide para activarlo y mostrar esta pestaña.",
         "action": "Revisar"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "En curso",
+          "stopped": "Se detuvo antes de la entrega",
+          "verified": "Completado, y se superaron todas las comprobaciones obligatorias",
+          "unverified": "Completado, pero no se superaron todas las comprobaciones obligatorias en el trabajo final",
+          "unknown": "Aún no se sabe si esto se entregó"
+        },
+        "status": {
+          "completed": "Completado",
+          "stopped": "Detenido",
+          "unknown": "Estado desconocido"
+        },
+        "pending": {
+          "stageApproval": "Aprobar el trabajo de esta etapa",
+          "handoffApproval": "Aprobar el traspaso",
+          "roundCap": "Se usaron todas las rondas de revisión",
+          "attemptsExhausted": "Se usaron todos los intentos",
+          "checkErrors": "No se pudo ejecutar una comprobación",
+          "relaunchesExhausted": "El agente se detiene una y otra vez",
+          "stageSkip": "Decidir si se omite esta etapa",
+          "castFallback": "Elegir un agente de reemplazo",
+          "other": "Esperando una decisión"
+        },
+        "stagesDone": "{{done}} de {{total}} etapas completadas",
+        "gap": {
+          "stale": "Puede estar desactualizado",
+          "withheld": "No se comparte con este dispositivo",
+          "missing": "No se registró",
+          "unavailable": "No se pudo leer"
+        },
+        "cost": {
+          "unavailable": "No hay un total único disponible",
+          "estimated": "{{amount}}, estimado",
+          "partial": "{{amount}}, faltan algunos costes"
+        },
+        "unknown": "Desconocido",
+        "row": {
+          "delivery": "Entrega",
+          "pending": "Esperando tu respuesta",
+          "stage": "Etapa",
+          "progress": "Progreso",
+          "checks": "Comprobaciones obligatorias",
+          "verified": "Último commit verificado",
+          "cost": "Coste"
+        },
+        "attempt": "Intento {{attempt}}",
+        "checksPassed": "{{verified}} de {{required}} superadas",
+        "noChecks": "No se exige ninguna",
+        "noneVerified": "Ninguno todavía",
+        "state": {
+          "loading": "Esperando al equipo…",
+          "reconnecting": "Reconectando. Puede estar desactualizado.",
+          "stale": "Esto puede estar desactualizado.",
+          "unsupportedHost": "Actualiza Quirky en el equipo para seguir sus ejecuciones aquí.",
+          "unsupportedClient": "Actualiza Quirky en este dispositivo para seguir ejecuciones aquí.",
+          "unsupportedVersion": "La versión de Pipelines del equipo no puede compartir esto con tu dispositivo.",
+          "missing": "Esto ya no está en el equipo.",
+          "notShared": "El equipo no comparte las ejecuciones de este proyecto con tu dispositivo. Activa allí Pipelines y Run History, y permite que este dispositivo use Run History.",
+          "unavailable": "No se puede leer esto del equipo en este momento."
+        },
+        "readAt": "Leído a las {{time}}",
+        "revision": "Actualización {{revision}}, leída a las {{time}}",
+        "title": "Ejecuciones de pipelines",
+        "empty": "Este proyecto aún no tiene ejecuciones.",
+        "openNeedsYou": "Abrir Te necesitan",
+        "back": "Todas las ejecuciones",
+        "description": "En directo desde el equipo, solo lectura."
+      },
+      "resourceView": {
+        "value": {
+          "missing": "No disponible",
+          "sample": "Ejemplo",
+          "yes": "Sí",
+          "no": "No",
+          "hiddenRows": "Filas no mostradas: {{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "Actualiza Quirky en el equipo para usar vistas guardadas.",
+          "unsupportedClient": "Actualiza Quirky en este dispositivo para mostrar esta vista.",
+          "unreachable": "No se puede comprobar esto con el equipo en este momento, así que no se muestra nada."
+        },
+        "unavailable": {
+          "missing": "Esta vista ya no está disponible. Se eliminó, se rechazó o nunca se guardó.",
+          "storage": "El equipo no puede leer ni guardar sus vistas en este momento."
+        },
+        "source": {
+          "notPermitted": "No está permitido, así que no se muestra nada de este recurso.",
+          "notEnabled": "Un plugin que necesita está desactivado, así que no se muestra nada de este recurso.",
+          "missing": "Ya no existe.",
+          "changed": "El plugin que lo proporciona cambió y esta vista ya no es compatible.",
+          "failed": "No se puede leer en este momento, así que no se muestra nada de este recurso.",
+          "withheld": "Ya no permitido: {{fields}}",
+          "stale": "Esto puede estar desactualizado.",
+          "fields": "Lee {{fields}}"
+        },
+        "status": {
+          "saved": "Vista guardada, versión {{revision}}, propuesta a través de {{plugin}}",
+          "waiting": "Vista previa propuesta a través de {{plugin}}. Aún no se ha guardado nada.",
+          "waitingChange": "Vista previa propuesta a través de {{plugin}}. Reemplazaría la versión {{revision}}."
+        },
+        "entry": {
+          "waiting": "Espera tu revisión",
+          "version": "Versión {{revision}}"
+        },
+        "done": {
+          "saved": "Guardada para este proyecto.",
+          "declined": "Rechazada. No se guardó nada.",
+          "removed": "Eliminada. Sus ejecuciones, su chat y sus plugins no han cambiado.",
+          "restored": "La versión anterior vuelve a estar activa."
+        },
+        "failed": {
+          "unreachable": "El equipo no respondió. Comprueba la vista antes de volver a intentarlo.",
+          "gone": "Ya no está ahí.",
+          "changed": "Cambió desde que la abriste. Vuelve a mirarla y luego decide.",
+          "notPermitted": "Algo que usa no está permitido, así que no se puede guardar.",
+          "tooMany": "Este proyecto ya tiene el máximo de vistas. Elimina una primero."
+        },
+        "title": "Vistas guardadas",
+        "description": "Vistas de solo lectura que los agentes compusieron para este proyecto. Solo tú puedes guardarlas, cambiarlas o eliminarlas.",
+        "back": "Todas las vistas",
+        "loadingList": "Cargando vistas…",
+        "empty": "Aún no hay vistas. Un agente con un plugin que las ofrezca puede proponer una en su chat.",
+        "earlier": "Versiones anteriores",
+        "earlierVersion": "Versión {{revision}}: {{title}}, guardada el {{time}}",
+        "restoreVersion": "Recuperar la versión {{revision}}",
+        "restore": "Recuperar",
+        "removeExplain": "¿Eliminar esta vista y sus versiones anteriores? Sus ejecuciones, su chat y sus plugins se quedan como están.",
+        "remove": "Eliminar vista",
+        "keep": "Conservarla",
+        "loading": "Abriendo la vista…",
+        "sample": "Ejemplo, no son datos reales",
+        "sources": "Qué lee",
+        "review": {
+          "explain": "Al guardar se conservan para el proyecto este diseño y los nombres de lo que lee. No se guarda ningún dato ni se concede acceso nuevo.",
+          "cannotSave": "No se puede guardar mientras algo de lo que lee no esté permitido.",
+          "save": "Guardar vista",
+          "decline": "Rechazar"
+        }
       }
     }
   }

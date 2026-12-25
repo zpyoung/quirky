@@ -5,7 +5,8 @@ import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
 import { pilotVersion } from './run-history-pilot'
 
 const CONSUMER = 'lab.run-history'
-const LIVE_TYPES = ['run', 'run-status', 'run-cost', 'run-verification', 'run-delivery']
+const SAVED_TYPES = ['run', 'run-status', 'run-cost', 'run-verification', 'recent-runs']
+const LIVE_TYPES = [...SAVED_TYPES, 'run-delivery']
 /** The shipped derivation, which reads nothing but what the host hands it. */
 const DERIVATION = [
   'contracts/pipelines-exports-v1.ts',
@@ -22,9 +23,12 @@ import {definePlugin} from '@quirky/plugin-sdk'
 import {readDerivationRequest, readResourceRequest} from '@quirky/plugin-sdk/live-resources'
 ${isLive ? `import {deriveRunDelivery} from './history/run-delivery'` : ''}
 
-const runs = new Map(['alpha', 'beta'].map((name) => ['folder:' + name + '-history', {
-  runId: 'run_' + name, finished: false, micros: name === 'alpha' ? '1200000' : '7300000', revision: 1
-}]))
+const SAVED_TYPES = ${JSON.stringify(SAVED_TYPES)}
+const runs = new Map([
+  ['folder:alpha-history', 'alpha', '1200000'],
+  ['folder:beta-history', 'beta', '7300000'],
+  ['project:repo:demo-project', 'demo', '2300000']
+].map(([key, name, micros]) => [key, {runId: 'run_' + name, finished: false, micros, revision: 1}]))
 const STARTED = '2026-12-14T09:00:00.000Z'
 const FINISHED = '2026-12-14T10:00:00.000Z'
 const costOf = ({micros}) => ({currency: 'USD', micros, quality: 'reported'})
@@ -78,6 +82,14 @@ function recordsOf(type, run) {
       checks: run.finished ? [check] : []
     }}]
   }
+  if (type === 'recent-runs') {
+    const {runId, pipelineName, oneOff, status, startedAt, updatedAt, finishedAt} = summary(run)
+    return [{id: 'recent.0', value: {
+      runId, pipelineName, oneOff, status, startedAt, updatedAt, finishedAt,
+      stageName: run.finished ? null : 'Build', pendingDecision: null,
+      progress: {done: run.finished ? 1 : 0, total: 1}
+    }}]
+  }
   const totals = {gates: 1, checks: 0, sessions: 1, decisions: 0}
   const records = [
     {id: 'run', value: {...summary(run), lastEventId: null}},
@@ -111,7 +123,7 @@ export default definePlugin({
     registry.command('provide.runs.changes', () => ({events: [], cursor: null}))
     ${
       isLive
-        ? `for (const type of ['run', 'run-status', 'run-cost', 'run-verification']) {
+        ? `for (const type of SAVED_TYPES) {
       registry.command('live.' + type, (ctx, input) => live(runOf(ctx), readResourceRequest(input)))
     }
     registry.command('live.run-delivery', (_ctx, input) => deriveRunDelivery(readDerivationRequest(input)))`
@@ -123,8 +135,9 @@ export default definePlugin({
       run.revision += 1
       ${
         isLive
-          ? `for (const type of ['run', 'run-status', 'run-cost', 'run-verification']) {
-        await ctx.liveResources.changed({projectKey, type, key: run.runId})
+          ? `for (const type of SAVED_TYPES) {
+        const key = type === 'recent-runs' ? 'recent' : run.runId
+        await ctx.liveResources.changed({projectKey, type, key})
       }`
           : ''
       }

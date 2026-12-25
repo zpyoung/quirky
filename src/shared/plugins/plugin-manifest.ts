@@ -34,6 +34,7 @@ import {
   validatePluginManifestContributions
 } from './plugin-manifest-contribution-validation'
 import { liveResourceContributions, validateLiveResources } from './live-resource-manifest'
+import { resourceViewContributions, validateResourceViews } from './resource-views'
 import { requestContributions, validateRequestDeclarations } from './plugin-request-manifest'
 import { serviceContributionSchema } from './plugin-service-manifest'
 import * as pluginAgents from './plugin-agent-manifest'
@@ -139,6 +140,7 @@ const pluginManifestObject = z.object({
         .optional(),
       ...requestContributions,
       ...liveResourceContributions,
+      ...resourceViewContributions,
       ...pluginAgents.pluginAgentContributions,
       captureReview: captureReview.optional(),
       consultExports: nativeSlot
@@ -480,6 +482,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   }
   validateApi2HostContracts(manifest, has, reject)
   validateLiveResources(manifest, has, reject, PLUGIN_COMMAND_LIMIT)
+  validateResourceViews(manifest, has, reject)
 })
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>

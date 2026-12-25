@@ -100,6 +100,18 @@ async function readDerivedOnce(
   }
 }
 
+/** Reads a resource that was just authorized, from its own data or from its sources. */
+export function readGrantedResource(
+  grant: LiveResourceGrant,
+  since: ResourceCursor | null,
+  ports: LiveResourcePorts,
+  checkCaller: () => void
+): Promise<LiveResourceOpenResult> {
+  return grant.sources
+    ? readDerivedOnce(grant, ports, checkCaller)
+    : readLiveResource(grant, since, ports, checkCaller)
+}
+
 /**
  * Reads one resource from the plugin that owns it. Both grants are checked again on every call,
  * before and after the provider runs, so a saved address or a cursor never stands in for access.
@@ -119,9 +131,7 @@ export async function openLiveResource(
   const { grant } = access
   // A cursor counts changes to one schema version's records, so it can't cross over.
   const isSameSchema = since?.schema === grant.address.schema
-  const result = grant.sources
-    ? await readDerivedOnce(grant, ports, checkCaller)
-    : await readLiveResource(grant, isSameSchema ? since : null, ports, checkCaller)
+  const result = await readGrantedResource(grant, isSameSchema ? since : null, ports, checkCaller)
   // One read keeps no earlier view of a derived resource to count changes from.
   const startsOver = since && (!isSameSchema || grant.sources)
   if (!startsOver || result.status !== 'open' || result.frame.kind !== 'snapshot') {

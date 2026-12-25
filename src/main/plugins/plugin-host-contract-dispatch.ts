@@ -1,3 +1,4 @@
+import type { PluginAuditLog } from './plugin-audit-log'
 import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -24,6 +25,7 @@ import {
 } from './plugin-language-navigation'
 import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type { PublishResourceViewCard } from './plugin-resource-views'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
@@ -164,6 +166,8 @@ export type GenericHostPorts = {
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   projectGrants?: ProjectGrantsSource
+  audit?: Pick<PluginAuditLog, 'record'>
+  publishResourceViewCard?: PublishResourceViewCard
 }
 
 export type GenericHostContractDeps = {

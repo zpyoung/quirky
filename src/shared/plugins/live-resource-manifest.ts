@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { resourceFieldPaths } from './live-resources'
 import { pluginCommandIdSchema } from './plugin-manifest-fields'
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './workflow-key'
@@ -7,17 +8,17 @@ const qualifiedKey = z.string().refine(isQualifiedPluginKey, 'must be a publishe
 const schemaVersion = z.number().int().positive()
 const isUnique = (values: readonly unknown[]) => new Set(values).size === values.length
 
-const FIELD_NAME = '[A-Za-z][A-Za-z0-9_]{0,63}'
-/** Dotted paths. An array has no path of its own, so `steps.name` covers every step. */
-const fieldPathList = z
-  .array(z.string().regex(new RegExp(`^${FIELD_NAME}(?:\\.${FIELD_NAME}){0,7}$`)))
-  .min(1)
-  .max(256)
-  .refine(isUnique, 'must not repeat a field')
-const fieldPaths = fieldPathList.refine(
+const fieldPaths = resourceFieldPaths.refine(
   (paths) => !paths.some((path) => paths.some((other) => other.startsWith(`${path}.`))),
   'must not declare both a field and a path inside it'
 )
+
+/** Agents read this, so it is one short line that hides nothing. */
+const agentText = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, 'must be one line of visible text')
 
 /** The two manifest families, spread into `contributes`. */
 export const liveResourceContributions = {
@@ -40,6 +41,17 @@ export const liveResourceContributions = {
           .max(4)
           .refine((versions) => isUnique(versions.map(({ schema }) => schema))),
         consumers: z.array(qualifiedKey).min(1).max(32).refine(isUnique),
+        /** Lists the type in its consumers' agent catalogs. Without it, no catalog names the type. */
+        catalog: z
+          .strictObject({
+            description: agentText,
+            key: z.strictObject({
+              description: agentText,
+              /** The only keys there are, for a type with a fixed set. */
+              only: z.array(workflowKey).min(1).max(16).refine(isUnique).optional()
+            })
+          })
+          .optional(),
         /** Bounds the reads behind one derived view. */
         sources: z
           .array(
@@ -48,7 +60,7 @@ export const liveResourceContributions = {
               pluginKey: qualifiedKey,
               type: workflowKey,
               schemas: z.array(schemaVersion).min(1).max(4).refine(isUnique),
-              fields: fieldPathList
+              fields: resourceFieldPaths
             })
           )
           .min(1)
@@ -87,6 +99,7 @@ type LiveResourceManifest = {
   requires?: Record<string, number>
   contributes: Partial<LiveResourceContributions> & {
     commands: { id: string }[]
+    tools?: string
     chatWorkflows?: { handler: string }[]
     provides?: { handler: string }[]
   }
@@ -108,6 +121,12 @@ export function validateLiveResources(
     (requires?.liveResources === 1) !== isUsed
   ) {
     reject('liveResources@1 requires a declaration and the matching capability')
+  }
+  if (
+    requires?.resourceCatalog &&
+    (!reads || !contributes.tools || !has('toolSource:read') || requires.toolSource !== 1)
+  ) {
+    reject('resourceCatalog@1 requires liveResourceReads, a tool catalog and toolSource@1')
   }
   if (!isUsed) {
     return

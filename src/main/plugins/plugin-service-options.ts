@@ -17,6 +17,7 @@ import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type { PublishResourceViewCard } from './plugin-resource-views'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
@@ -57,6 +58,7 @@ export type PluginServiceOptions = {
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  publishResourceViewCard?: PublishResourceViewCard
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort

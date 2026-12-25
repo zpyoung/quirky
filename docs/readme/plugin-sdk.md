@@ -138,6 +138,7 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
 | `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
 | `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
 | `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`, `quirky.project-resources` |
+| `recent-runs`      | `recent`            | The project's 20 newest runs with stage and progress, without costs       | `lab.run-history`                             |
 | `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
@@ -157,6 +158,8 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   work after the last check. An owner's approval is `unverified`. Anything missing, stale, withheld or
   read from another revision of the run makes it `unknown`. `sources` gives the state and revision
   behind each part.
+- `recent-runs` has one record per place in the list, `recent.0` for the run that changed last. The
+  phone and paired browser use it to pick a run, then follow that run's `run-delivery`.
 - Paired devices can read all of these except `run-stage`, because check output can name files on
   the host.
 
@@ -1131,7 +1134,11 @@ gives access.
 
 `PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
 reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
-use the read path it had before.
+use the read path it had before. It keeps asking at a slower pace, so the view returns by itself once
+access or an approved version does, except after `replaced`, `too_large` and `unsupported_client`.
+Call `pause` when nobody can see the view and `resume` when they can again: a paused follower has no
+stream, and the host decides whether the held view may continue. A view is `live` only while the host
+answers.
 
 #### Saving a reference
 
@@ -1157,6 +1164,152 @@ your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
 
+#### Agent catalogs
+
+`resourceCatalog@1` lets the agents that use your plugin's tools find and read live resources, without
+a list of all of them in every prompt. It works on top of `liveResourceReads` and gives an agent nothing
+that your plugin can't read. Add these to a reader that has a [tool catalog](plugin-development.md):
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }]
+```
+
+A provider opts each type in. Without `catalog`, no agent is told that the type exists:
+
+```json
+"catalog": {
+  "description": "One build and how far it came",
+  "key": { "description": "The build's ID, from recent-builds" }
+}
+```
+
+Both texts are one line of up to 200 characters. Everyone who may read any part of the type sees them,
+so name no optional field or source. If a type has a fixed set of keys, name them in `key.only`.
+
+`@quirky/plugin-sdk/resource-catalog` has the tools to add to your own:
+
+```ts
+import {
+  RESOURCE_TOOLS,
+  RESOURCE_TOOL_INSTRUCTIONS,
+  runResourceTool
+} from '@quirky/plugin-sdk/resource-catalog'
+
+const answer = await runResourceTool(ctx, request, { projectKey })
+if (answer) return answer
+```
+
+It answers `resources_list`, `resources_describe` and `resources_read`, and returns `null` for your own
+tools. It calls these, which you can also use yourself:
+
+| Call                           | Answer                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.resourceCatalog.list`     | One page of entries that match `query`, with `total` and `next`. Up to 50 entries and `maxBytes` (4 KiB, at most 16 KiB) |
+| `ctx.resourceCatalog.describe` | One entry with a JSON schema for its key, its permitted fields and how long an answer is valid, in 8 KiB                 |
+| `ctx.resourceCatalog.read`     | One resource with its `revision`, `state`, coverage and records, up to `maxBytes` (8 KiB, at most 32 KiB)                |
+
+`maxBytes` counts UTF-8 bytes of JSON. A token is at least one byte, so an answer never has more tokens
+than that. If records are left over, pass `next` as `from`. A record too large for an answer of its own
+is named in `oversized` with its size, so ask for fewer `fields`.
+
+A handle isn't access. The host works out what the caller may read again on each call, and answers
+`stale_handle` unless the handle still stands for exactly the same thing. That happens after either plugin
+reloads or loses a grant, when the fields change, for another agent session and after a restart. A
+handle that never existed gets the same answer, and a forbidden field gets the same `unknown_field` as a
+misspelled one, so an agent can't find out what it isn't shown.
+
+Other `unavailable` reasons are those of `open`, `stale_cursor`, `invalid_key`, `unknown_record`,
+`revision_changed` and `rate_limited`. Each caller gets 60 calls a minute, and 10 that were refused.
+`retryAfterMs` says when to try again. The host's audit log notes the plugin, kind of caller, session
+digest, resource type, reason and size of each call, but no key, query, project or content.
+
+Only a command that runs for the owner, a paired device or one of their agents has a catalog. A job or
+another plugin's request gets `scope_denied` or `stale_generation`. Records can hold text that anyone wrote, so
+`RESOURCE_TOOL_INSTRUCTIONS` tells the agent to treat them as data. Keep it in your instructions.
+
+##### Limiting a task to some resources
+
+If your plugin has a policy for what a task may use, pass `eligible` with every call:
+
+```ts
+const eligible = [
+  { resource: { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' } },
+  { resource: savedAddress, fields: ['status'], at: { schema: 1, epoch: 'e1', revision: 3 } }
+]
+```
+
+- The catalog then has only these, each with its key. The host leaves out what your plugin may not read
+  before it ranks, counts or describes anything. So the list can only narrow, never add.
+- `fields` narrows an entry further. `at` allows one revision, and a read says `revision_changed` once the
+  resource moved on. The host keeps no old revisions. A derived type can't have `at`, because the host
+  numbers each derived view for itself, so such an entry is left out.
+- Get the list from your own policy for the active task, never from the agent. `runResourceTool` refuses
+  `eligible` and `projectKey` in the agent's input.
+- Taking an entry off the list, or changing it, ends its handle. An empty list gives an empty catalog.
+  Without `eligible`, the catalog has every type that your plugin may read.
+
+`@quirky/plugin-sdk/resource-catalog-fixtures` has a task with a resource read on demand, one held to a
+revision, and one kept out with a marker that no answer may contain.
+
+#### Agent-authored views
+
+`resourceViews@1` lets the agents that use your plugin's tools compose a read-only view from live
+resources, such as a cost and progress dashboard for one run. The agent proposes it, and **only the owner
+can save, change or remove it**. No worker call does any of these.
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "resourceViews": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }, { "kind": "resourceViews:propose" }],
+"contributes": { "resourceViews": { "consumers": ["quirky.project-resources"] } }
+```
+
+Add `RESOURCE_VIEW_TOOLS`, `RESOURCE_VIEW_TOOL_INSTRUCTIONS` and `runResourceViewTool` from
+`@quirky/plugin-sdk/resource-views` to your tools, after those of the [agent catalog](#agent-catalogs).
+
+A definition is data in fixed templates: `note`, `metric`, `progress`, `facts`, `table`, `columns` and
+`section`. Each value names a source, a record and a declared field. `RUN_COST_VIEW` in
+`@quirky/plugin-sdk/resource-views-fixtures` is a whole one. The host refuses:
+
+- unknown keys and templates, markup, links, local paths and text that looks like a secret
+- more than 16 KiB, 4 sources, 12 levels or 12 blocks in a row, and an object that contains itself
+- a missing title, description or label, since these are what a screen reader and an older app get
+- a resource without a `catalog`, or a field, that your plugin may not read. It never says which others exist
+
+| Call                        | Answer                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `ctx.resourceViews.preview` | `previewed` with an opaque `viewId`, or `refused` with the problems. Nothing is saved |
+| `ctx.resourceViews.list`    | The views of your plugin that the owner saved in the project                          |
+| `ctx.resourceViews.open`    | A saved view with today's data, with what each source gives and what it withholds     |
+
+The preview opens in the chat of the agent that asked, and under Saved views in the workspace's `+` menu
+and on a paired phone. It lists every source and field. With `sample: true` it reads nothing and says that
+its values are placeholders. It is gone after a day, a restart or a newer proposal for the same view.
+Pass `revises` to propose the next version of a saved view.
+
+A review fits one definition, the rights that both plugins have at that moment and one reviewer. If any
+of these changed, saving answers `stale_review` and the owner looks again. The host keeps the definition,
+the address of each source and up to 10 versions. It keeps no data, secret or right, so every opening asks
+for today's data under today's rights. A withdrawn field disappears from open views within about 15 seconds.
+
+Hosts that support this advertise `plugins.resource-views.v1`. An app without it shows a description of the
+view in the chat, with no data and no way to approve it.
+
+##### Pinning a view
+
+A view that was saved can be kept by another plugin as `{ pluginKey, viewId }`. The reference holds no
+definition and gives no access.
+
+1. The plugin that proposed the view names yours in `contributes.resourceViews.consumers`.
+2. You declare `"resourceViews": 1` and your own `liveResourceReads` for what the view reads.
+3. `ctx.resourceViews.open({ projectKey, view })` then gives only what **both** plugins may read.
+
+A view that was removed, never saved or isn't shared with you gives the same `unavailable`, `missing`.
+Dropping your reference changes nothing about the view. `PINNED_VIEW` in the fixtures has a pin and the
+answers before a field is revoked, after it, and once the view is gone. Run your consumer against it.
+[`saved-view-references.ts`](../../examples/plugins/run-history/src/saved-view-references.ts) offers saved
+views to such a consumer.
+
 #### Moving an existing panel
 
 The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
@@ -1171,6 +1324,8 @@ keeps its older reads. Copy these parts:
   running call when it gives the panel a new session.
 - **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
   opens the resource that the panel follows, so both show the same facts, coverage and revisions.
+  [`agent-tools.ts`](../../examples/plugins/run-history/src/agent-tools.ts) adds the
+  [agent catalog](#agent-catalogs) for everything else that the plugin may read.
 - **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
   `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
 - **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker
