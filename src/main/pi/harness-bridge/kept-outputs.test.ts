@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { KeptOutput } from '../../../shared/harness-bridge/shorter-output-contract'
 import {
   closeTestJournalHostDatabase,
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import { KEPT_OUTPUT_SWEEP_MS, startKeptOutputSweeps } from './kept-output-sweep'
 import { KEPT_OUTPUT_BOUNDS, KeptOutputs } from './kept-outputs'
 
 const CHAT = { session: 'chat-1', workspace: 'folder-1' }
@@ -42,6 +44,7 @@ beforeEach(() => {
   now = 1_800_000_000_000
 })
 afterEach(() => {
+  vi.useRealTimers()
   closeTestJournalHostDatabases()
   rmSync(stateDirectory, { recursive: true, force: true })
 })
@@ -94,7 +97,7 @@ it('answers only the chat and workspace that kept an output', () => {
   expect(kept.recall(CHAT, { operation: FIRST })).toEqual({ state: 'unknown' })
 })
 
-it('calls an output expired once it is a week old, and drops its text with the next one', () => {
+it('calls an output expired once it is a week old', () => {
   const kept = open()
   kept.keep(CHAT, output(FIRST, 'old'))
   now += KEPT_OUTPUT_BOUNDS.ageMs
@@ -105,11 +108,23 @@ it('calls an output expired once it is a week old, and drops its text with the n
     path: 'src/a.ts',
     revision: digest('old')
   })
-  kept.keep({ ...CHAT, session: 'chat-2' }, output(SECOND, 'new'))
-  const { db } = openTestJournalHostDatabase(stateDirectory)
-  expect(
-    db.prepare('SELECT operation FROM journal_kept_outputs WHERE text IS NOT NULL').all()
-  ).toMatchObject([{ operation: SECOND }])
+})
+
+it('drops the text of a week-old output though nothing is kept or read any more', () => {
+  vi.useFakeTimers()
+  const database = openTestJournalHostDatabase(stateDirectory)
+  const texts = () =>
+    database.db.prepare('SELECT operation FROM journal_kept_outputs WHERE text IS NOT NULL').all()
+  const stop = startKeptOutputSweeps(database, createStructuredAgentSessionLogger())
+  const kept = new KeptOutputs(() => database)
+  kept.keep(CHAT, output(FIRST, 'old'))
+  vi.advanceTimersByTime(KEPT_OUTPUT_SWEEP_MS * 2)
+  kept.keep(CHAT, output(SECOND, 'newer'))
+  vi.advanceTimersByTime(KEPT_OUTPUT_BOUNDS.ageMs - KEPT_OUTPUT_SWEEP_MS * 2)
+  expect(texts()).toMatchObject([{ operation: SECOND }])
+  stop()
+  vi.advanceTimersByTime(KEPT_OUTPUT_BOUNDS.ageMs)
+  expect(texts()).toMatchObject([{ operation: SECOND }])
 })
 
 it('lets the oldest go when a chat or the host has too much', () => {

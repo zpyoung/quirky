@@ -67,6 +67,7 @@ import {
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
+import { startKeptOutputSweeps } from '../pi/harness-bridge/kept-output-sweep'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
@@ -499,6 +500,7 @@ async function installOnJournal(
     mounted.stopAtRestCommands()
     throw error
   }
+  const stopKeptOutputSweeps = startKeptOutputSweeps(journalDatabase, deps.logger)
   for (const listener of hostInstalledListeners) {
     try {
       listener()
@@ -515,6 +517,7 @@ async function installOnJournal(
       detachRoster()
       mounted.stopAtRestCommands()
       stopVisualsSweep?.()
+      stopKeptOutputSweeps()
       modelCatalog?.stop()
     }
   }

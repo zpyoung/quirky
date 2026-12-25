@@ -169,6 +169,14 @@ export class KeptOutputs {
     }
   }
 
+  /** Drops the text of what is too old, in every chat. */
+  dropExpired(): void {
+    const db = this.open()?.db
+    if (db) {
+      this.dropOld(db)
+    }
+  }
+
   forget(session: string): void {
     this.open()?.db.prepare('DELETE FROM journal_kept_outputs WHERE session_id=?').run(session)
   }
