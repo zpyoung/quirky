@@ -105,6 +105,12 @@ it('gives the person’s words, results on these files, and what was only claime
   expect(manifest.audit).toEqual({ previousAttempts: ['chat:parent'], withheld: [] })
 })
 
+it('names the specialists of an earlier attempt for the record alone', () => {
+  const { text, manifest } = sent({ approval: { ...APPROVAL, specialists: ['task-1'] } })
+  expect(manifest.audit.previousAttempts).toEqual(['chat:task-1', 'chat:parent'])
+  expect(text).not.toContain('task-1')
+})
+
 it('withholds a pass that is older than the files, and names what changed', () => {
   const { text, manifest } = sent({
     evidence: {

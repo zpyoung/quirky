@@ -23,6 +23,7 @@ function FreshStart({
   sessionId: string
   onStarted: OpenChat
 }): React.JSX.Element {
+  const button = useRef<HTMLButtonElement>(null)
   const openChat = useRef(onStarted)
   useLayoutEffect(() => {
     openChat.current = onStarted
@@ -38,6 +39,7 @@ function FreshStart({
   return (
     <>
       <Button
+        ref={button}
         type="button"
         variant="ghost"
         size="xs"
@@ -52,7 +54,11 @@ function FreshStart({
         <RotateCcw aria-hidden="true" />
         {startFreshWords()}
       </Button>
-      <FreshStartDialog step={step} flow={flow} />
+      <FreshStartDialog
+        step={step}
+        flow={flow}
+        returnFocus={() => button.current?.focus({ preventScroll: true })}
+      />
     </>
   )
 }

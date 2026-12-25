@@ -18,6 +18,7 @@ import { isRestartContinuationText } from '../../../shared/agent-session-restart
 import { readTurnChangesReview } from '../../../shared/turn-changes-review'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { userRequests, type RequestTurns } from '../check-plan/user-requests'
+import { delegatedAttempts, isSpecialistAnswer } from './delegated-attempts'
 import type { ApprovedWords, FreshStartApproval, StoredFreshStart } from './fresh-start-records'
 
 const CHANGED_FILES_MAX = 30
@@ -34,12 +35,14 @@ type FreshStartJournal = Pick<
 
 export type FreshStartMaterial = Pick<
   FreshStartApproval,
-  'words' | 'olderMessages' | 'facts' | 'attempts' | 'claimed'
+  'words' | 'olderMessages' | 'facts' | 'attempts' | 'claimed' | 'specialists'
 > & {
   requestId: string
   /** Paths of what the person attached. */
   attached: string[]
   changed: string[]
+  /** What the tasks it handed out cost; null when nobody knows. */
+  delegatedMicros: number | null
   left: FreshStartLeft[]
 }
 
@@ -168,7 +171,7 @@ export function freshStartMaterial(
   )
   let said: Said[] = []
   let changed: string[] = []
-  let count = { replies: 0, calls: 0, unfinished: 0, unsent: 0 }
+  let count = { replies: 0, calls: 0, unfinished: 0, answers: 0, unsent: 0 }
   let isCleared = false
   journal.visitItemsWithLinkage((itemId, _sequence, body, attribution) => {
     if (!isRootAgentJournalItem(attribution)) {
@@ -178,11 +181,12 @@ export function freshStartMaterial(
       // What the person cleared stays cleared.
       said = []
       changed = []
-      count = { replies: 0, calls: 0, unfinished: 0, unsent: count.unsent }
+      count = { replies: 0, calls: 0, unfinished: 0, answers: 0, unsent: count.unsent }
       isCleared = true
       return
     }
     changed.push(...changedPaths(body))
+    count.answers += isSpecialistAnswer(itemId, body) ? 1 : 0
     if (body.kind === 'tool-call') {
       count.calls += 1
       count.unfinished += body.state === 'running' || body.endedAs !== undefined ? 1 : 0
@@ -239,13 +243,18 @@ export function freshStartMaterial(
   const paths = [...new Set(changed)].slice(-CHANGED_FILES_MAX)
   const worked = minutes(request, now)
   // Another request of this chat has had no attempt elsewhere.
-  const earlier = isSameRequest ? begun.approval : { attempts: [], facts: [], claimed: [] }
+  const earlier = isSameRequest
+    ? begun.approval
+    : { attempts: [], facts: [], claimed: [], specialists: [] }
+  const delegated = delegatedAttempts(journal, request)
   return {
     requestId: request.id,
     words: kept,
     olderMessages,
     attempts: earlier.attempts,
     claimed: earlier.claimed,
+    specialists: [...(earlier.specialists ?? []), ...delegated.sessions],
+    delegatedMicros: delegated.costMicros,
     attached: [
       ...(goesOn ? begun.approval.files.map(({ path }) => path).filter(isAbsolute) : []),
       ...said.flatMap(({ attached }) => attached)
@@ -259,12 +268,14 @@ export function freshStartMaterial(
         ? [
             `${counted(count.unfinished, 'of its commands was', 'of its commands were')} cut off. Nobody knows whether that took effect.`
           ]
-        : [])
+        : []),
+      ...delegated.facts
     ],
     left: [
       { kind: 'agent-messages' as const, count: count.replies },
       { kind: 'tool-calls' as const, count: count.calls },
       { kind: 'unfinished-calls' as const, count: count.unfinished },
+      { kind: 'specialist-answers' as const, count: count.answers },
       { kind: 'unsent-messages' as const, count: count.unsent },
       { kind: 'older-messages' as const, count: olderMessages },
       {

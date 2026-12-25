@@ -20125,6 +20125,7 @@
         "showLess": "折りたたむ",
         "suggested": "Agent が提案したピン: {{count}}",
         "unfinished": "完了していないツール呼び出し: {{count}}",
+        "specialistAnswers": "担当 Agent の回答: {{count}}",
         "stop": {
           "changed": "この表示の後に、チャットまたはあなたが挙げたファイルが変わりました。もう一度確認してください。",
           "nothingAsked": "このチャットには続ける依頼がありません。",

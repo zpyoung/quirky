@@ -120,6 +120,7 @@ export class StructuredAgentSessionHost {
   readonly freshStarts = createHostFreshStarts({
     host: () => this.harnessSwitchHost(),
     dismissResume: (sessionId) => this.restartResume.dismiss([sessionId]),
+    specialists: () => this.consultLifecycle?.replacement ?? null,
     records: this.chatRecords
   })
   private readonly turnObserver = createHostTurnObserver(

@@ -4696,6 +4696,13 @@
     "ko": "끝나지 않은 도구 호출: {{count}}",
     "zh": "未完成的工具调用：{{count}}"
   },
+  "session.freshStart.specialistAnswers": {
+    "es": "Respuestas de especialistas: {{count}}",
+    "fr": "Réponses de spécialistes : {{count}}",
+    "ja": "担当 Agent の回答: {{count}}",
+    "ko": "전문 에이전트의 답변: {{count}}",
+    "zh": "专职智能体的回答：{{count}}"
+  },
   "session.freshStart.stop.changed": {
     "es": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",
     "fr": "La discussion ou un fichier que vous avez cité a changé depuis cet affichage. Vérifiez à nouveau.",

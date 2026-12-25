@@ -19,6 +19,7 @@ import type { StructuredAgentSessionStatusSink } from '../agent-session-wire/str
 import type { ChatDelegation } from '../delegation/host-delegations'
 import { forgetConsultLeadDelivery } from './consult-lead-delivery'
 import type { HostConsultService } from './consult-service'
+import { createLeadReplacement, type LeadReplacement } from './lead-replacement'
 
 type PeerRecordLookup = (sessionId: string) => { peerOf?: AgentSessionPeerOf } | null
 
@@ -221,6 +222,8 @@ export type ConsultSessionLifecycle = {
   leadClosed: (leadSessionId: string, ended?: Promise<void>) => Promise<void>
   /** A debate runs in the chat, so an owner's message there is an interjection, not a turn. */
   debateRunning: (leadSessionId: string) => boolean
+  /** What a chat that goes on with the lead's request has to have out of the way first. */
+  replacement: LeadReplacement
   /** What this chat may hand to specialists; null for one that works for another chat. */
   delegationOf?: (sessionId: string) => ChatDelegation | null
 }
@@ -245,6 +248,7 @@ export function createConsultSessionLifecycle(
   const { engine } = service
   return {
     debateRunning: (leadSessionId) => service.debates.running(leadSessionId) !== null,
+    replacement: createLeadReplacement(service),
     beforeRewind: async (leadSessionId, cutItemId) => {
       if (isPeerRecord(engine.ports.store.getRecord(leadSessionId))) {
         return { afterRewind: async () => undefined }

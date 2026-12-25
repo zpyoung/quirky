@@ -26,6 +26,7 @@ export function ChatSessionHeader({
   sessionId,
   journalEpoch,
   forkAvailable,
+  canStartFresh,
   onForked,
   ...drawn
 }: Drawn & {
@@ -34,6 +35,7 @@ export function ChatSessionHeader({
   journalEpoch?: string | null
   /** The host advertises `agentSession.fork`. */
   forkAvailable: boolean
+  canStartFresh: boolean
   onForked: ((sessionId: string, agent?: string) => void) | undefined
 }): React.JSX.Element {
   const fork = useChatHeaderFork({ target, sessionId, available: forkAvailable, onForked })
@@ -63,12 +65,14 @@ export function ChatSessionHeader({
         ) : null
       }
       freshStart={
-        <ChatFreshStartAction
-          target={target}
-          sessionId={sessionId}
-          agent={drawn.sessionAgent}
-          onStarted={onForked}
-        />
+        canStartFresh ? (
+          <ChatFreshStartAction
+            target={target}
+            sessionId={sessionId}
+            agent={drawn.sessionAgent}
+            onStarted={onForked}
+          />
+        ) : null
       }
       {...(fork ? { fork } : {})}
     />

@@ -20125,6 +20125,7 @@
         "showLess": "收起",
         "suggested": "智能体建议的固定项：{{count}}",
         "unfinished": "未完成的工具调用：{{count}}",
+        "specialistAnswers": "专职智能体的回答：{{count}}",
         "stop": {
           "changed": "显示此内容后，聊天或你提到的文件已更改。请重新检查。",
           "nothingAsked": "此聊天没有可继续的请求。",

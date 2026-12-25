@@ -20138,6 +20138,7 @@
         "showLess": "접기",
         "suggested": "에이전트가 제안한 고정 항목: {{count}}",
         "unfinished": "끝나지 않은 도구 호출: {{count}}",
+        "specialistAnswers": "전문 에이전트의 답변: {{count}}",
         "stop": {
           "changed": "이 내용이 표시된 뒤 채팅이나 언급한 파일이 바뀌었습니다. 다시 확인하세요.",
           "nothingAsked": "이 채팅에는 이어 갈 요청이 없습니다.",

@@ -44,6 +44,7 @@ import {
   type ChatTabCloseHost,
   type ConsultSessionLifecycle
 } from './consult-session-lifecycle-hooks'
+import { NOTHING_WORKS } from './lead-replacement.test-support'
 
 let rig: ConsultRig
 let service: HostConsultService
@@ -348,7 +349,12 @@ describe('peer tab close', () => {
         store: { getRecord: () => (peerOf ? { peerOf } : {}) },
         logger: { warn: vi.fn() }
       },
-      consultLifecycle: { beforeRewind: vi.fn(), leadClosed, debateRunning: () => false }
+      consultLifecycle: {
+        beforeRewind: vi.fn(),
+        leadClosed,
+        replacement: NOTHING_WORKS,
+        debateRunning: () => false
+      }
     }
     const close = async (sessionId: string): Promise<void> => {
       closed.push(sessionId)

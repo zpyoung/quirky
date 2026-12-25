@@ -349,7 +349,10 @@ export function freshStartHandoff({
     input: evidence.input,
     checkpoint: null,
     parentAttempt: `chat:${parentId}`.slice(0, 128),
-    previousAttempts: approval.attempts.map((id) => `chat:${id}`.slice(0, 128)).slice(-20),
+    // Named for the audit only: what a specialist answered is no more proven than its chat.
+    previousAttempts: [...(approval.specialists ?? []), ...approval.attempts]
+      .map((id) => `chat:${id}`.slice(0, 128))
+      .slice(-20),
     items: [
       ...required,
       ...optionalItems(approval, evidence, filesNow).slice(0, HANDOFF_ITEM_LIMIT - required.length)

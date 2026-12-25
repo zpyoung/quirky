@@ -57,7 +57,9 @@ const FRESH_START_LEFT_KINDS = [
   /** Of messages too long to carry whole. */
   'cut-characters',
   'suggested-pins',
-  'unfinished-calls'
+  'unfinished-calls',
+  /** Of agents this one had handed tasks to. */
+  'specialist-answers'
 ] as const
 export type FreshStartLeftKind = (typeof FRESH_START_LEFT_KINDS)[number]
 export type FreshStartLeft = { kind: FreshStartLeftKind; count: number }

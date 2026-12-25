@@ -162,7 +162,8 @@ of an undo with your next message.
 - Quirky reads the files itself, on the computer that runs the chat, with or without Git. It keeps the versions
   only when the call accounts for the whole change. If you or a program saved the file in the same moment,
   the change can only be reviewed.
-- What a shell command writes isn't saved. If a command or you change a file between two edits, both edits
+- What a shell command writes isn't saved. That includes a specialist's patch, which the agent applies with
+  `git apply`. If a command or you change a file between two edits, both edits
   are still kept apart from that.
 - A row in the chat says `Not captured` when there is no version: a file over 5 MB, one that isn't UTF-8 text,
   one outside the workspace, one that may hold secrets such as `.env` or anything in `.git`, or an edit Pi
@@ -267,7 +268,9 @@ its model does:
 - When a review is missing, the agent is told to go on alone and to name it to you. That also holds when delegation
   can't work here.
 
-If you stop the agent, what it waits for stops too, and closing the chat stops all of its specialists. Results of background tasks come with your next message. If
+If you stop the agent, what it waits for stops too, and closing the chat stops all of its specialists. So does
+**Start fresh**: the new chat starts once their programs are proven gone, and it is told how many answered but nothing they
+wrote. What they cost and the consults they used still count. Results of background tasks come with your next message. If
 Quirky quits, it ends the programs that are left when it starts again and tells the agent once what is
 missing; edits that weren't finished are lost.
 

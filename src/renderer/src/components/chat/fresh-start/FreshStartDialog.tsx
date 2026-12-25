@@ -141,9 +141,11 @@ function titleOf(step: Exclude<FreshStartStep, { at: 'idle' | 'checking' }>): st
  *  made. Closing it at any point but while the host works changes nothing. */
 export function FreshStartDialog({
   step,
-  flow
+  flow,
+  returnFocus
 }: {
   step: FreshStartStep
+  returnFocus: () => void
   flow: Pick<FreshStartFlow, 'confirm' | 'again' | 'close'>
 }): React.JSX.Element | null {
   const [note, setNote] = useState('')
@@ -155,7 +157,14 @@ export function FreshStartDialog({
   const startedAs = step.at !== 'stopped' && step.preview.startedAs
   return (
     <Dialog open onOpenChange={(next) => !next && !isStarting && flow.close()}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        showCloseButton={false}
+        // The dialog has no trigger element to hand the focus back to.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{titleOf(step)}</DialogTitle>
           <DialogDescription asChild>

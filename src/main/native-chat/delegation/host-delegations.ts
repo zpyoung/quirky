@@ -14,9 +14,11 @@ import { budgetQuestionItemId } from '../consult/consult-budget'
 import { dropLeadNote, queueLeadNote } from '../consult/consult-lead-delivery'
 import { notifyConsultChanged, type Consult } from '../consult/consult-model'
 import type { ConsultSessionLifecycle } from '../consult/consult-session-lifecycle-hooks'
+import type { LeadReplacement } from '../consult/lead-replacement'
 import { waitForConsultEnvelope } from '../consult/consult-wait-envelope'
 import { answerHostQuestion } from '../consult/host-question-prompts'
 import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
+import { endDelegatedPrograms } from './delegated-programs'
 import { delegatedTasksFolder } from './delegated-task-guard'
 import { delegatedSessions, planDelegatedTask } from './delegated-task-plan'
 import {
@@ -76,6 +78,8 @@ type Delegation = {
   waiter: string | null
   /** The results are in that call's answer. */
   handed: boolean
+  /** Settles once every task is recorded as ended. */
+  over: Promise<void>
 }
 
 const WAIT_MS = 30_000
@@ -258,11 +262,12 @@ export class HostDelegations {
       settled: false,
       startedBy: request.background ? null : request.callId,
       waiter: request.background ? null : request.callId,
-      handed: false
+      handed: false,
+      over: Promise.resolve()
     }
     this.delegations.set(root.id, delegation)
     await engine.startLeadConsult(consult)
-    void this.follow(delegation, consult).catch((error: unknown) =>
+    delegation.over = this.follow(delegation, consult).catch((error: unknown) =>
       this.warn('a delegation could not be settled', root.id, error)
     )
     return this.status(delegation)
@@ -296,17 +301,20 @@ export class HostDelegations {
     const { root, leadSessionId } = delegation
     const text = await this.reports.resultsText(delegation)
     if (delegation.waiter === null && this.delegations.get(root.id) === delegation) {
-      queueLeadNote(leadSessionId, noteId(root.id), text, () => this.delivered(delegation))
+      queueLeadNote(leadSessionId, noteId(root.id), text, () => void this.delivered(delegation))
     }
   }
 
-  private delivered({ root, leadSessionId }: Delegation): void {
+  /** Never rejects: nothing waits for a delivery whose record can't be written any more. */
+  private async delivered({ root, leadSessionId }: Delegation): Promise<void> {
     this.delegations.delete(root.id)
-    if (!this.ledger.delivered(root)) {
-      // it stays open until its programs are proven gone, and must not be told again then
-      void this.markTold(root, leadSessionId).catch((error: unknown) =>
-        this.warn('a delivery could not be recorded', root.id, error)
-      )
+    try {
+      if (!this.ledger.delivered(root)) {
+        // it stays open until its programs are proven gone, and must not be told again then
+        await this.markTold(root, leadSessionId)
+      }
+    } catch (error) {
+      this.warn('a delivery could not be recorded', root.id, error)
     }
   }
 
@@ -339,7 +347,7 @@ export class HostDelegations {
       }
       if (delegation.handed && !isError) {
         delegation.waiter = null
-        this.delivered(delegation)
+        void this.delivered(delegation)
       } else {
         this.stopWaiting(delegation)
       }
@@ -419,11 +427,45 @@ export class HostDelegations {
     }
   }
 
-  /** A lead whose chat was closed or rewound takes no results any more. */
-  private abandon(leadSessionId: string): void {
-    for (const delegation of this.ofLead(leadSessionId)) {
-      dropLeadNote(leadSessionId, noteId(delegation.root.id))
-      this.delivered(delegation)
+  /** A lead whose chat was closed, rewound or replaced takes no results any more. */
+  private async abandon(leadSessionId: string): Promise<void> {
+    await Promise.all(
+      this.ofLead(leadSessionId).map(async (delegation) => {
+        this.delegations.delete(delegation.root.id)
+        await delegation.over
+        dropLeadNote(leadSessionId, noteId(delegation.root.id))
+        await this.delivered(delegation)
+      })
+    )
+  }
+
+  private replacement(consults: LeadReplacement): LeadReplacement {
+    const owedTo = (leadSessionId: string) =>
+      this.ledger.owed().filter((root) => root.leadSessionId === leadSessionId)
+    const isWorking = (leadSessionId: string): boolean =>
+      consults.isWorking(leadSessionId) || this.ofLead(leadSessionId).some((each) => !each.settled)
+    return {
+      ...consults,
+      isWorking,
+      isClear: (leadSessionId) =>
+        !isWorking(leadSessionId) &&
+        !this.starting.has(leadSessionId) &&
+        owedTo(leadSessionId).length === 0,
+      clear: (leadSessionId) =>
+        this.afterStarts(leadSessionId, async () => {
+          let isClear = await consults.clear(leadSessionId)
+          await this.abandon(leadSessionId)
+          for (const root of owedTo(leadSessionId)) {
+            const areGone = await endDelegatedPrograms(this.ports, this.ledger, root).catch(
+              (error: unknown) => {
+                this.warn('a delegation of a replaced chat could not be ended', root.id, error)
+                return false
+              }
+            )
+            isClear = areGone && this.ledger.delivered(root) && isClear
+          }
+          return isClear
+        })
     }
   }
 
@@ -431,6 +473,7 @@ export class HostDelegations {
   lifecycle(lifecycle: ConsultSessionLifecycle): ConsultSessionLifecycle {
     return {
       ...lifecycle,
+      replacement: this.replacement(lifecycle.replacement),
       delegationOf: (sessionId) => this.of(sessionId),
       beforeRewind: async (leadSessionId, cutItemId) => {
         const { afterRewind } = await this.afterStarts(leadSessionId, () =>
@@ -439,14 +482,14 @@ export class HostDelegations {
         return {
           afterRewind: async () => {
             await afterRewind()
-            this.abandon(leadSessionId)
+            await this.abandon(leadSessionId)
           }
         }
       },
       leadClosed: (leadSessionId, ended) =>
         this.afterStarts(leadSessionId, async () => {
           await lifecycle.leadClosed(leadSessionId)
-          this.abandon(leadSessionId)
+          await this.abandon(leadSessionId)
           // its program may still ask, and a later start must see that it is gone
           await ended
         })
@@ -455,26 +498,12 @@ export class HostDelegations {
 
   /** Ends what an earlier start of Quirky left running, and owes its results once. */
   async settleAfterRestart(): Promise<void> {
-    const { engine, hasExited, sessionCost } = this.ports
+    const { engine } = this.ports
     const owed = this.ledger.owed().filter(({ id }) => !engine.consults.has(id))
     for (const { leadSessionId, ...root } of owed) {
       try {
         this.ledger.resume(root)
-        const children = this.ledger.view(root)?.children ?? []
-        for (const child of children.filter(({ proof }) => proof === null)) {
-          const session = engine.ports.store
-            .listRecords()
-            .find(({ peerOf }) => peerOf?.peerKey === delegatedPeerKey(child.id))
-          if (session) {
-            await engine.registry.retire(session.sessionId)
-          }
-          const usd = session ? await sessionCost(session.sessionId).catch(() => null) : null
-          this.ledger.ended(root, child.id, {
-            outcome: child.outcome === 'unknown' ? 'failed' : (child.outcome ?? 'failed'),
-            proof: !session ? 'not-sent' : (await hasExited(session.sessionId)) ? 'exited' : null,
-            costMicros: usd === null ? null : Math.round(usd * 1_000_000)
-          })
-        }
+        await endDelegatedPrograms(this.ports, this.ledger, root)
         const delegation: Delegation = {
           root,
           leadSessionId,
@@ -483,13 +512,14 @@ export class HostDelegations {
           settled: true,
           startedBy: null,
           waiter: null,
-          handed: false
+          handed: false,
+          over: Promise.resolve()
         }
         const told = delegatedSessions(engine, leadSessionId, root.id).some(
           ({ grant }) => grant.toldAt !== undefined
         )
         if (told || !engine.ports.store.getRecord(leadSessionId)) {
-          this.delivered(delegation)
+          await this.delivered(delegation)
           continue
         }
         this.delegations.set(root.id, delegation)

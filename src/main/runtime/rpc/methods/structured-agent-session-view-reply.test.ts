@@ -12,6 +12,7 @@ import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spe
 import { AGENT_SESSION_SWITCH_HARNESS_METHOD } from '../../../../shared/rpc-contract/structured-agent-session-switch-params'
 import type { ViewReplyResult } from '../../../../shared/view-spec/view-interaction-types'
 import { openTestJournalHostDatabase } from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { NOTHING_WORKS } from '../../../native-chat/consult/lead-replacement.test-support'
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
 import { JournalViewReplyAcceptor } from '../../../native-chat/agent-session-journal/journal-view-reply-acceptance'
 import {
@@ -327,6 +328,7 @@ describe('the message that carries it', () => {
     rig.host.consultLifecycle = {
       beforeRewind: vi.fn(),
       leadClosed: vi.fn(),
+      replacement: NOTHING_WORKS,
       debateRunning: () => true
     }
 

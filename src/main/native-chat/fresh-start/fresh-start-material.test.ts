@@ -1,6 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
 import { FRESH_START_FIRST_MESSAGE } from '../../../shared/fresh-start'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
@@ -11,6 +14,10 @@ import {
   closeProviderTimelineRigs,
   openProviderTimelineRig
 } from '../agent-session-timeline/provider-timeline-assembler-test-support'
+import {
+  peerCardIdentity,
+  type AgentJournalPeerCardItem
+} from '../../../shared/consult/consult-journal-items'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import { freshStartMaterial } from './fresh-start-material'
 import type { StoredFreshStart } from './fresh-start-records'
@@ -48,11 +55,48 @@ async function openChat() {
       await say(id, text)
       await turn(`of-${id}`, id)
     },
+    cardIn: (messageId: string, peerKey: string, body: AgentJournalPeerCardItem) =>
+      journal.appendItem(peerCardIdentity(body.consultId, peerKey), body, {
+        fence: 1,
+        turnScope: {
+          kind: 'turn',
+          turnItemId: agentJournalItemKey({
+            provider: 'quirky',
+            clientMessageId: `turn-of-${messageId}`
+          })
+        }
+      }),
     reply: (id: string, text: string) => say(id, text, { role: 'assistant' }),
     material: (begun: StoredFreshStart | null = null, operationIds: string[] = []) =>
       freshStartMaterial(journal, { operationIds, begun, now: NOW })
   }
 }
+
+const card = (more: Partial<AgentJournalPeerCardItem> = {}): AgentJournalPeerCardItem => ({
+  kind: 'peer-card',
+  consultId: 'c',
+  askedBy: 'lead',
+  peer: {
+    name: 'Investigate: Read',
+    agent: 'pi-bolt',
+    model: 'm',
+    effort: null,
+    color: 'peer-1',
+    harnessVersion: null
+  },
+  brief: 'Read',
+  debate: null,
+  state: 'replied',
+  activity: null,
+  modelChangedFrom: null,
+  startedAt: 1,
+  finishedAt: 2,
+  usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.25 },
+  reply: 'The cause is a cache.',
+  failure: null,
+  peerSessionId: 'task-1',
+  ...more
+})
 
 type Material = ReturnType<typeof freshStartMaterial>
 const wordsIn = (material: Material) =>
@@ -111,6 +155,34 @@ it('takes the person’s words and only counts what the agent wrote', async () =
   expect(material?.facts).toEqual([
     'Attempt 1 took 1 turn and about 2 minutes, and ended its last turn by itself.'
   ])
+})
+
+it('says that specialists worked for the request and what that cost, not what they answered', async () => {
+  const chat = await openChat()
+  await chat.ask('one', 'Set up the retries.')
+  await chat.cardIn('one', 'task:investigate-0', card({ peerSessionId: 'task-0' }))
+  await chat.ask('two', 'Fix the timeout.')
+  await chat.cardIn('two', 'task:investigate-1', card())
+  await chat.cardIn('two', 'saved:reviewer', card({ peerSessionId: 'consulted' }))
+  const material = chat.material()
+  expect(material?.specialists).toEqual(['task-1'])
+  expect(material?.delegatedMicros).toBe(250_000)
+  expect(material?.facts.at(-1)).toBe(
+    'It handed 1 task to specialists, and 1 answered. Nothing they wrote is passed on.'
+  )
+  expect(material?.left).toEqual([{ kind: 'specialist-answers', count: 2 }])
+  expect(JSON.stringify(material)).not.toContain('cache')
+
+  const stopped = { reason: 'stopped' as const, detail: 'Stopped.', resetsAt: null }
+  await chat.cardIn(
+    'two',
+    'task:edit-1',
+    card({ state: 'failed', reply: null, usage: null, failure: stopped, peerSessionId: 'task-2' })
+  )
+  expect(chat.material()).toMatchObject({
+    delegatedMicros: null,
+    specialists: ['task-1', 'task-2']
+  })
 })
 
 it('leaves out what another agent or Quirky itself said in the person’s place', async () => {

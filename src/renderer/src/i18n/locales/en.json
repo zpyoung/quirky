@@ -22422,6 +22422,7 @@
         "showLess": "Show less",
         "suggested": "Pins the agent suggested: {{count}}",
         "unfinished": "Unfinished tool calls: {{count}}",
+        "specialistAnswers": "Answers of specialists: {{count}}",
         "stop": {
           "changed": "The chat or a file you named changed since this was shown. Check it again.",
           "nothingAsked": "This chat has no request to go on with.",

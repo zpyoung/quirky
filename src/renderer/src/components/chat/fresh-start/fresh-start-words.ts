@@ -93,6 +93,12 @@ export function freshStartLeftWords({ kind, count }: FreshStartLeft): string {
           count
         }
       )
+    case 'specialist-answers':
+      return translate(
+        'components.chat.freshStart.specialistAnswers',
+        'Answers of specialists: {{count}}',
+        { count }
+      )
   }
 }
 

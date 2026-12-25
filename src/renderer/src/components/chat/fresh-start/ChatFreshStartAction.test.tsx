@@ -113,6 +113,7 @@ it('shows what is kept and left, and changes nothing when it is closed', async (
   expect(dialog).toHaveTextContent('Automatic corrections left for this request: 1.')
   fireEvent.click(button('Cancel'))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => expect(button('Start fresh')).toHaveFocus())
   expect(starts).toEqual([])
 })
 

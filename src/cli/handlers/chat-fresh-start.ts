@@ -50,7 +50,8 @@ const LEFT_WORDS: Record<FreshStartLeftKind, string> = {
   'older-messages': 'older messages of yours',
   'cut-characters': 'characters cut from long messages of yours',
   'suggested-pins': 'pins the agent suggested',
-  'unfinished-calls': 'unfinished tool calls'
+  'unfinished-calls': 'unfinished tool calls',
+  'specialist-answers': 'answers of specialists'
 }
 
 const REFUSALS: Record<FreshStartRefusal, { code: string; message: string }> = {

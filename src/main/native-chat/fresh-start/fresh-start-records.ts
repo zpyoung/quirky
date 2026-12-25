@@ -55,7 +55,9 @@ const ApprovalSchema = z.object({
   input: z.string().nullable(),
   spent: spentAllowanceSchema,
   /** The chats this request was worked on in, oldest first. */
-  attempts: z.array(z.string())
+  attempts: z.array(z.string()),
+  /** The sessions of the tasks those chats handed out. */
+  specialists: z.array(z.string()).optional()
 })
 export type FreshStartApproval = z.infer<typeof ApprovalSchema>
 export type ApprovedWords = z.infer<typeof WordsSchema>

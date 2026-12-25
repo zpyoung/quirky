@@ -111,6 +111,10 @@ of the preview it was shown.
   what is cut and what is left out. Pins and the goal keep the limits they have in every chat.
 - **When it holds.** A file the person named has changed, is missing or can't be read: nothing is sent, the chat
   names the file, and sending again accepts the files as they are. A missing file is looked for again each time.
+- **Who else worked for it.** Specialists, consults and a debate of the old chat are stopped too, outside its lane,
+  because a debate may be waiting for that lane. The new chat waits until each of their programs is proven gone. If one
+  isn't, nothing is started and the person can try again. Their answers stay on the cards of the old chat. What
+  specialists cost counts for the new one, and so do the consults, though that number is kept in memory only.
 - **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
   cost already used stay used, also when the new chat is deleted and the request is started once more.
 - **After an exit.** Before the chat was created, the next press goes on with the same ids. After it, a first
@@ -121,7 +125,8 @@ of the preview it was shown.
 
 **Test**: [fresh-start](../../src/main/native-chat/fresh-start) and
 [check-corrections.test.ts](../../src/main/native-chat/check-plan/check-corrections.test.ts). The
-[fresh start cases](../../config/scripts/pi-bolt-probe/fresh-start-cases.mjs) of the Pi-Bolt compatibility workflow
+[fresh start cases](../../config/scripts/pi-bolt-probe/fresh-start-cases.mjs) of the Pi-Bolt compatibility workflow, and
+its [cases with specialists](../../config/scripts/pi-bolt-probe/fresh-start-delegation-cases.mjs),
 run it on the real programs with a stand-in model, and kill the host around each write.
 
 ### Pi Durable chats

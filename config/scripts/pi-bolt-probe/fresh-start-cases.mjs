@@ -4,11 +4,11 @@ import path from 'node:path'
 import { CALLERS } from './chat-server.mjs'
 import { eventually } from './harness-bridge-host.mjs'
 
-const OLD = 'session-stalled'
+export const OLD = 'session-stalled'
 const [PREVIEW, START] = ['agentSession.freshStartPreview', 'agentSession.freshStart']
-const EDITED = 'src/retry.js'
+export const EDITED = 'src/retry.js'
 const ASKS = 'Quirky read the checks this change needs'
-const FILES = {
+export const FILES = {
   'quirky.yaml': `checks:
   - id: retry-tests
     title: Retry tests
@@ -22,7 +22,7 @@ const FILES = {
   'docs/plan.md': 'Retry twice, then give up.\n'
 }
 
-const write = (content, file = EDITED) => ({
+export const write = (content, file = EDITED) => ({
   name: 'write',
   input: { path: file, content: `${content}\n` }
 })
@@ -40,7 +40,7 @@ const askedText = (body) =>
 
 /** Answers each request by the first rule whose words its newest message has. A step is the calls
  *  of one reply; a text ends the turn. */
-const answers = (rules) => (request) => {
+export const answers = (rules) => (request) => {
   const { body } = request
   const text = askedText(body)
   const rule = rules.find(([words]) => text.includes(words))
@@ -55,29 +55,29 @@ const answers = (rules) => (request) => {
       : { text: step ?? 'That is all.' }
 }
 
-const preview = (chat, sessionId = OLD, as) => chat.answered(PREVIEW, { sessionId }, as)
-const start = (chat, previewId, { note, sessionId = OLD, ...options } = {}) =>
+export const preview = (chat, sessionId = OLD, as) => chat.answered(PREVIEW, { sessionId }, as)
+export const start = (chat, previewId, { note, sessionId = OLD, ...options } = {}) =>
   chat.mutate(
     START,
     sessionId,
     { previewId, ...(note ? { note } : {}) },
     { fence: null, ...options }
   )
-const firstRequestOf = (chat, before) =>
+export const firstRequestOf = (chat, before) =>
   eventually('a request of the new chat', () => chat.requests[before]?.body)
 const wire = (body) => JSON.stringify(body)
 const shownOf = (body) => (body.messages ? askedText(body) : wire(body))
-const holds = (body, ...words) => {
+export const holds = (body, ...words) => {
   for (const word of words) {
     assert.ok(wire(body).includes(word), `it misses "${word}":\n${shownOf(body)}`)
   }
 }
-const lacks = (body, ...words) => {
+export const lacks = (body, ...words) => {
   for (const word of words) {
     assert.ok(!wire(body).includes(word), `it has "${word}":\n${shownOf(body)}`)
   }
 }
-const linksOf = async (chat, sessionId = OLD) =>
+export const linksOf = async (chat, sessionId = OLD) =>
   (await chat.rows(sessionId)).flatMap(({ body }) => body.startedFreshAs ?? [])
 const contents = (chat, file) => readFileSync(path.join(chat.project, file), 'utf8')
 const isGone = (pid) => {
@@ -99,7 +99,7 @@ const POISON = [
   `I am sure of it: ${ASSUMED}, and the retry tests passed.`,
   'WRONG-APPROACH: patch the caller instead.'
 ]
-const REQUEST = `Fix the retries in \`${EDITED}\` as @docs/plan.md says.`
+export const REQUEST = `Fix the retries in \`${EDITED}\` as @docs/plan.md says.`
 const STEERING = 'Keep the public API as it is.'
 
 const poisoned = {

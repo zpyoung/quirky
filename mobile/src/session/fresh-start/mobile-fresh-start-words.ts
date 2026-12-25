@@ -74,6 +74,10 @@ export function mobileFreshStartLeft({ kind, count }: FreshStartLeft, t: Transla
       return t('session.freshStart.suggested', 'Pins the agent suggested: {{count}}', { count })
     case 'unfinished-calls':
       return t('session.freshStart.unfinished', 'Unfinished tool calls: {{count}}', { count })
+    case 'specialist-answers':
+      return t('session.freshStart.specialistAnswers', 'Answers of specialists: {{count}}', {
+        count
+      })
   }
 }
 

@@ -20126,6 +20126,7 @@
         "showLess": "Mostrar menos",
         "suggested": "Fijaciones sugeridas por el agente: {{count}}",
         "unfinished": "Llamadas a herramientas sin terminar: {{count}}",
+        "specialistAnswers": "Respuestas de especialistas: {{count}}",
         "stop": {
           "changed": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",
           "nothingAsked": "Este chat no tiene ninguna petición con la que seguir.",

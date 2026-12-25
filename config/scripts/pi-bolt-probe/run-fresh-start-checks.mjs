@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { buildChatServer, openChatServer } from './chat-server.mjs'
 import { freshStartCases } from './fresh-start-cases.mjs'
+import { freshStartDelegationCases } from './fresh-start-delegation-cases.mjs'
 import { packPiBolt } from './harness-bridge-host.mjs'
 
 /** Each case has a server, a workspace and a model of its own, so a few can run side by side. */
@@ -18,7 +19,9 @@ async function runFreshStartChecks(command, only, print = console.log) {
     const bundle = await buildChatServer(folder)
     const host = createRequire(import.meta.url)(bundle)
     const plugin = await packPiBolt(host, '2026.1.0', folder)
-    const cases = freshStartCases.filter(({ title }) => !only || title.includes(only))
+    const cases = [...freshStartCases, ...freshStartDelegationCases].filter(
+      ({ title }) => !only || title.includes(only)
+    )
     const runNext = async () => {
       for (let next = cases.shift(); next; next = cases.shift()) {
         const { title, run, ...options } = next

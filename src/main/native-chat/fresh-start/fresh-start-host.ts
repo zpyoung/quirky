@@ -25,6 +25,7 @@ import { ALL_SPENT } from '../check-plan/check-plan-records'
 import type { createHostCheckPlan } from '../check-plan/host-check-plan'
 import type { createHostChatContext } from '../chat-context/host-chat-context'
 import { restChat, type HarnessSwitchHost } from '../harness-switch/harness-switch-operation'
+import type { LeadReplacement } from '../consult/lead-replacement'
 import { fileNow, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
 import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
@@ -52,6 +53,8 @@ type HostFreshStartDeps = {
   host: () => HarnessSwitchHost
   /** The agent can't be offered the reply it was cut off from any more. */
   dismissResume: (sessionId: string) => Promise<unknown>
+  /** What works for a chat beside its agent; null while this host runs nothing like that. */
+  specialists: () => LeadReplacement | null
   records: {
     freshStarts: FreshStartRecords
     checkPlan: ReturnType<typeof createHostCheckPlan>
@@ -73,7 +76,15 @@ const refused = (reason: FreshStartRefusal): { ok: false; reason: FreshStartRefu
   reason
 })
 
-export function createHostFreshStarts({ host, dismissResume, records }: HostFreshStartDeps) {
+/** The agent and those working for it are stopped again if one of them started something meanwhile. */
+const CLEARINGS_MAX = 3
+
+export function createHostFreshStarts({
+  host,
+  dismissResume,
+  specialists,
+  records
+}: HostFreshStartDeps) {
   const { freshStarts, checkPlan, chatContext } = records
   const deps = () => host().deps
   const recordOf = (sessionId: string) => deps().store.getRecord(sessionId)
@@ -141,6 +152,9 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       filesAt(directory, material.changed)
     ])
     const isRepeat = freshStarts.ofRequest(sessionId, material.requestId)?.isRepeat === true
+    // The chat it had been given to is gone, and what was used there with it.
+    const spent = (isRepeat ? null : checkPlan.spent(sessionId)) ?? ALL_SPENT
+    const { delegatedMicros } = material
     const approval: FreshStartApproval = {
       words: material.words,
       olderMessages: material.olderMessages,
@@ -150,12 +164,18 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
         digest: 'digest' in now ? now.digest : null
       })),
       facts: material.facts,
+      specialists: material.specialists,
       claimed: [...new Set([...material.claimed, ...evidence.claimed])],
       passed: evidence.items.flatMap(({ id, status }) => (status === 'passed' ? [id] : [])),
       failures: evidence.failures,
       input: evidence.input,
-      // The chat it had been given to is gone, and what was used there with it.
-      spent: isRepeat ? ALL_SPENT : (checkPlan.spent(sessionId) ?? ALL_SPENT),
+      spent: {
+        ...spent,
+        costMicros:
+          spent.costMicros === null || delegatedMicros === null
+            ? null
+            : spent.costMicros + delegatedMicros
+      },
       attempts: [...material.attempts, sessionId]
     }
     const previewId = freshStartPreviewId(
@@ -229,7 +249,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
   const run = async (
     { envelope, previewId, note }: AgentSessionFreshStartParams,
     ports: FreshStartPorts
-  ): Promise<FreshStartResult> => {
+  ): Promise<FreshStartResult | 'specialists-left'> => {
     const { sessionId, clientOperationId: operationId } = envelope
     const opened = await openedChat(sessionId)
     if (typeof opened === 'string') {
@@ -266,6 +286,9 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
     if (await restChat(host(), session, sessionId, isWorking(sessionId))) {
       return refused('agent-running')
     }
+    if (specialists()?.isClear(sessionId) === false) {
+      return 'specialists-left'
+    }
     await dismissResume(sessionId).catch((error: unknown) =>
       warn('withdrawing the restart offer of a replaced chat failed', sessionId, error)
     )
@@ -283,6 +306,10 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
     chatContext.forget(successorId)
     chatContext.carry(sessionId, successorId)
     checkPlan.carry(sessionId, successorId, after.approval.spent)
+    await specialists()?.carryBudget(sessionId, {
+      sessionId: successorId,
+      messageId: start.messageId
+    })
     try {
       await ports.create({
         sessionId: successorId,
@@ -306,6 +333,24 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       warn('showing a fresh start in the old chat failed', sessionId, error)
     )
     return answer(start, false)
+  }
+
+  const start = async (
+    params: AgentSessionFreshStartParams,
+    ports: FreshStartPorts
+  ): Promise<FreshStartResult> => {
+    const { sessionId } = params.envelope
+    for (let clearings = 0; clearings <= CLEARINGS_MAX; clearings += 1) {
+      const result = await host().serialize(sessionId, () => run(params, ports))
+      if (result !== 'specialists-left') {
+        return result
+      }
+      // Outside the chat's lane, which a debate that is being stopped may still wait for.
+      if (!(await specialists()?.clear(sessionId))) {
+        break
+      }
+    }
+    return refused('agent-running')
   }
 
   /** Says in the new chat what the person has to know before the handoff can go out. */
@@ -454,7 +499,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
           ok: true,
           previewId,
           ...(started ? { startedAs: started.successorId } : {}),
-          isWorking: isWorking(sessionId),
+          isWorking: isWorking(sessionId) || specialists()?.isWorking(sessionId) === true,
           kept: freshStartKept(approval, context, evidence, directory),
           left: [
             ...material.left,
@@ -477,9 +522,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       { person }: FreshStartCaller,
       ports: FreshStartPorts
     ): Promise<FreshStartResult> {
-      return person
-        ? host().serialize(params.envelope.sessionId, () => run(params, ports))
-        : refused('person-only')
+      return person ? start(params, ports) : refused('person-only')
     },
 
     async onOpened(sessionId: string): Promise<void> {
