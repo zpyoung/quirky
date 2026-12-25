@@ -1,9 +1,11 @@
-import type { AgentUsageSample } from '@quirky/plugin-sdk'
-import type { ExportedRunSummary, ExportedStageDetail } from '../contracts/pipelines-exports-v1'
+import type {
+  ExportedRunSummary,
+  ExportedStageDetail,
+  RunsGetResult
+} from '../contracts/pipelines-exports-v1'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
-import { redactDiagnostic, rollupUsageCosts, type UsageRow } from './usage-cost-rollup'
-
-export { redactDiagnostic, rollupUsageCosts } from './usage-cost-rollup'
+import { redactDiagnostic, rollupUsageCosts, type StageSessionUse } from './usage-cost-rollup'
+import { UsageSampleStore, type ProjectCosts } from './usage-sample-store'
 
 type RunRow = {
   project_key: string
@@ -58,6 +60,10 @@ type StageCheckRecord = {
   round: number
   at: string
   diagnostic: string
+  /** Absent on runs recorded before the panel showed them. */
+  reason?: string
+  command?: string | null
+  cwd?: string | null
 }
 
 type StageDecisionRecord = {
@@ -70,8 +76,33 @@ type StageDecisionRecord = {
   optionId: string | null
 }
 
+/** What the panel and tools read; `runs.get` v1 is strict, so it drops the newer check fields. */
+export type RunStageDetail = Omit<ExportedStageDetail, 'checks'> & { checks: StageCheckRecord[] }
+export type RunDetail = { run: ExportedRunSummary; stages: RunStageDetail[]; cursor: null }
+
+export function exportRunDetailV1(detail: RunDetail): RunsGetResult {
+  return {
+    ...detail,
+    stages: detail.stages.map((stage) => ({
+      ...stage,
+      checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
+        memberKey,
+        outcome,
+        attempt,
+        round,
+        at,
+        diagnostic
+      }))
+    }))
+  }
+}
+
 export class RunHistoryStore {
-  constructor(private readonly store: PipelinesDb) {}
+  readonly usage: UsageSampleStore
+
+  constructor(private readonly store: PipelinesDb) {
+    this.usage = new UsageSampleStore(store)
+  }
 
   /** Records a stage snapshot and emits a resumable run change event atomically. */
   upsertStageHistory(
@@ -94,7 +125,8 @@ export class RunHistoryStore {
   ): void {
     const redactedChecks = stage.checks.map((c) => ({
       ...c,
-      diagnostic: redactDiagnostic(c.diagnostic)
+      diagnostic: redactDiagnostic(c.diagnostic),
+      ...(c.command ? { command: redactDiagnostic(c.command) } : {})
     }))
     this.store.db
       .prepare(
@@ -150,93 +182,6 @@ export class RunHistoryStore {
     return eventId
   }
 
-  /**
-   * Ingests durable host usage samples idempotently and reconciles late samples
-   * against matching runs/stages even after completion or archival (#1017).
-   */
-  ingestUsageSamples(projectKey: string, samples: readonly AgentUsageSample[]): number {
-    if (samples.length === 0) {
-      return 0
-    }
-    return this.store.transaction(() => {
-      const stages = this.store.db
-        .prepare(
-          'SELECT run_id, stage_id, sessions_json FROM run_history_stages WHERE project_key = ?'
-        )
-        .all(projectKey) as { run_id: string; stage_id: string; sessions_json: string }[]
-      const sessionBindings: {
-        runId: string
-        stageId: string
-        sessionId: string
-        startedMs: number
-        endedMs: number | null
-      }[] = []
-      for (const row of stages) {
-        const list = JSON.parse(row.sessions_json) as StageSessionRecord[]
-        for (const s of list) {
-          sessionBindings.push({
-            runId: row.run_id,
-            stageId: row.stage_id,
-            sessionId: s.sessionId,
-            startedMs: Date.parse(s.startedAt) || 0,
-            endedMs: s.endedAt ? Date.parse(s.endedAt) : null
-          })
-        }
-      }
-
-      let count = 0
-      const stmt = this.store.db.prepare(
-        `INSERT INTO usage_samples(
-           project_key, sample_id, session_id, run_id, stage_id, agent, model,
-           revision, captured_at, micros, currency, quality
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(project_key, sample_id) DO UPDATE SET
-           run_id = COALESCE(excluded.run_id, usage_samples.run_id),
-           stage_id = COALESCE(excluded.stage_id, usage_samples.stage_id),
-           revision = MAX(usage_samples.revision, excluded.revision),
-           micros = excluded.micros,
-           currency = excluded.currency,
-           quality = excluded.quality`
-      )
-      for (const sample of samples) {
-        if (sample.projectKey !== projectKey) {
-          continue
-        }
-        const match =
-          sessionBindings.find(
-            (b) =>
-              b.sessionId === sample.sessionId &&
-              b.startedMs <= sample.capturedAt &&
-              (b.endedMs === null || sample.capturedAt <= b.endedMs + 60_000)
-          ) ?? sessionBindings.find((b) => b.sessionId === sample.sessionId)
-        stmt.run(
-          projectKey,
-          sample.sampleId,
-          sample.sessionId,
-          match?.runId ?? null,
-          match?.stageId ?? null,
-          sample.agent,
-          sample.model,
-          sample.revision,
-          sample.capturedAt,
-          sample.micros,
-          sample.currency,
-          sample.quality
-        )
-        count += 1
-      }
-      return count
-    })
-  }
-
-  getUsageCursor(projectKey: string): string | null {
-    return this.store.getMeta(`usage_cursor:${projectKey}`)
-  }
-
-  setUsageCursor(projectKey: string, cursor: string): void {
-    this.store.setMeta(`usage_cursor:${projectKey}`, cursor)
-  }
-
   listRuns(
     projectKey: string,
     query?: {
@@ -275,16 +220,14 @@ export class RunHistoryStore {
     const offset =
       query?.cursor === undefined ? 0 : rows.findIndex((r) => r.run_id === query.cursor) + 1
     const slice = rows.slice(offset, offset + limit)
-    const runs = slice.map((row) => this.projectSummary(projectKey, row))
+    const costs = this.usage.projectCosts(projectKey)
+    const runs = slice.map((row) => this.projectSummary(row, costs))
     const nextCursor = offset + slice.length < rows.length ? (slice.at(-1)?.run_id ?? null) : null
     const coverage = runs.some((r) => r.coverage === 'partial') ? 'partial' : 'complete'
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(
-    projectKey: string,
-    runId: string
-  ): { run: ExportedRunSummary; stages: ExportedStageDetail[]; cursor: null } | null {
+  getRunDetail(projectKey: string, runId: string): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -296,12 +239,9 @@ export class RunHistoryStore {
     if (!row) {
       return null
     }
-    const usageRows = this.store.db
-      .prepare(
-        `SELECT sample_id, session_id, run_id, stage_id, revision, captured_at, micros, currency, quality
-         FROM usage_samples WHERE project_key = ? AND run_id = ?`
-      )
-      .all(projectKey, runId) as UsageRow[]
+    const costs = this.usage.projectCosts(projectKey)
+    const costOf = (matches: (use: Omit<StageSessionUse, 'startedMs'>) => boolean) =>
+      rollupUsageCosts(costs.costs.filter(matches), costs.uses.filter(matches))
 
     const stageRows = this.store.db
       .prepare(
@@ -313,11 +253,13 @@ export class RunHistoryStore {
       )
       .all(projectKey, runId) as StageHistoryRow[]
 
-    const stages: ExportedStageDetail[] = stageRows.map((s) => {
-      const stageSamples = usageRows.filter((u) => u.stage_id === s.stage_id)
+    const stages: RunStageDetail[] = stageRows.map((s) => {
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
         ...sess,
-        cost: rollupUsageCosts(stageSamples.filter((u) => u.session_id === sess.sessionId))
+        cost: costOf(
+          (use) =>
+            use.runId === runId && use.stageId === s.stage_id && use.sessionId === sess.sessionId
+        )
       }))
       const gates = JSON.parse(s.gates_json) as string[]
       return {
@@ -328,17 +270,17 @@ export class RunHistoryStore {
         round: s.round,
         openedAt: s.opened_at,
         finishedAt: s.finished_at,
-        cost: rollupUsageCosts(stageSamples),
+        cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
         gates: gates.slice(0, 100),
         moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(0, 50),
-        sessions: sessions.slice(0, 50),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(0, 50)
+        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-50),
+        sessions: sessions.slice(-50),
+        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-50)
       }
     })
 
     return {
-      run: this.projectSummary(projectKey, row, usageRows),
+      run: this.projectSummary(row, costs),
       stages,
       cursor: null
     }
@@ -400,20 +342,11 @@ export class RunHistoryStore {
     }
   }
 
-  private projectSummary(
-    projectKey: string,
-    row: RunRow,
-    preloadedUsage?: UsageRow[]
-  ): ExportedRunSummary {
-    const usage =
-      preloadedUsage ??
-      (this.store.db
-        .prepare(
-          `SELECT sample_id, session_id, run_id, stage_id, revision, captured_at, micros, currency, quality
-           FROM usage_samples WHERE project_key = ? AND run_id = ?`
-        )
-        .all(projectKey, row.run_id) as UsageRow[])
-    const cost = rollupUsageCosts(usage)
+  private projectSummary(row: RunRow, { costs, uses }: ProjectCosts): ExportedRunSummary {
+    const cost = rollupUsageCosts(
+      costs.filter((item) => item.runId === row.run_id),
+      uses.filter((item) => item.runId === row.run_id)
+    )
     return {
       runId: row.run_id,
       scopeId: row.scope_id,
