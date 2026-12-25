@@ -1,15 +1,18 @@
 import type { ObservationReason } from '../../shared/fork-loops/loop-decision-rules'
 import type { LoopBudgetRefusal } from '../../shared/fork-loops/loop-budget-allocation'
+import type { TuiAgent } from '../../shared/tui-agent'
 import type { BudgetQuality } from '../../packages/plugin-sdk/budget-reservations'
 
 /** What one model call cost. Null is unknown, never zero. */
 export type LoopCallUsage = { costUsd: number | null; quality: BudgetQuality }
 
 export type LoopMeteredCall = {
-  /** A `check` is a shell command, which costs time and no money. */
-  kind: 'check' | 'evaluator'
+  /** A `check` is a shell command, which costs time and no money. A `reviewer` is the loop's critic. */
+  kind: 'check' | 'evaluator' | 'reviewer'
   signalId: string
   timeoutMs: number
+  /** Whose CLI makes the call, when it isn't the loop's own agent's. */
+  agent?: TuiAgent
 }
 
 export type LoopCallGrant = {
