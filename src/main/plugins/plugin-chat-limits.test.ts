@@ -55,7 +55,7 @@ describe('starting a chat with limits', () => {
     const first = { limits: { activeMs: 60_000 } }
     const sessionId = await running(first.limits)
 
-    expect(await start({ limits })).toMatchObject({ status: 'refused', code: 'launch_failed' })
+    expect(await start({ limits })).toMatchObject({ status: 'refused', code: 'operation_reused' })
     expect(await start(first)).toMatchObject({ status: 'started', sessionId })
     expect(rig.store.listRecords()).toHaveLength(1)
   })

@@ -117,7 +117,8 @@ describe('sessions.readReply', () => {
     { end: { outcome: 'failure' }, outcome: 'failed', isComplete: false },
     { end: { outcome: 'cancellation' }, outcome: 'interrupted', isComplete: false },
     { end: { state: 'interrupted' }, outcome: 'interrupted', isComplete: false },
-    { end: {}, outcome: 'unknown', isComplete: true }
+    { end: {}, outcome: 'unknown', isComplete: true },
+    { end: { state: 'from-a-newer-quirky' }, outcome: 'unknown', isComplete: true }
   ])('never calls a turn that ended with $end a success', async ({ end, outcome, isComplete }) => {
     const sessionId = await running(undefined)
     await answer(sessionId, 'turn-1', 'Looking at it.', { completedAt: DONE.completedAt, ...end })

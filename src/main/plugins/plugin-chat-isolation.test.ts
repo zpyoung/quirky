@@ -56,7 +56,7 @@ describe('an isolated chat', () => {
     { name: 'with', first: {}, second: { isolation } }
   ])('refuses a repeat that asks for a chat $name isolation', async ({ first, second }) => {
     await running(undefined, first)
-    expect(await start(second)).toMatchObject({ status: 'refused', code: 'launch_failed' })
+    expect(await start(second)).toMatchObject({ status: 'refused', code: 'operation_reused' })
     expect(rig.store.listRecords()).toHaveLength(1)
   })
 

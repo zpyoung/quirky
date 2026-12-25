@@ -27,8 +27,8 @@ function turnOutcome(turn: AgentJournalTurnLifecycle): TurnFacts['outcome'] {
     case 'superseded':
     case 'interruption':
       return 'interrupted'
-    case 'unconfirmed':
-    case null:
+    // Also for a state that only a newer Quirky knows.
+    default:
       return 'unknown'
   }
 }
