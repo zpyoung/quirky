@@ -75,9 +75,22 @@ function isResumedAfter(
   )
   return (
     !isTrajectoryUnknown(stop.event.scope.turn) &&
-    select(later, 'usage').some(
-      ({ event }) => typeof event.scope.turn === 'string' && !turnsBefore.has(event.scope.turn)
+    later.some(
+      ({ event }) =>
+        showsRootTurn(event) &&
+        typeof event.scope.turn === 'string' &&
+        !turnsBefore.has(event.scope.turn)
     )
+  )
+}
+
+/** A child agent can go on after a stop, so its work doesn't show that the chat did. */
+function showsRootTurn(event: TrajectoryEvent): boolean {
+  return (
+    event.actor.kind !== 'subagent' &&
+    (event.type === 'usage' ||
+      event.type === 'tool' ||
+      (event.type === 'settlement' && event.target === 'turn'))
   )
 }
 

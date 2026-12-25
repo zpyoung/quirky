@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { proposeShadowAction, type ShadowProposal } from './shadow-ranking'
 import type { ShadowRecording } from './shadow-recording'
 import {
@@ -200,6 +201,48 @@ describe('the acceptance situations', () => {
     expect(then({ position: 7, event: unnamed })).toBe('abstain')
     expect(then(userAction('deny-1', 7, 'deny'))).toBe('abstain')
     expect(then(answer)).toBe('independent_review')
+  })
+
+  it('lifts a stop when a new turn shows work, without any usage', () => {
+    const end = trajectoryEvent('end-1', 7, {
+      type: 'settlement',
+      target: 'turn',
+      outcome: 'cancellation'
+    }).event
+    const call = trajectoryEvent('call-1', 7, {
+      type: 'tool',
+      call: 'call-1',
+      name: 'shell',
+      phase: 'started',
+      retryOf: null
+    }).event
+    const reasonAfter = (
+      event: TrajectoryEvent,
+      turn: TrajectoryEvent['scope']['turn'],
+      stopTurn: TrajectoryEvent['scope']['turn'] = 'turn-2'
+    ) => {
+      const stop = userAction('stop-1', 5, 'stop')
+      return propose(
+        recordingOf(
+          [
+            ...failedTurn,
+            { ...stop, event: { ...stop.event, scope: { ...stop.event.scope, turn: stopTurn } } },
+            { position: 7, event: { ...event, scope: { ...event.scope, turn } } }
+          ],
+          { findings: alternating }
+        )
+      ).reason
+    }
+    expect(reasonAfter(call, 'turn-3')).toBe('alternation')
+    expect(reasonAfter(end, 'turn-3')).toBe('alternation')
+    for (const seen of ['turn-1', 'turn-2']) {
+      expect(reasonAfter(call, seen)).toBe('user_stopped')
+      expect(reasonAfter(end, seen)).toBe('user_stopped')
+    }
+    expect(reasonAfter(call, 'turn-3', { unknown: 'not_reported' })).toBe('user_stopped')
+    expect(reasonAfter(call, { unknown: 'not_reported' })).toBe('user_stopped')
+    const byChild = { ...call, actor: { kind: 'subagent' as const, id: 'child-1' } }
+    expect(reasonAfter(byChild, 'turn-3')).toBe('user_stopped')
   })
 
   it('stops when the run ended in another attempt', () => {
