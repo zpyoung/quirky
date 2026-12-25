@@ -50,12 +50,19 @@ const inspection = (
 /** A host with one project; `changes` is what the phone asked of it. */
 function host(before: ProjectKnowledgeInspection, after?: KnowledgeChangeResult) {
   const changes: KnowledgeChange[] = []
-  const sendRequest = async (method: string, params: { change: KnowledgeChange }) => {
+  const sendRequest = async (
+    method: string,
+    params: { change: KnowledgeChange; historyOf?: string }
+  ) => {
     if (method === 'agentSession.knowledgeChange') {
       changes.push(params.change)
       return { ok: true, result: after }
     }
-    return { ok: true, result: before }
+    const history = params.historyOf && {
+      id: params.historyOf,
+      events: [{ at: 1, by: 'agent', what: 'proposed', revision: 1 }]
+    }
+    return { ok: true, result: { ...before, ...(history ? { history } : {}) } }
   }
   return {
     changes,
@@ -78,6 +85,33 @@ it('has no button where the chat’s agent takes no knowledge or its folder has 
   const unsupported = host(inspection([ENTRY], { standing: { state: 'unsupported' } }))
   expect((await mount(unsupported.source)).toJSON()).toBeNull()
   expect((await mount(host(inspection([], { project: null })).source)).toJSON()).toBeNull()
+})
+
+it('has no button for a module nobody turned on, unless that left entries behind', async () => {
+  const off = { standing: { state: 'off', reason: 'turned-off' } } as const
+  expect((await mount(host(inspection([], off)).source)).toJSON()).toBeNull()
+  const { root } = await mount(host(inspection([ENTRY], off)).source)
+  await press(root, 'Project knowledge · 1 to review')
+  expect(textIn(root)).toEqual(
+    expect.arrayContaining([expect.stringContaining('Project knowledge is off')])
+  )
+})
+
+it('closes an entry’s history when it is pressed again and with each new revision', async () => {
+  const next = inspection([{ ...ENTRY, revision: 3, status: 'active', use: 'sent-next' }])
+  const { source } = host(inspection([ENTRY]), { ok: true, knowledge: next })
+  const { root } = await mount(source)
+  await press(root, 'Project knowledge · 1 to review')
+  const past = expect.stringContaining(' · Proposed by an agent')
+  await press(root, 'History')
+  expect(textIn(root)).toContainEqual(past)
+  await press(root, 'History')
+  expect(textIn(root)).not.toContainEqual(past)
+  await press(root, 'History')
+  await press(root, 'Approve')
+  expect(textIn(root)).not.toContainEqual(past)
+  await press(root, 'History')
+  expect(textIn(root)).toContainEqual(past)
 })
 
 it('counts what waits, and approves the revision on screen', async () => {

@@ -270,7 +270,7 @@ sure it is and when to stop trusting it.
 - **Context** on the desktop, and **Project knowledge** below the messages on a phone, show every entry
   with its source, its history and why it is or isn't sent. Approve, correct, reject or delete it
   there. You can add your own on the desktop. If an entry changed since you opened the list, your choice
-  isn't applied and you see it as it is now.
+  isn't applied and you see it as it is now. With the module off, a phone shows this only while entries are left.
 - **An entry that would replace another shows its words first.** If you reject or delete the
   new one, the old one comes back.
 - **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in

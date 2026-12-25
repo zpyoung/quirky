@@ -20,6 +20,48 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import type { MobileProjectKnowledge } from './use-mobile-project-knowledge'
 
+/** An entry's past as it is when this opens. Made anew for each revision, which adds to it. */
+function EntryHistory({
+  read
+}: {
+  read: () => Promise<readonly KnowledgeEvent[]>
+}): React.JSX.Element {
+  const translate = useMobileTranslation()
+  const [open, setOpen] = useState(false)
+  const [events, setEvents] = useState<readonly KnowledgeEvent[] | 'failed' | null>(null)
+  const toggle = (): void => {
+    setOpen(!open)
+    if (!open) {
+      void read().then(setEvents, () => setEvents('failed'))
+    }
+  }
+  const label = translate('components.chat.knowledge.history', 'History')
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        onPress={toggle}
+        style={[styles.button, styles.history]}
+      >
+        <Text style={styles.buttonText}>{label}</Text>
+      </Pressable>
+      {!open ? null : events === 'failed' ? (
+        <Text style={styles.hold}>
+          {translate('components.chat.knowledge.historyFailed', 'Its history can’t be read now.')}
+        </Text>
+      ) : (
+        events?.map((event) => (
+          <Text key={`${event.revision}:${event.what}:${event.at}`} style={styles.meta}>
+            {new Date(event.at).toLocaleString()} · {eventWords(translate, event)}
+          </Text>
+        ))
+      )}
+    </>
+  )
+}
+
 /** One entry with where it came from, whether the agent gets it, and what a person can do with it. */
 export function MobileProjectKnowledgeEntry({
   entry,
@@ -36,7 +78,6 @@ export function MobileProjectKnowledgeEntry({
   const { id, revision, status, use, holds, kind, confidence, scope } = entry
   const [open, setOpen] = useState<'correct' | 'delete' | null>(null)
   const [draft, setDraft] = useState(entry.text)
-  const [past, setPast] = useState<readonly KnowledgeEvent[] | 'failed' | null>(null)
   const cancel = translate('components.chat.knowledge.cancel', 'Cancel')
   const button = (label: string, run: () => void, disabled = changing): React.JSX.Element => (
     <Pressable
@@ -83,17 +124,6 @@ export function MobileProjectKnowledgeEntry({
           {line}
         </Text>
       ))}
-      {past === 'failed' ? (
-        <Text style={styles.hold}>
-          {translate('components.chat.knowledge.historyFailed', 'Its history can’t be read now.')}
-        </Text>
-      ) : (
-        past?.map((event) => (
-          <Text key={`${event.revision}:${event.what}:${event.at}`} style={styles.meta}>
-            {new Date(event.at).toLocaleString()} · {eventWords(translate, event)}
-          </Text>
-        ))
-      )}
       {open === 'correct' ? (
         <>
           <TextInput
@@ -153,15 +183,9 @@ export function MobileProjectKnowledgeEntry({
             ? null
             : button(translate('components.chat.knowledge.reject', 'Reject'), decide('reject'))}
           {button(translate('components.chat.knowledge.delete', 'Delete'), () => setOpen('delete'))}
-          {button(
-            translate('components.chat.knowledge.history', 'History'),
-            () =>
-              void history(id).then(setPast, () => {
-                setPast('failed')
-              })
-          )}
         </View>
       )}
+      <EntryHistory key={revision} read={() => history(id)} />
     </View>
   )
 }
@@ -187,6 +211,7 @@ const styles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.md
   },
   disabled: { opacity: 0.5 },
+  history: { alignSelf: 'flex-start' },
   buttonText: { fontSize: typography.metaSize, fontWeight: '600', color: colors.textPrimary },
   input: {
     minHeight: 88,

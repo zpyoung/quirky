@@ -16,7 +16,8 @@ import {
   type MobileKnowledgeSource
 } from './use-mobile-project-knowledge'
 
-/** Opens what the chat's project has learned. Only an agent that takes knowledge has the button. */
+/** Opens what the chat's project has learned. It is there where an agent takes knowledge, and where
+ *  the module was turned off but left entries to read or delete. */
 export function MobileNativeChatProjectKnowledge({
   source,
   busy
@@ -28,7 +29,13 @@ export function MobileNativeChatProjectKnowledge({
   const translate = useMobileTranslation()
   const { inspection, changing, problem, change, history } = useMobileProjectKnowledge(source, busy)
   const [open, setOpen] = useState(false)
-  if (!inspection?.project || inspection.standing.state === 'unsupported') {
+  const standing = inspection?.standing
+  const isUnused =
+    standing?.state === 'off' &&
+    standing.reason === 'turned-off' &&
+    inspection?.entries.length === 0
+  // Open, it stays: the last entry may just have been deleted in it.
+  if (!inspection?.project || standing?.state === 'unsupported' || (isUnused && !open)) {
     return null
   }
   const title = translate('components.chat.knowledge.title', 'Project knowledge')
