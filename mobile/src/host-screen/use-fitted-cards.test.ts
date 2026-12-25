@@ -14,6 +14,7 @@ import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-proper
 import { mountHook } from '../test-support/mounted-react'
 import { phoneCardNames, phoneCardSections } from '../test-support/phone-card-list'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
+import { getWorktreeRowIdentity } from '../worktree/worktree-host-row-identity'
 import { useFittedCards } from './use-fitted-cards'
 
 type Args = Parameters<typeof useFittedCards>[0]
@@ -119,6 +120,45 @@ describe('the phone Auto layout', () => {
     hook.rerender(args())
     listLaidOut(PORTRAIT_LIST)
     expect(expanded()).toEqual(TEN_CARDS_FIT)
+  })
+
+  it('settles a new workspace on the measured heights, and a turn comes back to that fit', () => {
+    // The built phone page's own sizes at 390 x 844, where the estimates leave one card too many.
+    const list = 770
+    const { hook, listLaidOut, expanded } = mountList({ enabled: false })
+    const show = (count: number) => hook.rerender(args({ sections: phoneCardSections(count) }))
+    const rowsLaidOut = (count: number) => {
+      act(() => {
+        for (const row of phoneCardSections(count)[0]!.data) {
+          const key = getWorktreeRowIdentity(row)
+          const isExpanded = hook.current.expanded?.has(key) ?? true
+          const height = isExpanded ? (row.agents ? 70 : 51) : 38
+          hook.current.onRowLayout(key, isExpanded, layout(height))
+        }
+      })
+      settle()
+    }
+    listLaidOut(list)
+    rowsLaidOut(12)
+    show(12)
+    rowsLaidOut(12)
+    expect(expanded()).toHaveLength(10)
+
+    show(13)
+    expect(expanded()).toHaveLength(8)
+    rowsLaidOut(13)
+    const settled = ['w3', 'w0', 'w5', 'w1', 'w4', 'w2', 'w6']
+    expect(expanded()).toEqual(settled)
+
+    device.window = { width: 844, height: 390 }
+    show(13)
+    listLaidOut(316)
+    rowsLaidOut(13)
+    expect(expanded()).toEqual([])
+    device.window = { width: 390, height: 844 }
+    show(13)
+    listLaidOut(list)
+    expect(expanded()).toEqual(settled)
   })
 
   it('collapses cards when the text grows', () => {

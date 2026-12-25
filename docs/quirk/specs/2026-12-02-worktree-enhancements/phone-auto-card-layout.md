@@ -13,7 +13,7 @@ Auto helps on a phone, but only for some list lengths, so it ships as an opt-in 
 
 ## How much fits
 
-These numbers are modelled, not measured on a device. They come from the row, header and agent styles at default text size (a 17pt title line) and an estimate of the header, safe areas and the room kept under the last row. `mobile/src/worktree/auto-card-layout-fit.test.ts` runs the shipped fit on the same lists, so the "expanded" numbers can't drift from the code.
+These numbers are modelled, not measured on a device ([one screen has been measured](#measured) in CI). They come from the row, header and agent styles at default text size (a 17pt title line) and an estimate of the header, safe areas and the room kept under the last row. `mobile/src/worktree/auto-card-layout-fit.test.ts` runs the shipped fit on the same lists, so the "expanded" numbers can't drift from the code.
 
 The lists hold one project: two workspaces that need you, two with a working agent, one selected, and the rest quiet. The fit keeps 24pt free, as on the desktop.
 
@@ -66,6 +66,25 @@ Each change is fitted at once from known or estimated heights, then corrected fr
 - **Mixed versions.** An older host's page has no Auto option. A newer host's page in an older phone app says on the Card layout page that the choice can't be saved, because that app would drop it.
 - **The experimental card style has one look**, so Auto does nothing there.
 
+## Measured
+
+`tests/e2e/phone-auto-card-layout.spec.ts` drives the built phone page in a hidden window. [CI run 51759896229](https://github.com/zpyoung/quirky/actions/runs/51759896229) was the first to render it, in Chromium on Linux at 390 × 844 with no safe areas, on the list modelled above.
+
+| Height               | Modelled | Measured |
+| -------------------- | -------- | -------- |
+| Room for the list    | 575      | 698      |
+| Section header       | 30       | 30       |
+| Compact card         | 37       | 38       |
+| Expanded quiet card  | 52       | 51       |
+| Expanded, with agent | 72       | 70       |
+
+- **The card heights hold up.** The room doesn't compare: the model leaves space for safe areas, which this window doesn't have. A phone with them expands fewer cards than the counts below.
+- **12 workspaces**: 10 expanded, in priority order, with the whole list on screen and the new-workspace button clear of every card. An agent that started asking moved nothing.
+- **13 workspaces on its side**: none expanded, and the list scrolls.
+- **30 workspaces**: none expanded, and the scroll position held when one more arrived.
+- **The choice** is on the Card layout page, was saved on the phone and sent no settings change to the host.
+
 ## Not yet verified
 
-No phone, simulator or CI run has rendered this. `tests/e2e/phone-auto-card-layout.spec.ts` drives the built phone page in a hidden window: the choice, the priority fit, an agent change, a new workspace, rotation, larger text and scroll position. Its screenshots are the first real measurement; compare them with the tables above.
+- The spec stopped at the turn back to portrait, because it had recorded the cards before the fit settled. That step and larger text still need a passing run.
+- No phone or simulator has rendered this, so real safe areas, system fonts, Android's text zoom and touch are unchecked. Waiting for a finger to lift is covered by unit tests only.

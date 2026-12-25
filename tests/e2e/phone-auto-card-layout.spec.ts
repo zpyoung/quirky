@@ -119,21 +119,23 @@ async function waitForReread(phone: PhonePage): Promise<void> {
   await expect.poll(reads, { timeout: 20_000 }).toBeGreaterThanOrEqual(before + 2)
 }
 
-/** Waits out the settling fits; three 150 ms passes are the most a change can take. */
+/** Reads until two agree 700 ms apart, longer than the three 150 ms passes a change can take. */
 async function settledCards(page: Page): Promise<string[]> {
-  let last = await expandedCards(page)
+  let cards: string[] = []
+  // The poll's first read comes at once, so it must have nothing to agree with.
+  let previous: string | undefined
   await expect
     .poll(
       async () => {
-        const next = await expandedCards(page)
-        const same = next.join() === last.join()
-        last = next
+        cards = await expandedCards(page)
+        const same = cards.join() === previous
+        previous = cards.join()
         return same
       },
       { intervals: [700], timeout: 10_000 }
     )
     .toBe(true)
-  return last
+  return cards
 }
 
 function expectPriorityFit(expanded: string[], count: number): void {
@@ -249,6 +251,9 @@ test('Auto is this phone’s own choice and fits cards by priority without movin
     // Larger text needs more room per card, so fewer expand.
     await scaleText(page, 1.5)
     await expect.poll(async () => (await expandedCards(page)).length).toBeLessThan(crowded.length)
+    const enlarged = await settledCards(page)
+    expect(enlarged.length).toBeLessThan(crowded.length)
+    expectPriorityFit(enlarged, CARDS + 1)
     await capture(page, testInfo, 'phone-card-layout-auto-large-text')
   } finally {
     await phone.close()
