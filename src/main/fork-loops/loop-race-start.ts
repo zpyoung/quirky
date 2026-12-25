@@ -21,7 +21,7 @@ import { claimQueueItem } from './loop-queue-claim'
 import { raceScope, type RaceStart, type StoredRace } from './loop-race-records'
 import type { RaceSessions } from './loop-race-sessions'
 import type { LoopRaceStore } from './loop-race-store'
-import { raceContents, repositoriesIn, treeWithoutLoopFiles } from './loop-race-tree'
+import { raceContents, repositoriesIn, treeWithoutQuirkyFiles } from './loop-race-tree'
 import type { LoopStore } from './loop-store'
 import { workspaceInput } from './loop-workspace-input'
 
@@ -182,7 +182,7 @@ export async function freezeRaceStart(
   if (saved.unsavedReason !== null) {
     throw new RaceRefusedError({ code: 'start-not-saved', detail: saved.unsavedReason })
   }
-  const tree = await treeWithoutLoopFiles(root, snapshot.treeId)
+  const tree = await treeWithoutQuirkyFiles(root, snapshot.treeId)
   return deps.store.atomically(() => {
     let item = claimQueueItem(deps.loops, loop.id, source, true)
     if (promptSource.kind === 'queue' && !item) {

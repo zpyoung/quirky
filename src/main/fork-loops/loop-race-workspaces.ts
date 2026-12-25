@@ -20,7 +20,7 @@ import {
   contentsKey,
   contentsNow,
   isAncestor,
-  treeWithoutLoopFiles
+  treeWithoutQuirkyFiles
 } from './loop-race-tree'
 import type { RaceWorktrees } from './loop-race-worktrees'
 
@@ -139,7 +139,7 @@ export class RaceWorkspaces {
     if (!now) {
       throw new Error('its files could not be read')
     }
-    if ((await treeWithoutLoopFiles(root, now.treeId)) !== contents.tree) {
+    if ((await treeWithoutQuirkyFiles(root, now.treeId)) !== contents.tree) {
       const stats = await tools.diffTrees(
         { treeId: contents.tree, headSha: null },
         now,

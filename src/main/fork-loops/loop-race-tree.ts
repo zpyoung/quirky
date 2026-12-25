@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { readlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { DiffStats } from '../../shared/fork-loops/loop-types'
+import { resolveRealPathSync } from '../../shared/real-path-sync'
+import { readRepoIgnoreCase } from '../native-chat/checkpoints/git-checkpoint-commit-attributes-io'
 import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,
@@ -18,6 +20,7 @@ import type { RaceContents } from './loop-race-records'
 const GIT_TIMEOUT_MS = 30_000
 const MAX_LISTING_BYTES = 64 * 1024 * 1024
 const REPOSITORY_MODE = '160000 '
+const LINK_MODE = '120000 '
 
 async function git(
   cwd: string,
@@ -32,17 +35,67 @@ async function git(
   return stdout.trim()
 }
 
-/** `tree` without the loop's notes, which are its own scratch and no part of any result. */
-export async function treeWithoutLoopFiles(root: string, tree: string): Promise<string> {
-  const listed = await git(root, ['ls-tree', '--full-tree', tree, '--', LOOP_FILES_DIRECTORY])
-  if (listed === '') {
+async function pathsOfMode(root: string, tree: string, mode: string): Promise<string[]> {
+  const listed = await git(
+    root,
+    ['ls-tree', '-r', '-z', '--full-tree', tree],
+    {},
+    MAX_LISTING_BYTES
+  )
+  return listed
+    .split('\0')
+    .filter((entry) => entry.startsWith(mode))
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1))
+}
+
+/** Where a path is, without following the path itself when it is a link. */
+function placeOf(path: string): string {
+  const folder = dirname(path)
+  return join(resolveRealPathSync(folder) ?? folder, basename(path))
+}
+
+/**
+ * Paths in the `tree` of the linked worktree `root` where Quirky put a link to the same path of the
+ * primary checkout. Git shows such a link when its ignore rule names only folders.
+ */
+export async function sharedLinksIn(root: string, tree: string): Promise<string[]> {
+  const common = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  const primary = dirname(common)
+  if (placeOf(join(primary, '.git')) === placeOf(join(root, '.git'))) {
+    return []
+  }
+  const shared: string[] = []
+  for (const path of await pathsOfMode(root, tree, LINK_MODE)) {
+    const link = join(root, path)
+    const target = await readlink(link).catch(() => null)
+    if (
+      target !== null &&
+      placeOf(resolve(dirname(link), target)) === placeOf(join(primary, path))
+    ) {
+      shared.push(path)
+    }
+  }
+  return shared
+}
+
+/**
+ * `tree` without the loop's notes, which are no part of any result, and without links into the
+ * primary checkout, through which every copy would write into one folder.
+ */
+export async function treeWithoutQuirkyFiles(root: string, tree: string): Promise<string> {
+  const notes = await git(root, ['ls-tree', '--full-tree', tree, '--', LOOP_FILES_DIRECTORY])
+  const left = [
+    ...(notes === '' ? [] : [LOOP_FILES_DIRECTORY]),
+    ...(await sharedLinksIn(root, tree))
+  ]
+  if (left.length === 0) {
     return tree
   }
   const index = join(tmpdir(), `quirky-race-${randomUUID()}.index`)
-  const env = { GIT_INDEX_FILE: index }
+  const env = { GIT_INDEX_FILE: index, GIT_LITERAL_PATHSPECS: '1' }
   try {
     await git(root, ['read-tree', tree], env)
-    await git(root, ['rm', '-r', '-q', '-f', '--cached', '--', LOOP_FILES_DIRECTORY], env)
+    await git(root, ['rm', '-r', '-q', '-f', '--cached', '--', ...left], env)
     return await git(root, ['write-tree'], env)
   } finally {
     await rm(index, { force: true })
@@ -53,17 +106,8 @@ export async function treeWithoutLoopFiles(root: string, tree: string): Promise<
  * Folders of `tree` that are git repositories of their own. The tree holds only a link to the commit
  * of each, so nothing in them is ever saved or copied.
  */
-export async function repositoriesIn(root: string, tree: string): Promise<string[]> {
-  const listed = await git(
-    root,
-    ['ls-tree', '-r', '-z', '--full-tree', tree],
-    {},
-    MAX_LISTING_BYTES
-  )
-  return listed
-    .split('\0')
-    .filter((entry) => entry.startsWith(REPOSITORY_MODE))
-    .map((entry) => entry.slice(entry.indexOf('\t') + 1))
+export function repositoriesIn(root: string, tree: string): Promise<string[]> {
+  return pathsOfMode(root, tree, REPOSITORY_MODE)
 }
 
 /** Commits `tree` on top of `parent` without moving any branch, for a worktree to start from. */
@@ -112,7 +156,7 @@ export async function contentsNow(
   const root = workspace.workspacePath
   const snapshot = await tools.snapshotTree(workspace)
   const outputs = roots.length > 0 ? await readOutputs(root, roots) : null
-  return snapshot && raceContents(await treeWithoutLoopFiles(root, snapshot.treeId), outputs)
+  return snapshot && raceContents(await treeWithoutQuirkyFiles(root, snapshot.treeId), outputs)
 }
 
 /** The same text for the same files and named outputs. */
@@ -150,7 +194,18 @@ export async function changesSinceStart(
   }
   const inTree = stats.files.filter((path) => !isLoopFile(path))
   const unwritable: string[] = []
+  const isCaseBlind = await readRepoIgnoreCase({
+    cwd: workspace.workspacePath,
+    timeoutMs: GIT_TIMEOUT_MS
+  })
+  const isRecased = (path: string): boolean =>
+    isCaseBlind &&
+    inTree.some((other) => other !== path && other.toLowerCase() === path.toLowerCase())
   for (const path of inTree) {
+    if (isRecased(path)) {
+      unwritable.push(`${path}: only the case of its name changed`)
+      continue
+    }
     const before = await readTreeFile(workspace.workspacePath, from.tree, path)
     const after = await readTreeFile(workspace.workspacePath, to.tree, path)
     if (isFolder(before) || isFolder(after)) {

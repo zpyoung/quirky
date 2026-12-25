@@ -61,6 +61,18 @@ describe('a result a race did not apply', () => {
     await expect(host.restores.export(host.row(), seq)).rejects.toThrow('no longer kept')
   })
 
+  it('can still be copied out after a race that only compares the two ways of working', async () => {
+    const host = connect(worldOf(scores(60), scores(80)))
+    const { id } = await host.race()
+    const [first] = host.races.views(LOOP, 1)
+    const seq = first?.workers[1]?.candidate ?? 0
+    const again = await host.start({ purpose: 'compare', compareWith: id, waves: 2 })
+    expect((await host.drive(again.id)).state).toBe('compared')
+    expect(host.races.views(LOOP, 2)[1]?.saved).toContain(seq)
+    const { path } = await host.restores.export(host.row(), seq)
+    expect(readFileSync(join(path, 'score.txt'), 'utf8')).toBe('80\n')
+  })
+
   it('waits to be checked when the race ran out of time, and starts no worker for that', async () => {
     const world = worldOf(scores(60), scores(80))
     const host = connect(world)
@@ -117,6 +129,24 @@ describe('a result a race did not apply', () => {
     expect(reason).toContain("src: a folder and a file took each other's place")
     expect(reason).toContain("valid.txt: a folder and a file took each other's place")
     expect(reason).not.toContain('5 MB')
+  })
+
+  it('never wins with a file whose name only changed its case, where the disk sees no difference', async () => {
+    const world = worldOf((hands) => {
+      scores(10)(hands)
+      hands.git('mv', 'src/app.ts', 'src/App.ts')
+      commitAll(hands.root)
+    }, scores(60))
+    // as git sets it on such a disk
+    world.workspace.git('config', 'core.ignorecase', 'true')
+    const host = connect(world)
+    const race = await host.race()
+    expect(host.workers(race.id)[0]?.reason).toContain('src/App.ts: only the case of its name')
+    expect(race).toMatchObject({
+      state: 'applied',
+      selected: host.workers(race.id)[1]?.candidateSeq
+    })
+    expect(world.workspace.read('src/app.ts')).toBe('original\n')
   })
 })
 

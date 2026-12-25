@@ -23,7 +23,7 @@ import {
   changesSinceStart,
   raceContents,
   repositoriesIn,
-  treeWithoutLoopFiles
+  treeWithoutQuirkyFiles
 } from './loop-race-tree'
 import { endingAfter, type OpenedRaceWorkspace, type RaceWorkspaces } from './loop-race-workspaces'
 import { observeWithinLimit } from './loop-turn-limit'
@@ -346,7 +346,7 @@ export class RaceWorkerRun {
     }
     const roots = loop.config.checkpoints?.outputs ?? []
     const outputs = roots.length > 0 ? await readOutputs(root, roots) : null
-    const tree = await treeWithoutLoopFiles(root, snapshot.treeId)
+    const tree = await treeWithoutQuirkyFiles(root, snapshot.treeId)
     const changes = await changesSinceStart(
       workspace,
       tools,

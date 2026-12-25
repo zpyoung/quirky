@@ -19,6 +19,7 @@ import type { LoopEvidenceTools } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import { readOutputs, unrecordedReason, type OutputManifest } from './loop-output-files'
+import { sharedLinksIn } from './loop-race-tree'
 
 export type PlannedFile = RestoreFile & { disk: DiskChange | null }
 export type RestorePlan = { files: PlannedFile[]; now: WorkspaceState; treeUsable: boolean }
@@ -158,7 +159,11 @@ export async function planRestore(args: {
   const inTree = tree && now.tree ? await diff(now.tree, tree) : null
   const treePaths = new Set(inTree)
   const outputPaths = changedOutputs(checkpoint.outputs, now.outputs)
-  const paths = [...new Set([...treePaths, ...outputPaths])].filter((path) => !isLoopFile(path))
+  // the other folder had copies of what Quirky links to here
+  const links = new Set(origin && now.tree ? await sharedLinksIn(root, now.tree) : [])
+  const paths = [...new Set([...treePaths, ...outputPaths])].filter(
+    (path) => !isLoopFile(path) && !links.has(path)
+  )
   const owners = await classifyChanges({
     from: origin
       ? { tree: await heldTreeOf(origin), outputs: origin.outputs }

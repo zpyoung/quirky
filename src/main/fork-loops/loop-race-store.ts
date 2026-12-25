@@ -337,10 +337,19 @@ export class LoopRaceStore {
     ).map(toWorkspace)
   }
 
-  /** Checkpoints of the last race whose files a person can still compare, apply or copy out. */
+  /** The races whose results are kept: the last one, and the one it is compared with. */
+  private keptRaces(loopId: string): StoredRace[] {
+    const races = this.list(loopId)
+    const last = races.at(-1)
+    return races.filter(({ id }) => id === last?.id || id === last?.compareWith)
+  }
+
+  /** Checkpoints of races whose files a person can still compare, apply or copy out. */
   wantedCheckpoints(loopId: string): number[] {
-    const last = this.list(loopId).at(-1)
-    return last ? [last.start?.checkpoint ?? [], this.savedResults(last)].flat() : []
+    return this.keptRaces(loopId).flatMap((race) => [
+      ...(race.start ? [race.start.checkpoint] : []),
+      ...this.savedResults(race)
+    ])
   }
 
   /**
@@ -348,7 +357,7 @@ export class LoopRaceStore {
    * check: they were paid for, and their worktrees are gone.
    */
   savedResults(race: Pick<StoredRace, 'id' | 'loopId'>): number[] {
-    return this.list(race.loopId).at(-1)?.id === race.id
+    return this.keptRaces(race.loopId).some(({ id }) => id === race.id)
       ? this.workers(race.id).flatMap(({ state, candidateSeq }) =>
           candidateSeq !== null && KEEPS_FILES.has(state) ? [candidateSeq] : []
         )
