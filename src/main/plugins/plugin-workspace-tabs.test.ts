@@ -201,6 +201,13 @@ async function tabHost({ headless = false } = {}) {
           : []
       )
     },
+    userCloses: (tabId: string) =>
+      apply({
+        type: 'closeTabs',
+        workspace: 'service::main',
+        tabIds: [tabId],
+        recordClose: 'user'
+      }),
     userOpens: (path: string, more: { groupId?: string; runtimeEnvironmentId?: string } = {}) =>
       apply({
         type: 'openEditorTab',
@@ -547,6 +554,14 @@ it('leaves a workspace alone until its own first tabs were made', async () => {
   expect(host.createTerminal).not.toHaveBeenCalled()
   // The user closed every tab it had.
   host.layout.session.defaultTerminalTabsAppliedByWorktreeId = { 'service::main': true }
+  expect(await host.neverOpened()).toBe(false)
+  expect(await host.open(file())).toEqual({ status: 'opened' })
+})
+
+it('counts a workspace as opened once the user closed its terminals, without default tabs', async () => {
+  await host.userCloses('shell-1')
+  await host.userCloses('shell-2')
+  expect(host.records().layout.workspaces['service::main']?.tabs).toEqual([])
   expect(await host.neverOpened()).toBe(false)
   expect(await host.open(file())).toEqual({ status: 'opened' })
 })
