@@ -414,25 +414,24 @@ it('opens the comparison that a verdict went into, and starts from the list the 
   await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ view: 'list' }))
 })
 
-it('doesn’t draw an experiment over the trade-offs when its answer comes late', async () => {
+it('doesn’t draw the experiments over the trade-offs when their answer comes late', async () => {
   withTradeoffs()
   const { invoke } = host
   let answer = () => {}
-  await openPanel()
-  const openTradeoffs = buttons('Trade-offs')[0]
+  const panel = await openPanel()
   host.invoke = async (command, input) => {
-    if (input.view === 'experiment') {
+    if (command === 'experiments.read') {
       await new Promise<void>((resolve) => (answer = resolve))
     }
     return invoke(command, input)
   }
-  press('Shorter prompt')
-  openTradeoffs.click()
+  const late = panel.show()
+  press('Trade-offs')
   await vi.waitFor(() => expect(buttons('Bug fix · Risk: Low')).toHaveLength(1))
   answer()
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await late
   expect(buttons('Bug fix · Risk: Low')).toHaveLength(1)
-  expect(text()).not.toContain('Open folders in other projects')
+  expect(buttons('Shorter prompt')).toHaveLength(0)
 })
 
 it('gives a paired device a way to the number of trade-offs', async () => {
