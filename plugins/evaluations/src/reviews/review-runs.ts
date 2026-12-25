@@ -350,7 +350,7 @@ export class ReviewRuns {
     ) {
       end.reason = cutShort ?? 'timed_out'
     } else {
-      end.report = await this.readReport(experimentId, review)
+      end.report = await this.readReport(experimentId, review, plan.behavior !== undefined)
       const usable = end.report && 'findings' in end.report
       end.reason = usable ? null : end.report ? 'unusable_report' : 'no_report'
       end.state = usable ? 'completed' : 'incomplete'
@@ -369,14 +369,15 @@ export class ReviewRuns {
 
   private async readReport(
     experimentId: string,
-    { taskId, workspaceId }: StoredReview
+    { taskId, workspaceId }: StoredReview,
+    asksForClaims: boolean
   ): Promise<StoredReport | null> {
     const { experiments, workspaces } = this.datasets
     const text = await workspaces.readLeftFile(workspaceId ?? '', REPORT_FILE, MAX_REPORT)
     if (text === null) {
       return null
     }
-    const report = parseReport(text)
+    const report = parseReport(text, asksForClaims)
     if ('problem' in report) {
       return report
     }

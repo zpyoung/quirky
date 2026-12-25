@@ -30,26 +30,31 @@ export const claimSchema = z.strictObject({
 
 const reportSchema = z.strictObject({
   version: z.literal(1),
-  findings: z.array(findingSchema).max(100),
+  findings: z.array(findingSchema).max(100)
+})
+const claimingReportSchema = reportSchema.extend({
   claims: z.array(claimSchema).max(50).optional()
 })
 
 export type Finding = z.infer<typeof findingSchema>
 export type Claim = z.infer<typeof claimSchema>
-export type Report = Omit<z.infer<typeof reportSchema>, 'version'>
+export type Report = Omit<z.infer<typeof claimingReportSchema>, 'version'>
 
-/** One bad finding or claim makes the report unusable: dropping it would hide what was said. */
-export function parseReport(text: string): Report | { problem: string } {
+/**
+ * One bad finding or claim makes the report unusable: dropping it would hide what was said. So do
+ * claims that nobody asked for.
+ */
+export function parseReport(text: string, asksForClaims: boolean): Report | { problem: string } {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     return { problem: 'not JSON' }
   }
-  const parsed = reportSchema.safeParse(raw)
+  const parsed = (asksForClaims ? claimingReportSchema : reportSchema).safeParse(raw)
   if (!parsed.success) {
     return { problem: z.prettifyError(parsed.error).slice(0, 2000) }
   }
-  const { version: _version, ...report } = parsed.data
+  const { version: _version, ...report }: z.infer<typeof claimingReportSchema> = parsed.data
   return report
 }

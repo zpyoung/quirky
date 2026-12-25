@@ -4,10 +4,13 @@ import { afterEach, expect, it } from 'vitest'
 import {
   addedFunctionRecord,
   behaviorPlan,
-  decideSample
+  claimed,
+  decideSample,
+  describing
 } from '../contracts/behavior-comparison-fixture'
 import { smallCase } from '../contracts/dataset-fixture'
 import {
+  comparisonPlan,
   openComparisonFixture,
   recorded,
   recording
@@ -288,6 +291,27 @@ it('never counts an unfinished or undecided review of a clean case as a clean pa
     paired: { pairs: { count: 2, of: 5 } },
     records: { cases: { count: 4, of: 5 }, preparation: { measured: 4, missing: 1 } }
   })
+})
+
+it('takes claims only from reviewers that were asked for them', async () => {
+  const control = smallCase('sum', 'clean-control', 3)
+  const runner = recorded(
+    ['a', 'b'].map((id) => describing(control, id, [], [claimed('Adds a function.')]))
+  )
+  const fixture = await open([control])
+  const ended = async (plan: Parameters<typeof fixture.approve>[0]) => {
+    const reviewId = fixture.approve(plan)
+    await fixture.runs.advance(reviewId, () => true)
+    return fixture.store.reviews(reviewId).map(({ state, reason }) => [state, reason])
+  }
+  expect(await ended(behaviorPlan([control], { runner }))).toEqual([
+    ['completed', null],
+    ['completed', null]
+  ])
+  expect(await ended(comparisonPlan({ runner }))).toEqual([
+    ['incomplete', 'unusable_report'],
+    ['incomplete', 'unusable_report']
+  ])
 })
 
 it.each<[string, string, (id: string, fixture: Awaited<ReturnType<typeof open>>) => void]>([

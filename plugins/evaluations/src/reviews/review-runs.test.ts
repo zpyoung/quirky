@@ -2,6 +2,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, expect, it } from 'vitest'
+import { behaviorPlan } from '../contracts/behavior-comparison-fixture'
 import { smallCase } from '../contracts/dataset-fixture'
 import {
   comparisonPlan,
@@ -156,7 +157,7 @@ it('keeps what a reviewer says the change does and its tokens, and refuses a rep
   })
   const fixture = await open([[DEFECT, 'development']])
   const reviewId = fixture.approve(
-    comparisonPlan({
+    behaviorPlan([DEFECT], {
       runner: recorded([
         { ...answered('a', [claim, elsewhere]), tokens: { input: 900, output: 50 } },
         answered('b', [claim, { ...claim, basis: 'certain' }])
