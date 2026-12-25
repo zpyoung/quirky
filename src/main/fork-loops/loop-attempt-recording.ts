@@ -17,6 +17,7 @@ import {
   measureDefinitionOf,
   verifyLoopAttempt
 } from '../../shared/fork-loops/loop-attempt-verification'
+import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
 import type { AllocationAttempt } from '../../shared/fork-loops/loop-budget-allocation'
 import type { LoopAction } from '../../shared/fork-loops/loop-decision'
 import {
@@ -198,7 +199,9 @@ export class LoopAttemptRecorder {
     if (wasRestoredSince(this.deps.restores, loop.id, last.time.endedAt)) {
       return
     }
-    const all = this.deps.store.listObservations(loop.id)
+    const all = this.deps.store
+      .listObservations(loop.id)
+      .filter(({ signalId }) => signalId !== CRITIC_SIGNAL_ID)
     const own = all.filter(
       ({ iteration, objectiveRevision }) =>
         iteration?.n === last.n &&
