@@ -24,12 +24,12 @@ const NOTEBOOK = '/repo/nb.ipynb'
 const store = createEditorStore()
 storeRef.current = store
 
-const disk = stubGuardedDisk({
-  [NOTEBOOK]: JSON.stringify({
+function notebookText(cellIds: string[]): string {
+  return JSON.stringify({
     nbformat: 4,
     nbformat_minor: 5,
     metadata: { language_info: { name: 'python' } },
-    cells: ['a', 'b'].map((id) => ({
+    cells: cellIds.map((id) => ({
       id,
       cell_type: 'code',
       metadata: {},
@@ -38,7 +38,9 @@ const disk = stubGuardedDisk({
       source: [`run_${id}()`]
     }))
   })
-})
+}
+
+const disk = stubGuardedDisk({ [NOTEBOOK]: notebookText(['a', 'b']) })
 let emitFrame: (event: KernelFrameEvent) => void = () => {}
 Object.assign(window.api.fs, {
   readFile: async ({ filePath }: { filePath: string }) => ({
@@ -76,7 +78,7 @@ function finishCell(text: string, executionCount: number): void {
   })
 }
 
-it('asks to save cells that finished with no viewer, and saving on close writes their outputs', async () => {
+async function openAndRunCells(): Promise<string> {
   store.getState().openFile({
     filePath: NOTEBOOK,
     relativePath: 'nb.ipynb',
@@ -84,18 +86,22 @@ it('asks to save cells that finished with no viewer, and saving on close writes 
     language: 'json',
     mode: 'edit'
   })
-  const fileId = store.getState().openFiles[0].id
+  trustNotebook(NOTEBOOK)
+  await runCells(
+    NOTEBOOK,
+    [
+      { key: 'a', code: 'run_a()' },
+      { key: 'b', code: 'run_b()' }
+    ],
+    '/repo'
+  )
+  return store.getState().openFiles[0].id
+}
+
+it('asks to save cells that finished with no viewer, and saving on close writes their outputs', async () => {
   const detach = attachEditorAutosaveController(store)
   try {
-    trustNotebook(NOTEBOOK)
-    await runCells(
-      NOTEBOOK,
-      [
-        { key: 'a', code: 'run_a()' },
-        { key: 'b', code: 'run_b()' }
-      ],
-      '/repo'
-    )
+    const fileId = await openAndRunCells()
     expect(needsSavePromptOnClose(store.getState(), fileId)).toBe(false)
 
     finishCell('first\n', 1)
@@ -112,5 +118,27 @@ it('asks to save cells that finished with no viewer, and saving on close writes 
     ])
   } finally {
     detach()
+  }
+})
+
+it.each([
+  ['cannot be parsed', `${notebookText(['a', 'b'])},`],
+  ['lacks the cell', notebookText(['b'])]
+])('keeps output that finished while the source text %s', async (_state, midEditText) => {
+  const fileId = await openAndRunCells()
+  try {
+    store.getState().setEditorDraft(fileId, midEditText)
+    store.getState().markFileDirty(fileId, true)
+    finishCell('first\n', 1)
+    expect(store.getState().editorDrafts[fileId]).toBe(midEditText)
+
+    store.getState().setEditorDraft(fileId, notebookText(['a', 'b']))
+    finishCell('second\n', 2)
+    expect(parseIpynb(store.getState().editorDrafts[fileId] ?? '').cells).toMatchObject([
+      { executionCount: 1, outputs: [{ kind: 'stream', text: 'first\n' }] },
+      { executionCount: 2, outputs: [{ kind: 'stream', text: 'second\n' }] }
+    ])
+  } finally {
+    store.getState().closeFile(fileId)
   }
 })

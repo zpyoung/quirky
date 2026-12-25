@@ -29,27 +29,27 @@ function markRunCommitted(filePath: string, key: string): void {
   })
 }
 
+/** The keys of the document's cells in order; none when the text cannot be parsed. */
+function notebookCellKeys(content: string): string[] {
+  try {
+    return parseIpynb(content).cells.map(getIpynbCellKey)
+  } catch {
+    return []
+  }
+}
+
 /** Moves the finished runs `keys` out of the kernel session; returns `content` holding their outputs. */
 export function commitRunsToContent(filePath: string, keys: string[], content: string): string {
-  let nextContent = content
-  try {
-    const cells = parseIpynb(content).cells
-    const updates: Parameters<typeof updateIpynbCellRuns>[1] = []
-    for (const key of keys) {
-      const run = getCellRun(filePath, key)
-      const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
-      if (run && index !== -1) {
-        updates.push({
-          index,
-          outputs: toStoredOutputs(run.outputs),
-          executionCount: run.executionCount
-        })
-      }
-    }
-    nextContent = updateIpynbCellRuns(content, updates)
-  } catch {
-    // An unparseable document has no cells to take outputs; drop them.
-  }
+  const cellKeys = notebookCellKeys(content)
+  // A run whose cell the document lacks has nowhere to go; it is dropped.
+  const updates = keys.flatMap((key) => {
+    const run = getCellRun(filePath, key)
+    const index = cellKeys.indexOf(key)
+    return run && index !== -1
+      ? [{ index, outputs: toStoredOutputs(run.outputs), executionCount: run.executionCount }]
+      : []
+  })
+  const nextContent = updateIpynbCellRuns(content, updates)
   for (const key of keys) {
     markRunCommitted(filePath, key)
   }
@@ -94,19 +94,21 @@ export async function commitRunsWithoutViewer(filePath: string): Promise<void> {
   if (!file || !awaitsCommit()) {
     return
   }
-  let content = useAppStore.getState().editorDrafts[file.id]
+  const draft = useAppStore.getState().editorDrafts[file.id]
+  const content = draft ?? (disk?.isBinary ? undefined : disk?.content)
   if (content === undefined) {
-    if (!disk || disk.isBinary) {
-      return
-    }
-    content = disk.content
+    return
+  }
+  // Why: Source view text can be mid-edit, so runs whose cell it lacks wait for a later commit.
+  const cellKeys = notebookCellKeys(content)
+  const keys = uncommittedRunKeys(getSession(filePath)).filter((key) => cellKeys.includes(key))
+  if (keys.length === 0) {
+    return
+  }
+  if (draft === undefined && disk) {
     stampCleanTabDiskBaseline(file.id, disk)
   }
-  const nextContent = commitRunsToContent(
-    filePath,
-    uncommittedRunKeys(getSession(filePath)),
-    content
-  )
+  const nextContent = commitRunsToContent(filePath, keys, content)
   if (nextContent === content) {
     return
   }
