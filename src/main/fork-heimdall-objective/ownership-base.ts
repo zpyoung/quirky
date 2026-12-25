@@ -7,7 +7,12 @@ import {
   type OwnershipMap
 } from '../../packages/plugin-sdk/ownership'
 import { readHardenedReportBytes } from '../fork-heimdall/hardened-report-file-reader'
-import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
+import { gitExecFileAsyncBuffer } from '../git/command-runner/git-exec-file'
+import {
+  objectiveGitCommandForTarget,
+  workspaceFilesystemRoot,
+  type ObjectiveWorkspaceTarget
+} from './content-identity'
 import type { ObjectiveStore } from './objective-store'
 import type { OwnershipBase } from './objective-store-ownership'
 import { captureObjectiveWorkspaceBaseline } from './observed-workspace-changes'
@@ -40,11 +45,18 @@ async function committedReader(
   const commit = head.stdout.trim()
   return {
     commit,
-    read: async (path) => {
+    read: async (path, maxBytes) => {
       const entry = await run(['--literal-pathspecs', 'ls-tree', '--full-tree', commit, '--', path])
-      return entry.stdout.length === 0
-        ? null
-        : Buffer.from((await run(['cat-file', 'blob', `${commit}:${path}`])).stdout, 'utf8')
+      if (entry.stdout.length === 0) {
+        return null
+      }
+      // The map holds digests of the stored bytes, which decoding to text can change.
+      const blob = await gitExecFileAsyncBuffer(['cat-file', 'blob', `${commit}:${path}`], {
+        cwd: workspaceFilesystemRoot(target),
+        admissionTier: 'background',
+        maxBuffer: maxBytes
+      })
+      return blob.stdout
     }
   }
 }
