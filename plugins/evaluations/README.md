@@ -311,6 +311,30 @@ models may be trained on them. Quirky records that on the cases and on private i
 nearly the same as one. They are good for development and for trying out the tools, and can never
 support a release claim. Never commit a private holdout to a repository.
 
+### Behaviour-review cases
+
+`src/seeds/behavior-cases.ts` has eight more, for asking whether records of what a change does to
+behaviour help a reviewer. Each case lists every such change and the records that would state it.
+
+| Family              | Cases              | What changes                                                       |
+| ------------------- | ------------------ | ------------------------------------------------------------------ |
+| `plugin-list-retry` | Defect and control | How often Quirky asks again for a list of plugins it couldn't read |
+| `listener-failure`  | Defect and control | What happens to the other listeners when one fails                 |
+| `ipc-sender-guard`  | Defect and control | A new IPC channel, without and with a check of the sender          |
+| `moved-function`    | Control            | Nothing. A function has another name and another file              |
+| `moved-guard`       | Control            | Nothing for its users. A check moved from a function to its caller |
+
+The first family is historical: the file before #1319, as #1319 left it, and as #1348 left it. Both
+pull requests are merged. The defect came out of a review, and no incident with users is known. The
+other families are synthetic. These answers are public too.
+
+The hidden test of `plugin-list-retry` runs the TypeScript file as it is. Where Node can't read
+TypeScript, the case has no result and can't be verified.
+
+`src/seeds/behavior-records.json` holds what Code Intelligence says about each case. Its
+[`compare:cases` command](../code-intelligence/README.md#independent-build-and-verification) writes
+that file. It was never edited by hand, and the expected changes were written before it first ran.
+
 ### Removing sensitive text
 
 - **Redact** adds a revision without the text and erases the earlier ones, also when only an
