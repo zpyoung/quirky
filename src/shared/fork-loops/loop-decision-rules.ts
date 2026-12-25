@@ -1,5 +1,7 @@
 import type { ObjectiveRevision } from './adaptive-objective'
 import type { LoopObservation } from './adaptive-observation'
+import type { VersionComparison } from './adaptive-version-comparison'
+import type { LoopBudgetGate } from './loop-budget-gate'
 import type {
   HoldSignals,
   IterationEvidence,
@@ -33,7 +35,7 @@ export type AdaptiveDecisionContext = {
   reviewedHitsThrough: number
 }
 
-export type ObservationReason = 'baseline' | 'verify' | 'confirm' | 'sample'
+export type ObservationReason = 'baseline' | 'verify' | 'confirm' | 'sample' | 'compare'
 
 export type LoopAction =
   | {
@@ -52,6 +54,8 @@ export type LoopAction =
       reason: ObservationReason
       /** A pending item to take first, so its baseline is filed under it. */
       claim?: { queueItemId: string }
+      /** Set with the reason `compare`. */
+      compare?: VersionComparison
     }
   /** Adaptive loops only: the item in flight is proven, so the queue may move on. */
   | { kind: 'finish-item'; queueItemId: string }
@@ -72,6 +76,8 @@ export type DecideNextInput = {
   queue?: readonly LoopQueueItemView[]
   /** Set when `loop.adaptive` is; without it nothing has been observed yet. */
   adaptive?: AdaptiveDecisionContext
+  /** Adaptive loops with a ledger: replaces `loop.caps`, which can't see every call. */
+  budget?: LoopBudgetGate
 }
 
 export function pause(reason: PauseReason, detail?: string): LoopAction {
@@ -106,7 +112,14 @@ function costUnmeasurable(
     : state.iterationsCompleted > 0 && state.costUsd === null
 }
 
-export function timeCapPause({ loop, state }: DecideNextInput): LoopAction | null {
+function gatePause(refused: LoopBudgetGate['work']): LoopAction | null {
+  return refused && pause(refused.reason, refused.detail)
+}
+
+export function timeCapPause({ loop, state, budget }: DecideNextInput): LoopAction | null {
+  if (budget) {
+    return gatePause(budget.sampling)
+  }
   const { maxActiveMinutes } = loop.caps
   return maxActiveMinutes !== undefined && state.activeMs >= maxActiveMinutes * MS_PER_MINUTE
     ? pause('cap-time')
@@ -117,7 +130,10 @@ export function capPause(
   input: DecideNextInput,
   latest: IterationEvidence | null
 ): LoopAction | null {
-  const { loop, state, history } = input
+  const { loop, state, history, budget } = input
+  if (budget) {
+    return gatePause(budget.work)
+  }
   const maxIterations = state.maxIterationsGranted ?? loop.caps.maxIterations
   if (maxIterations !== undefined && state.iterationsCompleted >= maxIterations) {
     return pause('cap-iterations')
@@ -225,7 +241,7 @@ function settlementOutcome(latest: IterationEvidence, input: DecideNextInput): L
   if (latest.endReason === 'crashed' || latest.settlement === 'crashed') {
     return crashedAttemptCount(input.history, latest, input.state) >= 2
       ? pause('crashed')
-      : { kind: 'retry-crashed', freshSession: true }
+      : (gatePause(input.budget?.work ?? null) ?? { kind: 'retry-crashed', freshSession: true })
   }
   if (latest.settlement === 'unconfirmed') {
     return unconfirmedPause()

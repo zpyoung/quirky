@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ObjectiveRevisionSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema, type LoopObservation } from './adaptive-observation'
+import { LoopBudgetGateSchema } from './loop-budget-gate'
 import type { DecideNextInput } from './loop-decision-rules'
 import {
   HoldSignalsSchema,
@@ -40,6 +41,7 @@ export const LoopDecisionBasisSchema = z
     attemptsSince: z.number(),
     reviewedHitsThrough: z.number(),
     observationsThrough: z.number().int().nonnegative(),
+    budget: LoopBudgetGateSchema.optional(),
     iterationsThrough: AttemptSchema.nullable(),
     latest: AttemptSchema.extend({
       settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted', 'unconfirmed']),
@@ -67,8 +69,8 @@ type AdaptiveDecisionInput = DecideNextInput & Required<Pick<DecideNextInput, 'a
 export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
-  // older builds parse this strictly, and no decision here reads the checkpoint policy
-  const { checkpoints: _checkpoints, ...loop } = input.loop
+  // older builds parse this strictly, and no decision here reads either setting
+  const { checkpoints: _checkpoints, budget: _budget, ...loop } = input.loop
   return {
     loop,
     state: input.state,
@@ -89,6 +91,7 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
     attemptsSince: adaptive.attemptsSince,
     reviewedHitsThrough: adaptive.reviewedHitsThrough,
     observationsThrough: adaptive.observations.at(-1)?.seq ?? 0,
+    ...(input.budget ? { budget: input.budget } : {}),
     iterationsThrough: last ? { n: last.n, attempt: last.attempt } : null,
     latest: latest && {
       n: latest.n,
@@ -120,6 +123,7 @@ export function decisionInputFromBasis(
     now: basis.now,
     hold: basis.hold,
     ...(basis.queue ? { queue: basis.queue } : {}),
+    ...(basis.budget ? { budget: basis.budget } : {}),
     history: seen,
     latest:
       latest && latestRecord

@@ -4,7 +4,7 @@ import type {
   ObjectiveMeasurement
 } from '../../packages/plugin-sdk/objective-comparison'
 
-export const RUBRIC_CRITERION_LIMIT = 20
+const RUBRIC_CRITERION_LIMIT = 20
 export const RUBRIC_QUOTE_MIN_CHARS = 12
 const RATIONALE_MAX_CHARS = 500
 
@@ -24,7 +24,7 @@ function isUnique(values: readonly unknown[]): boolean {
 
 /** `test-report` is only output of a command the host ran, never a file a worker wrote. */
 export const RubricEvidenceKindSchema = z.enum(['text', 'diff', 'test-report', 'screenshot'])
-export type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
+type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
 
 const RubricCriterionSchema = z
   .object({
@@ -42,7 +42,9 @@ const RubricCriterionSchema = z
       ),
     /** The lowest anchor score that passes. */
     passAt: z.number().int(),
-    evidence: z.array(RubricEvidenceKindSchema).min(1).refine(isUnique)
+    evidence: z.array(RubricEvidenceKindSchema).min(1).refine(isUnique),
+    /** The artifacts it is judged on, all of them needed. Absent means any of a kind it asks for. */
+    artifacts: z.array(RubricTokenSchema).min(1).refine(isUnique).optional()
   })
   .strict()
   // the lowest anchor can't be a pass, or every judged result would qualify
@@ -106,7 +108,7 @@ export type RubricArtifact = {
 export type AssessorAnswers = Record<string, unknown>
 
 export type CriterionStatus = 'pass' | 'fail' | 'unknown'
-export type CriterionJudgment = {
+type CriterionJudgment = {
   status: CriterionStatus
   score: number | null
   reason: string | null
@@ -114,7 +116,12 @@ export type CriterionJudgment = {
   rationale: string | null
 }
 /** `code` is the artifact's own reason, or `not_selected` or `text_unavailable`. */
-export type MissingRubricEvidence = { kind: RubricEvidenceKind; code: string }
+type MissingRubricEvidence = {
+  kind: RubricEvidenceKind
+  code: string
+  /** Set when the criterion names its artifacts. */
+  artifactId?: string
+}
 export type CriterionResult = {
   id: string
   role: RubricCriterion['role']
@@ -131,7 +138,8 @@ export type RubricAssessment = {
   criteria: CriterionResult[]
 }
 
-const AssessorAnswerSchema = z.object({
+/** What an assessor may say about one criterion; anything else it wrote is dropped. */
+export const AssessorAnswerSchema = z.object({
   score: z.number().nullable(),
   evidence: z
     .array(z.object({ artifactId: z.string(), quote: z.string().nullish() }))
@@ -154,7 +162,8 @@ function isUsable({ kind, text, unavailable }: RubricArtifact): boolean {
   return unavailable === null && (kind === 'screenshot' || text !== null)
 }
 
-function quoteIsReal(quote: string, text: string): boolean {
+/** Whether `quote` is long enough to mean something and really occurs in `text`. */
+export function rubricQuoteIsReal(quote: string, text: string): boolean {
   const wanted = collapseWhitespace(quote)
   const actual = collapseWhitespace(text)
   return (
@@ -168,6 +177,19 @@ function missingEvidenceOf(
   criterion: RubricCriterion,
   artifacts: readonly RubricArtifact[]
 ): MissingRubricEvidence[] {
+  const { artifacts: named } = criterion
+  if (named) {
+    const judged = artifacts.filter(({ id }) => named.includes(id))
+    return judged.length < named.length
+      ? criterion.evidence.map((kind) => ({ kind, code: 'not_selected' }))
+      : judged
+          .filter((artifact) => !isUsable(artifact))
+          .map(({ id, kind, unavailable }) => ({
+            kind,
+            code: unavailable ?? 'text_unavailable',
+            artifactId: id
+          }))
+  }
   return criterion.evidence.flatMap((kind) => {
     const selected = artifacts.filter((artifact) => artifact.kind === kind)
     if (selected.some(isUsable)) {
@@ -198,6 +220,17 @@ function judgeAnswer(
   if (!criterion.anchors.some((anchor) => anchor.score === score)) {
     return unknownJudgment('score_not_an_anchor')
   }
+  const { artifacts: named } = criterion
+  // a score that rests on another criterion's files says nothing about this one
+  if (
+    named &&
+    evidence.some(
+      ({ artifactId }) =>
+        !named.includes(artifactId) && artifacts.some(({ id }) => id === artifactId)
+    )
+  ) {
+    return unknownJudgment('cites_other_artifact')
+  }
   const cited = evidence.flatMap(({ artifactId, quote }) => {
     const artifact = artifacts.find((entry) => entry.id === artifactId && isUsable(entry))
     return artifact ? [{ artifact, quote: quote ?? '' }] : []
@@ -216,7 +249,7 @@ function judgeAnswer(
     // absence can't be quoted, so only a passing claim must quote text that is really there
     const isUnsupported = cited.some(
       ({ artifact, quote }) =>
-        artifact.kind !== 'screenshot' && !quoteIsReal(quote, artifact.text ?? '')
+        artifact.kind !== 'screenshot' && !rubricQuoteIsReal(quote, artifact.text ?? '')
     )
     if (isUnsupported) {
       return unknownJudgment('quote_not_found')
@@ -333,7 +366,7 @@ export function assessRubric(input: {
   return { ...settleOutcome(rubric, criteria, constraints), criteria }
 }
 
-export type AssessmentStep = 'settled' | 'needs-evidence' | 'reassess' | 'escalate'
+type AssessmentStep = 'settled' | 'needs-evidence' | 'reassess' | 'escalate'
 
 /**
  * What to do with a judgment. A pass or fail is never re-asked, so a loop can't shop for a pass, and
@@ -363,106 +396,6 @@ export function nextAssessmentStep(
   }
   const canAsk = criteria.length > 0 && spent.samplesUsed < spent.maxSamples && spent.allowanceLeft
   return canAsk ? 'reassess' : 'escalate'
-}
-
-/** One assessor's raw answers in one order: `first`, `second` or `tie` by criterion ID. */
-export type PairwiseAnswers = Record<string, unknown>
-export type PairwisePreference = 'candidate' | 'incumbent' | 'tie' | 'disagreement' | 'unknown'
-export type PairwiseOutcome = 'candidate' | 'incumbent' | 'tie' | 'mixed' | 'inconclusive'
-export type PairwiseResult = {
-  result: PairwiseOutcome
-  reason:
-    | 'requirements'
-    | 'optional_preferences'
-    | 'candidate_failed_requirements'
-    | 'candidate_not_verified'
-    | 'incumbent_failed_requirements'
-    | 'incumbent_not_verified'
-  criteria: { id: string; role: RubricCriterion['role']; preferred: PairwisePreference }[]
-}
-
-function readPreference(answers: PairwiseAnswers | null, id: string) {
-  const value = answers !== null && Object.hasOwn(answers, id) ? answers[id] : null
-  return value === 'first' || value === 'second' || value === 'tie' ? value : null
-}
-
-/** The same answer in both orders followed the position, not the work. */
-function preferenceAcrossOrders(
-  forward: ReturnType<typeof readPreference>,
-  reversed: ReturnType<typeof readPreference>
-): PairwisePreference {
-  if (forward === null || reversed === null) {
-    return 'unknown'
-  }
-  if (forward === 'tie' && reversed === 'tie') {
-    return 'tie'
-  }
-  if (forward === 'first' && reversed === 'second') {
-    return 'candidate'
-  }
-  return forward === 'second' && reversed === 'first' ? 'incumbent' : 'disagreement'
-}
-
-function tallyPreferences(preferences: readonly PairwisePreference[]): PairwiseOutcome {
-  if (preferences.includes('unknown') || preferences.includes('disagreement')) {
-    return 'inconclusive'
-  }
-  const candidate = preferences.includes('candidate')
-  const incumbent = preferences.includes('incumbent')
-  return candidate && incumbent
-    ? 'mixed'
-    : candidate
-      ? 'candidate'
-      : incumbent
-        ? 'incumbent'
-        : 'tie'
-}
-
-/**
- * Resolves a blinded comparison asked in both orders: `forward` saw the candidate first and
- * `reversed` saw it second. Each side's own rubric outcome comes before any preference.
- */
-export function resolvePairwise(input: {
-  rubric: RubricDefinition
-  forward: PairwiseAnswers | null
-  reversed: PairwiseAnswers | null
-  candidateOutcome: CriterionStatus
-  incumbentOutcome: CriterionStatus
-}): PairwiseResult {
-  const { candidateOutcome, incumbentOutcome } = input
-  const criteria = input.rubric.criteria.map(({ id, role }) => ({
-    id,
-    role,
-    preferred: preferenceAcrossOrders(
-      readPreference(input.forward, id),
-      readPreference(input.reversed, id)
-    )
-  }))
-  if (candidateOutcome === 'fail') {
-    // losing to an incumbent that isn't known to be better would read as a regression
-    const result = incumbentOutcome === 'pass' ? 'incumbent' : 'inconclusive'
-    return { result, reason: 'candidate_failed_requirements', criteria }
-  }
-  if (candidateOutcome === 'unknown') {
-    return { result: 'inconclusive', reason: 'candidate_not_verified', criteria }
-  }
-  if (incumbentOutcome === 'fail') {
-    return { result: 'candidate', reason: 'incumbent_failed_requirements', criteria }
-  }
-  if (incumbentOutcome === 'unknown') {
-    return { result: 'inconclusive', reason: 'incumbent_not_verified', criteria }
-  }
-  const optional = criteria.filter(({ role }) => role === 'preference')
-  const required = tallyPreferences(
-    criteria.filter(({ role }) => role !== 'preference').map(({ preferred }) => preferred)
-  )
-  return required === 'tie' && optional.length > 0
-    ? {
-        result: tallyPreferences(optional.map(({ preferred }) => preferred)),
-        reason: 'optional_preferences',
-        criteria
-      }
-    : { result: required, reason: 'requirements', criteria }
 }
 
 /**
