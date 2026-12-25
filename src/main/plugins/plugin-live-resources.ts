@@ -13,6 +13,7 @@ import {
   authorizeLiveResource,
   grantedSources,
   unavailable,
+  type LiveResourceAudience,
   type LiveResourceGrant,
   type LiveResourcePorts
 } from './live-resource-grants'
@@ -120,11 +121,12 @@ export async function openLiveResource(
   reader: ValidDiscoveredPlugin,
   input: unknown,
   ports: LiveResourcePorts,
-  checkCaller: () => void
+  checkCaller: () => void,
+  audience: LiveResourceAudience = 'host'
 ): Promise<LiveResourceOpenResult> {
   const { since, ...target } = liveResourceOpenParams.parse(input)
   checkCaller()
-  const access = authorizeLiveResource(reader, target, ports)
+  const access = authorizeLiveResource(reader, target, ports, audience)
   if (access.status !== 'granted') {
     return access
   }

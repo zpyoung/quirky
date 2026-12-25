@@ -124,4 +124,9 @@ it('searches only the granted projects a caller names and refuses a result from 
   })
   await expect(run(device)).rejects.toThrow('scope_denied')
   await expect(run(device)).resolves.toEqual(found([]))
+
+  const thrown = 'Error: no such note\n    at read (/Users/ada/plugins/worker.mjs:4:2)'
+  invoke.mockRejectedValue(new Error(thrown))
+  await expect(run(desktop)).rejects.toThrow(thrown)
+  await expect(run(device)).rejects.toThrow('Error: no such note\n    at read ([redacted-path])')
 })

@@ -2,6 +2,7 @@ import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-request-manif
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { responseSchema } from '../../shared/plugins/plugin-workflows'
 import { PluginReadProviderParams } from '../../shared/rpc-contract/plugins-params'
+import { pairedDeviceError } from './paired-resource-redaction'
 import { deviceGrants } from './plugin-device-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { isUnchangedPlugin } from './plugin-requests'
@@ -104,11 +105,15 @@ export function createProviderReads(
     }
     const worker = await ensure(provider)
     recheck()
-    const result = await worker.invokeCommand(route.handler, input, {
-      kind: reader.kind,
-      subject: reader.subject,
-      projectKeys: [projectKey]
-    })
+    const result = await worker
+      .invokeCommand(route.handler, input, {
+        kind: reader.kind,
+        subject: reader.subject,
+        projectKeys: [projectKey]
+      })
+      .catch((error: unknown) => {
+        throw reader.kind === 'paired-device' ? pairedDeviceError(error) : error
+      })
     recheck()
     return responseSchema.parse({ available: true, result })
   }

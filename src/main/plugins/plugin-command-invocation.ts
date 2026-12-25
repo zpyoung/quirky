@@ -5,6 +5,7 @@ import {
 } from './plugin-tool-source'
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
+import { pairedDeviceError } from './paired-resource-redaction'
 import { deviceGrants } from './plugin-device-grants'
 import {
   pluginSearchReplySchema,
@@ -253,9 +254,9 @@ export async function invokePluginCommand(
     }
   }
   const hostScope: [undefined?, RequestScope?] = chat ? [undefined, { check: () => {}, chat }] : []
-  const result =
+  const answering =
     authenticated && caller
-      ? await handle.invokeCommand(
+      ? handle.invokeCommand(
           commandId,
           args,
           scoped ?? {
@@ -264,7 +265,10 @@ export async function invokePluginCommand(
           },
           ...hostScope
         )
-      : await handle.invokeCommand(commandId, args)
+      : handle.invokeCommand(commandId, args)
+  const result = await answering.catch((error: unknown) => {
+    throw caller?.kind === 'paired-device' ? pairedDeviceError(error) : error
+  })
   const current = enabled()
   if (!current || current.generation !== generation) {
     throw new Error('plugin generation is no longer available')

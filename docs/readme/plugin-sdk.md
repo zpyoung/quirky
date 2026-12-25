@@ -9,14 +9,14 @@ a Node 24 project. The example source archives include the SDK under `sdk/`. The
 
 ## Compatibility
 
-| Host                | Caller                          | Behavior                                                                                                                                         |
-| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                                                                       |
-| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                                                                  |
-| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                                                              |
-| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                                                                      |
-| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.                                               |
-| Plugin system on    | Paired phone                    | Main panels over a leased connection. `read`, `project` and `projects` panel commands, never `preferences`. No plugin consent or grant approval. |
+| Host                | Caller                          | Behavior                                                                                                                                                                                                            |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                                                                                                                                          |
+| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                                                                                                                                     |
+| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                                                                                                                                 |
+| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                                                                                                                                         |
+| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.                                                                                                                  |
+| Plugin system on    | Paired phone                    | Main panels over a leased connection. `project`, `projects` and `search` panel commands, never `preferences`. `read` ones only from a plugin without `invocation` and `tools`. No plugin consent or grant approval. |
 
 The stock v2026.1212.0 release (6110134a) supports API 1 only. The
 [qualification record](../reference/plugin-platform-qualification.md) lists which pairings
@@ -63,6 +63,8 @@ the selected host. Only the local desktop can delete project data. Providers own
   `ctx.invocation.projectKeys` only, and pass the answer through this function. It replaces each host path
   in any text with `[redacted-path]`, including one inside a workspace ID, so don't use the replaced ID
   in a later call. `withoutHostPaths(text)` does it for one text. Neither function removes secrets.
+  Do the same in your tools command, which a paired device can call too. The host removes the paths it
+  recognizes from an error your command throws.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -1134,6 +1136,10 @@ and the provider share. Without a `paired` version it gets `no_paired_version` a
 none it can show, `unsupported_version`. Put no local paths or
 secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
 and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+A command that a paired device runs reads only `paired` versions too, and `open` and `subscribe` answer
+`unsupported_version` without one. The worker gets those fields as the provider wrote them, so pass the
+answer through `forPairedDevice`.
 
 The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
 checks both plugins' access, that the device is still paired with the same credential, and that the

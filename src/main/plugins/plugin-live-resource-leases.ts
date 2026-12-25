@@ -7,7 +7,7 @@ import {
   type LiveResourceNextResult,
   type LiveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
-import type { LiveResourcePorts } from './live-resource-grants'
+import type { LiveResourceAudience, LiveResourcePorts } from './live-resource-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { openLiveResource } from './plugin-live-resources'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
@@ -34,6 +34,17 @@ function principalOf(caller: PluginInvocation | undefined): string {
   return JSON.stringify([caller.kind, caller.subject])
 }
 
+/** A command that a paired device runs answers that device, so it reads what the device may read. */
+function audienceOf(
+  { manifest }: ValidDiscoveredPlugin,
+  caller: PluginInvocation | undefined
+): LiveResourceAudience {
+  const { liveResourceReads = [] } = manifest.contributes
+  return caller?.kind === 'paired-device'
+    ? { pairedSchemas: liveResourceReads.flatMap(({ schemas }) => schemas) }
+    : 'host'
+}
+
 /** Answers plugin workers. They ask for each frame, so one that stops asking holds nothing. */
 export class PluginLiveResourceLeases {
   private readonly leases = new Map<string, Lease>()
@@ -51,7 +62,13 @@ export class PluginLiveResourceLeases {
   ): Promise<unknown> {
     switch (method) {
       case 'liveResources.open':
-        return openLiveResource(plugin, input, this.ports, call.check)
+        return openLiveResource(
+          plugin,
+          input,
+          this.ports,
+          call.check,
+          audienceOf(plugin, call.caller)
+        )
       case 'liveResources.subscribe':
         return this.subscribe(plugin, input, call)
       case 'liveResources.next':
@@ -100,7 +117,7 @@ export class PluginLiveResourceLeases {
       {
         readerKey: pluginKey,
         principal,
-        audience: 'host',
+        audience: audienceOf(plugin, caller),
         isCurrent: () => this.ports.find(pluginKey)?.generation === generation
       },
       target,

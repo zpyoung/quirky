@@ -48,3 +48,10 @@ export function redactFrame(frame: ResourceFrame): ResourceFrame {
       return frame
   }
 }
+
+/** What a plugin throws reaches its caller with the worker's stack, which names files on this host. */
+export function pairedDeviceError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error)
+  const shown = redactPathsAndSecrets(message)
+  return error instanceof Error && shown === message ? error : new Error(shown)
+}
