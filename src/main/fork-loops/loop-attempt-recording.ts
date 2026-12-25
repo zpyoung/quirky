@@ -7,6 +7,7 @@ import {
   createLoopAttempt,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_ACTION } from '../../shared/fork-loops/loop-attempt-action'
 import {
   parseAgentTailClaims,
   parseAttemptClaims
@@ -68,15 +69,15 @@ function actionText(action: LoopAction): string | null {
     case 'wait':
       return null
     case 'pause':
-      return `paused: ${action.reason}`
+      return `${LOOP_ATTEMPT_ACTION.pausedPrefix}${action.reason}`
     case 'complete':
-      return 'completed the loop'
+      return LOOP_ATTEMPT_ACTION.completed
     case 'finish-item':
-      return 'finished the queue item'
+      return LOOP_ATTEMPT_ACTION.itemFinished
     case 'retry-crashed':
-      return 'retried after a crash'
+      return LOOP_ATTEMPT_ACTION.retried
     case 'start-iteration':
-      return 'started another attempt'
+      return LOOP_ATTEMPT_ACTION.continued
   }
 }
 
