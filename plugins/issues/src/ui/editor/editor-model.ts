@@ -142,8 +142,9 @@ function issueActionSummary(step: Extract<WorkflowStep, { type: 'issue_action' }
 function actionSummary(step: Extract<WorkflowStep, { type: 'action' }>): string {
   switch (step.action) {
     case 'worktree_run':
-    case 'new_workstream':
       return step.pipeline ?? t('Default pipeline')
+    case 'new_workstream':
+      return step.repo ?? t("The project's only repo")
     case 'feed_workstream':
       return step.workstream
     case 'hand_to_bot':
