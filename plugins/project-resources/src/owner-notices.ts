@@ -1,8 +1,8 @@
 import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
 import { WORKSTREAMS } from './association'
+import type { Stores } from './project-stores'
 import type { ResourceEntry } from './resource-entry'
-import type { Stores } from './scoped-command'
 import type { Health } from './source-health'
 
 /** One check can find a whole folder gone. The rest are told after the next one. */

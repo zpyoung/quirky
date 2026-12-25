@@ -41,19 +41,27 @@ import {
 import {
   piDurableSubmitReplySchema,
   readPiDurableFrame,
-  type PiDurableModelRequest
+  type PiDurableModelRequest,
+  type PiDurableSchedule
 } from './durable-worker-protocol'
+import { piDurableOwnerEnvironment, type PiDurableHostIdentity } from './durable-session-owner'
 
 const EXIT_DRAIN_MS = 2_000
 const STOP_TIMEOUT_MS = 5_000
+const LAST_WORDS_MS = 2_000
+const EXIT_SEEN_MS = 10_000
 
 export type PiDurableSessionDeps = {
   profile: PiDurableAgentProfile
+  host: PiDurableHostIdentity
   models: PiDurableModelAccess
   /** The model the chat has chosen; null while it answers with the practice one. */
   chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
+  /** The saved work has nothing to run now, or cannot go on until a person looks. */
+  onAtRest: (session: PiDurableSession) => void
+  onCannotGoOn: (session: PiDurableSession, why: string) => void
   /** A send this child first answered as unknown turned out to be saved. */
   onSettledLate: (settlement: {
     sessionId: string
@@ -98,17 +106,20 @@ export class PiDurableSession {
   private readonly unknownSends = new Set<string>()
   private readonly ready = Promise.withResolvers<void>()
   private readonly exited = Promise.withResolvers<void>()
+  /** What the worker last said it needs; null before it says, and always from an older one. */
+  schedule: PiDurableSchedule | null = null
   private cursor = { reached: 0, saved: 0, isSaving: false }
   private wasClosed = false
   private failure?: Error
 
   constructor(
     readonly input: StructuredAgentSessionAcquireInput,
-    private readonly launch: PiDurableResolvedLaunch,
+    readonly launch: PiDurableResolvedLaunch,
     private readonly deps: PiDurableSessionDeps
   ) {
     const { sessionId } = input.identity
     const { agent, displayName } = deps.profile
+    const owner = { agent, sessionId, fence: input.fence }
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error(`${displayName} structured chat requires the shared timeline sink`)
@@ -157,19 +168,22 @@ export class PiDurableSession {
       modelFailure: () => this.modelRequests.failure()?.message ?? null,
       onRunEnded: () => this.cards.ask()
     })
-    this.connection = new JsonlRpcAgentConnection(piDurableProcessLaunch(launch), {
-      onRecord: (frame) => this.receive(frame),
-      onClose: (error) => this.fail(error),
-      onDiagnostic: (message) => this.warn(message),
-      onExit: (error) => {
-        this.publishExit(error)
-          .catch((cause: unknown) => this.warn('Worker exit could not be published', cause))
-          // Afterwards, because a busy spending record holds this up.
-          .then(() => this.modelRequests.close())
-          .catch((cause: unknown) => this.warn('Model access was not closed', cause))
-          .finally(() => this.exited.resolve())
+    this.connection = new JsonlRpcAgentConnection(
+      piDurableProcessLaunch(launch, piDurableOwnerEnvironment(deps.host, launch.storage, owner)),
+      {
+        onRecord: (frame) => this.receive(frame),
+        onClose: (error) => this.fail(error),
+        onDiagnostic: (message) => this.warn(message),
+        onExit: (error) => {
+          this.publishExit(error)
+            .catch((cause: unknown) => this.warn('Worker exit could not be published', cause))
+            // Afterwards, because a busy spending record holds this up.
+            .then(() => this.modelRequests.close())
+            .catch((cause: unknown) => this.warn('Model access was not closed', cause))
+            .finally(() => this.exited.resolve())
+        }
       }
-    })
+    )
   }
 
   /** Nothing the worker saved runs again until the chat it reports to is ready for it. */
@@ -224,6 +238,9 @@ export class PiDurableSession {
     } catch (error) {
       // It may have been saved before the answer was lost. The next open asks what was.
       this.unknownSends.add(clientMessageId)
+      if (this.connection.closed) {
+        await this.exitSeen()
+      }
       return { state: 'unknown', reason: asError(error).message }
     } finally {
       this.heldSends.delete(clientMessageId)
@@ -233,8 +250,25 @@ export class PiDurableSession {
   /** The Stop outlives this child: a worker that dies on it leaves it for the next one. */
   async stop(): Promise<void> {
     const stopId = randomUUID()
+    const turn = this.lane.openTurnId
     await savePiDurableStop(this.launch.storage, stopId)
     await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
+    if (turn) {
+      // The worker answers before it sends the last words, and they belong in the stopped turn.
+      await withTimeout(this.turnWritten(turn), LAST_WORDS_MS, undefined)
+    }
+  }
+
+  private async turnWritten(turn: string): Promise<void> {
+    await this.lane.whenTurnLeaves(turn)
+    await this.sink.written?.()
+  }
+
+  /** Closes the turn of a chat that only waits, and has that saved before the worker is stopped. */
+  async rest(): Promise<void> {
+    this.timeline.rest(this.schedule?.at)
+    await this.lane.drained()
+    await this.sink.written?.()
   }
 
   close(requested = true): ReturnType<JsonlRpcAgentConnection['close']> {
@@ -261,6 +295,11 @@ export class PiDurableSession {
     return this.exited.promise
   }
 
+  /** The output of a dead worker ends first, and the host gives it messages until its exit. */
+  exitSeen(): Promise<void> {
+    return withTimeout(this.exited.promise, EXIT_SEEN_MS, undefined)
+  }
+
   async retire(): Promise<void> {
     await this.exited.promise
     await this.lane.drained()
@@ -276,9 +315,18 @@ export class PiDurableSession {
       case 'ready':
         this.ready.resolve()
         return
+      case 'schedule':
+        this.schedule = { state: frame.state, ...(frame.at === undefined ? {} : { at: frame.at }) }
+        if (frame.state !== 'active') {
+          this.deps.onAtRest(this)
+        }
+        return
       case 'refused':
       case 'failed': {
-        const { message } = frame.error
+        const { message, name, code } = frame.error
+        if (code === 'storage' || name === 'SessionRefusedError') {
+          this.deps.onCannotGoOn(this, message)
+        }
         this.fail(
           withProviderDiagnostic(
             new AgentSessionAcquisitionRefusal(message),

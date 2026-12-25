@@ -183,8 +183,10 @@ function fakeSessions(profileDirectory: string) {
     chats: async () => [],
     unservedReason: async () => null,
     paneHandle: () => null,
+    isAsleep: () => false,
     renameChat: async () => {},
-    stopChat: async () => {}
+    stopChat: async () => {},
+    launchOutcome: async () => ({ status: 'unknown' })
   })
 }
 

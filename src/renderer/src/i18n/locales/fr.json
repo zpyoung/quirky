@@ -11597,7 +11597,9 @@
             "settingsOwn": "Lire et modifier les paramètres propres au plugin",
             "agentHarnessRun": "Ajouter un agent de chat qui exécute un programme sur cet ordinateur, une fois que vous l’autorisez",
             "chatViewAppCode": "Ajouter une vue de chat qui s’exécute comme du code de l’application Quirky avec un accès complet, une fois que vous l’autorisez",
-            "loopHistoryRead": "Lire ce que les boucles ont fait, comment elles se sont terminées, l’agent et le modèle utilisés et leur coût dans les projets approuvés, y compris les boucles déjà exécutées"
+            "loopHistoryRead": "Lire ce que les boucles ont fait, comment elles se sont terminées, l’agent et le modèle utilisés et leur coût dans les projets approuvés, y compris les boucles déjà exécutées",
+            "approvedRequirementsRead": "Lire les exigences que vous avez approuvées pour les objectifs des projets approuvés. Elles peuvent contenir l’intégralité du brief ou du plan que vous avez fourni. Il ne voit jamais une proposition que vous n’avez pas approuvée et ne peut rien modifier ni approuver",
+            "workspaceTabsOpen": "Trouver et ouvrir des fichiers et des pages, et démarrer des terminaux vides, dans les espaces de travail des projets approuvés lorsque vous le demandez. Il ne peut ni fermer d’onglets ni exécuter de commandes"
           },
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez."
         },

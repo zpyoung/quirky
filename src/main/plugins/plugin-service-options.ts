@@ -11,16 +11,23 @@ import type { PluginProjectActivity } from './plugin-project-activity'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
+import type { ApprovedRequirementsPort } from './plugin-approved-requirements'
 import type { ReviewNotesPort } from './plugin-review-notes'
+import type { LoopStartsPort } from './plugin-reviewed-starts'
 import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from '../language-navigation/language-lease'
 import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
+import type { WorkspaceTabsPort } from './plugin-workspace-tabs'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
-import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type {
+  ProjectGrantsSource,
+  ProjectIdentities,
+  ProjectWithdrawals
+} from './plugin-project-scopes'
 import type { PublishResourceViewCard } from './plugin-resource-views'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
@@ -40,6 +47,7 @@ export type PluginServiceOptions = {
   workflows?: WorkflowPorts
   projectId?: string
   projectGrants?: ProjectGrantsSource
+  projectWithdrawals?: () => ProjectWithdrawals
   /** Grants this host's environment fixes; the owner cannot edit them in the app. */
   environmentProjectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>
@@ -61,11 +69,14 @@ export type PluginServiceOptions = {
   captures?: PluginCaptures
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
+  approvedRequirements?: ApprovedRequirementsPort
+  workspaceTabs?: WorkspaceTabsPort
   agentUsage?: AgentUsagePort
   checkRuns?: CheckRunsPort
   loopHistory?: LoopHistoryPort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
   publishResourceViewCard?: PublishResourceViewCard
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker

@@ -108,6 +108,9 @@ function sessionPorts(launch: Context['sessions']['launch']): Context['sessions'
     stop: vi.fn(),
     inspect: vi.fn(),
     setTitle: vi.fn(),
+    receipt: vi.fn(),
+    draftLoop: vi.fn(),
+    loopStart: vi.fn(),
     agents: vi.fn(),
     list: vi.fn(),
     send: vi.fn()

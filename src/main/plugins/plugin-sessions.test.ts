@@ -118,8 +118,10 @@ function fakeHost() {
     ],
     unservedReason: async (key) => (key === WORKTREE_B ? 'On an SSH host.' : null),
     paneHandle: () => null,
+    isAsleep: () => false,
     renameChat: async () => {},
-    stopChat: async () => {}
+    stopChat: async () => {},
+    launchOutcome: async () => ({ status: 'unknown' })
   }
   return { host, call }
 }

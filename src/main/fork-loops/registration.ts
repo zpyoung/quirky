@@ -21,6 +21,7 @@ import {
   bindAdaptiveLoopOperations,
   bindLoopHistory,
   bindLoopService,
+  bindLoopStartDrafts,
   unbindLoopHistory
 } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { currentPluginService } from '../runtime/rpc/methods/plugins'
@@ -60,6 +61,8 @@ import { restoreExecutor } from './loop-restore-decision'
 import { createLoopRubricAssessor, type LoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
 import { createLoopSessionUsage } from './loop-session-usage'
+import { loopStartDraftChecks } from './loop-start-draft-checks'
+import { LoopStartDrafts } from './loop-start-drafts'
 import { LoopStore } from './loop-store'
 import { createLoopWorkspaceWriters } from './loop-workspace-writers'
 import {
@@ -265,6 +268,23 @@ export function startLoops(
   })
   bindLoopService(runtime, service)
   bindLoopHistory(runtime, new LoopHistory(database, new LoopBudgetStore(database)))
+  bindLoopStartDrafts(
+    runtime,
+    new LoopStartDrafts({
+      ...loopStartDraftChecks(currentPluginService),
+      profileDirectory: () => store.getProfileStorageDirectory(),
+      create: (input, start) => service.create(input, start),
+      findLoop: (loopId) => {
+        const loop = service.get(loopId)
+        return (
+          loop && {
+            name: loop.name,
+            hasIterated: loopStore.listIterations(loopId, { limit: 1 }).length > 0
+          }
+        )
+      }
+    })
+  )
   bindAdaptiveLoopOperations(runtime, {
     draftObjective: createObjectiveDrafter(),
     ...createLoopBudgetOperations({

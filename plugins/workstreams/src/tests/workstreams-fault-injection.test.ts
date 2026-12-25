@@ -54,7 +54,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       },
       async send() {
         return { status: 'refused', code: 'not_found', reason: 'unused' }
-      }
+      },
+      receipt: vi.fn(),
+      draftLoop: vi.fn(),
+      loopStart: vi.fn()
     }
     const workspaces: Context['workspaces'] = {
       async createFolder(input) {

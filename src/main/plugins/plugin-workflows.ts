@@ -26,6 +26,7 @@ import {
   approvedCatalog,
   eventProject,
   profileDataDirectory,
+  withdrawalsOf,
   type ProjectIdentities
 } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
@@ -371,7 +372,10 @@ export class PluginWorkflows {
           }
           const identities = await this.catalog()
           check()
-          return approvedCatalog(identities, plugin.projectScopes)
+          return {
+            ...approvedCatalog(identities, plugin.projectScopes),
+            ...withdrawalsOf(plugin, this.genericHostPorts?.projectWithdrawals)
+          }
         }
         case 'profile.directory': {
           if (!plugin.projectScopes?.length || !plugin.manifest.requires?.profile) {

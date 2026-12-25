@@ -8,6 +8,7 @@ const stageAdvanceRequest = z.object({
   stageId: z.string(),
   handoffNote: z.string().optional(),
   handoffId: z.string().optional(),
+  expectedRevision: z.number().int().positive().optional(),
   ...declaredTestFields
 })
 
@@ -24,6 +25,7 @@ export async function advanceStageFromRequest(
     stageId: request.stageId,
     handoffNote: request.handoffNote,
     handoffId: request.handoffId,
+    expectedRevision: request.expectedRevision,
     ...(await readDeclaredTest({ runs, scope, gates }, projectKey, request))
   })
 }

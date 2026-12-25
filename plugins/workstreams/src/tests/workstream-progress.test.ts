@@ -401,6 +401,9 @@ describe('Workstream progress reads', () => {
         }
       },
       setTitle: vi.fn(),
+      receipt: vi.fn(),
+      draftLoop: vi.fn(),
+      loopStart: vi.fn(),
       agents: vi.fn(),
       async list() {
         return directory

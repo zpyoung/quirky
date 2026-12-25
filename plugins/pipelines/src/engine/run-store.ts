@@ -1,101 +1,22 @@
-import type { ScopeLease } from '../contracts/workstreams-scope-v1'
-import type { PipelineDefinition } from '../domain/pipeline-schema'
+import { z } from 'zod'
 import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import {
+  EFFECT_RECEIPT_COLUMNS,
   hydrateEffect,
   type EffectIntent,
   type EffectSettlement,
   type StoredEffect
 } from './effect-receipt-rows'
-import type { OneOffMetadata, PipelineRunRecord } from './run-state'
+import { hydrateRunRow, savedStages, type PersistedStateBlob, type RawRunRow } from './run-row'
+import type { PipelineRunRecord } from './run-state'
 import { isUnresolvedLaunch, STAGE_LAUNCH } from './stage-launch-intent'
 import { abandonUnconfirmedStart } from './unconfirmed-start'
 
 /** Identifies an applied run even when its operation receipt could not be saved. */
 export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
   return `run_${sha256Hex(`${projectKey}:${scopeId}:${operationId}`).slice(0, 16)}`
-}
-
-type RawRunRow = {
-  project_key: string
-  run_id: string
-  scope_id: string
-  pipeline_id: string
-  pipeline_name: string
-  definition_revision: number
-  definition_digest: string
-  definition_json: string
-  one_off: number
-  one_off_json: string | null
-  status: 'running' | 'completed' | 'stopped'
-  current_stage_id: string | null
-  revision: number
-  scope_epoch: number
-  membership_revision: number
-  lease_json: string | null
-  state_json: string
-  started_at: string
-  updated_at: string
-  finished_at: string | null
-  archived_at: string | null
-}
-
-type PersistedStateBlob = Pick<
-  PipelineRunRecord,
-  | 'stages'
-  | 'authorSessionIds'
-  | 'authorFamiliesByMember'
-  | 'handoffTask'
-  | 'orchestratorUnresponsiveSince'
-  | 'rewakeSentAt'
->
-
-function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
-  const blob = JSON.parse(row.state_json) as PersistedStateBlob
-  return {
-    projectKey: row.project_key,
-    runId: row.run_id,
-    scopeId: row.scope_id,
-    pipelineId: row.pipeline_id,
-    pipelineName: row.pipeline_name,
-    definitionRevision: row.definition_revision,
-    definitionDigest: row.definition_digest,
-    definition: JSON.parse(row.definition_json) as PipelineDefinition,
-    oneOff: row.one_off_json ? (JSON.parse(row.one_off_json) as OneOffMetadata) : null,
-    status: row.status,
-    currentStageId: row.current_stage_id,
-    revision: row.revision,
-    scopeEpoch: row.scope_epoch,
-    membershipRevision: row.membership_revision,
-    lease: row.lease_json ? (JSON.parse(row.lease_json) as ScopeLease) : null,
-    stages: blob.stages,
-    authorSessionIds: blob.authorSessionIds ?? [],
-    authorFamiliesByMember: blob.authorFamiliesByMember ?? {},
-    ...(blob.handoffTask ? { handoffTask: blob.handoffTask } : {}),
-    orchestratorUnresponsiveSince: blob.orchestratorUnresponsiveSince ?? null,
-    rewakeSentAt: blob.rewakeSentAt ?? null,
-    startedAt: row.started_at,
-    updatedAt: row.updated_at,
-    finishedAt: row.finished_at,
-    archivedAt: row.archived_at
-  }
-}
-
-/** Whether a start waits on its launch is the launch's to say, so it isn't saved a second time. */
-function savedStages(stages: PipelineRunRecord['stages']): PipelineRunRecord['stages'] {
-  return Object.fromEntries(
-    Object.entries(stages).map(([stageId, state]) => {
-      const { startingHandoff } = state
-      return [
-        stageId,
-        startingHandoff
-          ? { ...state, startingHandoff: { ...startingHandoff, unanswered: undefined } }
-          : state
-      ]
-    })
-  )
 }
 
 export class PipelineRunStore {
@@ -245,8 +166,10 @@ export class PipelineRunStore {
         authorSessionIds: run.authorSessionIds,
         authorFamiliesByMember: run.authorFamiliesByMember,
         handoffTask: run.handoffTask,
+        requirements: run.requirements,
         orchestratorUnresponsiveSince: run.orchestratorUnresponsiveSince,
-        rewakeSentAt: run.rewakeSentAt
+        rewakeSentAt: run.rewakeSentAt,
+        duplicateSignals: run.duplicateSignals
       }
       this.store.db
         .prepare(
@@ -408,7 +331,7 @@ export class PipelineRunStore {
   readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        'SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?'
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?`
       )
       .get(projectKey, operationId, kind)
     return hydrateEffect(row)
@@ -418,7 +341,7 @@ export class PipelineRunStore {
   listExecutingEffects(projectKey: string, kind: string): StoredEffect[] {
     const rows = this.store.db
       .prepare(
-        "SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'"
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'`
       )
       .all(projectKey, kind)
     return rows.flatMap((row) => hydrateEffect(row) ?? [])
@@ -433,13 +356,27 @@ export class PipelineRunStore {
   ): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        `SELECT operation_id, status, payload_json, result_json FROM effect_receipts
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts
          WHERE project_key = ? AND kind = ? AND status IN (${statuses.map(() => '?').join(', ')})
            AND json_extract(payload_json, '$.runId') = ? AND json_extract(payload_json, '$.stageId') = ?
          ORDER BY updated_at DESC, rowid DESC LIMIT 1`
       )
       .get(projectKey, kind, ...statuses, stage.runId, stage.stageId)
     return hydrateEffect(row)
+  }
+
+  /** Effects of one run without a known outcome. A request still open in this worker isn't one yet. */
+  countUnknownEffects(projectKey: string, runId: string, workerStartedAt: number): number {
+    const { count } = z.object({ count: z.number() }).parse(
+      this.store.db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM effect_receipts
+           WHERE project_key = ? AND json_extract(payload_json, '$.runId') = ?
+             AND (status = 'unknown' OR (status = 'executing' AND updated_at < ?))`
+        )
+        .get(projectKey, runId, workerStartedAt)
+    )
+    return count
   }
 
   /** Saves intent before the effect. Only a payload proven never to have started is replaced. */

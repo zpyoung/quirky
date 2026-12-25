@@ -2,9 +2,11 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { authorSide, stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
+import { currentBrokenProof } from '../engine/broken-proof'
 import { stageBriefSchema } from '../engine/stage-brief-limit'
 import { givesReportId, HIDDEN_REPORT_ID, startsReviewer } from '../engine/reviewer-report-id'
 import type {
+  BrokenProof,
   PipelineRunRecord,
   StageDecisionRecord,
   StageRunState,
@@ -124,6 +126,20 @@ function revisionContext(
     )
     const verdict = state.verdicts.at(-1)
     const check = state.gateResults.at(-1)
+    const broken = currentBrokenProof(state)
+    const isUnconfirmed = ({ reason }: BrokenProof) => reason === 'proof_unconfirmed'
+    for (const [title, proofs] of [
+      ['It broke what earlier stages had checked:', broken.filter((it) => !isUnconfirmed(it))],
+      ['What earlier stages had checked could not be confirmed:', broken.filter(isUnconfirmed)]
+    ] as const) {
+      if (proofs.length > 0) {
+        parts.push(
+          [title, ...proofs.map(({ stageId, diagnostic }) => `${stageId}: ${diagnostic}`)].join(
+            '\n'
+          )
+        )
+      }
+    }
     if (verdict?.status === 'fail') {
       const findings = verdict.findingKeys.map((finding) => `- ${finding}`)
       parts.push(

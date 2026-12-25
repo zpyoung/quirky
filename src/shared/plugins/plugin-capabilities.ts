@@ -33,6 +33,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'projectActivity:read',
   'languageNavigation:read',
   'reviewNotes:add',
+  'approvedRequirements:read',
+  'workspaceTabs:open',
   'agentUsage:read',
   'loopHistory:read',
   'workspaces:manage',
@@ -96,6 +98,10 @@ export const workflowCapabilities = {
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'reviewNotes:add':
     'Add review notes to workspaces of approved projects when you choose one, and check whether you kept or sent them. It can’t read, change or send your notes',
+  'approvedRequirements:read':
+    'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything',
+  'workspaceTabs:open':
+    'Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'loopHistory:read':
     'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier',

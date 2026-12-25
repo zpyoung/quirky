@@ -476,6 +476,20 @@ it('gives up on a chosen item when a workspace never answers', async () => {
   expect(await picking).toEqual({ status: 'unavailable' })
 })
 
+it('calls a file offline within 8 seconds when its disk never answers', async () => {
+  const { library, port } = host
+  const resolving = Promise.withResolvers<void>()
+  port.resolveWorkspace = () => {
+    resolving.resolve()
+    return new Promise(() => {})
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const inspecting = library.inspect(inCheckout('src/app.ts'))
+  await resolving.promise
+  await vi.advanceTimersByTimeAsync(8000)
+  expect(await inspecting).toEqual({ state: 'offline' })
+})
+
 it('answers while a slow dialog is open and hands over the choice when asked again', async () => {
   const { library, desktop, at } = host
   const dialog = Promise.withResolvers<string | null>()

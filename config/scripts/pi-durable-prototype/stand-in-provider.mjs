@@ -74,8 +74,9 @@ const textOf = (content) =>
 
 /**
  * A provider on loopback that calls no model. `answer` is given each request it receives and says
- * what comes back: `{ text }`, `{ tool }`, `{ status, message }`, `{ cut: true }` or `{ hang: true }`. Every request
- * is kept, so a case can prove what reached a provider and what did not.
+ * what comes back: `{ text }`, `{ tool }`, `{ status, message }`, `{ cut: true }` or `{ hang: true }`. The last two
+ * can have a text with it, which arrives before the connection breaks or goes silent. Every request is kept, so a
+ * case can prove what reached a provider and what did not.
  */
 export async function openStandInProvider(answer) {
   const requests = []
@@ -97,7 +98,7 @@ export async function openStandInProvider(answer) {
       }
       requests.push(request)
       const reply = provider.answer(request, requests.length)
-      if (reply.hang) {
+      if (reply.hang && !reply.text) {
         return
       }
       if (reply.status) {
@@ -109,8 +110,11 @@ export async function openStandInProvider(answer) {
       const write = isChat ? chatAnswer : messagesAnswer
       const parts = write({ usage: USAGE, model: body.model, ...reply })
       response.writeHead(200, { 'content-type': 'text/event-stream' })
-      if (reply.cut) {
-        response.write(parts[0], () => response.destroy())
+      if (reply.cut || reply.hang) {
+        const sent = reply.text
+          ? parts.slice(0, parts.findIndex((part) => part.includes(reply.text)) + 1)
+          : [parts[0]]
+        response.write(sent.join(''), () => reply.cut && response.destroy())
         return
       }
       response.end(parts.join(''))

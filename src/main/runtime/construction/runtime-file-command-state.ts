@@ -33,7 +33,12 @@ import { worktreeRowTarget } from '../../persistence/host-qualified-worktree-met
 import type { RuntimeRepoSelector } from '../runtime-repo-selector'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../runtime-layout-apply'
-import { createRuntimeEditorFileOpener } from '../files/editor-open-through-layout-owner'
+import type { LoadedWorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-load-types'
+import type { WorkspaceLayoutReads } from '../workspace-layout-stream'
+import {
+  createRuntimeEditorFileOpener,
+  openEditorFileThroughLayoutOwner
+} from '../files/editor-open-through-layout-owner'
 
 export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -140,6 +145,33 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
 
   /** The group a file main opens lands in: the window's live one, else the saved view's. */
   protected abstract editorOpenGroupFor(worktreeId: string): string | undefined
+
+  abstract get workspaceLayoutReads(): WorkspaceLayoutReads
+
+  /** Read-only: the tabs and close records of the partition that owns a workspace. */
+  workspaceTabRecords(worktreeId: string): LoadedWorkspaceLayout | null {
+    const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
+    return hostId && this.workspaceLayoutReads.readPartition(hostId)
+  }
+
+  /** Opens a file under a tab ID the caller chose, and leaves every window's view alone. */
+  openEditorTabInBackground(
+    worktreeId: string,
+    file: { filePath: string; relativePath: string },
+    tabId: string
+  ): Promise<void> {
+    return openEditorFileThroughLayoutOwner(
+      {
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+        groupFor: (id) => this.editorOpenGroupFor(id),
+        openInWindow: () => {
+          throw new Error('not_owned')
+        }
+      },
+      { worktreeId, ...file },
+      tabId
+    )
+  }
 
   protected readonly fileWatcherRemoval = createRuntimeFileWatcherRemoval(this.fileCommands)
 

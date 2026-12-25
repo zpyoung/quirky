@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "pi-durable",
   "name": "Pi Durable (practice)",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "An experimental agent whose work survives a crash or restart. It calls no AI model unless you approve one on the computer that runs it: its answers are fixed practice text, so use it to try the recovery, not to get work done.",
   "icon": "icon.png",
   "engines": {

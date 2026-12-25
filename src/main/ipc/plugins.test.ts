@@ -229,6 +229,9 @@ describe('plugin approvals IPC', () => {
       })
     approve('lab.gone', { unattended: true })
     approve('lab.kept', { unattended: true })
+    const goesOnAlone = (pluginKey: string) =>
+      models.allowsUnattended(pluginAgentId(pluginKey, 'agent'), 'custom/a-model')
+    expect(goesOnAlone('lab.gone')).toBe(true)
     let removed = false
     const service = {
       options: {
@@ -254,6 +257,7 @@ describe('plugin approvals IPC', () => {
       models: [],
       unattended: false
     })
+    expect([goesOnAlone('lab.gone'), goesOnAlone('lab.kept')]).toEqual([false, true])
     expect(approve('lab.gone', {})).toMatchObject({ models: { unattended: false } })
     expect(approve('lab.kept', {})).toMatchObject({ models: { unattended: true } })
     rmSync(userDataPath, { recursive: true, force: true })

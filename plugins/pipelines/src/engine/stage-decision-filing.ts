@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { brokenProofText, unresolvedBrokenProof } from './broken-proof'
 import type {
   PipelineRunRecord,
   StageDecisionFiling,
@@ -9,11 +10,39 @@ import type {
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { decisionOptionsFor } from './skip-evaluator'
+import { decisionOptionsFor, PASSING_OPTIONS } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
 import { withdrawEscalation } from './stage-referee'
 
 type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone' | 'ownerOnly'>
+
+/** Passing the stage leaves unproven what an earlier recheck found, so the card names it and is the owner's. */
+function withBrokenProof(
+  run: PipelineRunRecord,
+  state: StageRunState,
+  kind: StageDecisionKind,
+  body: string,
+  binding: DecisionBinding
+): { body: string; binding: DecisionBinding } {
+  const broken = decisionOptionsFor(kind).some(({ id }) => PASSING_OPTIONS.includes(id))
+    ? unresolvedBrokenProof(run, state)
+    : []
+  if (broken.length === 0) {
+    return { body, binding }
+  }
+  const covers = binding.covers ?? []
+  const unnamed = broken
+    .filter(({ stageId }) => !covers.includes(stageId))
+    .map((proof) => brokenProofText(run, proof))
+    .filter((text) => !body.includes(text))
+  return {
+    body: [body, ...unnamed].join('\n'),
+    binding: {
+      ...binding,
+      covers: [...new Set([...covers, ...broken.map(({ stageId }) => stageId)])]
+    }
+  }
+}
 
 /** Puts the question on the run, for the caller to commit before anything is sent. */
 export function prepareStageFiling(
@@ -27,19 +56,20 @@ export function prepareStageFiling(
   revision: number
 ): void {
   const state = run.stages[stage.id]!
+  const asked = withBrokenProof(run, state, kind, body, binding)
   state.status = 'waiting-on-you'
   state.filing = {
     // the revision makes the id new, so a refused id is never asked again.
     operationId: `dec_${run.runId}_${stage.id}_${revision}_${kind}`,
     title: stageDecisionTitle(stage, kind),
-    body,
+    body: asked.body,
     decision: {
       correlationId: `corr_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
       kind,
       round: stage.rounds ? state.round : null,
       at: nowIso,
       degradedReasons,
-      ...binding
+      ...asked.binding
     }
   }
 }
@@ -116,7 +146,7 @@ export async function sendStageFiling(
     expectedEpoch: run.scopeEpoch,
     correlationId,
     kind,
-    // a card that answers for a required stage's changed proof is the owner's, like that stage.
+    // a card about a required stage's changed or broken proof is the owner's, like that stage.
     floor:
       stage.required || filing.decision.covers?.length || filing.decision.ownerOnly
         ? 'required-stage'

@@ -77,8 +77,11 @@ export default definePlugin({ prepare(registry) {
       const stage = (name, completion, outcome, diagnostic) => ({ stageId: name, name, status: 'passed', attempts: 0, completion, checks: [{ memberKey: 'workday-digest-service', outcome, diagnostic }] })
       return { run, launch: run && (run.status === 'running' ? { state: 'unknown' } : { state: 'saved', reason: 'stopped before its agent was confirmed' }), stages: run && run.status === 'stopped' ? [
         stage('Implement', { kind: 'approved' }, 'unavailable', 'vitest: command not found'),
-        stage('Simplify', { kind: 'verified' }, 'verified', 'all tests passed')
-      ] : [] }
+        stage('Simplify', { kind: 'verified' }, 'verified', 'all tests passed'),
+        stage('Build', { kind: 'fails-now' }, 'failed', 'week-goal.test.ts failed')
+      ] : [], rechecks: [
+        { stageId: 'Build', member: { key: 'workday-digest-service' }, neededBy: { stageId: 'Simplify' }, from: 'a1b2c3d4e5f6', to: 'b2c3d4e5f6a1', reasons: ['input_changed'], outcome: 'failed', strategy: 'evidence-only', elapsedMs: 4200 }
+      ], requirements: [{ id: 'WEEK-1', state: 'missing' }, { id: 'WEEK-2', state: 'met' }] }
     }
     return {
       definitions: ['bug-fix', 'feature'].map(id => ({ id, name: id === 'feature' ? 'Feature' : 'Bug fix', revision: 1, valid: true, archivedAt: null, definition: { stages: (id === 'feature' ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR'] : ['Reproduce', 'Fix', 'Review', 'Draft PR']).map(name => ({ name, gate: { kind: name === 'Discovery' ? 'approval' : 'evidence' } })) } })),
@@ -223,7 +226,28 @@ export default definePlugin({ prepare(registry) {
       frame.getByText(/^Implement · passed · approved by you, not verified · /)
     ).toBeVisible()
     await expect(frame.getByText(/^Simplify · passed · verified · /)).toBeVisible()
+    await expect(frame.getByText(/^Build · passed · its check fails now · /)).toBeVisible()
+    await expect(
+      frame.getByText(
+        'Checked again for Simplify · workday-digest-service · a1b2c3d4 → b2c3d4e5 · failed · Why: input changed · Took 4.2 s, with no agent cost · Repaired by an agent started with: Evidence only'
+      )
+    ).toBeVisible()
+    await expect(frame.getByRole('region', { name: 'Requirements' })).toContainText(
+      'WEEK-1 · not met'
+    )
     await capture('pipeline-history-approved-and-verified.png')
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate(
+        (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
+        theme
+      )
+      // A theme change reloads the panel, which closes the opened run.
+      await expect(frame.locator('html')).toHaveClass(theme)
+      await frame.getByRole('tab', { name: 'Run History' }).click()
+      await frame.getByRole('button', { name: /Feature · stopped/ }).click()
+      await frame.getByText(/^Checked again for Simplify/).scrollIntoViewIfNeeded()
+      await capture(`pipeline-history-rechecks-${theme}.png`)
+    }
   } finally {
     await cdp.detach()
   }
