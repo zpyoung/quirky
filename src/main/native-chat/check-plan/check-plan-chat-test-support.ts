@@ -91,12 +91,12 @@ export function openCheckPlanChat(
     commit()
   }
 
-  const world = {
-    now: Date.parse('2026-12-24T10:00:00.000Z'),
+  const world: {
+    now: number
     /** Null while the source of approved requirements can't answer. */
-    requirements: null as ApprovedRequirements | null,
-    ci: [] as PRCheckDetail[]
-  }
+    requirements: ApprovedRequirements | null
+    ci: PRCheckDetail[]
+  } = { now: Date.parse('2026-12-24T10:00:00.000Z'), requirements: null, ci: [] }
   const start = () => {
     const records = new CheckPlanRecords(() => openTestJournalHostDatabase(state))
     const service = new CheckPlanService({

@@ -1182,13 +1182,6 @@
     "ko": "이후 턴으로 대체됨",
     "zh": "已被后续轮次取代"
   },
-  "session.checks.inCi": {
-    "es": "CI",
-    "fr": "CI",
-    "ja": "CI",
-    "ko": "CI",
-    "zh": "CI"
-  },
   "session.checks.openLog": {
     "es": "Abrir registro",
     "fr": "Ouvrir le journal",

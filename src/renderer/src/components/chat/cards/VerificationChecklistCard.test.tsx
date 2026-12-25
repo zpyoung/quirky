@@ -47,7 +47,7 @@ function transcript(checklist: VerificationChecklist) {
       journalRow('checks', 2, verificationChecklistBody(checklist)),
       replyRow('a1', 3, 'All checks passed.')
     ],
-    { sessionAgent: 'claude' }
+    { sessionAgent: 'pi' }
   )
   return render(
     <TooltipProvider>
