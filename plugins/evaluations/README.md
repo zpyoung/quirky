@@ -233,11 +233,12 @@ on has a page where a person records what became of it, but it isn't part of the
 Loops that run over SSH aren't listed, and neither are those of a repository in several projects.
 
 - **Reading.** The plugin's job lists the loops every 5 minutes and reads those that changed, an open
-  one at most every 5 minutes. A loop is deleted here only when a complete list no longer has it. When
-  the permission is taken back, the host doesn't answer or a record can't be read, everything stays
-  and the page says what is missing. A list too long for one pass goes on in the next. When more than
-  an hour passes between two complete lists, the page keeps showing when, because a loop deleted in
-  that time is missing.
+  one at most every 5 minutes. A loop is deleted here only when a complete list no longer has it. Its
+  link to an issue stays, because the loop did work on that issue, and it has the link again if it
+  comes back. When the permission is taken back, the host doesn't answer or a record can't be read,
+  everything stays and the page says what is missing. A list too long for one pass goes on in the next.
+  When more than an hour passes between two complete lists, the page keeps showing when, because a loop
+  deleted in that time is missing.
 - **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put
   side by side, by the setup a person chose. Each setup needs 20 loops, 80% of them with a known
   outcome. One is named only if its range lies above every other one's, with every unknown outcome
@@ -756,7 +757,12 @@ know which agent calls them. Pipelines must be a version that lets `quirky.evalu
 what folders closed without a result cost. It can't close the folders of a search either, and runs no
 hidden tests while one is open. Before you go back, take their results or close them.
 
-Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
+Version 1.5.0 adds no tables. It asks for approval again, because it wants to read loops, and it needs a
+Quirky that shares their history. Version 1.4.0 opens the same database, but doesn't show loops, and
+**Delete stored runs** leaves them there. Before you go back, delete them with this version.
+
+Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
+What a loop did meanwhile is read once Evaluations is back.
 
 ## Extending it
 
