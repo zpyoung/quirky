@@ -30,13 +30,23 @@ function readCommandEnv({ config = {} }) {
   commandEnv = Object.fromEntries([...inherited, ...set])
 }
 
-async function runTurn(turn, prompt) {
-  const example = requestedGuideExample(prompt)
+async function runTurn(turn, { input, clientUserMessageId }) {
+  // Codex puts the message it was sent first in its turn; Quirky reads delivery from that.
+  const sent = {
+    type: 'userMessage',
+    id: `${turn.id}-message`,
+    clientId: clientUserMessageId,
+    content: input
+  }
+  turn.items = [sent]
+  notify('item/started', { turnId: turn.id, item: sent })
+  notify('item/completed', { turnId: turn.id, item: sent })
+  const example = requestedGuideExample(JSON.stringify(input))
   const text = example
     ? await openGuideExample(example, directory, commandEnv)
     : 'Codex read your message.'
   const item = { type: 'agentMessage', id: `${turn.id}-answer`, text }
-  turn.items = [item]
+  turn.items.push(item)
   notify('item/started', { turnId: turn.id, item: { ...item, text: '' } })
   notify('item/agentMessage/delta', { itemId: item.id, turnId: turn.id, delta: text })
   notify('item/completed', { turnId: turn.id, item })
@@ -72,7 +82,7 @@ input.on('line', (line) => {
       turns.push(turn)
       reply({ turn })
       notify('turn/started', { turn })
-      void runTurn(turn, JSON.stringify(params.input))
+      void runTurn(turn, params)
       break
     }
     default:
