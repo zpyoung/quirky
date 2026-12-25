@@ -16,7 +16,7 @@ import type { MatchAnswer, Place } from './match-contract'
 const MAX_SOURCES = 20_000
 
 /** What an instrumented program says its step names stand for. */
-export const stepManifest = z.strictObject({
+const stepManifest = z.strictObject({
   version: z.literal(1),
   steps: z
     .array(z.strictObject({ id: identifier, path: relativePath, symbol: z.string().max(1024) }))
@@ -32,10 +32,10 @@ const sourceMap = z.object({
   sections: z.undefined().optional()
 })
 
-export type OriginalPosition = { contentDigest: string; line: number; column: number }
+type OriginalPosition = { contentDigest: string; line: number; column: number }
 
 /** One source map, asked for the source behind a position in what was built. */
-export class PinnedSourceMap {
+class PinnedSourceMap {
   private readonly map: SourceMap
   private readonly digests = new Map<number, string>()
   private readonly contents: readonly (string | null)[]

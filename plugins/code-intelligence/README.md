@@ -328,16 +328,19 @@ protobuf and other encodings are refused, and URLs are never followed. Of a reso
 | `service.instance.id`                                                                 | Optional. Separates programs that each count `quirky.sequence`            |
 | `quirky.sampling.ratio`                                                               | Optional. Above 0, up to 1                                                |
 | `quirky.coverage.expected`                                                            | Optional. Spans this program made before sampling                         |
+| `quirky.steps.digest`                                                                 | Optional. SHA-256 of the step manifest that defines `quirky.step.id`      |
 
 And of a span: `traceId`, `spanId`, `parentSpanId`, the IDs of `links`, the difference between its start and
 end, `status.code`, whether attributes or links were dropped, and these attributes, all optional:
 
-| Span attribute                          | Meaning                                                                                                                                           |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quirky.operation.id`, `quirky.step.id` | An identifier by the rule of [agent trajectories](../../docs/readme/plugin-sdk.md#agent-trajectories): up to 128 characters, no spaces or slashes |
-| `quirky.source.digest`                  | SHA-256 of the source file, as citations give it                                                                                                  |
-| `quirky.source.symbol`                  | A symbol in that file                                                                                                                             |
-| `quirky.sequence`                       | 1, 2, 3 and so on for each program instance, counted before sampling                                                                              |
+| Span attribute                               | Meaning                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quirky.operation.id`, `quirky.step.id`      | An identifier by the rule of [agent trajectories](../../docs/readme/plugin-sdk.md#agent-trajectories): up to 128 characters, no spaces or slashes |
+| `quirky.source.digest`                       | SHA-256 of the source file, as citations give it                                                                                                  |
+| `quirky.source.symbol`                       | A symbol in that file                                                                                                                             |
+| `quirky.source.line`, `quirky.source.column` | A position in that file, together. Lines start at 1 and columns at 0                                                                              |
+| `quirky.source.map`                          | SHA-256 of the source map of that file, when a build made it. Needs a position                                                                    |
+| `quirky.sequence`                            | 1, 2, 3 and so on for each program instance, counted when a span starts and before sampling                                                       |
 
 Everything else, such as span names, messages, events, stack traces and headers, is dropped before anything is
 stored. `omitted` counts the attributes, events and messages among it. An attribute from the tables with a value that doesn't fit rejects its
@@ -345,7 +348,11 @@ span. What the program chose, such as an operation ID, is stored as a digest for
 the wrong place isn't kept as text. Whoever can guess a short value can confirm it from its digest.
 
 To find a name you know in the spans, take the first 32 hex digits of the SHA-256 of the JSON
-`["operation","local","<project key>","<operation ID>"]`. Use `step`, `file` or `symbol` for the others.
+`["operation","local","<project key>","<operation ID>"]`. Use `step`, `file`, `symbol`, `step_manifest` or `source_map` for
+the others.
+
+A link says that its span follows another one, such as the attempt it repeats. Don't link to a span that
+started later.
 
 A receipt has `accepted`, `duplicate`, `skipped` (another version), `rejected`, `conflicts` (the first content
 stays), `dropped` (past a limit), `foreign` (another run or none, of which only this count stays) and
@@ -369,6 +376,10 @@ in a project; a second gets `busy` and nothing is queued.
   this happened while the plugin was off. As with the index, withdrawing the _last_ project stops the plugin,
   so the file stays until a project is granted again or the plugin's data is deleted.
 
+`request_observations` also takes a `pipelineAttempt` with a `runId`, `stageId` and `attempt`. It is a cross-reference
+that the caller declares: Pipelines isn't asked, the owner's question doesn't show it, and neither its records nor
+its exports change. The first one stays.
+
 An approval covers one run once. After it was erased, the owner is asked again. A standalone `quirkyd` host has
 no Needs you and answers `owner_unavailable`, so nothing can be imported there. On `quirky serve`, answer on a paired device. Pi-Bolt, TrajectDB and
 OpenTelemetry collectors aren't needed.
@@ -376,10 +387,66 @@ OpenTelemetry collectors aren't needed.
 Agent trajectories are something else: they say what an agent did, with an approval and a retention of their
 own. Both use the same rule for identifiers, the same words for gaps and receipts and the basis `imported`.
 
+### Observed paths
+
+`match_observations` puts the spans of one approved run beside the steps of `trace_flow`. It takes the
+`approvalId`, an `index`, the `start` of a flow, up to 4 `files` and, to look at one trace, its digest in `trace`.
+Nothing of the answer is kept.
+
+**The index has to be of the build the run recorded.** For a commit, index `head` or `base` at that commit; for a
+manifest, a tree with that digest. An index of a working tree doesn't prove a commit and is refused with
+`build_not_proven`, another build with `build_mismatch` and another workspace with `another_workspace`. `workspace` is
+`current` only when you ask with `requireCurrent` and the tree is still the same. `not_checked` and `base_commit`
+are history.
+
+`files` holds step manifests and source maps, as text or as files of the workspace. One is used only when the
+run recorded its SHA-256, so nobody can pass another one later. A step manifest is JSON:
+
+```json
+{ "version": 1, "steps": [{ "id": "loop.send-prompt", "path": "src/loop.ts", "symbol": "send" }] }
+```
+
+A source map needs `sourcesContent`, and the text of a source must be that of a file in the index. Maps of maps
+(`sections`) aren't read.
+
+| `match.status` | Meaning                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `explicit`     | The run names the function, by `step_manifest` or `source_symbol`, and one step leads to it                  |
+| `inferred`     | One step fits, but only after a `source_position`, a `source_map` or the span it started in (`parent_span`)  |
+| `ambiguous`    | Several places or steps fit, or the evidence contradicts itself. All are listed and none is chosen           |
+| `unmatched`    | `reason` says why. With `outside_flow` the `place` is known, but the flow around this start doesn't reach it |
+
+A span name, a method name alone and a time never match anything.
+
+- **Steps.** `observed` means that a span ran in the function a step leads to, not that this call started it.
+  `unknown` comes with a reason: `no_span` where the manifest names the function, `not_instrumented` where it doesn't,
+  and `instrumentation_unknown` without the manifest. **None of them means that the code didn't run.**
+- **Order.** `startedAfter` lists the spans that started earlier, by `sequence` in one program, `parent` or `link`. Two
+  spans without a path between them have no known order, and nothing says which one ended first. A number used twice
+  (`repeated_sequence`) orders nothing, and parents and links that contradict each other (`conflicting_order`) are left out.
+- **Attempts.** Spans of one operation in one function are `linked` when each but the first repeats an earlier one,
+  `sequence` when one program only counted them, and `unordered` otherwise.
+- **Failures.** `reported_error` is what the program saw. The `effect` is always `uncertain`: after a lost answer the
+  work may have been done.
+- **Coverage.** Spans held and `expected`, holes in each program's sequence, sampling, refused spans and steps by status
+  stand beside each other. `expected` is unknown unless every program declared it.
+
+For the evidence behind a step, pass the IDs in its `observation.spans` to `read_observations` as `ids`. Every read checks the
+grant, the approval and its state again. Once a run is erased, the answer is `unavailable`, also when that happens
+while it is put together.
+
+[`src/fixtures/interrupted-loop`](src/fixtures/interrupted-loop) has two sanitized exports that the
+[recovery fixtures](../../tests/e2e/recovery) record: a Loop that recovers from a send that failed, and one whose
+prompt went out twice because an answer was lost, with one span left out on purpose. To change one, change the
+recorder and copy what CI uploads as `recovery-observations`, with the build set to 40 times `a`.
+
+There is no panel yet. A client can draw the answer over a flow by the step IDs, which are those of
+`trace_flow` for the same index.
+
 ### Native clients
 
 The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `analyze_failure@1`,
-`observation_status@1` and `read_observations@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
+`observation_status@1`, `read_observations@1` and `match_observations@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
 answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 ## Limits
@@ -389,6 +456,8 @@ answer. See [plugin development](../../docs/readme/plugin-development.md#reads-b
   repository. The settings above that folder are read too.
 - Without `extends` from a package, `rootDirs`, `typeRoots` or a bundler's own aliases, some imports
   resolve as `external` or `unresolved`.
+- `match_observations` reads up to 2,000 spans in one question. `omitted.spans` counts the rest. Ask for one
+  `trace` to see them.
 - Workspaces over SSH answer `peer_unsupported`. Install the plugin on the host that owns the files.
 - Hosts without `sourceSnapshots@1` refuse the plugin before it starts.
 
@@ -402,6 +471,7 @@ quirky plugin pack --json > release.json
 node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
 npm run trace:repository -- trace.json /path/to/quirky
+npm run replay:recovery -- replay.json /path/to/quirky /path/to/recorded-spans
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
@@ -409,4 +479,5 @@ cached bytes and a refresh that runs out of quota. CI keeps its report as
 `code-intelligence-index.json` in the `standalone-plugin-kit` artifact. The trace follows
 `plugins:list` and what Pipelines asks of Workstreams through the real source, asks what happens when the
 answer to a worker launch is lost, and is kept as
-`code-intelligence-trace.json`.
+`code-intelligence-trace.json`. The replay matches the spans that the interrupted Loop fixture recorded in the
+same CI run to the commit it ran on, asks again after a restart, and is kept as `code-intelligence-replay.json`.

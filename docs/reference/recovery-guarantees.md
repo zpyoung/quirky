@@ -232,6 +232,8 @@ made these tests fail with a second session or prompt.
 Two results sit outside the table:
 
 - **Loops.** A send that fails after writing delivers two prompts. One that fails before writing delivers one.
+  Both also [record spans](../../tests/e2e/recovery/loop-send-spans.unit.test.ts), which the
+  [Code Intelligence plugin](../../plugins/code-intelligence/README.md#observed-paths) matches to the source.
 - **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
 

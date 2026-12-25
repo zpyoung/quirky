@@ -34,7 +34,7 @@ const unavailable = (reason: string): ObservationRefusal => ({
 })
 const refused = (reason: string): ImportResult => ({ version, status: 'refused', reason })
 
-export type ReadableRun = {
+type ReadableRun = {
   approvalId: string
   binding: RunBinding
   /** Rises when an import adds a span. */

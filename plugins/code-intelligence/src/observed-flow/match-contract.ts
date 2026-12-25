@@ -38,7 +38,7 @@ const count = z.int().nonnegative()
 const place = z.strictObject({ path: z.string(), symbol: z.string().nullable() })
 export type Place = z.infer<typeof place>
 
-export const matchBasis = z.enum([
+const matchBasis = z.enum([
   /** The step manifest of the run names the function. */
   'step_manifest',
   /** The span names a file by its digest and a symbol in it. */
@@ -52,7 +52,7 @@ export const matchBasis = z.enum([
 ])
 export type MatchBasis = z.infer<typeof matchBasis>
 
-export const spanMatch = z.strictObject({
+const spanMatch = z.strictObject({
   /**
    * `explicit`: the run itself names one function, which one step leads to. `inferred`: a position,
    * a map or the parent span was needed for that. `ambiguous`: several fit, and none is chosen.
@@ -69,8 +69,8 @@ export const spanMatch = z.strictObject({
 })
 export type SpanMatch = z.infer<typeof spanMatch>
 
-export const spanOutcome = z.enum(['reported_ok', 'reported_error', 'unknown'])
-export type SpanOutcome = z.infer<typeof spanOutcome>
+const spanOutcome = z.enum(['reported_ok', 'reported_error', 'unknown'])
+type SpanOutcome = z.infer<typeof spanOutcome>
 
 const orderBasis = z.enum(['sequence', 'parent', 'link'])
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 const FOLDER = 'src/main/fork-loops'
-export const LOOP_DRIVER = `${FOLDER}/loop-driver.ts`
+const LOOP_DRIVER = `${FOLDER}/loop-driver.ts`
 export const LOOP_SESSION = `${FOLDER}/loop-agent-session.ts`
 export const LOOP_RELAUNCH = `${FOLDER}/agent-session-relaunch.ts`
 

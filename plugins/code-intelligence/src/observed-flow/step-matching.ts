@@ -12,7 +12,7 @@ export function placeOfStep({ direction, from, to }: FlowStep): string | null {
 }
 
 /** The steps of one flow, by the function each of them leads to. */
-export function stepsByPlace(steps: readonly FlowStep[]): Map<string, FlowStep[]> {
+function stepsByPlace(steps: readonly FlowStep[]): Map<string, FlowStep[]> {
   const byPlace = new Map<string, FlowStep[]>()
   for (const step of steps) {
     const place = placeOfStep(step)

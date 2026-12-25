@@ -6,9 +6,9 @@ import { observedWorkspace } from './observed-workspace'
 import { exportOf, recordedBy } from './recorded-spans'
 
 const answered = z.looseObject({ steps: z.array(observedStep), spans: z.array(matchedSpan) })
-export type Answered = z.infer<typeof answered>
+type Answered = z.infer<typeof answered>
 
-export const STEPS_DIGEST = sha256(LOOP_STEPS)
+const STEPS_DIGEST = sha256(LOOP_STEPS)
 
 /** A workspace with an index of the commit its runs recorded. */
 export async function matchedWorkspace(options: Parameters<typeof observedWorkspace>[0] = {}) {

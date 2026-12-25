@@ -34,7 +34,7 @@ const EXPORTS_SHOWN = 10
 
 const matcher = MATCHER
 
-export type MatchSource = AnswerSource & { context: IndexContext; observations: Observations }
+type MatchSource = AnswerSource & { context: IndexContext; observations: Observations }
 
 type Whole = Omit<
   MatchAnswer,
