@@ -458,8 +458,14 @@ export type HarnessToolCall = {
   toolCallId: string
   /** Aborted when the person stops the run. */
   signal: AbortSignal | undefined
-  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. */
-  earlierCalls(): { toolCallId: string; params: unknown; details: unknown }[]
+  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. One
+   *  that a compaction took from what the model is sent isn't `isInContext`. */
+  earlierCalls(): {
+    toolCallId: string
+    params: unknown
+    details: unknown
+    isInContext: boolean
+  }[]
 }
 
 /** `details` is kept in Pi's session; the model sees only `text`. */

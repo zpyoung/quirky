@@ -75,9 +75,20 @@ const waitUntil = (until, work) =>
     new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())).unref?.())
   ])
 
+/** The first entry the model still gets as it was, after the last compaction. */
+function contextStart(entries) {
+  const compacted = entries.findLastIndex(({ type }) => type === 'compaction')
+  const kept = entries.findIndex(({ id }) => id && id === entries[compacted]?.firstKeptEntryId)
+  return kept === -1 ? compacted : kept
+}
+
 /** The calls of `toolName` in earlier messages of this conversation, and what each one kept. */
 function earlierCalls(context, toolName, toolCallId) {
-  const messages = context.sessionManager.getBranch().flatMap((entry) => entry.message ?? [])
+  const entries = context.sessionManager.getBranch()
+  const messages = entries.flatMap(({ message }) => message ?? [])
+  const inContext = new Set(
+    entries.slice(Math.max(0, contextStart(entries))).flatMap(({ message }) => message ?? [])
+  )
   const results = new Map(
     messages.flatMap((message) =>
       message.role === 'toolResult' ? [[message.toolCallId, message.details]] : []
@@ -85,11 +96,21 @@ function earlierCalls(context, toolName, toolCallId) {
   )
   return messages
     .filter(({ role, content }) => role === 'assistant' && Array.isArray(content))
-    .map(({ content }) => content.filter(({ type }) => type === 'toolCall'))
-    .filter((calls) => !calls.some(({ id }) => id === toolCallId))
-    .flat()
-    .filter(({ name }) => name === toolName)
-    .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
+    .map((message) => ({
+      calls: message.content.filter(({ type }) => type === 'toolCall'),
+      isInContext: inContext.has(message)
+    }))
+    .filter(({ calls }) => !calls.some(({ id }) => id === toolCallId))
+    .flatMap(({ calls, isInContext }) =>
+      calls
+        .filter(({ name }) => name === toolName)
+        .map(({ id, arguments: params }) => ({
+          toolCallId: id,
+          params,
+          details: results.get(id),
+          isInContext
+        }))
+    )
 }
 
 const isWanted = ({ isUseful }) => isUseful?.() !== false

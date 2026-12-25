@@ -164,14 +164,18 @@ version 1.1.0 and granted to the chat's project or folder. The plugin owns the i
   inside did, the code that uses them by surface (such as desktop, mobile and runtime), new compiler errors in
   up to eight of those files, likely tests, the [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks) that cover
   them and the rules of `config/ownership-map.json` if the project has one.
+- A class counts as changed when other code has to follow, such as for a new abstract member. A change in a
+  type is followed through every type of the same file made of it. A comment or another layout changes nothing.
 - **These are suggestions.** Nothing in an answer was run, passed or approved.
 - Each step names the line that says so. One that the code doesn't settle is marked as inferred, with the reason and
   the other targets it could have. The language server says what it finds for up to three such calls.
-- An answer lists what it doesn't cover, such as calls that are only known when the code runs. A long one goes on
+- An answer lists what it doesn't cover, such as calls that are only known when the code runs, or users of a
+  function whose type the compiler infers from changed code. A long one goes on
   with a cursor, and a step can be opened on its own. If the source, the index or the grant changes, both end.
 - The first question indexes the workspace, which takes minutes in one with many thousand files. If the plugin
   has no room for all of it, the folder around the edits or the path is indexed instead, and the answer says so.
-- The same answer isn't sent twice: the agent is told that nothing changed.
+- The same answer isn't sent twice in a row: the agent is told that nothing changed. After a compaction that took the
+  answer away it is sent in full again.
 - Without the plugin or its grant the agent doesn't have these tools, and Pi-Bolt's strip says why. A grant given or taken
   back counts for the tools after the agent's next answer, and for each question at once: it then says what is
   missing and lists the direct uses the language server knows.

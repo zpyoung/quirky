@@ -182,7 +182,7 @@ class ChangeImpact {
       if (answer.status !== 'ok') {
         return await this.fallback(answer, start, signal)
       }
-      return await this.told(question, answer, member(params, 'repeat') === true, call)
+      return await this.told(question, answer, params, call)
     } catch (error) {
       signal?.throwIfAborted()
       const code = error instanceof HarnessBridgeError ? error.code : 'failed'
@@ -210,6 +210,12 @@ class ChangeImpact {
       : null
   }
 
+  /** What a call asked, to tell whether another one asked the same. */
+  private questionIn(params: unknown): string {
+    const [cursor, step] = [member(params, 'cursor'), member(params, 'step')]
+    return JSON.stringify([this.startOf(params), cursor, step])
+  }
+
   private async ask(
     question: Question,
     start: Requests['ask']['params']['start'],
@@ -231,7 +237,7 @@ class ChangeImpact {
   private async told(
     question: Question,
     answer: Found,
-    isWantedAgain: boolean,
+    params: unknown,
     { signal, earlierCalls }: HarnessToolCall
   ): Promise<HarnessToolResult> {
     const problems = this.originals.any ? await this.problemsIn(answer, signal) : null
@@ -249,12 +255,20 @@ class ChangeImpact {
       tests: tests.map(({ step, path }) => ({ step, path })),
       answer
     }
-    const last = earlierCalls().findLast(({ details: kept }) => member(kept, 'digest') === digest)
+    const asked = earlierCalls().filter(
+      (one) => one.isInContext && this.questionIn(one.params) === this.questionIn(params)
+    )
+    // Only the last answer still holds, and only if its text is one the model still has.
+    const isSame = ({ details: kept }: (typeof asked)[number]) => member(kept, 'digest') === digest
+    const sinceOther = asked.slice(asked.findLastIndex((one) => !isSame(one)) + 1)
+    const last = sinceOther.some(({ details: kept }) => member(kept, 'answer'))
+      ? sinceOther.at(-1)
+      : undefined
     const isSameIndex = member(last?.details, 'generation') === generation
     const next = cursor
       ? `\n${answer.remaining} more steps: call again with cursor "${cursor}".`
       : ''
-    if (last && !isWantedAgain) {
+    if (last && member(params, 'repeat') !== true) {
       return result(
         `Still the same as your last ${question === 'change_impact' ? IMPACT : TRACE} answer for this: ${counted(steps.length, 'step')} and ${counted(tests.length, 'likely test file')}.${isSameIndex ? '' : ' The code changed since, so its step IDs and cursor no longer work.'} Set repeat to true to get it in full.${next}`,
         { ...details, answer: null }
