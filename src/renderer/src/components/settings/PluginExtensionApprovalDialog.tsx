@@ -25,7 +25,12 @@ function moduleDetail({ id, access }: ExtensionModule): string {
           'auto.components.settings.PluginApproval.moduleRunSummary',
           'Counts each run’s tool calls and shows the chat’s totals.'
         )
-      : null
+      : id === 'pinned-context'
+        ? translate(
+            'auto.components.settings.PluginApproval.modulePinnedContext',
+            'Adds what you pin to each request, and checks what was sent.'
+          )
+        : null
   const reach =
     access === 'read'
       ? translate('auto.components.settings.PluginApproval.moduleReads', 'It only reads.')

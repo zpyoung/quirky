@@ -285,6 +285,13 @@ test.describe('plugin chat views', () => {
     await stop.click()
     await expect(stop).toBeHidden()
 
+    await chat.getByRole('button', { name: 'Context', exact: true }).click()
+    const context = page.getByRole('dialog', { name: 'Pinned context' })
+    await expect(context).toContainText('Pinned context is off, so nothing here is sent.')
+    await capture(page, testInfo, 'pi-bolt-view-pinned-context')
+    await page.keyboard.press('Escape')
+    await expect(context).toBeHidden()
+
     await chooseFromViewMenu(page, 'menuitem', 'Choose for all Pi-Bolt chats…')
     await expect(views).toContainText('Uses its own view unless you change it')
     await expect(page.getByRole('combobox', { name: 'Chat view for Pi-Bolt' })).toContainText(
