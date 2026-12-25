@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { provideBehavior } from './behavior-provider'
 import { indexedWorkspace } from './fixtures/indexed-workspace'
 import { providePinnedIndex, provideSavedIndexes } from './pinned-index-provider'
@@ -118,5 +118,20 @@ it('finds the indexes of a folder by what they were made from', async () => {
   expect(await asked()).toMatchObject({
     baseline: { generationId: baseline, complete: true },
     current: { generationId: current, complete: true }
+  })
+})
+
+it('offers no index that an older analyzer made', async () => {
+  const { host, open, context, refresh } = setup('folder')
+  await refresh()
+  const { store } = await open()
+  const published = store.published.bind(store)
+  vi.spyOn(store, 'published').mockImplementation((key) => {
+    const found = published(key)
+    return found && { ...found, record: { ...found.record, extractorVersion: 1 } }
+  })
+  expect(await provideSavedIndexes(context, { workspaceId: host.workspaceId }, open)).toEqual({
+    baseline: null,
+    current: null
   })
 })

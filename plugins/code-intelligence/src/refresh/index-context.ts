@@ -4,6 +4,7 @@ import type { Context } from '@quirky/plugin-sdk'
 export type IndexContext = Pick<
   Context,
   | 'approvedRequirements'
+  | 'contracts'
   | 'invocation'
   | 'jobs'
   | 'ownerApprovals'

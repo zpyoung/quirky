@@ -16,6 +16,8 @@ export type TraceHolding = 'queue' | 'traces' | 'index' | 'findings' | 'cache'
 
 export type TraceStoreFailure = 'offline' | 'timeout' | 'failed'
 
+export type TraceExportFailure = TraceStoreFailure | 'busy'
+
 export type TraceDeletionStore = {
   id: string
   /** Null when the store is not connected now, so what it holds is unknown. */
@@ -24,6 +26,22 @@ export type TraceDeletionStore = {
   acknowledgedAt: string | null
   attempts: number
   lastFailure: TraceStoreFailure | null
+  /** Its rows are gone and unreadable through it, but its files still have the bytes. */
+  keepsDeletedBytes?: true
+}
+
+/** One store's copy. Events are counted once this host kept them, and again once the store has them. */
+export type TraceExport = {
+  store: string
+  /** Kept here and still to be sent. */
+  waiting: number
+  delivered: number
+  /** Spans that the store would not take. They are not sent again. */
+  refused: number
+  /** Events that left this host's history, or whose collection ended, before the store had them. */
+  unsent: number
+  lastFailure: TraceExportFailure | null
+  retryAt: string | null
 }
 
 export type TraceDeletion = {
@@ -51,6 +69,11 @@ export type TraceObservationScope = {
   collections: { id: string; openedAt: string; closedAt: string | null }[]
   /** Null when the trace storage can't be read, which is not the same as empty. */
   stored: { events: number; bytes: number } | null
+  /** Deliveries not kept, events past the limits and holes in what the agent sent. An older host
+   *  says nothing about them. */
+  lost?: { refused: number; removed: number; missing: number } | null
+  /** Absent from an older host. */
+  exports?: TraceExport[]
   deletions: TraceDeletion[]
 }
 

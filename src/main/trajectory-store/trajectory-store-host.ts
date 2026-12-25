@@ -6,8 +6,8 @@ import { closeTrajectoryStoreOnShutdown } from './trajectory-store-shutdown'
 let owner: TrajectoryStoreOwner | null = null
 
 /**
- * This runtime's store. Only the `trajectoryStore.*` methods may ask for it: nothing in a chat may
- * write here before captured traces have consent and redaction.
+ * This runtime's store. Only the `trajectoryStore.*` methods and Observe may ask for it. A chat's
+ * events get here through Observe alone, which has their consent, redaction and deletion.
  */
 export function trajectoryStoreOwner(): TrajectoryStoreOwner {
   if (!owner) {

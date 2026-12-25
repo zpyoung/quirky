@@ -1,9 +1,15 @@
 import { digestOf } from '../content-digest'
-import { EXTRACTOR_VERSION } from '../extraction/module-facts'
 import { FlowBudget, FlowCancelled } from '../flow/flow-budget'
 import { GenerationGone, IndexedModules, type FlowNode } from '../flow/indexed-modules'
 import { pageOf, type AnswerSource } from '../flow/pinned-answer'
-import { described, lookUp, outdated, stillPublished, type PinnedIndex } from '../flow/pinned-index'
+import {
+  described,
+  isOfThisAnalyzer,
+  lookUp,
+  outdated,
+  stillPublished,
+  type PinnedIndex
+} from '../flow/pinned-index'
 import type { IndexContext } from '../refresh/index-context'
 import type { GenerationRecord } from '../store/index-generation'
 import {
@@ -80,9 +86,7 @@ function coverageGaps(side: SideName, { coverage }: GenerationRecord): Gap[] {
 
 /** Why two indexes can't be compared at all. Neither is ever replaced by one that could be. */
 function mismatch({ before, after }: Records): { reason: string; gaps: Gap[] } | null {
-  const outdatedSides = SIDES.filter(
-    (side) => ({ before, after })[side].extractorVersion !== EXTRACTOR_VERSION
-  )
+  const outdatedSides = SIDES.filter((side) => !isOfThisAnalyzer({ before, after }[side]))
   if (outdatedSides.length > 0) {
     return {
       reason: 'extractor_outdated',

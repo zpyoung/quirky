@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { i18n, translate } from '@/i18n/i18n'
+import { problemWords } from '@/components/chat/context/chat-context-words'
 import type { PanelCaptures } from '@/components/right-sidebar/plugin-panel-bridge-host'
 import type { PluginHostListEntry } from '../../../preload/api-types'
 import { CAPTURE_LIMITS, type CaptureOffer } from '../../../shared/plugins/capture-draft'
@@ -112,13 +113,17 @@ export function offerCapture(reviewer: CaptureReviewer, chosen: CaptureOffer): v
     title: chosen.title.slice(0, CAPTURE_LIMITS.offeredText),
     text: chosen.text?.slice(0, CAPTURE_LIMITS.offeredText)
   }
-  openReview(reviewer, () => window.api.plugins.offerCapture?.({ pluginKey, offer })).catch(() =>
-    toast.error(
-      translate(
-        'plugins.capture.offerFailed',
-        "Couldn't open this to save it. It may be gone, or its project may not be shared with the plugin."
+  openReview(reviewer, () => window.api.plugins.offerCapture?.({ pluginKey, offer })).catch(
+    (error: unknown) =>
+      toast.error(
+        // Electron wraps the message, so it is matched inside.
+        String(error).includes('credentials_refused')
+          ? problemWords('looks-like-credential')
+          : translate(
+              'plugins.capture.offerFailed',
+              "Couldn't open this to save it. It may be gone, or its project may not be shared with the plugin."
+            )
       )
-    )
   )
 }
 

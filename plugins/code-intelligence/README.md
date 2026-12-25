@@ -627,8 +627,9 @@ Two more operations are only for the host, which uses them to review a turn or a
   of work and answers `building` with its progress, `ready` with a `generationId`, `cancelled` or
   `unavailable`. Call it again with the same `operationId` to go on, or with `cancel` to stop.
 - `saved_indexes@1` takes `{ workspaceId }` and finds the `baseline` that was made from earlier texts
-  and the `current` index of the saved files, or null for each. It builds neither. For a folder without
-  Git they are the only two sides there can be, and nothing says that they enclose one turn.
+  and the `current` index of the saved files, or null for each that is missing or that an older
+  analyzer made. It builds neither. For a folder without Git they are the only two sides there can be,
+  and nothing says that they enclose one turn.
 
 ## System Explorer
 

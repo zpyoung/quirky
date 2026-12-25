@@ -22,7 +22,7 @@ export type CaptureDraft = {
     | { kind: 'terminal' }
     | { kind: 'artifact'; expiresAt: number | null }
     | CaptureRecord
-  /** Plain text the user selected. Ask before you keep it. */
+  /** Plain text the user selected, or null when it looks like a password or key. Ask before you keep it. */
   excerpt: { text: string; shortened: boolean } | null
 }
 
