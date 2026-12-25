@@ -7,7 +7,18 @@ on:
       - '.github/workflows/trace-storage-trial.yml'
       - 'config/scripts/trace-storage-trial/**'
       - '!config/scripts/trace-storage-trial/results/**'
+      - 'config/scripts/harness-benchmark/corpus/**'
+      - 'config/scripts/pi-bolt-probe/harness-bridge-host.mjs'
+      - 'config/scripts/pi-bolt-probe/observed-chat.mjs'
+      - 'config/scripts/pi-bolt-probe/standin-model.mjs'
+      - 'config/scripts/pi-bolt-probe/trajectdb-behind-faults.mjs'
+      - 'config/scripts/pi-bolt-probe/trajectory-chat.mjs'
       - 'config/scripts/trajectdb-release.mjs'
+      - 'plugins/pi-bolt/src/extension/pi-*.ts'
+      - 'plugins/pi-bolt/src/extension/trace-outbox.ts'
+      - 'plugins/pi-bolt/src/extension/trajectory.ts'
+      - 'src/main/trace-observation/**'
+      - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/check-results.js'
       - 'src/packages/plugin-sdk/trajectory*.js'
@@ -49,5 +60,52 @@ jobs:
         if: ${{ !cancelled() && steps.trial.outcome != 'skipped' }}
         with:
           name: trace-storage-trial
+          path: ${{ runner.temp }}/report
+          retention-days: 30
+
+  # Real Pi-Bolt chats with a stand-in model. No subscription, provider key or paid account.
+  workloads:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TRIAL: config/scripts/trace-storage-trial
+      PROBE: config/scripts/pi-bolt-probe
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          node-version: '24.23.0'
+      - name: Unpack the pinned candidates, outside the checkout
+        run: node "$TRIAL/install-candidates.mjs" "$RUNNER_TEMP/candidates"
+      - name: Download the pinned Pi-Bolt releases and check their signatures and checksums
+        run: |
+          for version in 1.6.0 1.7.2; do
+            node "$PROBE/download-pi-bolt-release.mjs" "$version" linux-x64 "$RUNNER_TEMP/pi-bolt-$version"
+          done
+      - name: Capture both observed parts again and compare their shape
+        run: |
+          node "$TRIAL/observed-traces/capture-observed-traces.mjs" --part tuning --check \
+            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.6.0/pi-bolt-linux-x64/pi"
+          node "$TRIAL/observed-traces/capture-observed-traces.mjs" --part heldOut --check \
+            --cache "$RUNNER_TEMP/task-source.git" --pi-bolt "$RUNNER_TEMP/pi-bolt-1.7.2/pi-bolt-linux-x64/pi"
+      - name: Measure a chat with tracing disabled, local-only and exporting
+        run: >-
+          node "$TRIAL/measure-observe-cost.mjs" --candidates "$RUNNER_TEMP/candidates"
+          --pi-bolt "$RUNNER_TEMP/pi-bolt-1.7.2/pi-bolt-linux-x64/pi" "$RUNNER_TEMP/report/observe-cost.json"
+      - name: Compare the six workloads
+        id: workloads
+        run: >-
+          node "$TRIAL/run-workload-comparison.mjs" --observe "$RUNNER_TEMP/report/observe-cost.json"
+          "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/report"
+      - name: Show the report
+        if: ${{ !cancelled() && steps.workloads.outcome != 'skipped' }}
+        run: cat "$RUNNER_TEMP/report/workload-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: trace-workload-comparison
           path: ${{ runner.temp }}/report
           retention-days: 30
