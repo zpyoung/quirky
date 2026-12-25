@@ -324,3 +324,20 @@ it('gives a mapped file to the domain that holds its path when its own domain is
   const review = await host.review('ownership_check', { workspaceId: `worktree:${tree.id}` })
   expect(review.domains).toMatchObject([{ domain: 'core', items: [{ paths: [LEASE] }] }])
 })
+
+it('refuses a rule for a file that only starts like one the domain names', async () => {
+  host = await ownershipHost()
+  tree = await host.worktree('exact')
+  const owned = 'plugins/issues/src/ui/panel.ts'
+  await host.adoptMap(tree, {
+    domains: [{ id: 'panel', label: 'Panel', roots: [owned], contracts: [] }]
+  })
+  const rule = (path: string) =>
+    host.call('ownership_rule_propose', {
+      domain: 'panel',
+      text: 'Wording needs no review.',
+      paths: [path]
+    })
+  expect(await rule(`${owned}x`)).toMatchObject({ code: 'outside_domain' })
+  expect(await rule(owned)).toMatchObject({ ok: true })
+})
