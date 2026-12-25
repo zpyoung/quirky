@@ -8,8 +8,8 @@ import {
   type DelegatedTaskRequest
 } from '../../../shared/delegation/delegated-task'
 import { gitWorkspaceRoot } from '../../fork-loops/loop-checkpoint-tree'
-import { resolveContainedHostTarget } from '../checkpoints/git-checkpoint-path-containment'
 import type { ConsultEngine } from '../consult/consult-runs'
+import { pathOutside } from './delegated-task-guard'
 import type { DelegatedTaskPlan, DelegationHostPorts } from './delegated-task-run'
 
 /** What a task will run with, or why it can't. */
@@ -28,9 +28,7 @@ export async function planDelegatedTask(
   if (kind === 'edit' && !tools.some((tool) => tool === 'edit' || tool === 'write')) {
     return 'an edit needs the edit or write tool, which you don’t have now.'
   }
-  const outside = paths.find(
-    (path) => path !== '.' && resolveContainedHostTarget(workspace, path) === null
-  )
+  const outside = await pathOutside(workspace, paths)
   if (outside !== undefined) {
     return `${outside} is not in the workspace.`
   }

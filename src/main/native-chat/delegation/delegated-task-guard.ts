@@ -3,15 +3,17 @@
 // can't load it exits, so nothing ever runs without it.
 
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { readDelegatedTaskGrant } from '../../../shared/delegation/delegated-task'
 import type { AgentSessionPeerOf } from '../../../shared/consult/consult-peer-record'
+import { assertParentContainedInRoot } from '../checkpoints/git-checkpoint-file-identity'
 
 type GuardPolicy = {
   root: string
   /** Relative to `root`; none allows everything in it. */
   paths: readonly string[]
   tools: readonly string[]
+  budgetMicros: number
 }
 
 const GUARD_CODE = String.raw`
@@ -53,10 +55,10 @@ function refusal(event) {
   const path = given.replace(/^@/, '').replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
   const root = realpathSync(policy.root)
   const target = path.startsWith('~') ? null : real(resolve(root, path || '.'))
-  const allowed = (policy.paths.length === 0 ? ['.'] : policy.paths).map((each) =>
-    real(resolve(root, each))
-  )
-  if (target === null || !allowed.some((each) => each !== null && within(each, target))) {
+  const allowed = (policy.paths.length === 0 ? ['.'] : policy.paths)
+    .map((each) => real(resolve(root, each)))
+    .filter((each) => each !== null && within(root, each))
+  if (target === null || !allowed.some((each) => within(each, target))) {
     return (
       'This task may use only ' +
       (policy.paths.length === 0 ? 'files in its workspace' : policy.paths.join(', ')) +
@@ -74,14 +76,54 @@ function refusal(event) {
   return null
 }
 
+function isPastBudget({ sessionManager }) {
+  const usd = sessionManager
+    .getEntries()
+    .reduce((sum, entry) => sum + ((entry.message ?? entry).usage?.cost?.total ?? 0), 0)
+  return Math.round(usd * 1_000_000) > policy.budgetMicros
+}
+
 export default function delegatedTaskGuard(pi) {
   pi.on('session_start', () => pi.setActiveTools(policy.tools))
+  // Quirky reads the cost a moment later and stops the task; until then nothing more is paid for.
+  pi.on('context', (_event, ctx) => {
+    if (!isPastBudget(ctx) || ctx.signal?.aborted) {
+      return
+    }
+    if (!ctx.signal) {
+      ctx.abort()
+      return
+    }
+    return new Promise((resolve) => {
+      ctx.signal.addEventListener('abort', () => resolve(undefined), { once: true })
+    })
+  })
+  // A summary is one more reply to pay for.
+  pi.on('session_before_compact', (_event, ctx) =>
+    isPastBudget(ctx) ? { cancel: true } : undefined
+  )
   pi.on('tool_call', (event) => {
     const reason = refusal(event)
     return reason === null ? undefined : { block: true, reason }
   })
 }
 `
+
+/** The first granted path that is not in `root`, or that a link leads out of it. */
+export async function pathOutside(
+  root: string,
+  paths: readonly string[]
+): Promise<string | undefined> {
+  for (const path of paths) {
+    try {
+      // the folder of an entry in it is the path itself
+      await assertParentContainedInRoot(root, join(resolve(root, path), 'entry'))
+    } catch {
+      return path
+    }
+  }
+  return undefined
+}
 
 /** Writes the guard of one task and answers where it is. */
 export async function writeDelegatedTaskGuard(

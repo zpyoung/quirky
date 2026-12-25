@@ -17,7 +17,7 @@ import type { ConsultEngine } from '../consult/consult-runs'
 import type { PeerTurnResult } from '../consult/peer-turn-result'
 import { changedPaths, copyTree, takeProposal } from './delegated-copies'
 import { delegatedTaskBrief, type ReviewSubject } from './delegated-task-brief'
-import { delegatedTaskFolder, writeDelegatedTaskGuard } from './delegated-task-guard'
+import { delegatedTaskFolder, pathOutside, writeDelegatedTaskGuard } from './delegated-task-guard'
 import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
 
 export type DelegationHostPorts = {
@@ -89,11 +89,16 @@ export class DelegatedTaskRun implements DelegatedRun {
     if (kind === 'edit' || plan.subject) {
       this.base = plan.subject?.proposal.tree ?? (await context.start()).tree
       this.copy = await copyTree(context.workspace, this.base, this.folder)
+      const outside = await pathOutside(this.copy, paths)
+      if (outside !== undefined) {
+        throw new Error(`${outside} leads out of the copy it works in.`)
+      }
     }
     await writeDelegatedTaskGuard(this.folder, {
       root: this.copy ?? context.workspace,
       paths,
-      tools: plan.tools
+      tools: plan.tools,
+      budgetMicros: budgetMicros(plan.request)
     })
     context.ledger.dispatch(context.root, plan.id)
     return {
