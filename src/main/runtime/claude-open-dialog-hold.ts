@@ -7,6 +7,12 @@ const DIALOG_REGION_LINES = 14
 const DIALOG_FOOTER_RE = /Enter to select|Esc to cancel/
 const CURSORED_OPTION_RE = new RegExp(String.raw`^\s*\u276F \d+\. `)
 const OPTION_RE = /^\s+\d+\. /
+const COMPOSER_ROW_RE = /^\s*\u276F\s*$/
+const COMPOSER_RULE_RE = /^\s*\u2500{3}/
+
+function dialogRegion(lines: readonly string[]): string[] {
+  return lines.filter((line) => line.trim() !== '').slice(-DIALOG_REGION_LINES)
+}
 
 /** Plan approval has no footer: its cursored option sits directly above or below another one. */
 function hasCursoredOptionList(lines: readonly string[]): boolean {
@@ -14,6 +20,27 @@ function hasCursoredOptionList(lines: readonly string[]): boolean {
     (line, index) =>
       CURSORED_OPTION_RE.test(line) &&
       (OPTION_RE.test(lines[index - 1] ?? '') || OPTION_RE.test(lines[index + 1] ?? ''))
+  )
+}
+
+function showsDialog(region: readonly string[]): boolean {
+  return region.some((line) => DIALOG_FOOTER_RE.test(line)) || hasCursoredOptionList(region)
+}
+
+/**
+ * Whether Claude's composer, which it hides under every dialog, is back at the bottom of the
+ * screen. The visible-line projection blanks a draft, so the composer row is the bare glyph.
+ */
+export function isClaudeComposerShowing(lines: readonly string[]): boolean {
+  const region = dialogRegion(lines)
+  return (
+    !showsDialog(region) &&
+    region.some(
+      (line, index) =>
+        COMPOSER_ROW_RE.test(line) &&
+        COMPOSER_RULE_RE.test(region[index - 1] ?? '') &&
+        COMPOSER_RULE_RE.test(region[index + 1] ?? '')
+    )
   )
 }
 
@@ -41,6 +68,5 @@ export function isClaudeDialogHoldingPane(args: {
   if (lines === null) {
     return true
   }
-  const region = lines.filter((line) => line.trim() !== '').slice(-DIALOG_REGION_LINES)
-  return region.some((line) => DIALOG_FOOTER_RE.test(line)) || hasCursoredOptionList(region)
+  return showsDialog(dialogRegion(lines))
 }

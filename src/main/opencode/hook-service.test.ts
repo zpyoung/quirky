@@ -602,7 +602,7 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
   it("preserves the user's OPENCODE_CONFIG_DIR when the mirror step fails", async () => {
     // Why: if mirroring fails (e.g. EPERM), fall back to the user's OPENCODE_CONFIG_DIR so their config still loads.
     const overlayMirror = await import('../pty/overlay-mirror')
-    const mirrorSpy = vi.spyOn(overlayMirror, 'mirrorEntry').mockImplementation(() => {
+    const mirrorSpy = vi.spyOn(overlayMirror, 'mirrorInto').mockImplementation(() => {
       throw new Error('simulated EPERM on symlink')
     })
     try {
@@ -691,5 +691,46 @@ describe('OpenCodeHookService overlay mode (user OPENCODE_CONFIG_DIR set)', () =
       'export default "new"'
     )
     expect(existsSync(join(overlayDir, 'node_modules', 'opencode-runtime', 'index.js'))).toBe(true)
+  })
+
+  it('replaces OpenCode-written overlay entries once the user config gains the same names', () => {
+    const service = new OpenCodeHookService()
+    const overlayDir = service.buildPtyEnv(ptyId, userConfigDir).OPENCODE_CONFIG_DIR!
+    const clashes = ['package.json', join('node_modules', 'index.js'), join('plugins', 'late.js')]
+    mkdirSync(join(overlayDir, 'node_modules'))
+    mkdirSync(join(userConfigDir, 'node_modules'))
+    for (const path of clashes) {
+      writeFileSync(join(overlayDir, path), 'overlay')
+      writeFileSync(join(userConfigDir, path), 'user')
+    }
+
+    expect(service.buildPtyEnv(ptyId, userConfigDir)).toEqual({ OPENCODE_CONFIG_DIR: overlayDir })
+
+    for (const path of ['package.json', 'node_modules', join('plugins', 'late.js')]) {
+      expect(lstatSync(join(overlayDir, path)).isSymbolicLink()).toBe(true)
+    }
+    for (const path of clashes) {
+      expect(readFileSync(join(overlayDir, path), 'utf8')).toBe('user')
+      expect(readFileSync(join(userConfigDir, path), 'utf8')).toBe('user')
+    }
+    expect(existsSync(join(overlayDir, 'plugins', 'quirky-opencode-status.js'))).toBe(true)
+    expectUserConfigIntact()
+  })
+
+  it('recovers the overlay after a dangling user plugins link is repaired', () => {
+    const service = new OpenCodeHookService()
+    const overlayDir = service.buildPtyEnv(ptyId, userConfigDir).OPENCODE_CONFIG_DIR!
+    const userPluginsDir = join(userConfigDir, 'plugins')
+    rmSync(userPluginsDir, { recursive: true })
+    symlinkSync(join(userConfigDir, 'missing'), userPluginsDir, 'dir')
+
+    expect(service.buildPtyEnv(ptyId, userConfigDir)).toEqual({
+      OPENCODE_CONFIG_DIR: userConfigDir
+    })
+
+    rmSync(userPluginsDir)
+    mkdirSync(userPluginsDir)
+    expect(service.buildPtyEnv(ptyId, userConfigDir)).toEqual({ OPENCODE_CONFIG_DIR: overlayDir })
+    expect(lstatSync(join(overlayDir, 'plugins')).isSymbolicLink()).toBe(false)
   })
 })
