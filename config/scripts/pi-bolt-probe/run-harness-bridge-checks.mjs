@@ -449,7 +449,15 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = await buildExtension()
-    for (const { title, run, files, reportedVersion, extension: other, releasedPlugin } of cases) {
+    for (const {
+      title,
+      run,
+      files,
+      repository,
+      reportedVersion,
+      extension: other,
+      releasedPlugin
+    } of cases) {
       const extension = other ? await other() : shipped
       const chat = await openHost(host, {
         command,
@@ -457,6 +465,7 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
         reply,
         reportedVersion,
         files,
+        repository,
         ...(releasedPlugin ? { released: released.piBoltManifest } : {})
       })
       try {

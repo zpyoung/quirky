@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { assessCheckResult } from '../../../src/packages/plugin-sdk/check-results.js'
-import { buildExtension, eventually } from './harness-bridge-host.mjs'
+import { buildExtension, commitAll, eventually } from './harness-bridge-host.mjs'
 
 const ON = { modules: ['check-plan'], allowUntested: true }
 const LINE = 'status:quirky:check-plan'
@@ -128,6 +128,25 @@ export const checkPlanCases = [
       })
       await lineSays(chat, '0 of 2 passed')
       assert.match(stale.text, /Open: Retry tests \(out of date\), Rendered UI \(not verified\)/)
+    }
+  },
+  {
+    title:
+      'in a repository a pass belongs to the contents, so a commit keeps it and an edit ends it',
+    files: FILES,
+    repository: true,
+    async run(chat) {
+      await chat.start()
+      await write(chat, 'src/retry.js', 'fixed\n')
+      await runCheck(chat)
+      const passed = { 'check:retry-tests': 'passed', 'check:rendered': 'runs_in_ci' }
+      await rowSays(chat, passed)
+      commitAll(chat.project)
+      assert.deepEqual(states(await chat.checks().checklist()), passed)
+      writeFileSync(path.join(chat.project, 'src/untracked.js'), 'nobody added this file\n')
+      await chat.send('Is it still fine?')
+      await rowSays(chat, { 'check:retry-tests': 'input_changed', 'check:rendered': 'runs_in_ci' })
+      assert.equal((await currentRow(chat)).checklist.input.kind, 'git-worktree')
     }
   },
   {

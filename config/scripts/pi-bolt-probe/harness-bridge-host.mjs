@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -145,6 +146,18 @@ function readTree(folder) {
   )
 }
 
+/** Commits every file in `folder`; `init` makes it a repository first. */
+export function commitAll(folder, init) {
+  const as = ['-c', 'user.name=Quirky Test', '-c', 'user.email=quirky@example.test']
+  for (const args of [
+    ...(init ? [['init', '--quiet']] : []),
+    ['add', '--all'],
+    [...as, 'commit', '--quiet', '--message', 'change']
+  ]) {
+    execFileSync('git', args, { cwd: folder })
+  }
+}
+
 /** The user's own extension: it must keep working, and it gives a case two commands to use. */
 const USER_EXTENSION = `
 export default (pi) => {
@@ -159,12 +172,12 @@ export default (pi) => {
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
- * `files` are the workspace's files, by path, before the chat opens.
+ * `files` are the workspace's files, by path, before the chat opens; `repository` commits them.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  */
 export async function openHost(
   host,
-  { command, extension, reply, reportedVersion, released, files = {} }
+  { command, extension, reply, reportedVersion, released, files = {}, repository }
 ) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
@@ -182,6 +195,9 @@ export async function openHost(
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(project, name)), { recursive: true })
     writeFileSync(path.join(project, name), content)
+  }
+  if (repository) {
+    commitAll(project, 'init')
   }
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
