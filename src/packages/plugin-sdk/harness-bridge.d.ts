@@ -1,9 +1,18 @@
 // What an agent extension uses to talk to the Quirky that runs the chat. Quirky holds everything
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
+import type { ChangeImpactMessages } from './change-impact.js'
 import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
 import type { LanguageToolsMessages } from './language-tools.js'
+import type { ProjectKnowledgeMessages } from './project-knowledge.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
+
+export type {
+  KnowledgeCheckBar,
+  KnowledgeKind,
+  KnowledgeProposal,
+  KnowledgeRefusal
+} from './project-knowledge.js'
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
 
@@ -304,7 +313,8 @@ export type HarnessModuleMessages = {
            *  Without it nobody was asked, whatever `ask` said. */
           | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor; asks?: true }
           | { status: 'refused'; errors: { path: string; message: string }[] }
-          | { status: 'unavailable' }
+          /** Nothing was shown. `already` names the card this request has and won't get beside. */
+          | { status: 'unavailable'; already?: string }
       }
       receipt: { params: PresentCall; result: { receipt: ViewReceipt | null; asks?: true } }
       /** What Quirky holds about the answers in a message of the person: what was chosen, what was
@@ -333,6 +343,14 @@ export type HarnessModuleMessages = {
     events: Record<never, never>
     commands: Record<never, never>
   }
+  'change-impact': ChangeImpactMessages
+  'project-knowledge': ProjectKnowledgeMessages
+}
+
+/** How a person set a module. `cards` says when the agent may show one: never, when the person asks,
+ *  or by itself, at most one for each request. */
+export type HarnessModuleSettings = {
+  present: { cards: 'text' | 'on-request' | 'automatic' }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -386,6 +404,8 @@ export type PiAnsweredHooks = {
   before_agent_start: {
     event: {
       systemPrompt: string
+      /** The person's message; absent when something else started the run. */
+      prompt?: string
       systemPromptOptions?: { contextFiles?: readonly { path: string; content: string }[] }
     }
     answer: { systemPrompt: string }
@@ -467,7 +487,9 @@ export type PiTools = {
 export type HarnessTool = {
   name: string
   label: string
-  description: string
+  /** A function is asked again whenever Quirky says how the module is set, so rules that depend on
+   *  that belong here: Pi may leave guidelines out of the run that a tool is added in. */
+  description: string | (() => string)
   /** One line for the list of tools in the system prompt. */
   promptSnippet?: string
   /** Rules for the system prompt; each has to name the tool. */
@@ -479,7 +501,10 @@ export type HarnessTool = {
   /** Asked as each run starts; false leaves the tool out until a run where it isn't. */
   isUseful?(): boolean
   /** Whether a task the person picks may hold it back. */
-  isOptional?: boolean
+  isOptional?: boolean | (() => boolean)
+  /** Tools of plugins that this one asks for the model, by the names a chat finds them under. While
+   *  it is offered, `tool-selection` doesn't add them too. */
+  covers?: readonly string[]
   /** Another tool had this name when a run started and keeps it, so this one was not added. */
   onNameTaken(): void
   execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
@@ -490,8 +515,14 @@ export type HarnessToolCall = {
   toolCallId: string
   /** Aborted when the person stops the run. */
   signal: AbortSignal | undefined
-  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. */
-  earlierCalls(): { toolCallId: string; params: unknown; details: unknown }[]
+  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. One
+   *  that a compaction took from what the model is sent isn't `isInContext`. */
+  earlierCalls(): {
+    toolCallId: string
+    params: unknown
+    details: unknown
+    isInContext: boolean
+  }[]
 }
 
 /** `details` is kept in Pi's session; the model sees only `text`. */
@@ -511,6 +542,10 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   ): void
   /** Pi's agent runs so far, counted as Quirky counts them; the current one has this number. */
   runs(): number
+  /** How the person set the module now; undefined until Quirky says so, and from an older one. */
+  settings(): Id extends keyof HarnessModuleSettings
+    ? HarnessModuleSettings[Id] | undefined
+    : undefined
   /** The names of the tools Pi has registered. */
   toolNames(): string[]
   /** Answers a Pi hook while the module is on. Pi waits for it, and goes on as if there were no
@@ -568,6 +603,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   offeredTools(): string[]
   /** Those of `offeredTools` that a task may hold back. */
   optionalTools(): string[]
+  /** The offered tool that already asks this plugin tool for the model, or null. */
+  coveringTool(name: string): string | null
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
    *  does nothing while the module is off. */
   showStatus(text: string | null): void

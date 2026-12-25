@@ -368,6 +368,8 @@ export const STRUCTURED_CALLS: {
     hostMethod: 'changeContext',
     result: { ok: false, reason: 'changed' }
   },
+  { method: 'agentSession.knowledge', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.knowledgeChange', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
   {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',

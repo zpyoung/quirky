@@ -241,6 +241,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.commands',
       'agentSession.readSkillFile',
       'agentSession.history',
+      'agentSession.knowledge',
+      'agentSession.knowledgeChange',
       'agentSession.fork',
       'agentSession.currentRequests',
       'agentSession.subscribe',

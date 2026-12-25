@@ -19,6 +19,7 @@ import {
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
@@ -74,6 +75,8 @@ export type StructuredAgentSessionHostSupport = {
   /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */
   consult?: boolean
   rewindUndo?: boolean
+  /** The host serves what a chat's project has learned, and takes a person's say in it. */
+  projectKnowledge?: true
   phoneConversationControl?: boolean
   /** The host runs plugin agents, so it says why one can't run and when its list changes. */
   pluginAgents?: true
@@ -118,6 +121,9 @@ export function structuredAgentSessionHostSupport(
     ...(capabilities.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
       ? { phoneConversationControl: true }
       : {}),
+    ...(capabilities.includes(AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY)
+      ? { projectKnowledge: true }
+      : {}),
     ...(capabilities.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY) ? { pluginAgents: true } : {}),
     ...(capabilities.includes(AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY)
       ? { turnBehavior: true }
@@ -133,6 +139,7 @@ export function structuredAgentSessionHostSupport(
 export function relayedAgentSessionHostSupport(
   {
     phoneConversationControl,
+    projectKnowledge,
     turnBehavior,
     viewReplies,
     ...support
@@ -147,6 +154,7 @@ export function relayedAgentSessionHostSupport(
     ...(phoneConversationControl && desktop.phoneConversationControl
       ? { phoneConversationControl }
       : {}),
+    ...(projectKnowledge && desktop.projectKnowledge ? { projectKnowledge } : {}),
     ...(turnBehavior && desktop.turnBehavior ? { turnBehavior } : {}),
     ...(viewReplies && relaysAnswers ? { viewReplies } : {})
   }

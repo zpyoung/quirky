@@ -18,7 +18,7 @@ const CHANGES: Record<TraceCacheChange, string> = {
   tools: 'the tools changed',
   system_time: 'only a date or time in the system prompt changed',
   system: 'the system prompt changed',
-  pins: 'the pinned context changed',
+  pins: 'the pinned context or project knowledge changed',
   compaction: 'the chat was compacted',
   conversation: 'earlier messages changed'
 }

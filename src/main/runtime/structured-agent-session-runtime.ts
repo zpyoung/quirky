@@ -100,6 +100,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   contextResources?: ChatContextResources
   /** This host's Observe, once it started. Absent, chats read as not observed. */
   traceObservation?: () => TraceObservationService | undefined
+  resolveWorkspaceProject?: StructuredAgentSessionHostDeps['resolveWorkspaceProject']
+  knowledgeSources?: StructuredAgentSessionHostDeps['knowledgeSources']
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -428,6 +430,10 @@ async function installOnJournal(
           })
         }
       : {}),
+    ...(deps.resolveWorkspaceProject
+      ? { resolveWorkspaceProject: deps.resolveWorkspaceProject }
+      : {}),
+    ...(deps.knowledgeSources ? { knowledgeSources: deps.knowledgeSources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),

@@ -166,6 +166,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     module: '--module <id>         Extension module to turn on; repeat for more',
     'allow-untested':
       '--allow-untested      Let modules that only read run on versions Quirky hasn’t tested',
+    cards: '--cards <when>        Show reports: text (never), on-request or automatic',
     off: '--off                 Turn the extension off'
   },
   'plugin models': { agent: '--agent <id>          Agent id the plugin declares' },

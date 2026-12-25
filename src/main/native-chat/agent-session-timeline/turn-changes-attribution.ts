@@ -1,6 +1,8 @@
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-items'
+import { CHANGE_IMPACT_TOOL_NAMES } from '../../../shared/harness-bridge/change-impact-contract'
 import { LANGUAGE_TOOL_NAMES } from '../../../shared/harness-bridge/language-tools-contract'
+import { PROJECT_KNOWLEDGE_TOOL_NAME } from '../../../shared/harness-bridge/project-knowledge-contract'
 import { GRANTED_READ_PREFIX } from '../../../shared/harness-bridge/tool-selection-contract'
 import { isReadOnlyShellCommand } from './read-only-shell-command'
 import { shellCommandOf } from './test-result-derivation'
@@ -28,7 +30,10 @@ const READ_ONLY_TOOL_NAMES = new Set<string>([
   // What Quirky's own Pi extension adds.
   'present',
   'quirky_find_tools',
-  ...LANGUAGE_TOOL_NAMES
+  'quirky_recall_output',
+  PROJECT_KNOWLEDGE_TOOL_NAME,
+  ...LANGUAGE_TOOL_NAMES,
+  ...CHANGE_IMPACT_TOOL_NAMES
 ])
 
 const GIT_INVOCATION = /(?:^|[\s;&|(/])git(?=\s)/

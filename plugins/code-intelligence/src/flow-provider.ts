@@ -1,5 +1,5 @@
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
-import { flowInput, type FlowInput, type FlowResult } from './flow/flow-contract'
+import { flowInput, impactInput, type FlowInput, type FlowResult } from './flow/flow-contract'
 import type { FlowBudgetOptions } from './flow/flow-budget'
 import { readFlow, type FlowOperation } from './flow/flow-queries'
 import type { Observations } from './observation/observations'
@@ -34,7 +34,13 @@ export function purgeUngranted(
   return approval
 }
 
-const CONSUMERS: ReadonlySet<string> = new Set(['plugin', 'desktop', 'local-cli', 'paired-device'])
+const CONSUMERS: ReadonlySet<string> = new Set([
+  'plugin',
+  'desktop',
+  'local-cli',
+  'paired-device',
+  'avatar'
+])
 
 /** The one project a caller may ask about. */
 export function projectOf({ invocation }: IndexContext): string {
@@ -98,7 +104,7 @@ export async function provideFlow(
   open: () => Promise<OpenIndex>
 ): Promise<FlowResult> {
   projectOf(context)
-  const input = flowInput.safeParse(raw)
+  const input = (operation === 'change_impact' ? impactInput : flowInput).safeParse(raw)
   if (!input.success) {
     throw new Error('invalid_argument')
   }

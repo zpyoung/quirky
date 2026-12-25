@@ -835,6 +835,10 @@ import {
 } from './structured-agent-session-context-params'
 import { ContinueInterruptedParams } from './structured-agent-session-continue-params'
 import {
+  AgentSessionKnowledgeChangeParams,
+  AgentSessionKnowledgeParams
+} from './structured-agent-session-knowledge-params'
+import {
   AcknowledgeAttentionParams,
   AgentSessionForkParams,
   AgentSessionTurnDiffParams,
@@ -1086,6 +1090,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
   'agentSession.item': ItemParams,
+  'agentSession.knowledge': AgentSessionKnowledgeParams,
+  'agentSession.knowledgeChange': AgentSessionKnowledgeChangeParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
