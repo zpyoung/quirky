@@ -3,6 +3,8 @@ import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
+import { changeWorkEvidence, readWorkEvidence } from './work-evidence/work-evidence-commands'
+import { workImportStep } from './work-evidence/work-import'
 
 /** Checks its own input and gives reasons through `answer`. */
 export type SectionCommand = (
@@ -28,11 +30,13 @@ export const SECTION_COMMANDS: Readonly<Record<string, SectionCommand>> = {
   'experiments.read': readExperiments,
   'experiments.act': changeExperiments,
   'frontiers.read': readFrontiers,
-  'frontiers.act': changeFrontiers
+  'frontiers.act': changeFrontiers,
+  'workEvidence.read': readWorkEvidence,
+  'workEvidence.act': changeWorkEvidence
 }
 
 /** The first one also needs the command `work.tick` and the job `evaluations.work` in the manifest. */
-export const BACKGROUND_STEPS: readonly BackgroundStep[] = [experimentSteps]
+export const BACKGROUND_STEPS: readonly BackgroundStep[] = [workImportStep, experimentSteps]
 
 /** A step that fails is logged and the next ones still run, each with an equal share of the time. */
 export async function runBackgroundSteps(

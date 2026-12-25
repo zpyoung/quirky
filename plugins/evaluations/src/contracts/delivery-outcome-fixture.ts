@@ -84,7 +84,6 @@ export const SYNTHETIC_DELIVERY_RECORDS: DeliveryRecord[] = [
 /** The plugin's own collection, storage and report over synthetic runs, under a clock a test sets. */
 export class DeliveryOutcomeFixture {
   clock = START
-  readonly project = 'project:shop'
   readonly db: EvaluationsDb
   ledger: OutcomeLedger
   observations: RunObservations
@@ -94,7 +93,8 @@ export class DeliveryOutcomeFixture {
   constructor(
     private readonly directory: string | null = null,
     rule: OutcomeRule = OUTCOME_RULE,
-    readonly provider = new RunHistoryFixture()
+    readonly provider = new RunHistoryFixture(),
+    readonly project = 'project:shop'
   ) {
     this.provider.runsVersion = 2
     this.db = new EvaluationsDb(directory)
@@ -118,7 +118,12 @@ export class DeliveryOutcomeFixture {
   /** The same stored data opened by a new process. */
   restart(): DeliveryOutcomeFixture {
     this.close()
-    const next = new DeliveryOutcomeFixture(this.directory, OUTCOME_RULE, this.provider)
+    const next = new DeliveryOutcomeFixture(
+      this.directory,
+      OUTCOME_RULE,
+      this.provider,
+      this.project
+    )
     next.clock = this.clock
     return next
   }

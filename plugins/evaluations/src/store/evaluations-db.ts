@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { RECORDS_SCHEMA } from '../records/records-schema'
+import { WORK_EVIDENCE_SCHEMA } from '../work-evidence/work-evidence-schema'
 
 /** One entry per schema version. Append entries; never edit one that has shipped. */
 const MIGRATIONS = [
@@ -433,7 +434,8 @@ BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
 -- Runs already read have checks and findings that version 4 left behind.
 UPDATE outcome_run_reads SET revision = 0;
 `,
-  RECORDS_SCHEMA
+  RECORDS_SCHEMA,
+  WORK_EVIDENCE_SCHEMA
 ]
 
 const versionRow = z.object({ user_version: z.number() })

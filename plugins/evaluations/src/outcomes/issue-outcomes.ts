@@ -91,7 +91,7 @@ const reviewDetail = z.object({
   independent: z.boolean()
 })
 
-const isProblem = (fact: string): fact is ProblemFact =>
+export const isProblem = (fact: string): fact is ProblemFact =>
   PROBLEM_FACTS.some((problem) => problem === fact)
 const earliest = (times: number[]): number | null => (times.length > 0 ? Math.min(...times) : null)
 export const chargeCost = ({ currency, micros }: OutcomeCharge): ObservedCost => ({
@@ -274,7 +274,7 @@ const REOPENED_STATUSES = new Set(['triage', 'backlog', 'todo', 'in_progress'])
  * When the tracker showed the issue open again after it had been done. A late check counts from when
  * it was due, but not from before someone looked and found the issue in order.
  */
-function reopenedAt(facts: readonly OutcomeObservation[]): number[] {
+export function reopenedAt(facts: readonly OutcomeObservation[]): number[] {
   let done = false
   const times: number[] = []
   const looks = facts.filter(({ fact }) => fact === 'follow-up-clear')
