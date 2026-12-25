@@ -107,9 +107,18 @@ export async function launchStageWorkerForRun(
   const skill = stageState.allowPromptOnly ? null : stageSkill
   const expectedRevision = run.revision
   const { replay } = deps.runs
+  // what judged the work this agent is about to change must not decide its hand-over.
+  const revisesJudgedWork =
+    run.oneOff !== null &&
+    input.role !== 'check' &&
+    [...stageState.verdicts, ...stageState.gateResults].some(
+      (entry) => entry.round === stageState.round
+    )
+  const round = stageState.round + (revisesJudgedWork ? 1 : 0)
   const worker = {
     operationId: input.operationId,
     member,
+    round,
     role: input.role,
     cast,
     skill,
@@ -144,7 +153,7 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
-    replay.recordRefusedLaunch(run, stage, member, attemptKey, started.code, deps.nowIso())
+    replay.recordRefusedLaunch(run, stage, worker, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 
@@ -168,7 +177,7 @@ export async function launchStageWorkerForRun(
     model: started.model,
     family: cast.family,
     castReason: cast.reason,
-    round: stage.rounds ? freshStage.round : null,
+    round: stage.rounds ? round : null,
     attempt: freshStage.attempts + 1,
     relaunchOf: input.relaunchOf ?? null,
     taintedAsAuthor: false,
@@ -177,6 +186,12 @@ export async function launchStageWorkerForRun(
     outcome: 'running',
     attemptKey
   })
+  freshStage.round = round
+  if (fresh.oneOff && input.role !== 'check' && freshStage.declaredTest) {
+    // an earlier agent chose this test, so it must not decide what this one makes.
+    freshStage.declaredTest = null
+    freshStage.lockedTest = null
+  }
   if (input.role === 'work' || input.role === 'fix') {
     if (!fresh.authorSessionIds.includes(started.sessionId)) {
       fresh.authorSessionIds.push(started.sessionId)

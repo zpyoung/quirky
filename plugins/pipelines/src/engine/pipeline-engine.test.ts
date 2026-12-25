@@ -955,4 +955,64 @@ describe('PipelineEngine reviewer verdicts recorded through stage_verdict', () =
       db.close()
     }
   })
+
+  it('checks a stage again after the scope read that follows its gate failed', async () => {
+    const { db, engine, runs, scope, gates } = setupEngine()
+    try {
+      const { runId } = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'bug-fix',
+        operationId: 'op-scope-read-lost'
+      })
+      const hand = {
+        runId,
+        stageId: 'reproduce',
+        declaredTest: { memberKey: 'repo-a', command: 'sh repro.sh', testFilePath: 'repro.sh' },
+        lockedTestContents: 'exit 1\n'
+      }
+      const runSnapshot = gates.runSnapshot.bind(gates)
+      vi.spyOn(gates, 'runSnapshot').mockImplementationOnce(async (request) => {
+        vi.spyOn(scope, 'get').mockRejectedValueOnce(new Error('stale_generation'))
+        return runSnapshot(request)
+      })
+      await expect(engine.advanceStage('project:p1', hand)).rejects.toThrow('stale_generation')
+      expect(runs.getRun('project:p1', runId)?.stages.reproduce).toMatchObject({
+        status: 'open',
+        attempts: 0
+      })
+      expect((await engine.advanceStage('project:p1', hand)).outcome).toBe('failed')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('checks again when a restart interrupted the check, but not while one is running', async () => {
+    const { db, engine, runs, gates } = setupEngine()
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'bug-fix',
+        operationId: 'op-check-interrupted'
+      })
+      run.stages.reproduce!.status = 'checking-gate'
+      runs.commitRun(run)
+      const hand = {
+        runId: run.runId,
+        stageId: 'reproduce',
+        declaredTest: { memberKey: 'repo-a', command: 'sh repro.sh', testFilePath: 'repro.sh' },
+        lockedTestContents: 'exit 1\n'
+      }
+      const runSnapshot = gates.runSnapshot.bind(gates)
+      vi.spyOn(gates, 'runSnapshot').mockImplementationOnce(async (request) => {
+        await expect(engine.advanceStage('project:p1', hand)).rejects.toThrow(
+          'stage_gate_in_progress'
+        )
+        return runSnapshot(request)
+      })
+      expect((await engine.advanceStage('project:p1', hand)).outcome).toBe('failed')
+      expect(gates.runSnapshot).toHaveBeenCalledOnce()
+    } finally {
+      db.close()
+    }
+  })
 })

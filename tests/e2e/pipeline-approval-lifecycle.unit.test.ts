@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -701,9 +702,7 @@ it("keeps Tech spec open with the reviewer's own reason when the reviewer fails 
   })
 })
 
-// round 32, the digest README one-off run: "I approved Discovery and it looks like nobody is on it."
-// its one worker slot was still held by the Discovery Claude, and tech.md was never committed.
-it('puts the next agent on each stage of a one-off Feature run after Discovery is approved, through Tech spec', async () => {
+async function startOneOffFeature() {
   let launched = 0
   const launch = vi.fn<Context['sessions']['launch']>(async (input) => ({
     status: 'started',
@@ -738,18 +737,26 @@ it('puts the next agent on each stage of a one-off Feature run after Discovery i
     )
   const { runId } = started.value.run
   const scopeId = f.readRun(runId).scopeId
-  const settle = async (decisionId: string) => {
+  const settle = async (decisionId: string, optionId = 'approve', text?: string) => {
     await f.decisions.settleDecision({
       projectKey,
       workstreamId: scopeId,
       decisionId,
-      optionId: 'approve',
+      optionId,
+      text,
       actor: 'owner',
       role: 'owner'
     })
   }
   const pending = () =>
     f.db.getWorkstream(projectKey, scopeId)!.decisions.find((d) => d.state !== 'settled')!
+  return { f, runId, scopeId, launch, stop, settle, pending }
+}
+
+// round 32, the digest README one-off run: "I approved Discovery and it looks like nobody is on it."
+// its one worker slot was still held by the Discovery Claude, and tech.md was never committed.
+it('puts the next agent on each stage of a one-off Feature run after Discovery is approved, through Tech spec', async () => {
+  const { f, runId, scopeId, launch, stop, settle, pending } = await startOneOffFeature()
   expect(launch).toHaveBeenCalledTimes(1)
   expect(launch.mock.calls[0]![0].prompt).toContain(
     'commit logic.md before you hand the stage over'
@@ -831,28 +838,25 @@ it.each(['tool', 'panel'] as const)(
       branch: 'wrk5-7-save-chat-markdown',
       activeSessions: 1
     })
-    f.run.mockResolvedValue({
+    const contents = 'expect(goal).toBeNull()'
+    f.run.mockImplementation(async ({ env }) => ({
       status: 'completed',
-      exitCode: 1,
+      exitCode: env?.TEST_FILE ? 0 : 1,
       timedOut: false,
-      stdout: '',
-      stderr: 'expected null',
+      stdout: env?.TEST_FILE ? gzipSync(contents).toString('base64') : '',
+      stderr: '',
       headBefore: head,
       headAfter: head,
       sourceChanged: false,
       durationMs: 1
-    })
+    }))
     const runId = await f.apply('bug-fix', 'apply-bug-fix')
-    const { snapshot } = z
-      .object({ snapshot: z.object({ members: z.array(z.object({ memberKey: z.string() })) }) })
-      .parse(f.provider.get(projectKey, { scopeId: f.scopeId }))
-    const declaredTest = {
-      memberKey: snapshot.members[0]!.memberKey,
-      command: 'pnpm test week-goal',
-      testFilePath: 'src/week-goal.test.ts',
-      contents: 'expect(goal).toBeNull()'
+    const input = {
+      runId,
+      stageId: 'reproduce',
+      testCommand: 'pnpm test week-goal',
+      testFile: 'src/week-goal.test.ts'
     }
-    const input = { runId, stageId: 'reproduce', declaredTest }
     const advanced =
       surface === 'tool'
         ? z.object({ value: z.unknown() }).parse(await f.call('stage_advance', input)).value
@@ -863,7 +867,7 @@ it.each(['tool', 'panel'] as const)(
           })
     expect(advanced).toMatchObject({ outcome: 'passed' })
     expect(f.readRun(runId).stages.fix!.lockedTest).toMatchObject({
-      contents: declaredTest.contents
+      contents
     })
 
     const completed = {
@@ -877,3 +881,56 @@ it.each(['tool', 'panel'] as const)(
     ).toMatchObject(completed)
   }
 )
+it("revises a one-off's Tech spec with the reviewer's findings, then with what the owner wrote on Send back", async () => {
+  const { f, runId, launch, settle, pending } = await startOneOffFeature()
+  const advance = () => f.call('stage_advance', { runId, stageId: 'tech-spec' })
+  const nextBrief = async () => {
+    const before = launch.mock.calls.length
+    await f.tick()
+    await f.tick()
+    expect(launch).toHaveBeenCalledTimes(before + 1)
+    return launch.mock.calls[before]![0].prompt
+  }
+  await f.call('stage_advance', { runId, stageId: 'discovery' })
+  await settle(pending().id)
+  await nextBrief()
+  await advance()
+  expect(await nextBrief()).toContain('You are the reviewer')
+
+  const summary = 'tech.md never says where the test command goes in the README.'
+  await f.call('stage_verdict', {
+    runId,
+    stageId: 'tech-spec',
+    status: 'fail',
+    summary,
+    findings: ['readme-section-unspecified']
+  })
+  expect(await advance()).toMatchObject({ value: { outcome: 'failed' } })
+  const revision = await nextBrief()
+  expect(revision).toContain(summary)
+  expect(revision).toContain('readme-section-unspecified')
+  expect(revision).toContain('commit tech.md before you hand the stage over')
+  expect(revision).not.toContain('You are the reviewer')
+
+  // the old fail must not judge the revised work, and the hand-overs must not use up the attempts.
+  await advance()
+  expect(f.readRun(runId).stages['tech-spec']!.gateResults.at(-1)?.reason).toBe('missing_verdict')
+  expect(pending()).toBeUndefined()
+
+  for (const reply of ['Put it under "Check a change".', 'Name the exact pnpm script.']) {
+    expect(await nextBrief()).toContain('You are the reviewer')
+    await f.call('stage_verdict', {
+      runId,
+      stageId: 'tech-spec',
+      status: 'pass',
+      summary: 'tech.md names the README section.'
+    })
+    expect(await advance()).toMatchObject({ value: { outcome: 'needs-approval' } })
+    await settle(pending().id, 'send-back', reply)
+    const sentBack = await nextBrief()
+    expect(sentBack).toContain(reply)
+    expect(sentBack).not.toContain('You are the reviewer')
+    expect(sentBack).not.toContain(summary)
+    await advance()
+  }
+})

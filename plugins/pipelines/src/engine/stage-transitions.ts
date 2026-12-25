@@ -149,6 +149,11 @@ export function applySettledDecisionToRun(
   dec.settledBy = event.settledBy
   dec.optionId = event.optionId
   dec.settledAt = nowIso
+  dec.sessionsWhenSettled = stageState.sessions.length
+  const reply = event.text?.trim()
+  if (reply) {
+    dec.reply = reply
+  }
 
   for (const other of stageState.decisions) {
     if (other.state === 'pending') {
@@ -203,6 +208,11 @@ export function applySettledDecisionToRun(
     stageState.status = stage.rounds ? 'in-round' : 'open'
   } else {
     stageState.status = stage.rounds ? 'in-round' : 'open'
+    const next = run.definition.stages[run.definition.stages.indexOf(stage) + 1]
+    if (run.oneOff && next) {
+      // locked when this stage's check passed, before the owner sent it back.
+      run.stages[next.id]!.lockedTest = null
+    }
   }
   return 'applied'
 }
@@ -338,14 +348,22 @@ export async function commitGateEvaluation(deps: {
     return { outcome: 'check-error', run }
   }
 
-  st.attempts += 1
+  // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
+  const asksForReviewer =
+    run.oneOff !== null &&
+    st.sessions.at(-1)?.role !== 'check' &&
+    evaluation.results.length > 0 &&
+    evaluation.results.every((result) => result.reason === 'missing_verdict')
+  if (!asksForReviewer) {
+    st.attempts += 1
+  }
   st.consecutiveCheckErrors = 0
   st.status = stage.rounds ? 'in-round' : 'open'
   const cap = (stage.gate.kind === 'evidence' ? stage.gate.attempts : 3) + st.extraAttempts
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
-  if (st.attempts >= cap) {
+  if (!asksForReviewer && st.attempts >= cap) {
     await fileStageDecision(
       runs,
       scope,

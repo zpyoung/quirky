@@ -74,6 +74,8 @@ export function useMobileNativeChatDrafts(args: {
   readSeededLaunchDraftSeed: () => MobileNativeChatLaunchDraftSeed | null
   /** Clear the composer at send time, before the RPC settles. */
   clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => void
+  /** Holds the draft as sent; the returned call empties it unless it was edited since. */
+  captureDraftClear: (text: string) => () => void
   /** Put the text back after a definite rejection, after whatever the composer holds now. */
   restoreRejectedDraft: (origin: MobileNativeChatSendOrigin, text: string) => void
   acceptSend: (origin: MobileNativeChatSendOrigin, text: string, images?: string[]) => void
@@ -177,6 +179,18 @@ export function useMobileNativeChatDrafts(args: {
   const clearDraftForSend = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
     clearMobileNativeChatDraftForSend(origin.draftKey, origin.draftEditGeneration, text)
   }, [])
+
+  const captureDraftClear = useCallback(
+    (text: string) => {
+      const origin = captureSendOrigin(text)
+      return () => {
+        if (origin) {
+          clearDraftForSend(origin, text)
+        }
+      }
+    },
+    [captureSendOrigin, clearDraftForSend]
+  )
 
   const restoreRejectedDraft = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
     // Appended, so typing done while the send was in flight stays and the returned text isn't dropped.
@@ -289,6 +303,7 @@ export function useMobileNativeChatDrafts(args: {
     readSeededLaunchDraft,
     readSeededLaunchDraftSeed,
     clearDraftForSend,
+    captureDraftClear,
     restoreRejectedDraft,
     acceptSend,
     holdUnconfirmedSend

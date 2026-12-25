@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
+import { useAppStore } from '@/store'
+import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useChecksPanelCheckAndReviewActions } from './use-checks-panel-check-and-review-actions'
 
@@ -9,6 +13,8 @@ type Input = ChecksPanelCheckAndReviewActionsInput
 
 afterEach(() => {
   cleanup()
+  useAppStore.setState({ repos: [], prCache: {} })
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -180,8 +186,10 @@ function makeInput(overrides: Partial<Input> = {}): Input {
     runtimeEnvironmentId: null,
     settings: null,
     setChecks: vi.fn(),
+    setChecksError: vi.fn(),
     setChecksLoading: vi.fn(),
     setComments: vi.fn(),
+    setCommentsError: vi.fn(),
     setCommentsLoading: vi.fn(),
     setIsFixingChecksWithAI: vi.fn(),
     sourceControlAiActionsVisible: false,
@@ -245,6 +253,107 @@ describe('useChecksPanelCheckAndReviewActions GitLab links', () => {
       })
     )
     expect(fetchHostedReviewForBranch).toHaveBeenCalledOnce()
+  })
+})
+
+describe('useChecksPanelCheckAndReviewActions linked PR refresh', () => {
+  const offline = 'error connecting to api.github.com'
+  const linkedPR: NonNullable<Input['pr']> = {
+    number: 42,
+    title: 'Linked PR',
+    state: 'open',
+    url: 'https://github.com/acme/quirky/pull/42',
+    checksStatus: 'pending',
+    updatedAt: '2026-08-27T00:00:00Z',
+    mergeable: 'UNKNOWN',
+    headSha: 'head-1'
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  })
+
+  it('reports a failed first checks read instead of an empty result', async () => {
+    const input = makeInput({
+      fetchPRForBranch: vi.fn().mockResolvedValue(linkedPR),
+      fetchPRChecks: useAppStore.getState().fetchPRChecks,
+      fetchPRComments: vi.fn().mockResolvedValue([])
+    })
+    useAppStore.setState({ repos: input.repo ? [input.repo] : [] })
+    vi.stubGlobal('api', {
+      runtime: localRuntimeApi({
+        'github.prChecks': () => {
+          throw new Error(offline)
+        }
+      })
+    })
+    const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    // the clear that starts the refresh is the only list write
+    expect(input.setChecks).toHaveBeenCalledOnce()
+  })
+
+  it('reports the failure when the lookup of the shown PR resolves null', async () => {
+    const input = makeInput({
+      pr: linkedPR,
+      fetchPRForBranch: vi.fn().mockResolvedValue(null),
+      fetchPRChecks: vi.fn().mockRejectedValue(new Error(offline)),
+      fetchPRComments: vi.fn().mockResolvedValue([])
+    })
+    useAppStore.setState({ prCache: { [input.prCacheKey]: { data: linkedPR, fetchedAt: 1 } } })
+    const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setChecks).toHaveBeenCalledOnce()
+  })
+
+  it('reports a failed PR lookup instead of empty checks and comments', async () => {
+    const input = makeInput({ fetchPRForBranch: vi.fn().mockRejectedValue(new Error(offline)) })
+    const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setChecks).toHaveBeenCalledOnce()
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setComments).toHaveBeenCalledOnce()
+    expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
+  })
+
+  it('reports failed comments with the expired cached copy, beside loaded checks', async () => {
+    const cached: PRComment = {
+      id: 1,
+      author: 'alice',
+      authorAvatarUrl: '',
+      body: 'Please rename this.',
+      createdAt: '2026-05-14T00:00:00Z',
+      url: ''
+    }
+    const input = makeInput({
+      fetchPRForBranch: vi.fn().mockResolvedValue(linkedPR),
+      fetchPRChecks: vi.fn().mockResolvedValue([]),
+      fetchPRComments: async (_repoPath, _prNumber, options) => {
+        options?.onStaleCache?.([cached])
+        throw new Error(offline)
+      }
+    })
+    const { result } = renderHook(() => {
+      const [comments, setComments] = useState<PRComment[]>([])
+      return { comments, ...useChecksPanelCheckAndReviewActions({ ...input, setComments }) }
+    })
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(result.current.comments).toEqual([cached])
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setChecksError).not.toHaveBeenCalled()
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
   })
 })
 

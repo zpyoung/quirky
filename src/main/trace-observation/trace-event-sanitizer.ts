@@ -173,7 +173,7 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
         return {
           type: event.type,
           file: id(event.file),
-          change: event.change,
+          change: same(event.change),
           addedLines: count(event.addedLines),
           removedLines: count(event.removedLines)
         }
