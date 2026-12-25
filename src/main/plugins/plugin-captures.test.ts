@@ -251,6 +251,21 @@ it.each([
   await expect(host.as().offer(offer)).rejects.toThrow(/^(source_unavailable|unsupported_address)$/)
 })
 
+it('never hands a plugin a password or key, and still saves what leads back to its source', async () => {
+  const library = captureHost().as()
+  const text = 'export DB_PASSWORD=hunter2hunter2'
+  await expect(library.offer(terminalIn(MAIN, text))).rejects.toThrow('credentials_refused')
+  const page = { kind: 'page' as const, url: 'https://example.com/limits' }
+  for (const source of [chat(), page]) {
+    expect(await library.confirm(await library.offer({ source, title: text, text }))).toMatchObject(
+      {
+        status: 'ready',
+        draft: { title: source.kind === 'page' ? 'example.com' : 'Chat', excerpt: null }
+      }
+    )
+  }
+})
+
 it('takes nothing from a workspace whose project is not certain', async () => {
   const host = captureHost()
   host.worktrees.push({ id: 'main', repoId: 'other', projectId: 'other' })
