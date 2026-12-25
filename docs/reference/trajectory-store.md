@@ -95,6 +95,10 @@ A purge removes rows from every query at once, also after a restart. TrajectDB 1
 deleted bytes in its write log, even after `OPTIMIZE`, `COMPACT` and `VACUUM`. To erase them, run
 `quirky trajectory-store disable` and delete the data folder.
 
+Its audit log also keeps the text of each query, including the project key. We found no way to turn
+that off, so SQLite remains the baseline in the [storage trial](trace-storage-trial.md). FAB-70 decides
+which store Quirky adopts.
+
 ## Limits
 
 | Limit                | Value                                                       |
