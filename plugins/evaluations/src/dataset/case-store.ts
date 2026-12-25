@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { eraseReviewsOfCase } from '../reviews/review-erasure'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import {
   caseAnswersSchema,
@@ -379,6 +380,13 @@ export class CaseStore {
                WHERE project_key = ? AND case_key = ?)`
       )
       .run(this.projectKey, this.projectKey, caseKey)
+    const inputs = this.rows(caseKey).map((row) =>
+      this.vault.unseal(
+        row.participant_digest,
+        this.place(caseKey, row.revision, 'participant_digest')
+      )
+    )
+    eraseReviewsOfCase(this.store, this.vault, this.projectKey, caseKey, new Set(inputs))
   }
 
   private rows(caseKey?: string): z.infer<typeof caseRow>[] {

@@ -1,9 +1,7 @@
-import { invoke } from '@quirky/plugin-sdk/panel'
 import { datasetCaseResults } from './dataset-case-view.js'
 import { datasetCounts, datasetsResults, runOutputResults } from './datasets-view.js'
+import { panelRequests } from './panel-requests.js'
 
-// A panel message holds 64 KiB, and a character can take several bytes.
-const UPLOAD_PART = 12_000
 const VERIFY_AGAIN_MS = 1000
 
 /** The Datasets half of the panel. It redraws only after an action, so typed text is kept. */
@@ -11,14 +9,7 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
   const view = { caseKey: null, runId: null, offset: 0, texts: new Map() }
   let version = 0
 
-  const call = (command, input) => invoke(command, { projectKey: state.projectKey, ...input })
-
-  function complain({ problem, detail }) {
-    const [kind, reason] = problem.split('.')
-    const key = `problem.${kind}`
-    const text = has(key) ? t(key, { reason }) : t('problem.other', { reason: problem })
-    say(detail ? `${text} ${detail}` : text, true)
-  }
+  const { call, complain, upload } = panelRequests({ t, has, state, say })
 
   const noteField = () => document.getElementById('review-note')
   function clearNote() {
@@ -52,20 +43,6 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
     return result
   }
   const start = (input, focus) => void act(input, focus).catch(explain)
-
-  async function upload(file) {
-    const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    const text = await file.text()
-    for (let index = 0; index * UPLOAD_PART < Math.max(1, text.length); index += 1) {
-      const part = text.slice(index * UPLOAD_PART, (index + 1) * UPLOAD_PART) || ' '
-      const result = await call('datasets.upload', { uploadId, index, text: part })
-      if (result.problem) {
-        complain(result)
-        return null
-      }
-    }
-    return uploadId
-  }
 
   async function addFromFile(file, input) {
     say(t('working'))
@@ -201,9 +178,9 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
 
   return {
     show,
-    reset: (runId = null) => {
+    reset: ({ runId = null, caseKey = null } = {}) => {
       view.texts.clear()
-      Object.assign(view, { caseKey: null, runId, offset: 0 })
+      Object.assign(view, { caseKey, runId, offset: 0 })
     }
   }
 }

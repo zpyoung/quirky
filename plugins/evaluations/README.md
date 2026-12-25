@@ -1,7 +1,8 @@
 # Evaluations (`quirky.evaluations`)
 
-Shows how pipeline runs went, across pipelines and definition revisions, and keeps reviewed
-[datasets](#datasets) for testing reviewers and agents. It reads the run history that
+Shows how pipeline runs went, across pipelines and definition revisions, keeps reviewed
+[datasets](#datasets) for testing reviewers and agents, and [compares reviewers](#comparing-reviewers)
+on them. It reads the run history that
 [Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace or an issue.
 
 It shows **execution**: whether the stages finished, how long they took, who had to step in and what
@@ -105,7 +106,9 @@ Code enforces this, not convention:
   Links that lead out of it are refused.
 - **Disk.** Hidden tests are written out only while they run. That is refused while any participant
   workspace is open, and no participant workspace opens while they are there. Whoever runs a
-  participant must stop its agent before closing or submitting its workspace.
+  participant must stop its agent before closing or submitting its workspace, and must save the
+  workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
+  review can still be using.
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
   passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
@@ -167,6 +170,9 @@ support a release claim. Never commit a private holdout to a repository.
   earlier one or a note holds it.
 - **Withdraw** erases the whole case.
 
+Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
+Text that someone copied from it into a reviewer's prompt or skills stays.
+
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
 Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
 touch datasets.
@@ -174,13 +180,130 @@ touch datasets.
 Bases from a repository need a Git worktree of it on the same computer. Folder workspaces and remote
 hosts can't supply one, and the panel says so. A case that carries its own files works everywhere.
 
+## Comparing reviewers
+
+**Reviewers** gives two or more reviewers the same cases and counts which known defects each one
+finds. It never changes a pipeline or which reviewer one uses.
+
+1. **Add a comparison.** Choose a `quirky.reviewer-experiment` file (the format is
+   [`src/reviews/review-plan.ts`](src/reviews/review-plan.ts)) or add the sample. The plan pins each
+   reviewer's prompt, skills (as text, with their revision), agent, model, effort and tools, and the
+   number of repeats, scoring rules and budget. It names the **one** setting that differs. A plan
+   whose reviewers differ in anything else is refused.
+2. **Approve it.** Nothing starts before someone approves that exact plan in the desktop app on the
+   host. The purpose decides the cases: `search` uses development, `shortlist` validation and
+   `qualification` the holdout, with the rules in [Partitions](#partitions).
+3. **Wait.** Cases and reviewers run in random order, one review at a time, each in a new workspace.
+   Both reviewers take a case before the next one starts. A crash never starts a review twice, and a
+   recorded one that it interrupted is replayed.
+4. **Decide about findings** that no rule could place. The page doesn't say who reported them, and
+   the results hide counts that would until all are decided. A decision is final.
+
+### What a reviewer gets
+
+Its own prompt and skills, the requirements, the environment notes, and a disposable repository with
+the code before and after the change. It gets no title, label, defect, hidden test, reference
+solution, author transcript, other review or later commit. It answers with a `review.json`: for each
+finding a place, severity, expected and observed behaviour, and a reproduction or a place that shows
+it. Every review of a case must read the same commit, or it doesn't run.
+
+### Budget
+
+`maxReviews` must cover every review, so that no reviewer misses cases. `minutesPerReview` ends a
+review that takes longer. `maxSpend` stops the comparison before a review could pass it, with an equal
+share for each review, and also when a review doesn't report its cost.
+
+### Starting agents is refused today
+
+A plan with `"runner": { "kind": "sessions" }` describes a new agent session for each review. Quirky
+refuses it when you add it and lists why. The published plugin contracts (`sessions@1`,
+`workspaces@1`, `agentUsage@1`) pass on a model and an effort, but they can't:
+
+- limit the tools a reviewer may use,
+- keep it from writing to the source checkout or to delivery systems such as GitHub,
+- leave out the user's own agent instructions, skills and plugins, or
+- measure or cap what a session in a plugin's own folder costs.
+
+Such reviewers wouldn't be matched or contained, and a prompt that asks nicely isn't a limit.
+`ENFORCED` in [`src/reviews/session-reviewer.ts`](src/reviews/session-reviewer.ts) lists what each
+contract version enforces. When a host contract closes these gaps, add its version there and request
+`sessions` and its capability in the manifest. The plugin doesn't ask for that right before it can
+use it.
+
+A `recorded` plan works now. It replays reports you already have, matched to a case by the digest of
+what the participant gets. It starts no agent, costs nothing and always gives the same result, so CI
+uses it.
+
+### Scoring
+
+| Measure                                     | Counted from                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| Known defects found (recall)                | Defects in completed reviews, and again with incomplete ones     |
+| Decided findings that were real (precision) | Settled findings. Undecided ones are counted apart               |
+| Clean controls with a false alarm           | Completed reviews of clean controls that are settled             |
+| Time, cost                                  | Median and range. A charge nobody reported makes a total partial |
+| Variability                                 | Lowest and highest repeat, and defects found only sometimes      |
+
+- A finding matches a known defect when it points near it **and** shares enough telling words with
+  it. The right line for another reason isn't a catch, so a person decides.
+- The same objection counts once in a review. Repeats are listed.
+- A timeout, a missing or unreadable report and a lost workspace are **incomplete**, never a pass.
+- `eligible` names the issue families a specialist is meant for. Both reviewers are also scored on
+  only those, and the comparison shows what the second one adds: new defects, false alarms, time and
+  cost, with the same objection counted once.
+
+`REVIEW_SCORING_VERSION` covers all of this and is the same for every partition.
+
+### What a search may learn
+
+`developmentScore` in [`src/reviews/development-score.ts`](src/reviews/development-score.ts) is the
+only thing a search over reviewers should read. It answers for one candidate on development cases,
+with totals and digests. It holds no case, task, finding or answer, refuses validation and holdout
+comparisons, and has no totals until every finding is settled. Changing a holdout case can't change
+it.
+
+### Sample comparison: exploratory only
+
+> **This is not a measurement.** The reports, times and costs were written by hand for three families
+> with public answers. No model ran. It shows what a comparison looks like and says nothing about
+> which reviewer is better.
+
+It compares the prompt of the Bug fix pipeline's reviewer with one that adds asynchronous state
+changes, twice for each built-in case. The plan is
+[`src/seeds/sample-comparison.ts`](src/seeds/sample-comparison.ts), the full result is
+[`src/seeds/sample-comparison.results.json`](src/seeds/sample-comparison.results.json), and a test
+recomputes it. Both findings that no rule could place were decided to be false alarms.
+
+| All 6 cases, 2 repeats                 | Bug fix reviewer      | Async-state reviewer  |
+| -------------------------------------- | --------------------- | --------------------- |
+| Known defects found                    | 3/6                   | 3/5                   |
+| The same, incomplete reviews as misses | 3/6                   | 3/6                   |
+| Decided findings that were real        | 3/4                   | 3/4                   |
+| Clean controls with a false alarm      | 1/5                   | 1/6                   |
+| Completed reviews                      | 11/12, 1 out of time  | 11/12, 1 out of time  |
+| Median time                            | 1m 44s                | 2m 29s                |
+| Cost                                   | $2.22, 1 not reported | $3.10, 1 not reported |
+
+| Only `issue-1012-stale-completion` | Bug fix reviewer | Async-state reviewer |
+| ---------------------------------- | ---------------- | -------------------- |
+| Known defects found                | 0/2              | 2/2                  |
+| Clean controls with a false alarm  | 0/1              | 1/2                  |
+
+There, adding the second reviewer to the first finds 1 more defect and raises 1 more false alarm in
+the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
+
+### On other devices
+
+A paired phone or another computer sees only how many comparisons are in each state, as with
+datasets. Folder workspaces and remote hosts work when the cases carry their own files.
+
 ## Stored data
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
-[datasets](#datasets) you add. Run history holds no transcripts, briefs or credentials. A case made
-from a run holds that run's brief, criteria and diff, as Pipelines redacted them. Nothing expires on
-its own, and runs stay after Pipelines deletes them.
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. Run history holds no
+transcripts, briefs or credentials. A case made from a run holds that run's brief, criteria and diff,
+as Pipelines redacted them. Nothing expires on its own, and runs stay after Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
 source or lose the system's key store, private cases can't be read again. Keep their files.
@@ -197,6 +320,10 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 - `openDatasets` in `src/dataset/dataset-commands.ts` gives an experiment everything it needs:
   `experiments.register`, `openWorkspace`, `scoreWorkspace` and `searchFeedback`. Give a participant
   only what `tasks` and `openWorkspace` return.
+- `src/reviews/` compares reviewers. Scoring (`review-scoring.ts`, `finding-groups.ts`) is pure and
+  apart from storage (`review-store.ts`) and from running reviews (`review-runs.ts`). Stable IDs name
+  each finding, and each review keeps the digest of what it read and the digest of its reviewer's
+  settings.
 - `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.

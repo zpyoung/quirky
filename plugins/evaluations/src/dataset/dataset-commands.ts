@@ -14,7 +14,7 @@ import { CaseUploads } from './case-uploads'
 import { verifyCase } from './case-verification'
 import { DatasetExperiments } from './dataset-experiments'
 import { evaluationAnswersSchema, evaluationCaseSchema } from './evaluation-case'
-import { EvaluationWorkspaces } from './evaluation-workspaces'
+import { EvaluationWorkspaces, type HostFolders } from './evaluation-workspaces'
 import { EvaluatorVault, VaultUnavailable } from './evaluator-vault'
 import { FamilyPartitions, partitionSchema } from './family-partitions'
 import { releaseBlockers } from './release-claim'
@@ -96,7 +96,15 @@ const actInput = z.discriminatedUnion('action', [
 
 export type DatasetContext = Pick<
   Context,
-  'secrets' | 'executionSnapshots' | 'projects' | 'requests' | 'invocation'
+  | 'secrets'
+  | 'executionSnapshots'
+  | 'projects'
+  | 'requests'
+  | 'invocation'
+  | 'contracts'
+  | 'sessions'
+  | 'workspaces'
+  | 'agentUsage'
 >
 /** Opens the database for one project, after checking that the caller may use it. */
 export type WithProjectDb = <T>(
@@ -104,7 +112,7 @@ export type WithProjectDb = <T>(
   work: (db: EvaluationsDb) => T | Promise<T>
 ) => Promise<T>
 
-const uploads = new CaseUploads()
+export const uploads = new CaseUploads()
 const verifying = new Map<string, Promise<unknown>>()
 let checkedForLeftovers = false
 
@@ -113,11 +121,11 @@ export function resetDatasets(): void {
   checkedForLeftovers = false
 }
 
-function isEvaluator(context: DatasetContext): boolean {
+export function isEvaluator(context: DatasetContext): boolean {
   return context.invocation?.kind === 'desktop'
 }
 
-function requireEvaluator(context: DatasetContext): string {
+export function requireEvaluator(context: DatasetContext): string {
   if (!isEvaluator(context) || !context.invocation) {
     throw new Error('scope_denied')
   }
@@ -129,7 +137,10 @@ export async function openDatasets(
   context: DatasetContext,
   db: EvaluationsDb,
   project: string,
-  { createKey = false } = {}
+  {
+    createKey = false,
+    hostFolders = null
+  }: { createKey?: boolean; hostFolders?: HostFolders | null } = {}
 ) {
   const vault = await (createKey
     ? EvaluatorVault.create(context.secrets, holdsSealedCases(db))
@@ -137,18 +148,18 @@ export async function openDatasets(
   const bases = snapshotBases(context, project)
   const cases = new CaseStore(db, vault, project)
   const partitions = new FamilyPartitions(cases, vault)
-  const workspaces = new EvaluationWorkspaces(db, project, bases)
+  const workspaces = new EvaluationWorkspaces(db, project, bases, hostFolders)
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, bases)
   if (!checkedForLeftovers) {
     checkedForLeftovers = true
-    await workspaces.removeAbandonedTests()
+    await workspaces.removeAbandoned()
   }
-  return { bases, cases, partitions, workspaces, experiments }
+  return { bases, cases, partitions, workspaces, experiments, vault }
 }
-type Datasets = Awaited<ReturnType<typeof openDatasets>>
+export type Datasets = Awaited<ReturnType<typeof openDatasets>>
 
 /** Reasons the panel can explain. Anything else is an error. */
-async function answer<T extends object>(
+export async function answer<T extends object>(
   work: () => Promise<T>
 ): Promise<T | { problem: string; detail: string | null }> {
   try {

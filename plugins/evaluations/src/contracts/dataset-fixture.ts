@@ -37,6 +37,7 @@ export async function openDatasetFixture() {
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
   return {
     db,
+    vault,
     cases,
     partitions,
     workspaces,
