@@ -1,9 +1,9 @@
+import { DIGEST, TOKEN, hasExactKeys, matches } from './wire-values.js'
+
 export const OBJECTIVE_COMPARISON_VERSION = 1
 export const COMPARISON_CANDIDATE_LIMIT = 200
 export const COMPARISON_METRIC_LIMIT = 16
 
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
-const DIGEST = /^[0-9a-f]{64}$/
 const CONSTRAINT_STATUSES = ['passed', 'failed', 'unknown']
 const COMPARISON_KEYS = [
   'version',
@@ -19,14 +19,10 @@ const METRIC_KEYS = ['id', 'unit', 'direction', 'tolerance', 'limit']
 const MEASUREMENT_KEYS = ['value', 'unit', 'uncertainty', 'samples', 'reason', 'evidence']
 const POLICY_KEYS = ['mode', 'order', 'chosenId', 'incumbentId']
 
-const isToken = (value) => typeof value === 'string' && TOKEN.test(value)
+const isToken = (value) => matches(value, TOKEN)
 const isTokenOrNull = (value) => value === null || isToken(value)
 const isFiniteOrNull = (value) => value === null || Number.isFinite(value)
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-const hasExactKeys = (value, keys) =>
-  isRecord(value) &&
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
 const isUnique = (values) => new Set(values).size === values.length
 const ownValue = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
 
@@ -75,7 +71,7 @@ function isMeasurement(measurement) {
       (entry) =>
         hasExactKeys(entry, ['id', 'digest']) &&
         isToken(entry.id) &&
-        (entry.digest === null || (typeof entry.digest === 'string' && DIGEST.test(entry.digest)))
+        (entry.digest === null || matches(entry.digest, DIGEST))
     )
   )
 }
