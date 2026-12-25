@@ -52,6 +52,9 @@ export function LinearIssueCommentFooter({
   }, [])
 
   const handleSubmit = useCallback(async () => {
+    if (submitting) {
+      return
+    }
     const bodyState = getCommentBodySubmitState(body)
     if (bodyState.status === 'empty') {
       return
@@ -104,7 +107,7 @@ export function LinearIssueCommentFooter({
         setSubmitting(false)
       }
     }
-  }, [body, issueId, onCommentAdded, providerSettings, workspaceId])
+  }, [body, issueId, onCommentAdded, providerSettings, submitting, workspaceId])
   const canSubmitComment = hasBoundedCommentBodyText(body)
 
   const handleKeyDown = useCallback(
@@ -124,6 +127,7 @@ export function LinearIssueCommentFooter({
     >
       <ImeTextarea
         ref={textareaRef}
+        readOnly={submitting}
         value={body}
         onChange={(e) => {
           setBody(e.target.value)

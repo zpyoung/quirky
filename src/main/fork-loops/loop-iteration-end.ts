@@ -1,6 +1,7 @@
 import { isQueueItemScoped } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { unfinishedTaskMarker } from '../../shared/fork-loops/loop-decision-rules'
 import type {
+  IterationEndReason,
   IterationEvidence,
   IterationPhase,
   LoopConfig
@@ -170,12 +171,7 @@ export async function endIteration(
   host.commit(
     isPaid
       ? {}
-      : {
-          iterationsCompleted: endReason === 'settled' ? ctx.n : row.iterationsCompleted,
-          costUsd: evidence.costUsd === null ? row.costUsd : (row.costUsd ?? 0) + evidence.costUsd,
-          skippedTicks: row.skippedTicks + skippedTicks,
-          nextIterationAt: null
-        },
+      : loopTotalsAfter(row, { n: ctx.n, endReason, costUsd: evidence.costUsd, skippedTicks }),
     null
   )
   if (!isPaid) {
@@ -183,4 +179,17 @@ export async function endIteration(
   }
   await pending
   await logIteration(ctx, evidence, endReason, skippedTicks)
+}
+
+/** The loop's running totals once an attempt has ended; only a settled one counts as completed. */
+export function loopTotalsAfter(
+  row: Pick<StoredLoop, 'iterationsCompleted' | 'costUsd' | 'skippedTicks'>,
+  ended: { n: number; endReason: IterationEndReason; costUsd: number | null; skippedTicks: number }
+): LoopPatch {
+  return {
+    iterationsCompleted: ended.endReason === 'settled' ? ended.n : row.iterationsCompleted,
+    costUsd: ended.costUsd === null ? row.costUsd : (row.costUsd ?? 0) + ended.costUsd,
+    skippedTicks: row.skippedTicks + ended.skippedTicks,
+    nextIterationAt: null
+  }
 }

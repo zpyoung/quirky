@@ -410,4 +410,92 @@ describe('flattenTerminalQuickCommand', () => {
     })
     expect(result.command).toBe('echo one; echo two')
   })
+
+  it.each([
+    ['LF', '\n'],
+    ['CR', '\r'],
+    ['CRLF', '\r\n']
+  ])('joins backslash-continued lines into one command with %s endings', (_name, lineBreak) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: ['docker run \\', '  --rm \\', '  my-image', 'echo done'].join(lineBreak),
+      appendEnter: true
+    })
+    expect(result.command).toBe('docker run   --rm   my-image; echo done')
+  })
+
+  it.each([
+    ['an escaped backslash', 'echo one\\\\\necho two', 'echo one\\\\; echo two'],
+    ['an escaped backslash and a continuation', 'echo one\\\\\\\n--two', 'echo one\\\\--two'],
+    ['an escaped trailing space', 'echo one\\ \necho two', 'echo one\\ ; echo two']
+  ])('separates or continues lines ending in %s as the shell would', (_name, body, expected) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: body,
+      appendEnter: true
+    })
+    expect(result.command).toBe(expected)
+  })
+
+  it('drops comment lines without letting them swallow later commands', () => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: '#!/bin/sh\r\n# build \\\r\npnpm build\r\n  # test\r\npnpm test # all',
+      appendEnter: true
+    })
+    expect(result.command).toBe('pnpm build; pnpm test # all')
+  })
+
+  it.each([
+    [
+      'a # line holding the closing double quote',
+      'git commit -m "title\n\n#123"\ngit push',
+      'git commit -m "title; #123"; git push'
+    ],
+    [
+      'a # line between double-quoted lines',
+      'claude "Say \\"hi\\"\n# Rules\n- a"',
+      'claude "Say \\"hi\\"; # Rules; - a"'
+    ],
+    ['a # line in single quotes', "claude 'Do \"this\n# Rules'", "claude 'Do \"this; # Rules'"],
+    ['a # line in ANSI-C quotes', "echo $'it\\'s\n# one'", "echo $'it\\'s; # one'"],
+    ['a continuation in double quotes', 'echo "one \\\ntwo"', 'echo "one two"'],
+    ['a backslash in single quotes', "echo 'one\\\ntwo'", "echo 'one\\; two'"]
+  ])('keeps quoted text for %s', (_name, body, expected) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: body,
+      appendEnter: true
+    })
+    expect(result.command).toBe(expected)
+  })
+
+  it.each([
+    ['a comment line', "# don't\necho one\n# two\necho two", 'echo one; echo two'],
+    ['a trailing comment', "echo one # don't\n# two\necho two", "echo one # don't; echo two"],
+    ['a continued comment', "echo one \\\n# don't\n# two\necho two", "echo one # don't; echo two"],
+    ['an escaped quote', "echo don\\'t\n# two\necho two", "echo don\\'t; echo two"]
+  ])('does not open a quote at the apostrophe in %s', (_name, body, expected) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: body,
+      appendEnter: true
+    })
+    expect(result.command).toBe(expected)
+  })
+
+  it('leaves a comments-only command as saved', () => {
+    const command = {
+      id: 'test',
+      label: 'Test',
+      command: '# one\n# two',
+      appendEnter: true
+    } as const
+    expect(flattenTerminalQuickCommand(command)).toBe(command)
+  })
 })

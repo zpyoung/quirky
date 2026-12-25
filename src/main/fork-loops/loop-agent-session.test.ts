@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
+import type { RuntimeTerminalWait } from '../../shared/runtime-terminal-contracts'
+import { TUI_IDLE_POLL_INTERVAL_MS } from '../runtime/quirky-runtime-postlude'
 import {
   awaitAgentReady,
   holdUntilPaneLive,
@@ -13,12 +15,14 @@ import {
 import { createInputAttribution } from './input-attribution'
 import type { LoopDriverRuntime } from './loop-driver-types'
 
+/** The composer marker never shows unless `runtime` says otherwise. */
 function readyArgs(runtime: LoopDriverRuntime, ptyId: string | undefined = 'pty-1') {
   const clock = { now: 0 }
   return {
     clock,
     args: {
-      runtime,
+      runtime: { waitForFreshWorkerComposer: failingWait('timeout'), ...runtime },
+      agent: 'claude' as const,
       handle: 'term-1',
       ...(ptyId ? { ptyId } : {}),
       signal: new AbortController().signal,
@@ -92,14 +96,119 @@ describe('awaitAgentReady readiness failures', () => {
     expect(read).toHaveBeenCalledWith('pty-1')
   })
 
-  it('reports crashed at the deadline when the pty is live but never became ready', async () => {
-    const clock = { now: 0 }
+  const LIVE: PtyLivenessVerdict = { status: 'live', ptyIds: ['pty-1'] }
+
+  it.each([
+    ['live', 'agent', 'ready', LIVE],
+    ['live', 'unknown', 'ready', LIVE],
+    ['live', 'shell', 'crashed', LIVE],
+    ['not yet inventoried', 'agent', 'ready', null],
+    ['not yet inventoried', 'shell', 'crashed', null],
+    ['exited', 'unknown', 'crashed', { status: 'exited' }]
+  ] as const)(
+    'at the deadline, reads a silent agent whose pty is %s with %s in front as %s',
+    async (_pty, foreground, readiness, verdict) => {
+      const clock = { now: 0 }
+      const { args } = readyArgs({
+        waitForTerminal: failingWait('timeout', clock),
+        getPtyLivenessVerdict: () => verdict,
+        readLaunchedAgentForeground: async () => foreground
+      })
+
+      expect(await awaitAgentReady({ ...args, now: () => clock.now })).toBe(readiness)
+    }
+  )
+})
+
+describe('awaitAgentReady waits', () => {
+  const waitOf = (answer: Partial<RuntimeTerminalWait>): RuntimeTerminalWait => ({
+    handle: 'term-1',
+    condition: 'tui-idle',
+    satisfied: false,
+    status: 'running',
+    exitCode: null,
+    ...answer
+  })
+
+  /** Answers at once while the dialog is up, as the runtime does; throws rather than hang a spin. */
+  function openDialog() {
+    let calls = 0
+    return vi.fn(async () => {
+      calls += 1
+      if (calls > 1000) {
+        throw new Error('spun without yielding')
+      }
+      return waitOf({ blockedReason: 'agent-trust-workspace' })
+    })
+  }
+
+  it('lets the user answer an open dialog', async () => {
+    const waitForTerminal = openDialog()
+    const { args } = readyArgs({ waitForTerminal })
+    setTimeout(() => waitForTerminal.mockResolvedValue(waitOf({ satisfied: true })), 10)
+
+    expect(await awaitAgentReady({ ...args, pollMs: 1 })).toBe('ready')
+    expect(args.onBlocked).toHaveBeenCalledTimes(1)
+    expect(args.onUnblocked).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the composer of a Claude whose title is off as ready', async () => {
     const { args } = readyArgs({
-      waitForTerminal: failingWait('timeout', clock),
-      getPtyLivenessVerdict: () => ({ status: 'live', ptyIds: ['pty-1'] })
+      waitForTerminal: () => new Promise(() => {}),
+      waitForFreshWorkerComposer: async () => waitOf({ satisfied: true })
     })
 
-    expect(await awaitAgentReady({ ...args, now: () => clock.now })).toBe('crashed')
+    expect(await awaitAgentReady(args)).toBe('ready')
+  })
+
+  it('ends the wait when the agent exits before its composer shows', async () => {
+    const { args } = readyArgs({
+      waitForTerminal: failingWait('terminal_exited'),
+      waitForFreshWorkerComposer: () => new Promise(() => {}),
+      getPtyLivenessVerdict: () => ({ status: 'exited' })
+    })
+
+    expect(await awaitAgentReady(args)).toBe('crashed')
+  })
+
+  it('finds a dialog at the deadline that the composer wait of OpenCode does not report', async () => {
+    const { args, clock } = readyArgs({
+      waitForTerminal: async () => waitOf({ blockedReason: 'agent-trust-workspace' }),
+      waitForFreshWorkerComposer: async (_handle, _agent, timeoutMs) => {
+        if (clock.now === 0) {
+          clock.now += timeoutMs
+          throw new Error('timeout')
+        }
+        return waitOf({ satisfied: true })
+      }
+    })
+
+    expect(await awaitAgentReady({ ...args, agent: 'opencode', pollMs: 1 })).toBe('ready')
+    expect(args.onBlocked).toHaveBeenCalledTimes(1)
+    expect(args.onUnblocked).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a stop end the wait on an open dialog', async () => {
+    const { args } = readyArgs({ waitForTerminal: openDialog() })
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 10)
+
+    expect(await awaitAgentReady({ ...args, pollMs: 1, signal: controller.signal })).toBe('aborted')
+  })
+
+  it('waits long enough for the idle sweep that alone sees some agents at rest', async () => {
+    const { args, clock } = readyArgs({
+      waitForTerminal: async (_handle, options) => {
+        const timeoutMs = options?.timeoutMs ?? 0
+        if (timeoutMs <= TUI_IDLE_POLL_INTERVAL_MS) {
+          clock.now += timeoutMs
+          throw new Error('timeout')
+        }
+        return waitOf({ satisfied: true })
+      }
+    })
+
+    expect(await awaitAgentReady(args)).toBe('ready')
   })
 })
 

@@ -47,6 +47,9 @@ function patchPaths(patch: string): string[] {
  *  other row, and for a call that did not complete. */
 export function editedPathsOfItem(body: AgentJournalItemBody): string[] {
   if (body.kind === 'diff') {
+    if (body.paths !== undefined) {
+      return body.paths
+    }
     // Codex names a multi-file change by its count, which is no path.
     return MULTI_FILE_DIFF_PATH.test(body.path) ? [] : [body.path]
   }
