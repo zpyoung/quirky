@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.0.0",
-  "description": "Read-only overview of pipeline runs across pipelines and definition revisions.",
+  "version": "1.2.0",
+  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -19,7 +19,11 @@
     "jobs": 1,
     "schedules": 1,
     "panels.project": 1,
-    "ui.slots": 1
+    "ui.slots": 1,
+    "executionSnapshots": 1,
+    "secrets": 1,
+    "pullRequests": 1,
+    "repositoryReviews": 1
   },
   "capabilities": [
     {
@@ -36,9 +40,26 @@
     },
     {
       "kind": "panel:invoke"
+    },
+    {
+      "kind": "executionSnapshots:run"
+    },
+    {
+      "kind": "secrets"
+    },
+    {
+      "kind": "events:subscribe"
+    },
+    {
+      "kind": "pullRequests:read"
     }
   ],
   "contributes": {
+    "events": [
+      {
+        "on": "pullRequest.observed"
+      }
+    ],
     "panels": [
       {
         "id": "overview",
@@ -76,6 +97,41 @@
         "internal": true
       },
       {
+        "id": "datasets.read",
+        "title": "Read datasets",
+        "internal": true
+      },
+      {
+        "id": "datasets.upload",
+        "title": "Receive a case file",
+        "internal": true
+      },
+      {
+        "id": "datasets.act",
+        "title": "Change datasets",
+        "internal": true
+      },
+      {
+        "id": "reviews.read",
+        "title": "Read reviewer comparisons",
+        "internal": true
+      },
+      {
+        "id": "reviews.act",
+        "title": "Change reviewer comparisons",
+        "internal": true
+      },
+      {
+        "id": "outcomes.read",
+        "title": "Read delivery outcomes",
+        "internal": true
+      },
+      {
+        "id": "outcomes.act",
+        "title": "Record delivery outcomes",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -96,6 +152,34 @@
       },
       {
         "id": "panel.action",
+        "access": "project"
+      },
+      {
+        "id": "datasets.read",
+        "access": "project"
+      },
+      {
+        "id": "datasets.upload",
+        "access": "project"
+      },
+      {
+        "id": "datasets.act",
+        "access": "project"
+      },
+      {
+        "id": "reviews.read",
+        "access": "project"
+      },
+      {
+        "id": "reviews.act",
+        "access": "project"
+      },
+      {
+        "id": "outcomes.read",
+        "access": "project"
+      },
+      {
+        "id": "outcomes.act",
         "access": "project"
       }
     ],
@@ -138,6 +222,36 @@
       {
         "pluginKey": "quirky.pipelines",
         "name": "runs.changes",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.list",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.get",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.snapshot",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.evidence",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "artifacts.get",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.issues",
+        "name": "lookup",
         "version": 1
       }
     ]

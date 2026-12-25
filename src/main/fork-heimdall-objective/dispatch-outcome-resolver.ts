@@ -9,6 +9,7 @@ import {
 import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import { requireObjectiveOriginalDispatchFingerprint } from '../../shared/fork-heimdall-objective/decision-context'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import { judgmentFailureClassification } from '../../shared/fork-heimdall/judgment/objective-judgment-policy'
 import { getErrorCode } from '../git/worktree-operation-options'
@@ -26,6 +27,7 @@ import {
   type ObjectiveWorkspaceChangesValidation
 } from './observed-workspace-changes'
 import type { ObjectiveStore } from './objective-store'
+import { acceptsOwnershipDeclaration } from './ownership-declaration-report'
 import {
   readObjectiveRoleReport,
   type ObjectiveReportRole,
@@ -204,7 +206,17 @@ export async function resolveObjectiveDispatchOutcome(args: {
       attemptFingerprint: args.attempt.fingerprint,
       mailboxReportPath: evidence.reportPath,
       role: reportRole,
-      ...(args.action.kind === 'dispatch-node' ? { taskKey: args.action.taskKey } : {})
+      ...(args.action.kind === 'dispatch-node'
+        ? {
+            taskKey: args.action.taskKey,
+            acceptsDependencyRequest: acceptsDependencyRequests(args.binding.contract)
+          }
+        : {}),
+      ...(args.binding.contract.requirements ? { tracksRequirements: true } : {}),
+      ...(reportRole === 'planner' &&
+      acceptsOwnershipDeclaration(args.objectiveStore, args.binding.enrollment)
+        ? { tracksOwnership: true }
+        : {})
     })
   } catch (error) {
     const errorCode = getErrorCode(error) ?? null

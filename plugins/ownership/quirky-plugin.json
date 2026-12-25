@@ -1,0 +1,116 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "ownership",
+  "name": "Ownership",
+  "version": "1.0.0",
+  "description": "Finds who owns the code a change touches, records what they decided and can hold uncovered changes.",
+  "engines": {
+    "quirky": ">=__FIRST_V2_HOST__"
+  },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "profile": 1,
+    "invocation": 1,
+    "toolSource": 1,
+    "requests": 1,
+    "jobs": 1,
+    "schedules": 1,
+    "tools": 1,
+    "panels.project": 1,
+    "ui.slots": 1,
+    "executionSnapshots": 1,
+    "workspaces": 1,
+    "sessions": 1,
+    "sessions.directory": 1,
+    "agentUsage": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "profile:own" },
+    { "kind": "toolSource:read" },
+    { "kind": "requests:send" },
+    { "kind": "requests:verify" },
+    { "kind": "jobs:own" },
+    { "kind": "panel:invoke" },
+    { "kind": "executionSnapshots:run" },
+    { "kind": "workspaces:manage" },
+    { "kind": "sessions:manage" },
+    { "kind": "agentUsage:read" }
+  ],
+  "contributes": {
+    "tools": "tools.dispatch",
+    "panels": [
+      {
+        "id": "ownership",
+        "title": "Ownership",
+        "icon": "layers",
+        "location": "main",
+        "clientApi": 1,
+        "entry": "ownership.html"
+      }
+    ],
+    "commands": [
+      { "id": "open", "title": "Open Ownership", "internal": true },
+      { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "panel.read", "title": "Read ownership", "internal": true },
+      { "id": "panel.action", "title": "Change ownership", "internal": true },
+      { "id": "tools.dispatch", "title": "Ownership tools", "internal": true },
+      { "id": "job.tick", "title": "Follow ownership questions", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "panel.projects", "access": "projects" },
+      { "id": "panel.read", "access": "project" },
+      { "id": "panel.action", "access": "project" }
+    ],
+    "slots": [
+      {
+        "id": "settings-ownership",
+        "location": "settings",
+        "icon": "settings",
+        "when": "always",
+        "title": "Ownership",
+        "translations": {
+          "es": "Responsables",
+          "fr": "Responsables",
+          "ja": "担当領域",
+          "ko": "담당 영역",
+          "zh": "代码归属"
+        },
+        "command": "open"
+      }
+    ],
+    "jobs": [
+      {
+        "id": "ownership.follow",
+        "onActivation": true,
+        "version": 1,
+        "command": "job.tick"
+      }
+    ],
+    "provides": [
+      {
+        "name": "lookup",
+        "version": 1,
+        "handler": "provide.lookup",
+        "consumers": [
+          "quirky.issues",
+          "quirky.pipelines",
+          "quirky.workstreams",
+          "quirky.heimdall",
+          "lab.ownership-consumer"
+        ]
+      }
+    ],
+    "requests": [
+      { "pluginKey": "quirky.workstreams", "name": "scope.consult", "version": 2 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.consultations", "version": 2 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.answerConsultation", "version": 2 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.escalateConsultation", "version": 2 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.withdrawConsultation", "version": 2 }
+    ]
+  }
+}

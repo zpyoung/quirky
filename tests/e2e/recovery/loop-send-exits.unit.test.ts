@@ -1,6 +1,7 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { LoopDatabase } from '../../../src/main/fork-loops/loop-database'
 import { LoopDriver, type LoopDriverDeps } from '../../../src/main/fork-loops/loop-driver'
+import { LoopHandoffRecords } from '../../../src/main/fork-loops/loop-handoff-records'
 import { LoopStore } from '../../../src/main/fork-loops/loop-store'
 import { recordObservation } from './recovery-observation'
 
@@ -24,7 +25,7 @@ async function runLoopWithFailedSend(failure: 'before writing' | 'after writing'
     config: {
       promptSource: { kind: 'repeat', body: 'tidy the notes' },
       pacing: { kind: 'on-idle' },
-      sessionPolicy: 'continue',
+      sessionPolicy: failure === 'after writing' ? 'fresh' : 'continue',
       done: { check: { command: 'true', timeoutSeconds: 60, runWhen: 'every-iteration' } },
       caps: {},
       noProgress: false,
@@ -37,9 +38,11 @@ async function runLoopWithFailedSend(failure: 'before writing' | 'after writing'
     paneKey: 'tab-0:leaf-0',
     ptyId: 'pty-0'
   })
+  store.addSteerNote(LOOP, 'prefer small diffs')
 
   const panes = new Map([['tab-0:leaf-0', { handle: 'session-0', ptyId: 'pty-0' }]])
   const delivered: string[] = []
+  const prompts: string[] = []
   const files = new Map<string, string>()
   let sends = 0
   const runtime: LoopDriverDeps['runtime'] = {
@@ -61,13 +64,14 @@ async function runLoopWithFailedSend(failure: 'before writing' | 'after writing'
       closeMode: 'tab',
       ptyKilled: true
     }),
-    sendTerminalAgentPrompt: async (handle, _prompt, options) => {
+    sendTerminalAgentPrompt: async (handle, prompt, options) => {
       sends += 1
       if (sends === 1 && failure === 'before writing') {
         throw new Error('terminal_not_writable')
       }
       await options.beforeWrite?.('pty')
       delivered.push(handle)
+      prompts.push(prompt)
       if (sends === 1) {
         throw new Error('terminal_handle_stale')
       }
@@ -106,6 +110,7 @@ async function runLoopWithFailedSend(failure: 'before writing' | 'after writing'
       readUsage: async () => null,
       readUsageLimit: () => null
     },
+    handoffs: { records: new LoopHandoffRecords(database) },
     targets: async () => ({
       executionHostId: 'local',
       check: { type: 'local', cwd: '/notes' },
@@ -130,13 +135,23 @@ async function runLoopWithFailedSend(failure: 'before writing' | 'after writing'
     },
     pollMs: 10
   })
+  const observe = () => ({
+    delivered: [...delivered],
+    prompts: [...prompts],
+    sessionsStarted: panes.size - 1,
+    endings: store.listIterations(LOOP).map(({ n, attempt, endReason }) => [n, attempt, endReason]),
+    state: store.getLoop(LOOP)?.state,
+    pauseReason: store.getLoop(LOOP)?.pauseReason
+  })
   driver.start()
   await driver.whenIdle()
   return {
-    delivered,
-    sessionsStarted: panes.size - 1,
-    endings: store.listIterations(LOOP).map(({ attempt, endReason }) => [attempt, endReason]),
-    state: store.getLoop(LOOP)?.state
+    ...observe(),
+    resume: async () => {
+      driver.resume()
+      await driver.whenIdle()
+      return observe()
+    }
   }
 }
 
@@ -155,21 +170,29 @@ it('delivers a Loop prompt once when the first send fails before writing', async
   })
 })
 
-// Known exception, not a goal: docs/reference/recovery-guarantees.md lists it as a gap.
-it('delivers a Loop prompt twice when the first send writes it and then fails', async () => {
+it('pauses instead of sending a Loop prompt again when the send writes it and then fails', async () => {
   const loop = await runLoopWithFailedSend('after writing')
 
-  expect(loop.delivered).toEqual(['session-0', 'session-1'])
-  expect(loop.endings).toEqual([
-    [0, 'crashed'],
-    [1, 'settled']
-  ])
+  expect(loop.delivered).toEqual(['session-0'])
+  expect(loop.sessionsStarted).toBe(0)
+  expect(loop.endings).toEqual([[1, 0, 'interrupted']])
+  expect(loop.state).toBe('paused')
+  expect(loop.pauseReason).toBe('unverifiable')
   recordObservation({
     request: 'native Loop prompt',
     owner: 'local folder',
     exit: 'after the side effect',
     lost: 'reply',
-    outcome: 'KNOWN GAP: driver sends the prompt again in a fresh session',
+    outcome: 'driver pauses the loop and sends nothing more until a person resumes',
     counters: { sessionsStarted: loop.sessionsStarted, promptsDelivered: loop.delivered.length }
   })
+
+  const resumed = await loop.resume()
+
+  expect(resumed.delivered).toEqual(['session-0', 'session-1'])
+  expect(resumed.prompts[1]).toContain('prefer small diffs')
+  expect(resumed.endings).toEqual([
+    [1, 0, 'interrupted'],
+    [1, 1, 'settled']
+  ])
 })

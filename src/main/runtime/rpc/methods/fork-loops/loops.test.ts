@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
+import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
@@ -11,12 +15,14 @@ import type {
 } from '../../../../../shared/fork-loops/loop-types'
 import { RUNTIME_CAPABILITIES } from '../../../../../shared/protocol-version'
 import { LoopDatabase } from '../../../../fork-loops/loop-database'
+import { LoopHandoffRecords } from '../../../../fork-loops/loop-handoff-records'
 import { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStore } from '../../../../fork-loops/loop-store'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { mapRuntimeError } from '../../errors'
 import { ALL_RPC_METHODS } from '../index'
+import { LOOP_CHECKPOINT_METHODS } from './loop-checkpoints'
 import { LOOPS_METHODS } from './loops'
 import { bindLoopService } from './service-binding'
 
@@ -84,6 +90,7 @@ function createHarness() {
     store,
     runtime: {},
     driverDeps: {
+      handoffs: { records: new LoopHandoffRecords(database) },
       observer: { observeIteration: vi.fn() },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
       tools: {
@@ -174,7 +181,45 @@ describe('loops RPC registration', () => {
     expect(LOOPS_RUNTIME_CAPABILITY).toBe('loops.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY)
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+    expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_HANDOFF_RUNTIME_CAPABILITY)
+    expect(LOOPS_HANDOFF_RUNTIME_CAPABILITY).toBe('loops.handoff.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_REFEREE_RUNTIME_CAPABILITY)
+    expect(LOOPS_REFEREE_RUNTIME_CAPABILITY).toBe('loops.referee.v1')
   })
+})
+
+describe('loop checkpoint RPC', () => {
+  const params = {
+    [LOOP_CHECKPOINT_CHANNELS.list]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.preview]: { loopId: 'loop-seed', checkpoint: 1 },
+    [LOOP_CHECKPOINT_CHANNELS.apply]: {
+      loopId: 'loop-seed',
+      checkpoint: 1,
+      token: 'abc',
+      paths: ['src/app.ts']
+    },
+    [LOOP_CHECKPOINT_CHANNELS.export]: { loopId: 'loop-seed', checkpoint: 1 },
+    [LOOP_CHECKPOINT_CHANNELS.keepCurrent]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.recordEffect]: { loopId: 'loop-seed', description: 'deployed' }
+  }
+
+  it.each(Object.entries(params))(
+    'serves %s to workspace clients and says so when the host keeps none',
+    async (name, valid) => {
+      expect(ALL_RPC_METHODS.map((registered) => registered.name)).toContain(name)
+      const method = eraseRpcMethods(LOOP_CHECKPOINT_METHODS).find(
+        (candidate) => candidate.name === name
+      )
+      expect(method?.permission).toBe('workspace')
+      expect(method?.params?.safeParse({ ...valid, force: true }).success).toBe(false)
+      const { ctx } = createHarness()
+      await expect(
+        (async () => method?.handler(method.params?.parse(valid), ctx))()
+      ).rejects.toMatchObject({ code: 'loop_checkpoint_unavailable' })
+    }
+  )
 })
 
 describe('loops RPC params', () => {

@@ -1,10 +1,14 @@
 # Evaluations (`quirky.evaluations`)
 
-Shows how pipeline runs went, across pipelines and definition revisions. It reads the run history
-that [Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace or an issue.
+Shows how pipeline runs went, across pipelines and definition revisions, what became of the issues
+they worked on, keeps reviewed [datasets](#datasets) for testing reviewers and agents, and
+[compares reviewers](#comparing-reviewers) on them. It reads the run history that
+[Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace, a pull request or
+an issue.
 
-It shows **execution**: whether the stages finished, how long they took, who had to step in and what
-the agents cost. A completed run is not proof that the change was correct, merged or kept.
+**Execution** says whether the stages finished, how long they took, who had to step in and what the
+agents cost. A completed run is not proof that the change was correct, merged or kept.
+[Delivery outcomes](#delivery-outcomes) is about that, and is off until you turn it on.
 
 ## Build and package
 
@@ -31,11 +35,14 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
 2. In Settings → Plugins, approve Evaluations and choose its projects or folders.
 3. Allow Pipelines to use the same projects. It needs a version that lists `quirky.evaluations` as a
    consumer of `runs.list`, `runs.get` and `runs.changes`. An older one still runs pipelines, and
-   Evaluations says that access is missing.
+   Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
+   `runs.evidence` and `artifacts.get`. Delivery outcomes also read `runs.snapshot` and
+   `runs.evidence`, and `lookup` of [Issues](../issues/README.md). Showing the text of a finding uses
+   `artifacts.get`.
 4. Open **Evaluations** from Settings.
 
 On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
-only read. Pausing and deleting need the desktop app on the host. On a headless host, disable the
+only read. Pausing, deleting, and recording or correcting outcomes need the desktop app on the host. On a headless host, disable the
 plugin instead and delete its data folder.
 
 The panel lists up to 150 runs and 50 revisions at a time so that a phone can receive them. The
@@ -57,24 +64,414 @@ one. Runs are stored by project and run ID, and an older revision never replaces
 
 What Pipelines can't say stays visible:
 
-- **Purpose.** Version 1 has no purpose, so its runs show "No purpose recorded". Experiments
+- **Purpose.** A run shows "No purpose recorded" when whoever started it gave none, or when
+  Pipelines has only version 1 of `runs.list` and `runs.get`, which has no purpose. Experiments
   (replay, optimization, shadow or any label this version doesn't know) are left out of the other
   numbers unless chosen.
-- **Interventions** are settled decisions, except the system's own. Version 1 doesn't say whether a
+- **Interventions** are settled decisions, except the system's own. Pipelines doesn't say whether a
   person or a coordinator agent settled one.
 - **Cost** keeps its quality and currency. Missing charges make a total partial, never zero.
 - **Details** are marked when a stage reaches the 50-record limit of version 1, when a run is larger
-  than the 64 KiB a request can carry, and when Pipelines no longer returns it.
+  than the 64 KiB a request can carry, and when Pipelines no longer returns it. Version 2 sends
+  every record in pages, so neither limit applies to it.
+
+## Delivery outcomes
+
+**Outcomes** answers what a completed run can't: which issues stayed fixed, and what each of those
+successes cost. Turn it on for a project by saving a **success rule** there. Until then nothing extra
+is asked for or stored. Version 1.2.0 asks for two new permissions, reading pull requests and
+receiving their events, so Quirky asks you to approve the plugin again.
+
+A paired phone or another computer can read all of it, except the text of findings, and can't record or
+decide anything.
+
+### When an issue counts as a success
+
+| Outcome   | Meaning                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| Confirmed | Delivered, meets the rule, and a person looked after the window ended and found no problem         |
+| Failed    | Reverted, reopened, corrected or a regression inside the window, or rejected, closed or abandoned  |
+| Pending   | A run or pull request is still open, or the window hasn't ended                                    |
+| Unknown   | Something is missing: a delivery, a CI result, an independent review, or the look after the window |
+
+The rule sets the window (7 or 30 days from the last delivery), whether CI and an independent review
+must pass, and optionally a quality bar, an hourly rate for human time and a total that includes
+experiments. Every change is a new version and the earlier ones stay. The report uses the newest.
+
+A problem after the window is shown but doesn't change the outcome of that window. A later pull
+request, commit or run for the same issue is not taken as corrective work: a person has to say so.
+A merge says nothing about deployment or production.
+
+### Where the facts come from
+
+| Fact                                                            | Source                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Runs, their cost, whether an agent started, verification        | Pipelines, `runs.*`                                                         |
+| The issue a run was started for, commits, reviews, pull request | Pipelines, `runs.snapshot@2` and `runs.evidence@2`                          |
+| Pull request state, CI and merge                                | The host's `pullRequest.observed` event, while the desktop app refreshes it |
+| Revert                                                          | A merged pull request seen that way whose text says it reverts another      |
+| Pull request state 1 hour, 7 days and 30 days after the merge   | The host's `repositoryReviews.inspect`                                      |
+| Issue open again                                                | `lookup` of Quirky Issues, at the same times                                |
+| Everything else                                                 | A person, with the time, a note and optionally a link                       |
+
+**Not collected automatically**, because no contract offers it: reviews and requested changes on
+GitHub or GitLab, corrective work, linked regressions, reverts Quirky hasn't seen, reopened issues in
+other trackers, deployment and production health, human minutes, and referee, reset or verification
+charges made outside a run. The panel lists these too. Evaluations never calls `gh` or a tracker.
+
+A merge counts from when Quirky first saw it, because the event has no time. The later checks run in
+the plugin's job. Each is saved before it asks, so one that a restart cut short is made again, and one
+that was due while Quirky was closed is made at the next start. After 6 attempts without an answer it
+is marked as given up.
+
+### Linking work to issues
+
+Runs link to the issue they were started for, and pull requests to their runs or to the one known
+issue that their branch or title names. When several match, or only the description mentions an
+issue, the link waits under **Links to settle** and counts for nothing. One issue can have several
+runs and pull requests. A pull request that only an experiment made is no delivery, and neither is one
+titled `Revert "…"`. A person can link, unlink or take back anything; that adds an entry and never
+removes one, and a source can't undo it later.
+
+### What a success costs
+
+The report covers issues whose first live run started in the chosen period, and counts each whole.
+
+- **Delivery cost** is every live run up to the end of the window, with abandoned attempts and fixes,
+  plus referee, reset, verification and other charges recorded for the issue. It is divided by the
+  distinct confirmed issues.
+- A charge counts once by its run or operation ID, also when several issues share it. A later amount
+  for the same operation replaces the earlier one.
+- Replay, optimization, shadow and validation are never part of it and never add an issue. The rule
+  can add a second total that includes them.
+- Amounts are whole millionths, added per currency and never converted.
+- A missing charge, a run that is still going or an issue without an outcome makes the figure "not
+  final". Without a confirmed
+  success there is no figure.
+- The quality bar compares successes with issues. Cost never affects it.
+
+### What checks and reviews caught
+
+**Outcomes → See what checks and reviews caught** shows which reviewers and checks found real
+defects, what earlier ones missed, and what finding and fixing them took. It reads the records that
+Pipelines keeps for the same runs, and is part of following outcomes: with that off, nothing is asked
+for or stored. The date, revision, task and risk filters choose issues as the outcomes report does.
+
+A **finding** is anything a reviewer, a check, the pull request's checks or the time after delivery
+objected to. Only a person makes it a defect, in the desktop app and with a reason:
+
+| Decision                   | Effect                                                                            |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| A defect of its own        | Counts as one distinct defect                                                     |
+| The same as another defect | Joins that defect, so each check and reviewer that found it counts once for it    |
+| False alarm                | Counts against the precision of whoever raised it                                 |
+| Disputed, not decided      | Counts for nothing yet, and makes a cost per caught defect "not final"            |
+| Flaky check                | Counts for nothing. The page says when a check also passed on the very same input |
+
+Findings that share a name are suggested as the same defect and never joined on their own, because
+Pipelines publishes no place in the code to compare. A finding that a later review left out, or that a
+person let pass, is shown as such and is not a false alarm. Who raised a finding stays hidden until it
+is decided.
+
+A reviewer that rejected the work without naming a finding still gives one to decide. Until then it
+isn't said to have missed anything.
+
+A detector is a check or reviewer together with its revision, agent and model. A reviewer that Pipelines
+started names its own launch when it reports, so its verdict has that session's agent, time and cost,
+however many others were reviewing. Older records, and reviewers that someone started by hand, name no
+launch. Such a verdict belongs to a session when only that one was reviewing the same attempt. When
+several were, their verdicts are shown as one reviewer without an agent, and what each session cost
+stays with the session. A verdict that named a launch Pipelines can't place is given to nobody. Naming
+a launch doesn't prove who is reviewing, so no verdict from the tool counts as independent.
+
+A detector **missed** a defect only when all of this holds:
+
+1. It finished a look before a report of the defect, or alongside it. That includes one that passed a
+   repair before something else found the defect again. One that timed out or gave no verdict missed
+   nothing, and one whose verdict can't be read stays unknown.
+2. It was meant to catch it: it found the same defect elsewhere, its requirements include the one the
+   defect is about, or a person says so.
+3. The defect was in what it looked at: someone reported it on that same commit or folder manifest, or
+   a person confirmed it by looking again.
+
+If either of the last two isn't known, the page says which and the miss isn't counted.
+
+- **Spend** splits the delivery cost by what the sessions did. Whatever no session accounts for is
+  shown apart, so the parts always add up to the delivery cost of the outcomes report. When a run's cost
+  can't be split, its reviews count as charges that are missing.
+- **Cost per caught defect** divides review and verification charges by the defects that a check or
+  reviewer caught before delivery. Without one it is undefined, not zero.
+- **Waiting** counts looks that overlap once. Reviewer time and time running tests are sums.
+- A repair is **verified** when a detector that had reported the defect passes a later input, is known
+  not to have written it, and nothing reports the defect again, before or after delivery. Its cost is
+  the repair work and the looks up to then, without the reviews that ran alongside the first report.
+- Human minutes and experiments are shown apart, as in the outcomes report.
+- Shares have a 95% Wilson interval. Results are grouped by task, risk and environment, and only
+  detectors in one group can be compared.
+
+Pipelines doesn't publish what running tests costs, which environment a check ran in, or the commit
+that a pull request's checks ran on. The first is shown as not shared, and the others leave a miss
+undecided until a person confirms it. A check's input is known only when the project keeps the content
+of runs and the workspace had no uncommitted changes. Reopenings that Evaluations derives from an
+issue's status aren't findings. Record one as **Reopened** to judge it.
+
+These figures describe what happened. They don't show what would have happened without a check, and
+they change no pipeline, gate or run.
+
+## Datasets
+
+A case is work to do, plus hidden tests that judge it. **Datasets** lists the cases of a project
+and holds everything a person does with them.
+
+1. **Add a case.** Import a JSON file (the format is
+   [`src/dataset/evaluation-case.ts`](src/dataset/evaluation-case.ts)), add the built-in cases, or
+   open a run and choose **Make a case**. From a run, the brief, acceptance criteria, starting commit
+   and diff of one hand-over become the work. You supply the tests and labels in a
+   `quirky.evaluation-answers` file. This needs version 2 of the Pipelines run contract, with
+   content still kept for the run.
+2. **Run checks.** They rebuild the repository and compare it with the recorded tree, look for
+   answers that a participant could find, and run the hidden tests. A faulty case must fail exactly
+   the checks its defects name, and its reference solution must pass. A clean control must pass.
+3. **Review.** Read the case and admit or reject it. Only the desktop app on the host can.
+4. **Freeze partitions** by issue family.
+
+A case revision never changes. A correction is a new revision that needs its own checks and review.
+
+### Who sees what
+
+| Material                                                                     | Participant | Search, proposer, referee | Evaluator |
+| ---------------------------------------------------------------------------- | ----------- | ------------------------- | --------- |
+| Requirements, repository, change under review, environment                   | Yes         | Development cases         | Yes       |
+| Pass or fail and failed check names                                          | No          | Development cases         | Yes       |
+| Title, family, label, hidden tests, defects, reference solution, test output | No          | No                        | Yes       |
+
+Code enforces this, not convention:
+
+- **Workspace.** A participant gets a new Git repository in a temporary folder, with one commit for
+  the base and one for the change. It has no remotes, shared objects or other history. The base of a
+  real repository is copied as files, so upstream history and the path of the checkout stay behind.
+  Links that lead out of it are refused.
+- **Disk.** Hidden tests are written out only while they run. That is refused while any participant
+  workspace is open, and no participant workspace opens while they are there. Whoever runs a
+  participant must stop its agent before closing or submitting its workspace, and must save the
+  workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
+  review can still be using.
+- **Database.** For a private case, the work, answers, title, family, label, checks, notes and
+  results are encrypted. Its random ID, status, partition, content digest and whether its checks
+  passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
+  hosts, private cases are refused. They are never stored in the clear.
+- **Submissions.** A new repository reads the changed files, so nothing in the participant's own Git
+  data runs.
+- **Results.** `DatasetExperiments.searchFeedback` is the only result a search can read. It answers
+  for development cases, under random task IDs, and says nothing about the other partitions.
+- **Panel.** A paired phone or another computer sees only how many cases there are in each state.
+
+What it can't stop: an agent that runs as the same system user has the user's rights. It could ask the
+system's secret store for keys or read another program's memory, and submitted code runs without a
+sandbox beside the hidden tests, so it could forge a result. Run untrusted participants in a
+container or as another user.
+
+Tests judge behaviour, so any correct fix passes. A crash, timeout or incomplete report is **no
+result**. It never counts as a pass or a failure.
+
+### Partitions
+
+- **Development** is for trying ideas. A search sees nothing else.
+- **Validation** compares one fixed shortlist.
+- **Holdout** tests one final candidate from that shortlist.
+
+A freeze is refused when cases in different partitions share an issue, pull request, run or artifact,
+or are nearly the same, also after renaming. Earlier frozen revisions count too. A family can't move to
+a more protected partition. When a search starts after validation or holdout results exist, those
+cases are retired: they, their family and copies of them can only be used for development, and the
+next round needs new ones. Only the newest freeze can start an experiment.
+
+A set with an empty partition, a family without both a faulty case and a clean control, published
+answers, or a holdout below 3 families, 5 faulty cases and 5 clean controls is marked
+**exploratory**. That size is a floor against obvious overclaiming, not proof of statistical power. A
+release claim is blocked by a too small, published, exposed, changed, unverified or untested holdout.
+
+### Built-in cases
+
+`src/seeds/` has a faulty case and a clean control for each of these:
+
+| Family                          | Defect                                                     |
+| ------------------------------- | ---------------------------------------------------------- |
+| `issue-1011-empty-verification` | Nothing was tested, and the change counted as verified     |
+| `issue-1012-stale-completion`   | A late result moved a replacement run on                   |
+| `issue-1013-unknown-git-state`  | A commit or status that Git couldn't read counted as clean |
+
+All six are **synthetic**: small repositories written for this purpose. Each defect was reproduced in
+the native pipeline code of the time, and the case records the commits. The original GitHub issues
+are deleted.
+
+**The answers to all six are public**, because they are committed to this repository: hidden tests,
+labels, defects and reference solutions. Any agent with a checkout of Quirky can read them, and
+models may be trained on them. Quirky records that on the cases and on private imports that are
+nearly the same as one. They are good for development and for trying out the tools, and can never
+support a release claim. Never commit a private holdout to a repository.
+
+### Removing sensitive text
+
+- **Redact** adds a revision without the text and erases the earlier ones, also when only an
+  earlier one or a note holds it.
+- **Withdraw** erases the whole case.
+
+Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
+Text that someone copied from it into a reviewer's prompt or skills stays.
+
+Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
+Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
+touch datasets.
+
+Bases from a repository need a Git worktree of it on the same computer. Folder workspaces and remote
+hosts can't supply one, and the panel says so. A case that carries its own files works everywhere.
+
+## Comparing reviewers
+
+**Reviewers** gives two or more reviewers the same cases and counts which known defects each one
+finds. It never changes a pipeline or which reviewer one uses.
+
+1. **Add a comparison.** Choose a `quirky.reviewer-experiment` file (the format is
+   [`src/reviews/review-plan.ts`](src/reviews/review-plan.ts)) or add the sample. The plan pins each
+   reviewer's prompt, skills (as text, with their revision), agent, model, effort and tools, and the
+   number of repeats, scoring rules and budget. It names the **one** setting that differs. A plan
+   whose reviewers differ in anything else is refused.
+2. **Approve it.** Nothing starts before someone approves that exact plan in the desktop app on the
+   host. The purpose decides the cases: `search` uses development, `shortlist` validation and
+   `qualification` the holdout, with the rules in [Partitions](#partitions).
+3. **Wait.** Cases and reviewers run in random order, one review at a time, each in a new workspace.
+   Both reviewers take a case before the next one starts. A crash never starts a review twice, and a
+   recorded one that it interrupted is replayed.
+4. **Decide about findings** that no rule could place. The page doesn't say who reported them, and
+   the results hide counts that would until all are decided. A decision is final.
+
+### What a reviewer gets
+
+Its own prompt and skills, the requirements, the environment notes, and a disposable repository with
+the code before and after the change. It gets no title, label, defect, hidden test, reference
+solution, author transcript, other review or later commit. It answers with a `review.json`: for each
+finding a place, severity, expected and observed behaviour, and a reproduction or a place that shows
+it. Every review of a case must read the same commit, or it doesn't run.
+
+### Budget
+
+`maxReviews` must cover every review, so that no reviewer misses cases. `minutesPerReview` ends a
+review that takes longer. `maxSpend` stops the comparison before a review could pass it, with an equal
+share for each review, and also when a review doesn't report its cost.
+
+### Starting agents is refused today
+
+A plan with `"runner": { "kind": "sessions" }` describes a new agent session for each review. Quirky
+refuses it when you add it and lists why. The published plugin contracts (`sessions@1`,
+`workspaces@1`, `agentUsage@1`) pass on a model and an effort, but they can't:
+
+- limit the tools a reviewer may use,
+- keep it from writing to the source checkout or to delivery systems such as GitHub,
+- leave out the user's own agent instructions, skills and plugins, or
+- measure or cap what a session in a plugin's own folder costs.
+
+Such reviewers wouldn't be matched or contained, and a prompt that asks nicely isn't a limit.
+`ENFORCED` in [`src/reviews/session-reviewer.ts`](src/reviews/session-reviewer.ts) lists what each
+contract version enforces. When a host contract closes these gaps, add its version there and request
+`sessions` and its capability in the manifest. The plugin doesn't ask for that right before it can
+use it.
+
+A `recorded` plan works now. It replays reports you already have, matched to a case by the digest of
+what the participant gets. It starts no agent, costs nothing and always gives the same result, so CI
+uses it.
+
+### Scoring
+
+| Measure                                     | Counted from                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| Known defects found (recall)                | Defects in completed reviews, and again with incomplete ones     |
+| Decided findings that were real (precision) | Settled findings. Undecided ones are counted apart               |
+| Clean controls with a false alarm           | Completed reviews of clean controls that are settled             |
+| Time, cost                                  | Median and range. A charge nobody reported makes a total partial |
+| Variability                                 | Lowest and highest repeat, and defects found only sometimes      |
+
+- A finding matches a known defect when it points near it **and** shares enough telling words with
+  it. The right line for another reason isn't a catch, so a person decides.
+- The same objection counts once in a review. Repeats are listed.
+- A timeout, a missing or unreadable report and a lost workspace are **incomplete**, never a pass.
+- `eligible` names the issue families a specialist is meant for. Both reviewers are also scored on
+  only those, and the comparison shows what the second one adds: new defects, false alarms, time and
+  cost, with the same objection counted once.
+
+With three reviewers or more, the results also compare each larger group with the one before it, such
+as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
+see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
+what the added reviewer found alone and what each of those defects cost. The result is
+**inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
+clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
+model, but every arm after the first still differs from it in the one named setting. This spend is
+offline evaluation and never part of a delivery cost.
+
+`REVIEW_SCORING_VERSION` covers all of this and is the same for every partition.
+
+### What a search may learn
+
+`developmentScore` in [`src/reviews/development-score.ts`](src/reviews/development-score.ts) is the
+only thing a search over reviewers should read. It answers for one candidate on development cases,
+with totals and digests. It holds no case, task, finding or answer, refuses validation and holdout
+comparisons, and has no totals until every finding is settled. Changing a holdout case can't change
+it.
+
+### Sample comparison: exploratory only
+
+> **This is not a measurement.** The reports, times and costs were written by hand for three families
+> with public answers. No model ran. It shows what a comparison looks like and says nothing about
+> which reviewer is better.
+
+It compares the prompt of the Bug fix pipeline's reviewer with one that adds asynchronous state
+changes, twice for each built-in case. The plan is
+[`src/seeds/sample-comparison.ts`](src/seeds/sample-comparison.ts), the full result is
+[`src/seeds/sample-comparison.results.json`](src/seeds/sample-comparison.results.json), and a test
+recomputes it. Both findings that no rule could place were decided to be false alarms.
+
+| All 6 cases, 2 repeats                 | Bug fix reviewer      | Async-state reviewer  |
+| -------------------------------------- | --------------------- | --------------------- |
+| Known defects found                    | 3/6                   | 3/5                   |
+| The same, incomplete reviews as misses | 3/6                   | 3/6                   |
+| Decided findings that were real        | 3/4                   | 3/4                   |
+| Clean controls with a false alarm      | 1/5                   | 1/6                   |
+| Completed reviews                      | 11/12, 1 out of time  | 11/12, 1 out of time  |
+| Median time                            | 1m 44s                | 2m 29s                |
+| Cost                                   | $2.22, 1 not reported | $3.10, 1 not reported |
+
+| Only `issue-1012-stale-completion` | Bug fix reviewer | Async-state reviewer |
+| ---------------------------------- | ---------------- | -------------------- |
+| Known defects found                | 0/2              | 2/2                  |
+| Clean controls with a false alarm  | 0/1              | 1/2                  |
+
+There, adding the second reviewer to the first finds 1 more defect and raises 1 more false alarm in
+the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
+
+### On other devices
+
+A paired phone or another computer sees only how many comparisons are in each state, as with
+datasets. Folder workspaces and remote hosts work when the cases carry their own files.
 
 ## Stored data
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
-summaries, stage details (including redacted check diagnostics), event IDs and positions. It holds
-no transcripts, briefs or credentials. Nothing expires on its own, and runs stay after Pipelines
-deletes them.
+summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
+also holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
+and times of checks and findings, and what people recorded, with their names. The text of a finding is
+read from Pipelines when someone opens it and is not stored. The text of a pull request is searched for issue IDs and not kept. Run
+history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
+criteria and diff, as Pipelines redacted them. Nothing expires on its own, and runs stay after
+Pipelines deletes them.
+
+The key for private cases belongs to the installed plugin. If you install Evaluations from another
+source or lose the system's key store, private cases can't be read again. Keep their files.
 
 - **Pause observation** stops all requests for a project and keeps its data.
-- **Delete stored runs** removes one project's data and leaves it paused. Do this before you revoke
+- **Stop following outcomes** stops collecting them and keeps what is there.
+- **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
+  what people recorded, and leaves it paused. Do this before you revoke
   a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
@@ -85,8 +482,23 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 
 ## Extending it
 
-- `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. `purpose`,
-  `parentRunId` and `parentAttempt` are already optional there.
+- `openDatasets` in `src/dataset/dataset-commands.ts` gives an experiment everything it needs:
+  `experiments.register`, `openWorkspace`, `scoreWorkspace` and `searchFeedback`. Give a participant
+  only what `tasks` and `openWorkspace` return.
+- `src/reviews/` compares reviewers. Scoring (`review-scoring.ts`, `finding-groups.ts`) is pure and
+  apart from storage (`review-store.ts`) and from running reviews (`review-runs.ts`). Stable IDs name
+  each finding, and each review keeps the digest of what it read and the digest of its reviewer's
+  settings.
+- `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
+  version 2 of `runs.list` and `runs.get` and falls back to version 1.
+- `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
+  pure: they take the ledger's records, the runs, a rule and the time.
+- `src/verification/` says what checks and reviews caught. `verification-visits.ts` turns records into
+  looks and findings, `defect-attribution.ts` groups and attributes them, and
+  `verification-spend.ts` splits the charges of the outcomes ledger. It has no ledger of its own.
+- `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
+  `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
+  records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
 

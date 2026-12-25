@@ -17,6 +17,7 @@ import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverRuntime, LoopEvidenceTools } from './loop-driver-types'
 import type { IterationSettlement } from './iteration-observer'
+import type { IterationOutcome } from './loop-iteration-prompt'
 import { appendLoopLogLine, type LoopWorkspaceTarget } from './loop-notes-file'
 import { usageDelta } from './loop-usage'
 
@@ -64,7 +65,8 @@ export function toRecord(row: StoredIteration): IterationRecord | null {
     markers: row.markers,
     protectedPathHits: row.protectedPathHits,
     checkpointCommit: row.checkpointCommit,
-    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim })
+    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
+    ...(row.promptSent === '' ? { unsent: true } : {})
   }
 }
 
@@ -166,6 +168,20 @@ async function checkpointCommit(
   } catch (error) {
     return { sha: null, error: `checkpoint commit failed: ${errorMessage(error)}` }
   }
+}
+
+/** An unconfirmed send ends `interrupted`, so resuming runs the same iteration number again. */
+export function iterationEndReason(
+  outcome: IterationOutcome,
+  stopped: boolean
+): IterationEndReason {
+  if (stopped) {
+    return 'stopped'
+  }
+  if (outcome.kind === 'unconfirmed') {
+    return 'interrupted'
+  }
+  return outcome.kind === 'crashed' ? 'crashed' : 'settled'
 }
 
 /** The persisted evidence of an attempt; a missing gather (aborted or crashed) leaves it empty. */

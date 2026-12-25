@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/workspace-creator-visibility'
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
 import { selectWorkspaceActivityFilterInputs } from './fork-workspace-activity-window/workspace-activity-filter-context'
+import { selectInheritedTagIndex } from './worktree-tags/inherited-tag-index'
 import { hydrateWorkspaceActivityWindow } from '../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 import type { WorkspaceReviewFilterContext } from './fork-workspace-review-filters/workspace-review-filter'
 import {
@@ -71,6 +72,7 @@ export function buildVisibleWorktreeOptionsFromState(
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: filters.alwaysShowDefaultBranchWorkspace,
     workspaceTagFilter: filters.workspaceTagFilter,
+    workspaceTags: selectInheritedTagIndex(state),
     repoMap,
     repos: state.repos,
     workspaceActivity: {

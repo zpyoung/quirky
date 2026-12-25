@@ -1,3 +1,5 @@
+import type { HandoffManifest } from '../../packages/plugin-sdk/handoff'
+import type { RefereeRecord } from '../../packages/plugin-sdk/referee'
 import type {
   IterationRecord,
   LoopCreateInput,
@@ -25,7 +27,13 @@ export const LOOPS_CHANNELS = {
 export const LOOPS_CHANGED_CHANNEL = 'loops:changed' as const
 
 /** A finished iteration plus the tail of the agent's output, which `IterationRecord` omits. */
-export type IterationDetail = IterationRecord & { outputTail: string | null }
+export type IterationDetail = IterationRecord & {
+  outputTail: string | null
+  /** What the worker inherited; absent without a handoff policy and on older hosts. */
+  handoff?: HandoffManifest
+  /** What was advised after it; absent without a referee and on older hosts. */
+  referee?: RefereeRecord
+}
 
 export type LoopsApi = {
   create: (input: LoopCreateInput) => Promise<LoopSnapshot>

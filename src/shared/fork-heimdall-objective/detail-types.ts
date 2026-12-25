@@ -17,6 +17,8 @@ import {
   ObjectiveWorkspaceKindSchema
 } from './contract-types'
 import { ObjectiveConflictSchedulingSchema } from './conflict-scheduling-types'
+import { ObjectiveDependencyWaitSchema } from './dependency-wait-types'
+import { ObjectiveOwnershipReviewSchema } from './ownership-review-types'
 import { ObjectiveParallelProjectionSchema } from './parallel-types'
 import { ObjectivePlanLintSchema } from './plan-lint'
 import {
@@ -25,6 +27,10 @@ import {
   OBJECTIVE_PLAN_REVIEW_TEXT_MAX_LENGTH,
   TaskKeySchema
 } from './plan-schema'
+import {
+  ObjectiveDetailRequirementsSchema,
+  ObjectiveRequirementStateSchema
+} from './requirement-contract'
 
 const IdSchema = z.string().trim().min(1).max(1_024)
 const TimestampSchema = z.number().int().nonnegative()
@@ -286,6 +292,10 @@ export const ObjectiveWorldSchema = z
     judgmentReports: z.array(JudgmentReportEvidenceSchema).optional(),
     parallel: ObjectiveParallelProjectionSchema.optional(),
     conflictScheduling: ObjectiveConflictSchedulingSchema.optional(),
+    requirements: ObjectiveRequirementStateSchema.optional(),
+    ownership: ObjectiveOwnershipReviewSchema.optional(),
+    /** Tasks suspended until another one is applied; absent when there are none. */
+    dependencyWaits: z.array(ObjectiveDependencyWaitSchema).optional(),
     judgment: JudgmentSnapshotSchema.optional()
   })
   .strict()
@@ -407,6 +417,7 @@ export const ObjectiveDetailSchema = z
     pendingPatch: ObjectiveDetailPendingPatchSchema.optional(),
     gates: z.array(ObjectiveDetailGateSchema).max(OBJECTIVE_GATES_MAX).optional(),
     noGateDeclared: z.literal(true).optional(),
+    requirements: ObjectiveDetailRequirementsSchema.optional(),
     asOfMs: TimestampSchema
   })
   .strict()

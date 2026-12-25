@@ -7,9 +7,30 @@ import { useAppStore } from '@/store'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { getAgentLabel } from '@/lib/agent-catalog'
+import { createHandoff, resolveHandoffPolicy } from '../../../packages/plugin-sdk/handoff'
+import { HANDOFF_INTERRUPTED_WRITE } from '../../../packages/plugin-sdk/handoff-fixtures'
+import { assessProgress, type RefereeRecord } from '../../../packages/plugin-sdk/referee'
+import { REFEREE_FIXTURES } from '../../../packages/plugin-sdk/referee-fixtures'
 import { LoopRail } from './LoopRail'
 import { LoopStatusStrip } from './use-terminal-pane-loop-rail'
 
+const HANDOFF_INTERRUPTED = {
+  request: HANDOFF_INTERRUPTED_WRITE.request,
+  policy: {
+    requested: 'continue',
+    session: 'lost',
+    host: {
+      freshSession: true,
+      continueSession: true,
+      workspace: 'shared',
+      memory: 'unverified'
+    }
+  }
+} as const
+
+const [STALLED] = REFEREE_FIXTURES.flatMap(({ expected, input }) =>
+  expected.reason === 'approach_repeated' ? [input] : []
+)
 const PANE_KEY = 'tab-1:leaf-1'
 const initialState = useAppStore.getInitialState()
 
@@ -321,6 +342,62 @@ describe('LoopRail', () => {
     expect(screen.getByText('FAIL parser.test.ts')).toBeInTheDocument()
     expect(screen.getByText('The parser still drops trailing commas.')).toBeInTheDocument()
     expect(screen.getByText('agent edited parser.ts')).toBeInTheDocument()
+  })
+
+  it('says what the session inherited and which isolation was missing', async () => {
+    const api = installApi()
+    const { policy, request } = HANDOFF_INTERRUPTED
+    const handoff = createHandoff({ ...request, resolution: resolveHandoffPolicy(policy) })
+    if (handoff.status !== 'ready') {
+      throw new Error(handoff.reason)
+    }
+    api.iterations.mockResolvedValue([iterationDetail({ n: 4, handoff: handoff.manifest })])
+    seed(makeLoop({ recentIterations: [iteration({ n: 4 })] }))
+
+    render(<LoopRail paneKey={PANE_KEY} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Iteration 4/ }))
+    })
+
+    expect(
+      screen.getByText('Verified results and notes (set to: The same conversation)')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/worked in the same folder/)).toBeInTheDocument()
+    expect(screen.getByText(/could not check what the agent remembers/)).toBeInTheDocument()
+    expect(screen.getByText(/an earlier attempt was cut off/)).toBeInTheDocument()
+  })
+
+  it('says what was advised, what the loop did about it and how it turned out', async () => {
+    const api = installApi()
+    const recommendation = assessProgress(STALLED)
+    const referee: RefereeRecord = {
+      version: 1,
+      policyRevision: 1,
+      at: STALLED.at,
+      basis: { subject: STALLED.subject, objective: STALLED.objective, attempt: '3' },
+      mode: 'advise',
+      source: 'rules',
+      recommendation,
+      veto: { reason: 'advisory_only', subject: null },
+      effective: null,
+      cost: { ms: 0, usd: 0 },
+      outcome: { attempt: '4', progress: 'none' }
+    }
+    api.iterations.mockResolvedValue([iterationDetail({ n: 4, referee })])
+    seed(makeLoop({ recentIterations: [iteration({ n: 4 })] }))
+
+    render(<LoopRail paneKey={PANE_KEY} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Iteration 4/ }))
+    })
+
+    expect(
+      screen.getByText(
+        'Start again in a new session: the same approach keeps ending in the same failure.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText('Nothing changed: this loop only shows advice.')).toBeInTheDocument()
+    expect(screen.getByText('Next iteration: no gain')).toBeInTheDocument()
   })
 
   it('shows the attempt that was opened, not another attempt of the same iteration', async () => {

@@ -1,4 +1,6 @@
 import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
@@ -32,6 +34,13 @@ const READER_SUPPORTED_PARK_REASON_KINDS = new Set<WatcherParkReason['kind']>([
   'coordinator-seat-lost'
 ])
 
+const OPT_IN_CAPABILITIES = {
+  requirements: HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  runtimeDependencies: HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
+} as const
+type OptInField = keyof typeof OPT_IN_CAPABILITIES
+const OPT_IN_FIELDS: readonly OptInField[] = ['requirements', 'runtimeDependencies']
+
 function negotiatedTypedParkReason(context: HeimdallWireProjectionContext): boolean {
   return (
     context.clientKind === undefined ||
@@ -45,6 +54,16 @@ function negotiatedParallelExecution(context: HeimdallWireProjectionContext): bo
     context.clientKind === undefined ||
     context.clientCapabilities?.includes(HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY) === true
   )
+}
+
+/** Objective opt-ins this reader cannot decode, which its strict payload schema would reject. */
+function undecodedOptIns(context: HeimdallWireProjectionContext): OptInField[] {
+  const { clientKind, clientCapabilities } = context
+  return clientKind === undefined
+    ? []
+    : OPT_IN_FIELDS.filter(
+        (field) => clientCapabilities?.includes(OPT_IN_CAPABILITIES[field]) !== true
+      )
 }
 
 function degradeStatus(status: WatcherStatus): WatcherStatus {
@@ -89,12 +108,42 @@ function degradeParallelFleetEntry(entry: WatcherFleetEntry): WatcherFleetEntry 
   return listEntry === entry.entry ? legacyEntry : { ...legacyEntry, entry: listEntry }
 }
 
+/** An older reader parses the payload strictly; the owning host still enforces what it hides. */
+function hideOptInsInListEntry(
+  entry: WatcherListEntry,
+  hidden: readonly OptInField[]
+): WatcherListEntry {
+  const { enrollment } = entry
+  const { kindPayload } = enrollment
+  if (
+    enrollment.kind !== 'objective' ||
+    typeof kindPayload !== 'object' ||
+    kindPayload === null ||
+    !hidden.some((field) => field in kindPayload)
+  ) {
+    return entry
+  }
+  const legacyPayload = Object.fromEntries(
+    Object.entries(kindPayload).filter(([key]) => !hidden.some((field) => field === key))
+  )
+  return { ...entry, enrollment: { ...enrollment, kindPayload: legacyPayload } }
+}
+
+function hideOptInsInFleetEntry(
+  entry: WatcherFleetEntry,
+  hidden: readonly OptInField[]
+): WatcherFleetEntry {
+  const listEntry = hideOptInsInListEntry(entry.entry, hidden)
+  return listEntry === entry.entry ? entry : { ...entry, entry: listEntry }
+}
+
 /** Keeps the durable state but hides park reasons an older reader's union cannot decode. */
 export function projectWatcherListEntryForClient(
   entry: WatcherListEntry,
   context: HeimdallWireProjectionContext
 ): WatcherListEntry {
-  const projected = negotiatedTypedParkReason(context) ? entry : degradeListEntry(entry)
+  const typed = negotiatedTypedParkReason(context) ? entry : degradeListEntry(entry)
+  const projected = hideOptInsInListEntry(typed, undecodedOptIns(context))
   return negotiatedParallelExecution(context) ? projected : degradeParallelListEntry(projected)
 }
 
@@ -104,11 +153,13 @@ export function projectHeimdallFleetSnapshotForClient(
 ): HeimdallFleetSnapshot {
   const typedParkReason = negotiatedTypedParkReason(context)
   const parallelExecution = negotiatedParallelExecution(context)
-  if (typedParkReason && parallelExecution) {
+  const hidden = undecodedOptIns(context)
+  if (typedParkReason && parallelExecution && hidden.length === 0) {
     return snapshot
   }
   const entries = snapshot.entries.map((entry) => {
-    const projected = typedParkReason ? entry : degradeFleetEntry(entry)
+    const typed = typedParkReason ? entry : degradeFleetEntry(entry)
+    const projected = hideOptInsInFleetEntry(typed, hidden)
     return parallelExecution ? projected : degradeParallelFleetEntry(projected)
   })
   return entries.some((entry, index) => entry !== snapshot.entries[index])
@@ -120,9 +171,10 @@ export function projectHeimdallDetailParkReasonForClient(
   detail: WatcherDetail,
   context: HeimdallWireProjectionContext
 ): WatcherDetail {
-  const projected = negotiatedTypedParkReason(context)
+  const typed = negotiatedTypedParkReason(context)
     ? detail.watcher
     : degradeFleetEntry(detail.watcher)
+  const projected = hideOptInsInFleetEntry(typed, undecodedOptIns(context))
   const watcher = negotiatedParallelExecution(context)
     ? projected
     : degradeParallelFleetEntry(projected)
@@ -146,6 +198,32 @@ function degradeObjectiveDetailNode(
     ...legacyNode
   } = node
   return legacyNode
+}
+
+/** Hides every optional detail field the reader has not said it can decode. */
+export function projectObjectiveDetailForClient(
+  detail: ObjectiveDetail,
+  context: HeimdallWireProjectionContext
+): ObjectiveDetail {
+  const projected = projectObjectiveDetailParallelForClient(detail, context)
+  const hidden = undecodedOptIns(context)
+  if (hidden.length === 0) {
+    return projected
+  }
+  const { requirements, ...detailWithoutRequirements } = projected
+  const { requirements: optIn, runtimeDependencies, ...contract } = projected.contract
+  const showRequirements = !hidden.includes('requirements')
+  return {
+    ...detailWithoutRequirements,
+    ...(showRequirements && requirements ? { requirements } : {}),
+    contract: {
+      ...contract,
+      ...(showRequirements && optIn ? { requirements: optIn } : {}),
+      ...(!hidden.includes('runtimeDependencies') && runtimeDependencies
+        ? { runtimeDependencies }
+        : {})
+    }
+  }
 }
 
 export function projectObjectiveDetailParallelForClient(

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoRoutingConnectionId,
@@ -7,6 +8,8 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { agentHookServer } from '../agent-hooks/server'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { createUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
+import { editorWorkspaceRootIn } from '../native-chat/turn-review/unsaved-text/editor-workspace-root'
 import type { Store } from '../persistence'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -16,8 +19,12 @@ import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
 import { createInputAttribution } from './input-attribution'
 import { createIterationObserver } from './iteration-observer'
+import { createLoopCheckpointRecording } from './loop-checkpoint-recording'
 import { runLoopCheck } from './loop-check'
 import { LoopDatabase, LoopStoreError } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
+import { refereeHandoffAdvice } from './loop-referee'
+import { LoopRefereeRecords } from './loop-referee-records'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
@@ -27,6 +34,7 @@ import { resolveAvatarItem } from '../avatar/avatar-offer'
 import { createLoopItemResolver, notifyLoop } from './loop-notify'
 import { LoopService } from './loop-service'
 import { LoopStore } from './loop-store'
+import { createLoopWorkspaceWriters } from './loop-workspace-writers'
 import {
   createLoopSessionTotalsReader,
   readUsageLimit,
@@ -121,14 +129,45 @@ export function startLoops(
 ): LoopService {
   const database = new LoopDatabase(() => store.getProfileStorageDirectory())
   const inputAttribution = createInputAttribution(runtime)
+  const loopStore = new LoopStore(database)
+  const refereeRecords = new LoopRefereeRecords(database)
+  const tools = createEvidenceTools(store)
+  const targets = (worktreeId: string): Promise<LoopTargets> =>
+    resolveLoopTargets(runtime, store, worktreeId)
+  const loopFiles = (folder: string) => (): string =>
+    join(store.getProfileStorageDirectory(), 'fork-loops', folder)
+  const workspaceRoot = (workspaceId: string): string | null =>
+    editorWorkspaceRootIn(store, workspaceId)
   const service = new LoopService({
-    store: new LoopStore(database),
+    store: loopStore,
     runtime,
     driverDeps: {
       observer: createIterationObserver({ runtime, hookSource: agentHookServer, inputAttribution }),
       inputAttribution,
-      tools: createEvidenceTools(store),
-      targets: (worktreeId) => resolveLoopTargets(runtime, store, worktreeId)
+      tools,
+      targets,
+      handoffs: {
+        records: new LoopHandoffRecords(database),
+        advice: refereeHandoffAdvice(loopStore, refereeRecords)
+      },
+      referee: { records: refereeRecords },
+      checkpoints: createLoopCheckpointRecording({
+        database,
+        loops: loopStore,
+        tools,
+        targets,
+        artifactRoot: loopFiles('artifacts'),
+        exportRoot: loopFiles('restored'),
+        writers: createLoopWorkspaceWriters({
+          store: loopStore,
+          agentStatus: () => agentHookServer.getStatusSnapshot(),
+          workspaceRoot
+        }),
+        unsavedText: createUnsavedTextGateway({
+          runtime,
+          workspaceRoot
+        })
+      })
     },
     notify: (loop, event, detail) => notifyLoop(store, loop, event, detail),
     closeDatabase: () => database.close()

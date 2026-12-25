@@ -269,6 +269,76 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('gives a worker secrets only when it asks for both the contract and the capability', () => {
+  const parse = (requires: Record<string, number>, capabilities: { kind: string }[]) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { commands: 1, ...requires },
+        capabilities,
+        contributes: { commands: [{ id: 'open', title: 'Open' }] }
+      })
+    ).ok
+  expect(parse({ secrets: 1 }, [{ kind: 'secrets' }])).toBe(true)
+  expect(parse({}, [{ kind: 'secrets' }])).toBe(false)
+  expect(parse({ secrets: 1 }, [])).toBe(false)
+})
+
+it('admits jobs.waits only beside jobs and a project grant', () => {
+  const waits = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires,
+        capabilities: [{ kind: 'jobs:own' }, { kind: 'projects:read' }]
+      })
+    )
+
+  expect(waits({ projects: 1, jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: true })
+  expect(waits({ projects: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
+  expect(waits({ jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
+})
+
+it('admits checks only beside durable waits and read access to pull requests', () => {
+  const requires = { 'jobs.waits': 1, jobs: 1, projects: 1, pullRequests: 1, invocation: 1 }
+  const checks = (kinds: string[], contracts: Record<string, number> = requires) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { ...contracts, checks: 1 },
+        capabilities: kinds.map((kind) => ({ kind }))
+      })
+    )
+
+  const read = ['jobs:own', 'projects:read', 'pullRequests:read']
+  expect(checks(read)).toMatchObject({ ok: true })
+  expect(checks(['jobs:own', 'projects:read'])).toMatchObject({ ok: false })
+  expect(checks(read, { jobs: 1, projects: 1, pullRequests: 1, invocation: 1 })).toMatchObject({
+    ok: false
+  })
+})
+
+it('admits sessions.children only beside sessions', () => {
+  const children = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { invocation: 1, projects: 1, 'sessions.children': 1, ...requires },
+        capabilities: [
+          { kind: 'projects:read' },
+          ...(requires.sessions ? [{ kind: 'sessions:manage' }] : [])
+        ]
+      })
+    )
+
+  expect(children({ sessions: 1 })).toMatchObject({ ok: true })
+  expect(children({})).toMatchObject({ ok: false })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(
@@ -290,7 +360,10 @@ it('keeps a chat view built for another kit major readable, and no other contrac
   expect(view({ chatView: 2, commands: 2 })).toMatchObject({ ok: false })
 })
 
-describe('workspace sidebar slots', () => {
+describe.each([
+  { opened: 'sidebar', access: 'projects' },
+  { opened: 'search', access: 'search' }
+])('workspace slots with $opened', ({ opened, access }) => {
   const requires = {
     commands: 1,
     invocation: 1,
@@ -300,7 +373,7 @@ describe('workspace sidebar slots', () => {
     'ui.slots': 1
   }
   const capabilities = [{ kind: 'panel:invoke' }, { kind: 'projects:read' }]
-  const selector = { id: 'panel.projects', title: 'List project resources', internal: true }
+  const selector = { id: 'notes.read', title: 'Read project notes', internal: true }
   const slot = {
     id: 'notes.workspace',
     location: 'workspace',
@@ -309,45 +382,48 @@ describe('workspace sidebar slots', () => {
     icon: 'list',
     panel: 'notes',
     command: 'notes.open',
-    sidebar: { command: selector.id }
+    [opened]: { command: selector.id }
   }
   const contributes = {
-    // Another projects selector keeps the ordinary panel slot valid if the sidebar one is removed.
+    // Another projects selector keeps the ordinary panel slot valid if this reader is removed.
     commands: [
       { id: slot.command, title: 'Open notes' },
       { id: 'projects.list', title: 'List projects' },
       selector
     ],
-    panelCommands: [selector.id, 'projects.list'].map((id) => ({ id, access: 'projects' })),
+    panelCommands: [
+      { id: selector.id, access },
+      { id: 'projects.list', access: 'projects' }
+    ],
     panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
     slots: [slot]
   }
   const definition = manifest({
     pluginApi: 2,
     main: 'worker.mjs',
-    requires: { ...requires, sidebar: 1 },
-    capabilities: [...capabilities, { kind: 'sidebar:contribute' }],
+    requires: { ...requires, [opened]: 1 },
+    capabilities: [...capabilities, { kind: `${opened}:contribute` }],
     contributes
   })
 
-  it.each(['workspace', 'folder', 'worktree'])('accepts sidebar opt-in for %s slots', (when) => {
-    const sidebarSlot = { ...slot, when }
+  it.each(['workspace', 'folder', 'worktree'])('accepts the opt-in for %s slots', (when) => {
+    const readerSlot = { ...slot, when }
     expect(
-      parsePluginManifest({ ...definition, contributes: { ...contributes, slots: [sidebarSlot] } })
-    ).toMatchObject({ ok: true, manifest: { contributes: { slots: [sidebarSlot] } } })
+      parsePluginManifest({ ...definition, contributes: { ...contributes, slots: [readerSlot] } })
+    ).toMatchObject({ ok: true, manifest: { contributes: { slots: [readerSlot] } } })
   })
 
   it('requires the versioned opt-in and explicit permission', () => {
     for (const overrides of [
       { requires },
-      { requires: { ...requires, sidebar: 2 } },
+      { requires: { ...requires, [opened]: 2 } },
       { capabilities },
-      { contributes: { ...contributes, slots: [{ ...slot, sidebar: undefined }] } }
+      { contributes: { ...contributes, slots: [{ ...slot, [opened]: undefined }] } }
     ]) {
       expect(parsePluginManifest({ ...definition, ...overrides })).toMatchObject({ ok: false })
     }
     expect(
-      parsePluginManifest(manifest({ capabilities: [{ kind: 'sidebar:contribute' }] }))
+      parsePluginManifest(manifest({ capabilities: [{ kind: `${opened}:contribute` }] }))
     ).toMatchObject({ ok: false })
   })
 
@@ -355,8 +431,8 @@ describe('workspace sidebar slots', () => {
     { location: 'status' },
     { when: 'always' },
     { panel: undefined },
-    { sidebar: { command: selector.id, unknown: true } }
-  ])('rejects unsupported sidebar placements and fields (%j)', (override) => {
+    { [opened]: { command: selector.id, unknown: true } }
+  ])('rejects unsupported placements and fields (%j)', (override) => {
     expect(
       parsePluginManifest({
         ...definition,
@@ -365,7 +441,7 @@ describe('workspace sidebar slots', () => {
     ).toMatchObject({ ok: false })
   })
 
-  it('does not promote a public, undeclared, or conflicting command to a sidebar reader', () => {
+  it('does not promote a public, undeclared, or conflicting command to a reader', () => {
     for (const override of [
       { commands: [...contributes.commands.slice(0, 2), { ...selector, internal: undefined }] },
       { panelCommands: contributes.panelCommands.slice(1) },

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { task } from '../../shared/fork-heimdall-objective/decision-test-harness'
 import Database from '../sqlite/sync-database'
 import { OBJECTIVE_DATABASE_SCHEMA_VERSION, ObjectiveDatabase } from './objective-database'
 import { ObjectiveStore } from './objective-store'
@@ -23,6 +24,19 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+const OWNERSHIP_TABLES = [
+  'ownership_base',
+  'ownership_declaration',
+  'ownership_assessment',
+  'ownership_decision'
+]
+const VERIFICATION_TABLES = [
+  'requirement_repair',
+  'requirement_verdict',
+  'requirement_verification_run',
+  'requirement_verification_state'
+]
+
 describe('Objective database initialization', () => {
   it('creates only the current objective tables with durable connection settings and POSIX hardening', () => {
     const disk = new ObjectiveDatabase(root)
@@ -40,14 +54,26 @@ describe('Objective database initialization', () => {
         'acceptance_criterion',
         'check_attempt',
         'conflict_wait',
+        'dependency_wait',
         'gate_attempt',
         'landing_evidence',
         'objective_dispatch',
         'objective_parallel_state',
+        'ownership_assessment',
+        'ownership_base',
+        'ownership_decision',
+        'ownership_declaration',
         'plan_node',
         'plan_patch',
         'plan_review',
         'plan_revision',
+        'requirement_mapping',
+        'requirement_proposal',
+        'requirement_repair',
+        'requirement_revision',
+        'requirement_verdict',
+        'requirement_verification_run',
+        'requirement_verification_state',
         'revision_amendment',
         'review_verdict'
       ].sort()
@@ -344,4 +370,54 @@ describe('Objective database initialization', () => {
       OBJECTIVE_DATABASE_SCHEMA_VERSION
     )
   })
+
+  it.each([
+    [
+      6,
+      [
+        ...VERIFICATION_TABLES,
+        ...OWNERSHIP_TABLES,
+        'requirement_revision',
+        'requirement_proposal',
+        'requirement_mapping'
+      ]
+    ],
+    [7, [...VERIFICATION_TABLES, ...OWNERSHIP_TABLES]],
+    [8, VERIFICATION_TABLES],
+    [9, []]
+  ])(
+    'keeps a schema %i objective exactly as it was and decides nothing for it',
+    (version, newerTables) => {
+      const current = new ObjectiveDatabase(root)
+      const store = new ObjectiveStore(current)
+      const plan = store.ingestPlan({
+        watcherId: WATCHER_ID,
+        revisionNumber: 1,
+        dispatchId: 'planner-v6',
+        report: { plan: [task('core')] },
+        digest: 'digest-v6',
+        createdAtMs: 1
+      })
+      store.activatePlan({ watcherId: WATCHER_ID, ...plan, approvedAtMs: 2 })
+      const before = store.project(WATCHER_ID)
+      current
+        .connection()
+        .exec(
+          `DROP TABLE dependency_wait; ${newerTables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
+        )
+      current.close()
+
+      const migrated = new ObjectiveDatabase(root)
+      opened.push(migrated)
+      const reopened = new ObjectiveStore(migrated)
+      expect(reopened.project(WATCHER_ID)).toEqual(before)
+      expect(reopened.requirements.approved(WATCHER_ID)).toBeNull()
+      expect(reopened.ownership.base(WATCHER_ID)).toBeNull()
+      expect(reopened.ownership.decisions(WATCHER_ID)).toEqual([])
+      expect(reopened.dependencyWaits.project(WATCHER_ID)).toEqual([])
+      expect(migrated.connection().pragma('user_version', { simple: true })).toBe(
+        OBJECTIVE_DATABASE_SCHEMA_VERSION
+      )
+    }
+  )
 })

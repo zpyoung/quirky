@@ -42,7 +42,7 @@ export const LoopDecisionBasisSchema = z
     observationsThrough: z.number().int().nonnegative(),
     iterationsThrough: AttemptSchema.nullable(),
     latest: AttemptSchema.extend({
-      settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted']),
+      settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted', 'unconfirmed']),
       usageLimit: z
         .object({ provider: z.enum(['claude', 'codex']), resetsAt: z.number().nullable() })
         .strict()
@@ -67,8 +67,10 @@ type AdaptiveDecisionInput = DecideNextInput & Required<Pick<DecideNextInput, 'a
 export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
+  // older builds parse this strictly, and no decision here reads these policies
+  const { checkpoints: _checkpoints, handoff: _handoff, referee: _referee, ...loop } = input.loop
   return {
-    loop: input.loop,
+    loop,
     state: input.state,
     now: input.now,
     hold: input.hold,

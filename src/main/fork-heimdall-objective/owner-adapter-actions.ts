@@ -2,7 +2,12 @@ import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { Intervention } from '../../shared/fork-heimdall/owner/intervention'
 import type { Snapshot } from '../../shared/fork-heimdall/snapshot'
 import {
+  amendedTaskDispatch,
+  objectiveTaskAmendments
+} from '../../shared/fork-heimdall-objective/amended-task-dispatch'
+import {
   activeObjectiveRevision,
+  latestObjectiveAttempt,
   objectiveAttempts
 } from '../../shared/fork-heimdall-objective/decision-context'
 import { nextObjectiveRepairOrdinal } from '../../shared/fork-heimdall-objective/objective-repair-state'
@@ -106,6 +111,44 @@ function ownerGuidancePlannerAction(
   }
 }
 
+/** The approved attempt an owner's retry continues; none for finished work that was amended since. */
+function ownerRetryRoot(
+  world: ObjectiveWorld,
+  revisionId: string,
+  taskKey: string,
+  ledger: WatcherLedger | undefined
+): { retryOf?: string } {
+  const attempts = ledger === undefined ? [] : objectiveAttempts(ledger)
+  const revision = world.plan.revisions.find(({ id }) => id === revisionId)
+  if (ledger && revision) {
+    const amendments = objectiveTaskAmendments(revision, attempts, ledger)
+    const amended = amendedTaskDispatch({
+      world,
+      attempts,
+      ledger,
+      revisionId,
+      taskKey,
+      amendments
+    })
+    if (amended && amended !== 'waiting') {
+      return amended.retryOf === undefined ? {} : { retryOf: amended.retryOf }
+    }
+  }
+  const last = latestObjectiveAttempt(
+    attempts,
+    (action) =>
+      action.kind === 'dispatch-node' &&
+      action.revisionId === revisionId &&
+      action.taskKey === taskKey
+  )?.action
+  return {
+    retryOf:
+      last?.kind === 'dispatch-node'
+        ? (last.retryOf ?? last.evidenceKey)
+        : `${revisionId}:${taskKey}`
+  }
+}
+
 /** Translates a validated objective-specific intervention into the write-ahead action `execute` applies. */
 export function objectiveActionForIntervention(
   intervention: Intervention,
@@ -143,7 +186,7 @@ export function objectiveActionForIntervention(
         revisionId,
         taskKey: parsed.taskKey,
         depsOrchestrationIds: resolveDepsOrchestrationIds(world, revisionId, node?.deps ?? []),
-        retryOf: `${revisionId}:${parsed.taskKey}`,
+        ...ownerRetryRoot(world, revisionId, parsed.taskKey, ledger),
         ...(parsed.amendedSpec === undefined ? {} : { ownerAmendedSpec: parsed.amendedSpec }),
         ...(parsed.agent === undefined ? {} : { ownerAgent: parsed.agent })
       }
@@ -184,6 +227,7 @@ export function objectiveActionForIntervention(
         recovery: 'replay-safe',
         revisionId: parsed.revisionId,
         patch: parsed.patch,
+        ...(parsed.requirements === undefined ? {} : { requirements: parsed.requirements }),
         attestation: parsed.attestation
       }
     case 'dispatch-planner':

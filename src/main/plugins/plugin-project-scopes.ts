@@ -13,6 +13,17 @@ export type ProjectIdentities = Omit<
   })[]
 }
 
+/** The one project a worktree belongs to; undefined when none or several could own it. */
+export function worktreeProjectKey(
+  catalog: Pick<ProjectIdentities, 'projects'>,
+  tree: Pick<ProjectIdentities['worktrees'][number], 'repoId' | 'projectId'>
+): string | undefined {
+  const owners = catalog.projects.filter(
+    (p) => p.sourceRepoIds.includes(tree.repoId) && (!tree.projectId || tree.projectId === p.id)
+  )
+  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
+}
+
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
   if (!value) {
     return {}
@@ -36,6 +47,16 @@ export function currentProjectGrants(
   source: ProjectGrantsSource | undefined
 ): Record<string, string[]> {
   return (typeof source === 'function' ? source() : source) ?? {}
+}
+
+/** The owner can withdraw a project while a plugin still runs, so the stored grant counts too. */
+export function holdsProjectGrant(
+  plugin: { pluginKey: string; projectScopes?: string[] },
+  projectKey: string,
+  grants: ProjectGrantsSource | undefined
+): boolean {
+  const stored = grants ? currentProjectGrants(grants)[plugin.pluginKey] : plugin.projectScopes
+  return Boolean(plugin.projectScopes?.includes(projectKey) && stored?.includes(projectKey))
 }
 
 /** Stored grants with every malformed entry dropped, so one bad row cannot void the rest. */
@@ -105,20 +126,43 @@ export function approvedCatalog(
   }
 }
 
+/** Every workspace that the approved catalog says belongs to this project or folder. */
+export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: string): string[] {
+  if (projectKey.startsWith('folder:')) {
+    return approved.folders.some((folder) => `folder:${folder.id}` === projectKey)
+      ? [projectKey]
+      : []
+  }
+  const owner = approved.projects.find((project) => `project:${project.id}` === projectKey)
+  return owner
+    ? approved.worktrees
+        .filter((tree) =>
+          tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId)
+        )
+        .map((tree) => `worktree:${tree.id}`)
+    : []
+}
+
+/** The workspace's place in a project the plugin was granted, or null when it is not in it. */
+export function projectWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): { kind: 'folder' } | { kind: 'worktree'; repoId: string } | null {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
+    return null
+  }
+  const tree = approved.worktrees.find(({ id }) => `worktree:${id}` === workspaceId)
+  return tree ? { kind: 'worktree', repoId: tree.repoId } : { kind: 'folder' }
+}
+
 /** Throws unless the approved catalog says this workspace belongs to this project. */
 export function requireApprovedWorkspace(
   approved: PluginProjectCatalog,
   projectKey: string,
   workspaceId: string
 ): void {
-  const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
-  const tree = approved.worktrees.find((w) => `worktree:${w.id}` === workspaceId)
-  const belongs = workspaceId.startsWith('folder:')
-    ? projectKey === workspaceId && approved.folders.some((f) => `folder:${f.id}` === workspaceId)
-    : owner &&
-      tree &&
-      (tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId))
-  if (!belongs) {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
     throw new Error('scope_denied')
   }
 }

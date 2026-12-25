@@ -1,0 +1,1675 @@
+{
+  "runs.start": {
+    "operationId": "start-ship",
+    "workspace": "worktree:service",
+    "brief": "Save orders.",
+    "tracker": {
+      "namespace": "linear",
+      "id": "SHOP-7",
+      "kind": "issue"
+    },
+    "approval": {
+      "subject": "owner",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "expiresAt": 1785585600000
+    },
+    "acceptanceCriteria": "Orders are saved.",
+    "lineage": {
+      "purpose": "replay",
+      "parentRunId": "run_original",
+      "parentAttempt": {
+        "stageId": "build",
+        "attempt": 2
+      }
+    },
+    "requirements": {
+      "source": "lab.objectives",
+      "id": "shop-orders",
+      "revision": "r1",
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "snapshot": {
+        "id": "shop-orders@r1",
+        "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "criteria": [
+        {
+          "id": "orders-saved",
+          "stages": ["review"]
+        },
+        {
+          "id": "orders-listed",
+          "stages": []
+        }
+      ]
+    },
+    "mechanism": {
+      "source": "lab.mechanisms",
+      "id": "check-then-fix",
+      "revision": "m3",
+      "digest": null
+    }
+  },
+  "runs.list": {
+    "runs": [
+      {
+        "runId": "run_replay",
+        "scopeId": "ws_shop",
+        "pipelineId": "ship",
+        "pipelineName": "Ship",
+        "oneOff": false,
+        "status": "completed",
+        "currentStageId": null,
+        "definition": {
+          "kind": "snapshot",
+          "id": "ship",
+          "revision": 2,
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "revision": 9,
+        "startedAt": "2026-08-01T10:00:00.000Z",
+        "updatedAt": "2026-08-01T10:30:00.000Z",
+        "finishedAt": "2026-08-01T10:30:00.000Z",
+        "archivedAt": null,
+        "coverage": "complete",
+        "cost": {
+          "currency": "USD",
+          "micros": "250000",
+          "quality": "reported"
+        },
+        "purpose": "replay",
+        "parentRunId": "run_original",
+        "parentAttempt": {
+          "stageId": "build",
+          "attempt": 2
+        }
+      },
+      {
+        "runId": "run_before_v2",
+        "scopeId": "ws_shop",
+        "pipelineId": "ship",
+        "pipelineName": "Ship",
+        "oneOff": false,
+        "status": "completed",
+        "currentStageId": null,
+        "definition": {
+          "kind": "snapshot",
+          "id": "ship",
+          "revision": 2,
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "revision": 9,
+        "startedAt": "2026-08-01T10:00:00.000Z",
+        "updatedAt": "2026-08-01T10:30:00.000Z",
+        "finishedAt": "2026-08-01T10:30:00.000Z",
+        "archivedAt": null,
+        "coverage": "partial",
+        "cost": {
+          "currency": null,
+          "micros": null,
+          "quality": "unavailable"
+        },
+        "purpose": null,
+        "parentRunId": null,
+        "parentAttempt": null
+      }
+    ],
+    "cursor": null,
+    "coverage": "partial"
+  },
+  "runs.get": [
+    {
+      "run": {
+        "runId": "run_replay",
+        "scopeId": "ws_shop",
+        "pipelineId": "ship",
+        "pipelineName": "Ship",
+        "oneOff": false,
+        "status": "completed",
+        "currentStageId": null,
+        "definition": {
+          "kind": "snapshot",
+          "id": "ship",
+          "revision": 2,
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "revision": 9,
+        "startedAt": "2026-08-01T10:00:00.000Z",
+        "updatedAt": "2026-08-01T10:30:00.000Z",
+        "finishedAt": "2026-08-01T10:30:00.000Z",
+        "archivedAt": null,
+        "coverage": "complete",
+        "cost": {
+          "currency": "USD",
+          "micros": "250000",
+          "quality": "reported"
+        },
+        "purpose": "replay",
+        "parentRunId": "run_original",
+        "parentAttempt": {
+          "stageId": "build",
+          "attempt": 2
+        }
+      },
+      "stages": [
+        {
+          "stageId": "build",
+          "name": "Build",
+          "status": "passed",
+          "attempts": 2,
+          "round": 0,
+          "openedAt": "2026-08-01T10:00:00.000Z",
+          "finishedAt": "2026-08-01T10:12:00.000Z",
+          "cost": {
+            "currency": "USD",
+            "micros": "250000",
+            "quality": "reported"
+          },
+          "gates": ["shell"],
+          "moreGates": false,
+          "continued": false,
+          "checks": [
+            {
+              "memberKey": "service",
+              "outcome": "failed",
+              "attempt": 1,
+              "round": 0,
+              "at": "2026-08-01T10:05:00.000Z",
+              "diagnostic": ""
+            }
+          ],
+          "sessions": [],
+          "decisions": []
+        }
+      ],
+      "cursor": "at_2"
+    },
+    {
+      "run": {
+        "runId": "run_replay",
+        "scopeId": "ws_shop",
+        "pipelineId": "ship",
+        "pipelineName": "Ship",
+        "oneOff": false,
+        "status": "completed",
+        "currentStageId": null,
+        "definition": {
+          "kind": "snapshot",
+          "id": "ship",
+          "revision": 2,
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "revision": 9,
+        "startedAt": "2026-08-01T10:00:00.000Z",
+        "updatedAt": "2026-08-01T10:30:00.000Z",
+        "finishedAt": "2026-08-01T10:30:00.000Z",
+        "archivedAt": null,
+        "coverage": "complete",
+        "cost": {
+          "currency": "USD",
+          "micros": "250000",
+          "quality": "reported"
+        },
+        "purpose": "replay",
+        "parentRunId": "run_original",
+        "parentAttempt": {
+          "stageId": "build",
+          "attempt": 2
+        }
+      },
+      "stages": [
+        {
+          "stageId": "build",
+          "name": "Build",
+          "status": "passed",
+          "attempts": 2,
+          "round": 0,
+          "openedAt": "2026-08-01T10:00:00.000Z",
+          "finishedAt": "2026-08-01T10:12:00.000Z",
+          "cost": {
+            "currency": "USD",
+            "micros": "250000",
+            "quality": "reported"
+          },
+          "gates": ["shell"],
+          "moreGates": false,
+          "continued": true,
+          "checks": [
+            {
+              "memberKey": "service",
+              "outcome": "verified",
+              "attempt": 2,
+              "round": 0,
+              "at": "2026-08-01T10:10:00.000Z",
+              "diagnostic": ""
+            }
+          ],
+          "sessions": [
+            {
+              "sessionId": "session-1",
+              "memberKey": "service",
+              "role": "work",
+              "attempt": 1,
+              "round": 0,
+              "agent": "example-agent",
+              "model": null,
+              "startedAt": "2026-08-01T10:01:00.000Z",
+              "endedAt": "2026-08-01T10:04:00.000Z",
+              "outcome": "completed",
+              "cost": {
+                "currency": null,
+                "micros": null,
+                "quality": "unavailable"
+              },
+              "chargeId": "chg_1"
+            },
+            {
+              "sessionId": "session-2",
+              "memberKey": "service",
+              "role": "work",
+              "attempt": 2,
+              "round": 0,
+              "agent": "example-agent",
+              "model": null,
+              "startedAt": "2026-08-01T10:06:00.000Z",
+              "endedAt": "2026-08-01T10:09:00.000Z",
+              "outcome": "completed",
+              "cost": {
+                "currency": null,
+                "micros": null,
+                "quality": "unavailable"
+              },
+              "chargeId": "chg_2"
+            }
+          ],
+          "decisions": []
+        }
+      ],
+      "cursor": null
+    }
+  ],
+  "runs.snapshot": {
+    "recorded": {
+      "runId": "run_replay",
+      "snapshot": {
+        "capturedAt": "2026-08-01T10:00:00.000Z",
+        "lineage": {
+          "purpose": "replay",
+          "parentRunId": "run_original",
+          "parentAttempt": {
+            "stageId": "build",
+            "attempt": 2
+          }
+        },
+        "brief": {
+          "id": "art_brief",
+          "kind": "brief",
+          "audience": "worker",
+          "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "bytes": 38,
+          "redacted": true
+        },
+        "acceptanceCriteria": {
+          "id": "art_criteria",
+          "kind": "acceptance-criteria",
+          "audience": "worker",
+          "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "bytes": 17,
+          "redacted": false
+        },
+        "tracker": {
+          "namespace": "linear",
+          "id": "SHOP-7",
+          "uid": null,
+          "kind": "issue"
+        },
+        "definition": {
+          "id": "ship",
+          "revision": 2,
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "artifact": {
+            "id": "art_definition",
+            "kind": "definition",
+            "audience": "audit",
+            "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+            "bytes": 910,
+            "redacted": false
+          }
+        },
+        "members": [
+          {
+            "key": "service",
+            "host": "local",
+            "kind": "git",
+            "repoId": "repo-service",
+            "ownership": "owned",
+            "remote": false,
+            "baseCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          {
+            "key": "web",
+            "host": "peer:studio",
+            "kind": "git",
+            "repoId": "repo-web",
+            "ownership": "owned",
+            "remote": true,
+            "baseCommit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          {
+            "key": "notes",
+            "host": "local",
+            "kind": "folder",
+            "repoId": null,
+            "ownership": "joined",
+            "remote": false,
+            "baseCommit": {
+              "unknown": "folder_workspace"
+            }
+          }
+        ],
+        "requirements": {
+          "source": "lab.objectives",
+          "id": "shop-orders",
+          "revision": "r1",
+          "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+          "snapshot": {
+            "id": "shop-orders@r1",
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "criteria": [
+            {
+              "id": "orders-saved",
+              "stages": ["review"]
+            },
+            {
+              "id": "orders-listed",
+              "stages": []
+            }
+          ]
+        },
+        "mechanism": {
+          "source": "lab.mechanisms",
+          "id": "check-then-fix",
+          "revision": "m3",
+          "digest": null
+        }
+      },
+      "members": [
+        {
+          "key": "service",
+          "finalCommit": "dddddddddddddddddddddddddddddddddddddddd",
+          "review": {
+            "provider": "github",
+            "repo": "example/shop",
+            "number": 7
+          }
+        },
+        {
+          "key": "web",
+          "finalCommit": {
+            "unknown": "workspace_not_observed"
+          },
+          "review": null
+        },
+        {
+          "key": "notes",
+          "finalCommit": {
+            "unknown": "workspace_not_observed"
+          },
+          "review": null
+        }
+      ],
+      "replay": {
+        "exact": false,
+        "missing": [
+          {
+            "part": "brief",
+            "reason": "redacted",
+            "count": 1
+          },
+          {
+            "part": "diff",
+            "reason": "expired",
+            "count": 1
+          },
+          {
+            "part": "runtime",
+            "reason": "not_reported_by_host",
+            "count": 3
+          }
+        ]
+      }
+    },
+    "beforeVersion2": {
+      "runId": "run_before_v2",
+      "snapshot": {
+        "unknown": "recorded_before_snapshots"
+      },
+      "members": [],
+      "replay": {
+        "exact": false,
+        "missing": [
+          {
+            "part": "launch-snapshot",
+            "reason": "recorded_before_snapshots",
+            "count": 1
+          },
+          {
+            "part": "attempts",
+            "reason": "recorded_before_attempts",
+            "count": 1
+          }
+        ]
+      }
+    }
+  },
+  "runs.evidence": {
+    "runId": "run_replay",
+    "records": [
+      {
+        "record": "attempt",
+        "key": "att_1",
+        "at": "2026-08-01T10:01:00.000Z",
+        "stageId": "build",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "role": "work",
+        "parent": null,
+        "resetReason": "run-started",
+        "policy": {
+          "requested": "continue",
+          "effective": "fresh",
+          "reason": "continue_not_supported",
+          "revision": 1
+        },
+        "checkpoint": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "changes": "clean"
+        },
+        "agent": "example-agent",
+        "model": "example-model",
+        "provider": {
+          "unknown": "not_reported_by_host"
+        },
+        "modelFamily": null,
+        "effort": "high",
+        "runtime": {
+          "unknown": "not_reported_by_host"
+        },
+        "tools": {
+          "unknown": "not_reported_by_host"
+        },
+        "skill": {
+          "id": "build-skill",
+          "revision": {
+            "unknown": "not_reported_by_host"
+          }
+        },
+        "instructions": {
+          "id": "art_prompt_1",
+          "kind": "instructions",
+          "audience": "worker",
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "bytes": 900,
+          "redacted": false
+        },
+        "resources": [
+          {
+            "source": {
+              "provider": "lab.resources",
+              "id": "api-guide"
+            },
+            "role": "reference",
+            "revision": "v7",
+            "range": "L1-L20",
+            "manifestDigest": null,
+            "content": {
+              "state": "retained",
+              "artifact": {
+                "id": "art_guide",
+                "kind": "resource",
+                "audience": "worker",
+                "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "bytes": 11,
+                "redacted": false
+              }
+            }
+          },
+          {
+            "source": {
+              "provider": "lab.resources",
+              "id": "brand-book"
+            },
+            "role": "reference",
+            "revision": "v2",
+            "range": null,
+            "manifestDigest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "content": {
+              "state": "held-by-provider",
+              "id": "brand-book@v2",
+              "digest": "2222222222222222222222222222222222222222222222222222222222222222"
+            }
+          },
+          {
+            "source": {
+              "provider": "lab.resources",
+              "id": "old-notes"
+            },
+            "role": "background",
+            "revision": "v1",
+            "range": null,
+            "manifestDigest": null,
+            "content": {
+              "state": "not-supplied"
+            }
+          }
+        ],
+        "allowedArtifacts": [
+          {
+            "id": "art_brief",
+            "kind": "brief",
+            "audience": "worker",
+            "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bytes": 38,
+            "redacted": true
+          },
+          {
+            "id": "art_criteria",
+            "kind": "acceptance-criteria",
+            "audience": "worker",
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "bytes": 17,
+            "redacted": false
+          },
+          {
+            "id": "art_prompt_1",
+            "kind": "instructions",
+            "audience": "worker",
+            "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "bytes": 900,
+            "redacted": false
+          },
+          {
+            "id": "art_guide",
+            "kind": "resource",
+            "audience": "worker",
+            "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "bytes": 11,
+            "redacted": false
+          }
+        ],
+        "previousAttempts": []
+      },
+      {
+        "record": "launch",
+        "key": "lch_1",
+        "at": "2026-08-01T10:01:00.000Z",
+        "stageId": "build",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "attemptKey": "att_1",
+        "outcome": "started",
+        "reason": null,
+        "sessionId": "session-1",
+        "model": "example-model",
+        "chargeId": "chg_1"
+      },
+      {
+        "record": "output",
+        "key": "out_1",
+        "at": "2026-08-01T10:05:00.000Z",
+        "stageId": "build",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "changes": "clean",
+        "diff": {
+          "id": "art_diff_1",
+          "kind": "diff",
+          "audience": "audit",
+          "digest": "9999999999999999999999999999999999999999999999999999999999999999",
+          "bytes": 2048,
+          "redacted": false
+        },
+        "handoffNote": {
+          "id": "art_note_1",
+          "kind": "handoff-note",
+          "audience": "audit",
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "bytes": 60,
+          "redacted": false
+        }
+      },
+      {
+        "record": "check",
+        "key": "chk_1",
+        "at": "2026-08-01T10:05:00.000Z",
+        "stageId": "build",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": 900,
+        "retryOf": null,
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "failed",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 1,
+          "status": "failed",
+          "reason": "check_failed",
+          "observedAt": "2026-08-01T10:05:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_1",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "runnerMs": 800,
+        "review": null,
+        "output": {
+          "id": "art_chk_1",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "attempt",
+        "key": "att_2",
+        "at": "2026-08-01T10:06:00.000Z",
+        "stageId": "build",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "role": "work",
+        "parent": "att_1",
+        "resetReason": "checks-failed",
+        "policy": {
+          "requested": "evidence-only",
+          "effective": "evidence-only",
+          "reason": "requested",
+          "revision": 1
+        },
+        "handoff": {
+          "version": 1,
+          "id": "att_2",
+          "start": "new-attempt",
+          "policy": {
+            "requested": "evidence-only",
+            "effective": "evidence-only",
+            "reason": "requested",
+            "revision": 1
+          },
+          "isolation": {
+            "session": "fresh",
+            "workspace": "shared",
+            "memory": "unverified",
+            "gaps": ["workspace_shared", "memory_not_verified"]
+          },
+          "input": "commit:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checkpoint": null,
+          "parentAttempt": "att_1",
+          "inputs": [
+            {
+              "id": "goal",
+              "kind": "goal",
+              "group": "mandatory",
+              "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "source": null
+            },
+            {
+              "id": "check-1",
+              "kind": "verified-failure",
+              "group": "evidence",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "source": null
+            }
+          ],
+          "authority": {
+            "permissions": [],
+            "approvals": [],
+            "authors": ["owner"]
+          },
+          "allowance": {
+            "attempts": {
+              "limit": 3,
+              "spent": 1
+            },
+            "activeMs": {
+              "limit": 3600000,
+              "spent": null
+            },
+            "costUsd": {
+              "limit": null,
+              "spent": null
+            }
+          },
+          "effects": [],
+          "audit": {
+            "previousAttempts": ["att_1"],
+            "withheld": [
+              {
+                "id": "note-1",
+                "reason": "not_in_policy"
+              }
+            ]
+          }
+        },
+        "checkpoint": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "changes": "clean"
+        },
+        "agent": "example-agent",
+        "model": "example-model",
+        "provider": {
+          "unknown": "not_reported_by_host"
+        },
+        "modelFamily": null,
+        "effort": "high",
+        "runtime": {
+          "unknown": "not_reported_by_host"
+        },
+        "tools": {
+          "unknown": "not_reported_by_host"
+        },
+        "skill": {
+          "id": "build-skill",
+          "revision": {
+            "unknown": "not_reported_by_host"
+          }
+        },
+        "instructions": {
+          "id": "art_prompt_2",
+          "kind": "instructions",
+          "audience": "worker",
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "bytes": 900,
+          "redacted": false
+        },
+        "resources": [],
+        "allowedArtifacts": [
+          {
+            "id": "art_brief",
+            "kind": "brief",
+            "audience": "worker",
+            "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bytes": 38,
+            "redacted": true
+          },
+          {
+            "id": "art_criteria",
+            "kind": "acceptance-criteria",
+            "audience": "worker",
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "bytes": 17,
+            "redacted": false
+          },
+          {
+            "id": "art_prompt_2",
+            "kind": "instructions",
+            "audience": "worker",
+            "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "bytes": 900,
+            "redacted": false
+          }
+        ],
+        "previousAttempts": ["att_1"]
+      },
+      {
+        "record": "launch",
+        "key": "lch_2",
+        "at": "2026-08-01T10:06:00.000Z",
+        "stageId": "build",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "attemptKey": "att_2",
+        "outcome": "started",
+        "reason": null,
+        "sessionId": "session-2",
+        "model": "example-model",
+        "chargeId": "chg_2"
+      },
+      {
+        "record": "output",
+        "key": "out_2",
+        "at": "2026-08-01T10:10:00.000Z",
+        "stageId": "build",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "from": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "head": "cccccccccccccccccccccccccccccccccccccccc",
+        "changes": "clean",
+        "diff": {
+          "id": "art_diff_2",
+          "kind": "diff",
+          "audience": "audit",
+          "digest": null,
+          "bytes": null,
+          "redacted": null
+        },
+        "handoffNote": null
+      },
+      {
+        "record": "check",
+        "key": "chk_2",
+        "at": "2026-08-01T10:10:00.000Z",
+        "stageId": "build",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": 900,
+        "retryOf": "chk_1",
+        "repairs": ["att_2"],
+        "chargeIds": [],
+        "outcome": "passed",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 2,
+          "status": "passed",
+          "reason": null,
+          "observedAt": "2026-08-01T10:10:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_2",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "runnerMs": 800,
+        "review": null,
+        "output": {
+          "id": "art_chk_2",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "review",
+        "key": "rev_1",
+        "at": "2026-08-01T10:13:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "review:reviewer",
+          "revision": "6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "criteria": ["orders-saved", "orders-listed"],
+        "elapsedMs": 60000,
+        "retryOf": null,
+        "repairs": [],
+        "chargeIds": ["chg_reviewer_1"],
+        "outcome": "failed",
+        "sessionId": "reviewer-rev_1",
+        "relayed": false,
+        "independence": "checked",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "findings": ["fnd_1"],
+        "summary": {
+          "id": "art_rev_1",
+          "kind": "review-summary",
+          "audience": "audit",
+          "digest": "7777777777777777777777777777777777777777777777777777777777777777",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "finding",
+        "key": "fnd_1",
+        "at": "2026-08-01T10:13:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "review": "rev_1",
+        "findingId": "orders-lost",
+        "criterion": "orders-saved",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "firstReported": null,
+        "detail": {
+          "id": "art_fnd_1",
+          "kind": "finding",
+          "audience": "audit",
+          "digest": "8888888888888888888888888888888888888888888888888888888888888888",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "review",
+        "key": "rev_2",
+        "at": "2026-08-01T10:14:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "review:reviewer",
+          "revision": "6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "criteria": ["orders-saved", "orders-listed"],
+        "elapsedMs": {
+          "unknown": "session_unknown"
+        },
+        "retryOf": null,
+        "repairs": [],
+        "chargeIds": {
+          "unknown": "session_unknown"
+        },
+        "outcome": "failed",
+        "sessionId": "reviewer-rev_2",
+        "relayed": false,
+        "independence": "checked",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "findings": ["fnd_2"],
+        "summary": {
+          "id": "art_rev_2",
+          "kind": "review-summary",
+          "audience": "audit",
+          "digest": "7777777777777777777777777777777777777777777777777777777777777777",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "finding",
+        "key": "fnd_2",
+        "at": "2026-08-01T10:14:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "review": "rev_2",
+        "findingId": "orders-lost",
+        "criterion": "orders-saved",
+        "commit": "cccccccccccccccccccccccccccccccccccccccc",
+        "firstReported": "fnd_1",
+        "detail": {
+          "id": "art_fnd_2",
+          "kind": "finding",
+          "audience": "audit",
+          "digest": "8888888888888888888888888888888888888888888888888888888888888888",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "attempt",
+        "key": "att_3",
+        "at": "2026-08-01T10:15:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "role": "fix",
+        "parent": "att_2",
+        "resetReason": "review-rejected",
+        "policy": {
+          "requested": "continue",
+          "effective": "fresh",
+          "reason": "continue_not_supported",
+          "revision": 1
+        },
+        "checkpoint": {
+          "unknown": "workspace_not_observed"
+        },
+        "agent": "example-agent",
+        "model": "example-model",
+        "provider": {
+          "unknown": "not_reported_by_host"
+        },
+        "modelFamily": null,
+        "effort": "high",
+        "runtime": {
+          "unknown": "not_reported_by_host"
+        },
+        "tools": {
+          "unknown": "not_reported_by_host"
+        },
+        "skill": {
+          "id": "build-skill",
+          "revision": {
+            "unknown": "not_reported_by_host"
+          }
+        },
+        "instructions": {
+          "id": "art_prompt_3",
+          "kind": "instructions",
+          "audience": "worker",
+          "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "bytes": 900,
+          "redacted": false
+        },
+        "resources": [],
+        "allowedArtifacts": [
+          {
+            "id": "art_brief",
+            "kind": "brief",
+            "audience": "worker",
+            "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bytes": 38,
+            "redacted": true
+          },
+          {
+            "id": "art_criteria",
+            "kind": "acceptance-criteria",
+            "audience": "worker",
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "bytes": 17,
+            "redacted": false
+          },
+          {
+            "id": "art_prompt_3",
+            "kind": "instructions",
+            "audience": "worker",
+            "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "bytes": 900,
+            "redacted": false
+          }
+        ],
+        "previousAttempts": ["att_1", "att_2"]
+      },
+      {
+        "record": "launch",
+        "key": "att_3.refused",
+        "at": "2026-08-01T10:15:00.000Z",
+        "stageId": "review",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "attemptKey": "att_3",
+        "outcome": "refused",
+        "reason": "worker_limit_reached",
+        "sessionId": null,
+        "model": {
+          "unknown": "not_started"
+        },
+        "chargeId": null
+      },
+      {
+        "record": "review",
+        "key": "rev_3",
+        "at": "2026-08-01T10:20:00.000Z",
+        "stageId": "review",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "review:reviewer",
+          "revision": "6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "criteria": ["orders-saved", "orders-listed"],
+        "elapsedMs": 60000,
+        "retryOf": "rev_2",
+        "repairs": ["att_3"],
+        "chargeIds": ["chg_reviewer_3"],
+        "outcome": "passed",
+        "sessionId": "reviewer-rev_3",
+        "relayed": false,
+        "independence": "checked",
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "findings": [],
+        "summary": {
+          "id": "art_rev_3",
+          "kind": "review-summary",
+          "audience": "audit",
+          "digest": "7777777777777777777777777777777777777777777777777777777777777777",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "resolution",
+        "key": "res_1",
+        "at": "2026-08-01T10:20:00.000Z",
+        "stageId": "review",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "finding": "fnd_1",
+        "outcome": "review-passed",
+        "by": "rev_3",
+        "commit": "dddddddddddddddddddddddddddddddddddddddd"
+      },
+      {
+        "record": "resolution",
+        "key": "res_2",
+        "at": "2026-08-01T10:20:00.000Z",
+        "stageId": "review",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "finding": "fnd_2",
+        "outcome": "not-repeated",
+        "by": "rev_3",
+        "commit": "dddddddddddddddddddddddddddddddddddddddd"
+      },
+      {
+        "record": "output",
+        "key": "out_3",
+        "at": "2026-08-01T10:20:00.000Z",
+        "stageId": "review",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "from": "dddddddddddddddddddddddddddddddddddddddd",
+        "head": "dddddddddddddddddddddddddddddddddddddddd",
+        "changes": "clean",
+        "diff": null,
+        "handoffNote": null
+      },
+      {
+        "record": "check",
+        "key": "chk_3",
+        "at": "2026-08-01T10:21:00.000Z",
+        "stageId": "build",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "web",
+          "host": "peer:studio"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": {
+          "unknown": "not_timed"
+        },
+        "retryOf": null,
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "unavailable",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "web",
+            "host": "peer:studio"
+          },
+          "input": {
+            "kind": "unavailable",
+            "reason": "peer_offline"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 1,
+          "status": "unavailable",
+          "reason": "peer_offline",
+          "observedAt": "2026-08-01T10:21:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_3",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": {
+          "unknown": "commit_not_read"
+        },
+        "runnerMs": {
+          "unknown": "not_timed"
+        },
+        "review": null,
+        "output": {
+          "id": "art_chk_3",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "check",
+        "key": "chk_4",
+        "at": "2026-08-01T10:22:00.000Z",
+        "stageId": "build",
+        "attempt": 2,
+        "round": 0,
+        "member": {
+          "key": "web",
+          "host": "peer:studio"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": 600000,
+        "retryOf": "chk_3",
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "timed-out",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "web",
+            "host": "peer:studio"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 2,
+          "status": "failed",
+          "reason": "timeout",
+          "observedAt": "2026-08-01T10:22:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_4",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "runnerMs": 600000,
+        "review": null,
+        "output": {
+          "id": "art_chk_4",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "check",
+        "key": "chk_5",
+        "at": "2026-08-01T10:23:00.000Z",
+        "stageId": "build",
+        "attempt": 3,
+        "round": 0,
+        "member": {
+          "key": "web",
+          "host": "peer:studio"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": {
+          "unknown": "not_timed"
+        },
+        "retryOf": "chk_4",
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "skipped",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "web",
+            "host": "peer:studio"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 3,
+          "status": "skipped",
+          "reason": "not_applicable",
+          "observedAt": "2026-08-01T10:23:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_5",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "runnerMs": {
+          "unknown": "not_timed"
+        },
+        "review": null,
+        "output": {
+          "id": "art_chk_5",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "check",
+        "key": "chk_6",
+        "at": "2026-08-01T10:24:00.000Z",
+        "stageId": "build",
+        "attempt": 4,
+        "round": 0,
+        "member": {
+          "key": "web",
+          "host": "peer:studio"
+        },
+        "detector": {
+          "id": "build:shell",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": 900,
+        "retryOf": "chk_5",
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "canceled",
+        "result": {
+          "version": 1,
+          "checkId": "build:shell",
+          "member": {
+            "key": "web",
+            "host": "peer:studio"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 4,
+          "status": "canceled",
+          "reason": "cancelled",
+          "observedAt": "2026-08-01T10:24:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_6",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "runnerMs": 800,
+        "review": null,
+        "output": {
+          "id": "art_chk_6",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "check",
+        "key": "chk_7",
+        "at": "2026-08-01T10:25:00.000Z",
+        "stageId": "publish",
+        "attempt": 1,
+        "round": 0,
+        "member": {
+          "key": "service",
+          "host": "local"
+        },
+        "detector": {
+          "id": "publish:draft-pr-open",
+          "revision": "3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "criteria": ["orders-listed"],
+        "elapsedMs": {
+          "unknown": "not_timed"
+        },
+        "retryOf": null,
+        "repairs": [],
+        "chargeIds": [],
+        "outcome": "passed",
+        "result": {
+          "version": 1,
+          "checkId": "publish:draft-pr-open",
+          "member": {
+            "key": "service",
+            "host": "local"
+          },
+          "input": {
+            "kind": "git-worktree",
+            "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head": "dddddddddddddddddddddddddddddddddddddddd",
+            "changes": "clean"
+          },
+          "testDigest": "4444444444444444444444444444444444444444444444444444444444444444",
+          "configDigest": "3333333333333333333333333333333333333333333333333333333333333333",
+          "environment": null,
+          "requirementRevision": "r1",
+          "grant": null,
+          "attempt": 1,
+          "status": "passed",
+          "reason": null,
+          "observedAt": "2026-08-01T10:25:00.000Z",
+          "evidence": [
+            {
+              "id": "gate_chk_7",
+              "digest": "5555555555555555555555555555555555555555555555555555555555555555"
+            }
+          ]
+        },
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "runnerMs": {
+          "unknown": "not_timed"
+        },
+        "review": {
+          "provider": "github",
+          "repo": "example/shop",
+          "number": 7
+        },
+        "output": {
+          "id": "art_chk_7",
+          "kind": "check-output",
+          "audience": "audit",
+          "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+          "bytes": 120,
+          "redacted": false
+        }
+      },
+      {
+        "record": "decision",
+        "key": "dec_1",
+        "at": "2026-08-01T10:26:00.000Z",
+        "stageId": "build",
+        "attempt": 4,
+        "round": 0,
+        "kind": "approval",
+        "optionId": "approve",
+        "by": "owner",
+        "overrides": ["chk_6"]
+      },
+      {
+        "record": "unreadable",
+        "key": "chk_8",
+        "reason": "altered"
+      }
+    ],
+    "cursor": null
+  },
+  "artifacts.get": {
+    "available": {
+      "state": "available",
+      "artifact": {
+        "id": "art_criteria",
+        "kind": "acceptance-criteria",
+        "audience": "worker",
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "bytes": 17,
+        "redacted": false
+      },
+      "expiresAt": "2026-08-31T10:00:00.000Z",
+      "offset": 0,
+      "base64": "T3JkZXJzIGFyZSBzYXZlZC4=",
+      "nextOffset": null
+    },
+    "notCaptured": {
+      "state": "unavailable",
+      "artifact": {
+        "id": "art_prompt_1",
+        "kind": "instructions",
+        "audience": "worker",
+        "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "bytes": 900,
+        "redacted": false
+      },
+      "reason": "not_captured"
+    },
+    "deleted": {
+      "state": "unavailable",
+      "artifact": {
+        "id": "art_note_1",
+        "kind": "handoff-note",
+        "audience": "audit",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bytes": 60,
+        "redacted": false
+      },
+      "reason": "deleted"
+    },
+    "pending": {
+      "state": "unavailable",
+      "artifact": {
+        "id": "art_diff_2",
+        "kind": "diff",
+        "audience": "audit",
+        "digest": null,
+        "bytes": null,
+        "redacted": null
+      },
+      "reason": "pending"
+    }
+  }
+}

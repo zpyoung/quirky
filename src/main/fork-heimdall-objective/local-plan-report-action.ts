@@ -3,10 +3,13 @@ import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
+import { objectiveTaskAmendments } from '../../shared/fork-heimdall-objective/amended-task-dispatch'
+import { objectiveAttempts } from '../../shared/fork-heimdall-objective/decision-context'
 import { objectiveFrozenTaskKeys } from '../../shared/fork-heimdall-objective/objective-repair-state'
 import {
   PlannerRepairReportSchema,
   parseAndValidatePlannerRepairReport,
+  repairedPlan,
   type PlannerRepairReport
 } from '../../shared/fork-heimdall-objective/plan-repair-schema'
 import {
@@ -14,6 +17,10 @@ import {
   parseAndValidatePlannerReport,
   type PlannerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type {
+  RequirementMapping,
+  RequirementRevision
+} from '../../shared/fork-heimdall-objective/requirement-contract'
 import {
   findObjectiveDispatchAttempt,
   findObjectiveWorkerEvidence,
@@ -25,7 +32,19 @@ import {
   reportActionNaturalKey,
   verifyWorkerReportEvidence
 } from './local-report-validation'
+import type { IngestedRequirementCoverage } from './objective-store-requirements'
 import { readObjectiveRoleReport } from './report-ingestion'
+import {
+  acceptsOwnershipDeclaration,
+  readOwnershipDeclaration
+} from './ownership-declaration-report'
+import {
+  declaresRequirementMapping,
+  ingestedRequirementCoverage,
+  readDeclaredRequirementMappings,
+  trackedRequirements
+} from './requirement-mapping-report'
+import { assertRequirementRepair } from './requirement-repair-request'
 
 type IngestPlanAction = Extract<ObjectiveAction, { kind: 'ingest-plan' }>
 
@@ -92,12 +111,18 @@ export async function ingestObjectivePlanReport(args: {
     return verification.outcome
   }
   const evidence = verification.evidence
+  const watcherId = args.binding.enrollment.watcherId
+  const approved = trackedRequirements(args.objectiveStore, watcherId, args.binding.contract)
   const read = await readObjectiveRoleReport({
     target: args.binding.target,
     attemptFingerprint: origin.attempt.fingerprint,
     mailboxReportPath: args.action.reportPath,
     role: 'planner',
-    ...(args.action.plannerMode === 'repair' ? { plannerMode: 'repair' } : {})
+    ...(args.action.plannerMode === 'repair' ? { plannerMode: 'repair' } : {}),
+    ...(approved ? { tracksRequirements: true } : {}),
+    ...(acceptsOwnershipDeclaration(args.objectiveStore, args.binding.enrollment)
+      ? { tracksOwnership: true }
+      : {})
   })
   if (!read.ok) {
     // a repair report that reads as JSON but fails schema/role validation still reaches
@@ -108,7 +133,11 @@ export async function ingestObjectivePlanReport(args: {
         action: args.action,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch-planner schema's superRefine requires repairOrdinal whenever shape is 'repair', which this branch (actionIsRepair === originIsRepair) already established.
         repairOrdinal: origin.action.repairOrdinal as number,
+        plannerAttemptId: origin.attempt.attemptId,
         rawReport: read.rawInput,
+        requirementMapping: undefined,
+        ownershipDeclaration: undefined,
+        approved,
         evidenceAtMs: evidence.atMs,
         binding: args.binding,
         context: args.context,
@@ -129,7 +158,11 @@ export async function ingestObjectivePlanReport(args: {
       action: args.action,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch-planner schema's superRefine requires repairOrdinal whenever shape is 'repair', which this branch (actionIsRepair === originIsRepair) already established.
       repairOrdinal: origin.action.repairOrdinal as number,
+      plannerAttemptId: origin.attempt.attemptId,
       rawReport: read.report,
+      requirementMapping: read.requirementMapping,
+      ownershipDeclaration: read.ownershipDeclaration,
+      approved,
       evidenceAtMs: evidence.atMs,
       binding: args.binding,
       context: args.context,
@@ -138,11 +171,29 @@ export async function ingestObjectivePlanReport(args: {
   }
 
   let report: PlannerReport
+  let coverage: IngestedRequirementCoverage | undefined
   try {
     report = parseAndValidatePlannerReport(read.report, {
       writeTerritory: args.binding.contract.writeTerritory,
       dispatchedTaskKeys: dispatchedTaskKeys(args.context)
     })
+    if (approved) {
+      const declared = readDeclaredRequirementMappings({
+        objectiveStore: args.objectiveStore,
+        watcherId,
+        mapping: read.requirementMapping,
+        plan: report.plan
+      })
+      coverage = ingestedRequirementCoverage({
+        approved,
+        contract: args.binding.contract,
+        declared,
+        resulting: declared,
+        world: args.context.snapshot.world,
+        ledger: args.context.ledger,
+        target: { kind: 'revision', number: args.action.revisionNumber }
+      })
+    }
   } catch (error) {
     return invalidObjectiveReport({
       reason: 'planner-report-semantic-invalid',
@@ -154,14 +205,18 @@ export async function ingestObjectivePlanReport(args: {
     })
   }
   await args.context.lease.assertHeld()
-  const stored = args.objectiveStore.ingestPlan({
-    watcherId: args.binding.enrollment.watcherId,
-    revisionNumber: args.action.revisionNumber,
-    dispatchId: args.action.dispatchId,
-    report,
-    digest: read.reportDigest,
-    createdAtMs: evidence.atMs
-  })
+  const stored = args.objectiveStore.ingestPlan(
+    {
+      watcherId,
+      revisionNumber: args.action.revisionNumber,
+      dispatchId: args.action.dispatchId,
+      report,
+      digest: read.reportDigest,
+      createdAtMs: evidence.atMs
+    },
+    coverage,
+    readOwnershipDeclaration(read.ownershipDeclaration, report.plan)
+  )
   return {
     effect: 'landed',
     result: {
@@ -173,18 +228,29 @@ export async function ingestObjectivePlanReport(args: {
   }
 }
 
-function firstFrozenTouchedTaskKey(
-  report: PlannerRepairReport,
-  frozen: ReadonlySet<string>
+/** A repair may change neither running work nor a task the owner has changed since it was asked for. */
+function refusedTaskChange(
+  {
+    context,
+    plannerAttemptId
+  }: { context: ExecuteContext<ObjectiveWorld>; plannerAttemptId: string },
+  revisionId: string,
+  { repair }: PlannerRepairReport
 ): string | null {
-  for (const task of report.repair.upsertTasks) {
-    if (frozen.has(task.taskKey)) {
-      return task.taskKey
-    }
-  }
-  for (const taskKey of report.repair.dropTaskKeys) {
+  const { ledger, snapshot } = context
+  const frozen = objectiveFrozenTaskKeys(snapshot.world, ledger, revisionId)
+  const revision = snapshot.world.plan.revisions.find(({ id }) => id === revisionId)
+  const amendments =
+    revision && objectiveTaskAmendments(revision, objectiveAttempts(ledger), ledger)
+  for (const taskKey of [
+    ...repair.upsertTasks.map((task) => task.taskKey),
+    ...repair.dropTaskKeys
+  ]) {
     if (frozen.has(taskKey)) {
-      return taskKey
+      return `changes-frozen-node:${taskKey}`
+    }
+    if (amendments && amendments(taskKey, plannerAttemptId) !== null) {
+      return `changes-amended-task:${taskKey}`
     }
   }
   return null
@@ -233,7 +299,11 @@ function repairPatchOutcome(
 async function ingestObjectivePlanRepair(args: {
   action: IngestPlanAction
   repairOrdinal: number
+  plannerAttemptId: string
   rawReport: unknown
+  requirementMapping: unknown
+  ownershipDeclaration: unknown
+  approved: RequirementRevision | null
   evidenceAtMs: number
   binding: ObjectiveSnapshotBinding
   context: ExecuteContext<ObjectiveWorld>
@@ -264,12 +334,35 @@ async function ingestObjectivePlanRepair(args: {
   const watcherId = args.binding.enrollment.watcherId
 
   let report: PlannerRepairReport
+  let declared: RequirementMapping[] = []
+  let resulting: RequirementMapping[] = []
   try {
     report = parseAndValidatePlannerRepairReport(
       args.rawReport,
       { writeTerritory: args.binding.contract.writeTerritory },
-      currentPlan
+      currentPlan,
+      args.approved !== null && declaresRequirementMapping(args.requirementMapping)
     )
+    if (args.approved) {
+      const nextPlan = repairedPlan(currentPlan, report)
+      declared = readDeclaredRequirementMappings({
+        objectiveStore: args.objectiveStore,
+        watcherId,
+        mapping: args.requirementMapping,
+        plan: nextPlan
+      })
+      assertRequirementRepair(
+        args.objectiveStore,
+        { planRevisionId: targetRevisionId, repairOrdinal: args.repairOrdinal },
+        report,
+        declared
+      )
+      resulting = args.objectiveStore.requirements.patchedMappings(
+        targetRevisionId,
+        nextPlan,
+        declared
+      )
+    }
   } catch (error) {
     const message = (
       error instanceof Error ? error.message : 'Planner repair report validation failed'
@@ -290,25 +383,38 @@ async function ingestObjectivePlanRepair(args: {
     return repairPatchOutcome(args.action, stored)
   }
 
-  const frozen = objectiveFrozenTaskKeys(
-    args.context.snapshot.world,
-    args.context.ledger,
-    targetRevisionId
-  )
-  const frozenTaskKey = firstFrozenTouchedTaskKey(report, frozen)
   const rejection =
-    frozenTaskKey !== null
-      ? `changes-frozen-node:${frozenTaskKey}`
-      : assumptionsLimitRejection(args.objectiveStore, targetRevisionId, report)
+    refusedTaskChange(args, targetRevisionId, report) ??
+    assumptionsLimitRejection(args.objectiveStore, targetRevisionId, report)
+  const coverage =
+    args.approved && rejection === null
+      ? ingestedRequirementCoverage({
+          approved: args.approved,
+          contract: args.binding.contract,
+          declared,
+          resulting,
+          world: args.context.snapshot.world,
+          ledger: args.context.ledger,
+          target: {
+            kind: 'patch',
+            revisionId: targetRevisionId,
+            repairOrdinal: args.repairOrdinal
+          }
+        })
+      : undefined
   await args.context.lease.assertHeld()
-  const stored = args.objectiveStore.ingestPlanPatch({
-    watcherId,
-    revisionId: targetRevisionId,
-    dispatchId: args.action.dispatchId,
-    repairOrdinal: args.repairOrdinal,
-    report,
-    createdAtMs: args.evidenceAtMs,
-    ...(rejection === null ? {} : { rejection })
-  })
+  const stored = args.objectiveStore.ingestPlanPatch(
+    {
+      watcherId,
+      revisionId: targetRevisionId,
+      dispatchId: args.action.dispatchId,
+      repairOrdinal: args.repairOrdinal,
+      report,
+      createdAtMs: args.evidenceAtMs,
+      ...(rejection === null ? {} : { rejection })
+    },
+    coverage,
+    readOwnershipDeclaration(args.ownershipDeclaration, repairedPlan(currentPlan, report))
+  )
   return repairPatchOutcome(args.action, stored)
 }

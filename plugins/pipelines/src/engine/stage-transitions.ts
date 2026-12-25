@@ -1,13 +1,23 @@
-import { randomUUID } from 'node:crypto'
-import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
+import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
+import type { ScopeEvent, ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { stageUsesHandoffs } from '../domain/stage-sides'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { DeclaredTest, LockedTest, PipelineRunRecord, StageDecisionKind } from './run-state'
+import type {
+  DeclaredTest,
+  LockedTest,
+  PipelineRunRecord,
+  StageDecisionKind,
+  StageOutputSnapshot
+} from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
-import { stageApprovalBody, stageDecisionTitle } from './stage-approval-text'
+import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
+import { stageAttemptCap } from './stage-attempt-cap'
+import { stageApprovalBody } from './stage-approval-text'
+import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
+import { consultStageReferee, stalledStageBody } from './stage-referee'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -119,63 +129,10 @@ export async function finalizeTerminalRun(
   }
 }
 
-export async function fileStageDecision(
-  runs: PipelineRunStore,
-  scope: WorkstreamsScopePort,
-  run: PipelineRunRecord,
-  stage: PipelineStage,
-  kind: StageDecisionKind,
-  body: string,
-  degradedReasons: string[],
-  nowIso: string
-): Promise<string> {
-  const pending = runs
-    .getRun(run.projectKey, run.runId)
-    ?.stages[stage.id]?.decisions.find((decision) => decision.state === 'pending')
-  if (pending) {
-    return pending.decisionId
-  }
-  if (!run.lease) {
-    throw new Error('missing_scope_lease')
-  }
-  const correlationId = `corr_${randomUUID().replace(/-/g, '').slice(0, 16)}`
-  const filed = await scope.requestDecision(run.projectKey, {
-    operationId: `dec_${run.runId}_${stage.id}_${run.revision}_${kind}`,
-    leaseId: run.lease.leaseId,
-    token: run.lease.token,
-    scopeId: run.scopeId,
-    expectedEpoch: run.scopeEpoch,
-    correlationId,
-    kind,
-    floor: stage.required ? 'required-stage' : 'advisory',
-    title: stageDecisionTitle(stage, kind),
-    body,
-    options: decisionOptionsFor(kind)
-  })
-  if (filed.status !== 'filed') {
-    throw new Error(`decision_refused:${filed.code}`)
-  }
-  const fresh = runs.getRun(run.projectKey, run.runId)
-  if (fresh && fresh.status === 'running') {
-    const expected = fresh.revision
-    const st = fresh.stages[stage.id]!
-    st.status = 'waiting-on-you'
-    st.decisions.push({
-      decisionId: filed.decisionId,
-      correlationId,
-      kind,
-      state: 'pending',
-      by: null,
-      at: nowIso,
-      round: stage.rounds ? st.round : null,
-      optionId: null,
-      degradedReasons
-    })
-    fresh.revision += 1
-    fresh.updatedAt = nowIso
-    runs.commitRun(fresh, expected)
-  }
-  return filed.decisionId
+/** On a stage with a handoff, a written answer to a limit allows one more, or no agent could act on it. */
+const WRITTEN_ANSWER_ALLOWS: Partial<Record<StageDecisionKind, string>> = {
+  'attempts-exhausted': 'keep-trying',
+  'relaunches-exhausted': 'allow-more'
 }
 
 export function applySettledDecisionToRun(
@@ -188,15 +145,22 @@ export function applySettledDecisionToRun(
     return 'ignored'
   }
   const stageState = run.stages[stage.id]!
+  // the answer can arrive before the filing reply, or instead of a lost one.
+  const filed = stageState.filing?.decision.correlationId === event.correlationId
+  if (filed) {
+    recordFiledDecision(stageState, event.decisionId)
+  }
   const dec = stageState.decisions.find(
     (d) => d.decisionId === event.decisionId && d.state === 'pending'
   )
   if (!dec || (stage.required && event.settledBy === 'liaison')) {
-    return 'ignored'
+    return filed ? 'applied' : 'ignored'
   }
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
+  dec.settledAt = nowIso
+  dec.settledBy = event.settledBy
   dec.sessionsWhenSettled = stageState.sessions.length
   const reply = event.text?.trim()
   if (reply) {
@@ -209,7 +173,8 @@ export function applySettledDecisionToRun(
     }
   }
 
-  const opt = event.optionId
+  const opt =
+    event.optionId ?? (stageUsesHandoffs(stage) ? WRITTEN_ANSWER_ALLOWS[dec.kind] : undefined)
   if (opt === 'approve' || opt === 'accept') {
     stageState.status = 'passed'
     stageState.passedBy = opt === 'approve' ? 'approved' : 'accepted'
@@ -238,6 +203,9 @@ export function applySettledDecisionToRun(
     stageState.extraAttempts += 1
     stageState.consecutiveCheckErrors = 0
     stageState.status = stage.rounds ? 'in-round' : 'open'
+  } else if (opt === 'allow-more') {
+    stageState.extraRelaunches += 1
+    stageState.status = stage.rounds ? 'in-round' : 'open'
   } else if (opt === 'relax') {
     stageState.castOverrides.push({ selector: { kind: 'relax' }, decisionId: dec.decisionId })
     stageState.status = stage.rounds ? 'in-round' : 'open'
@@ -258,12 +226,12 @@ export function applySettledDecisionToRun(
 export function lockTest(
   declared: DeclaredTest,
   contents: string,
-  hostId: string,
+  members: readonly ScopeMember[],
   startingCommitByMember: Record<string, string>
 ): LockedTest {
   return {
     ...declared,
-    hostId,
+    hostId: members.find((member) => member.memberKey === declared.memberKey)?.hostId ?? 'local',
     commitOid: startingCommitByMember[declared.memberKey] ?? '',
     contentsSha256: sha256Hex(contents),
     contents
@@ -276,10 +244,12 @@ export async function commitGateEvaluation(deps: {
   run: PipelineRunRecord
   stage: PipelineStage
   evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
   expectedRevision: number
-  defaultHostId: string
+  members: readonly ScopeMember[]
   lockedTestContents?: string
   nowIso: string
+  refereeProvider?: RefereeProvider
 }): Promise<{
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
   run: PipelineRunRecord | null
@@ -287,6 +257,7 @@ export async function commitGateEvaluation(deps: {
   const { runs, scope, run, stage, evaluation, expectedRevision, nowIso } = deps
   const st = run.stages[stage.id]!
   st.gateResults.push(...evaluation.results)
+  st.outputSnapshots = [...(st.outputSnapshots ?? []), ...deps.outputs]
 
   if (evaluation.outcome === 'passed') {
     if (
@@ -301,7 +272,7 @@ export async function commitGateEvaluation(deps: {
         run.stages[nextStage.id]!.lockedTest = lockTest(
           st.declaredTest,
           deps.lockedTestContents,
-          deps.defaultHostId,
+          deps.members,
           st.startingCommitByMember
         )
       }
@@ -395,20 +366,48 @@ export async function commitGateEvaluation(deps: {
   }
 
   // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
+  const atWork = st.startingHandoff?.unanswered ? st.startingHandoff : st.sessions.at(-1)
   const asksForReviewer =
     run.oneOff !== null &&
-    st.sessions.at(-1)?.role !== 'check' &&
+    atWork?.role !== 'check' &&
     evaluation.results.length > 0 &&
     evaluation.results.every((result) => result.reason === 'missing_verdict')
-  if (!asksForReviewer) {
+  if (asksForReviewer) {
+    if (atWork) {
+      atWork.awaitsReview = true
+    }
+  } else {
     st.attempts += 1
   }
   st.consecutiveCheckErrors = 0
   st.status = stage.rounds ? 'in-round' : 'open'
-  const cap = (stage.gate.kind === 'evidence' ? stage.gate.attempts : 3) + st.extraAttempts
+  const cap = stageAttemptCap(stage, st)
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
+  const advice = asksForReviewer
+    ? null
+    : await consultStageReferee(
+        { runs, provider: deps.refereeProvider, nowMs: Date.parse(nowIso) },
+        run,
+        stage
+      )
+  if (advice?.effective?.action === 'escalate') {
+    try {
+      await fileStageDecision(
+        runs,
+        scope,
+        run,
+        stage,
+        'progress-stalled',
+        stalledStageBody(stage, advice),
+        [],
+        nowIso
+      )
+    } catch (error) {
+      console.error('Could not ask about a stalled stage', run.runId, stage.id, error)
+    }
+  }
   if (!asksForReviewer && st.attempts >= cap) {
     await fileStageDecision(
       runs,
@@ -421,5 +420,5 @@ export async function commitGateEvaluation(deps: {
       nowIso
     )
   }
-  return { outcome: 'failed', run }
+  return { outcome: 'failed', run: advice ? runs.getRun(run.projectKey, run.runId) : run }
 }

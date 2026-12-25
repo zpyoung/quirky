@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isPluginAgentId } from '../plugins/plugin-agent-id'
 import { WorktreeCreateArgs, worktreeCreateRoute } from './avatar-worktree-create-route'
-import { PluginRunActionParams } from '../rpc-contract/plugins-params'
+import { PluginActionRequest } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
 import { avatarTargetSchema, ruleScopeSchema } from './avatar-schema'
@@ -474,7 +474,7 @@ export const AVATAR_VERBS = [
     keywords: ['plugins', 'actions', 'tools'],
     effect: 'mutate',
     authority: 'scoped',
-    args: PluginRunActionParams,
+    args: PluginActionRequest,
     toParams: (args) => args
   }),
   ...IN_HOST_VERBS,

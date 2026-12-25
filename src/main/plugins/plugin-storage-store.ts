@@ -33,6 +33,18 @@ export function pluginStorageRoot(
     : origin
 }
 
+type StoredPlugin = Parameters<typeof pluginStorageRoot>[1] & { manifest: { pluginApi?: number } }
+
+export function pluginStoreRoots(root: string, plugin?: StoredPlugin | null) {
+  const pluginsDataDir = pluginStorageRoot(root, plugin)
+  // Like the profile directory, an API 2 key must outlive a change to the approved projects.
+  const secretsDataDir =
+    plugin?.manifest.pluginApi === 2
+      ? pluginStorageRoot(root, { ...plugin, projectId: undefined })
+      : pluginsDataDir
+  return { pluginsDataDir, secretsDataDir }
+}
+
 export function pluginDataDir(pluginsDataDir: string, qualifiedKey: string): string {
   if (!isQualifiedPluginKey(qualifiedKey)) {
     throw new Error(`unsafe plugin key: ${qualifiedKey}`)

@@ -286,6 +286,16 @@ describe('quirky cli worktree awareness', () => {
       expect(printed.result.worktrees.map((row: { id: string }) => row.id)).toEqual([tagged.id])
     })
 
+    it('keeps a row that inherits the tag from its project or group', async () => {
+      const inheriting = { ...other, inheritedTags: ['Urgent'] }
+      queueFixtures(callMock, worktreeListFixture([inheriting, olderHost]))
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+      await main(['worktree', 'list', '--tag', 'urgent', '--json'], '/tmp/repo')
+
+      expect(JSON.parse(logSpy.mock.calls[0][0]).result.worktrees).toEqual([inheriting])
+    })
+
     it('excludes rows from older hosts and notes it on stderr in text mode only', async () => {
       queueFixtures(callMock, worktreeListFixture([tagged, olderHost]))
       vi.spyOn(console, 'log').mockImplementation(() => {})

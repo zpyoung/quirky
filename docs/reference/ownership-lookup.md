@@ -2,9 +2,15 @@
 
 Find out who already owns a behavior before you write a second version of it. The pilot covers five
 behaviors that Issues, Pipelines and Workstreams share. It's a static map, a read-only lookup and one
-command. There is no service, bot or database.
+command. They need no service, bot or database.
+
+The optional [Ownership plugin](../../plugins/ownership/README.md) uses the same map and lookup. It adds
+saved plans and decisions, standing rules, questions to owners and a gate you can turn on per domain.
 
 A mapping isn't a task assignment, a merge permission or an approval.
+
+[Quirky's own plugins](../../plugins/README.md) lists every plugin's responsibility, private store and
+prohibited imports, and the CI checks for them.
 
 ## What is mapped
 
@@ -62,6 +68,9 @@ The command reads the map and the owners' files from the merge base, so a branch
 exception. It reads commits only, not uncommitted files. It always exits 0 after a report, and nothing
 in CI, a hook or a plugin calls it. To turn the pilot off, don't run it. A consumer passes `map: null`.
 
+Heimdall objectives can use the same map to check a plan and its finished diff. That is off by default;
+see [Ownership review](./heimdall-watcher.md#ownership-review).
+
 ## Keep the map honest
 
 Each entry records the SHA-256 of its writer's files. Any edit, rename or deletion makes the entry
@@ -101,6 +110,34 @@ nobody declares, which an agent might catch, but there's no evidence yet of how 
 Reconsider after people have used the command on real plans and recorded what it missed, what it
 objected to wrongly and how long the review took.
 
+## Replay with owner agents
+
+The plugin replays the cases above in
+[`ownership-pilot-replay.unit.test.ts`](../../tests/e2e/ownership-pilot-replay.unit.test.ts), first
+with owner agents off, then on. **The owner is a script**, so its catches, answer time and cost show that
+the plugin counts correctly. They don't show that real agents help. No live agent ran and no person
+reviewed the results.
+
+| Measure on five fixture changes           | Agents off  | Scripted agents on       |
+| ----------------------------------------- | ----------- | ------------------------ |
+| Known duplicates found                    | 1 of 2      | 2 of 2                   |
+| Wrong objections to clean changes         | 0 of 3      | 1 of 3                   |
+| Agent sessions started                    | 0           | 12                       |
+| Time to an answer                         | None needed | 3 minutes, set by script |
+| Cost                                      | None        | $0.012, set by script    |
+| Time for one check, on a small repository | 0.4 seconds | 0.4 seconds              |
+
+The extra catch is the duplicate nobody declared. The extra objection is a similar name that the script
+mistakes for a duplicate. The 12 sessions come from asking each owner about the plan and again about the
+diff, because the files changed in between. Expect that overhead before you turn consultation on.
+
+Consultation ships off. The plugin refuses to turn it on until you have reviewed five checked changes.
+
+[`ownership-restart-pilot.unit.test.ts`](../../tests/e2e/ownership-restart-pilot.unit.test.ts) covers a
+restart after a launch but before its reply, with the real Issues engine, Pipelines and Workstreams
+code. Recovery finds the first run and starts no second one. A second retry loop with its own operation
+ID is refused while it targets the same workspace, and starts a duplicate run in another one.
+
 ## Limits
 
 - The map covers one repository member. Ask once per member.
@@ -109,4 +146,4 @@ objected to wrongly and how long the review took.
   `competing` or `unmapped` until someone corrects the list.
 - A second version written inside a listed file reads as `writer` or `consumer`. Only the diff shows it.
 - An exception covers files, not their later contents.
-- There is no desktop or mobile screen. The answer is plain data, so a later one can show it on either.
+- The command has no screen. The Ownership plugin has one, which phones can read but not change.

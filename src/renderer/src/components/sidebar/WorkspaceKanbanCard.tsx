@@ -6,6 +6,7 @@ import type { WorkspaceStatus, Worktree } from '../../../../shared/worktree/type
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import WorktreeCard from './WorktreeCard'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 
 type WorkspaceKanbanCardProps = {
   worktree: Worktree
@@ -45,7 +46,11 @@ function WorkspaceKanbanCard({
 
   return (
     <div
-      className="relative rounded-lg data-[workspace-board-card-area-selected=true]:ring-1 data-[workspace-board-card-area-selected=true]:ring-worktree-sidebar-ring/40"
+      className={cn(
+        'relative rounded-lg data-[workspace-board-card-area-selected=true]:ring-1 data-[workspace-board-card-area-selected=true]:ring-worktree-sidebar-ring/40',
+        // Why: the pin sits over the title row's end, where tag chips would run under it.
+        worktree.isPinned && '[&_[data-worktree-card-title-row]]:pr-5'
+      )}
       data-workspace-board-card-id={worktreeIdentity}
       data-workspace-board-worktree-id={worktree.id}
       data-workspace-board-card-index={laneIndex}

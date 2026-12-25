@@ -6,6 +6,8 @@ import type { GhAccountBinding } from '../../shared/github/account-binding'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
 import type { RuntimeStore } from './runtime-store-contract'
+import { assignedTagFields } from './assigned-tag-fields'
+import type { WorktreeTagMutation } from '../../shared/worktree-tags/worktree-tag-types'
 import {
   markDetachedLedgers,
   type DetachedLedgerRemoval,
@@ -63,7 +65,7 @@ type RepositoryUpdates = Partial<
   hiddenAt?: number | null
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
-}
+} & WorktreeTagMutation
 
 const WORKTREE_VISIBILITY_INPUTS = [
   'externalWorktreeVisibility',
@@ -131,11 +133,13 @@ export class RuntimeRepositorySettingsController {
 
   async update(
     repoSelector: RuntimeRepoSelector,
-    updates: RepositoryUpdates,
+    requested: RepositoryUpdates,
     options?: { clearsOnUndefined?: boolean }
   ): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
+    const { addTags, removeTags, ...updates } = requested
+    const tagFields = assignedTagFields(store, repo.tags, { addTags, removeTags })
     const sanitizedUpdates = options?.clearsOnUndefined
       ? windowRepoUpdates(updates)
       : omitUndefined(updates)
@@ -152,7 +156,7 @@ export class RuntimeRepositorySettingsController {
       sanitizedUpdates.sourceControlAi = null
     }
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
-      return store.updateRepo(repo, { ...sanitizedUpdates, ...proven })
+      return store.updateRepo(repo, { ...sanitizedUpdates, ...tagFields, ...proven })
     }
     const updated =
       sanitizedUpdates.kind === 'git' && isFolderRepo(repo)

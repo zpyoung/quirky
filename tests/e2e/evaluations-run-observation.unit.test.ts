@@ -85,7 +85,8 @@ async function setup() {
   const context = (
     pluginKey: string,
     invocation: Context['invocation'],
-    send?: Context['requests']['send']
+    send?: Context['requests']['send'],
+    checkpoint?: () => void
   ) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commands exercised here use only these supplied host capabilities.
     ({
@@ -106,7 +107,7 @@ async function setup() {
           cursor: null
         })
       },
-      jobs: { checkpoint: vi.fn() },
+      jobs: { checkpoint: vi.fn(checkpoint) },
       requests: { send }
     }) as unknown as Context
 
@@ -117,7 +118,8 @@ async function setup() {
   ])
   const evaluationsInvoke = await preparePlugin(
     evaluations,
-    discovered('evaluations', []).manifest.contributes.commands.map(({ id }) => id)
+    discovered('evaluations', []).manifest.contributes.commands.map(({ id }) => id),
+    ['pullRequest.observed']
   )
   const send: Context['requests']['send'] = (request) => {
     const caller = plugins.get('quirky.evaluations')
@@ -199,13 +201,14 @@ async function setup() {
     panel,
     overview: async (projectKey: string) =>
       overviewSchema.parse(await panel('panel.read', { projectKey, view: 'overview', filter: {} })),
-    tick: () =>
+    tick: (changes: { answer?: typeof send; checkpoint?: () => void } = {}) =>
       evaluationsInvoke(
         'job.tick',
         context(
           'quirky.evaluations',
           { kind: 'job', subject: 'quirky.evaluations', projectKeys: [project, folder] },
-          send
+          changes.answer ?? send,
+          changes.checkpoint
         ),
         { lease: { jobId: 'evaluations.follow', token: 'lease' } }
       )
@@ -316,6 +319,31 @@ it('keeps what it stored when access is revoked or Pipelines is off, and never b
 
   host.plugins.set('quirky.evaluations', discovered('evaluations', [folder]))
   await expect(host.overview(project)).rejects.toThrow('scope_denied')
+})
+
+it('counts everything the job waits for against its time, and tries no project it has too little time for', async () => {
+  const host = await setup()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  cleanups.push(() => vi.useRealTimers())
+  const late = (ms: number) => () => {
+    vi.setSystemTime(Date.now() + ms)
+  }
+
+  await host.tick({ checkpoint: late(25_000) })
+  expect(await host.overview(project)).toMatchObject({ observation: { provider: 'unchecked' } })
+
+  await host.tick({
+    checkpoint: late(23_800),
+    answer: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      return { available: false, reason: 'not_enabled' }
+    }
+  })
+  for (const projectKey of [project, folder]) {
+    expect(await host.overview(projectKey)).toMatchObject({
+      observation: { provider: 'not_enabled' }
+    })
+  }
 })
 
 it('tests the plugin against answers that Pipelines version 1 could give', async () => {

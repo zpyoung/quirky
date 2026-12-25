@@ -18,6 +18,7 @@ import {
   OBJECTIVE_REPORT_MAX_FILES,
   OBJECTIVE_TASK_MAX_CRITERIA
 } from './plan-schema'
+import { RequirementMappingReportSchema } from './requirement-contract'
 import { RevisionAmendmentPatchSchema } from './revision-amendment'
 
 const IdSchema = z.string().trim().min(1).max(OWNER_INTERVENTION_ID_MAX_LENGTH)
@@ -59,6 +60,8 @@ export const AmendPlanInterventionSchema = z
     kind: z.literal('amend-plan'),
     revisionId: IdSchema,
     patch: RevisionAmendmentPatchSchema,
+    /** Maps the amended tasks when the objective tracks requirements. */
+    requirements: RequirementMappingReportSchema.optional(),
     attestation: OwnerTextSchema
   })
   .strict()
@@ -145,7 +148,9 @@ export function describeObjectiveInterventions(): string {
       ' refused for a task that already succeeded or is still in flight, permitted once it failed.' +
       ` taskKey has max ${codeUnits(OWNER_INTERVENTION_ID_MAX_LENGTH)}; rationale max ${codeUnits(OWNER_INTERVENTION_TEXT_MAX_LENGTH)}.`,
     '{"kind":"amend-plan","revisionId":"...","patch":{...},"attestation":"..."} — correct the' +
-      ' approved revision in place via a RevisionAmendmentPatch.' +
+      ' approved revision in place via a RevisionAmendmentPatch. A task whose text the patch changes' +
+      ' runs again by itself, also after it succeeded, so no retry-node is needed; tasks repeated' +
+      ' unchanged do not. Give every patch a patch.digest this plan never had.' +
       ` revisionId, patch.digest and each patch.dropTaskKeys entry have max ${codeUnits(OWNER_INTERVENTION_ID_MAX_LENGTH)}; patch.attestation and attestation each max ${codeUnits(OWNER_INTERVENTION_TEXT_MAX_LENGTH)}. patch.upsertTasks and patch.dropTaskKeys each have max ${OBJECTIVE_PLAN_MAX_TASKS} entries.` +
       ` Each upsert task uses taskKey max ${codeUnits(OBJECTIVE_TASK_KEY_MAX_LENGTH)}, title max ${codeUnits(OBJECTIVE_TASK_TITLE_MAX_LENGTH)}, spec max ${codeUnits(OBJECTIVE_TASK_SPEC_MAX_LENGTH)}, deps max ${OBJECTIVE_PLAN_MAX_TASKS}, criteria max ${OBJECTIVE_TASK_MAX_CRITERIA}, criterion body max ${codeUnits(OBJECTIVE_CRITERION_BODY_MAX_LENGTH)}, checkCommand max ${codeUnits(OBJECTIVE_CHECK_COMMAND_MAX_LENGTH)}, and declaredPaths max ${OBJECTIVE_REPORT_MAX_FILES} with each path max ${codeUnits(OBJECTIVE_PATH_MAX_LENGTH)}.`,
     '{"kind":"dispatch-planner","guidance":"..."} — replan now, with guidance for the planner.' +

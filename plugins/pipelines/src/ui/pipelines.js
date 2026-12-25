@@ -7,7 +7,9 @@ import {
   renderStaleDraft
 } from './definition-changes-view.js'
 import { pickLocale } from './locales.js'
+import { renderReplayContent } from './replay-content-view.js'
 import { formatCost, renderRunStage } from './run-detail-view.js'
+import { renderStageHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
@@ -29,6 +31,10 @@ const state = {
   oneOffOnly: false,
   workstreams: { available: true },
   tierOverrides: {},
+  replayContent: null,
+  replayDraft: null,
+  replayConfirming: false,
+  replayFailed: false,
   workspaceId: '',
   scopes: [],
   target: '',
@@ -118,7 +124,8 @@ async function loadOverview() {
   state.runs = data.runs?.runs || []
   state.workstreams = data.workstreams || { available: false }
   state.tierOverrides = data.tierOverrides || {}
-  if (!state.selectedId && state.definitions.length > 0) {
+  state.replayContent = data.replayContent || null
+  if (!selectedDefinition() && state.definitions.length > 0) {
     const initial =
       state.definitions.find((d) => d.id === keptPipelineId) ||
       (state.workspaceId && state.definitions.find((d) => d.id === 'feature')) ||
@@ -196,6 +203,32 @@ async function saveTestCommand(payload) {
     state.testCommands = { ...state.testCommands, saveFailed: true }
     render()
   }
+  void openPendingSlot()
+}
+
+async function changeReplayContent(payload) {
+  if (state.busy) {
+    return
+  }
+  const { projectKey } = state
+  state.busy = true
+  state.replayFailed = false
+  render()
+  try {
+    state.replayContent = await invoke('panel.action', {
+      projectKey,
+      action: 'settings.changeReplayContent',
+      payload
+    })
+    if (payload.change === 'settings') {
+      state.replayDraft = null
+    }
+  } catch {
+    state.replayFailed = true
+  }
+  state.replayConfirming = false
+  state.busy = false
+  render()
   void openPendingSlot()
 }
 
@@ -599,6 +632,20 @@ function renderLibrary() {
               text: `${s.name} · gate: ${s.gate.kind}${s.required ? ' (required)' : ''}`
             })
           )
+        ),
+        renderStageHandoffs(
+          {
+            el,
+            t,
+            busy: state.busy || Boolean(selected.archivedAt),
+            onChange: (choice) =>
+              changeDefinition('definition.setHandoff', {
+                id: selected.id,
+                expectedRevision: selected.revision,
+                ...choice
+              })
+          },
+          selected.definition.stages
         )
       )
     } else {
@@ -730,7 +777,9 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
-        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
+        ...state.selectedRunDetail.stages.map((stage) =>
+          renderRunStage({ el, t, handoffs: state.selectedRunDetail.handoffs }, stage)
+        )
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })
@@ -744,9 +793,28 @@ function renderSettings() {
     className: 'diff-view',
     text: JSON.stringify(state.tierOverrides, null, 2)
   })
-  return el('div', { className: 'card' }, [
-    el('strong', { text: 'Model Tier Overrides (plugin-owned)' }),
-    pre
+  return el('div', { className: 'settings-cards' }, [
+    renderReplayContent({
+      el,
+      t,
+      settings: state.replayContent,
+      draft: state.replayDraft,
+      busy: state.busy,
+      failed: state.replayFailed,
+      confirming: state.replayConfirming,
+      onDraft: (draft) => {
+        state.replayDraft = draft
+      },
+      onConfirming: (confirming) => {
+        state.replayConfirming = confirming
+        render()
+      },
+      onChange: changeReplayContent
+    }),
+    el('div', { className: 'card' }, [
+      el('strong', { text: 'Model Tier Overrides (plugin-owned)' }),
+      pre
+    ])
   ])
 }
 
@@ -793,6 +861,10 @@ scopeSelect.addEventListener('change', () => {
   state.operationId = null
   state.launchError = ''
   state.historyError = ''
+  state.replayContent = null
+  state.replayDraft = null
+  state.replayConfirming = false
+  state.replayFailed = false
   state.definitions = []
   state.scopes = []
   state.runs = []
@@ -848,7 +920,7 @@ async function openPendingSlot() {
   if (state.busy || !pendingSlot) {
     return
   }
-  const { slotId, projectKey, workspaceKey } = pendingSlot
+  const { slotId, projectKey, workspaceKey, resourceId } = pendingSlot
   pendingSlot = null
   if (!state.projects.some((p) => p.key === projectKey)) {
     return
@@ -859,7 +931,7 @@ async function openPendingSlot() {
   state.workspaceId = workspaceKey || ''
   state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null
-  state.selectedId = null
+  state.selectedId = slotId === 'record' ? resourceId || null : null
   clearDefinitionView()
   state.selectedRunId = null
   state.selectedRunDetail = null

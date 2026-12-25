@@ -17,6 +17,7 @@ import {
   type PlannerReport,
   type ReviewerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import type { RevisionAmendmentPatch } from '../../shared/fork-heimdall-objective/revision-amendment'
 
 const IdSchema = z.string().trim().min(1).max(1_024)
@@ -227,9 +228,17 @@ export type AmendRevisionArgs = {
   /** Task keys with an unsettled dispatch, e.g. from `objectiveInFlightTaskKeys`; the store has no
    *  ledger of its own, so a caller that can see one must supply this to guard a running drop. */
   inFlightTaskKeys?: readonly string[]
+  /** Requirement mappings for the amended tasks; unnamed tasks keep theirs where unchanged. */
+  requirementMappings?: readonly RequirementMapping[]
+  /** Refuses an amendment that would leave a planned requirement without a task. */
+  keepRequirementCoverage?: boolean
   /** Succeeded-or-in-flight task keys a repair must not touch; absent keeps owner amend-revision
    *  behavior unchanged. */
   frozenTaskKeys?: readonly string[]
+  /** The digest the revision was activated with, which an amendment may not bring back. */
+  activatedDigest?: string
+  /** Whether the caller knows that exactly this patch was applied before; absent compares it. */
+  replayOfAppliedPatch?: boolean
 }
 
 export type RevisionAmendmentRefusal =
@@ -237,6 +246,9 @@ export type RevisionAmendmentRefusal =
   | { ok: false; reason: 'drops-in-flight-node'; taskKey: string }
   | { ok: false; reason: 'invalid-dependency-graph'; detail: string }
   | { ok: false; reason: 'changes-frozen-node'; taskKey: string }
+  | { ok: false; reason: 'drops-requirement-coverage'; detail: string }
+  | { ok: false; reason: 'digest-in-use'; detail: string }
+  | { ok: false; reason: 'changes-nothing'; detail: string }
 
 export type RevisionAmendmentApplied = {
   ok: true

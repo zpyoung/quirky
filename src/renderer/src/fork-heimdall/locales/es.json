@@ -150,6 +150,44 @@
       "error": {
         "unavailable": "El plano de control de Heimdall no está disponible.",
         "ownerUnavailable": "El entorno de ejecución propietario no está disponible; no se envió ninguna inscripción."
+      },
+      "approval": {
+        "action": {
+          "approveRequirements": "Aprobar requisitos",
+          "approveOwnership": "Aceptar hallazgos de propiedad",
+          "resumeSuspendedTask": "Continuar la tarea suspendida"
+        },
+        "explanation": {
+          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo.",
+          "approveOwnership": "Aceptar estos hallazgos solo para estas tareas, archivos y motivos, y dejar que el objetivo continúe.",
+          "repairRequirements": "La ejecución no pudo cerrar estas carencias por sí sola. Aprueba una corrección más, cambia los requisitos, corrige tú el espacio de trabajo o detén el objetivo.",
+          "resumeSuspendedTask": "Iniciar un nuevo agente sobre los cambios guardados, sin el resultado que pidió esta tarea.",
+          "rebaseSuspendedTask": "Mover los cambios guardados a la rama actual cuando se aplique el resultado que pidió esta tarea.",
+          "confirmSuspendedWorkerEnded": "Cierra primero la sesión del agente anterior. Al aprobar confirmas que ha terminado y el objetivo puede continuar."
+        },
+        "detail": {
+          "requirements": "Requisitos",
+          "reducedRequirements": "Reduce el alcance aprobado",
+          "uncoveredRequirements": "Sin tarea planificada para",
+          "ownershipFindings": "Hallazgos",
+          "ownershipWriters": "Implementación existente",
+          "unmetRequirements": "Aún sin cumplir",
+          "attemptedCorrections": "Correcciones probadas",
+          "repairFindings": "Qué se encontró",
+          "suspendedProblem": "Por qué no basta con esperar",
+          "suspendedProvider": "Espera a la tarea",
+          "suspendedPaths": "Archivos que necesita",
+          "suspendedReason": "Motivo que dio el agente"
+        }
+      },
+      "dependencyProblem": {
+        "providerRemoved": "El plan ya no contiene esa tarea.",
+        "cycle": "Las dos tareas se esperarían mutuamente.",
+        "requestLimit": "Esta tarea ya ha esperado tantas veces como puede.",
+        "outputMissing": "Esa tarea terminó, pero no dejó los archivos necesarios.",
+        "baseSuperseded": "La rama ya no contiene el commit del que partieron estos cambios.",
+        "isolationUnavailable": "Esa tarea no ha terminado y no puede ejecutarse mientras estos cambios estén en el espacio de trabajo compartido.",
+        "workerNotStopped": "Es posible que su agente anterior siga en ejecución; el host no pudo confirmar que terminó."
       }
     }
   }

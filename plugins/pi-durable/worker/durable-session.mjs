@@ -1,11 +1,19 @@
 import { join } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
-import { createRegistry, Harness } from '@earendil-works/pi-durable'
+import {
+  AgentDoc,
+  configure,
+  createRegistry,
+  Harness,
+  LiveDoc,
+  ProviderDoc
+} from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { ApprovalGate, createToolExtension } from './durable-tools.mjs'
 import { createUnprovenEditGate, settleEdit } from './edit-intents.mjs'
 import { openExternalWorld } from './external-world.mjs'
 import { createHoldPoints } from './hold-point.mjs'
+import { createHostModels } from './host-models.mjs'
 import { claimRequest } from './input-digests.mjs'
 import { acquireOwnerLease } from './owner-lease.mjs'
 import { clearSavedStop, readSavedStop } from './saved-stop.mjs'
@@ -13,6 +21,8 @@ import { createStandInModels } from './stand-in-model.mjs'
 
 const context = BACKGROUND_CONTEXT
 const SUBMISSION_PAGE = 500
+/** The stand-in model answers at once, so there is nothing to wait for between its attempts. */
+const PRACTICE_RETRY_DELAY_MS = 20
 
 /**
  * One durable conversation. `guarded` adds what the library leaves to its host: an owner lease,
@@ -24,7 +34,8 @@ export async function openDurableSession(directory, options = {}) {
   const world = openExternalWorld(directory, { recordsCalls: options.recordsCalls === true })
   const hold = createHoldPoints(world, options.hold)
   const lease = guarded ? acquireOwnerLease(directory) : null
-  const { models, model } = createStandInModels({ world, hold, ...options.model })
+  const standIn = createStandInModels({ world, hold, ...options.model })
+  const hostModels = createHostModels(standIn)
   const { gate, receiptState } = createUnprovenEditGate({ world, receiptLookup })
   const registry = createRegistry()
   registry.install(
@@ -47,19 +58,58 @@ export async function openDurableSession(directory, options = {}) {
   const harness = await Harness.open(
     storage,
     {
-      models,
+      models: standIn.models,
       registry,
-      settings: {
+      settings: () => ({
         toolExecution: 'sequential',
-        retry: { maxRetries: 3, baseDelayMs: 20 },
+        retry: {
+          maxRetries: 3,
+          baseDelayMs: hostModels.retryDelayMs() ?? PRACTICE_RETRY_DELAY_MS
+        },
+        // A message sent as a run failed would otherwise wait, unanswered, for the one after it.
+        afterFailedRun: 'continue',
         ...options.settings
-      },
+      }),
       onReport: (report) => reports.push({ kind: report.kind, error: String(report.error) })
     },
     context
   )
   harness.observeCommits({ advance: () => world.log('commit'), end: () => {} })
-  const root = await harness.root(context, { agent: { model } })
+  const root = await harness.root(context, { agent: { model: standIn.model } })
+
+  let askedBy = []
+  hostModels.askThrough(async ({ providerSession, isCompaction, ...request }) => {
+    const [own, live] = await Promise.all([
+      harness.snapshot(ProviderDoc, root.id, context),
+      harness.snapshot(LiveDoc, root.id, context)
+    ])
+    const inputs = await Promise.all(
+      (live?.run?.inputs ?? []).map((id) => storage.submission(id, context))
+    )
+    const requests = inputs.flatMap((input) => input?.requestId ?? [])
+    // A compaction may outlast the run it was started for.
+    askedBy = requests.length > 0 ? requests : askedBy
+    options.askHost?.({
+      type: 'model-request',
+      ...request,
+      kind: isCompaction ? 'compaction' : own?.sessionId === providerSession ? 'turn' : 'delegate',
+      requests: askedBy
+    })
+  })
+
+  /** Saved with the message it was chosen for, so a reopened session never runs another model. */
+  const chooseModel = async (tx, choice) => {
+    const { effort, ...model } = choice ?? standIn.model
+    const thinkingLevel = effort ?? null
+    const saved = await tx.doc(AgentDoc, root.id)
+    const isSame =
+      saved.model?.provider === model.provider &&
+      saved.model.modelId === model.modelId &&
+      (saved.thinkingLevel ?? null) === thinkingLevel
+    if (!isSame) {
+      await configure(tx, root.id, { model, thinkingLevel })
+    }
+  }
 
   const lookup = async (requestId) => {
     const found = await harness.commit(async (tx) => {
@@ -69,13 +119,14 @@ export async function openDurableSession(directory, options = {}) {
     return found ?? { status: 'absent' }
   }
 
-  const submit = async (requestId, text, whenBusy = 'followUp') => {
+  const submit = async (requestId, text, whenBusy = 'followUp', choice = null) => {
     hold('input:before-commit')
     const draft = { type: 'input', content: text, requestId, whenBusy }
     if (guarded) {
       const isClaimed = await harness.commit(async (tx) => {
         const claimed = await claimRequest(tx, requestId, text)
         if (claimed) {
+          await chooseModel(tx, choice)
           await root.admit(tx, draft)
         }
         return claimed
@@ -127,6 +178,7 @@ export async function openDurableSession(directory, options = {}) {
     lookup,
     stop,
     close,
+    hostModels,
     resume: () => harness.resume(),
     /** Applies a Stop its worker died with, so resuming can't run the work it was meant to end. */
     async applySavedStop() {

@@ -12,7 +12,9 @@ import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
+import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { nextScopeWorkerChecks, recordEndedScopeWorkers } from './providers/scope-worker-endings'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -202,6 +204,7 @@ export default definePlugin({
       const saved = z
         .object({
           reconciledId: z.string().nullable().optional(),
+          checkedWorkerId: z.string().nullable().optional(),
           approvalCursors: z.record(z.string(), z.string().nullable()).optional(),
           approvalSettlements: z.record(z.string(), z.number()).optional()
         })
@@ -280,17 +283,29 @@ export default definePlugin({
         const next =
           candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
           candidates[0]
+        const checks = nextScopeWorkerChecks(
+          services.db,
+          projects,
+          saved.success ? (saved.data.checkedWorkerId ?? null) : null
+        )
         await context.jobs.checkpoint({
           lease: claim.data.lease,
           checkpoint: {
             lastSyncAt: Date.now(),
             reconciledId: next?.id ?? null,
+            checkedWorkerId: checks.lastSessionId,
             approvalCursors,
             approvalSettlements
           },
           status: 'queued',
           dueAt: Date.now() + (pagesRemain ? 1_000 : 60_000)
         })
+        await recordEndedScopeWorkers(
+          services.db,
+          context.sessions,
+          checks.workers,
+          Math.min(deadline, Date.now() + 5_000)
+        ).catch((error: unknown) => console.error('Could not check scope workers', error))
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)
         }
@@ -318,47 +333,82 @@ export default definePlugin({
       )
     })
 
-    // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
-    const scopeHandlers: [
+    type ScopeRequest = { projectKey: string; consumer: string; input: unknown }
+    type ScopeHandler = [
       string,
-      (
+      1 | 2,
+      (services: WorkstreamServices, request: ScopeRequest, context: Context) => unknown
+    ]
+    const scopeHandler = (
+      name: string,
+      answer: (
         provider: WorkstreamsScopeProvider,
         projectKey: string,
         consumer: string,
         input: unknown
       ) => unknown
-    ][] = [
-      ['scope.get', (p, pk, _c, input) => p.get(pk, input)],
-      ['scope.changes', (p, pk, _c, input) => p.changes(pk, input)],
-      ['scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)],
-      ['scope.release', (p, pk, _c, input) => p.release(pk, input)],
-      ['scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)],
-      [
-        'scope.report',
-        async (p, pk, _c, input) => {
-          const result = p.report(pk, input)
-          // a slow coordinator must not fail the report; the job retries what was not sent.
-          await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
-            () => undefined
-          )
-          return result
-        }
-      ],
-      ['scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)]
-    ]
-    for (const [name, fn] of scopeHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 1, raw)
-        return withServices(context, (services) => {
-          const provider = new WorkstreamsScopeProvider(
+    ): ScopeHandler => [
+      name,
+      1,
+      (services, { projectKey, consumer, input }, context) =>
+        answer(
+          new WorkstreamsScopeProvider(
             services.db,
             services.lifecycle,
             services.coordination,
             services.decisions,
             { sessions: context.sessions, executionLeases: context.executionLeases }
-          )
-          return fn(provider, req.projectKey, req.consumer, req.input)
-        })
+          ),
+          projectKey,
+          consumer,
+          input
+        )
+    ]
+    const consultationHandler = (
+      name: string,
+      answer: (
+        provider: WorkstreamsConsultationProvider,
+        projectKey: string,
+        consumer: string,
+        input: unknown
+      ) => unknown
+    ): ScopeHandler => [
+      name,
+      2,
+      ({ db, decisions }, { projectKey, consumer, input }) =>
+        answer(new WorkstreamsConsultationProvider(db, decisions), projectKey, consumer, input)
+    ]
+    // One table, so the code index can still tell which registration a scope request reaches.
+    const scopeHandlers = [
+      scopeHandler('scope.get', (p, pk, _c, input) => p.get(pk, input)),
+      scopeHandler('scope.changes', (p, pk, _c, input) => p.changes(pk, input)),
+      scopeHandler('scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)),
+      scopeHandler('scope.renew', (p, pk, c, input) => p.renew(pk, c, input)),
+      scopeHandler('scope.release', (p, pk, _c, input) => p.release(pk, input)),
+      scopeHandler('scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)),
+      scopeHandler('scope.report', async (p, pk, _c, input) => {
+        const result = p.report(pk, input)
+        // a slow coordinator must not fail the report; the job retries what was not sent.
+        await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
+          () => undefined
+        )
+        return result
+      }),
+      scopeHandler('scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)),
+      consultationHandler('scope.consult', (p, pk, c, input) => p.consult(pk, c, input)),
+      consultationHandler('scope.consultations', (p, pk, c, input) => p.read(pk, c, input)),
+      consultationHandler('scope.answerConsultation', (p, pk, c, input) => p.answer(pk, c, input)),
+      consultationHandler('scope.escalateConsultation', (p, pk, c, input) =>
+        p.escalate(pk, c, input)
+      ),
+      consultationHandler('scope.withdrawConsultation', (p, pk, c, input) =>
+        p.withdraw(pk, c, input)
+      )
+    ]
+    for (const [name, version, answer] of scopeHandlers) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, version, raw)
+        return withServices(context, (services) => answer(services, req, context))
       })
     }
 

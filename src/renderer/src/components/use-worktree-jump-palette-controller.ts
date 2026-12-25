@@ -12,6 +12,7 @@ import { useWorktreeJumpPaletteSelectionLifecycle } from './use-worktree-jump-pa
 import { useWorktreeJumpPaletteSelectionActions } from './use-worktree-jump-palette-selection-actions'
 import { useWorktreeJumpPaletteCreateAction } from './use-worktree-jump-palette-create-action'
 import { useWorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
+import { useWorktreeJumpPalettePluginSearch } from './use-worktree-jump-palette-plugin-search'
 import { useWorktreeJumpPaletteTaskUrl } from './use-worktree-jump-palette-task-url'
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { usePaletteSearchEvaluationContext } from '@/hooks/use-palette-search-evaluation-context'
@@ -65,6 +66,11 @@ export function useWorktreeJumpPaletteController({
   })
   const filter = useWorktreeJumpPaletteFilter({ ...storeState, ...localState })
   const taskSearch = useWorktreeJumpPaletteTaskSearch({ ...storeState, ...localState, ...filter })
+  const pluginSearch = useWorktreeJumpPalettePluginSearch({
+    ...storeState,
+    ...localState,
+    ...filter
+  })
   const worktrees = useWorktreeJumpPaletteWorktrees({
     ...storeState,
     ...localState,
@@ -114,6 +120,7 @@ export function useWorktreeJumpPaletteController({
     ...openTabs,
     ...sections,
     ...taskSearch,
+    ...pluginSearch,
     ...taskUrl
   })
   const selectionLifecycle = useWorktreeJumpPaletteSelectionLifecycle({
@@ -128,6 +135,7 @@ export function useWorktreeJumpPaletteController({
     ...sections,
     ...listEntries,
     ...taskSearch,
+    ...pluginSearch,
     ...taskUrl
   })
   const selectionActions = useWorktreeJumpPaletteSelectionActions({
@@ -159,6 +167,7 @@ export function useWorktreeJumpPaletteController({
     ...localState,
     ...taskUrl,
     ...taskSearch,
+    ...pluginSearch,
     ...filter,
     ...worktrees,
     ...openTabs,

@@ -4,12 +4,15 @@ import {
   abortableSleep,
   errorMessage,
   LoopAgentAwaitingUserError,
+  LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
-import type { QueueItem, StoredLoop } from './loop-database'
+import type { IterationSettlement } from './iteration-observer'
+import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
+import type { LoopIterationHandoff } from './loop-iteration-handoff'
 import { loopNotesPath } from './loop-notes-file'
 import { isUserTyping, readAgentActivity, waitForInputIdle } from './loop-pane-activity'
 
@@ -43,15 +46,35 @@ export function composeLoopPrompt(args: {
   })
 }
 
+function restoreNotes(deps: LoopDriverDeps, loopId: string, notes: readonly SteerNote[]): void {
+  for (const { body } of notes) {
+    deps.store.addSteerNote(loopId, body)
+  }
+}
+
 export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  | { kind: 'held'; detail: string }
+  | { kind: 'unconfirmed'; message: string }
+
+/** How an iteration ended: what the observer saw, or a send whose outcome is unknown. */
+export type IterationOutcome = IterationSettlement | { kind: 'unconfirmed' }
+
+export function unsentOutcome(
+  delivery: Exclude<PromptDelivery, { kind: 'sent' | 'held' }>
+): IterationOutcome {
+  if (delivery.kind === 'failed') {
+    return { kind: 'crashed', exitCode: null }
+  }
+  return { kind: delivery.kind }
+}
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
  * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
- * steer notes and waits again; any other write failure also returns them so the retry carries them.
+ * steer notes and waits again; any other send failure also returns them so the next send carries them.
  * The loop needs the user for as long as such a dialog holds the prompt back.
  */
 export async function deliverIterationPrompt(args: {
@@ -64,10 +87,16 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
+  /** Runs when nothing was written after all: the write was refused, or a stop came first. */
+  onRefused?(): void
+  /** Composes the prompt instead, when the loop has a handoff policy. */
+  handoff: LoopIterationHandoff | null
   onNeedsYou(): void
   onResumed(): void
 }): Promise<PromptDelivery> {
-  const { deps, ctx, item, pane, signal } = args
+  const { deps, ctx, item, pane, signal, handoff } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
   let needsYou = false
@@ -87,17 +116,24 @@ export async function deliverIterationPrompt(args: {
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
+    await handoff?.refresh()
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {
-      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
-      const prompt = composeLoopPrompt({
-        loop,
-        ctx,
-        item,
-        notes,
-        history: args.history(),
-        includePreamble: args.includePreamble
-      })
+      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n)
+      const composed = handoff?.compose(notes)
+      if (composed && 'held' in composed) {
+        return { kind: 'held', detail: composed.held }
+      }
+      const prompt = composed
+        ? composed.text
+        : composeLoopPrompt({
+            loop,
+            ctx,
+            item,
+            notes: notes.map((note) => note.body),
+            history: args.history(),
+            includePreamble: args.includePreamble
+          })
       ctx.promptSent = prompt
       const sentAt = now()
       deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, {
@@ -108,19 +144,42 @@ export async function deliverIterationPrompt(args: {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
       try {
+        await args.onSending?.()
+        if (signal.aborted || args.stopped()) {
+          args.onRefused?.()
+          if (handoff) {
+            handoff.notSent()
+          } else {
+            restoreNotes(deps, loop.id, notes)
+          }
+          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+          return { kind: 'aborted' }
+        }
+        handoff?.sending()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
+        handoff?.sent()
         setNeedsYou(false)
         return { kind: 'sent', sentAt }
       } catch (error) {
-        for (const body of notes) {
-          deps.store.addSteerNote(loop.id, body)
-        }
+        const typedOver = error instanceof LoopUserInputDuringSendError
         dialogOpen = error instanceof LoopAgentAwaitingUserError
-        if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
+        if (!handoff) {
+          restoreNotes(deps, loop.id, notes)
+        } else if (typedOver || dialogOpen) {
+          handoff.notSent()
+        } else {
+          handoff.releaseNotes()
+        }
+        if (error instanceof LoopPromptOutcomeUnknownError) {
+          setNeedsYou(false)
+          return { kind: 'unconfirmed', message: error.message }
+        }
+        args.onRefused?.()
+        deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+        if (!dialogOpen && !typedOver) {
           setNeedsYou(false)
           return { kind: 'failed', message: errorMessage(error) }
         }
-        deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
       }
       if (signal.aborted || args.stopped()) {
         return { kind: 'aborted' }

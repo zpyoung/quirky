@@ -1,6 +1,7 @@
 import type { RefinementCtx } from 'zod'
 import type { PluginSlot } from './plugin-manifest'
 import { isPluginCommandAliasActionId } from './plugin-command-actions'
+import { HOST_REQUEST_CONSUMER } from './plugin-request-manifest'
 import { getKeybindingConflictIdentity } from '../keybindings'
 import {
   validatePluginAgentDeclarations,
@@ -12,6 +13,8 @@ type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
 
 type ContributionValidationManifest = {
+  publisher: string
+  id: string
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
@@ -56,6 +59,9 @@ export function validatePluginManifestContributions(
   ctx: RefinementCtx
 ): void {
   const services = manifest.contributes.services ?? []
+  if (`${manifest.publisher}.${manifest.id}` === HOST_REQUEST_CONSUMER) {
+    ctx.addIssue({ code: 'custom', path: ['id'], message: 'reserved for the host' })
+  }
   for (const path of ['panels', 'commands'] as const) {
     rejectDuplicateValues(
       manifest.contributes[path],
@@ -197,6 +203,7 @@ export function validateApi2HostContracts(
         action?: string
         openPanel?: string
         presentation?: 'dialog'
+        selection?: string
       }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
@@ -207,11 +214,15 @@ export function validateApi2HostContracts(
       avatarReadActions?: string[]
       avatarCreateActions?: { name: string; summary: string }[]
       avatarStatusActions?: { name: string; summary: string }[]
+      avatarPreviewActions?: { name: string; summary: string; preview: string }[]
     }
   },
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  if (has('secrets') !== (manifest.requires?.secrets === 1)) {
+    reject('secrets requires secrets@1 and the secrets capability')
+  }
   const creates = manifest.contributes.avatarCreateActions
   if (
     (creates || manifest.requires?.avatarCreateActions) &&
@@ -245,6 +256,24 @@ export function validateApi2HostContracts(
       'avatarStatusActions requires a unique non-read, non-create subset of avatarActions and avatarStatusActions@1'
     )
   }
+  const previews = manifest.contributes.avatarPreviewActions
+  if (
+    (previews || manifest.requires?.avatarPreviewActions) &&
+    (!previews ||
+      manifest.requires?.avatarPreviewActions !== 1 ||
+      new Set(previews.map(({ name }) => name)).size !== previews.length ||
+      previews.some(
+        ({ name, preview }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name) ||
+          !manifest.contributes.avatarReadActions?.includes(preview) ||
+          [...(creates ?? []), ...(statuses ?? [])].some((other) => other.name === name)
+      ))
+  ) {
+    reject(
+      'avatarPreviewActions requires a unique subset of avatarActions that are not reads, creations or status edits, an avatarReadActions preview for each, and avatarPreviewActions@1'
+    )
+  }
   const readActions = manifest.contributes.avatarReadActions
   if (
     (readActions || manifest.requires?.avatarReadActions) &&
@@ -258,6 +287,8 @@ export function validateApi2HostContracts(
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
+    ['fileReferences', 'fileReferences:use'],
+    ['languageNavigation', 'languageNavigation:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -277,12 +308,34 @@ export function validateApi2HostContracts(
   }
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
+    ['editorLocation.range', 'editorLocation'],
     ['sessions.directory', 'sessions'],
-    ['ownerApprovals.updates', 'ownerApprovals']
+    ['sessions.children', 'sessions'],
+    ['ownerApprovals.updates', 'ownerApprovals'],
+    ['jobs.waits', 'jobs']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
     }
+  }
+  if (
+    manifest.requires?.checks &&
+    (manifest.requires['jobs.waits'] !== 1 ||
+      manifest.requires.projects !== 1 ||
+      manifest.requires.invocation !== 1 ||
+      !(['jobs:own', 'projects:read', 'pullRequests:read'] as const).every(has))
+  ) {
+    reject(
+      'checks@1 requires jobs.waits@1, projects@1, pullRequests@1 and invocation@1 with jobs:own, projects:read and pullRequests:read'
+    )
+  }
+  // Without a grant no project can own a signal, so every wait would be refused.
+  if (
+    manifest.requires?.['jobs.waits'] &&
+    !manifest.requires.projects &&
+    !manifest.requires.profile
+  ) {
+    reject('jobs.waits@1 requires projects@1 or profile@1')
   }
   if (
     manifest.requires?.['projects.relatedReads'] === 1 &&
@@ -295,6 +348,15 @@ export function validateApi2HostContracts(
   }
   validatePluginAgentDeclarations(manifest, has, reject)
   const { commands, panelCommands, slots } = manifest.contributes
+  if (has('editorLocation:read') !== commands.some((c) => c.selection?.startsWith('editor'))) {
+    reject('Editor locations require a dedicated panel command and explicit permission')
+  }
+  if (
+    (manifest.requires?.['editorLocation.range'] === 1) !==
+    commands.some((c) => c.selection === 'editorRange')
+  ) {
+    reject('Editor ranges require editorLocation.range@1')
+  }
   if (
     commands.some((command) => command.presentation) !==
       (manifest.requires?.['panels.dialog'] === 1) ||
@@ -302,29 +364,32 @@ export function validateApi2HostContracts(
   ) {
     reject('Panel dialogs require panels.dialog@1 and a command that opens a panel')
   }
-  const sidebar = slots?.some((slot) => slot.sidebar) ?? false
-  if (sidebar !== has('sidebar:contribute') || sidebar !== (manifest.requires?.sidebar === 1)) {
-    reject('Sidebar slots require sidebar@1 and the sidebar:contribute capability')
-  }
-  for (const slot of slots ?? []) {
-    if (!slot.sidebar) {
-      continue
+  for (const [name, access] of [
+    ['sidebar', 'projects'],
+    ['search', 'search']
+  ] as const) {
+    const readers = slots?.filter((slot) => slot[name]) ?? []
+    const used = readers.length > 0
+    if (used !== has(`${name}:contribute`) || used !== (manifest.requires?.[name] === 1)) {
+      reject(`Slots with ${name} require ${name}@1 and the ${name}:contribute capability`)
     }
-    const { command } = slot.sidebar
-    if (
-      slot.location !== 'workspace' ||
-      slot.when === 'always' ||
-      !slot.panel ||
-      !panelCommands?.some((c) => c.id === command && c.access === 'projects') ||
-      !commands.some((c) => c.id === command && c.internal && !c.action && !c.openPanel)
-    ) {
-      reject(`Sidebar slot ${slot.id} requires a workspace panel and an internal projects command`)
+    for (const slot of readers) {
+      const command = slot[name]?.command
+      if (
+        slot.location !== 'workspace' ||
+        slot.when === 'always' ||
+        !slot.panel ||
+        !panelCommands?.some((c) => c.id === command && c.access === access) ||
+        !commands.some((c) => c.id === command && c.internal && !c.action && !c.openPanel)
+      ) {
+        reject(`Slot ${slot.id} requires a workspace panel and an internal ${access} command`)
+      }
     }
   }
   const allowed = new Set<string>()
   for (const { id, access } of panelCommands ?? []) {
     if (
-      (access === 'project' || access === 'projects') &&
+      (access === 'project' || access === 'projects' || access === 'search') &&
       (manifest.requires?.['panels.project'] !== 1 ||
         manifest.requires.projects !== 1 ||
         manifest.requires.invocation !== 1 ||
@@ -334,6 +399,9 @@ export function validateApi2HostContracts(
         manifest.contributes.slots?.some((slot) => slot.command === id))
     ) {
       reject('Project panels require authenticated project commands')
+    }
+    if (access === 'search' && manifest.requires?.search !== 1) {
+      reject('Search commands require search@1')
     }
     if (
       access === 'preferences' &&

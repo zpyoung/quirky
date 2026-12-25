@@ -1,3 +1,4 @@
+import { PluginChildTasks } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
@@ -11,16 +12,26 @@ import {
   type OwnerApprovalsPort,
   type PluginOwnerApprovalBroker
 } from './plugin-owner-approvals'
+import {
+  PluginFileReferences,
+  type FileReferenceMethod,
+  type FileReferencesPort
+} from './plugin-file-references'
+import {
+  PluginLanguageNavigation,
+  type LanguageNavigationMethod,
+  type LanguageServersPort
+} from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
   type SessionsPort
 } from './plugin-sessions'
-import type {
+import {
   PluginSourceSnapshots,
-  SourceSnapshotMethod,
-  SourceSnapshotsPort
+  type SourceSnapshotMethod,
+  type SourceSnapshotsPort
 } from './plugin-source-snapshots'
 import {
   dispatchScopedWorkspaceOperation,
@@ -59,6 +70,12 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
   }
 }
 
+type ChildTaskMethod = 'sessions.recordChild' | 'sessions.readChildren'
+
+function asChildTaskMethod(method: string): ChildTaskMethod | null {
+  return method === 'sessions.recordChild' || method === 'sessions.readChildren' ? method : null
+}
+
 function asLeaseMethod(method: string): ExecutionLeaseMethod | null {
   switch (method) {
     case 'executionLeases.acquire':
@@ -94,6 +111,30 @@ function asSourceMethod(method: string): SourceSnapshotMethod | null {
   }
 }
 
+function asFileReferenceMethod(method: string): FileReferenceMethod | null {
+  switch (method) {
+    case 'fileReferences.pick':
+    case 'fileReferences.inspect':
+    case 'fileReferences.open':
+      return method
+    default:
+      return null
+  }
+}
+
+function asLanguageMethod(method: string): LanguageNavigationMethod | null {
+  switch (method) {
+    case 'languageNavigation.open':
+    case 'languageNavigation.query':
+    case 'languageNavigation.update':
+    case 'languageNavigation.cancel':
+    case 'languageNavigation.close':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -101,6 +142,8 @@ export type GenericHostPorts = {
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
   sourceSnapshots?: SourceSnapshotsPort
+  fileReferences?: FileReferencesPort
+  languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
 }
 
@@ -111,17 +154,43 @@ export type GenericHostContractDeps = {
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
-  sources: PluginSourceSnapshots
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
+  /** Whether any plugin that is on keeps child work, which a lease must then respect. */
+  hasChildWork: () => boolean
+  callStore: (method: string, input: unknown) => Promise<unknown>
+} & WorkspaceSourceOwners
+
+export type WorkspaceSourceOwners = {
+  sources: PluginSourceSnapshots
+  files: PluginFileReferences
+  languages: PluginLanguageNavigation
 }
+
+export const workspaceSourceOwners = (
+  catalog: GenericHostContractDeps['catalog'],
+  ports?: GenericHostPorts
+): WorkspaceSourceOwners => ({
+  sources: new PluginSourceSnapshots(catalog, ports),
+  files: new PluginFileReferences(catalog, ports),
+  languages: new PluginLanguageNavigation(catalog, ports)
+})
+
+/** These act on this Mac's screen, so only the person at it may ask for them. */
+export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
+  'fileReferences.pick',
+  'fileReferences.open'
+])
 
 export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
+    asChildTaskMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
-    asSourceMethod(method) !== null
+    asSourceMethod(method) !== null ||
+    asFileReferenceMethod(method) !== null ||
+    asLanguageMethod(method) !== null
   )
 }
 
@@ -144,6 +213,19 @@ export function dispatchGenericHostContractMethod(
       check
     )
   }
+  const childTasks = new PluginChildTasks(plugin, {
+    call: deps.callStore,
+    sessions: deps.sessions?.children,
+    leases: deps.leases,
+    catalog: deps.catalog,
+    check
+  })
+  const childMethod = asChildTaskMethod(method)
+  if (childMethod) {
+    return childMethod === 'sessions.recordChild'
+      ? childTasks.record(input)
+      : childTasks.read(input)
+  }
   const sessMethod = asSessionMethod(method)
   if (sessMethod) {
     return dispatchScopedSessionOperation(
@@ -154,12 +236,16 @@ export function dispatchGenericHostContractMethod(
       deps.sessions,
       deps.leases,
       check,
-      deps.authorizeSessionLaunch
+      deps.authorizeSessionLaunch,
+      (params) => childTasks.launchProblem(params)
     )
   }
   const leaseMethod = asLeaseMethod(method)
   if (leaseMethod) {
-    return dispatchScopedExecutionLease(plugin, leaseMethod, input, deps.leases)
+    const change = () => dispatchScopedExecutionLease(plugin, leaseMethod, input, deps.leases)
+    return deps.hasChildWork()
+      ? childTasks.leaseRefusal(leaseMethod, input).then((refusal) => refusal ?? change())
+      : change()
   }
   const approvalMethod = asApprovalMethod(method)
   if (approvalMethod) {
@@ -175,6 +261,14 @@ export function dispatchGenericHostContractMethod(
   const sourceMethod = asSourceMethod(method)
   if (sourceMethod) {
     return deps.sources.dispatch(plugin, sourceMethod, input, check)
+  }
+  const fileMethod = asFileReferenceMethod(method)
+  if (fileMethod) {
+    return deps.files.dispatch(plugin, fileMethod, input, check)
+  }
+  const languageMethod = asLanguageMethod(method)
+  if (languageMethod) {
+    return deps.languages.dispatch(plugin, languageMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

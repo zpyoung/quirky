@@ -1,15 +1,12 @@
 import { runProcess } from '@quirky/process-host'
 import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
-import { cp, mkdir, symlink } from 'node:fs/promises'
+import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../../src/cli/plugin-build'
 import { pilotVersion } from './run-history-pilot'
 
-export async function buildIssuePilot(
-  base: string,
-  name: 'evaluations' | 'issues' | 'pipelines' | 'project-resources' | 'workstreams' = 'issues'
-) {
+export async function buildIssuePilot(base: string, name: string = 'issues') {
   const source = resolve('plugins', name)
   const root = await createPlugin(base, name, 'quirky')
   await cp(source, root, {
@@ -20,6 +17,13 @@ export async function buildIssuePilot(
   await mkdir(join(modules, '@quirky'), { recursive: true })
   await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
   await symlink(resolve('node_modules/esbuild'), join(modules, 'esbuild'), 'dir')
+  // The packer can't resolve this older copy by its package.json, only by its index.js.
+  const parser = join(modules, '@babel', 'parser')
+  await cp(resolve('node_modules/@babel/parser/lib'), parser, {
+    recursive: true,
+    dereference: true
+  })
+  await writeFile(join(parser, 'package.json'), '{"type":"commonjs"}')
   for (const name of ['zod', 'yaml']) {
     await cp(resolve('node_modules', name), join(modules, name), {
       recursive: true,

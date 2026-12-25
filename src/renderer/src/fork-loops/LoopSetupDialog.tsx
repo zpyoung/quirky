@@ -34,6 +34,7 @@ import {
 } from './loop-host'
 import { runLoopAction } from './loop-host-api'
 import { selectLoopsForWorktree } from './loops-slice'
+import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { pairedLoopsStore } from './paired-loops-store'
 import { useWatchPairedLoops } from './use-paired-loops'
@@ -64,6 +65,7 @@ function createInitialDraft(): LoopSetupDraft {
     checkRunWhen: 'every-iteration',
     evaluatorCondition: '',
     protectedPaths: '',
+    ...handoffDraft(undefined),
     noProgress: true,
     checkpointCommits: false,
     askBeforeNext: false,
@@ -103,6 +105,7 @@ function buildLoopCreateInput(
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '')
+  const handoff = handoffFromDraft(draft)
   const config: LoopConfig = {
     promptSource:
       draft.preset === 'queue'
@@ -138,7 +141,8 @@ function buildLoopCreateInput(
     protectedPaths: protectedPaths.length > 0 ? protectedPaths : undefined,
     checkpointCommits: allowCheckpointCommits && draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
-    resumeAtLimitReset: draft.resumeAtLimitReset
+    resumeAtLimitReset: draft.resumeAtLimitReset,
+    ...(handoff ? { handoff } : {})
   }
   const input: LoopCreateInput = {
     worktreeId,
@@ -163,7 +167,9 @@ function buildLoopCreateInput(
     }
   }
   for (const issue of LoopCreateInputSchema.safeParse(input).error?.issues ?? []) {
-    const field = FIELD_ERROR_BY_PATH[issue.path.join('.')]
+    const field = issue.path.includes('handoff')
+      ? 'handoffFiles'
+      : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
     }

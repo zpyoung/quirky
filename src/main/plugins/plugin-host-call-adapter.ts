@@ -31,6 +31,10 @@ export function allowsPluginV2Call(
     case 'storage.get':
     case 'storage.keys':
       return manifest.requires?.storage === 1
+    case 'secrets.get':
+    case 'secrets.set':
+    case 'secrets.delete':
+      return manifest.requires?.secrets === 1
     case 'panels.publish':
       return manifest.contributes.events.length > 0
     default:

@@ -748,6 +748,7 @@ value remains an error. Display diagnostics mark abbreviations; canonical report
 | Capabilities         | plan / implement / review / check / land      | see below        |                                                                                           |
 | Role agents          | planner / implementer / reviewer / integrator | automatic        |                                                                                           |
 | Sitter overrides     | four sitter capabilities                      | inherit          | applied at handoff                                                                        |
+| Requirements         | advisory / enforced                           | **not tracked**  | CLI and `--spec` only — see Requirements                                                  |
 
 ### Enrollment on a new worktree
 
@@ -812,20 +813,36 @@ anything left uncommitted, or records the enrolled head when the agent already c
   own session resumes (or a fresh one takes over) with the conflicting paths plus the other nodes'
   specs and reports. The kernel then re-validates the report and runs the shell-checkable criteria
   of the resolver and every node it conflicted with before the commit rejoins the train. Each
-  attempt spends the node's normal retry budget. Exhaustion becomes a node-failure deviation that
-  names the paths and dispatches. When no applied node made the conflicting change, for example
-  because you committed to the same lines yourself, the node ends `failed` with the conflicting
-  paths and takes the normal node-failure path, and the train moves on.
+  attempt spends the node's normal retry budget. If the host stops before that session starts, the
+  redispatch counts as an infrastructure failure and the next one takes over the same worktree.
+  Exhaustion becomes a node-failure deviation that names the paths and dispatches. When no applied
+  node made the conflicting change, for example because you committed to the same lines yourself,
+  the node ends `failed` with the conflicting paths and takes the normal node-failure path, and the
+  train moves on.
 - **Lanes.** A lane is a one-to-one dependency chain. One session runs up to 5 of its nodes in
   order, and each node is validated and applied before the next starts. When a lane session dies, a
   fresh one resumes at the next unfinished node. Turn lanes off with the enrollment switch.
+- **Retries.** An automatic retry keeps the spec and agent of the owner's last `retry-node`, until an
+  amendment replaces the task (`node-dispatch-retry.ts`).
 - **Failure isolation.** A question, stall or failure affects only its own dispatch. Only nodes
   that depend on a failed node wait.
 - **Budgets.** Wall-clock counts elapsed active time, so it does not burn faster in parallel; turns
   count across every dispatch. On exhaustion nothing new starts, and in-flight dispatches finish and
   apply first.
 - **Amendments.** Dispatches whose nodes survive unchanged keep running. The rest are stopped and
-  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`).
+  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`). A task whose text an
+  owner amendment or a planner repair changed is dispatched again by itself, also after it succeeded or
+  failed, but only once its earlier worker has ended (`amended-task-dispatch.ts`). Edits that already
+  landed are the new start; unfinished ones are still the task's to report. A task that the patch
+  repeats unchanged does not run again. Each patch needs a `digest` the revision never had, because
+  reviews are keyed by it; one already used is refused as `digest-in-use`. Replaying the same amendment
+  changes nothing. A planner repair that repeats an applied one, or leaves the plan as it is, is
+  refused too, and spends the repair budget. An owner amendment that changes the plan answers the
+  repairs refused before it, also those whose report could not be read: its tasks run, and the repair
+  budget starts again. A repair of a task that the owner has amended since it was asked for is refused as
+  `changes-amended-task`, whether it still waits to be applied or was not read yet. Two repairs in a row
+  that applied without starting any work make the next one ask for approval. While a repair that an
+  owner asked for is open, the owner is not asked about the same failure again.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.
@@ -897,6 +914,167 @@ minutes to repair one conflict. `shadow` matched `off` in every case.
 Enforcing pays when independent work can fill the slot. When it cannot, or when the prediction is
 wrong, the run gets slower, by up to the writer's remaining time. Run `shadow` on real objectives and
 compare the predicted paths with the changed ones before enforcing.
+
+#### Runtime dependencies
+
+Off by default. A worker can find out only after it starts that its task needs another task's result.
+With `quirky heimdall create objective --runtime-dependencies`, or
+`kindPayload.runtimeDependencies: { "version": 1 }`, it can save its work, free its slot and be
+continued once that result is applied. It is fixed at enrollment, and the app has no control for it.
+
+The worker does what it can without the other task, then adds one key to its normal report:
+
+```json
+{
+  "dependencyRequest": {
+    "version": 1,
+    "provider": "report-parser",
+    "requires": { "paths": ["src/report-parser.ts"], "contract": "exports parseReport" },
+    "reason": "The page needs the parsed rows.",
+    "checkpoint": "The empty page is done. Next: render the rows."
+  }
+}
+```
+
+- **Accepting.** The host ties the request to the dispatch that sent it. It refuses an unknown
+  provider, a request that would close a cycle and a fourth request from one task while the worker can
+  still choose another way. Cycles are followed through the plan's dependencies and the other open
+  waits together. The check runs again in the transaction that stops the dispatch and stores the wait
+  (`objective-store-dependency-waits.ts`), so of two requests that would block each other the first one
+  waits and the second becomes a decision.
+- **Suspending.** The edits become one commit in the task's own worktree. They are not on the enrolled
+  branch, and nothing else may use that worktree. The slot is freed only once the worker is released or
+  its session is gone. If neither is proven within 15 minutes, you are asked. The host never assumes it.
+- **Waking.** Each tick reads every open wait again from the plan and the branch, before it decides
+  (`dependency-wait-settlement.ts`). There is no second scheduler, timer or agent. A provider that was
+  applied before the request was stored counts the same. Its report must name each required file and the
+  file must exist; `contract` is passed on but not checked.
+- **Resuming.** One conditional update uses up the wake, so a restart, a second host or a repeated event
+  cannot start a second worker. It needs the lease, an approved plan, an unchanged task and the applied
+  provider. The new worker keeps the approval, retry count, turns and time of the task. It starts on the
+  current branch with the saved edits on top and gets a short handoff. If three resumes fail to start,
+  `retry-node` uses the same wake. Edits that no longer apply go through `resolving-conflict`.
+- **Conflicts with your own commit.** If no applied task made the conflicting change, the task ends
+  `failed` with the paths and takes the normal node-failure path, without automatic retries. That holds
+  for the saved edits and for the resumed task's result. Every later retry starts on the current branch
+  without the saved edits. The failed worktree keeps them for inspection.
+- **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
+- **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
+  and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.
+- **Lowering the cap to 1.** While a task with a worktree of its own is suspended or not yet finished
+  after its resume, tasks still run one at a time in their own worktrees. Uncommitted edits in the
+  enrolled one would hide a provider's result and block the resume.
+- **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
+  amended task starts over without the old edits. The old worktree is kept for inspection. In a shared
+  workspace the edits stay in place, so a task that is dropped and added again still has to report them.
+
+What the run cannot settle opens a `resume-suspended-task` escalation, even with `implement` on. It
+waits for you as a [blocked operation](#blocked-operations-who-can-move-it-forward), so you can answer
+it from the app, the CLI or the phone.
+
+| Problem                   | Meaning                                                      | Approving it                                |
+| ------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| `provider-removed`        | the plan no longer has the provider                          | continues without the result                |
+| `dependency-cycle`        | both tasks would wait for each other                         | continues without the result                |
+| `request-limit`           | the task has used its three requests                         | continues without the result                |
+| `provider-output-missing` | the provider is applied but did not leave the required files | continues without the result                |
+| `isolation-unavailable`   | the provider cannot run next to edits in a shared workspace  | continues without the result                |
+| `base-superseded`         | the branch no longer contains the commit the edits began at  | moves the edits, still waits for the result |
+| `worker-not-stopped`      | nothing proved in 15 minutes that the earlier worker ended   | counts as your word that it has ended       |
+
+Close the earlier worker's session before you approve `worker-not-stopped`. While the host still sees
+it running, the approval is refused as `suspended-worker-still-running` and the question comes back. A
+new worker then starts in a new worktree, or in the same place when the workspace is shared. If the host
+sees the session end first, the run goes on without an answer. This question also covers a dropped,
+amended or replaced task, whose old worker holds its slot in the same way.
+
+An approval covers one problem of one wait. A different problem asks again. The trace's **Saw** lists
+the open waits under `dependencyWaits`.
+
+These waits are separate from [conflict-aware dispatch](#conflict-aware-dispatch), which orders tasks
+that have not started. They follow the rules of the plugin job store's
+[durable waits](../readme/plugin-sdk.md#durable-waits-and-signals) (register before the check, keep an early result, claim once)
+but live in the objective database: that store wakes one plugin job by a key its sender knows, and here
+the provider does not know who waits, and the cycle check, the stop and the wait must commit together.
+
+#### Ownership review
+
+Off by default. A plan can say which existing implementation each task writes, uses or adds to, and
+Heimdall checks that against the [ownership map](./ownership-lookup.md) before work starts and again on
+the finished diff (`ownership-assessment.ts`).
+
+| Mode       | Effect                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `off`      | Prompts, decisions and traces are the same as without the feature; nothing is recorded    |
+| `advisory` | Decisions are the same. Workers see the map, and findings go to plan review and the trace |
+| `enforce`  | An open objection or question waits for your approval before that work starts or lands    |
+
+Set it on the host that owns the watcher in `<profile>/fork-heimdall-objective/ownership-review.json`.
+`projects` is optional and takes a repository or folder ID:
+
+```json
+{ "mode": "advisory", "projects": { "<repository ID>": { "mode": "enforce" } } }
+```
+
+`map` beside a project's `mode` changes the map's path from `config/ownership-map.json`.
+The file is read on every tick, so an edit needs no restart and deleting it turns the review off. An
+unreadable file counts as `off` and puts a `problem` in the trace. There is no app, CLI or mobile
+setting yet.
+
+**What a plan declares.** The planner adds an `ownership` key beside its plan: for each task that writes
+shared state, retries something or calls a contract, the behavior, whether the task is its `writer`, a
+`consumer` or `new`, and the exact files. `new` needs a reason. The plan itself keeps its v1 shape.
+
+| Finding                                                               | Level     |
+| --------------------------------------------------------------------- | --------- |
+| Two independent tasks implement one behavior, in any files            | objection |
+| A task implements something the map already has                       | objection |
+| The mapping is stale, the name fits two owners, or no files are named | question  |
+| A new mechanism, with its reason                                      | question  |
+| A consumer needs the writer's result but doesn't depend on it         | question  |
+| The owner or the map can't answer; nothing readable is declared       | question  |
+| The diff changes a writer outside every planned path                  | question  |
+| A shared writer changed and only its author, or nobody, reviewed it   | question  |
+| An approved exception, an unmapped behavior, unplanned files          | note      |
+
+A similar name is never an objection by itself. Notes never hold anything.
+
+- **Approval.** `enforce` opens an `approve-ownership` escalation, even when `plan` is on. With `plan`
+  off it can't run, so the objective stays held. Approving accepts the listed findings for those tasks,
+  files, reasons and that mechanism revision. A new file, another task or a later revision asks again.
+  Routine changes that stay inside it don't.
+- **Starting point.** The map and its evidence are read once, from the commit the objective started at,
+  so a run can't approve its own exception. If you turn the review on midway, it starts there.
+- **Who answers.** The Ownership plugin's `lookup@1`, if it is enabled for the project and has read that
+  commit. Otherwise the map in the repository. If the plugin fails or a new generation replaces it
+  mid-answer, the map answers and an enforced run also asks you. It asks the plugin again a minute later.
+  A project with neither still gets the first check in the table.
+- **Records.** Assessments and approvals are in `objective.db`. An approval keeps its event ID, not a
+  person's name. Approving here doesn't add an exception to the map or a decision to Ownership.
+- **On a phone** the approval shows its action name without the findings. Read them on the desktop.
+
+The trace's **Saw** has an `ownershipReview` block with every finding, the files that already implement
+it, and totals: objections, how many you overruled, how many a later plan dropped, questions, `checkMs`
+and `waitMs`, the time spent waiting for you.
+
+`ownership-assessment.test.ts` replays 14 fixed plans and diffs, and `ownership-review.test.ts` runs the
+lost-launch plan through the real objective with scripted workers:
+
+| Measure                                              | Result                                              |
+| ---------------------------------------------------- | --------------------------------------------------- |
+| Duplicates found                                     | 5 of 6; the one nobody declared is missed           |
+| False objections to clean plans                      | 0 of 8                                              |
+| Clean plans that got a question                      | 2 of 8: a new mechanism and an ambiguous name       |
+| Two planned retries, reviewer sends the plan back    | Replaced by one consumer before any work            |
+| Added by that round                                  | 1 more plan, 1 more plan review, a few ms of checks |
+| Approved new mechanism, plan then diff               | 1 question, none on the diff                        |
+| A person's review time, and results with real agents | Not measured                                        |
+
+The existing implementation in that plan is
+[`run-store.ts`](../../plugins/pipelines/src/engine/run-store.ts), which Issues reads through
+`operations.get` in
+[`workflow-providers.ts`](../../plugins/issues/src/workflows/workflow-providers.ts). Run `advisory` on
+real objectives and compare its totals before you enforce.
 
 ### Tier
 
@@ -978,25 +1156,148 @@ It is enforced in five places, and the last two do not trust the agent:
 
 Layers 2–3 catch an honest agent. Layer 4 is what actually bounds the damage.
 
+### Requirements
+
+An objective can track which parts of its brief the plan covers and which an independent review has
+confirmed. It is opt-in:
+`--requirements advisory|enforced` on the CLI, or `kindPayload.requirements: { version: 1, mode }`.
+Without it nothing here applies, no scope is ever inferred, and existing objectives run as before.
+
+**What it proves.** Two separate things. A _planned_ requirement has a task mapped to it, which is not
+evidence that the task met it. A _verified_ requirement has a current independent result; see
+Verifying requirements.
+
+**Approving scope.** Before any planning, the owning host splits the brief and any imported plan into
+requirements and opens an `approve-requirements` escalation. It always needs an explicit
+`heimdall approve`, even when `plan` is `on`, and it applies to that exact proposal: a changed
+proposal, base revision or digest makes an older approval stale. An open proposal holds the run until
+someone approves or withdraws it, or, in advisory mode with `plan` off, is only shown. Once an objective
+has recorded its first landing step, a proposal no longer opens an approval and the approved scope stands.
+An approval creates an immutable revision with its predecessor, sources and digests, reason and
+approval event. The event is the actor: Heimdall's approval command carries no person identity.
+
+| Field          | Meaning                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `id`           | `R1`, `R2`, …; stable for the life of the objective and never reused, even for a rejected proposal       |
+| `kind`         | `deliver` (new behaviour) or `preserve` (must not change)                                                |
+| `required`     | only required requirements count towards completeness                                                    |
+| `verification` | what evidence the author expects, if the source gave any                                                 |
+| `digest`       | identifies the approved wording, not its position, so reordering a source changes nothing                |
+| `source`       | kind, source ID, item ID, revision, line range and digests as they were at review; a link only navigates |
+
+**Changing scope.** `heimdall propose-requirements <watcherId> --file change.json` takes one request:
+
+- `edit`: `add`, `correct`, `remove` or `supersede` by ID. A correction outdates only the mappings of
+  the requirement it touched.
+- `source`: a new revision of a brief, plan, resource or numbered scenarios. Items are matched by
+  their own ID, then by unchanged wording; an edited item keeps its requirement ID. `replaces` names the
+  source being relinked. A retired source ID that comes back gets a new requirement ID and is flagged.
+- `withdraw`: drops a pending proposal.
+
+Requests are written against `baseRevision` and refused as `stale-revision` otherwise. The approval
+names every requirement it removes, weakens or supersedes. Older revisions stay readable. Editing a
+brief elsewhere changes nothing here until such a request is approved; `sourceChanged` only reports
+that the enrolled text differs.
+
+**Mapping the plan.** The planner is given the approved requirements and declares, beside its plan,
+which task or criterion serves which ID. Repairs and owner amendments do the same, and unchanged tasks
+keep their mappings. An ID or revision that was never approved rejects the report. A plan written
+against an older approval, because scope changed while it was in progress, is read against that
+approval: a requirement reworded since then counts as outdated, not covered. A repair can add mappings
+alone, without touching a frozen task.
+
+| Mode       | An approved requirement has no task                                                                                                                        |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advisory` | reported in the detail and CLI; nothing is held                                                                                                            |
+| `enforced` | the plan goes back to the planner once through plan review, then waits for a decision that names the uncovered IDs; landing holds `requirements-uncovered` |
+
+Approving a plan that names uncovered IDs lets its tasks run with that gap. It does not change the
+approved scope, so landing still holds until a repair or amendment covers them or a scope change is
+approved. A later scope approval sends any remaining gap back to the planner.
+
+**Verifying requirements.** The ordinary integrated review, which already runs after every task is
+applied and the objective gates pass, is also asked about each approved requirement that has no current
+answer. It reports `met`, `partial`, `missing` or `unverified` for each ID beside its v1 verdict, under
+`requirementResults`. The task verdict and the requirement verdicts are separate: green tasks do not
+make a requirement `met`, and what an implementer says about its own work is never used.
+
+- The report must name exactly the IDs it was asked about. An unknown or repeated ID, or a `met` without
+  evidence, is returned to the reviewer. An ID it leaves out is `unverified`.
+- A result is bound to the requirement's wording, the watcher and host, the files it depended on, the
+  mapped criteria, the objective's gates and the platform. It is compared with the workspace on every
+  read through `@quirky/plugin-sdk/check-results`. The files are the reviewer's declared inputs plus the
+  territory of the mapped tasks, or the whole workspace when either is unknown. A result other than
+  `met` always covers the whole workspace, so any edit has the gap checked again. A commit of unchanged
+  files keeps its proof; an edit, rebase or scope change expires only what it touched.
+- A result for a workspace that changed while the reviewer worked is kept as history and proves nothing.
+
+| Mode       | A required requirement has no current pass                                                                                                                                                      |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advisory` | reported in the detail, CLI and review body; nothing is held and no extra review runs                                                                                                           |
+| `enforced` | every delivery step holds `requirements-unverified`. What the ordinary review left open gets up to two more review passes per unchanged workspace, then a further pass needs `heimdall approve` |
+
+The enforced check runs in the decision, in the gate and once more against the live workspace right
+before each delivery step. With `review` off, the run waits. Skipping a review or a check never confers
+proof; the way out is an approved scope change. After the hand-off to a hosted-review watcher, that
+watcher keeps its own rules: requirements are not verified again for commits it adds.
+
+**Repairing a confirmed gap.** On an enforced objective, a required requirement that a current review
+found `partial` or `missing` goes to the ordinary repair planner. All confirmed gaps go in one repair,
+which must map each of them to a task it adds or changes; the plan-review gate and budget still apply.
+Nothing else starts a repair: `unverified` is checked again, never corrected.
+
+- Each approved wording earns one applied correction without asking. The claim is stored before the
+  planner starts and spent in the transaction that applies the repair, so a restart or a replayed
+  report cannot spend it twice or apply it twice. An unrelated scope change does not renew it.
+- A result from before a correction reads as outdated, so only a new review can close the gap.
+- A gap still open after that, or after two repairs that were never applied, becomes one decision with
+  the findings and what was tried: `heimdall approve` for one more correction, or the configured owner.
+  You can also change the approved requirements, correct the workspace yourself, or stop the objective.
+  Declining delivers nothing. A refused repair is forgotten once a new review finds nothing left to
+  correct.
+- With `plan` off, the run holds `requirements-unmet`.
+
+**Unsupported.** A host that does not know the contract version, or opened the objective database
+read-only, reports `unsupported` and never reports coverage. An enforced run holds with
+`requirements-unsupported`; an advisory run continues. A client refuses to enrol requirement tracking
+on a paired host that does not advertise `heimdall.objective-requirements.v1`, rather than drop it.
+
+**For other services.** `heimdall:objectiveRequirements` returns requirement IDs, kind, digest and
+supersession state from one approved revision. Wording and sources are withheld unless requested, and
+a source filter the caller was not granted answers like one that does not exist. A proposal is not
+returned: `references` is null until something is approved. The contract, the minimal
+`RequirementSnapshot`, the optional `RequirementReference` field and their fixtures are in
+`src/shared/fork-heimdall-objective/requirement-contract.ts` and `requirement-contract-fixtures.ts`.
+Adding `verification` returns, for the current revision only, each requirement's verdict, applicability
+and reasons, with the member, input, test, verifier and environment identity that was tested, and an
+opaque `evidenceId`. Sending that ID back opens the one record, after the owner has checked again that it
+belongs to this objective and to a requirement the caller may read. The view is compared with the
+workspace at read time, so an expired pass never reads as a current one. It is read-only: no mapped
+path, observed span or prediction can confer a pass, and nothing in it depends on a plugin.
+The include list shapes a response for callers under the same `workspace` permission; it is not access
+control between people.
+
 ### Actions and the capability each needs
 
 Every tick the objective decides at most one action (`objective-actions.ts`):
 
-| Capability  | Actions                                                                   |
-| ----------- | ------------------------------------------------------------------------- |
-| `plan`      | `dispatch-planner`, `ingest-plan`, `activate-plan`                        |
-| `implement` | `dispatch-node`, `ingest-report`                                          |
-| `check`     | `run-check`                                                               |
-| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`              |
-| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review` |
+| Capability  | Actions                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `plan`      | `approve-requirements`, `approve-ownership`, `dispatch-planner`, `ingest-plan`, `activate-plan` |
+| `implement` | `dispatch-node`, `ingest-report`, `resume-suspended-task`                                       |
+| `check`     | `run-check`                                                                                     |
+| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`                                    |
+| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review`                       |
 
 Some ticks deliberately take no action even though checks or gates are due. These surface in the
 decision trace as a named no-action reason, not an error:
 
-| Reason                       | Meaning                                                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only-worker-in-flight` | a plan-review, reviewer, or integrator dispatch is running or its outcome is still unknown; new checks and gates wait for it to land  |
-| `check-evidence-stale`       | a check or gate's evidence no longer matches the workspace content it ran against; it is re-issued at the current content, not failed |
+| Reason                          | Meaning                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only-worker-in-flight`    | a plan-review, reviewer, or integrator dispatch is running or its outcome is still unknown; new checks and gates wait for it to land  |
+| `task-waiting-for-dependency`   | every remaining task waits for a suspended task's provider, or for its worker to stop                                                 |
+| `dependency-decision-in-flight` | an approved decision about a suspended task is being stored                                                                           |
+| `check-evidence-stale`          | a check or gate's evidence no longer matches the workspace content it ran against; it is re-issued at the current content, not failed |
 
 `check-evidence-stale` retries are capped: a criterion that keeps drifting out from under its own
 check is re-issued up to 3 times before it falls through to the ordinary not-landed path (deviation
@@ -1206,7 +1507,9 @@ with `show` (and `objective` for objective plan/task details) before taking an a
 quirky heimdall list [--kind objective|hosted-review] [--worktree <selector>] [--json]
 quirky heimdall show <watcherId> [--json]
 quirky heimdall objective <watcherId> [--json]
-quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
+quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]
+quirky heimdall propose-requirements <watcherId> --file <path> [--json]
+quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--requirements <advisory|enforced>] [--runtime-dependencies] [--spec <json|@file>] [--json]
 quirky heimdall create hosted-review [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
 quirky heimdall pause|resume|disarm|rm <watcherId> [--json]
 quirky heimdall approve <watcherId> <escalationId> [--json]
@@ -1330,6 +1633,14 @@ Caveats worth knowing before you rely on paired reads:
 - A dispatch error is classified `pre-dispatch-failure` only when the adapter knows worker start was
   never invoked. Once start may have occurred, the result remains `indeterminate`; the capability
   does not turn asynchronous uncertainty into a clean refusal.
+- Requirement tracking negotiates `heimdall.objective-requirements.v1`. An older host answers
+  `unsupported` and is never sent an enrollment that opts in. A client that did not negotiate it gets
+  payloads and details without the requirement fields; the owning host still enforces them.
+- Runtime dependencies negotiate `heimdall.objective-runtime-dependencies.v1`. A host without it is
+  never sent an enrollment that opts in, and a client that did not negotiate it gets payloads without
+  the field. A worker that never sends a request behaves as before.
+- Requirement verdicts negotiate `heimdall.requirement-verification.v1`. A host without it is asked only
+  for the approved scope, and its verification reads as not available.
 - Remote reads time out at 15s. A command sent as the connection drops is reported
   **indeterminate** — it may or may not have taken effect — rather than as a clean failure.
 - A dropped subscription marks the mirror unreachable and retries every second; until it recovers the
@@ -1344,10 +1655,23 @@ Caveats worth knowing before you rely on paired reads:
 | Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v6: `conflict_wait` (predicted waits from conflict-aware dispatch)
-is additive over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
-and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
-conflict-aware dispatch still orders nodes but records no waits.
+The objective database is schema v10. Each version only adds tables to the one before:
+
+- v5: `plan_patch` (repair patches), `plan_review` (plan-review verdicts) and `gate_attempt` (objective
+  gate results).
+- v6: `conflict_wait` (predicted waits from conflict-aware dispatch).
+- v7: `requirement_revision`, `requirement_proposal` and `requirement_mapping` (approved scope, open
+  proposals and plan mappings).
+- v8: `ownership_base`, `ownership_declaration`, `ownership_assessment` and `ownership_decision` (what a
+  plan declared it owns, what the review found, and what the owner accepted).
+- v9: `requirement_verification_run`, `requirement_verdict`, `requirement_verification_state` (what a
+  reviewer was asked, what it answered, and the last comparison) and `requirement_repair` (corrections
+  claimed and applied for a gap).
+- v10: `dependency_wait` (tasks suspended for another task's result, and the one wake each may have).
+
+An older build opens a newer file read-only; there,
+conflict-aware dispatch still orders nodes but records no waits, and requirement tracking reports
+`unsupported`.
 
 `<profile>` is the Electron userData directory: `~/Library/Application Support/quirky-dev` under
 `pnpm dev`. To reset, quit the app first. Heimdall's asynchronous shutdown joins Electron's quit
@@ -1433,7 +1757,12 @@ From the Phase 4 verification record (`tech-phase-4.md:41-52,1466-1483`):
 - **Real forge calls.** Every test to date used a fake; `gh` / `glab` against a live PR is unproven.
 - **The SSH / push rung.** The relay lane is unproven; filed as a test-skip in the quirky ledger.
 - **The remote sandbox suite never ran** in this worktree — no Docker host configured (`test-gap-124`).
-- **No UI end-to-end coverage.** The only e2e file is a cross-version wire unit test.
+- **Little UI end-to-end coverage.** Only requirement approval
+  (`tests/e2e/objective-requirements-approval.spec.ts`), the second-miss decision
+  (`tests/e2e/objective-requirement-repair-decision.spec.ts`, from a synthetic action), the
+  suspended-task decision (`tests/e2e/objective-suspended-task-decision.spec.ts`, from a stored wait)
+  and a
+  cross-version wire unit test.
 - **Shutdown is bounded, not transactional across arbitrary async effects.** It joins the quit
   barrier and drains for up to 1.5 seconds, but an operation still outstanding at the deadline may
   require normal write-ahead recovery on restart.

@@ -1,1 +1,27 @@
-{}
+{
+  "fork": {
+    "heimdallObjective": {
+      "requirements": {
+        "title": "Requisitos",
+        "unsupported": "Este host no puede hacer seguimiento de los requisitos de este objetivo, así que no se comprueba la cobertura.",
+        "pendingChange": "Un cambio propuesto está pendiente de aprobación.",
+        "awaitingApproval": "Pendiente de aprobar los primeros requisitos.",
+        "sourceChanged": "El resumen o el plan cambió después de la aprobación. Los requisitos aprobados siguen vigentes.",
+        "incomplete": "No hay ninguna tarea actual planificada para {{ids}}.",
+        "approvedOnly": "Revisión aprobada {{approved}} · aún sin plan",
+        "approvedAgainstPlan": "Revisión aprobada {{approved}} · revisión del plan {{plan}}",
+        "optional": "Opcional",
+        "planned": "Planificado",
+        "outdated": "Hay que reasignarlo",
+        "uncovered": "Sin tarea",
+        "progress": "{{planned}} de {{required}} planificados · {{verified}} de {{required}} verificados",
+        "progressUnverifiable": "{{planned}} de {{required}} planificados · verificación no disponible",
+        "verdictMet": "Verificado",
+        "verdictPartial": "Cumplido en parte",
+        "verdictMissing": "No cumplido",
+        "verdictUnverified": "Sin verificar",
+        "reviewLapsed": "Una revisión indicó «{{verdict}}», pero ya no cubre los archivos actuales."
+      }
+    }
+  }
+}

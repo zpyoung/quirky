@@ -205,7 +205,10 @@
           "runGate": "Run objective gate",
           "applyPlanPatch": "Apply plan repair",
           "dispatchPlanReview": "Review the plan",
-          "ingestPlanReview": "Record the plan review"
+          "ingestPlanReview": "Record the plan review",
+          "approveRequirements": "Approve requirements",
+          "approveOwnership": "Accept ownership findings",
+          "resumeSuspendedTask": "Continue suspended task"
         },
         "explanation": {
           "dispatchPlanner": "Start the planner for this objective.",
@@ -233,7 +236,13 @@
           "runGate": "Run a whole-tree command on the integrated branch before review and landing.",
           "applyPlanPatch": "Apply a planner repair patch to the approved objective plan.",
           "dispatchPlanReview": "Start the plan critic review of a draft revision or a pending patch.",
-          "ingestPlanReview": "Read a plan review verdict into the objective state."
+          "ingestPlanReview": "Read a plan review verdict into the objective state.",
+          "approveRequirements": "Set exactly these requirements as the approved scope for this objective.",
+          "approveOwnership": "Accept these findings for exactly these tasks, files and reasons, and let the objective continue.",
+          "repairRequirements": "The run could not close these requirement gaps by itself. Approve one more correction, change the requirements, correct the workspace yourself, or stop the objective.",
+          "resumeSuspendedTask": "Start a new worker on the saved edits, without the result this task asked for.",
+          "rebaseSuspendedTask": "Move the saved edits to the current branch once the result this task asked for is applied.",
+          "confirmSuspendedWorkerEnded": "Close the earlier worker’s session first. Approving confirms that it has ended, so the objective can go on."
         },
         "detail": {
           "task": "Task",
@@ -253,7 +262,19 @@
           "checkScopeAll": "All checks",
           "checkScopeRequired": "Required checks only",
           "updateMethod": "Update method",
-          "review": "Review"
+          "review": "Review",
+          "requirements": "Requirements",
+          "reducedRequirements": "Reduces approved scope",
+          "uncoveredRequirements": "No task planned for",
+          "ownershipFindings": "Findings",
+          "ownershipWriters": "Existing implementation",
+          "unmetRequirements": "Still not met",
+          "attemptedCorrections": "Corrections tried",
+          "repairFindings": "What was found",
+          "suspendedProblem": "Why it cannot just wait",
+          "suspendedProvider": "Waits for task",
+          "suspendedPaths": "Files it needs",
+          "suspendedReason": "Reason the worker gave"
         }
       },
       "phase": {
@@ -278,6 +299,15 @@
         "harnessUnavailableHelp": "Only Claude has a resumable session Heimdall can wake between turns. Other harnesses cannot own a watcher yet.",
         "model": "Model",
         "effort": "Effort"
+      },
+      "dependencyProblem": {
+        "providerRemoved": "The plan no longer has that task.",
+        "cycle": "Both tasks would wait for each other.",
+        "requestLimit": "This task has already waited as often as it may.",
+        "outputMissing": "That task is done, but it did not leave the needed files.",
+        "baseSuperseded": "The branch no longer contains the commit these edits started from.",
+        "isolationUnavailable": "That task is not done, and it cannot run while these edits sit in the shared workspace.",
+        "workerNotStopped": "Its earlier worker may still be running, and the host could not confirm that it ended."
       }
     }
   }

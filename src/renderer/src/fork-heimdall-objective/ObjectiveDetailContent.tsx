@@ -30,6 +30,7 @@ import {
   objectiveWorkspaceKindLabel
 } from './objective-copy'
 import { ObjectivePlan } from './ObjectivePlan'
+import { ObjectiveRequirements } from './ObjectiveRequirements'
 
 function ContractValue({
   label,
@@ -423,6 +424,7 @@ export function ObjectiveDetailContent({
     <div className="space-y-6">
       {detail.parallel ? <ObjectiveParallelExecution parallel={detail.parallel} /> : null}
       <ObjectiveContract detail={detail} row={row} />
+      {detail.requirements ? <ObjectiveRequirements requirements={detail.requirements} /> : null}
       <ObjectivePlan detail={detail} />
       <ObjectiveLanding detail={detail} ledger={ledger} row={row} />
     </div>

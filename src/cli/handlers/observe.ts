@@ -1,0 +1,162 @@
+import type { TraceObservationScope, TraceObservationStatus } from '../../shared/trace-observation'
+import type { CommandHandler, HandlerContext } from '../dispatch'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getRepeatedStringFlag,
+  getRequiredStringFlag
+} from '../flags'
+import { printResult } from '../format'
+import { resolveProjectIdSelector } from '../project-selector'
+import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
+
+const DEFAULT_AGENT = 'pi'
+const MEBIBYTE = 1024 * 1024
+
+type HistoryPage =
+  | {
+      status: 'page'
+      events: unknown[]
+      cursor: string
+      more: boolean
+      coverage: { refused: number; removed: number }
+    }
+  | { status: 'reset'; reason: string }
+
+async function callObserve<TResult>(
+  client: HandlerContext['client'],
+  method: 'enable' | 'status' | 'read' | 'stop' | 'erase',
+  params: Record<string, unknown>
+): Promise<RuntimeRpcSuccess<TResult>> {
+  try {
+    return await client.call<TResult>(`traceObservation.${method}`, params)
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Quirky host does not support Observe yet. Update Quirky on that host.'
+      )
+    }
+    throw error
+  }
+}
+
+async function projectKey(client: HandlerContext['client'], selector: string): Promise<string> {
+  return /^(project|folder):/.test(selector)
+    ? selector
+    : `project:${await resolveProjectIdSelector(client, selector)}`
+}
+
+async function scopeParams({
+  flags,
+  client
+}: HandlerContext): Promise<{ project: string; agent: string }> {
+  return {
+    project: await projectKey(client, getRequiredStringFlag(flags, 'project')),
+    agent: getOptionalStringFlag(flags, 'agent') ?? DEFAULT_AGENT
+  }
+}
+
+const megabytes = (bytes: number): string => `${(bytes / MEBIBYTE).toFixed(1)} MB`
+
+function formatScope(scope: TraceObservationScope): string {
+  const stored = scope.stored
+    ? `${scope.stored.events} events, ${megabytes(scope.stored.bytes)}`
+    : 'event storage is offline'
+  const lines = [
+    `${scope.project}  ${scope.agent}  ${scope.state}`,
+    `  stored      ${stored} (limit ${scope.limits.maxAgeDays} days, ${megabytes(scope.limits.maxBytes)})`,
+    ...(scope.workspaces ? [`  workspaces  ${scope.workspaces.join(', ')}`] : []),
+    ...(scope.branches ? [`  branches    ${scope.branches.join(', ')}`] : []),
+    ...(scope.holdouts.length ? [`  held out    ${scope.holdouts.join(', ')}`] : []),
+    ...(scope.exportTo.length ? [`  exports to  ${scope.exportTo.join(', ')}`] : []),
+    ...scope.collections.map(
+      ({ id, openedAt, closedAt }) => `  collection  ${id}  ${openedAt} to ${closedAt ?? 'now'}`
+    )
+  ]
+  for (const deletion of scope.deletions) {
+    lines.push(`  deletion    ${deletion.status}, requested ${deletion.requestedAt}`)
+    for (const store of deletion.stores) {
+      lines.push(
+        store.acknowledgedAt
+          ? `    ${store.id}  confirmed ${store.acknowledgedAt}`
+          : `    ${store.id}  waiting (${store.lastFailure ?? 'not asked yet'}, ${store.attempts} attempts)`
+      )
+    }
+  }
+  return lines.join('\n')
+}
+
+function formatHistory(page: HistoryPage): string {
+  if (page.status === 'reset') {
+    return 'That cursor is no longer valid. Start again without --cursor.'
+  }
+  const { refused, removed } = page.coverage
+  return [
+    ...page.events.map((event) => JSON.stringify(event)),
+    ...(page.events.length ? [] : ['No events.']),
+    ...(refused || removed ? [`Not shown: ${refused} refused, ${removed} past the limits.`] : []),
+    ...(page.more ? [`More: --cursor ${page.cursor}`] : [])
+  ].join('\n')
+}
+
+export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
+  'observe enable': async (context) => {
+    const { flags, client, json } = context
+    const maxAgeDays = getOptionalPositiveIntegerFlag(flags, 'max-days')
+    const maxMegabytes = getOptionalPositiveIntegerFlag(flags, 'max-mb')
+    const workspaces = getRepeatedStringFlag(flags, 'workspace')
+    const branches = getRepeatedStringFlag(flags, 'branch')
+    const result = await callObserve<TraceObservationScope>(client, 'enable', {
+      ...(await scopeParams(context)),
+      ...(workspaces.length ? { workspaces } : {}),
+      ...(branches.length ? { branches } : {}),
+      holdouts: getRepeatedStringFlag(flags, 'hold-out'),
+      exportTo: getRepeatedStringFlag(flags, 'export-to'),
+      ...(maxAgeDays === undefined ? {} : { maxAgeDays }),
+      ...(maxMegabytes === undefined ? {} : { maxBytes: maxMegabytes * MEBIBYTE })
+    })
+    printResult(result, json, formatScope)
+  },
+  'observe status': async ({ flags, client, json }) => {
+    const selector = getOptionalStringFlag(flags, 'project')
+    const result = await callObserve<TraceObservationStatus>(
+      client,
+      'status',
+      selector === undefined ? {} : { project: await projectKey(client, selector) }
+    )
+    printResult(result, json, ({ scopes }) =>
+      scopes.length ? scopes.map(formatScope).join('\n\n') : 'Observe is off.'
+    )
+  },
+  'observe history': async (context) => {
+    const { flags, client, json } = context
+    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    const query = ['collection', 'run', 'cursor'].flatMap((name) => {
+      const value = getOptionalStringFlag(flags, name)
+      return value === undefined ? [] : [[name, value]]
+    })
+    const result = await callObserve<HistoryPage>(client, 'read', {
+      ...(await scopeParams(context)),
+      ...Object.fromEntries(query),
+      ...(limit === undefined ? {} : { limit })
+    })
+    printResult(result, json, formatHistory)
+  },
+  'observe stop': async (context) => {
+    const params = await scopeParams(context)
+    const result = await callObserve<TraceObservationScope>(context.client, 'stop', params)
+    printResult(result, context.json, formatScope)
+  },
+  'observe erase': async (context) => {
+    const params = await scopeParams(context)
+    if (!context.flags.has('yes')) {
+      throw new RuntimeClientError(
+        'needs_confirmation',
+        `Add --yes to delete the trace history of ${params.project} for ${params.agent}, here and in every store that got it. This can’t be undone.`
+      )
+    }
+    const result = await callObserve<TraceObservationScope>(context.client, 'erase', params)
+    printResult(result, context.json, formatScope)
+  }
+}

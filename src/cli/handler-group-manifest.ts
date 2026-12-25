@@ -4,6 +4,7 @@ import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
+import { OBSERVE_HANDLER_GROUP } from './observe-handler-group'
 import { SAVED_VIEW_HANDLER_GROUP } from './saved-view-handler-group'
 import { TAG_HANDLER_GROUP } from './tag-handler-group'
 import { MCP_HANDLER_GROUP } from './mcp-handler-group'
@@ -34,6 +35,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
+  OBSERVE_HANDLER_GROUP,
   TAG_HANDLER_GROUP,
   SAVED_VIEW_HANDLER_GROUP,
   MCP_HANDLER_GROUP,
@@ -89,6 +91,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'heimdall list',
       'heimdall show',
       'heimdall objective',
+      'heimdall requirements',
+      'heimdall propose-requirements',
       'heimdall create objective',
       'heimdall create hosted-review',
       'heimdall pause',
@@ -117,6 +121,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'loop edit'
     ],
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
+  },
+  {
+    name: 'loop checkpoints',
+    keys: ['loop checkpoints', 'loop restore', 'loop keep', 'loop effect'],
+    load: async () => (await import('./fork-loops/checkpoint-handlers.js')).LOOP_CHECKPOINT_HANDLERS
   },
   {
     name: 'ledger',
@@ -328,6 +337,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'diagnostics',
     keys: ['diagnostics memory', 'terminal-daemon status', 'terminal-daemon restart'],
     load: async () => (await import('./handlers/diagnostics.js')).DIAGNOSTICS_HANDLERS
+  },
+  {
+    name: 'trajectory-store',
+    keys: [
+      'trajectory-store status',
+      'trajectory-store check',
+      'trajectory-store enable',
+      'trajectory-store disable'
+    ],
+    load: async () => (await import('./handlers/trajectory-store.js')).TRAJECTORY_STORE_HANDLERS
   },
   {
     name: 'speech',

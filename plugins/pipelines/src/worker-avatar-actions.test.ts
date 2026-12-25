@@ -197,3 +197,107 @@ it('preserves remote folder targeting and folder pipeline restrictions for avata
     value: { status: 'stopped' }
   })
 })
+
+const YAML_OF = z.object({ value: z.object({ rawYaml: z.string() }) })
+const LINES_OF = z.object({
+  ok: z.literal(true),
+  value: z.object({ title: z.string(), recordId: z.string(), lines: z.array(z.string()) })
+})
+
+it('previews a definition change without saving it, and refuses what the library would refuse', async () => {
+  const { call } = await setup('project:avatar')
+  const { rawYaml } = YAML_OF.parse(await call('definitions_get', { id: 'feature' })).value
+  const save = (yaml: string, expectedRevision = 1) =>
+    call('definitions_preview', {
+      action: 'definitions_save',
+      input: { id: 'feature', expectedRevision, yaml }
+    })
+
+  const { value } = LINES_OF.parse(
+    await save(
+      rawYaml.replace(
+        'check: tests-pass',
+        'check: tests-pass\n      command: |\n        pnpm lint\n        pnpm test'
+      )
+    )
+  )
+  expect(value).toMatchObject({ title: 'Feature', recordId: 'feature' })
+  expect(value.lines).toEqual(
+    expect.arrayContaining([
+      '+        pnpm lint',
+      '- stage "implement" check: each repository\'s own test command',
+      '+ stage "implement" check: "pnpm lint\\npnpm test\\n"',
+      'task issues: still "feature"'
+    ])
+  )
+
+  const endings = await save(rawYaml.replace('name: Feature', 'name: Mine').replace(/\n/g, '\r\n'))
+  expect(LINES_OF.parse(endings).value.lines).toEqual(
+    expect.arrayContaining(['+name: Mine', 'Line endings change too.'])
+  )
+
+  for (const [refused, code, message] of [
+    [save(rawYaml), 'no_change', 'already has this YAML'],
+    [save(rawYaml, 2), 'revision_conflict', 'is at revision 1, not 2'],
+    [save(rawYaml.replace('  - task', '  - task\n  - bug')), 'invalid_definition', 'bug-fix'],
+    [save(rawYaml.replace('id: feature', 'id: other')), 'invalid_definition', '"feature"']
+  ] as const) {
+    expect(await refused).toMatchObject({
+      ok: false,
+      code,
+      message: expect.stringContaining(message)
+    })
+  }
+  expect(await call('definitions_revisions', { id: 'feature' })).toMatchObject({
+    value: [{ revision: 1 }]
+  })
+})
+
+it('archives, lists and restores a definition, and explains what it resolves to', async () => {
+  const { call } = await setup('project:avatar')
+  expect(await call('definitions_archive', { id: 'bug-fix', expectedRevision: 1 })).toMatchObject({
+    ok: true,
+    value: { revision: 2 }
+  })
+  expect(await call('definitions_list', {})).toMatchObject({ value: [{ id: 'feature' }] })
+  expect(await call('definitions_list', { includeArchived: true })).toMatchObject({
+    value: [{ id: 'bug-fix' }, { id: 'feature' }]
+  })
+  expect(
+    await call('definitions_restore', { id: 'bug-fix', expectedRevision: 2, targetRevision: 1 })
+  ).toMatchObject({ ok: true, value: { revision: 3, archivedAt: null } })
+  expect(await call('definitions_get', { id: 'bug-fix' })).toMatchObject({
+    value: {
+      explanation: {
+        startsByDefaultFor: ['bug'],
+        needsGit: true,
+        commands: [
+          'stage "reproduce" check: the failing test the agent declares',
+          'stage "fix" check: the locked failing test, on the base commit and now'
+        ],
+        notChecked: expect.stringContaining('skill is installed')
+      }
+    }
+  })
+})
+
+it('keeps edits of saved definitions from callers that show the owner no approval', async () => {
+  const { context, invoke } = await setup('project:avatar')
+  const script: Context = {
+    ...context,
+    invocation: { kind: 'local-cli', subject: 'script', projectKeys: ['project:avatar'] }
+  }
+  const dispatch = (input: Record<string, unknown>) =>
+    invoke('tools.dispatch', script, { projectKey: 'project:avatar', ...input })
+  const listed = z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(await dispatch({ method: 'list' }))
+    .tools.map(({ name }) => name)
+  expect(listed).toContain('definitions_preview')
+  for (const name of ['definitions_save', 'definitions_archive', 'definitions_restore']) {
+    expect(listed).not.toContain(name)
+    expect(
+      await dispatch({ method: 'call', name, input: { id: 'feature', expectedRevision: 1 } })
+    ).toMatchObject({ ok: false, code: 'owner_only' })
+  }
+})

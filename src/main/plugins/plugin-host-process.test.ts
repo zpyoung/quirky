@@ -63,6 +63,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const acceptHostCalls = () =>
+  vi.fn<PluginWorkerHostCallExecutor>(async () => ({ ok: true, value: null }))
+
 describe('startPluginWorker', () => {
   it('does not inherit Quirky execArgv', async () => {
     const child = new FakeChild()
@@ -311,10 +314,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['record', 'inspect']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -371,10 +371,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['scope.startWorker']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
       executeHostCall
@@ -775,10 +772,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['provide.scope.acquire', 'inspect', 'workflow']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -831,7 +825,25 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'sourceSnapshots.unknown' },
       { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
       { invocationId: 3, method: 'sourceSnapshots.open' },
-      { eventId: 0, method: 'sourceSnapshots.open' }
+      { eventId: 0, method: 'sourceSnapshots.open' },
+      { invocationId: 0, method: 'liveResources.open' },
+      { invocationId: 3, method: 'liveResources.open' },
+      { eventId: 0, method: 'liveResources.open' },
+      { invocationId: 0, method: 'liveResources.next' },
+      { eventId: 0, method: 'liveResources.subscribe' },
+      { invocationId: 1, method: 'liveResources.changed' },
+      { method: 'liveResources.changed' },
+      // Another plugin acting for someone never reaches this Mac's screen.
+      { invocationId: 0, method: 'fileReferences.open' },
+      { invocationId: 0, method: 'fileReferences.pick' },
+      { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
+      { invocationId: 0, method: 'languageNavigation.unknown' },
+      {
+        invocationId: 0,
+        method: 'languageNavigation.query',
+        params: { projectKey: 'folder:other' }
+      },
+      { invocationId: 3, method: 'languageNavigation.open' }
     ]
     for (const attempt of attempts) {
       child.emit('message', {
@@ -873,10 +885,7 @@ describe('startPluginWorker', () => {
 
   it('kills a live worker and revokes admitted calls when its IPC channel disconnects', async () => {
     const child = new FakeChild()
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, { executeHostCall })
     child.emit('message', { type: 'ready', commands: ['run'] })
     const handle = await pending

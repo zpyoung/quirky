@@ -221,6 +221,14 @@ export function registerCommandReceiptTableTests(): void {
       expect(read(receipt)).toEqual({ verdict: 'readable', receipt })
     })
 
+    it('keeps where a view write left its view', () => {
+      const receipt = commandReceiptFixture({
+        result: { kind: 'view', viewId: 'view-1', version: 2, closed: false, status: 'available' }
+      })
+      insert(receipt)
+      expect(read(receipt)).toEqual({ verdict: 'readable', receipt })
+    })
+
     it('retains a refused outcome with its code, message and details', () => {
       const { result: _result, ...identity } = commandReceiptFixture()
       const receipt: CommandReceipt = {

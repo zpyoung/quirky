@@ -3,7 +3,11 @@ import { callHostRoute, HostRouteUnverifiableError } from '@/runtime/host-route-
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { LOOPS_CHANNELS, type IterationDetail, type LoopsApi } from '../../../shared/fork-loops/api'
-import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import {
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY
+} from '../../../shared/fork-loops/capability'
+import type { LoopEditPatch, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -59,6 +63,40 @@ function failureText(error: unknown): string {
   return message
 }
 
+/** Refuses with a reason a person can act on; an older host would only call the key invalid. */
+function requireSettingsSupport(
+  environmentId: string,
+  settings: Pick<LoopEditPatch, 'handoff' | 'referee'>
+): void {
+  const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
+  const status = liveRuntimeHostStatus(runtimeHostContactForEntry(entry))
+  if (!status) {
+    return
+  }
+  if (
+    settings.handoff !== undefined &&
+    !status.capabilities?.includes(LOOPS_HANDOFF_RUNTIME_CAPABILITY)
+  ) {
+    throw new Error(
+      translate(
+        'fork.loops.handoff.unsupportedHost',
+        'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
+      )
+    )
+  }
+  if (
+    settings.referee !== undefined &&
+    !status.capabilities?.includes(LOOPS_REFEREE_RUNTIME_CAPABILITY)
+  ) {
+    throw new Error(
+      translate(
+        'fork.loops.referee.unsupportedHost',
+        'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
+      )
+    )
+  }
+}
+
 /** Sends once to a host that is live now; refused if its process is replaced before it arrives. */
 async function callPairedHost<TResult>(
   environmentId: string,
@@ -97,13 +135,19 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
     }
   }
   return {
-    create: (input) => act(LOOPS_CHANNELS.create, input),
+    create: async (input) => {
+      requireSettingsSupport(environmentId, input.config)
+      return act(LOOPS_CHANNELS.create, input)
+    },
     get: (loopId) => callPairedHost<LoopSnapshot>(environmentId, LOOPS_CHANNELS.get, { loopId }),
     pause: (loopId, mode) => act(LOOPS_CHANNELS.pause, { loopId, mode }),
     resume: (loopId, opts) => act(LOOPS_CHANNELS.resume, { loopId, ...opts }),
     stop: (loopId, mode) => act(LOOPS_CHANNELS.stop, { loopId, mode }),
     steer: (loopId, text) => act(LOOPS_CHANNELS.steer, { loopId, text }),
-    edit: (loopId, patch) => act(LOOPS_CHANNELS.edit, { loopId, patch }),
+    edit: async (loopId, patch) => {
+      requireSettingsSupport(environmentId, patch)
+      return act(LOOPS_CHANNELS.edit, { loopId, patch })
+    },
     queue: (loopId, op) => act(LOOPS_CHANNELS.queue, { loopId, op }),
     detach: (loopId) => act(LOOPS_CHANNELS.detach, { loopId }),
     openTab: (loopId) => act(LOOPS_CHANNELS.openTab, { loopId }),

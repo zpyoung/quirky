@@ -16,6 +16,9 @@ import {
 } from './loop-driver'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import { LoopHandoffRecords } from './loop-handoff-records'
+import { refereeHandoffAdvice } from './loop-referee'
+import { LoopRefereeRecords } from './loop-referee-records'
 import { LoopStore } from './loop-store'
 
 const BASE_CONFIG: LoopConfig = {
@@ -233,6 +236,7 @@ export function createHarness(options: {
   const userInputSince = vi.fn((_ptyId: string, _since: number) => false)
   const logFiles = new Map<string, string>()
   const heldSinces: (number | null)[] = []
+  const refereeRecords = new LoopRefereeRecords(database)
   const deps: LoopDriverDeps = {
     store,
     runtime,
@@ -249,6 +253,11 @@ export function createHarness(options: {
       }
     },
     tools,
+    handoffs: {
+      records: new LoopHandoffRecords(database),
+      advice: refereeHandoffAdvice(store, refereeRecords)
+    },
+    referee: { records: refereeRecords },
     targets: async () => ({
       executionHostId: 'local',
       check: { type: 'local', cwd: '/work' },
@@ -288,6 +297,7 @@ export function createHarness(options: {
   const driver = new LoopDriver('loop-1', deps)
   return {
     driver,
+    deps,
     database,
     store,
     state,

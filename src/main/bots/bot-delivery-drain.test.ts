@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { decideEffect } from '../../packages/plugin-sdk/effect-receipts'
+import { EFFECT_DECISION_FIXTURES } from '../../packages/plugin-sdk/effect-receipts-fixtures'
 import { BOT_DELIVERY_MAX_ATTEMPTS } from '../../shared/bots/bot-delivery-types'
 import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
@@ -442,6 +444,46 @@ describe('crash recovery', () => {
     expect(host.launched.size).toBe(1)
     expect(store.usage('bot-a').wakes).toBe(1)
   })
+})
+
+describe('shared effect receipt decisions', () => {
+  // Bots resends only what is proven not sent. A `dispatching` row is an `executing` effect.
+  const cases = EFFECT_DECISION_FIXTURES.filter(
+    ({ stored, current, observed }) =>
+      stored?.state === 'executing' &&
+      stored.identity.policy === 'after-failure' &&
+      current.policy === 'after-failure' &&
+      (observed === 'started' || observed === 'not-started' || observed === 'unknown')
+  )
+
+  it.each(cases)(
+    'a lost send the host reports as $observed is a $expected',
+    async ({ stored, current, observed, expected }) => {
+      expect(decideEffect({ stored, current, observed })).toBe(expected)
+      addBot(botDefinition('bot-a'))
+      addReminder('bot-a', 'r1', now)
+      host.behavior.set('bot-a', observed === 'not-started' ? 'hang' : 'admit-then-hang')
+      const crashed = makeRuntime({ turnTimeoutMs: 10 * 60_000 })
+      void scheduler(crashed).tick()
+      await until(() => host.origins.length === 1, 'the launch being dispatched')
+      expect(states(crashed, 'bot-a')).toEqual(['dispatching'])
+      if (observed === 'unknown') {
+        host.receiptAnswer = () => ({ state: 'unknown' })
+      }
+      host.behavior.set('bot-a', 'ok')
+      const restarted = makeRuntime()
+      const pass = scheduler(restarted)
+      for (let tick = 0; tick < 3; tick += 1) {
+        now += LEASE_EXPIRED_MS
+        await pass.tick()
+      }
+      expect(host.origins).toHaveLength(expected === 'execute' ? 2 : 1)
+      // accepted rows leave the default list
+      expect(restarted.deliveries.list('bot-a', ['accepted', 'unknown'])).toMatchObject([
+        { state: expected === 'hold' ? 'unknown' : 'accepted' }
+      ])
+    }
+  )
 })
 
 describe('event-driven producers', () => {

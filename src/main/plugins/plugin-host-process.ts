@@ -1,5 +1,5 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
-import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
+import { LIVE_RESOURCE_READS } from '../../shared/plugins/live-resources'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -19,8 +19,10 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
+import { refusesCallerProject } from './plugin-host-call-project-scope'
 import { startInvocationClock, type InvocationClock } from './plugin-invocation-clock'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
@@ -264,26 +266,19 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
-          if (message.method === 'projectAlerts.send' || message.method === 'botItems.execute') {
-            const schema = message.method === 'botItems.execute' ? botAction : projectAlert
-            const jobRequest = schema.safeParse(message.params)
-            const caller = invocation?.caller
-            if (
-              !jobRequest.success ||
-              caller?.kind !== 'job' ||
-              caller.subject !== jobRequest.data.lease.jobId ||
-              !caller.projectKeys.includes(jobRequest.data.projectKey)
-            ) {
-              sendToChild({
-                type: 'hostResult',
-                callId: message.callId,
-                ok: false,
-                errorCode: 'capability_denied',
-                error: 'scope_denied'
-              })
-              return
-            }
+          if (refusesCallerProject(message.method, message.params, invocation?.caller)) {
+            sendToChild({
+              type: 'hostResult',
+              callId: message.callId,
+              ok: false,
+              errorCode: 'capability_denied',
+              error: 'scope_denied'
+            })
+            return
           }
+          const tiedToCommand =
+            /^(?:sourceSnapshots|fileReferences|languageNavigation)\./.test(message.method) ||
+            LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&
@@ -299,8 +294,10 @@ export async function startPluginWorker(
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
-              message.method.startsWith('sourceSnapshots.')) &&
+              tiedToCommand) &&
               (!invocation?.caller ||
+                (invocation.caller.kind !== 'desktop' &&
+                  DESKTOP_HOST_METHODS.has(message.method)) ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
@@ -324,40 +321,15 @@ export async function startPluginWorker(
                     message.params.projectKey
                   )))) ||
               (invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
-              (readOnly &&
-                ![
-                  'storage.get',
-                  'storage.keys',
-                  'availability.check',
-                  'botItems.list',
-                  'repositoryReviews.inspect',
-                  'executionSnapshots.readState',
-                  'agentUsage.changes',
-                  'agentUsage.session',
-                  'sourceSnapshots.open',
-                  'sourceSnapshots.list',
-                  'sourceSnapshots.read',
-                  'sourceSnapshots.close',
-                  'workspaces.inspect',
-                  'workspaces.readFile',
-                  'sessions.inspect',
-                  'sessions.agents',
-                  'sessions.list',
-                  'executionLeases.status',
-                  'ownerApprovals.changes',
-                  'projects.catalog',
-                  'profile.directory',
-                  'records.get',
-                  'records.list',
-                  'agents.completed',
-                  'agents.inspect'
-                ].includes(message.method)) ||
+              (readOnly && !READ_ONLY_HOST_CALLS.includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&
                 [
                   'records.get',
                   'records.commit',
                   'jobs.enqueue',
+                  'jobs.signal',
+                  'liveResources.changed',
                   'projects.catalog',
                   'profile.directory'
                 ].includes(message.method))
@@ -382,11 +354,12 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
-              message.method.startsWith('sourceSnapshots.') ||
+              tiedToCommand ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
               ? {
+                  caller: invocation.caller,
                   dependency: invocation.dependency,
                   authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   check: () => {
@@ -396,8 +369,7 @@ export async function startPluginWorker(
                       disposed ||
                       exited ||
                       !child.connected ||
-                      ((message.method === 'requests.send' ||
-                        message.method.startsWith('sourceSnapshots.')) &&
+                      ((message.method === 'requests.send' || tiedToCommand) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {
                       throw new Error('stale_generation')
@@ -405,9 +377,11 @@ export async function startPluginWorker(
                   }
                 }
               : undefined
-          const resumeClock = message.method.startsWith('executionSnapshots.')
-            ? invocation?.clock.pause()
-            : undefined
+          // A slow provider or workspace read must not use up the command's own time.
+          const resumeClock =
+            message.method.startsWith('executionSnapshots.') || message.method === 'checks.wait'
+              ? invocation?.clock.pause()
+              : undefined
           void options.executeHostCall(message.method, message.params, scope).then((outcome) => {
             resumeClock?.()
             lastActivityAt = Date.now()

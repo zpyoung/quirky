@@ -149,6 +149,25 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          liveResources: {
+            open: method('liveResources.open'),
+            subscribe: method('liveResources.subscribe'),
+            next: method('liveResources.next'),
+            release: method('liveResources.release'),
+            changed: method('liveResources.changed')
+          },
+          fileReferences: {
+            pick: method('fileReferences.pick'),
+            inspect: method('fileReferences.inspect'),
+            open: method('fileReferences.open')
+          },
+          languageNavigation: {
+            open: method('languageNavigation.open'),
+            query: method('languageNavigation.query'),
+            update: method('languageNavigation.update'),
+            cancel: method('languageNavigation.cancel'),
+            close: method('languageNavigation.close')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
@@ -172,6 +191,10 @@ export function createPluginWorkerRuntime(
             list: method('sessions.list'),
             send: method('sessions.send')
           },
+          sessionChildren: {
+            record: method('sessions.recordChild'),
+            read: method('sessions.readChildren')
+          },
           executionLeases: {
             acquire: method('executionLeases.acquire'),
             update: method('executionLeases.update'),
@@ -194,7 +217,14 @@ export function createPluginWorkerRuntime(
             enqueue: method('jobs.enqueue'),
             verify: method('jobs.verify'),
             checkpoint: method('jobs.checkpoint'),
-            cancel: method('jobs.cancel')
+            cancel: method('jobs.cancel'),
+            wait: method('jobs.wait'),
+            signal: method('jobs.signal')
+          },
+          checks: {
+            wait: method('checks.wait'),
+            control: method('checks.control'),
+            status: method('checks.status')
           },
           agents: {
             completed: method('agents.completed'),
@@ -264,6 +294,12 @@ export function createPluginWorkerRuntime(
                     callHost('storage.set', { key, value }, invocationId),
                   get: (key: string) => callHost('storage.get', { key }, invocationId),
                   keys: () => callHost('storage.keys', {}, invocationId)
+                },
+                secrets: {
+                  set: (key: string, value: string) =>
+                    callHost('secrets.set', { key, value }, invocationId),
+                  get: (key: string) => callHost('secrets.get', { key }, invocationId),
+                  delete: (key: string) => callHost('secrets.delete', { key }, invocationId)
                 }
               },
               args

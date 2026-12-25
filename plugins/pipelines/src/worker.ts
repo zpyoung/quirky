@@ -1,7 +1,8 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { pipelineDefinitionSchema } from './domain/pipeline-schema'
+import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { stageAdviceSummary } from './engine/stage-referee'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -11,11 +12,13 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { dispatchPipelineTools } from './worker-tools'
+import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { startWaitingOneOffStageAgents } from './one-off/one-off-stage-launch'
+import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
 
@@ -136,6 +139,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         definitions: library.list(projectKey, { includeArchived: true }),
         runs: history.listRuns(projectKey, { limit: 25 }),
         tierOverrides: library.getTierOverrides(projectKey),
+        replayContent: readReplayPanel(opened, projectKey),
         workstreams
       }
     }
@@ -167,7 +171,18 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return history.getRunDetail(projectKey, input.runId)
+      const detail = history.getRunDetail(projectKey, input.runId)
+      const run = opened.runs.getRun(projectKey, input.runId)
+      return (
+        detail && {
+          ...detail,
+          handoffs: opened.runs.replay.handoffs(projectKey, input.runId),
+          stages: detail.stages.map((stage) => ({
+            ...stage,
+            advice: stageAdviceSummary(run, stage.stageId)
+          }))
+        }
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -183,11 +198,13 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.create',
         'definition.saveYaml',
         'definition.saveDefinition',
+        'definition.setHandoff',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
         'settings.saveTiers',
         'settings.saveTestCommand',
+        'settings.changeReplayContent',
         'oneOff.preflight',
         'oneOff.start',
         'oneOff.stop',
@@ -240,6 +257,15 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary)
         })
+      case 'definition.setHandoff':
+        return library.saveStageHandoff(projectKey, {
+          id: z.string().parse(p.id),
+          stageId: z.string().parse(p.stageId),
+          side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
+          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
+          actor: caller.subject
+        })
       case 'definition.archive':
         return library.archive(projectKey, {
           id: z.string().parse(p.id),
@@ -259,6 +285,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
       case 'settings.saveTestCommand':
         return saveTestCommand(opened, projectKey, p)
+      case 'settings.changeReplayContent':
+        return changeReplayContent(opened, projectKey, p)
       case 'oneOff.preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return await oneOff.preflight(projectKey, {
@@ -413,7 +441,8 @@ export default definePlugin({
               library: new DefinitionLibrary(db),
               approved: new Set(catalog.approved)
             }
-            const { engine, scope } = buildRuntimeCoordinators(syncContext, opened)
+            const { engine, scope, gates } = buildRuntimeCoordinators(syncContext, opened)
+            runs.replay.artifacts.purgeExpired()
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
                 break
@@ -442,6 +471,10 @@ export default definePlugin({
                 break
               }
               await syncProjectUsage(syncContext, runs.history, projectKey, deadline)
+            }
+            // Last, so slow repositories can't hold up any project's answers or costs.
+            for (const projectKey of catalog.approved) {
+              await readWaitingDiffs(projectKey, { runs, gates }, deadline)
             }
           } finally {
             db.close()

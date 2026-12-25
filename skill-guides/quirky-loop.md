@@ -27,6 +27,7 @@ QUIRKY loop create --agent <agent> [--worktree <selector>] [--name <name>]
   [--preset until-done|interval|queue]
   (--prompt <text> | --queue-item <text> ...) [--repeat-queue]
   [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue]
+  [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path> ...]
   [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim]
   [--evaluator <condition>]
   [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>]
@@ -64,6 +65,36 @@ The agent printing `LOOP_DONE` on its own line is only a claim. The loop complet
 
 Prefer a machine-checkable `--check`. Add an evaluator for what a command cannot see, such as
 "no tests were skipped or weakened".
+
+### Choose what a new session inherits
+
+`--session` decides only whether the agent's session is kept. `--handoff <policy>` replaces it and
+also decides what a new session is told. Every policy passes the task, protected paths, steering
+notes, remaining limits and any `--handoff-file`; no policy passes earlier transcripts.
+
+| Policy          | A new session also gets                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `continue`      | nothing new: the same session goes on, or `handoff` if it was lost |
+| `handoff`       | the last verified failure and the notes file                       |
+| `evidence-only` | the last verified failure, without notes                           |
+| `clean`         | neither                                                            |
+| `adaptive`      | chosen for each iteration from the loop's progress                 |
+
+A `--handoff-file` that is not text is left out, because its content can't be checked.
+In `loop edit` it replaces the list; a file already on it keeps its approved digest.
+The new session works in the same folder, so it can still read files that earlier ones left there.
+`edit --handoff-checkpoint <n>` names a verified result that must stay current, and `edit
+--no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
+safely; the detail says why.
+
+### Ask whether the approach still pays off
+
+`QUIRKY loop edit <loopId> --referee advise` records, after each iteration of a loop that has an
+objective, whether to keep going, start over, go back or ask, with the iterations it is based on. The
+rail shows it on the iteration. Nothing else changes. `--referee act` also lets the loop follow it:
+wait, pause as `no-progress`, start a new session (with `--handoff adaptive`), or restore a checkpoint
+(with automatic recovery). Limits, stops and `--no-progress` always come first, and advice never
+completes a loop. `--no-referee` turns it off.
 
 ### Set limits
 
@@ -125,6 +156,29 @@ QUIRKY loop edit <loopId> [setting flags] [--json]
   `--no-max-iterations`, `--no-max-minutes`, `--no-max-cost`, and `--no-protected-paths`. A
   removed cap means no limit on that measure. Combining one with its setting flag (for example
   `--no-check` with `--check`) is a usage error.
+
+## Go back to an earlier result
+
+A loop with a checkpoint policy keeps the baseline, the best verified result and the latest state.
+
+```text
+QUIRKY loop checkpoints <loopId> [--json]
+QUIRKY loop restore <loopId> <checkpoint> [--export] [--json]
+QUIRKY loop restore <loopId> <checkpoint> --apply <token> (--path <file>... | --owned) [--include-not-owned] [--json]
+QUIRKY loop keep <loopId> [--json]
+QUIRKY loop effect <loopId> <description> [--json]
+```
+
+- `checkpoints` lists each result with what it measured and whether its files can be restored.
+- `restore` alone is a preview: it changes nothing and prints a token. `--export` copies the result
+  into a new folder instead. `--apply` writes the named files; `--owned` names every file only the
+  loop changed. The loop must be paused or ended.
+- A restore is refused, with exit code 1, when a file changed after the preview, another agent is at
+  work or an editor holds unsaved text. Preview again rather than retrying.
+- Use `--include-not-owned` only when the person asked to overwrite those files.
+- `loop show` reports `paused: checkpoint-recovery` when results kept getting worse. `keep` accepts
+  the current files; `resume` does the same and continues.
+- `effect` records something a restore cannot undo, such as a deployment.
 
 ## Things to avoid
 

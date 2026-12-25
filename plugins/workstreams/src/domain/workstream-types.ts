@@ -75,6 +75,8 @@ export type WorkstreamDecision = {
   submitOperationId?: string
   lifecycleEpoch?: number
   unsentReason?: UnsentReason
+  /** Filed for a domain owner, who alone answers it until it is passed to you. */
+  consultation?: { domain: string }
 }
 
 export type UnsentReason = 'refused' | 'no_inbox' | 'unreachable'

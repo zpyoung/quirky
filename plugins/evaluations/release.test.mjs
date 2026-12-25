@@ -9,18 +9,32 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
 
-test('the packed plugin reads runs through declared Pipelines routes and works without Pipelines', async (t) => {
+test('the packed plugin reads runs from a Pipelines with only version 1, proves a case and works without Pipelines', async (t) => {
   const profile = mkdtempSync(join(tmpdir(), 'evaluations-release-'))
   t.after(() => rmSync(profile, { recursive: true, force: true }))
   const projectKey = 'project:p1'
-  const routes = manifest.contributes.requests.map(({ name }) => name)
-  assert.deepEqual(routes, ['runs.list', 'runs.get', 'runs.changes'])
+  const routes = manifest.contributes.requests.map(({ name, version }) => `${name}@${version}`)
+  assert.deepEqual(routes, [
+    'runs.list@1',
+    'runs.get@1',
+    'runs.changes@1',
+    'runs.list@2',
+    'runs.get@2',
+    'runs.snapshot@2',
+    'runs.evidence@2',
+    'artifacts.get@2',
+    'lookup@1'
+  ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
+    'events:subscribe',
+    'executionSnapshots:run',
     'jobs:own',
     'panel:invoke',
     'profile:own',
     'projects:read',
-    'requests:send'
+    'pullRequests:read',
+    'requests:send',
+    'secrets'
   ])
 
   const run = {
@@ -61,10 +75,12 @@ test('the packed plugin reads runs through declared Pipelines routes and works w
     requests: {
       send: async ({ pluginKey, name, version, input }) => {
         assert.equal(pluginKey, 'quirky.pipelines')
-        assert.equal(version, 1)
-        assert.ok(routes.includes(name))
+        assert.ok(routes.includes(`${name}@${version}`))
         if (!enabled) {
           return { available: false, reason: 'not_enabled' }
+        }
+        if (version !== 1) {
+          return { available: false, reason: 'incompatible' }
         }
         if (name === 'runs.get') {
           return { available: true, result: { run, stages: [], cursor: null } }
@@ -84,7 +100,8 @@ test('the packed plugin reads runs through declared Pipelines routes and works w
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
   const invoke = await preparePlugin(
     plugin,
-    manifest.contributes.commands.map(({ id }) => id)
+    manifest.contributes.commands.map(({ id }) => id),
+    manifest.contributes.events.map(({ on }) => on)
   )
   const overview = () => invoke('panel.read', context, { projectKey, view: 'overview', filter: {} })
 
@@ -103,6 +120,30 @@ test('the packed plugin reads runs through declared Pipelines routes and works w
   assert.equal(stored.observation.provider, 'not_enabled')
   assert.equal(stored.measures.runs, 1)
   assert.equal(stored.measures.cost.quality, 'unavailable')
+
+  // Without a secret store, only cases whose answers are public can be kept.
+  const act = (input) => invoke('datasets.act', context, { projectKey, ...input })
+  assert.deepEqual(await act({ action: 'add-seeds' }), { added: 6 })
+  const { cases } = await invoke('datasets.read', context, { projectKey, view: 'list' })
+  const { caseKey, revision } = cases[0]
+  assert.deepEqual(await act({ action: 'verify', caseKey, revision }), { running: false })
+  const verified = await invoke('datasets.read', context, { projectKey, view: 'case', caseKey })
+  assert.equal(verified.verified, 'passed')
+
+  // The packed plugin also carries the sample, which starts no agent and waits for its owner.
+  const { reviewId } = await invoke('reviews.act', context, { projectKey, action: 'add-sample' })
+  const read = { projectKey, view: 'experiment', reviewId }
+  const { experiment } = await invoke('reviews.read', context, read)
+  assert.equal(experiment.state, 'planned')
+  assert.deepEqual(
+    await invoke('reviews.act', context, {
+      projectKey,
+      action: 'approve',
+      reviewId,
+      planDigest: experiment.planDigest
+    }),
+    { problem: 'no_freeze', detail: null }
+  )
 
   await invoke('panel.action', context, { projectKey, action: 'delete' })
   assert.equal((await overview()).observedRuns, 0)

@@ -1,3 +1,4 @@
+import { renderSessionHandoff } from './stage-handoff-view.js'
 import { commandPlace, fillText } from './test-commands-view.js'
 
 const COST_QUALITY = {
@@ -30,8 +31,9 @@ function attemptText(t, attempt) {
   return attempt === null || attempt === undefined ? '' : fillText(t.attempt, { number: attempt })
 }
 
-function sessionRow({ el, t }, session) {
-  return el('div', { className: 'run-session' }, [
+function sessionRow({ el, t, handoffs }, session) {
+  const handoff = handoffs?.find(({ sessionId }) => sessionId === session.sessionId)
+  const row = el('div', { className: 'run-session' }, [
     el('span', {
       text: joined([
         attemptText(t, session.attempt),
@@ -42,6 +44,7 @@ function sessionRow({ el, t }, session) {
     }),
     el('span', { text: fillText(t.sessionId, { id: session.sessionId }) })
   ])
+  return handoff ? el('div', {}, [row, renderSessionHandoff({ el, t }, handoff)]) : row
 }
 
 function checkRow({ el, t }, check) {
@@ -54,6 +57,40 @@ function checkRow({ el, t }, check) {
       ? el('div', {}, [el('code', { text: check.command }), ` ${commandPlace(t, check.cwd)}`])
       : null
   ])
+}
+
+const ADVICE = {
+  continue: 'adviceContinue',
+  reset: 'adviceReset',
+  pivot: 'advicePivot',
+  rotate: 'adviceRotate',
+  backtrack: 'adviceBacktrack',
+  explore: 'adviceExplore',
+  wait: 'adviceWait',
+  escalate: 'adviceEscalate',
+  terminate: 'adviceTerminate'
+}
+
+function adviceRow({ el, t }, advice) {
+  const words = (code) => (code || '').replaceAll(/[_-]/g, ' ')
+  return el('div', {
+    text: joined([
+      attemptText(t, advice.attempt),
+      advice.action
+        ? fillText(t.adviceGiven, {
+            action: t[ADVICE[advice.action]],
+            reason: words(advice.reason)
+          })
+        : '',
+      advice.veto ? fillText(t.adviceVetoed, { reason: words(advice.veto) }) : t.adviceFollowed,
+      advice.outcome ? fillText(t.adviceOutcome, { progress: words(advice.outcome) }) : '',
+      advice.source === 'provider'
+        ? fillText(t.adviceCost, {
+            cost: advice.costUsd === null ? t.costUnavailable : `USD ${advice.costUsd.toFixed(4)}`
+          })
+        : ''
+    ])
+  })
 }
 
 function decisionRow({ el }, decision) {
@@ -78,6 +115,7 @@ export function renderRunStage(view, stage) {
     span ? el('div', { text: span }) : null,
     ...(stage.sessions || []).map((session) => sessionRow(view, session)),
     ...stage.checks.map((check) => checkRow(view, check)),
+    ...(stage.advice || []).map((advice) => adviceRow(view, advice)),
     ...(stage.decisions || []).map((decision) => decisionRow(view, decision))
   ])
 }

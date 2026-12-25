@@ -7,6 +7,7 @@ import {
   type ProviderRun,
   type ProviderStage
 } from '../pipeline-run-client'
+import { OUTCOME_TABLES } from '../outcomes/outcome-ledger'
 import type { EvaluationsDb } from './evaluations-db'
 
 const flag = z.number().transform((value) => value === 1)
@@ -105,7 +106,7 @@ const stageRow = z.object({ stage_json: z.string() })
 export type ObservedRun = z.infer<typeof runRow>
 export type Observation = z.infer<typeof observationRow>
 
-// The provider returns at most this many of each and does not say when it dropped the rest.
+// Version 1 returns at most this many of each and does not say when it dropped the rest.
 const STAGE_RECORD_LIMIT = 50
 const RETRY_BASE_MS = 30_000
 const RETRY_MAX_MS = 3_600_000
@@ -118,9 +119,10 @@ function milliseconds(value: string | null): number | null {
 export function stageMayBeTruncated(stage: ProviderStage): boolean {
   return (
     stage.moreGates ||
-    [stage.checks, stage.sessions, stage.decisions].some(
-      (records) => records.length >= STAGE_RECORD_LIMIT
-    )
+    (!stage.allRecords &&
+      [stage.checks, stage.sessions, stage.decisions].some(
+        (records) => records.length >= STAGE_RECORD_LIMIT
+      ))
   )
 }
 
@@ -168,7 +170,8 @@ export class RunObservations {
         'observed_events',
         'observed_stages',
         'detail_queue',
-        'project_observation'
+        'project_observation',
+        ...OUTCOME_TABLES
       ]) {
         this.store.db.prepare(`DELETE FROM ${table} WHERE project_key = ?`).run(projectKey)
       }

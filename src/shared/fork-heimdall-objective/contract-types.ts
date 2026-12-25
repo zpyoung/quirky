@@ -200,6 +200,22 @@ export const ObjectiveGateSchema = z
   .strict()
 export type ObjectiveGate = z.infer<typeof ObjectiveGateSchema>
 
+export const ObjectiveRequirementsModeSchema = z.enum(['advisory', 'enforced'])
+export type ObjectiveRequirementsMode = z.infer<typeof ObjectiveRequirementsModeSchema>
+
+/** A version this host does not know still parses, so the run can report it as unsupported. */
+export const ObjectiveRequirementsOptInSchema = z
+  .object({ version: z.number().int().min(1), mode: ObjectiveRequirementsModeSchema })
+  .strict()
+export type ObjectiveRequirementsOptIn = z.infer<typeof ObjectiveRequirementsOptInSchema>
+
+export const OBJECTIVE_RUNTIME_DEPENDENCIES_VERSION = 1
+
+/** A version this host does not know still parses; its workers are then offered no requests. */
+export const ObjectiveRuntimeDependenciesOptInSchema = z
+  .object({ version: z.number().int().min(1) })
+  .strict()
+
 export const ObjectiveEnrollmentPayloadSchema = z
   .object({
     objectiveText: BoundedTextSchema(OBJECTIVE_TEXT_MAX_LENGTH),
@@ -224,7 +240,11 @@ export const ObjectiveEnrollmentPayloadSchema = z
         (values) => new Set(values.map((gate) => gate.name)).size === values.length,
         'Gate names must be unique'
       )
-      .optional()
+      .optional(),
+    /** Absent means requirements are not tracked for this objective. */
+    requirements: ObjectiveRequirementsOptInSchema.optional(),
+    /** Absent means a worker cannot ask to wait for another task. */
+    runtimeDependencies: ObjectiveRuntimeDependenciesOptInSchema.optional()
   })
   .strict()
 export type ObjectiveEnrollmentPayload = z.infer<typeof ObjectiveEnrollmentPayloadSchema>

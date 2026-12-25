@@ -14,6 +14,11 @@ import {
   lintObjectivePlan,
   type ObjectivePlanLint
 } from '../../shared/fork-heimdall-objective/plan-lint'
+import type {
+  OwnershipAssessment,
+  OwnershipDeclaration
+} from '../../shared/fork-heimdall-objective/ownership-review-types'
+import { ownershipAssessmentFor } from '../../shared/fork-heimdall-objective/ownership-decisions'
 import type { PlannerRepairReport } from '../../shared/fork-heimdall-objective/plan-repair-schema'
 import type {
   ObjectivePlan,
@@ -23,11 +28,18 @@ import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objectiv
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import type { RequirementPlanCoverage } from './objective-store-requirements'
 import { resolvePlanReviewDelta, type PlanReviewDelta } from './plan-review-delta'
+import { trackedRequirements } from './requirement-mapping-report'
 import { buildObjectiveRolePrompt } from './role-prompts'
 
 export type PlanReviewTarget = z.infer<typeof PlanReviewTargetSchema>
 export type PlanReviewFrozenTask = { taskKey: string; title: string }
+
+/** What the ownership check already found, and the code it says to compare with. */
+export type PlanReviewOwnership = {
+  declared: OwnershipDeclaration['changes']
+} & Pick<OwnershipAssessment, 'source' | 'basis' | 'findings' | 'mechanisms' | 'references'>
 
 export type PlanReviewInput = {
   target: PlanReviewTarget
@@ -40,6 +52,8 @@ export type PlanReviewInput = {
   gates: readonly ObjectiveGate[] | undefined
   effectiveMaxConcurrency: number
   delta?: PlanReviewDelta
+  requirements?: RequirementPlanCoverage
+  ownership?: PlanReviewOwnership
 }
 
 const PLAN_REVIEW_INPUT_MAX_BYTES = 1024 * 1024
@@ -125,6 +139,11 @@ export function buildPlanReviewInput(input: PlanReviewInput): PlanReviewInput {
     }
     working = withTruncatedText(working, textLocation)
   }
+  if (working.ownership && serializedByteLength(working) > PLAN_REVIEW_INPUT_MAX_BYTES) {
+    // Ownership is advice; it must never be why a review can't start.
+    const { ownership: _ownership, ...rest } = working
+    return rest
+  }
   return working
 }
 
@@ -187,6 +206,38 @@ function planReviewCompactSummary(plan: ObjectivePlan, lint: ObjectivePlanLint):
     .join('\n')
 }
 
+function planReviewOwnership(
+  objectiveStore: ObjectiveStore,
+  watcherId: string,
+  target: PlanReviewTarget,
+  world: ObjectiveWorld
+): PlanReviewOwnership | null {
+  const revisionId =
+    target.kind === 'revision'
+      ? target.revisionId
+      : objectiveStore.getPlanPatch(target.patchId)?.revisionId
+  const patchId = target.kind === 'patch' ? target.patchId : undefined
+  const assessment =
+    world.ownership &&
+    ownershipAssessmentFor(world.ownership, {
+      kind: target.kind,
+      id: planReviewRoutingScope(target)
+    })
+  if (!assessment || revisionId === undefined) {
+    return null
+  }
+  const { source, basis, findings, mechanisms, references } = assessment
+  const stored = objectiveStore.ownership.declaration(watcherId, revisionId, patchId)
+  return {
+    declared: stored?.declaration?.changes ?? [],
+    source,
+    basis,
+    findings,
+    mechanisms,
+    references
+  }
+}
+
 /**
  * Resolves a dispatched plan-review target from the live store into its written input file and a
  * compact dispatch-prompt summary. A patch target's `plan` is the current approved plan with the
@@ -205,7 +256,14 @@ export async function resolveObjectivePlanReviewDispatch(args: {
   effectiveMaxConcurrency: number
   workspaceTarget: ObjectiveWorkspaceTarget
   reportPath: string
-}): Promise<{ inputPath: string; summary: string; delta: PlanReviewDelta | undefined }> {
+  tracksRequirements?: boolean
+}): Promise<{
+  inputPath: string
+  summary: string
+  delta: PlanReviewDelta | undefined
+  checksRequirements: boolean
+  checksOwnership: boolean
+}> {
   const { target, objectiveStore } = args
   let plan: ObjectivePlan
   let assumptions: readonly ObjectivePlanAssumption[]
@@ -252,6 +310,10 @@ export async function resolveObjectivePlanReviewDispatch(args: {
   })
   const delta =
     resolvePlanReviewDelta(objectiveStore, args.watcherId, target, args.round) ?? undefined
+  const requirements = args.tracksRequirements
+    ? objectiveStore.requirements.planCoverage(args.watcherId, target)
+    : null
+  const ownership = planReviewOwnership(objectiveStore, args.watcherId, target, args.world)
   const input = buildPlanReviewInput({
     target,
     plan,
@@ -262,10 +324,18 @@ export async function resolveObjectivePlanReviewDispatch(args: {
     writeTerritory: args.writeTerritory,
     gates: args.gates,
     effectiveMaxConcurrency: args.effectiveMaxConcurrency,
-    ...(delta === undefined ? {} : { delta })
+    ...(delta === undefined ? {} : { delta }),
+    ...(requirements === null ? {} : { requirements }),
+    ...(ownership === null ? {} : { ownership })
   })
   const inputPath = await writePlanReviewInputFile(args.workspaceTarget, args.reportPath, input)
-  return { inputPath, summary: planReviewCompactSummary(plan, lint), delta }
+  return {
+    inputPath,
+    summary: planReviewCompactSummary(plan, lint),
+    delta,
+    checksRequirements: requirements !== null,
+    checksOwnership: input.ownership !== undefined
+  }
 }
 
 function planReviewDispatchTaskKey(target: PlanReviewTarget, round: 1 | 2): string {
@@ -289,19 +359,23 @@ export async function preparePlanReviewDispatchSpec(args: {
 }): Promise<{ role: 'reviewer'; taskKey: string; spec: string }> {
   const { action, binding } = args
   const effectiveMaxConcurrency = args.world.parallel?.effectiveMaxConcurrency ?? 1
-  const { inputPath, summary, delta } = await resolveObjectivePlanReviewDispatch({
-    target: action.target,
-    round: action.round,
-    watcherId: binding.enrollment.watcherId,
-    objectiveStore: args.objectiveStore,
-    world: args.world,
-    ledger: args.ledger,
-    writeTerritory: binding.contract.writeTerritory,
-    gates: binding.contract.gates,
-    effectiveMaxConcurrency,
-    workspaceTarget: args.workspaceTarget,
-    reportPath: args.reportPath
-  })
+  const { inputPath, summary, delta, checksRequirements, checksOwnership } =
+    await resolveObjectivePlanReviewDispatch({
+      target: action.target,
+      round: action.round,
+      watcherId: binding.enrollment.watcherId,
+      objectiveStore: args.objectiveStore,
+      world: args.world,
+      ledger: args.ledger,
+      writeTerritory: binding.contract.writeTerritory,
+      gates: binding.contract.gates,
+      effectiveMaxConcurrency,
+      workspaceTarget: args.workspaceTarget,
+      reportPath: args.reportPath,
+      tracksRequirements:
+        trackedRequirements(args.objectiveStore, binding.enrollment.watcherId, binding.contract) !==
+        null
+    })
   return {
     role: 'reviewer',
     taskKey: planReviewDispatchTaskKey(action.target, action.round),
@@ -315,6 +389,8 @@ export async function preparePlanReviewDispatchSpec(args: {
       mode: 'plan-review',
       planReviewInputPath: inputPath,
       planReviewSummary: summary,
+      ...(checksRequirements ? { planReviewChecksRequirements: true } : {}),
+      ...(checksOwnership ? { planReviewChecksOwnership: true } : {}),
       ...(delta === undefined ? {} : { planReviewDelta: planReviewDeltaPromptContext(delta) })
     })
   }

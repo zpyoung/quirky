@@ -59,6 +59,33 @@ describe('LoopDriver until-done run', () => {
     expect(h.row().paneKey).toBe('tab-1:leaf-1')
   })
 
+  it.each(['continue', 'fresh'] as const)(
+    'briefs the agent again after a prompt that may not have arrived, under %s',
+    async (sessionPolicy) => {
+      const h = createHarness({ config: { sessionPolicy }, checks: [PASS] })
+      const briefed: { handle: string; preamble: boolean }[] = []
+      const send = h.runtime.sendTerminalAgentPrompt.getMockImplementation()
+      h.runtime.sendTerminalAgentPrompt.mockImplementation(async (handle, prompt, options) => {
+        briefed.push({ handle, preamble: prompt.includes('automated loop') })
+        if (briefed.length === 1) {
+          await options.beforeWrite?.('pty')
+          throw new Error('terminal_handle_stale')
+        }
+        return send?.(handle, prompt, options) ?? {}
+      })
+      await h.run()
+      expect(h.row().pauseReason).toBe('unverifiable')
+
+      h.store.updateLoop('loop-1', { state: 'running', pauseReason: null, pauseDetail: null })
+      h.driver.resume()
+      await h.driver.whenIdle()
+      expect(briefed).toEqual([
+        { handle: 'term-0', preamble: true },
+        { handle: sessionPolicy === 'fresh' ? 'term-1' : 'term-0', preamble: true }
+      ])
+    }
+  )
+
   it('keeps one session and sends the preamble once when the policy is continue', async () => {
     const h = createHarness({ config: { sessionPolicy: 'continue' }, checks: [FAIL, PASS] })
 
@@ -327,7 +354,8 @@ describe('LoopDriver holds and stops', () => {
     expect(h.runtime.sendTerminalAgentPrompt).toHaveBeenCalledTimes(2)
     expect(h.prompts).toHaveLength(1)
     expect(h.prompts[0]?.prompt).toContain('prefer small diffs')
-    expect(h.noteLoopWrite).toHaveBeenCalledTimes(1)
+    // the sent attempt opens and closes one window; the vetoed one notes nothing
+    expect(h.noteLoopWrite).toHaveBeenCalledTimes(2)
     expect(h.store.listIterations('loop-1').map((it) => [it.attempt, it.endReason])).toEqual([
       [0, 'settled']
     ])

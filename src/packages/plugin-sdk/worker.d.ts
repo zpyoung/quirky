@@ -1,13 +1,20 @@
 import type { ChatHandler } from './chat.js'
+import type { CheckExpectation, CheckResult } from './check-results.js'
+import type { FileReferencesContext } from './file-references.js'
 import type {
   ExecutionLeasesContext,
+  LanguageNavigationContext,
   OwnerApprovalsContext,
+  SessionChildrenContext,
   SessionsContext,
   SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
+import type { LiveResourcesContext } from './live-resources.js'
 export type * from './chat.js'
+export type * from './file-references.js'
 export type * from './host-contracts.js'
+export type * from './live-resources.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -18,6 +25,38 @@ export type Job = {
   dueAt: number
   attempts: number
 }
+export type JobOccurrenceKey = {
+  projectKey: string
+  operationId: string
+  occurrence: string
+  attempt: number
+}
+export type JobSignalType = { name: string; version: number }
+export type JobWake =
+  | {
+      kind: 'signal'
+      key: JobOccurrenceKey
+      signal: JobSignalType
+      payload: Record<string, unknown>
+      receivedAt: number
+    }
+  | { kind: 'timeout'; key: JobOccurrenceKey; deadline: number }
+/** What a job's command receives. */
+export type JobClaim = { job: Job; lease: Lease; wake?: JobWake }
+/** The payload of a `checks.result` wake. Assess `result` against `expected` with check-results. */
+export type CheckWakePayload = {
+  task: CheckTask
+  run: {
+    provider: 'github-actions' | 'gitlab-ci'
+    repository: string
+    id: string
+    attempt: number
+  }
+  expected: CheckExpectation
+  result: CheckResult
+}
+/** A later generation takes the task over and cancels what earlier ones were waiting for. */
+export type CheckTask = { id: string; generation: number }
 export type Stored = {
   collection: string
   id: string
@@ -204,6 +243,7 @@ export type AgentUsageSample = {
 export type Context = {
   workspaces: WorkspacesContext
   sessions: SessionsContext
+  sessionChildren: SessionChildrenContext
   executionLeases: ExecutionLeasesContext
   ownerApprovals: OwnerApprovalsContext
   botItems: {
@@ -217,6 +257,9 @@ export type Context = {
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
   sourceSnapshots: SourceSnapshotsContext
+  liveResources: LiveResourcesContext
+  fileReferences: FileReferencesContext
+  languageNavigation: LanguageNavigationContext
   agentUsage: {
     changes(input: {
       projectKey: string
@@ -263,6 +306,51 @@ export type Context = {
       dueAt?: number
     }): Promise<Job>
     cancel(input: { jobId: string }): Promise<Job>
+    /** Needs jobs.waits@1. Saves the checkpoint and releases the lease. */
+    wait(input: {
+      lease: Lease
+      checkpoint: unknown
+      wait: JobOccurrenceKey & { signal: JobSignalType; deadline?: number }
+    }): Promise<{ job: Job; state: 'waiting' | 'woken' }>
+    /** Needs jobs.waits@1. */
+    signal(
+      input: JobOccurrenceKey & {
+        signal: JobSignalType
+        payload: Record<string, unknown>
+        expiresAt?: number
+      }
+    ): Promise<{ state: 'stored' | 'woken' | 'closed' }>
+  }
+  /** Needs checks@1. */
+  checks: {
+    /** Parks the job until a CI check that already exists finishes. Starts nothing. */
+    wait(input: {
+      lease: Lease
+      checkpoint: unknown
+      wait: JobOccurrenceKey
+      task: CheckTask
+      workspaceId: string
+      check: string
+      revision: string
+      runId?: string
+      budget: { expiresAt: number; reads: number }
+    }): Promise<
+      | { state: 'waiting' | 'woken'; job: Job; expected: CheckExpectation }
+      | { state: 'unsupported'; reason: string }
+    >
+    control(input: {
+      projectKey: string
+      task: CheckTask
+      state: 'active' | 'paused' | 'over_budget' | 'stopped'
+    }): Promise<{ state: 'active' | 'paused' | 'over_budget' | 'stopped'; cancelled: number }>
+    status(input: JobOccurrenceKey): Promise<{
+      state: 'following' | 'evidence' | 'delivered' | 'closed'
+      reason: string | null
+      task: CheckTask
+      readsLeft: number
+      expected: CheckExpectation
+      result: CheckResult | null
+    } | null>
   }
   agents: {
     completed(input?: Query & { projectKey?: string }): Promise<Page<Completion>>
@@ -316,6 +404,12 @@ export type Context = {
     get(key: string): Promise<{ value: unknown }>
     keys(): Promise<{ keys: string[] }>
   }
+  /** Sealed by the host's secret store. Requires secrets@1; `set` fails where nothing can seal it. */
+  secrets: {
+    set(key: string, value: string): Promise<{ ok: true }>
+    get(key: string): Promise<{ value: string | null }>
+    delete(key: string): Promise<{ ok: true }>
+  }
 }
 export type Command = (context: Context, input: unknown) => unknown
 export type PullRequestObservation = {
@@ -345,7 +439,7 @@ export type Registry = {
     handler: (
       ctx: {
         records: Pick<Context['records'], 'get' | 'commit'>
-        jobs: Pick<Context['jobs'], 'enqueue'>
+        jobs: Pick<Context['jobs'], 'enqueue' | 'signal'>
         panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> }
       },
       event: Completion

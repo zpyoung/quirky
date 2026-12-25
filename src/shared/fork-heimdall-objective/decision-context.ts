@@ -23,6 +23,12 @@ export type ObjectiveNoActionReason =
   | 'plan-off-without-usable-plan'
   | 'plan-repair-pending'
   | 'plan-review-in-flight'
+  | 'requirements-unsupported'
+  | 'requirements-approval-in-flight'
+  | 'ownership-review-pending'
+  | 'ownership-approval-in-flight'
+  | 'requirements-unverified'
+  | 'requirements-unmet'
   | 'projection-refresh-pending'
   | 'node-in-flight'
   | 'node-retry-exhausted'
@@ -38,6 +44,8 @@ export type ObjectiveNoActionReason =
   | 'push-target-unavailable'
   | 'base-branch-unresolvable'
   | 'read-only-worker-in-flight'
+  | 'task-waiting-for-dependency'
+  | 'dependency-decision-in-flight'
 
 export type ObjectiveDecisionOutcome = DecisionOutcome<ObjectiveAction>
 export type ObjectiveAttempt = { attempt: AttemptEntry; action: ObjectiveAction }
@@ -89,6 +97,22 @@ export function objectiveAttemptDisposition(
   return attempt.effect ?? 'indeterminate'
 }
 
+/** The latest try at saving an approval. The gate never repeats a failed key, so `retrySuffix` makes a new one. */
+export function objectiveApprovalHistory(
+  attempts: readonly ObjectiveAttempt[],
+  ledger: WatcherLedger,
+  matches: (action: ObjectiveAction) => boolean
+): { disposition: AttemptDisposition | null; retrySuffix: string } {
+  const dispositions = attempts
+    .filter(({ action }) => matches(action))
+    .map(({ attempt }) => objectiveAttemptDisposition(attempt, ledger))
+  const failed = dispositions.filter((disposition) => disposition === 'not-landed').length
+  return {
+    disposition: dispositions.at(-1) ?? null,
+    retrySuffix: failed > 0 ? `:retry-${failed}` : ''
+  }
+}
+
 export function objectiveAttemptFailureClass(
   attempt: AttemptEntry,
   ledger: WatcherLedger
@@ -137,7 +161,8 @@ export function objectiveRetryableFailure(
 
 /**
  * Counts only redispatches (retryOf set), not the original dispatch, so the first retry is r0 and
- * this doubles as both the next ordinal and the exhaustion threshold for the same node.
+ * this doubles as both the next ordinal and the exhaustion threshold for the same node. Resuming a
+ * suspended task continues its attempt, so it is not a retry.
  */
 export function objectiveNodeRetryCount(
   attempts: readonly ObjectiveAttempt[],
@@ -150,7 +175,8 @@ export function objectiveNodeRetryCount(
       action.kind === 'dispatch-node' &&
       action.revisionId === revisionId &&
       action.taskKey === taskKey &&
-      action.retryOf !== undefined
+      action.retryOf !== undefined &&
+      action.resumeOf === undefined
     ) {
       count += 1
     }

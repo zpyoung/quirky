@@ -32,6 +32,7 @@ function destructive(category: DestructiveSpec['category']): MethodClass {
 
 const DESKTOP_VIEW_SYNC = 'desktop and mobile view synchronization'
 const CHAT_STREAM = 'desktop and mobile chat view subscription'
+const TRACE_PRODUCER = 'trajectory events from a session’s own processes'
 const UI_PREFERENCE_SYNC = 'renderer UI preference sync'
 
 /** Exact names win over namespace defaults. Public specs are never listed here. */
@@ -62,6 +63,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
   // of the read-only gate: none can be taken back once the agent has them.
+  'agentSession.view.reply': destructive('permission-answers'),
   'agentSession.workflow.act': destructive('permission-answers'),
   'agentSession.workflow.exit': destructive('permission-answers'),
   'agentSession.subscribe': internal(CHAT_STREAM),
@@ -88,6 +90,9 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.uploadBegin': internal('private staging for mobile file uploads'),
   'files.uploadCommit': internal('private staging for mobile file uploads'),
 
+  'traceObservation.erase': legacyDestructive('observe', 'file-overwrite-delete'),
+  'traceObservation.open': internal(TRACE_PRODUCER),
+  'traceObservation.ingest': internal(TRACE_PRODUCER),
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
   'worktree.forceDeleteBranch': legacyDestructive('worktree', 'workspace-delete'),
@@ -188,6 +193,8 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'speech.': legacy('speech'),
   'terminal.': legacy('terminal'),
   'terminalDaemon.': legacy('terminal-daemon'),
+  'traceObservation.': legacy('observe'),
+  'trajectoryStore.': legacy('trajectory-store'),
   'workspaceCleanup.': legacy('workspace'),
   'workspaceView.': legacy('view'),
   'worktree.': legacy('worktree'),

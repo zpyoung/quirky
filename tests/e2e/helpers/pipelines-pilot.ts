@@ -81,10 +81,38 @@ export async function exercisePipelinesPanel(
     await expect(frame.getByText(/r2 \(/)).toBeVisible({ timeout: 15000 })
     await capture('pipelines-editor')
 
+    await click(/Bug fix \(r1\)/)
+    await click('Visual')
+    const inherits = frame
+      .getByRole('region', { name: 'What new agent sessions inherit' })
+      .getByRole('combobox')
+      .first()
+    await expect(inherits).toHaveValue('')
+    await inherits.selectOption('evidence-only')
+    await expect(frame.getByRole('button', { name: /Bug fix \(r2\)/ })).toBeVisible({
+      timeout: 20000
+    })
+    await expect(inherits).toHaveValue('evidence-only')
+    await capture('pipelines-handoff')
+
     // Check Run History and Settings tabs work cleanly without Workstreams active
     await frame.getByRole('tab', { name: 'Run History' }).dispatchEvent('click')
     await expect(frame.getByText(/No pipeline runs recorded/)).toBeVisible({ timeout: 15000 })
     await capture('pipelines-history')
+    await frame.getByRole('tab', { name: 'Settings' }).dispatchEvent('click')
+    const keepContent = frame.getByRole('checkbox', { name: 'Keep the content of new runs' })
+    await expect(keepContent).not.toBeChecked()
+    await keepContent.dispatchEvent('click')
+    await expect(keepContent).toBeChecked()
+    await frame.getByLabel('Delete after (days)').fill('14')
+    await click('Save')
+    await expect(frame.getByText('No run content is kept for this project.')).toBeVisible()
+    await frame.getByRole('tab', { name: 'Library' }).dispatchEvent('click')
+    await click('Refresh')
+    await frame.getByRole('tab', { name: 'Settings' }).dispatchEvent('click')
+    await expect(frame.getByLabel('Delete after (days)')).toHaveValue('14', { timeout: 15000 })
+    await expect(keepContent).toBeChecked()
+    await capture('pipelines-settings')
     await frame.getByRole('tab', { name: 'Library' }).dispatchEvent('click')
     await expect(frame.getByRole('button', { name: /Feature \(r2\)/ })).toBeVisible()
 

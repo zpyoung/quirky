@@ -3,13 +3,19 @@ import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import {
   evidenceScopeOf,
+  LOOP_EVIDENCE_SCOPE,
   settledIterationsOf
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
-  NewLoopObservation
+  NewLoopObservation,
+  ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
-import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
+import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
+import {
+  describeObjectiveFailures,
+  describeObjectiveGoal
+} from '../../shared/fork-loops/adaptive-worker-status'
 import {
   decideNext,
   type DecideNextInput,
@@ -19,16 +25,30 @@ import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rule
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
-import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
+import {
+  LoopCheckpointRecorder,
+  type CheckpointDecision,
+  type IterationEnd
+} from './loop-checkpoint-recorder'
+import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
+import { readOutputs } from './loop-output-files'
+import { LoopReferee } from './loop-referee'
 import { observeSignals } from './loop-signal-observer'
+import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
-const TREE_INPUT = 'tree:'
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
 export type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
+export type ObjectiveStatus = {
+  goal: string[]
+  failures: string[]
+  restored: string[]
+  input: string | null
+}
+
 type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
@@ -42,18 +62,26 @@ export class LoopObjectiveRunner {
   private input: string | null | undefined = undefined
   /** Stands in for a tree id in a folder, where nothing can prove a later state is the same. */
   private folderInput = ''
-  /** The attempt that left `folderInput` behind; null when nobody vouches for it, as after a pause. */
-  private folderLeftBy: Attempt | null = null
+  /** The attempt that left what no tree can show; null when nobody vouches for it, as after a pause. */
+  private leftBy: Attempt | null = null
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
+  private readonly recorder: LoopCheckpointRecorder | null
+  private readonly referee: LoopReferee | null
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
     private readonly now: () => number
-  ) {}
+  ) {
+    const { checkpoints, referee } = deps
+    this.recorder = checkpoints
+      ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
+      : null
+    this.referee = referee ? new LoopReferee(loopId, { ...deps, referee }, now) : null
+  }
 
   /**
    * Call on start and resume: earlier failed measurements stop counting against the loop.
@@ -61,14 +89,27 @@ export class LoopObjectiveRunner {
    */
   begin(reviewed: Attempt | null): void {
     this.attemptsSince = this.now()
+    this.referee?.begin()
     this.lastAssistantMessage = undefined
     this.usageLimit = null
-    this.workspaceMayHaveChanged(reviewed)
+    this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
   }
 
-  iterationEnded(attempt: Attempt, lastAssistantMessage: string | undefined): void {
-    this.lastAssistantMessage = lastAssistantMessage
-    this.workspaceMayHaveChanged(attempt)
+  async iterationSending(ctx: IterationContext): Promise<void> {
+    await this.recorder?.iterationSending(ctx)
+  }
+
+  iterationRefused(ctx: IterationContext): void {
+    this.recorder?.iterationRefused(ctx)
+  }
+
+  async iterationEnded(
+    ctx: IterationContext,
+    end: IterationEnd & { lastAssistantMessage: string | undefined }
+  ): Promise<void> {
+    this.lastAssistantMessage = end.lastAssistantMessage
+    this.workspaceMayHaveChanged({ n: ctx.n, attempt: ctx.attempt })
+    await this.recorder?.iterationEnded(ctx, end)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
@@ -97,14 +138,61 @@ export class LoopObjectiveRunner {
       }
     }
     const { action, explanation } = decideAdaptive(input, adaptive)
-    const previous = store.listDecisions(this.loopId, 1).at(-1)
-    if (!previous || !structuralValuesEqual(previous.explanation, explanation)) {
-      store.recordDecision(this.loopId, {
-        at: input.now,
-        explanation,
-        basis: decisionBasis(input)
-      })
+    const file = (filed: ObjectiveExplanation): void => {
+      const previous = store.listDecisions(this.loopId, 1).at(-1)
+      if (!previous || !structuralValuesEqual(previous.explanation, filed)) {
+        store.recordDecision(this.loopId, {
+          at: input.now,
+          explanation: filed,
+          basis: decisionBasis(input)
+        })
+        this.deps.changed(this.loopId)
+      }
+    }
+    file(explanation)
+    const recorder = base.loop.checkpoints ? this.recorder : null
+    const referee = base.loop.referee ? this.referee : null
+    if ((!recorder && !referee) || action.kind === 'observe') {
+      return action
+    }
+    const stands = (): boolean =>
+      structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
+    let checked: CheckpointDecision = (await recorder?.afterDecision({
+      loop: this.row(),
+      input,
+      action,
+      explanation,
+      iteration: this.lastAttempt(explanation.scope ?? LOOP_EVIDENCE_SCOPE),
+      workspaceInput: this.input,
+      stands
+    })) ?? { kind: 'proceed' }
+    if (referee && checked.kind === 'proceed' && stands()) {
+      const advised = await referee.afterDecision({ loop, input, action, explanation, stands })
+      if (advised.kind === 'wait') {
+        return { kind: 'wait', until: advised.until, reason: 'pacing' }
+      }
+      if (advised.kind === 'escalate') {
+        const { detail } = advised
+        file({ ...explanation, outcome: 'best-effort', reason: 'no-progress', detail })
+        return { kind: 'pause', reason: 'no-progress', detail }
+      }
+      if (advised.kind === 'backtrack' && this.recorder) {
+        const { checkpoint, why } = advised
+        checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+      }
+    }
+    if (checked.kind === 'restored') {
+      this.workspaceMayHaveChanged(null)
       this.deps.changed(this.loopId)
+      return this.decide(readInput)
+    }
+    if (checked.kind === 'overtaken' || !stands()) {
+      return this.decide(readInput)
+    }
+    if (checked.kind === 'pause') {
+      const reason = 'checkpoint-recovery'
+      file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
+      return { kind: 'pause', reason, detail: checked.detail }
     }
     return action
   }
@@ -132,7 +220,7 @@ export class LoopObjectiveRunner {
       signalIds: action.signals,
       scope,
       objectiveRevision: loop.objective.revision,
-      iteration: settledIterationsOf(store.listIterations(this.loopId), scope).at(-1) ?? null,
+      iteration: this.lastSettled(scope),
       lastAssistantMessage: this.lastAssistantMessage,
       isAsLeftBy: async (iteration) =>
         (await this.isAsLeftBy(iteration, before.id, targets)) &&
@@ -150,7 +238,7 @@ export class LoopObjectiveRunner {
     // a watch samples the running system, so edits beside it do not spoil a sample
     if (adaptive.objective.kind === 'maintain') {
       this.input = before.id
-      this.record(observations)
+      this.record(observations, loop.restoreEpoch)
       return
     }
     const after = await this.readInput(targets, before.id)
@@ -158,22 +246,32 @@ export class LoopObjectiveRunner {
     this.record(
       after.id !== null && after.id === before.id
         ? observations
-        : observations.map((observation) => spoiled(observation, after))
+        : observations.map((observation) => spoiled(observation, after)),
+      loop.restoreEpoch
     )
   }
 
   /** The objective lines of the next prompt. */
   workerStatus(): string[] {
-    const { store } = this.deps
+    const { goal, failures, restored } = this.objectiveStatus()
+    return [...goal, ...failures, ...restored]
+  }
+
+  /** The same lines apart, with the workspace state the failures were measured on. */
+  objectiveStatus(): ObjectiveStatus {
     const { adaptive } = this.row().config
-    const last = store.listDecisions(this.loopId, 1).at(-1)
-    return adaptive && last
-      ? describeObjectiveForWorker(
-          adaptive,
-          last.explanation,
-          this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
-        )
-      : []
+    const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)
+    if (!adaptive || !last) {
+      return { goal: [], failures: [], restored: [], input: null }
+    }
+    const { explanation } = last
+    const cited = this.observations().filter(({ seq }) => explanation.evidence.includes(seq))
+    return {
+      goal: describeObjectiveGoal(adaptive, explanation),
+      failures: describeObjectiveFailures(adaptive, explanation, cited),
+      restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
+      input: this.input ?? null
+    }
   }
 
   /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */
@@ -196,9 +294,11 @@ export class LoopObjectiveRunner {
     return this.recorded
   }
 
-  private record(observations: NewLoopObservation[]): void {
+  private record(observations: NewLoopObservation[], restoreEpoch: number): void {
     this.recorded = null
-    this.deps.store.recordObservations(this.loopId, observations)
+    if (this.deps.store.recordObservations(this.loopId, observations, restoreEpoch).length === 0) {
+      this.workspaceMayHaveChanged(null)
+    }
   }
 
   private row(): StoredLoop {
@@ -213,10 +313,19 @@ export class LoopObjectiveRunner {
     return this.deps.targets(loop.worktreeId).catch(() => null)
   }
 
+  private lastAttempt(scope: string): LoopAttempt | null {
+    const row = this.lastSettled(scope)
+    return row && { n: row.n, attempt: row.attempt }
+  }
+
+  private lastSettled(scope: string): StoredIteration | null {
+    return settledIterationsOf(this.deps.store.listIterations(this.loopId), scope).at(-1) ?? null
+  }
+
   private workspaceMayHaveChanged(leftBy: Attempt | null): void {
     this.input = undefined
     this.folderInput = `session:${randomUUID()}`
-    this.folderLeftBy = leftBy
+    this.leftBy = leftBy
   }
 
   private async measureInput(): Promise<string | null> {
@@ -233,22 +342,24 @@ export class LoopObjectiveRunner {
       return { id: null, changedFiles: [] }
     }
     const { workspace } = targets
+    const roots = this.row().config.checkpoints?.outputs
+    const outputs = roots?.length ? await readOutputs(workspace.workspacePath, roots) : null
     if (workspace.kind !== 'git' || !workspace.runGit) {
-      return { id: this.folderInput, changedFiles: [] }
+      return { id: workspaceInput({ session: this.folderInput }, outputs), changedFiles: [] }
     }
     const tree = await this.deps.tools.snapshotTree(workspace)
     if (!tree) {
       return { id: null, changedFiles: [] }
     }
-    const id = `${TREE_INPUT}${tree.treeId}`
-    if (known === null || !known.startsWith(TREE_INPUT)) {
+    const id = workspaceInput({ tree: tree.treeId }, outputs)
+    const before = known === null ? null : parseWorkspaceInput(known)
+    if (before === null || before.tree === null) {
       return { id, changedFiles: [] }
     }
-    const changedFiles = await this.changedFiles(
-      known.slice(TREE_INPUT.length),
-      tree.treeId,
-      workspace
-    )
+    if (before.outputs !== parseWorkspaceInput(id).outputs) {
+      return { id, changedFiles: ['a named output'] }
+    }
+    const changedFiles = await this.changedFiles(before.tree, tree.treeId, workspace)
     return { id: changedFiles?.length === 0 ? known : id, changedFiles: changedFiles ?? [] }
   }
 
@@ -261,18 +372,18 @@ export class LoopObjectiveRunner {
     if (!targets || input === null) {
       return false
     }
-    if (!input.startsWith(TREE_INPUT)) {
-      const leftBy = this.folderLeftBy
-      return leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
+    const { tree, outputs } = parseWorkspaceInput(input)
+    if (tree === null || outputs !== null) {
+      const { leftBy } = this
+      const untouched = leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
+      if (tree === null || !untouched) {
+        return untouched
+      }
     }
     const changedFiles =
       iteration.treeAfter === null
         ? null
-        : await this.changedFiles(
-            iteration.treeAfter,
-            input.slice(TREE_INPUT.length),
-            targets.workspace
-          )
+        : await this.changedFiles(iteration.treeAfter, tree, targets.workspace)
     return changedFiles?.length === 0
   }
 

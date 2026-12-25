@@ -21,6 +21,7 @@ import {
 } from '../../visible-worktree-activity-inputs'
 import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 
@@ -34,6 +35,8 @@ export function useVisibleSidebarWorktrees(args: {
   sortedIds: string[]
   repoMap: Map<string, Repo>
   worktreeLineageById: Record<string, WorktreeLineage>
+  /** False for a surface without nesting, which lists only the rows the filters keep. */
+  injectLineageAncestors?: boolean
   /** Pre-derived focused host; the whole `settings` object would re-key this
    *  423-workspace scan on every unrelated settings write. */
   defaultHostId: ExecutionHostId
@@ -60,6 +63,7 @@ export function useVisibleSidebarWorktrees(args: {
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
   const repos = useAppStore((s) => s.repos)
+  const workspaceTags = useInheritedTagIndex()
   // Why: skip the clock entirely when the epoch is the opt-out sentinel, so a
   // sleeping-workspaces list cannot evict the sample the live lists share.
   const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
@@ -131,6 +135,7 @@ export function useVisibleSidebarWorktrees(args: {
       pairedDeviceIdsByEnvironment,
       alwaysShowDefaultBranchWorkspace,
       workspaceTagFilter,
+      workspaceTags,
       showArchivedWorkspaces,
       onlyWorktreeKeys,
       repoMap,
@@ -141,6 +146,7 @@ export function useVisibleSidebarWorktrees(args: {
       workspaceActivity,
       workspaceReview,
       worktreeLineageById,
+      injectLineageAncestors: args.injectLineageAncestors,
       preserveLineageParentOrder: sortBy === 'manual',
       // Switch point: the stamp sort ranks by host identity (use-sort-order.ts).
       sortedByHostIdentity: QUIRKY_SIDEBAR_INPUTS_IS_MAIN,
@@ -153,6 +159,7 @@ export function useVisibleSidebarWorktrees(args: {
     )
   }, [
     args.agentSendTargetWorktreeId,
+    args.injectLineageAncestors,
     worktreeIdsWithLiveAgent,
     sleepingSweepExemptWorktreeIds,
     filterRepoIds,
@@ -164,6 +171,7 @@ export function useVisibleSidebarWorktrees(args: {
     hideWorkspacesFromOtherDevices,
     alwaysShowDefaultBranchWorkspace,
     workspaceTagFilter,
+    workspaceTags,
     showArchivedWorkspaces,
     onlyWorktreeKeys,
     workspaceHostScope,

@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "676631940905a7fa814fefd7bef7a7b9b5b78760",
+  "sourceRevision": "b9307af62f57a15f31642215d0e798e8bc5ba523",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "d28b09d244d86e2302e9df511eabcb5526a1808c4de18a498e610d3e45ea90fe"
+            "digest": "12b9adb5cebef2f9267af1a241dfca901c7c8689fe77a3ed2fb3d70d23c8ff1d"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "e6f9de53828e02f765ed4ae823de094966ea5e8e847d0de677bb2793db9953ee"
+            "digest": "e205fdfd9032e7d5e0896702cfda82515454845b68e06a4e5a7c6159e7289ab7"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -127,17 +127,17 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "2f44842a0434f93ee2d542d051b449eabe4c9e385901b507c0fdfc2d22974e57"
+            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           },
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
+            "digest": "7e5d8fe8985df6c24560606886ce4b01ca5b00621ec9b3fe69232db13468ddf7"
           }
         ],
         "provider": {
@@ -195,17 +195,22 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "e5524b03ecc22fa4a6dcdf6915d68d03d2c79b018c27a33c2b2a47ec6023a89d"
+            "digest": "9e9476b64f59a99054bb72a07c380376ebd99a4d5a26eb056af354b4375065b0"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawLeaseDecisions"],
-            "digest": "af4fefa370d34cde98a24c2260c40851d6abaaec2558f317d27acc0419b0569a"
+            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
+            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
+            "declares": ["appendSettledEvent"],
+            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scope.decision.settled"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           }
         ],
         "provider": {
@@ -215,6 +220,10 @@
         }
       },
       "readers": [
+        {
+          "domain": "ownership",
+          "paths": ["plugins/ownership/src/consultation/workstreams-consultations.ts"]
+        },
         {
           "domain": "pipelines",
           "paths": [
@@ -230,6 +239,7 @@
           "paths": [
             "plugins/workstreams/src/domain/workstream-approval-sync.ts",
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
             "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
@@ -238,22 +248,28 @@
       ],
       "constraints": [
         "A settled decision takes another answer only after it is reopened. An owner approval sent for an earlier opening is refused.",
-        "A liaison needs a standing rule and cannot answer a question kept for the owner."
+        "A liaison needs a standing rule and cannot answer a question kept for the owner.",
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
-        "text": "The reviewer confirms that consumers read the settled event and never infer an answer."
+        "text": "The reviewer confirms that consumers read the settled event or the consultation state and never infer an answer."
       },
       "exceptions": []
     },
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "00c969fe1d6f2d6c0d620570b2223410aa658f6737afa9ed1856b512d627446c"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [
@@ -261,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "4bb86c5b500c49441a31031dd915f9b02d7390cd3e3717a7c14c6a5989f408c1"
+            "digest": "943da160907cfdff05f867da03e5435ffbbf22c17fdbce18a8e872f7c0014ce1"
           }
         ],
         "provider": {

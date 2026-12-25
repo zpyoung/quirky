@@ -63,10 +63,10 @@ async function open() {
       .object({ definition })
       .parse(await command('panel.read', context, { projectKey, view: 'definition', id }))
       .definition
-  openPipelinesPanel((name, input) => command(name, context, input))
+  const { navigate } = openPipelinesPanel((name, input) => command(name, context, input))
   await vi.waitFor(() => expect(shown(/^Feature \(r1\)$/)).toBeTruthy())
   shown(/^Feature \(r1\)$/)!.click()
-  return { act, read, file: definitionYamlPath(directory, projectKey, 'feature') }
+  return { act, read, navigate, file: definitionYamlPath(directory, projectKey, 'feature') }
 }
 
 function shown(text: RegExp) {
@@ -167,4 +167,50 @@ it('shows an edit made in the file before replacing or using it', async () => {
   expect(page()).not.toContain('was changed outside Quirky')
   expect(editor().value).toBe(mine)
   expect(page()).toContain('Your unsaved edits started from r1')
+})
+
+it('opens on the pipeline a Needs you card was about, archived or not', async () => {
+  const f = await open()
+  await f.act('definition.create', { id: 'triage', name: 'Triage', starter: 'blank' })
+  await f.act('definition.archive', { id: 'triage', expectedRevision: 1 })
+
+  await f.navigate({ slotId: 'record', projectKey, resourceId: 'triage' })
+  await vi.waitFor(() =>
+    expect(shown(/^Triage \(r2\) \[archived\]$/)?.getAttribute('aria-current')).toBe('true')
+  )
+
+  // a declined creation left no record to open
+  await f.navigate({ slotId: 'record', projectKey, resourceId: 'never-saved' })
+  await vi.waitFor(() => expect(document.querySelector('button[aria-current="true"]')).toBeTruthy())
+})
+
+it('saves what new agents inherit for one stage, and changes nothing else in the file', async () => {
+  const f = await open()
+  const original = (await f.read('feature')).rawYaml
+  const commented = original.replace('stages:', '# the team agreed on these stages\nstages:')
+  await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 1 })
+  await press(/^Refresh$/)
+  await press(/^Feature \(r2\)$/)
+  const choice = () => {
+    const group = document.querySelector('[aria-label="What new agent sessions inherit"]')
+    return [...(group?.querySelectorAll('label') ?? [])]
+      .find((label) => label.textContent?.startsWith('Discovery'))
+      ?.querySelector('select')
+  }
+  const choose = (policy: string) => {
+    choice()!.value = policy
+    choice()!.dispatchEvent(new Event('change'))
+  }
+  await vi.waitFor(() => expect(choice()?.value).toBe(''))
+
+  choose('evidence-only')
+  await vi.waitFor(() => expect(shown(/^Feature \(r3\)$/)).toBeTruthy())
+  const chosen = (await f.read('feature')).rawYaml
+  expect(chosen).toContain('# the team agreed on these stages')
+  expect(chosen).toMatch(/handoff:\n\s+policy: evidence-only/)
+  await vi.waitFor(() => expect(choice()?.value).toBe('evidence-only'))
+
+  choose('')
+  await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
+  expect((await f.read('feature')).rawYaml).toBe(commented)
 })

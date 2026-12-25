@@ -26,6 +26,34 @@ export const HEIMDALL_MANAGE_SPECS: CommandSpec[] = [
     examples: ['quirky heimdall objective watcher_01J000000000000000000000']
   },
   {
+    path: ['heimdall', 'requirements'],
+    summary: 'Show the approved requirements of an objective',
+    usage:
+      'quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'watcher-id', 'revision', 'source', 'evidence'],
+    positionalArgs: ['watcher-id'],
+    notes: [
+      'Shows the latest approved revision unless --revision names an older one.',
+      'Planning coverage for each requirement is in quirky heimdall objective.',
+      'Each verdict is compared with the workspace now, and --evidence opens the record behind one.'
+    ],
+    examples: ['quirky heimdall requirements watcher_01J000000000000000000000 --revision 1']
+  },
+  {
+    path: ['heimdall', 'propose-requirements'],
+    summary: 'Propose a change to the requirements of an objective',
+    usage: 'quirky heimdall propose-requirements <watcherId> --file <path> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'watcher-id', 'file'],
+    positionalArgs: ['watcher-id'],
+    notes: [
+      'The file holds one JSON request of kind edit, source or withdraw, written against the approved revision.',
+      'Approved scope changes only when the resulting escalation is approved with quirky heimdall approve.'
+    ],
+    examples: [
+      'quirky heimdall propose-requirements watcher_01J000000000000000000000 --file ./requirements.json'
+    ]
+  },
+  {
     path: ['heimdall', 'pause'],
     summary: 'Pause a Heimdall watcher',
     usage: 'quirky heimdall pause <watcherId> [--json]',

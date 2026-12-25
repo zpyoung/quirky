@@ -1,4 +1,6 @@
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
+import { isCheckpointPauseReason } from './loop-checkpoint-schema'
+import { isHandoffPauseReason } from './loop-handoff-schema'
 
 /**
  * Version 2 keeps objectives out of `config_json` and new pause reasons out of `pause_reason`: an
@@ -57,9 +59,12 @@ export const OBJECTIVE_READ_COLUMNS = `objective_revision, reviewed_hits_through
 
 const ADAPTIVE_PAUSE_REASON: PauseReason = 'measurement-unavailable'
 
-/** What `pause_reason` holds: a reason every build knows, the nearest one for an adaptive pause. */
+/** What `pause_reason` holds: a reason every build knows, the nearest one for a newer pause. */
 export function encodePauseReason(reason: PauseReason | null): PauseReason | null {
-  return reason === ADAPTIVE_PAUSE_REASON ? 'unverifiable' : reason
+  if (isCheckpointPauseReason(reason)) {
+    return 'no-progress'
+  }
+  return reason === ADAPTIVE_PAUSE_REASON || isHandoffPauseReason(reason) ? 'unverifiable' : reason
 }
 
 export function encodeAdaptivePauseReason(reason: PauseReason | null): PauseReason | null {

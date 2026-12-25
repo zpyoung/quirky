@@ -6,16 +6,20 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
-import { objectiveInFlightTaskKeys } from '../../shared/fork-heimdall-objective/decision-context'
+import {
+  objectiveAttempts,
+  objectiveInFlightTaskKeys
+} from '../../shared/fork-heimdall-objective/decision-context'
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
 import {
   ObjectiveActionSchema,
-  objectiveActionNaturalKey,
   type AcceptReportAction,
   type AmendPlanAction,
   type ObjectiveAction,
   type SkipCheckAction,
   type SkipReviewAction
 } from '../../shared/fork-heimdall-objective/objective-actions'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import { ObjectiveWorkspacePathSchema } from '../../shared/fork-heimdall-objective/contract-types'
 import {
@@ -24,6 +28,8 @@ import {
   type IntegratorReport,
   type ReviewerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
+import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objective/revision-amendment'
 import {
   findObjectiveDispatchAttempt,
   findObjectiveWorkerEvidence,
@@ -38,6 +44,7 @@ import {
 import { validateObjectiveWorkspaceChanges } from './observed-workspace-changes'
 import { readObjectiveRoleReport } from './report-ingestion'
 import type { ObjectiveStore } from './objective-store'
+import { readDeclaredRequirementMappings, trackedRequirements } from './requirement-mapping-report'
 
 function invalid(reason: string): ActionOutcome {
   return { effect: 'not-landed', reason }
@@ -173,8 +180,12 @@ export async function acceptOwnerReport(args: {
         attemptFingerprint: dispatchRecord.attemptFingerprint,
         mailboxReportPath: evidence.reportPath,
         role: 'implementer',
-        taskKey: dispatchRecord.taskKey
+        taskKey: dispatchRecord.taskKey,
+        acceptsDependencyRequest: acceptsDependencyRequests(args.binding.contract)
       })
+      if (currentReport.ok && currentReport.dependencyRequest !== undefined) {
+        return invalid('accept-report-asks-for-dependency')
+      }
       if (!currentReport.ok || currentReport.reportDigest !== audit.reportDigest) {
         return invalid('accept-report-report-stale')
       }
@@ -252,6 +263,20 @@ export async function acceptOwnerReport(args: {
       }
     }
   } else {
+    if (acceptsDependencyRequests(args.binding.contract)) {
+      const report = await readObjectiveRoleReport({
+        target: args.binding.target,
+        attemptFingerprint: origin.attempt.fingerprint,
+        mailboxReportPath: evidence.reportPath,
+        role: 'implementer',
+        taskKey: args.action.taskKey,
+        acceptsDependencyRequest: true
+      })
+      if (report.ok && report.dependencyRequest !== undefined) {
+        return invalid('accept-report-asks-for-dependency')
+      }
+      await args.context.lease.assertHeld()
+    }
     args.objectiveStore.recordNodeDispatch({
       watcherId: args.binding.enrollment.watcherId,
       revisionId: args.action.revisionId,
@@ -280,16 +305,52 @@ export async function amendOwnerPlan(args: {
   context: ExecuteContext<ObjectiveWorld>
   objectiveStore: ObjectiveStore
 }): Promise<ActionOutcome> {
+  const { watcherId } = args.binding.enrollment
+  const { contract } = args.binding
+  const approved = trackedRequirements(args.objectiveStore, watcherId, contract)
+  if (args.action.requirements !== undefined && !approved) {
+    return invalid('amend-plan-requirements-not-tracked')
+  }
+  let requirementMappings: RequirementMapping[] | undefined
+  if (args.action.requirements !== undefined) {
+    const amended = applyRevisionAmendmentPatch(
+      args.objectiveStore.getPlan(args.action.revisionId) ?? [],
+      args.action.patch
+    )
+    if (!amended.ok) {
+      return invalid(`amend-plan-${amended.reason}`)
+    }
+    try {
+      requirementMappings = readDeclaredRequirementMappings({
+        objectiveStore: args.objectiveStore,
+        watcherId,
+        mapping: args.action.requirements,
+        plan: amended.plan
+      })
+    } catch (error) {
+      return invalid(error instanceof Error ? error.message : 'amend-plan-requirements-invalid')
+    }
+  }
+  const activated = objectiveAttempts(args.context.ledger).find(
+    ({ action }) => action.kind === 'activate-plan' && action.revisionId === args.action.revisionId
+  )?.action
   await args.context.lease.assertHeld()
   const result = args.objectiveStore.amendRevision({
-    watcherId: args.binding.enrollment.watcherId,
+    watcherId,
     revisionId: args.action.revisionId,
     patch: args.action.patch,
     amendedAtMs: Date.now(),
-    inFlightTaskKeys: [...objectiveInFlightTaskKeys(args.context.ledger, args.action.revisionId)]
+    inFlightTaskKeys: [...objectiveInFlightTaskKeys(args.context.ledger, args.action.revisionId)],
+    keepRequirementCoverage: contract.requirements?.mode === 'enforced',
+    ...(activated?.kind === 'activate-plan' ? { activatedDigest: activated.digest } : {}),
+    ...(requirementMappings === undefined ? {} : { requirementMappings })
   })
   if (!result.ok) {
-    return invalid(`amend-plan-${result.reason}`)
+    return invalid(
+      result.reason === 'drops-requirement-coverage' || result.reason === 'digest-in-use'
+        ? `amend-plan-${result.reason}: ${result.detail}`
+        : `amend-plan-${result.reason}`
+    )
   }
   return {
     effect: 'landed',

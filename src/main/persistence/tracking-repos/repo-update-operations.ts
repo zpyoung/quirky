@@ -125,6 +125,7 @@ export class RepoUpdatePersistenceOperations {
         | 'projectGroupId'
         | 'projectGroupOrder'
         | 'projectHostSetupMethod'
+        | 'tags'
       >
     > & {
       externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
@@ -241,6 +242,10 @@ export class RepoUpdatePersistenceOperations {
     ) {
       delete repo.externalWorktreeDiscoverySuppressedAt
       delete sanitizedUpdates.externalWorktreeDiscoverySuppressedAt
+    }
+    if (sanitizedUpdates.tags?.length === 0) {
+      delete repo.tags
+      delete sanitizedUpdates.tags
     }
     if (sanitizedUpdates.hiddenAt === null) {
       delete repo.hiddenAt

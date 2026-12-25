@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parsePluginManifest } from './plugin-manifest'
 
-describe.each(['project-resources'])('the %s manifest', (plugin) => {
+describe.each(['code-intelligence', 'project-resources'])('the %s manifest', (plugin) => {
   const source = readFileSync(
     new URL(`../../../plugins/${plugin}/quirky-plugin.json`, import.meta.url),
     'utf8'

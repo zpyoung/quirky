@@ -5,6 +5,7 @@ import {
   PlannerReportSchema,
   ReviewerReportSchema
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
 import { runObjectiveMutation } from './objective-database-transaction'
 import { amendObjectiveRevision } from './objective-store-amend-revision'
@@ -43,7 +44,11 @@ export type AbandonGateAttemptArgs = {
 export class ObjectiveStoreMutations {
   constructor(private readonly database: ObjectiveDatabase) {}
 
-  ingestPlan(args: IngestPlanArgs): IngestPlanResult {
+  /** `afterStored` shares the transaction and runs only the first time a dispatch is stored. */
+  ingestPlan(
+    args: IngestPlanArgs,
+    afterStored?: (db: Database.Database, revisionId: string) => void
+  ): IngestPlanResult {
     const report = PlannerReportSchema.parse(args.report)
     const payloadJson = JSON.stringify(report)
     const revisionId = naturalId('objective_revision', args.watcherId, args.revisionNumber)
@@ -143,6 +148,7 @@ export class ObjectiveStoreMutations {
           )
         })
       })
+      afterStored?.(db, stored.id)
       return { revisionId: stored.id, revisionNumber: args.revisionNumber, digest: args.digest }
     })
   }
@@ -472,7 +478,19 @@ export class ObjectiveStoreMutations {
     this.mutate(() => {
       const db = this.database.connection()
       for (const table of [
+        'ownership_decision',
+        'ownership_assessment',
+        'ownership_declaration',
+        'ownership_base',
+        'requirement_repair',
+        'requirement_verification_state',
+        'requirement_verdict',
+        'requirement_verification_run',
+        'requirement_mapping',
+        'requirement_proposal',
+        'requirement_revision',
         'conflict_wait',
+        'dependency_wait',
         'objective_parallel_state',
         'objective_dispatch',
         'landing_evidence',

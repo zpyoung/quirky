@@ -1,7 +1,22 @@
-import { invoke, onPanelSlot, panelMessages, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelCommand,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
+import { createCollectionNaming } from './collection-naming.js'
+import { createCollectionPicking } from './collection-picking.js'
+import { createFileChoosing } from './file-choosing.js'
+import { element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
-import { nameOf, resourceRow } from './resource-row.js'
-import { scopeOptions } from './scope-options.js'
+import { nameOf } from './resource-name.js'
+import { readRows } from './resource-pages.js'
+import { createResourceSearch, LINK_GONE } from './resource-search.js'
+import { readRoute } from '../resource-route'
+import { createRowEditing, NEEDS_PURPOSE } from './row-editing.js'
+import { createSaveForm } from './save-form.js'
+import { scopeOptions } from '../scope-options'
 import catalogs from './translations.json'
 
 const LOADING_NOTICE_DELAY_MS = 200
@@ -11,86 +26,127 @@ const { language, t } = panelMessages(catalogs, document.documentElement.lang ||
 document.documentElement.lang = language
 
 const find = (selector) => document.querySelector(selector)
+const option = (value, text) => element('option', { value }, text)
 const main = find('main')
 const scope = find('#scope')
-const refresh = find('#refresh')
-const form = find('#save-form')
-const address = find('#address')
-const label = find('#name')
-const save = find('#save')
+const collections = find('#collections')
+const choice = find('#collection')
 const feedback = find('#feedback')
-const list = find('#resources')
 const more = find('#more')
+const only = find('#only')
 
-for (const node of [find('h1'), refresh, save, more, ...form.querySelectorAll('span')]) {
+for (const node of document.querySelectorAll('h1, button, label > span, #only > span, option')) {
   node.textContent = t(node.textContent)
 }
-for (const node of [main, scope, form, list]) {
+for (const node of document.querySelectorAll('[aria-label]')) {
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 }
 
-const state = { projects: null, wanted: null, key: null, canEdit: false, items: [], cursor: null }
-/** The one row being renamed or removed: `{id, kind, revision, draft, changed, operationId}`. */
-let open = null
+const state = {
+  projects: null,
+  wanted: null,
+  key: null,
+  canEdit: false,
+  collections: [],
+  /** The collection being shown, or null for every saved resource. */
+  collectionId: null,
+  collection: null,
+  /** The one resource being shown after a link or a search result was opened. */
+  only: null,
+  /** `{key, id}` of the workspace the panel was opened from. */
+  workspace: null,
+  rows: [],
+  cursor: null
+}
 /** A retry of the same save keeps its operation ID, so a lost reply can't save twice. */
 let submission = null
 let reads = 0
 let busy = false
 
-function say(text, problem = false) {
+/** What was open in the editor when the user ran the command, until its project is shown. */
+let editorChoice = null
+/** Why a link did not open, until the panel has something else to show. */
+let notice = null
+
+const panel = {
+  t,
+  language,
+  state,
+  unreachable: UNREACHABLE,
+  say,
+  change,
+  read,
+  show,
+  goTo,
+  want,
+  announce,
+  scopes: () => scopeOptions(state.projects ?? [], t),
+  leaveDrafts,
+  isBusy: () => busy,
+  focusSave: (input = 'content') => saveForm.focus(input),
+  editors: []
+}
+const files = createFileChoosing(panel)
+const saveForm = createSaveForm(() => void saveResource(), files)
+const rows = createRowEditing(panel, find('#resources'))
+const naming = createCollectionNaming(panel, find('#collection-form'))
+const picking = createCollectionPicking(panel, find('#picker'))
+panel.editors.push(rows, naming, picking)
+const search = createResourceSearch(panel, main)
+
+function say(text, problem = false, values = {}) {
   feedback.setAttribute('role', problem ? 'alert' : 'status')
-  feedback.textContent = text ? t(text) : ''
+  feedback.textContent = text ? t(text, values) : ''
 }
 
 function render() {
-  form.hidden = !state.canEdit || !state.key
-  more.hidden = !state.cursor
-  list.replaceChildren(
-    ...state.items.map((entry) =>
-      resourceRow(entry, open?.id === entry.id ? open : null, {
-        t,
-        canEdit: state.canEdit,
-        startRename: () => begin(entry, 'rename'),
-        startRemove: () => begin(entry, 'remove'),
-        save: () => void rename(),
-        remove: () => void unlink(),
-        cancel: () => close(entry.id)
-      })
-    )
+  const editing = state.canEdit && Boolean(state.key) && !state.only
+  saveForm.show(editing, Boolean(state.collectionId))
+  collections.hidden = !state.key
+  find('#new-collection').hidden = !editing
+  for (const id of ['#rename-collection', '#delete-collection', '#pick']) {
+    find(id).hidden = !editing || !state.collection
+  }
+  choice.replaceChildren(
+    option('', t('All resources')),
+    ...state.collections.map(({ id, name, size }) => option(id, `${name} (${size})`))
   )
+  showPlace()
+  search.updatePlaces()
+  only.hidden = !state.only
+  more.hidden = !state.cursor
+  rows.render()
 }
 
-const rowControl = (id, selector) =>
-  [...list.children].find((row) => row.dataset.resource === id)?.querySelector(selector)
-
-function begin(entry, kind) {
-  if (busy) {
-    return
-  }
-  open = {
-    id: entry.id,
-    kind,
-    revision: entry.revision,
-    draft: entry.user.label ?? '',
-    changed: false,
-    operationId: crypto.randomUUID()
-  }
-  say('')
-  render()
-  rowControl(entry.id, kind === 'rename' ? 'input' : '[data-confirm]')?.focus()
+function showPlace() {
+  scope.value = state.key ?? ''
+  choice.value = state.collectionId ?? ''
 }
 
-function close(id) {
-  if (busy) {
+/** Runs `leave` unless that would drop something typed into one of the `editors`. */
+function leaveDrafts(leave, editors = panel.editors) {
+  const held = editors.find((editor) => editor.holdsDraft())
+  if (held) {
+    search.close()
+    showPlace()
+    say('Save or cancel the open edit first.', true)
+    held.focus()
     return
   }
-  open = null
-  render()
-  rowControl(id, 'button')?.focus()
+  leave()
 }
 
 function sayIfEmpty() {
-  if (state.items.length === 0) {
+  if (state.rows.length > 0) {
+    return
+  }
+  if (state.collectionId) {
+    say(
+      state.canEdit
+        ? 'This collection is empty. Save something above or add what you already saved.'
+        : 'This collection is empty.'
+    )
+  } else {
     say(
       state.canEdit
         ? 'Nothing saved yet. Paste a link, issue or pull request address above.'
@@ -99,55 +155,145 @@ function sayIfEmpty() {
   }
 }
 
-async function read(append = false) {
+const clearRows = () => Object.assign(state, { collection: null, rows: [], cursor: null })
+
+/** Shows what the owning host has now. Returns false if it could not, or if a later read replaced it. */
+async function read({ append = false } = {}) {
   const turn = ++reads
-  const { key } = state
+  const { key, collectionId, cursor, only: one } = state
   main.setAttribute('aria-busy', 'true')
-  const notice = setTimeout(() => {
+  const loading = setTimeout(() => {
     if (turn === reads) {
       say('Loading…')
     }
   }, LOADING_NOTICE_DELAY_MS)
-  let result
+  let listed = null
+  let page = null
   try {
-    result = await invoke('resources.list', {
-      projectKey: key,
-      ...(append ? { cursor: state.cursor } : {})
-    })
+    ;[listed, page] = await Promise.all([
+      invoke('collections.list', { projectKey: key }),
+      readRows(key, collectionId, append ? { cursor } : { wanted: state.rows.length, only: one })
+    ])
   } catch {
-    result = null
+    page = null
   } finally {
-    clearTimeout(notice)
+    clearTimeout(loading)
   }
   if (turn !== reads) {
-    return
+    return false
+  }
+  if (append && page?.code === 'invalid_cursor') {
+    return read()
   }
   main.removeAttribute('aria-busy')
-  if (!result?.ok) {
+  if (one && (page?.code === 'not_found' || page?.value?.rows.length === 0)) {
+    const wasShown = state.rows.length > 0
+    state.only = null
+    const shown = await read()
+    if (shown && !wasShown) {
+      say(LINK_GONE, true)
+    }
+    return shown
+  }
+  if (collectionId && page?.code === 'not_found') {
+    if (rows.holdsDraft()) {
+      rows.markGone()
+    } else if (await show(key)) {
+      say('This collection was deleted somewhere else.', true)
+    }
+    return false
+  }
+  const refused = [listed, page].find((result) => !result?.ok)
+  if (refused !== undefined) {
     if (!append) {
-      Object.assign(state, { items: [], cursor: null })
+      clearRows()
+      state.collections = []
       render()
     }
-    say(result ? refusalMessage(result.code) : UNREACHABLE, true)
-    return
+    say(refused ? refusalMessage(refused.code) : UNREACHABLE, true)
+    return false
   }
-  const { items, nextCursor } = result.value
-  const known = new Set(append ? state.items.map(({ id }) => id) : [])
-  state.items = [...(append ? state.items : []), ...items.filter(({ id }) => !known.has(id))]
-  state.cursor = nextCursor
+  const shown = append ? state.rows : []
+  const known = new Set(shown.map(({ entry }) => entry.id))
+  const loaded = [...shown, ...page.value.rows.filter(({ entry }) => !known.has(entry.id))]
+  Object.assign(state, {
+    collections: listed.value.items,
+    collection: page.value.collection,
+    rows: rows.keepOpenRow(loaded),
+    cursor: page.value.cursor
+  })
+  rows.resume()
   say('')
   render()
   sayIfEmpty()
+  if (notice) {
+    say(notice, true)
+    notice = null
+  }
+  rows.checkFiles({ append })
+  return true
 }
 
-function show(key) {
-  if (state.key !== key) {
-    open = null
-    Object.assign(state, { key, items: [], cursor: null })
+/** Shows a collection, or every resource, and closes what was open somewhere else. */
+async function show(key, collectionId = null, one = null) {
+  if (state.key !== key || state.collectionId !== collectionId || state.only !== one) {
+    if (state.key !== key) {
+      state.collections = []
+    }
+    Object.assign(state, { key, collectionId, only: one })
+    clearRows()
+    panel.editors.forEach((editor) => editor.reset())
   }
-  scope.value = key
   render()
-  void read()
+  const shown = await read()
+  if (shown) {
+    await takeEditorChoice()
+  }
+  return shown
+}
+
+async function takeEditorChoice() {
+  const choice = editorChoice
+  editorChoice = null
+  if (!choice || !state.canEdit) {
+    return
+  }
+  if (!choice.editor || choice.key !== state.key) {
+    say(
+      'Open a saved file on this Mac from a project shared with this plugin, then run the command again.',
+      true
+    )
+    return
+  }
+  saveForm.choose('file')
+  await files.fromEditor(choice.editor)
+}
+
+function goTo(key, collectionId = null, one = null) {
+  const go = () => {
+    search.close()
+    void show(key, collectionId, one)
+  }
+  if (key === state.key && collectionId === state.collectionId && one === state.only) {
+    go()
+  } else {
+    leaveDrafts(go)
+  }
+}
+
+function announce(problem) {
+  if (state.key && !main.hasAttribute('aria-busy')) {
+    say(problem, true)
+  } else {
+    notice = problem
+  }
+}
+
+function showNothing() {
+  Object.assign(state, { key: null, collections: [], collectionId: null, only: null })
+  clearRows()
+  panel.editors.forEach((editor) => editor.reset())
+  render()
 }
 
 async function start() {
@@ -160,9 +306,10 @@ async function start() {
     if (turn === reads) {
       main.removeAttribute('aria-busy')
       // A lost grant looks like a lost connection, so nothing read earlier stays on screen.
-      Object.assign(state, { projects: null, key: null, items: [], cursor: null })
+      state.projects = null
       scope.replaceChildren()
-      render()
+      showNothing()
+      search.close()
       say(UNREACHABLE, true)
     }
     return
@@ -173,23 +320,21 @@ async function start() {
   state.projects = answer.projects
   state.canEdit = answer.canEdit
   scope.replaceChildren(
-    ...scopeOptions(answer.projects, t).map(({ key, text }) => {
-      const option = document.createElement('option')
-      option.value = key
-      option.textContent = text
-      return option
-    })
+    ...scopeOptions(answer.projects, t).map(({ key, text }) => option(key, text))
   )
-  const granted = (key) => answer.projects.some((project) => project.key === key)
-  const key = [state.wanted, state.key, answer.projects[0]?.key].find(granted)
+  const granted = (place) => answer.projects.some((project) => project.key === place?.key)
+  const place = [
+    state.wanted,
+    { key: state.key, collectionId: state.collectionId, only: state.only },
+    { key: answer.projects[0]?.key }
+  ].find(granted)
   state.wanted = null
-  if (key) {
-    show(key)
+  if (place) {
+    void show(place.key, place.collectionId, place.only).then(search.refresh)
     return
   }
   main.removeAttribute('aria-busy')
-  Object.assign(state, { key: null, items: [], cursor: null })
-  render()
+  showNothing()
   say('No projects are shared with this plugin. Choose them in Settings, under Plugins.')
 }
 
@@ -198,156 +343,170 @@ async function change(command, input) {
   if (busy || !state.key) {
     return null
   }
-  const projectKey = state.key
+  const { key, collectionId } = state
+  const shown = () => state.key === key && state.collectionId === collectionId
   busy = true
-  save.disabled = true
+  saveForm.setBusy(true)
   try {
-    const result = await invoke(command, { projectKey, ...input })
-    return state.key === projectKey ? result : null
+    const result = await invoke(command, { projectKey: key, ...input })
+    return shown() ? result : null
   } catch {
-    if (state.key === projectKey) {
+    if (shown()) {
       say(UNREACHABLE, true)
     }
     return null
   } finally {
     busy = false
-    save.disabled = false
+    saveForm.setBusy(false)
   }
 }
 
+const NOTHING_TO_SAVE = {
+  url: refusalMessage('invalid_address'),
+  snippet: 'Enter the text to save.',
+  file: 'Choose a file or folder first.'
+}
+
+function missingFrom({ kind, target, purpose }) {
+  if (!target) {
+    return { input: 'content', message: NOTHING_TO_SAVE[kind] }
+  }
+  return state.collectionId && !purpose ? { input: 'purpose', message: NEEDS_PURPOSE } : null
+}
+
 async function saveResource() {
-  const [url, name] = [address.value.trim(), label.value.trim()]
-  if (!url) {
-    say(refusalMessage('invalid_address'), true)
-    address.focus()
+  const { collectionId, collection } = state
+  const draft = saveForm.read()
+  const missing = missingFrom(draft)
+  if (missing) {
+    say(missing.message, true)
+    saveForm.focus(missing.input)
     return
   }
-  const request = JSON.stringify([state.key, url, name])
+  if (collectionId && !collection) {
+    return
+  }
+  const input = {
+    target: draft.target,
+    label: draft.name || null,
+    ...(collection
+      ? {
+          addTo: {
+            collectionId,
+            expectedRevision: collection.revision,
+            purpose: draft.purpose
+          }
+        }
+      : {})
+  }
+  const request = JSON.stringify([state.key, input])
   if (submission?.request !== request) {
     submission = { request, operationId: crypto.randomUUID() }
   }
-  const result = await change('resources.save', {
-    operationId: submission.operationId,
-    target: { kind: 'url', url },
-    label: name || null
-  })
+  const result = await change('resources.save', { operationId: submission.operationId, ...input })
   if (!result) {
     return
   }
   submission = null
+  // Only the collection can be missing here, and a read says so.
+  if (['revision_conflict', 'not_found'].includes(result.code)) {
+    if (await read()) {
+      say('This collection changed somewhere else. Your text is kept. Try again.', true)
+    }
+    return
+  }
   if (!result.ok) {
     say(refusalMessage(result.code), true)
     return
   }
   const { status, entry } = result.value
-  if (address.value.trim() === url && label.value.trim() === name) {
-    address.value = ''
-    label.value = ''
+  saveForm.clear(draft)
+  if (await read()) {
+    saySaved(status, nameOf(entry), collection?.name)
   }
-  if (status === 'saved') {
-    state.items = [entry, ...state.items.filter(({ id }) => id !== entry.id)]
-    render()
+}
+
+function saySaved(status, name, collection) {
+  if (collection && status === 'saved') {
+    say('Added to “{collection}”.', false, { collection })
+  } else if (collection) {
+    say('Added to “{collection}”. It was already saved as “{name}”.', false, { collection, name })
+  } else if (status === 'saved') {
     say('Saved.')
   } else {
-    say('')
-    feedback.textContent = t('Already saved as “{name}”.', { name: nameOf(entry) })
+    say('Already saved as “{name}”.', false, { name })
   }
 }
 
-/** Shows what the owning host has now and asks again, without dropping the user's text. */
-function resolveConflict(current) {
-  replace(current)
-  Object.assign(open, {
-    revision: current.revision,
-    changed: true,
-    operationId: crypto.randomUUID()
-  })
-  say('')
-  render()
-  rowControl(current.id, open.kind === 'rename' ? 'input' : '[data-confirm]')?.focus()
+find('#show-all').addEventListener('click', () => goTo(state.key, state.collectionId))
+find('#refresh').addEventListener('click', () => void start())
+more.addEventListener('click', () => void read({ append: true }))
+scope.addEventListener('change', () => goTo(scope.value))
+choice.addEventListener('change', () => goTo(state.key, choice.value || null))
+find('#new-collection').addEventListener('click', () => naming.begin('create'))
+find('#rename-collection').addEventListener('click', () => naming.begin('rename'))
+find('#delete-collection').addEventListener('click', () => naming.begin('delete'))
+find('#pick').addEventListener('click', picking.begin)
+
+function want(place) {
+  if (state.projects?.some((project) => project.key === place.key)) {
+    goTo(place.key, place.collectionId, place.only)
+  } else {
+    state.wanted = place
+    search.close()
+    if (state.projects) {
+      void start()
+    }
+  }
 }
 
-function replace(entry) {
-  state.items = state.items.map((item) => (item.id === entry.id ? entry : item))
-}
+onPanelSlot(({ slotId, projectKey, workspaceKey, resourceId }) => {
+  if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
+    void search.follow(resourceId)
+  } else if (slotId === 'resources-workspace' && projectKey) {
+    state.workspace = workspaceKey?.startsWith('worktree:')
+      ? { key: projectKey, id: workspaceKey }
+      : null
+    want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  }
+})
 
-async function changeOpenRow(command, input, done) {
-  const { id, revision, operationId } = open
-  const result = await change(command, { operationId, id, expectedRevision: revision, ...input })
-  if (!result || open?.id !== id) {
+onPanelCommand((command, selection) => {
+  if (command !== 'file.save') {
     return
   }
-  if (result.ok) {
-    open = null
-    done(result.value)
-  } else if (result.code === 'revision_conflict') {
-    resolveConflict(result.current)
-  } else if (result.code === 'not_found') {
-    open = null
-    state.items = state.items.filter((item) => item.id !== id)
-    render()
-    say(refusalMessage(result.code))
-  } else {
-    open.operationId = crypto.randomUUID()
-    say(refusalMessage(result.code), true)
-  }
-}
-
-const rename = () =>
-  changeOpenRow('resources.rename', { label: open.draft.trim() || null }, ({ entry }) => {
-    replace(entry)
-    render()
-    rowControl(entry.id, 'button')?.focus()
-    say('Renamed.')
-  })
-
-const unlink = () =>
-  changeOpenRow('resources.unlink', {}, ({ id }) => {
-    state.items = state.items.filter((item) => item.id !== id)
-    render()
-    address.focus()
-    say('Removed.')
-  })
-
-const submitOnEnter = (event) => {
-  if (event.key === 'Enter' && !event.isComposing) {
-    void saveResource()
-  }
-}
-address.addEventListener('keydown', submitOnEnter)
-label.addEventListener('keydown', submitOnEnter)
-save.addEventListener('click', () => void saveResource())
-refresh.addEventListener('click', () => void start())
-more.addEventListener('click', () => void read(true))
-scope.addEventListener('change', () => show(scope.value))
-
-function want(key) {
-  state.wanted = key
-  if (state.projects?.some((project) => project.key === key)) {
-    state.wanted = null
-    show(key)
-  } else if (state.projects) {
-    void start()
-  }
-}
-
-onPanelSlot(({ slotId, projectKey }) => {
-  if (slotId === 'resources-workspace' && projectKey) {
-    want(projectKey)
+  editorChoice = { key: selection?.projectKey ?? null, editor: selection?.editor ?? null }
+  if (selection) {
+    const { projectKey } = selection
+    want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  } else if (state.key && !main.hasAttribute('aria-busy')) {
+    void takeEditorChoice()
   }
 })
 
 registerView(
   1,
-  () => ({ key: state.key, address: address.value, name: label.value }),
+  () => ({
+    key: state.key,
+    collectionId: state.collectionId,
+    only: state.only,
+    query: search.capture(),
+    edit: rows.capture(),
+    ...saveForm.capture()
+  }),
   (value) => {
     if (typeof value?.key !== 'string') {
       return
     }
-    address.value ||= String(value.address ?? '')
-    label.value ||= String(value.name ?? '')
+    saveForm.restore(value)
     if (!state.wanted) {
-      want(value.key)
+      rows.restore(value.edit)
+      want({
+        key: value.key,
+        collectionId: typeof value.collectionId === 'string' ? value.collectionId : null,
+        only: typeof value.only === 'string' ? value.only : null
+      })
+      search.restore(value.query)
     }
   }
 )

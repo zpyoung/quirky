@@ -78,7 +78,10 @@ it('asks a still-open workstream question again once after the host restarts, an
       bundle: true,
       platform: 'node',
       format: 'esm',
-      alias: { '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js') },
+      alias: {
+        '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
+        '@quirky/plugin-sdk/effect-receipts': resolve('src/packages/plugin-sdk/effect-receipts.js')
+      },
       logLevel: 'silent'
     })
   ])
@@ -123,13 +126,8 @@ it('asks a still-open workstream question again once after the host restarts, an
             case 'ownerApprovals.submit':
             case 'ownerApprovals.withdraw':
             case 'ownerApprovals.changes':
-              value = await dispatchScopedOwnerApproval(
-                source,
-                method,
-                raw,
-                broker,
-                port,
-                () => scope?.check()
+              value = await dispatchScopedOwnerApproval(source, method, raw, broker, port, () =>
+                scope?.check()
               )
               break
             case 'jobs.checkpoint':
@@ -171,9 +169,8 @@ it('asks a still-open workstream question again once after the host restarts, an
         )
       )
       expect(result, logs.join('\n')).toMatchObject({ ok: true })
-      return z
-        .object({ value: z.object({ decision: z.object({ id: z.string() }) }) })
-        .parse(result).value.decision.id
+      return z.object({ value: z.object({ decision: z.object({ id: z.string() }) }) }).parse(result)
+        .value.decision.id
     }
     const tick = async () =>
       expect(

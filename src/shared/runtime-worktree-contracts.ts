@@ -127,6 +127,8 @@ export type RuntimeWorktreePsSummary = {
   unreadSource?: UnreadSource | null
   /** Host-catalog tag names, sorted. Absent from hosts without tag support, which is not empty. */
   tags?: string[]
+  /** Tags it matches through its project or groups, not its own; absent when none or from older hosts. */
+  inheritedTags?: string[]
   /** See `Worktree.portBlock`. Absent from hosts without port blocks. */
   portBlock?: WorktreePortBlock | null
   liveTerminalCount: number
@@ -208,6 +210,8 @@ export type RuntimeWorktreeRecord = Worktree & {
   lineage: WorktreeLineage | null
   workspaceLineage?: WorkspaceLineage | null
   git: GitWorktreeInfo
+  /** Tags it matches through its project or groups, not its own; absent when none or from older hosts. */
+  inheritedTags?: string[]
 }
 
 export type RuntimeWorktreeCreateResult = {

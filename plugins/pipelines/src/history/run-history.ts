@@ -5,7 +5,7 @@ import type {
 } from '../contracts/pipelines-exports-v1'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { redactDiagnostic, rollupUsageCosts, type StageSessionUse } from './usage-cost-rollup'
-import { UsageSampleStore, type ProjectCosts } from './usage-sample-store'
+import { UsageSampleStore, type RunCosts } from './usage-sample-store'
 
 type RunRow = {
   project_key: string
@@ -85,16 +85,22 @@ export function exportRunDetailV1(detail: RunDetail): RunsGetResult {
     ...detail,
     stages: detail.stages.map((stage) => ({
       ...stage,
-      checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
-        memberKey,
-        outcome,
-        attempt,
-        round,
-        at,
-        diagnostic
-      }))
+      checks: exportStageChecksV1(stage.checks)
     }))
   }
+}
+
+export function exportStageChecksV1(
+  checks: readonly StageCheckRecord[]
+): ExportedStageDetail['checks'] {
+  return checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
+    memberKey,
+    outcome,
+    attempt,
+    round,
+    at,
+    diagnostic
+  }))
 }
 
 export class RunHistoryStore {
@@ -220,14 +226,17 @@ export class RunHistoryStore {
     const offset =
       query?.cursor === undefined ? 0 : rows.findIndex((r) => r.run_id === query.cursor) + 1
     const slice = rows.slice(offset, offset + limit)
-    const costs = this.usage.projectCosts(projectKey)
+    const costs = this.usage.runCosts(
+      projectKey,
+      slice.map((row) => row.run_id)
+    )
     const runs = slice.map((row) => this.projectSummary(row, costs))
     const nextCursor = offset + slice.length < rows.length ? (slice.at(-1)?.run_id ?? null) : null
     const coverage = runs.some((r) => r.coverage === 'partial') ? 'partial' : 'complete'
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(projectKey: string, runId: string): RunDetail | null {
+  getRunDetail(projectKey: string, runId: string, recordLimit = 50): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -239,7 +248,7 @@ export class RunHistoryStore {
     if (!row) {
       return null
     }
-    const costs = this.usage.projectCosts(projectKey)
+    const costs = this.usage.runCosts(projectKey, [runId])
     const costOf = (matches: (use: Omit<StageSessionUse, 'startedMs'>) => boolean) =>
       rollupUsageCosts(costs.costs.filter(matches), costs.uses.filter(matches))
 
@@ -261,7 +270,9 @@ export class RunHistoryStore {
             use.runId === runId && use.stageId === s.stage_id && use.sessionId === sess.sessionId
         )
       }))
-      const gates = JSON.parse(s.gates_json) as string[]
+      const gates: string[] = JSON.parse(s.gates_json)
+      const checks: StageCheckRecord[] = JSON.parse(s.checks_json)
+      const decisions: StageDecisionRecord[] = JSON.parse(s.decisions_json)
       return {
         stageId: s.stage_id,
         name: s.name,
@@ -273,9 +284,9 @@ export class RunHistoryStore {
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
         gates: gates.slice(0, 100),
         moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-50),
-        sessions: sessions.slice(-50),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-50)
+        checks: checks.slice(-recordLimit),
+        sessions: sessions.slice(-recordLimit),
+        decisions: decisions.slice(-recordLimit)
       }
     })
 
@@ -342,7 +353,7 @@ export class RunHistoryStore {
     }
   }
 
-  private projectSummary(row: RunRow, { costs, uses }: ProjectCosts): ExportedRunSummary {
+  private projectSummary(row: RunRow, { costs, uses }: RunCosts): ExportedRunSummary {
     const cost = rollupUsageCosts(
       costs.filter((item) => item.runId === row.run_id),
       uses.filter((item) => item.runId === row.run_id)

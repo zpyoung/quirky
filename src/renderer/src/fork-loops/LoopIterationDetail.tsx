@@ -7,6 +7,8 @@ import type { IterationDetail } from '../../../shared/fork-loops/api'
 import type { IterationSummary } from '../../../shared/fork-loops/loop-types'
 import type { LoopHost } from './loop-host'
 import { loopHostApi } from './loop-host-api'
+import { LoopIterationAdvice } from './LoopIterationAdvice'
+import { LoopIterationHandoff } from './LoopIterationHandoff'
 
 /** Formats a span as `45s`, `3m 05s`, or `2h 10m`. */
 export function formatLoopDuration(ms: number): string {
@@ -153,6 +155,8 @@ function IterationOutput({ state }: { state: IterationOutputState }): React.JSX.
   const check = detail.check
   return (
     <>
+      {detail.handoff ? <LoopIterationHandoff manifest={detail.handoff} /> : null}
+      {detail.referee ? <LoopIterationAdvice record={detail.referee} /> : null}
       {detail.evaluator ? (
         <div className="mt-2">
           <h4 className="text-xs text-muted-foreground">

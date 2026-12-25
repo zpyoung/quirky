@@ -15,7 +15,7 @@ import {
   sourceDirectoryCheck
 } from './contained-source-file'
 import { readGitBlobs, sourceBaseCommit, sourceHeadCommit } from './source-git-objects'
-import { plainFolderExclusion, sourcePathExclusion } from './source-path-exclusion'
+import { exclusionByName } from './source-path-exclusion'
 import { sourceLineCount } from './source-text-range'
 import {
   listCommittedSources,
@@ -285,12 +285,6 @@ function withinSelection(
       relativePath.startsWith(`${within}/`) ||
       (omitted && (relativePath === '' || within.startsWith(`${relativePath}/`)))
   )
-}
-
-function exclusionByName(kind: 'git' | 'folder', relativePath: string): SourceOmission | null {
-  return kind === 'git'
-    ? sourcePathExclusion(relativePath)
-    : plainFolderExclusion(relativePath, false)
 }
 
 function chooseCandidates(

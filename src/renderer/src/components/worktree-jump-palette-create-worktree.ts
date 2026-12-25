@@ -20,6 +20,7 @@ import {
 import { getLinearIssueWorkspaceName } from '../../../shared/workspace-name'
 import { buildLinearIssueLinkedWorkItem } from '@/lib/linear-linked-work-item'
 import { isWorktreePaletteCreateActivationAllowed } from '@/lib/worktree-palette-create-action'
+import { closeAgentBoardOverPaletteTarget } from './worktree-jump-palette-agent-board'
 import type { WorktreeJumpPaletteFilter } from './use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from './use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteQuickActions } from './use-worktree-jump-palette-quick-actions'
@@ -234,6 +235,7 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         }
         skipRestoreFocusRef.current = true
         closeModal()
+        closeAgentBoardOverPaletteTarget()
         if (!queueWorkspaceActivationTerminalFocus(activeMatch.id, activation)) {
           focusFallbackSurface()
         }

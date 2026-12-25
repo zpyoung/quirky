@@ -149,6 +149,7 @@
           "capCost": "已达到费用上限",
           "capIterations": "已达到迭代上限",
           "capTime": "已达到时间上限",
+          "checkpointRecovery": "之前的结果更好",
           "crashed": "代理反复崩溃",
           "interruptedByRestart": "因应用重启而中断",
           "measurementUnavailable": "无法衡量目标",
@@ -157,7 +158,8 @@
           "queueExhausted": "队列已空",
           "unverifiable": "与代理主机失去联系",
           "usageLimit": "已达到代理使用上限",
-          "user": "已由您暂停"
+          "user": "已由您暂停",
+          "handoff": "新会话无法接手"
         },
         "phase": {
           "checking": "正在运行完成检查",
@@ -241,6 +243,85 @@
           "stop": "停止循环",
           "keepRunning": "继续运行",
           "failed": "无法更新循环，因此标签页保持打开。"
+        }
+      },
+      "handoff": {
+        "label": "每次新迭代继承的内容",
+        "hint": "用来代替会话设置。任务、引导备注和各项上限始终会保留。",
+        "useSession": "遵循会话设置",
+        "policy": {
+          "continue": "同一个对话",
+          "handoff": "已验证的结果和笔记",
+          "evidenceOnly": "仅已验证的结果",
+          "clean": "仅任务",
+          "adaptive": "根据进展决定"
+        },
+        "files": "告知新会话的文件",
+        "filesHint": "每行一个工作区内的路径。",
+        "errorFiles": "请输入最多 20 个工作区内的路径。",
+        "unsupportedHost": "此主机版本过旧，无法选择新迭代继承的内容。请更新该主机上的 Quirky，或遵循会话设置。",
+        "inherited": "继承内容",
+        "appliedInstead": "{{applied}}（设置：{{requested}}）",
+        "unresolved": "已告知它：之前的一次尝试中途中断，可能已在工作区之外执行过操作。",
+        "gap": {
+          "workspaceShared": "新会话在同一文件夹中工作，因此能看到留在那里的文件。",
+          "memoryNotVerified": "Quirky 无法确认智能体记得哪些以前会话的内容。"
+        }
+      },
+      "referee": {
+        "label": "当前做法不再见效时",
+        "actHint": "它可以等待、询问你、回到允许恢复的检查点；如果新迭代按进展决定继承内容，还可以开启新会话。",
+        "off": "仅使用循环的上限",
+        "advise": "显示建议，不做更改",
+        "act": "遵循建议",
+        "unsupportedHost": "此主机版本过旧，无法给出进展建议。请更新该主机上的 Quirky，或仅使用循环的上限。",
+        "heading": "进展建议",
+        "because": "{{action}}：{{reason}}。",
+        "vetoed": "未做更改：{{reason}}。",
+        "followed": "循环遵循了此建议。",
+        "costUnknown": "建议费用：未知",
+        "cost": "建议费用：${{usd}}",
+        "action": {
+          "continue": "继续",
+          "reset": "在新会话中重新开始",
+          "pivot": "尝试另一种做法",
+          "rotate": "交给另一个智能体",
+          "backtrack": "回到最佳结果",
+          "explore": "并行尝试多种方案",
+          "wait": "等待",
+          "escalate": "询问你",
+          "terminate": "停止"
+        },
+        "reason": {
+          "externalWait": "它在等待其他事情",
+          "allowanceSpent": "某项上限已用完",
+          "acceptanceUndecided": "所有检查都通过了，但循环尚未确认结果",
+          "insufficientData": "上一次的结果未能测量",
+          "makingGains": "上一次迭代有实际进展",
+          "stillExploring": "现在判断还太早",
+          "repeatedOnce": "同样的结果只重复了一次",
+          "novelWork": "它在尝试新的做法",
+          "resultsChanging": "结果仍在变化",
+          "worseThanCheckpoint": "结果一直比最佳检查点差",
+          "alternatingApproaches": "它在几种失败的做法之间来回切换",
+          "gainsTooSmall": "同一做法带来的进展太小",
+          "approachRepeated": "同一做法一直以同样的失败告终",
+          "noGainAfterReset": "新会话也没有帮助"
+        },
+        "veto": {
+          "advisoryOnly": "此循环只显示建议",
+          "unsupported": "此循环未设置为可以这样做",
+          "lowConfidence": "证据不够充分",
+          "coolingDown": "它刚刚才改变过方向",
+          "overtaken": "循环在此期间被停止、暂停或更改",
+          "unusable": "无法使用该建议（{{code}}）"
+        },
+        "outcome": {
+          "gain": "下一次迭代：有实际进展",
+          "smallGain": "下一次迭代：进展太小",
+          "none": "下一次迭代：没有进展",
+          "worse": "下一次迭代：变差",
+          "unknown": "下一次迭代：未测量"
         }
       }
     }

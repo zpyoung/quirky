@@ -1,7 +1,9 @@
 import type { ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
+import { pipelineUsesHandoffs } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { StoredDefinition } from '../library/definition-library'
+import type { RunLaunchContext } from '../replay/run-evidence'
 import { readPipelineStartingCommits } from './pipeline-startup'
 import { createInitialStagesMap, type OneOffMetadata, type PipelineRunRecord } from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
@@ -19,7 +21,17 @@ export type PipelineApplyInput = {
   requireCoordinator?: boolean
   skipFacts?: SkipFacts
   oneOff?: OneOffMetadata | null
+  launchContext?: RunLaunchContext
   preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
+}
+
+function runGoal({ oneOff, goal }: PipelineApplyInput): string | null {
+  const tracker = oneOff?.trackerRef?.id
+  return (
+    oneOff?.goal.trim() ||
+    goal?.trim() ||
+    (typeof tracker === 'string' && tracker ? `Resolve ${tracker}.` : null)
+  )
 }
 
 /** Saves the applied run under an already acquired lease and tells the workstream; the caller rolls the lease back if this throws before the run is saved. */
@@ -49,6 +61,12 @@ export async function commitAppliedPipelineRun(
     lease
   })
 
+  // a repeated apply may have saved the run, and moved it on, while this one read Git.
+  const saved = deps.runs.getRun(projectKey, runId)
+  if (saved) {
+    return saved
+  }
+
   const run: PipelineRunRecord = {
     projectKey,
     runId,
@@ -68,6 +86,14 @@ export async function commitAppliedPipelineRun(
     stages,
     authorSessionIds: [],
     authorFamiliesByMember: {},
+    ...(pipelineUsesHandoffs(definition)
+      ? {
+          handoffTask: {
+            goal: runGoal(input),
+            acceptanceCriteria: input.launchContext?.acceptanceCriteria ?? null
+          }
+        }
+      : {}),
     orchestratorUnresponsiveSince: null,
     rewakeSentAt: null,
     startedAt: nowIso,
@@ -98,7 +124,11 @@ export async function commitAppliedPipelineRun(
     input.skipFacts,
     nowIso
   )
-  const committed = deps.runs.commitRun(run)
+  const committed = deps.runs.commitRun(run, 'absent', {
+    members: snapshot.members,
+    brief: input.oneOff?.goal ?? input.goal ?? null,
+    context: input.launchContext ?? {}
+  })
   deps.runs.saveReceipt(
     projectKey,
     input.operationId,
