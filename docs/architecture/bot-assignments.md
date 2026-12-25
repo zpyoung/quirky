@@ -34,10 +34,14 @@ are the ones the desktop, workstream and phone show:
 A new head commit, seen by Quirky's PR refresh or carried by the implementation's own result,
 stales every piece of evidence judged at another commit and wakes whoever judged it. A judge never
 moves the head: evidence naming any other commit, a monitor's included, is refused as
-`stale-commit`. An abbreviated or uppercase id of the head is the same commit, not a new one. At one
-commit, a judge's newer checks or monitor verdict replaces its older one, so a rerun can turn a
-failure green; a review stands until the head moves. A root's completion is a ready result for you.
-Nothing here merges, releases or deploys; that stays with your rules and `bot_pr_merge`.
+`stale-commit`. So is an implementation result naming a commit its attempt's head already moved past,
+until the PR itself returns there or a retry clears that record. Every push to the PR the current
+attempt last reported moves the head, even before a new result and however the PR's link is written,
+and a return to an earlier commit wakes its judges again. An abbreviated or uppercase id is the same
+commit in all of these checks, not a new one. At one commit, a judge's newer checks or monitor
+verdict replaces its older one, so a rerun can turn a failure green; a review stands until the head
+moves. A root's completion is a ready result for you. Nothing here merges, releases or deploys; that
+stays with your rules and `bot_pr_merge`.
 
 A reviewer is never the implementer: the same bot, or a worker session that also carried the
 implementation, is refused as `self-review`.

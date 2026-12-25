@@ -74,7 +74,11 @@ describe('trace event sanitizer', () => {
     const sanitize = sanitizer()
     const marked = new Set<string>()
     const leaked: string[] = []
-    for (const event of TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries)) {
+    const reported = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries)
+    const unreported = reported.flatMap((event) =>
+      event.type === 'edit' ? [{ ...event, change: { unknown: 'not_reported' } }] : []
+    )
+    for (const event of [...reported, ...unreported]) {
       for (const { path, replace } of leaves(event)) {
         for (const marker of MARKERS) {
           const read = readTrajectoryEvent(replace(marker))
@@ -92,7 +96,13 @@ describe('trace event sanitizer', () => {
     }
     expect(leaked).toEqual([])
     expect([...marked]).toEqual(
-      expect.arrayContaining(['.name', '.scope.branch', '.observedAt', '.coverage.missing[]'])
+      expect.arrayContaining([
+        '.name',
+        '.change.unknown',
+        '.scope.branch',
+        '.observedAt',
+        '.coverage.missing[]'
+      ])
     )
   })
 

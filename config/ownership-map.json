@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "46e79dcf73bd5cf0a31126f2d6d66c32f5e1f034",
+  "sourceRevision": "e177eaca4a19a439705275b3f929d29243f55fc4",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -127,7 +127,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "2f44842a0434f93ee2d542d051b449eabe4c9e385901b507c0fdfc2d22974e57"
+            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -195,7 +195,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "660c45fb43319487f25f4ec3a6c600c8e98bc6c3c6f6be6acd34160ff8ae713a"
+            "digest": "9e9476b64f59a99054bb72a07c380376ebd99a4d5a26eb056af354b4375065b0"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -268,7 +268,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "bc9f01be8e555ff695a0391014ff97e5c968c9475bd10d47e07a02ef6d0d4469"
+            "digest": "daae391c774ff07953a4cd4d61da2745edfa209fbd82550ad7da6262cf0b8263"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "d218db7bf885f195cfb2ff3be9a6d0982b1d71ba02ba5c79e8511aaed025db17"
+            "digest": "3b5d3c53d158b084742aa8528dd6aad64ad92a2c98f7e8728756e5dd2108d418"
           }
         ],
         "provider": {

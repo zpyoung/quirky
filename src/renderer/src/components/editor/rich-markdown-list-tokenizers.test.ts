@@ -2,8 +2,13 @@ import type { MarkdownLexerConfiguration, MarkdownTokenizer } from '@tiptap/core
 import { OrderedList } from '@tiptap/extension-list'
 import TaskList from '@tiptap/extension-task-list'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RichMarkdownOrderedList } from './rich-markdown-ordered-list'
+import { createRichMarkdownOrderedList } from './rich-markdown-ordered-list'
+import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { RichMarkdownTaskList } from './rich-markdown-task-list'
+
+const RichMarkdownOrderedList = createRichMarkdownOrderedList(
+  createRichMarkdownEditorCodec().transport
+)
 
 const lexer: MarkdownLexerConfiguration = {
   inlineTokens: (src) => [{ type: 'text', raw: src, text: src }],

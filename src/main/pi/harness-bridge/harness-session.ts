@@ -1,0 +1,193 @@
+// The modules of one Pi process: the socket its extension connects to, and the rows that say how
+// they are doing. Everything here can fail without the chat noticing.
+
+import { HARNESS_BRIDGE_SOCKET_ENV } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type {
+  HarnessBridgeRefusal,
+  HarnessBridgeScope
+} from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import { HarnessBridge } from './harness-bridge'
+import type { HarnessBridgeRecords } from './harness-bridge-records'
+import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
+import {
+  extensionProblemNote,
+  HarnessChatNotes,
+  type HarnessChatNotesDeps
+} from './harness-chat-notes'
+import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { HOST_HARNESS_MODULES } from './host-modules'
+
+type HarnessSessionInput = {
+  plan: HarnessExtensionPlan
+  scope: HarnessBridgeScope
+  agentName: string
+  records: HarnessBridgeRecords
+  logger: StructuredAgentSessionLogger
+}
+
+type Log = (message: string, error?: unknown) => void
+
+export class HarnessSession {
+  private notes: HarnessChatNotes | null = null
+  /** Whether Pi was handed the extension, and so should connect. */
+  private loaded = false
+  private readonly stopFollowing: () => void
+  /** Notes made before the chat could take rows. */
+  private readonly owed: ((notes: HarnessChatNotes) => void)[] = []
+  private problem: string | null
+
+  private constructor(
+    private readonly input: HarnessSessionInput,
+    private readonly bridge: HarnessBridge,
+    private readonly socket: HarnessBridgeSocket | null,
+    private readonly log: Log
+  ) {
+    const { plan, agentName } = input
+    const problem = plan.problem ?? (plan.copy && !socket ? 'no-socket' : null)
+    this.problem = problem ? extensionProblemNote(problem, agentName, plan) : null
+    this.stopFollowing = plan.onChanged(() => this.approvalChanged())
+  }
+
+  static async prepare(input: HarnessSessionInput): Promise<HarnessSession> {
+    const { plan, scope, logger } = input
+    const log: Log = (message, error) =>
+      logger.warn(message, {
+        scope: 'pi-harness-bridge',
+        sessionId: scope.session,
+        ...(error === undefined ? {} : { error })
+      })
+    for (const { id, runs, reason, detail } of plan.standings) {
+      if (runs === 'off') {
+        log(`Harness module ${id} is off: ${reason}${detail ? ` (${detail})` : ''}`)
+      }
+    }
+    const bridge: HarnessBridge = new HarnessBridge({
+      scope,
+      enabled: plan.enabled,
+      modules: HOST_HARNESS_MODULES,
+      records: input.records,
+      verifyExtension: () => plan.holdsCode(),
+      onConnected: (reason) => {
+        if (reason === 'reload') {
+          log('Pi loaded the harness extension again from its approved copy')
+        }
+        session.connected()
+      },
+      onRefused: (reason) => session.refused(reason),
+      onAbsent: () => session.stopped('not-connected'),
+      onUnconfirmed: (module, waiting) =>
+        session.note((notes) => notes.unconfirmed(module, waiting)),
+      onCommandRefused: (module, code) => session.note((notes) => notes.refused(module, code)),
+      log
+    })
+    let socket: HarnessBridgeSocket | null = null
+    if (plan.copy) {
+      try {
+        socket = await listenForHarnessExtension(bridge.accept)
+      } catch (error) {
+        log('The harness bridge could not listen', error)
+      }
+    }
+    const session: HarnessSession = new HarnessSession(input, bridge, socket, log)
+    return session
+  }
+
+  /** What the start adds for the extension: nothing unless its approval and its code still hold. */
+  launchAdditions(): { args: readonly string[]; env: Record<string, string> } {
+    const { plan, agentName } = this.input
+    if (!plan.copy || !this.socket) {
+      return { args: [], env: {} }
+    }
+    if (!plan.mayLoad()) {
+      const problem = plan.turnedOn().size > 0 ? 'changed' : 'turned-off'
+      this.problem = extensionProblemNote(problem, agentName, plan)
+      return { args: [], env: {} }
+    }
+    this.loaded = true
+    return {
+      args: ['-e', plan.copy.path],
+      env: { [HARNESS_BRIDGE_SOCKET_ENV]: this.socket.path }
+    }
+  }
+
+  /** Pi named its session and the chat takes rows. */
+  opened(sessionFile: string, deps: Omit<HarnessChatNotesDeps, 'agentName'>): void {
+    this.safely(() => {
+      const notes = new HarnessChatNotes({ agentName: this.input.agentName, ...deps })
+      this.notes = notes
+      this.noteModules()
+      for (const owed of this.owed.splice(0)) {
+        owed(notes)
+      }
+      if (this.loaded) {
+        this.bridge.sessionOpened(sessionFile)
+      } else {
+        this.bridge.reportUnconfirmed()
+      }
+    })
+  }
+
+  runStarted(turnId: string | null): void {
+    this.bridge.runStarted(turnId)
+  }
+
+  /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */
+  close(): void {
+    this.stopFollowing()
+    this.safely(() => this.bridge.close())
+    void this.socket?.close()
+  }
+
+  private approvalChanged(): void {
+    this.safely(() => {
+      this.bridge.modulesChanged()
+      this.noteModules()
+    })
+  }
+
+  private connected(): void {
+    this.problem = null
+    this.noteModules()
+  }
+
+  private refused(reason: HarnessBridgeRefusal): void {
+    // A second connection is turned away; the first one still works.
+    if (reason === 'already-connected') {
+      return
+    }
+    this.stopped(reason)
+  }
+
+  private stopped(problem: Parameters<typeof extensionProblemNote>[0]): void {
+    this.problem = extensionProblemNote(problem, this.input.agentName, this.input.plan)
+    this.noteModules()
+  }
+
+  private noteModules(): void {
+    const { plan } = this.input
+    this.note((notes) => {
+      if (!this.loaded && plan.turnedOn().size > 0 && plan.decidedSince()) {
+        notes.waitForNextStart()
+      } else {
+        notes.modules(plan, this.problem)
+      }
+    })
+  }
+
+  private safely(work: () => void): void {
+    try {
+      work()
+    } catch (error) {
+      this.log('The harness bridge failed', error)
+    }
+  }
+
+  private note(write: (notes: HarnessChatNotes) => void): void {
+    if (this.notes) {
+      write(this.notes)
+    } else {
+      this.owed.push(write)
+    }
+  }
+}

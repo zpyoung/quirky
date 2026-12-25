@@ -1,4 +1,5 @@
 import { summarizeBenchmarkSamples } from '../benchmark-sample-summary.mjs'
+import { isScored } from './run-records-v1.ts'
 
 const REPORT_VERSION = 1
 const SYNTHETIC_NOTICE =
@@ -17,8 +18,6 @@ const share = (numerator, denominator) => ({
   rate: denominator === 0 ? null : Number((numerator / denominator).toFixed(4))
 })
 
-/** An attempt that never got its chance says nothing about its arm, so it is not scored. */
-const isScored = ({ status }) => status !== 'unavailable' && status !== 'canceled'
 const isVerified = ({ final }) => final?.verified === true
 const hasWholeCost = ({ cost }) => cost.quality === 'reported' || cost.quality === 'estimated'
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0)
@@ -146,8 +145,13 @@ function compare(control, comparator, recordsOf) {
   }
 }
 
-/** Builds the report from an export alone, so that a replay needs no harness. */
-export function buildReport({ corpus, run, arms, records }) {
+/**
+ * Builds the report from an export alone, so that a replay needs no harness. It leaves out an arm
+ * with a withheld attempt, because its rates would have another denominator than the run's.
+ */
+export function buildReport({ corpus, run, arms: exportedArms, records, withheld }) {
+  const partialArmIds = new Set(withheld?.records.map(({ armId }) => armId))
+  const arms = exportedArms.filter(({ armId }) => !partialArmIds.has(armId))
   const recordsOf = (armId) => records.filter((record) => record.armId === armId)
   const ofRole = (role) => arms.filter((arm) => arm.role === role)
   return {

@@ -52,6 +52,8 @@ export async function getGitHubPRLookupRateLimitBlock(
   return resets.length > 0 ? { resetAt: Math.max(...resets) } : null
 }
 
+export class RateLimitBudgetError extends Error {}
+
 export async function assertRateLimitBudget(
   bucket: RateLimitBucketKind,
   repository?: GitHubApiRepository | null
@@ -61,7 +63,7 @@ export async function assertRateLimitBudget(
   }
   const guard = repositoryRateLimitGuard(repository, bucket)
   if (guard.blocked) {
-    throw new Error(
+    throw new RateLimitBudgetError(
       `GitHub ${bucket} rate limit is low; retry after ${new Date(guard.resetAt * 1000).toLocaleTimeString()}`
     )
   }

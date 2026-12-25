@@ -43,6 +43,8 @@ const assignmentBodySchema = z.looseObject({
   reviewOf: z.string().nullable(),
   createdAt: z.number(),
   headSha: z.string().nullable(),
+  /** Commits this attempt's head moved past; a result naming one is out of date. */
+  pastHeads: z.array(z.string()).default([]),
   cancelReason: z.string().nullable(),
   /** A canceled native item whose running turn Quirky couldn't prove stopped. */
   delegationStop: z.literal('unconfirmed').nullable().default(null)
@@ -132,6 +134,7 @@ function bodyOf(row: BotAssignmentRow): BotAssignmentBody {
     reviewOf: row.reviewOf,
     createdAt: row.createdAt,
     headSha: row.headSha,
+    pastHeads: row.pastHeads,
     cancelReason: row.cancelReason,
     delegationStop: row.delegationStop
   }
@@ -207,23 +210,37 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
-  /** Assignments whose accepted result delivered this PR, however its reporter wrote the link. */
+  /**
+   * Assignments whose current attempt last reported this PR, however its reporter wrote the link.
+   * A superseded result still links it: following a push retires the result, and the next push must
+   * find the assignment too.
+   */
   withPullRequest(prUrl: string): BotAssignmentRow[] {
     const key = prKeyFromRef(prUrl)
     if (key === null) {
       return []
     }
-    return this.database
+    const newestFirst = this.database
       .connection()
       .prepare(
         `SELECT a.*, json_extract(r.result_json, '$.prUrl') AS pr_url
          FROM bot_assignments AS a JOIN bot_assignment_results AS r
-           ON r.assignment_id = a.id AND r.state = 'accepted'
-         WHERE json_extract(r.result_json, '$.prUrl') IS NOT NULL`
+           ON r.assignment_id = a.id AND r.attempt = a.attempt
+         WHERE json_extract(r.result_json, '$.prUrl') IS NOT NULL
+         ORDER BY r.at_ms DESC, r.rowid DESC`
       )
       .all()
-      .filter((row) => prKeyFromRef(String(field(row, 'pr_url'))) === key)
-      .flatMap((row) => readAssignment(row) ?? [])
+    const linked = new Set<string>()
+    return newestFirst.flatMap((row) => {
+      const id = String(field(row, 'id'))
+      const reported = prKeyFromRef(String(field(row, 'pr_url')))
+      // a link that isn't a PR leaves the one reported before it in place
+      if (reported === null || linked.has(id)) {
+        return []
+      }
+      linked.add(id)
+      return reported === key ? (readAssignment(row) ?? []) : []
+    })
   }
 
   openPastDeadline(now: number): BotAssignmentRow[] {
@@ -290,7 +307,10 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
   update(
     row: BotAssignmentRow,
     patch: Partial<
-      Pick<BotAssignmentRow, 'state' | 'attempt' | 'headSha' | 'cancelReason' | 'delegationStop'>
+      Pick<
+        BotAssignmentRow,
+        'state' | 'attempt' | 'headSha' | 'pastHeads' | 'cancelReason' | 'delegationStop'
+      >
     >,
     at: number
   ): boolean {

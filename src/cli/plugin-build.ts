@@ -228,6 +228,11 @@ export async function buildPlugin(root: string, version: string) {
     if (manifest.profileSetup) {
       entries.push({ source: 'src/setup.mjs', entry: manifest.profileSetup })
     }
+    for (const { id, extension } of manifest.contributes.agentHarnesses ?? []) {
+      if (extension) {
+        entries.push({ source: `src/extension/${id}.ts`, entry: extension.entry })
+      }
+    }
     for (const { source, entry } of entries) {
       const output = await build({
         absWorkingDir: resolve(root),
@@ -254,6 +259,7 @@ export async function buildPlugin(root: string, version: string) {
       if (output.outputFiles.length !== 1) {
         throw new Error('Each entry must be a single ESM bundle')
       }
+      await mkdir(dirname(join(stage, entry)), { recursive: true })
       await writeFile(join(stage, entry), output.outputFiles[0]!.contents)
     }
     const panelEntries = new Set(
