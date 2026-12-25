@@ -18,14 +18,24 @@ function paneOf(diffEditor: editor.IStandaloneDiffEditor, { side }: BehaviorPass
   return side === 'before' ? diffEditor.getOriginalEditor() : diffEditor.getModifiedEditor()
 }
 
-/** Unfolds lines without a trace: only a moved cursor makes Monaco show unchanged code. */
-function unfold(pane: editor.ICodeEditor, { line, endLine }: BehaviorPassage): void {
-  const selections = pane.getSelections()
-  for (const lineNumber of [line, Math.min(endLine, pane.getModel()?.getLineCount() ?? line)]) {
-    pane.setPosition({ lineNumber, column: 1 })
+/**
+ * Unfolds lines without a trace: only a moved cursor makes Monaco show unchanged code. It moves in
+ * the new text for old lines too, since Monaco unfolds other lines for a cursor in the old one.
+ */
+function unfold(
+  diffEditor: editor.IStandaloneDiffEditor,
+  { side, line, endLine }: BehaviorPassage
+): void {
+  const modified = diffEditor.getModifiedEditor()
+  const selections = modified.getSelections()
+  const changes = diffEditor.getLineChanges() ?? []
+  const last = modified.getModel()?.getLineCount() ?? line
+  for (const cited of [line, endLine]) {
+    const lineNumber = side === 'before' ? modifiedLineOf(cited, changes) : cited
+    modified.setPosition({ lineNumber: Math.min(lineNumber, last), column: 1 })
   }
   if (selections) {
-    pane.setSelections(selections)
+    modified.setSelections(selections)
   }
 }
 
@@ -126,7 +136,7 @@ export function useDiffSectionCitedLines({
         cited.onMissing()
         return
       }
-      held.forEach((passage) => unfold(paneOf(diffEditor, passage), passage))
+      held.forEach((passage) => unfold(diffEditor, passage))
       let left = SETTLING_FRAMES
       const settle = (): void => {
         centerInViewport(diffEditor, first)

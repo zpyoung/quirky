@@ -58,8 +58,11 @@ export function useDiffViewerLineReveal(
       const { line, diffSide } = reveal
       const onOriginal = diffSide === 'original'
       const modifiedLine = onOriginal ? modifiedLineOf(line, changes) : line
-      const side = onOriginal ? original : modifiedEditor
-      side.setPosition({ lineNumber: line, column: 1 })
+      // First here, since Monaco unfolds other lines for a cursor in the original text.
+      modifiedEditor.setPosition({ lineNumber: modifiedLine, column: 1 })
+      if (onOriginal) {
+        original.setPosition({ lineNumber: line, column: 1 })
+      }
       // Both sides scroll together, and an inline diff only shows the modified one.
       modifiedEditor.revealLineInCenter(modifiedLine)
       if (useAppStore.getState().pendingEditorReveal === reveal) {
