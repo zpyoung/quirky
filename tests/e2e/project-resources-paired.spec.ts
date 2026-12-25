@@ -1,17 +1,36 @@
 import type { ElectronApplication, FrameLocator, Page } from '@stablyai/playwright-test'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { z } from 'zod'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { openMobilePanelView } from './helpers/mobile-panel-view'
-import { setDeviceProjects } from './helpers/paired-device-grants'
-import { launchPairedElectronClient, launchPairedWebClient } from './helpers/paired-electron-client'
+import { setDeviceProjects, setEveryDeviceProjects } from './helpers/paired-device-grants'
+import {
+  createRuntimeDesktopPairingOffer,
+  launchPairedElectronClient,
+  launchPairedWebClient
+} from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
+import { offerThroughProxy } from './helpers/pairing-proxy'
+import {
+  expectPreview,
+  link as savedPage,
+  openButton,
+  openEverything,
+  presetsIn,
+  resourceStep,
+  savedFile,
+  savePreset,
+  saveResource
+} from './helpers/preset-panel'
+import { FOLDER_NAME, openFolder, withPresetApp } from './helpers/preset-workspaces'
 import {
   launchResourcesHost,
   savedLink,
   savedPlan,
+  savedPreset,
+  seedSavedPreset,
   seedStartedTask,
   startedTask
 } from './helpers/project-resources-paired-host'
@@ -28,7 +47,9 @@ import {
   tracker,
   withRepository
 } from './helpers/project-resources-profile'
+import { presetRunCount } from './helpers/project-resources-store'
 import { expect, test } from './helpers/quirky-app'
+import { waitForActiveWorktree } from './helpers/store'
 
 const present = [resources, tracker].every((key) =>
   existsSync(resolve('plugins', key.slice('quirky.'.length), 'quirky-plugin.json'))
@@ -82,6 +103,33 @@ async function expectStartedWork(page: Page, frame: FrameLocator, name: string) 
   await expect(frame.locator('main')).not.toContainText(startedTask.goal)
   await capturePanel(page, frame, name)
   await press(frame, 'Started work')
+  await expect(shownRows(frame).first()).toBeVisible()
+}
+
+const NO_WINDOW = 'Skipped. Quirky has no window on this host.'
+const openOnOwner = 'Open presets on the computer that has this project.'
+
+/** A paired device sees what a preset would do there, and has nothing to open or change it with. */
+async function expectPresetPreview(page: Page, frame: FrameLocator, place: string, name?: string) {
+  await press(frame, 'Project home')
+  const presets = presetsIn(frame)
+  await expect(presets).toContainText(openOnOwner, { timeout: 30_000 })
+  const changing = presets.getByRole('button', { name: /^(New preset|Open|Edit|Delete|Continue)/ })
+  await expect(changing).toHaveCount(0)
+  await press(presets, `Preview ${savedPreset.name}`)
+  await presets.locator('[data-control="preset-where"]').selectOption({ label: place })
+  await expectPreview(frame, [
+    [savedLink.label, NO_WINDOW],
+    ['Release shell', NO_WINDOW]
+  ])
+  await expect(presets).toContainText(openOnOwner)
+  await expect(openButton(frame)).toHaveCount(0)
+  await expect(changing).toHaveCount(0)
+  if (name) {
+    await capturePanel(page, frame, name)
+  }
+  await press(presets, 'Close')
+  await press(frame, 'All resources')
   await expect(shownRows(frame).first()).toBeVisible()
 }
 
@@ -153,20 +201,44 @@ async function readOnPhone(base: string, repository: string) {
       throw new Error('Project Resources did not open')
     }
     expect(ready.opensLinks).toBe(true)
+    // A preset can only be previewed as it would open where someone already works.
+    await host.client.call('terminal.create', { worktree: folder, title: 'Desk workspace' })
     seedStartedTask(host.userDataDir)
+    seedSavedPreset(host.userDataDir)
+    const invoke = async (id: string, args: object) =>
+      JSON.stringify(
+        await request('plugins.mobile.panelAction', {
+          handle,
+          sessionToken: ready.sessionToken,
+          action: 'commands.invoke',
+          params: { id, args: { projectKey: folder, ...args } }
+        })
+      )
+    const presetId = savedPreset.id
+    const [place = ''] = (await invoke('presets.list', {})).match(/place_[a-f0-9]{64}/) ?? []
+    const previewed = await invoke('presets.preview', { presetId, place })
+    expect(previewed).toContain('no_window')
+    expect(previewed).toContain(savedLink.label)
+    expect(previewed).not.toMatch(/release-desk|folder:|"digest"|"runId"|"operationId"|step_/)
+
     const { id: startId, digest } = startedTask
+    const run = { runId: `run_${randomUUID()}` }
+    const stepId = savedPreset.steps[1]?.id
+    const definition = { version: 1, steps: savedPreset.steps }
     for (const [id, args] of [
       ['resources.unlink', { operationId: 'forged-on-phone', id: planId, expectedRevision: 3 }],
-      ['starts.confirm', { id: startId, digest }]
+      ['starts.confirm', { id: startId, digest }],
+      ['presets.save', { operationId: 'forged-on-phone', name: 'Forged', definition }],
+      ['presets.open', { ...run, presetId, revision: 1, place, digest }],
+      ['presets.resume', run],
+      [
+        'presets.startTerminal',
+        { ...run, stepId, reviewed: { workspaceId: place, title: 'Release shell' } }
+      ]
     ] as const) {
-      const forged = await request('plugins.mobile.panelAction', {
-        handle,
-        sessionToken: ready.sessionToken,
-        action: 'commands.invoke',
-        params: { id, args: { projectKey: folder, ...args } }
-      })
-      expect(JSON.stringify(forged)).toContain('read_only')
+      expect(await invoke(id, args), id).toContain('read_only')
     }
+    expect(presetRunCount(host.userDataDir)).toBe(0)
     expect((await summaries()).result.value.total).toBe(saved.length)
 
     const page = await openMobilePanelView(host.app, request, handle, ready, 'Project Resources')
@@ -179,6 +251,7 @@ async function readOnPhone(base: string, repository: string) {
       ).toBe(true)
       await capturePanel(page, frame, 'project-resources-phone')
       await expectStartedWork(page, frame, 'project-resources-phone-started-work')
+      await expectPresetPreview(page, frame, FOLDER_NAME, 'preset-paired-preview')
 
       await frame.locator('#query').fill('runner')
       await expect(frame.locator('#feedback')).toHaveText('1 of 1 results')
@@ -228,7 +301,7 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
       title: 'Release workspace'
     })
     const { worktrees } = (
-      await host.client.call<{ worktrees: { id: string }[] }>('worktree.list', {})
+      await host.client.call<{ worktrees: { id: string; path: string }[] }>('worktree.list', {})
     ).result
     const desktop =
       kind === 'desktop'
@@ -271,7 +344,9 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
       expect(await onHost.jsonValue()).toEqual([])
       await capturePanel(page, frame, `project-resources-paired-${kind}`)
       seedStartedTask(host.userDataDir)
+      seedSavedPreset(host.userDataDir)
       await expectStartedWork(page, frame, `project-resources-paired-${kind}-started-work`)
+      await expectPresetPreview(page, frame, basename(worktrees[0]?.path ?? ''))
 
       if (desktop) {
         await host.restartServeProcess()
@@ -317,4 +392,69 @@ test.describe('a paired client reads a project and a folder, and opens a link wh
       await withRepository((base, repository) => readOnClient(kind, base, repository))
     })
   }
+})
+
+test('a client that was cut off during a preview sees what the host opened since', async () => {
+  test.setTimeout(420_000)
+  await withRepository(async (base, repository) => {
+    await withPresetApp(test.info(), { base, repository }, {}, async (host) => {
+      const plan = 'Release plan'
+      const worktree = await waitForActiveWorktree(host.page)
+      await openFolder(host.page)
+      const steps = [
+        resourceStep(await saveResource(host.page, folder, plan, savedFile('src/notes.ts'))),
+        resourceStep(
+          await saveResource(host.page, folder, savedLink.label, savedPage(savedLink.url))
+        )
+      ]
+      const presetId = await savePreset(host.page, folder, savedPreset.name, steps)
+      const { offer, proxy } = await offerThroughProxy(
+        await createRuntimeDesktopPairingOffer(host.page)
+      )
+      let client: Awaited<ReturnType<typeof launchPairedElectronClient>> | undefined
+      try {
+        client = await launchPairedElectronClient(offer, test.info(), 'paired presets')
+        await setEveryDeviceProjects(host.app, resources, [project, folder])
+        const owner = `runtime:${client.environmentId}` as const
+        const frame = await openOnHostTab(client.page, worktree, owner)
+        await showScope(frame, folder)
+        await press(frame, 'Project home')
+        await press(presetsIn(frame), `Preview ${savedPreset.name}`)
+        await expectPreview(frame, [
+          [plan, 'Will open'],
+          [savedLink.label, 'Will open']
+        ])
+
+        proxy.cut('reset')
+        // This one is on its way when the link is gone.
+        await press(frame, 'Refresh')
+        await openEverything(host.page, { projectKey: folder, presetId, place: folder })
+        proxy.restore()
+
+        await expect(async () => {
+          await press(frame, 'Refresh')
+          await settled(frame)
+          // A panel that was drawn again after the outage starts from the list.
+          const preview = presetsIn(frame).getByRole('button', {
+            name: `Preview ${savedPreset.name}`,
+            exact: true
+          })
+          if (await preview.isVisible()) {
+            await preview.dispatchEvent('click')
+          }
+          await expect(presetsIn(frame).locator('li[data-outcome="reuse"]')).toHaveCount(2, {
+            timeout: 10_000
+          })
+        }).toPass({ timeout: 120_000 })
+        await expectPreview(frame, [
+          [plan, 'Already open'],
+          [savedLink.label, 'Already open']
+        ])
+        await expect(openButton(frame)).toHaveCount(0)
+      } finally {
+        await client?.dispose()
+        await proxy.close()
+      }
+    })
+  })
 })
