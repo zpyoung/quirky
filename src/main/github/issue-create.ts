@@ -21,6 +21,7 @@ import {
   resolveGitHubRepoExecution,
   resolveIssueGitHubApiRepositorySource
 } from './github-api-repository'
+import { ghLabelFlagValue } from './gh-label-flag-value'
 import { acquire, extractExecError, ghExecFileAsync, release } from './gh-utils'
 
 function githubIssueErrorMessage(error: unknown): string {
@@ -51,9 +52,7 @@ async function createIssueWithImages(
         '--body-file',
         path,
         ...staged.args,
-        ...(fields?.labels ?? []).map(
-          (label) => `--label=${/[,"]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label}`
-        ),
+        ...(fields?.labels ?? []).map((label) => `--label=${ghLabelFlagValue(label)}`),
         ...(fields?.assignees ?? []).map((assignee) => `--assignee=${assignee}`)
       ],
       { ...ghOptions, timeout: 60_000, idempotent: false }
