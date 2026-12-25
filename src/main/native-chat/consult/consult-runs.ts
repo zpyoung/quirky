@@ -361,7 +361,13 @@ export class ConsultEngine {
       usage: result.usage,
       finishedAt
     }
-    if (result.state === 'failed' && run.charge) {
+    // a delegated task that reached its model has spent, however it ended
+    const spent =
+      run.task !== null &&
+      run.sessionId !== null &&
+      result.state === 'failed' &&
+      result.failure.reason !== 'unavailable'
+    if (result.state === 'failed' && !spent && run.charge) {
       this.budget.refund(run.charge)
       run.charge = null
     }
