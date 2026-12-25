@@ -378,3 +378,19 @@ it('explains a comparison that could not run and lets the reader try again', asy
   expect(await screen.findByRole('button', { name: LIMIT })).toBeInTheDocument()
   expect(reads().at(-1)?.params.retry).toBe(true)
 })
+
+it('leaves out sides that say nothing and gives each reason once', async () => {
+  const silent = { conditions: [], passages: [passage('before', RETRY_FILE, 12)] }
+  const unexplained = retryChange({
+    kind: 'code_changed',
+    before: silent,
+    after: silent,
+    unknowns: [{ reason: 'unmodeled_code' }, { reason: 'unmodeled_code' }]
+  })
+  host.answer = (_method, params) => about(comparedHead(params), readyBehavior([unexplained]))
+  show()
+  await open()
+  expect(await screen.findByText('Some of this code wasn’t analyzed')).toBeVisible()
+  expect(screen.queryByText('Before')).toBeNull()
+  expect(screen.queryByText('After')).toBeNull()
+})

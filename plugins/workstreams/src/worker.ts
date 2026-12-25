@@ -17,6 +17,10 @@ import { WorkstreamsConsultationProvider } from './providers/consultation-provid
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
 import { nextScopeWorkerChecks, recordEndedScopeWorkers } from './providers/scope-worker-endings'
 import { recordResourceChange } from './providers/linked-resource-changes'
+import {
+  ResourceStartProvider,
+  type PendingResourceStarts
+} from './providers/resource-start-provider'
 import { retryOwedWorkerStops } from './providers/scope-worker-stop'
 import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeDecisionStatus } from './providers/decision-status-provider'
@@ -95,6 +99,7 @@ async function verifyConsumerRequest(
 let generation = 0
 const serviceClosers = new Set<() => void>()
 const pendingWorkStarts: PendingWorkStarts = new Map()
+const pendingResourceStarts: PendingResourceStarts = new Map()
 
 export default definePlugin({
   prepare(registry) {
@@ -465,12 +470,15 @@ export default definePlugin({
         provider: WorkstreamsWorkStartProvider,
         projectKey: string,
         input: unknown,
-        context: Context
+        context: Context,
+        resourceStarts: ResourceStartProvider
       ) => unknown
     ][] = [
       ['work.create', 1, (p, pk, input) => p.workCreate(pk, input)],
       ['work.create', 2, (p, pk, input) => p.workCreate(pk, input, 2)],
       ['operations.get', 1, (p, pk, input) => p.operationsGet(pk, input)],
+      ['work.createFromResources', 1, (_p, pk, input, _ctx, starts) => starts.create(pk, input)],
+      ['operations.get', 2, (_p, pk, input, _ctx, starts) => starts.operationsGet(pk, input)],
       ['workflows.catalog', 1, (p, pk, input, ctx) => p.workflowsCatalog(pk, input, ctx.projects)],
       ['workflows.find', 1, (p, pk, input) => p.workflowsFind(pk, input)],
       ['workflows.launch', 1, (p, pk, input) => p.workflowsLaunch(pk, input)],
@@ -489,7 +497,12 @@ export default definePlugin({
             undefined,
             pendingWorkStarts
           )
-          return fn(provider, req.projectKey, req.input, context)
+          const resourceStarts = new ResourceStartProvider(
+            services.db,
+            services.lifecycle,
+            pendingResourceStarts
+          )
+          return fn(provider, req.projectKey, req.input, context, resourceStarts)
         })
       })
     }

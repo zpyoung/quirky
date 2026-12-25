@@ -61,8 +61,8 @@ it('answers again without reading a tree that is indexed already', async () => {
 it('builds in steps, and stops a build its caller gave up', async () => {
   const { host, directory, context } = setup()
   const workspace = indexedWorkspace({})
-  const { store, observations } = await workspace.open()
-  const slices = { store, observations, sessions: new RefreshSessions(store, 0) }
+  const { store, observations, mappings } = await workspace.open()
+  const slices = { store, observations, mappings, sessions: new RefreshSessions(store, 0) }
   const ask = (input: Record<string, unknown> = {}) =>
     providePinnedIndex(
       host.context(directory, 'desktop'),

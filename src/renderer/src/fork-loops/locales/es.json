@@ -6,6 +6,7 @@
         "presetQueue": "Cola",
         "presetUntilDone": "Hasta terminar",
         "errorWholeNumber": "Introduce un número entero de al menos 1.",
+        "alreadyOpen": "Termina o cierra primero el bucle que tienes abierto.",
         "createFailed": "No se pudo iniciar el bucle.",
         "runningLoopWarning": "Este espacio de trabajo ya tiene un bucle en ejecución. Un segundo bucle editará los mismos archivos al mismo tiempo.",
         "name": "Nombre",
