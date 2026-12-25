@@ -216,7 +216,10 @@ function settledText({ kind, state }: SettledLoopDecision): string {
     case 'applied':
       return kind === 'restore'
         ? translate('fork.loops.adaptive.decision.restored', 'Restored the files.')
-        : translate('fork.loops.adaptive.decision.startedFresh', 'Started a fresh session.')
+        : translate(
+            'fork.loops.adaptive.decision.freshOnResume',
+            'Approved. The fresh session starts when you resume.'
+          )
     case 'failed':
       return translate(
         'fork.loops.adaptive.decision.failed',

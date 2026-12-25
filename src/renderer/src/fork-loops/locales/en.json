@@ -797,7 +797,7 @@
           "keptWork": "Kept the current work. Resume when you are ready.",
           "keptSession": "Kept this session. Resume when you are ready.",
           "restored": "Restored the files.",
-          "startedFresh": "Started a fresh session.",
+          "freshOnResume": "Approved. The fresh session starts when you resume.",
           "failed": "The approved change did not go through. Check the files before you resume.",
           "superseded": "The loop changed, so its pending decision was withdrawn."
         },

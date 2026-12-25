@@ -797,7 +797,7 @@
           "keptWork": "Se conservó el trabajo actual. Reanuda cuando quieras.",
           "keptSession": "Se conservó esta sesión. Reanuda cuando quieras.",
           "restored": "Se restauraron los archivos.",
-          "startedFresh": "Se inició una sesión nueva.",
+          "freshOnResume": "Aprobado. La sesión nueva empieza cuando reanudes.",
           "failed": "El cambio aprobado no se completó. Revisa los archivos antes de reanudar.",
           "superseded": "El bucle cambió, así que se retiró su decisión pendiente."
         },

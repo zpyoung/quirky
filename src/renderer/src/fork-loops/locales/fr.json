@@ -797,7 +797,7 @@
           "keptWork": "Travail actuel conservé. Reprenez quand vous êtes prêt.",
           "keptSession": "Session conservée. Reprenez quand vous êtes prêt.",
           "restored": "Fichiers restaurés.",
-          "startedFresh": "Nouvelle session démarrée.",
+          "freshOnResume": "Approuvé. La nouvelle session démarrera à la reprise.",
           "failed": "La modification approuvée n’a pas abouti. Vérifiez les fichiers avant de reprendre.",
           "superseded": "La boucle a changé, donc sa décision en attente a été retirée."
         },
