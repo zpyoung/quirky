@@ -67,6 +67,9 @@ export type QueuedMessageRow = {
   queuedAt: AgentJournalCursor | null
   /** The choices its send carried, applied to the turn it starts when it goes out. */
   options?: AgentSessionExecutionOptions
+  /** The agent `options` were captured for; unlike `agent`, it pins the card to none. Absent on
+   *  rows from builds before it was recorded. */
+  optionsAgent?: StructuredAgentId
   agent?: StructuredAgentId
   batchGroup?: string
 }
@@ -91,6 +94,7 @@ export function insertQueuedMessage(
     position?: number
     holdReason?: QueuedMessageHoldReason
     options?: AgentSessionExecutionOptions
+    optionsAgent?: StructuredAgentId
     agent?: StructuredAgentId
   }
 ): QueuedMessageRow {
@@ -124,7 +128,8 @@ export function insertQueuedMessage(
       queued_sequence: input.queuedAt.sequence,
       options_json: input.options ? JSON.stringify(input.options) : null,
       queued_agent: input.agent ?? null,
-      batch_group: null
+      batch_group: null,
+      options_agent: input.optionsAgent ?? null
     }
   })
   if (sequence === 1) {
@@ -151,6 +156,7 @@ export function insertQueuedMessage(
     carriedFrom: null,
     queuedAt: input.queuedAt,
     ...(input.options ? { options: input.options } : {}),
+    ...(input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
     ...(input.agent ? { agent: input.agent } : {})
   }
 }

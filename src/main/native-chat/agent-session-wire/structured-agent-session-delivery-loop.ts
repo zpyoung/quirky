@@ -252,7 +252,8 @@ export class StructuredAgentSessionDeliveryLoop {
       this.deps.logger,
       sessionId,
       session.journal,
-      this.deps.conversationFence(sessionId)
+      this.deps.conversationFence(sessionId),
+      this.deps.record(sessionId)?.provider
     )
     if (!(await this.deps.closeWhatTheUserClosed(sessionId))) {
       // Never start an agent for a message the user closed; the next wake re-derives and retries.

@@ -32,6 +32,7 @@ import { quirkydSlotDir, type QuirkydSlotOptions } from '../../ssh/quirkyd-recov
 import { stopIncumbentBehindTerminalBarrier } from './quirkyd-rollback-terminal-barrier'
 import { execQuirkydRemote } from '../install/quirkyd-remote-runtime-control'
 import { collectManagedTerminalCensus } from '../../ssh/quirkyd-terminal-census-client'
+import { quirkydWorkingChatsBlocker } from '../../ssh/quirkyd-working-chats-blocker'
 
 export async function readManagedQuirkydLaunchSshSession(
   userDataPath: string,
@@ -69,8 +70,8 @@ export async function readManagedQuirkydLaunchSshSession(
 
 /**
  * Stops the active slot, retiring its idle terminal daemon, and starts it again from this
- * client's SSH session. Only on a host with no terminals: a surviving daemon keeps the old
- * attribution for every terminal it spawns.
+ * client's SSH session. Only on a host with no terminals, since a surviving daemon keeps the old
+ * attribution for every terminal it spawns, and no working chat, which the stop would cut off.
  */
 export function restartManagedQuirkydEnvironment(
   userDataPath: string,
@@ -94,6 +95,10 @@ export function restartManagedQuirkydEnvironment(
       )
       if (census.liveSessions !== 0) {
         return { outcome: 'terminals-running', liveSessions: census.liveSessions }
+      }
+      const chats = quirkydWorkingChatsBlocker(census)
+      if (chats) {
+        return { outcome: 'not-restarted', reason: chats.reason }
       }
       const slot = managedQuirkydSlot(context, deployment.remotePort)
       const stopped = await withQuirkydActivationLock(

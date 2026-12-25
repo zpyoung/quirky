@@ -24,6 +24,14 @@ describe('managed server action refusals', () => {
     )
   })
 
+  it.each([
+    { outcome: 'deferred', code: 'quirkyd_update_chats_working' },
+    { outcome: 'refused', code: 'quirkyd_rollback_chats_working' },
+    { outcome: 'refused', code: 'quirkyd_decommission_chats_working', verdict: 'live' }
+  ])('names working chats, not terminals, for $code', (result) => {
+    expect(managedServerOutcomeLabel(result)).toContain('chats on this server are still working')
+  })
+
   it('keeps an unanswered census unverifiable', () => {
     expect(managedServerOutcomeLabel({ outcome: 'refused', verdict: 'unverifiable' })).toContain(
       'couldn’t confirm what is running'

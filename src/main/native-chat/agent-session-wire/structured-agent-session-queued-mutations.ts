@@ -24,6 +24,7 @@ import {
 } from './structured-agent-session-mutation-plans'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { CommandReceiptResult } from '../agent-session-journal/command-receipt-schema'
+import { queuedCardForLiveAgent } from './structured-agent-session-execution-options'
 import { structuredQueueHold } from './structured-agent-session-queued-messages'
 import {
   resumeStructuredQueue,
@@ -187,6 +188,11 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
+      const card = queuedCardForLiveAgent(ctx, row)
+      if ('refusal' in card) {
+        return { ok: false, refusal: card.refusal }
+      }
+      const { options } = card.row
       const submissionId = operationId
       try {
         await ctx.journal.appendSubmission(
@@ -196,7 +202,7 @@ export function sendQueuedStructuredAgentMessage(
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(row.options ? { options: row.options } : {}),
+            ...(options ? { options } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
