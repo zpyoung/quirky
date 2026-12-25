@@ -74,6 +74,22 @@ export async function startLoopFromSetup(page: Page, dialog: Locator): Promise<L
   return rail
 }
 
+/** The rail of the tab a loop ends up in; a fresh session or another agent moves it to a new tab. */
+export async function railOnceLoopIs(
+  page: Page,
+  worktreeId: string,
+  state: LoopSnapshot['state']
+): Promise<Locator> {
+  await expect
+    .poll(async () => (await shownLoop(page, worktreeId)).state, { timeout: 420_000 })
+    .toBe(state)
+  const { name } = await shownLoop(page, worktreeId)
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+  await expect(rail).toBeVisible({ timeout: 60_000 })
+  return rail
+}
+
 /** The loop of a worktree as the app shows it. */
 export async function shownLoop(page: Page, worktreeId: string): Promise<LoopSnapshot> {
   const loop = await page.evaluate(

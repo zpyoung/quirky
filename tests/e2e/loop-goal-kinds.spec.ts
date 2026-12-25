@@ -9,6 +9,7 @@ import {
   captureThemes,
   choose,
   openLoopSetup,
+  railOnceLoopIs,
   press,
   setFakeLoopAgent,
   shownLoop,
@@ -43,8 +44,9 @@ test('an Improve loop shows each reading and finishes at its target', async ({
   await dialog.getByLabel('Target (optional)', { exact: true }).fill('30')
   await captureThemes(page, testInfo, 'loop-improve-setup')
 
-  const rail = await startLoopFromSetup(page, dialog)
-  await expect(rail.getByText('Verified complete').first()).toBeVisible({ timeout: 300_000 })
+  await startLoopFromSetup(page, dialog)
+  const rail = await railOnceLoopIs(page, worktreeId, 'completed')
+  await expect(rail.getByText('Verified complete').first()).toBeVisible()
   const readings = rail.getByRole('region', { name: 'Readings', exact: true })
   await expect(readings.getByRole('listitem')).toHaveText(
     [/#2.*Better.*30 points/, /#1.*Better.*20 points/],

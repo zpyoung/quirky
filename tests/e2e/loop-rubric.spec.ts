@@ -13,6 +13,7 @@ import {
   captureThemes,
   choose,
   openLoopSetup,
+  railOnceLoopIs,
   press,
   setFakeLoopAgent,
   shownLoop,
@@ -78,8 +79,9 @@ test.describe('a rubric from the form', () => {
       await captureThemes(page, testInfo, 'loop-rubric-setup')
     })
 
-    const rail = await startLoopFromSetup(page, dialog)
-    await expect(rail.getByText('Verified complete').first()).toBeVisible({ timeout: 300_000 })
+    await startLoopFromSetup(page, dialog)
+    const rail = await railOnceLoopIs(page, worktreeId, 'completed')
+    await expect(rail.getByText('Verified complete').first()).toBeVisible()
     expect(agent.answered()).toEqual(['rubric', 'rubric'])
     expect(await shownLoop(page, worktreeId)).toMatchObject({
       state: 'completed',

@@ -14,8 +14,8 @@ type MeasuredLoopAgentOptions = {
   costsUsd?: readonly number[]
   /** Answers to the host's `claude -p` calls. A call without one fails the test on `remove`. */
   answers?: ScriptedModelAnswers
-  /** Also installs `codex`, which does the same work and reports through Codex's hooks. */
-  codex?: boolean
+  /** Also installs `codex`, which does the same work, or its own, and reports through its hooks. */
+  codex?: boolean | readonly FileContents[]
 }
 
 export type MeasuredLoopAgent = FakeLoopAgent & {
@@ -45,7 +45,7 @@ export function createMeasuredLoopAgent(
   const work = (cli: keyof typeof COMPOSERS): string => `
 const fs = require('node:fs')
 const path = require('node:path')
-const results = ${JSON.stringify(results)}
+const results = ${JSON.stringify(cli === 'codex' && Array.isArray(codex) ? codex : results)}
 const approaches = ${JSON.stringify(approaches)}
 const costsUsd = ${JSON.stringify(cli === 'claude' ? costsUsd : [])}
 const sessionId = require('node:crypto').randomUUID()

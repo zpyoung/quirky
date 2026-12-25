@@ -10,6 +10,7 @@ import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky
 import {
   captureThemes,
   openLoopSetup,
+  railOnceLoopIs,
   press,
   setFakeLoopAgent,
   shownLoop,
@@ -123,7 +124,8 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
     await press(rail.getByRole('button', { name: 'Save', exact: true }), 'Enter')
     await expect(cap).toBeHidden({ timeout: 30_000 })
     await press(rail.getByRole('button', { name: 'Resume', exact: true }), 'Enter')
-    await expect(rail.getByText('Verified complete').first()).toBeVisible({ timeout: 240_000 })
+    await railOnceLoopIs(page, worktreeId, 'completed')
+    await expect(rail.getByText('Verified complete').first()).toBeVisible()
   })
 
   await test.step('the ledger shows the refusal and the raise', async () => {
