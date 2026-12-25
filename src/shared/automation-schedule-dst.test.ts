@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { latestAutomationOccurrenceAtOrBefore } from './automation-schedule-occurrences'
+import {
+  latestAutomationOccurrenceAtOrBefore,
+  nextAutomationOccurrenceAfter
+} from './automation-schedule-occurrences'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -37,4 +40,73 @@ describe('automation calendar days across DST', () => {
       }
     }
   )
+})
+
+describe('a schedule saved in a zone other than the host’s', () => {
+  it.each([
+    {
+      name: 'daily across spring-forward',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      timezone: 'America/New_York',
+      runs: ['2026-03-07T09:00:00-05:00', '2026-03-08T09:00:00-04:00', '2026-03-09T09:00:00-04:00']
+    },
+    {
+      name: 'a skipped time, the gap’s length later',
+      rrule: '30 2 * * *',
+      timezone: 'America/New_York',
+      runs: ['2026-03-07T02:30:00-05:00', '2026-03-08T03:30:00-04:00', '2026-03-09T02:30:00-04:00']
+    },
+    {
+      name: 'a repeated time, once on its first pass',
+      rrule: '30 1 * * *',
+      timezone: 'America/New_York',
+      runs: ['2026-10-31T01:30:00-04:00', '2026-11-01T01:30:00-04:00', '2026-11-02T01:30:00-05:00']
+    },
+    {
+      name: 'a stepped cron on both passes of a repeated hour',
+      rrule: '*/30 1 * * *',
+      timezone: 'America/New_York',
+      runs: [
+        '2026-11-01T01:00:00-04:00',
+        '2026-11-01T01:30:00-04:00',
+        '2026-11-01T01:00:00-05:00',
+        '2026-11-01T01:30:00-05:00',
+        '2026-11-02T01:00:00-05:00'
+      ]
+    },
+    {
+      name: 'a weekday that is still the day before on the host',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0',
+      timezone: 'Pacific/Auckland',
+      runs: ['2026-09-21T09:00:00+12:00', '2026-09-28T09:00:00+13:00']
+    },
+    {
+      name: 'hourly in a half-hour zone',
+      rrule: 'FREQ=HOURLY;BYMINUTE=0',
+      timezone: 'Asia/Kolkata',
+      runs: ['2026-05-13T09:00:00+05:30', '2026-05-13T10:00:00+05:30']
+    }
+  ])('runs $name', ({ rrule, timezone, runs }) => {
+    vi.stubEnv('TZ', 'UTC')
+    const dtstart = Date.parse('2026-01-01T00:00:00Z')
+    const times = runs.map((run) => Date.parse(run))
+    for (const [index, time] of times.entries()) {
+      expect(latestAutomationOccurrenceAtOrBefore(rrule, dtstart, time, timezone)).toBe(time)
+      if (index > 0) {
+        const previous = times[index - 1]!
+        expect(nextAutomationOccurrenceAfter(rrule, dtstart, previous, timezone)).toBe(time)
+        expect(latestAutomationOccurrenceAtOrBefore(rrule, dtstart, time - 1, timezone)).toBe(
+          previous
+        )
+      }
+    }
+  })
+
+  it('runs on the host’s clock when the saved zone is unknown', () => {
+    vi.stubEnv('TZ', 'UTC')
+    const midnight = Date.parse('2026-05-13T00:00:00Z')
+    expect(nextAutomationOccurrenceAfter('0 9 * * *', midnight, midnight, 'Mars/Olympus')).toBe(
+      Date.parse('2026-05-13T09:00:00Z')
+    )
+  })
 })

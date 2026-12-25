@@ -47,6 +47,7 @@ export function mockBrowserManager(
     showAgentPointer: async () => {},
     isAgentUsingPage: () => false,
     handOverAgentActivity: () => {},
+    resumeAgentActivity: () => {},
     ...overrides
   } as unknown as BrowserManager
 }

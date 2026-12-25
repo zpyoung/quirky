@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { RouteHandoff } from '../navigation/route-handoff'
 import type { RpcClient } from '../transport/rpc-client'
+import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import { useMobileCommitMessageGeneration } from './use-mobile-commit-message-generation'
 import { useMobileSourceControlCommitRunners } from './use-mobile-source-control-commit-runners'
@@ -134,6 +135,14 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         setActionError(err instanceof Error ? err.message : 'Source control action failed')
+        // The host may have run it, so the status on screen may be out of date.
+        if (isRpcDeliveryUnknown(err)) {
+          await loadStatus({
+            preserveReadyOnFailure: true,
+            clearActionErrorOnSuccess: false,
+            force: true
+          })
+        }
         return false
       } finally {
         if (busyActionRef.current === actionId) {

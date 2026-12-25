@@ -49,6 +49,8 @@ describe('Store', () => {
 
   afterEach(async () => {
     await closeTestStores()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
     rmSync(testState.dir, { recursive: true, force: true })
   })
   it('can clear an automation back to the project default branch', async () => {
@@ -97,6 +99,65 @@ describe('Store', () => {
     })
 
     expect(dispatched.dispatchedAt).toBe(1_234)
+  })
+
+  describe('schedules saved in a zone other than the host’s', () => {
+    const newYorkMorning = {
+      name: 'Morning check',
+      prompt: 'Run checks',
+      agentId: 'claude' as const,
+      projectId: 'r1',
+      workspaceMode: 'new_per_run' as const,
+      timezone: 'America/New_York',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: Date.parse('2026-05-12T00:00:00Z')
+    }
+
+    beforeEach(() => {
+      vi.stubEnv('TZ', 'UTC')
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-05-13T10:00:00Z') })
+    })
+
+    it('fires at the saved zone’s hour and follows an edit of the zone alone', async () => {
+      const store = await createStore()
+      store.addRepo(makeRepo())
+      const { id, ...created } = store.createAutomation(newYorkMorning)
+      const due = Date.parse('2026-05-13T09:00:00-04:00')
+      expect(created.nextRunAt).toBe(due)
+      expect(store.getLatestAutomationOccurrence({ id, ...created }, due + 1)).toBe(due)
+      expect(store.advanceAutomationNextRun(id, due + 1).nextRunAt).toBe(
+        Date.parse('2026-05-14T09:00:00-04:00')
+      )
+
+      const tokyoRun = Date.parse('2026-05-14T09:00:00+09:00')
+      expect(store.updateAutomation(id, { timezone: 'Asia/Tokyo' }).nextRunAt).toBe(tokyoRun)
+
+      // Clients resend the zone on every save; that must not skip a run that is already due.
+      vi.setSystemTime(tokyoRun + 60_000)
+      expect(
+        store.updateAutomation(id, { name: 'Renamed', timezone: 'Asia/Tokyo' }).nextRunAt
+      ).toBe(tokyoRun)
+    })
+
+    it.each([
+      ['future', '2026-05-13T10:00:00Z', '2026-05-13T09:00:00-04:00'],
+      ['missed', '2026-05-14T15:00:00Z', '2026-05-14T09:00:00-04:00']
+    ])(
+      'moves a %s run saved on the host’s clock onto the zone on load',
+      async (_, now, expected) => {
+        const store = await createStore()
+        store.addRepo(makeRepo())
+        store.createAutomation(newYorkMorning)
+        store.flush()
+        const persisted = readDataFile() as { automations: { nextRunAt: number }[] }
+        persisted.automations[0].nextRunAt = Date.parse('2026-05-14T09:00:00Z')
+        writeDataFile(persisted)
+
+        vi.setSystemTime(Date.parse(now))
+        const reloaded = await createStore()
+        expect(reloaded.listAutomations()[0]?.nextRunAt).toBe(Date.parse(expected))
+      }
+    )
   })
 
   it('returns the existing automation for a repeated creation key', async () => {

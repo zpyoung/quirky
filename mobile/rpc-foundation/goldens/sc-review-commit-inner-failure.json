@@ -9,23 +9,7 @@
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"git.commit\",\"params\":{\"worktree\":\"id:repo42::/p\",\"message\":\"recorded message\"}}"
     },
-    "88185276c233": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "error": "nothing staged",
-        "ok": false
-      }
-    },
-    "a96ee3f6fd5e": {
-      "committed": {
-        "error": "nothing staged",
-        "ok": false
-      },
-      "status": "unread"
-    },
-    "c8a36b853818": {
+    "393e49c2fe85": {
       "name": "git.commit#1",
       "ordinal": 1,
       "args": [
@@ -43,7 +27,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 600000
           }
         }
       ],
@@ -60,6 +44,22 @@
           }
         }
       }
+    },
+    "88185276c233": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "error": "nothing staged",
+        "ok": false
+      }
+    },
+    "a96ee3f6fd5e": {
+      "committed": {
+        "error": "nothing staged",
+        "ok": false
+      },
+      "status": "unread"
     }
   },
   "recording": {
@@ -68,7 +68,7 @@
       {
         "id": "settled",
         "observation": {
-          "sender": ["c8a36b853818"],
+          "sender": ["393e49c2fe85"],
           "payloads": ["342343f97688"],
           "settlements": {
             "commit": "88185276c233"
