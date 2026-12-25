@@ -282,7 +282,8 @@ export function GitHubMarkdownComposer({
     if (!editor) {
       return
     }
-    editor.setEditable(!disabled)
+    // Why: TipTap emits an update by default, which onChange would report as a user edit.
+    editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
   useEffect(() => {
