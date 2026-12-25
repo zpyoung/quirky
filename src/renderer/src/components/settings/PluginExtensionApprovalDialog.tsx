@@ -68,7 +68,7 @@ function modulePurpose(id: string): string | null {
     case 'edit-versions':
       return translate(
         'auto.components.settings.PluginApproval.moduleEditVersions',
-        'Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo can’t use this yet.'
+        'Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo needs these to take back only the agent’s edits.'
       )
     default:
       return null

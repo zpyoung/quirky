@@ -20,6 +20,7 @@ type Supplied = Omit<
   | 'respond'
   | 'cancelAsk'
   | 'stopTurn'
+  | 'isWorking'
   | 'onSendComments'
   | 'hostServesV1ChatMethods'
   | 'harnessCapabilities'
@@ -36,6 +37,7 @@ export function useChatViewTurnEnv(
     | 'respond'
     | 'cancel'
     | 'turnId'
+    | 'isWorking'
     | 'rewind'
     | 'subagentRoster'
     | 'submissions'
@@ -44,7 +46,8 @@ export function useChatViewTurnEnv(
   >,
   supplied: Supplied
 ): ChatTurnEnv {
-  const { prompts, send, respond, cancel, turnId, rewind, subagentRoster, submissions } = controller
+  const { prompts, send, respond, cancel, turnId, isWorking, rewind, subagentRoster, submissions } =
+    controller
   const {
     sessionId,
     target,
@@ -95,6 +98,7 @@ export function useChatViewTurnEnv(
       stopTurn: () => {
         void cancel(turnId ?? undefined)
       },
+      isWorking,
       markdown,
       onOpenPlan,
       onOpenVisual,
@@ -122,6 +126,7 @@ export function useChatViewTurnEnv(
       harnessCapabilities,
       fork,
       hostServesV1ChatMethods,
+      isWorking,
       markdown,
       onForked,
       onReply,

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { currentRow, FILES } from './check-plan-cases.mjs'
 import { commitAll, eventually } from './harness-bridge-host.mjs'
+import { openUndoHost } from './turn-undo-host.mjs'
 
 const UNIT = 'check:retry-tests'
 const CI = 'check:rendered'
@@ -319,6 +320,48 @@ export const completionClaimCases = [
       const said = idOf('report', await lastCall(chat, 'present'))
       assert.deepEqual(claim.reported, [{ item: UNIT, said: 'passed', evidence: said }])
       assert.deepEqual(claim.warnings[0].verified, [failure])
+    }
+  },
+  {
+    title: 'undoing Pi’s edits makes a claim stale and leaves what it said as it was',
+    files: LOCAL_ONLY,
+    modules: ['edit-versions'],
+    async run(chat, { host }) {
+      const undo = openUndoHost(host, chat)
+      const facts = ({ id, reported, observed }) => ({ id, reported, observed })
+      const undoes = async (turnId, paths) => {
+        const { previewId } = await undo.preview(turnId, paths)
+        assert.ok((await undo.press(turnId, previewId)).value.ok)
+      }
+      const claims = async (...calls) => {
+        const turnId = await undo.play(() =>
+          ask(chat, write('fixed\n'), ...calls, report('passed'))
+        )
+        return { turnId, claim: await claimSays(chat) }
+      }
+      /** Nothing is left to check, and the claim whose files are gone says so. */
+      const isAllUndone = async (claim) => {
+        const row = await eventually('a list with nothing to check', async () => {
+          const { checklist } = await currentRow(chat)
+          return checklist.items.length === 0 && checklist
+        })
+        assert.deepEqual(facts(row.claim), facts(claim))
+        assert.deepEqual(changes(row.claim), [`${UNIT} passed stale`])
+      }
+
+      const more = { name: 'write', input: { path: 'src/more.js', content: 'from pi\n' } }
+      const both = bash('sh check.sh src/retry.js src/more.js')
+      const first = await claims(more, both)
+      await undoes(first.turnId, ['src/more.js'])
+      const stale = await claimSays(chat, `${UNIT} stale`)
+      assert.deepEqual(changes(stale), [`${UNIT} passed stale`])
+      assert.deepEqual(facts(stale), facts(first.claim))
+      await undoes(first.turnId)
+      await isAllUndone(first.claim)
+
+      const second = await claims(CHECK)
+      await undoes(second.turnId)
+      await isAllUndone(second.claim)
     }
   },
   {

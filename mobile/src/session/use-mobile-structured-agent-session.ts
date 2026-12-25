@@ -442,7 +442,7 @@ export function useMobileStructuredAgentSession(
     [agent, agentHostId, client, relayedHostName, sessionId, stateRef]
   )
 
-  const decisions = useMobileDecisionHost(args, state, queuedMessages)
+  const decisions = useMobileDecisionHost(args, state, queuedMessages, isWorking)
   const chatSources = useMobileStructuredChatSources({
     client,
     sessionId,

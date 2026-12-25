@@ -2,6 +2,7 @@
 // clients that show them.
 
 import { z } from 'zod'
+import { TurnUndoCardSchema, type TurnUndoCard } from './turn-undo-card'
 import { openEnum } from './zod-salvage'
 
 export const TURN_CHANGES_VIEW_ONLY_REASONS = [
@@ -28,6 +29,8 @@ export type TurnChangesReview = {
   otherWriters: TurnChangesWriter[]
   /** Hunk ids and created files already reverted. */
   reverted: string[]
+  /** What Pi's own edit tools changed; absent from an older host, and when they changed nothing. */
+  undo?: TurnUndoCard
 }
 
 export const TurnChangesReviewSchema: z.ZodType<TurnChangesReview> = z.object({
@@ -40,7 +43,9 @@ export const TurnChangesReviewSchema: z.ZodType<TurnChangesReview> = z.object({
       name: z.string()
     })
   ),
-  reverted: z.array(z.string())
+  reverted: z.array(z.string()),
+  // One this build can't read costs Undo, never the rest of the review.
+  undo: TurnUndoCardSchema.optional().catch(undefined)
 })
 
 /** The review of a `turn-changes` item's `review` member, or undefined when there is none to trust.

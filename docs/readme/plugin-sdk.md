@@ -1715,7 +1715,8 @@ capability. Without it, a missing checklist says nothing about the chat's checks
   so a late pass removes its warning under the same `id`. A replaced list keeps the warnings it last
   had. `claim.later` links each change since, such as an edit after a pass, a required rerun or a late
   CI result, oldest first and at most the newest ten. The `from` of an item's first change is how it
-  stood when the claim was made, unless older changes were left out.
+  stood when the claim was made, unless older changes were left out. When the files are back as the chat
+  found them, after an undo for example, the check leaves the list and its pass becomes `stale` here.
 - A turn that adds nothing gets no list of its own, so the list before it stays current and goes on
   gathering changes. When the next request calls a tool before Quirky has read the files a turn left,
   the items of that turn are `unavailable` with `files_moved_on`, because nothing can show any more

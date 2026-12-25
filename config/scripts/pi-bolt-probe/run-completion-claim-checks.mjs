@@ -35,7 +35,11 @@ const standinCi = {
 }
 
 /** One chat of a case, with this host's Observe on when the case asks for it. */
-async function openChat(host, folder, { command, extension, observe, files = FILES, ...options }) {
+async function openChat(
+  host,
+  folder,
+  { command, extension, observe, files = FILES, modules = [], ...options }
+) {
   const service = observe ? await startObserve(host, path.join(folder, 'observe')) : undefined
   let chat = null
   const sources = { service: () => service, record: () => chat?.record() ?? null }
@@ -51,7 +55,7 @@ async function openChat(host, folder, { command, extension, observe, files = FIL
   const person = service && personOf(service, chat.record().provider)
   await person?.enable()
   await chat.decide('extension', {
-    modules: ['check-plan', 'present', 'trajectory'],
+    modules: ['check-plan', 'present', 'trajectory', ...modules],
     allowUntested: true
   })
   await chat.start()

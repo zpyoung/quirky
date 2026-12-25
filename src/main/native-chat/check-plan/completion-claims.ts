@@ -131,7 +131,7 @@ export class CompletionClaims {
   }
 
   /** A pass that went out of date, a late CI result or a recovery is added to the claim. */
-  private noteChanges(sessionId: string, claimId: string, { items }: VerificationChecklist): void {
+  private noteChanges(sessionId: string, claimId: string, judged: VerificationChecklist): void {
     const { records } = this.deps
     const claim = records.claim(sessionId, claimId)
     if (!claim) {
@@ -141,7 +141,7 @@ export class CompletionClaims {
     for (const { item, to } of records.claimUpdates(sessionId, claim.id)) {
       standing.set(item, to)
     }
-    const changed = items.flatMap((item: VerificationItem): CompletionUpdate[] => {
+    const changed = judged.items.flatMap((item: VerificationItem): CompletionUpdate[] => {
       const from = standing.get(item.id)
       // A run in between is no result, and neither are files that couldn't be read in time.
       return from === undefined ||
@@ -160,7 +160,14 @@ export class CompletionClaims {
             }
           ]
     })
-    records.addClaimUpdates(sessionId, claim.id, changed)
+    // Files that are back as the chat found them need no check, and the pass was for other contents.
+    const listed = new Set(judged.items.map(({ id }) => id))
+    const gone = [...standing].flatMap(([item, from]): CompletionUpdate[] =>
+      from !== 'passed' || judged.omitted > 0 || listed.has(item)
+        ? []
+        : [{ item, from, to: 'stale', reason: 'input_changed', at: this.now(), evidence: [] }]
+    )
+    records.addClaimUpdates(sessionId, claim.id, [...changed, ...gone])
   }
 
   private askAgain(sessionId: string, claim: string): void {

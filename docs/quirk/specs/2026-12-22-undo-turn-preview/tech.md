@@ -1,6 +1,6 @@
 # Tech spec: turn preview (part 1 of 3)
 
-Implements the turn preview from [logic.md](logic.md): SC-13 to SC-17, SC-20, SC-22 and SC-23, the Revert halves of SC-5 to SC-7 and SC-11, and the view-only half of SC-21. Extension saving and one-click Undo get their own tech spec after the probe. Until then nothing appears under "Edited by Pi", and the card has no Undo button.
+Implements the turn preview from [logic.md](logic.md): SC-13 to SC-17, SC-20, SC-22 and SC-23, the Revert halves of SC-5 to SC-7 and SC-11, and the view-only half of SC-21. Extension saving is described with the [Pi-Bolt plugin](../../../../plugins/pi-bolt/README.md), and one-click Undo in [part 3](#part-3-one-click-undo) below.
 
 ## Shape
 
@@ -95,3 +95,24 @@ Each new behavior gets a focused test beside its module. The full suite and the 
 ## Fixed by the mock
 
 U5, U6 and U7 follow [mock/mock.html](mock/mock.html) for layout and wording, with tokens from `docs/STYLEGUIDE.md`. Parts of the mock that need Undo stay out until part 3.
+
+# Part 3: one-click Undo
+
+SC-1 to SC-12, SC-18, SC-19, SC-21 and SC-23. The host code is in `src/main/native-chat/turn-review/undo/`.
+
+- **Card.** `review.undo.files` names each file Pi's edit tools changed as `proven`, `unproven`, `undone` or
+  `left-alone`, with a reason. Older clients drop the field. Undone files also join `review.reverted`, which an
+  older client draws as reverted. A turn in a repository that changed only files git ignores gets an `edit-tools`
+  card with those files.
+- **Capability:** `agent-session.turn-undo.v1`. Without it, a client shows no Undo.
+- **`agentSession.turnUndoPreview`** `{ sessionId, turnId, paths? }` answers with what would happen to each file,
+  who else works in the workspace and a `previewId`. It is null when nothing can be undone. While the chat's agent
+  works, both methods refuse with `busy`, and the cards on both clients disable Undo and say when it will be ready.
+- **`agentSession.turnUndo`** `{ envelope, turnId, previewId }` does exactly that preview, or refuses with
+  `changed`, `busy`, `gone`, `unavailable`, `too-slow`, `interrupted` or `write-failed` (with `differs`).
+- **Merge.** The saved versions of each of Pi's edits are taken back newest first with the same three-way merge as a
+  revert, on disk and in unsaved text. Every overlap is known before the first write.
+- **Phone.** It has both methods, but not `turnRevert`, so "Changed during this turn" can only be viewed there.
+
+[Recovery guarantees](../../../reference/recovery-guarantees.md#undoing-pis-edits) has the write order and what a
+restart does.

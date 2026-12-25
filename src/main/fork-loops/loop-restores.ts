@@ -9,6 +9,7 @@ import {
   type LoopRestoreRecord
 } from '../../shared/fork-loops/loop-checkpoint'
 import type { WorkspaceLockMap } from '../native-chat/checkpoints/rewind-checkpoint-workspace-fence'
+import { putBackChanges } from '../native-chat/turn-review/revert/backed-up-changes'
 import { locateRevertFile } from '../native-chat/turn-review/revert/revert-path-guard'
 import { errorMessage } from './loop-agent-session'
 import type { StoredCheckpoint, StoredRestore, WorkspaceStep } from './loop-checkpoint-store'
@@ -23,11 +24,7 @@ import {
   type PlannedFile,
   type RestorePlan
 } from './loop-restore-plan'
-import {
-  applyRestore,
-  putBackRestore,
-  type RestoreTransactionDeps
-} from './loop-restore-transaction'
+import { applyRestore, type RestoreTransactionDeps } from './loop-restore-transaction'
 import type { LoopWorkspaceWriters } from './loop-workspace-writers'
 
 const PREVIEW_DIFF_LIMIT = 64 * 1024
@@ -186,7 +183,9 @@ export class LoopRestores {
       root,
       async () => {
         for (const restore of applying().toReversed()) {
-          const differs = await putBackRestore(root, loopId, restore.changes, artifacts)
+          const differs = await putBackChanges(root, restore.changes, (sha256) =>
+            artifacts.read(loopId, sha256)
+          )
           store.rollBackRestore(loopId, restore.seq, 'Quirky stopped before it finished', differs)
         }
       },

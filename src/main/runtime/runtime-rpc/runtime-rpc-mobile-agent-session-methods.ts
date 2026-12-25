@@ -40,6 +40,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.readVisual',
   // One item whole, for "Show full output" and "Show full message".
   'agentSession.item',
+  // Take back Pi's own edits in one turn: what that would do, and doing it.
+  'agentSession.turnUndoPreview',
+  'agentSession.turnUndo',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.
   'agentSessionAttachment.uploadStart',
   'agentSessionAttachment.uploadAppend',

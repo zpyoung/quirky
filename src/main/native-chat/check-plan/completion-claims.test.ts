@@ -124,6 +124,17 @@ it('keeps a claim as it was made and adds what became of its checks, also after 
   })
 })
 
+it('says that a pass no longer applies once its files are back as the chat found them', async () => {
+  const { chat, work, claim, lists, restart } = await openClaimingChat()
+  await work({ write: 'edited\n', check: 'completed' })
+  const made = claim()
+  chat.write('src/retry.ts', 'start\n')
+  await restart()
+  expect(lists().at(-1)?.items).toEqual([])
+  expect(claim()).toMatchObject({ id: made.id, reported: [], warnings: [] })
+  expect(claim().later).toMatchObject([{ item: 'check:unit', from: 'passed', to: 'stale' }])
+})
+
 it('goes on linking changes to the claim that is shown while later turns add nothing', async () => {
   const { work, claim, lists, chat } = await openClaimingChat()
   const passed = await work({ write: 'edited\n', check: 'completed' })

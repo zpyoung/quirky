@@ -7,6 +7,7 @@ import {
 } from '../../../src/shared/turn-changes-review'
 
 export type MobileTurnChanges = {
+  turnId: string
   files: TurnChangesFile[]
   review: TurnChangesReview
   endedAt: number
@@ -33,7 +34,7 @@ function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null
   const review = body.kind === 'turn-changes' ? readTurnChangesReview(body.review) : undefined
   const changes =
     body.kind === 'turn-changes' && review
-      ? { files: body.files, review, endedAt: item.observedAt }
+      ? { turnId: body.turnId, files: body.files, review, endedAt: item.observedAt }
       : null
   heldChanges.set(item, changes)
   return changes

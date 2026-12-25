@@ -34,6 +34,8 @@ export type RevertFile = { path: string; location: RevertLocation } & (
       hunkIds: string[]
       allHunkIds: string[]
     }
+  /** Each step takes back one change, newest first. */
+  | { kind: 'edits'; steps: { base: string; theirs: string }[] }
   | { kind: 'delete-created'; left: TreeVersion }
   | {
       kind: 'restore-path'

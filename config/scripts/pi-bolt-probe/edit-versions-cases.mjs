@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { buildExtension, eventually, WORKSPACE_IDS } from './harness-bridge-host.mjs'
-import { blocks, call } from './told-tool-calls.mjs'
+import { call, does, edit, playsSteps, shell, swap, write } from './told-tool-calls.mjs'
 
 const ON = { modules: ['edit-versions'], allowUntested: true }
 const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
@@ -11,34 +11,6 @@ const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 const CANARY = 'contents-canary-7431'
 const LINES = 'one\ntwo\nthree\nfour\nfive\n'
 
-const edit = (file, oldText, newText) => call('edit', { path: file, edits: [{ oldText, newText }] })
-const write = (file, content) => call('write', { path: file, content })
-const shell = (command) => call('bash', { command })
-/** `sed -i` takes other arguments on a Mac. */
-const swap = (from, to, ...files) => shell(`perl -pi -e s/${from}/${to}/ ${files.join(' ')}`)
-
-/** Plays the steps a message spells out, each one or more calls in one answer. `between` runs in
- *  this process before a step, as a person at an editor would. */
-function playsSteps(between = {}) {
-  return ({ body }) => {
-    const all = blocks(body)
-    const at = all.findLastIndex(({ type, text }) => type === 'text' && text.startsWith('steps:'))
-    if (at === -1 || all.slice(at + 1).some(({ type, text }) => type === 'text' && text !== 'ok')) {
-      return { text: 'done' }
-    }
-    const steps = JSON.parse(all[at].text.slice('steps:'.length))
-    let answered = all.slice(at).filter(({ type }) => type === 'tool_result').length
-    let step = 0
-    while (step < steps.length && answered >= steps[step].length) {
-      answered -= steps[step].length
-      step += 1
-    }
-    between[step]?.()
-    return step < steps.length ? { toolCalls: steps[step] } : { text: 'done' }
-  }
-}
-const does = (chat, ...steps) =>
-  chat.send(`steps:${JSON.stringify(steps.map((step) => [step].flat()))}`)
 const file = (chat, name) => path.join(chat.project, name)
 const put = (chat, name, contents) => writeFileSync(file(chat, name), contents)
 const holds = (chat, name) => readFileSync(file(chat, name), 'utf8')
