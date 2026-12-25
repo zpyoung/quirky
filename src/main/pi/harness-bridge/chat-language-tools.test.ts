@@ -329,6 +329,50 @@ it('drops what is under way when it is stopped, and leaves another chat’s ques
   expect(language.running).toHaveLength(1)
 })
 
+it('takes no server back for a check that had not reached one when it was stopped', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  await chat.edit('src/app.ts', `${APP}const mine: string = 1\n`)
+  // Still finding out how large the workspace is.
+  const checking = chat.check([], { automatic: true })
+  chat.tools.stop(new Error('module-off'))
+  await expect(checking).rejects.toThrow('module-off')
+  expect(language.running).toHaveLength(0)
+})
+
+it('goes by Git’s rules in a repository inside a folder, not by names such as build', async () => {
+  const project = '{"compilerOptions":{"strict":true,"types":[]}}'
+  await write({
+    'shop/tsconfig.json': project,
+    'shop/build/app.ts': APP,
+    'shop/build/lib.ts': LIB,
+    'tsconfig.json': project,
+    'build/app.ts': APP,
+    'build/lib.ts': LIB
+  })
+  await run('git', ['init'], { cwd: join(directory, 'shop') })
+  const chat = chatIn()
+  await expect(chat.ask('shop/build/app.ts')).resolves.toMatchObject({ status: 'ok' })
+  await expect(chat.ask('build/app.ts')).resolves.toMatchObject({ reason: 'file_unavailable' })
+  await expect(chat.edit('build/app.ts', '')).resolves.toBe(false)
+  await expect(chat.edit('shop/build/app.ts', `${APP}const mine: string = 1\n`)).resolves.toBe(true)
+  await expect(chat.check(['shop/build/app.ts'])).resolves.toMatchObject({
+    files: [{ compared: 'fully', introduced: [3], existing: [2] }]
+  })
+})
+
+it('answers for the file a link in the workspace leads to, as the agent’s edit changes that one', async () => {
+  await write(FILES)
+  await symlink('app.ts', join(directory, 'src/alias.ts'))
+  const chat = chatIn()
+  await expect(chat.ask('src/alias.ts')).resolves.toMatchObject({ path: 'src/app.ts' })
+  await expect(chat.edit('src/alias.ts', `${APP}const mine: string = 1\n`)).resolves.toBe(true)
+  await expect(chat.check()).resolves.toEqual({
+    unchecked: 0,
+    files: [{ path: 'src/app.ts', compared: 'fully', introduced: [3], existing: [2] }]
+  })
+})
+
 it('gives sibling worktrees their own code', async () => {
   const [main, sibling] = [join(directory, 'main'), join(directory, 'sibling')]
   await write(FILES, main)
@@ -361,6 +405,7 @@ it('says why it can’t answer, and starts nothing for it', async () => {
     await write({ 'secret.ts': LIB }, outside)
     await write({ 'tool.py': 'build\nbuild\n', 'node_modules/dep/index.ts': LIB })
     await symlink(outside, join(directory, 'linked'))
+    await symlink(join(outside, 'secret.ts'), join(directory, 'linked.ts'))
     const chat = chatIn()
     const reasons = async (...paths: string[]) => {
       const answers = await Promise.all(paths.map((path) => chat.ask(path)))
@@ -370,12 +415,14 @@ it('says why it can’t answer, and starts nothing for it', async () => {
       reasons(
         'tool.py',
         'linked/secret.ts',
+        'linked.ts',
         '../elsewhere.ts',
         'node_modules/dep/index.ts',
         'no.ts'
       )
     ).resolves.toEqual([
       'unsupported_language',
+      'outside_workspace',
       'outside_workspace',
       'outside_workspace',
       'file_unavailable',

@@ -19,7 +19,7 @@ import {
   type CheckEvidence,
   type CheckPlanServiceDeps
 } from './check-plan-service'
-import { readGitHubChecks } from './ci-check-evidence'
+import { readProviderChecks } from './ci-check-evidence'
 
 // Within the time a module gives its request.
 const TURN_END_LIMIT_MS = 5_000
@@ -128,7 +128,7 @@ export function createHostCheckPlan(deps: () => HostDeps) {
           }
         : null
     },
-    readCi: readGitHubChecks,
+    readCi: readProviderChecks,
     get logger() {
       return deps().logger
     }

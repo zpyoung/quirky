@@ -1,10 +1,12 @@
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-items'
+import { LANGUAGE_TOOL_NAMES } from '../../../shared/harness-bridge/language-tools-contract'
+import { GRANTED_READ_PREFIX } from '../../../shared/harness-bridge/tool-selection-contract'
 import { isReadOnlyShellCommand } from './read-only-shell-command'
 import { shellCommandOf } from './test-result-derivation'
 import { editedPathsOfItem, editToolFiles, isEditToolName } from './turn-edit-tool-paths'
 
-const READ_ONLY_TOOL_NAMES = new Set([
+const READ_ONLY_TOOL_NAMES = new Set<string>([
   'askuserquestion',
   'enterplanmode',
   'exitplanmode',
@@ -22,7 +24,11 @@ const READ_ONLY_TOOL_NAMES = new Set([
   'web_fetch',
   'web_search',
   'webfetch',
-  'websearch'
+  'websearch',
+  // What Quirky's own Pi extension adds.
+  'present',
+  'quirky_find_tools',
+  ...LANGUAGE_TOOL_NAMES
 ])
 
 const GIT_INVOCATION = /(?:^|[\s;&|(/])git(?=\s)/
@@ -36,6 +42,10 @@ export type TurnWriteEvidence = {
   writesBeyondEditTools: boolean
   /** One of those shell commands runs git, so the turn may have moved HEAD itself. */
   mayMoveHead: boolean
+}
+
+function onlyReads(tool: string): boolean {
+  return READ_ONLY_TOOL_NAMES.has(tool.toLowerCase()) || tool.startsWith(GRANTED_READ_PREFIX)
 }
 
 /** Reads the write evidence from every row the turn owns. */
@@ -64,7 +74,7 @@ export function turnWriteEvidence(items: readonly AgentJournalItemBody[]): TurnW
       evidence.writesBeyondEditTools ||= body.state === 'completed'
       continue
     }
-    if (READ_ONLY_TOOL_NAMES.has(body.name.toLowerCase())) {
+    if (onlyReads(body.name)) {
       continue
     }
     const command = shellCommandOf(body)
