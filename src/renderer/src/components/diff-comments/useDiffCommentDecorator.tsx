@@ -19,6 +19,7 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
+import type { DiffCommentDraftSlot } from './diff-comment-draft-slot'
 import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-draft-zone'
 
 export type { DiffCommentDraft }
@@ -45,6 +46,8 @@ type DecoratorArgs = {
   draftSubmitLabel?: string
   canOpenDraft?: boolean
   onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
+  // Held above a diff that remounts, so an unsaved new note survives it.
+  draftSlot?: DiffCommentDraftSlot
   onDeleteComment: (commentId: string) => void
   // Present only on surfaces that allow editing (local diffs); PR review notes are remote and can't be edited here.
   onUpdateComment?: (commentId: string, body: string) => Promise<boolean>
@@ -69,6 +72,7 @@ export function useDiffCommentDecorator({
   draftSubmitLabel,
   canOpenDraft,
   onAddCommentClick,
+  draftSlot,
   onDeleteComment,
   onUpdateComment,
   formatCommentPrompt,
@@ -108,7 +112,8 @@ export function useDiffCommentDecorator({
     draftPlaceholder,
     draftSubmitLabel,
     canOpenDraft,
-    onAddCommentClick
+    onAddCommentClick,
+    draftSlot
   })
 
   const cancelScrollToZoneFrame = useCallback((): void => {

@@ -7,6 +7,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { DiffSectionItem } from '@/components/editor/DiffSectionItem'
+import { useDiffCommentDraftSlots } from '../../diff-comments/diff-comment-draft-slot'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
 import { handleCombinedDiffFileTreeNavigation } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-navigation'
@@ -104,6 +105,7 @@ export function PRFilesCombinedDiffViewer({
       ),
     [prNumber, prRepo, repoId, repoPath, sourceScope]
   )
+  const getNoteDraftSlot = useDiffCommentDraftSlots()
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
@@ -360,6 +362,7 @@ export function PRFilesCombinedDiffViewer({
                     sectionHeight={sectionHeights[virtualItem.index]}
                     worktreeId={`github-pr:${repoId}:${prNumber}`}
                     inlineComments={inlineReviewComments}
+                    noteDraftSlot={getNoteDraftSlot(`${viewStateKey}:${section.key}`)}
                     loadSection={loadSection}
                     retrySection={retrySection}
                     toggleSection={toggleSection}

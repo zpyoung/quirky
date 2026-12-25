@@ -42,6 +42,7 @@ export function DiffSectionItem({
   addLineCommentLabel,
   addLineCommentPlaceholder,
   inlineComments,
+  noteDraftSlot,
   getCommentableLineNumbers,
   setSectionHeights,
   setSections,
@@ -133,6 +134,7 @@ export function DiffSectionItem({
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
     canOpenDraft: !isLargeDiffLimited,
+    draftSlot: noteDraftSlot,
     onDeleteComment: (id) => {
       if (worktreeId) {
         void deleteDiffComment(worktreeId, id)

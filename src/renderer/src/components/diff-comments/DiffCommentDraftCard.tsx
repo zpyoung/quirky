@@ -9,6 +9,7 @@ import {
   hasBoundedCommentBodyText
 } from '@/lib/comment-body-submit-state'
 import { toast } from 'sonner'
+import { focusDiffCommentDraft } from './diff-comment-draft-focus'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/editor-shortcuts'
 
 export type DiffCommentDraftCardProps = {
@@ -18,6 +19,8 @@ export type DiffCommentDraftCardProps = {
   submitLabel?: string
   submittingLabel?: string
   initialBody?: string
+  /** Reopened by the app rather than the user, so it must not pull focus from elsewhere. */
+  restored?: boolean
   onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
@@ -41,6 +44,7 @@ export function DiffCommentDraftCard({
   onSubmit,
   onContentResize,
   initialBody = '',
+  restored = false,
   onBodyChange
 }: DiffCommentDraftCardProps): React.JSX.Element {
   const [body, setBody] = useState(initialBody)
@@ -73,20 +77,29 @@ export function DiffCommentDraftCard({
           { value0: lineNumber }
         )
 
-  const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    textareaRef.current = textarea
-    textarea?.focus()
-  }, [])
+  const focusTextareaRef = useCallback(
+    (textarea: HTMLTextAreaElement | null): void => {
+      textareaRef.current = textarea
+      if (textarea) {
+        focusDiffCommentDraft(textarea, restored)
+      }
+    },
+    [restored]
+  )
 
   useEffect(() => {
-    const focusTextarea = (): void => textareaRef.current?.focus()
+    const focusTextarea = (): void => {
+      if (textareaRef.current) {
+        focusDiffCommentDraft(textareaRef.current, restored)
+      }
+    }
     focusTextarea()
     if (typeof requestAnimationFrame !== 'function') {
       return
     }
     const frame = requestAnimationFrame(focusTextarea)
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [restored])
 
   useLayoutEffect(() => {
     const card = cardRef.current

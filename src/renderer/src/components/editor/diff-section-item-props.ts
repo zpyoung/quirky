@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from '../diff-comments/decorated-diff-comment'
+import type { DiffCommentDraftSlot } from '../diff-comments/diff-comment-draft-slot'
 import type { DiffSection } from './diff-section-types'
 
 export type DiffSectionItemProps = {
@@ -26,6 +27,8 @@ export type DiffSectionItemProps = {
   addLineCommentLabel?: string
   addLineCommentPlaceholder?: string
   inlineComments?: readonly DecoratedDiffComment[]
+  /** Held above the row, which remounts when its content reloads, collapses or scrolls away. */
+  noteDraftSlot?: DiffCommentDraftSlot
   getCommentableLineNumbers?: (section: DiffSection) => readonly number[] | undefined
   setSectionHeights: Dispatch<SetStateAction<Record<number, number>>>
   setSections: Dispatch<SetStateAction<DiffSection[]>>
