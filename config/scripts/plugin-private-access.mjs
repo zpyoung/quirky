@@ -4,6 +4,7 @@ import { isTestOnlySourcePath } from './test-only-source-path.mjs'
 
 /** The file each plugin keeps its own records in, under `plugin-data/quirky.<name>/`. */
 export const PLUGIN_STORES = {
+  'code-intelligence': 'code-intelligence.db',
   evaluations: 'evaluations.db',
   issues: 'records.db',
   ownership: 'ownership.db',
@@ -57,7 +58,7 @@ function storeListProblems(sources, manifests, stores) {
 /**
  * Finds code that reaches into a plugin instead of asking it: an import of its source from anywhere
  * else, or a read of its private store. Integration tests outside `plugins/` and benchmarks in
- * `config/experiments` may do both. Also finds plugins and examples that import the host's source
+ * `config/experiments` or the pi-durable prototype may do both. Also finds plugins and examples that import the host's source
  * instead of the SDK.
  */
 export function assessPluginPrivateAccess(
@@ -126,7 +127,8 @@ export const PLUGIN_ACCESS_SEARCHES = [
     `plugins/|plugin-data|${storeNames}`,
     ...codeUnder(['src', 'mobile', 'config']),
     ':(exclude)config/scripts/plugin-private-access.mjs',
-    ':(exclude)config/experiments/*'
+    ':(exclude)config/experiments/*',
+    ':(exclude)config/scripts/pi-durable-prototype/*'
   ],
   [`[.][.]|plugin-data|${storeNames}`, ...codeUnder(['plugins', 'examples'])]
 ]

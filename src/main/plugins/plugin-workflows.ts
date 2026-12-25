@@ -1,4 +1,5 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { enqueueActivationJobs } from './plugin-activation-jobs'
 import { CheckWaitReconciler, type CheckRunsPort } from './plugin-check-reconciler'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
@@ -264,19 +265,9 @@ export class PluginWorkflows {
     if (!identity.handlers.length) {
       return
     }
-    for (const job of plugin.manifest.contributes.jobs ?? []) {
-      const operationId = `activate:${operationDigest([job.id, job.version])}`
-      if (job.onActivation && !seen.has(operationId)) {
-        await this.db.call(identity, 'jobs.enqueue', {
-          operationId,
-          handler: job.id,
-          version: job.version,
-          checkpoint: null,
-          dueAt: 0
-        })
-        seen.add(operationId)
-      }
-    }
+    await enqueueActivationJobs(plugin, seen, (input) =>
+      this.db.call(identity, 'jobs.enqueue', input)
+    )
     const next = jobClaim.parse(await this.db.call(identity, 'claim', {}))
     if (!next) {
       return

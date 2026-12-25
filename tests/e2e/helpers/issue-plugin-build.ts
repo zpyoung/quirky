@@ -16,7 +16,10 @@ export async function buildIssuePilot(base: string, name: string = 'issues') {
   const modules = join(root, 'node_modules')
   await mkdir(join(modules, '@quirky'), { recursive: true })
   await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')
-  await symlink(resolve('node_modules/esbuild'), join(modules, 'esbuild'), 'dir')
+  await mkdir(join(modules, '@babel'))
+  for (const name of ['esbuild', '@babel/parser']) {
+    await symlink(resolve('node_modules', name), join(modules, name), 'dir')
+  }
   for (const name of ['zod', 'yaml']) {
     await cp(resolve('node_modules', name), join(modules, name), {
       recursive: true,
