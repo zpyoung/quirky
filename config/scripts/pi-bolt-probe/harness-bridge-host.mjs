@@ -48,6 +48,7 @@ export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
+export { replayableEdits } from './src/main/pi/harness-bridge/edit-replay'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
@@ -56,6 +57,11 @@ export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plug
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
+export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
+export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
+export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
+export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
 export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
@@ -542,6 +548,7 @@ export async function openHost(
     return {
       log,
       sessionId,
+      record: () => store.getRecord(sessionId),
       views: () => views.reports(sessionId),
       projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
       /** Quirky's own reading of the chat's checks, which needs no module. */
@@ -672,6 +679,10 @@ export async function openHost(
           .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
           .all(),
       commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
+      /** What the host saved of the chat's edits. */
+      editVersions: harnessRecords.editVersions,
+      /** What deleting the chat does to these records. */
+      forget: () => harnessRecords.forget(sessionId),
       commandsWaiting: () => harnessRecords.unconfirmedCommands(sessionId),
       writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
       writeOwnExtension: (name, source) => writeFileSync(path.join(ownExtensions, name), source),

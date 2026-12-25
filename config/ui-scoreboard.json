@@ -1256,6 +1256,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-report-choices",
+      "sourceSha": "74a8bb82e2e0b29be5e8231ef22659ab0e4d398b",
+      "runId": 51802216781,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/plugin-agent-chat.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,

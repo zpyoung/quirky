@@ -11,8 +11,8 @@ import type {
   TrajectoryUnknown
 } from '../../packages/plugin-sdk/trajectory'
 import { isTrajectoryUnknown } from '../../packages/plugin-sdk/trajectory'
-import { isTuiAgent } from '../../shared/tui-agent-config'
 import {
+  isPublicAgent,
   isPublicCheckName,
   isPublicCurrency,
   isPublicModelId,
@@ -118,7 +118,7 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
       case 'launch':
         return {
           type: event.type,
-          agent: isTuiAgent(event.agent) ? event.agent : fingerprint(event.agent),
+          agent: isPublicAgent(event.agent) ? event.agent : fingerprint(event.agent),
           model: model(event.model),
           origin: origin(event.origin)
         }
@@ -222,7 +222,7 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
     span: fingerprint(event.span),
     parentSpan: nullableId(event.parentSpan),
     provenance: {
-      producer: isTuiAgent(event.provenance.producer)
+      producer: isPublicAgent(event.provenance.producer)
         ? event.provenance.producer
         : fingerprint(event.provenance.producer),
       producerVersion: named(event.provenance.producerVersion, isPublicVersion),

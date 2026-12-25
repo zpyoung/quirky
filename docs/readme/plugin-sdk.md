@@ -773,6 +773,19 @@ An answer is about the text that is in the file when it arrives; an older one is
 with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
 of the process drops the questions under way and gives the servers back.
 
+#### Versions around an edit
+
+`edit-versions` lets Quirky save what a file held right before and after a call of Pi's `edit` or `write`.
+
+- **`before`** and **`after`** name the call and hold Pi while Quirky reads the file. They carry no
+  contents, and an edit runs whether or not they are answered.
+- Quirky takes the requested change from Pi's own output. It keeps the versions only if that change, applied
+  to the earlier text, gives exactly the later text and nothing else was seen in the file meanwhile.
+- A call whose id the chat used before has no version either, because the messages of the two can't be told apart.
+- Any other change can only be reviewed, and a row in the chat says `Not captured` with the file and the reason.
+- `src/main/pi/harness-bridge/edit-versions.ts` holds the limits: 50 turns and 32 MB for a chat, 256 MB for
+  a host, 5 MB for a file. The oldest turns go first, and deleting the chat deletes its versions.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
@@ -2304,9 +2317,8 @@ is bundled into your plugin and needs no contract, grant or minimum host.
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
 It collects and stores nothing itself. Quirky's host can make these events from
-[Pi-Bolt chats](#capture-from-pi-bolt), and a host can store events for its own agent sessions once a
-person turns on [Observe](../reference/trace-observation.md). Nothing connects the two yet, so no chat
-is collected. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+[Pi-Bolt chats](#capture-from-pi-bolt). It stores them, and events from its other agent sessions, only
+once a person turns on [Observe](../reference/trace-observation.md) for the project and agent. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 
@@ -2424,23 +2436,23 @@ The `trajectory` module of the [Pi-Bolt extension](#agent-extensions) observes t
 requests, children, edits, compactions, retries and settlements. It sends Quirky identifiers, counts,
 fixed error classes and keyed fingerprints. Prompts, arguments, output, paths and error text stay in Pi.
 
-**Quirky collects nothing yet.** `src/main/trajectory-capture/trace-collection-gate.ts` always answers no,
-and no setting changes that. While it does, the module reads no event and sends only the question
-whether it may, and the chat's status strip says that Quirky isn't collecting. To open the gate, the
-consent policy has to return a grant for a host, workspace, chat and agent with:
+**Quirky collects nothing until a person turns on [Observe](../reference/trace-observation.md)** with
+`quirky observe enable --project <project>`. Until then the module reads no event and sends only the
+question whether it may, and the chat's status strip says that Quirky isn't collecting. Observe answers
+through the gate in `src/main/trajectory-capture/trace-collection-gate.ts`, with a grant for a host,
+workspace, chat and agent:
 
-- `project`, an opaque token for the project
-- `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
-  are deleted
-- `consumer`, which delivers through the `ingest` of Observe (`src/main/trace-observation`). Observe owns
-  consent, redaction, retention and deletion
-- `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
-  have no field for. Observe doesn't redact or delete these yet
+- `scope`, the opaque handles for the project, host and chat
+- `fingerprintKey`, a secret for this collection, replaced when it closes
+- `accept`, which takes events and returns their receipts, or `null` once collection has ended
+- `recordToolDetails`, for a consumer that wants each call's error class and input fingerprint. Version 1
+  events have no field for them, and Observe doesn't keep them.
 
-Observe refuses an event without the scope handles its `openCollection` gives. The grant can't carry
-those yet, so opening the gate starts with adding them.
+A person can also let Observe [copy the events to TrajectDB](../reference/trace-observation.md#export-to-trajectdb),
+with a trace for each attempt and a span for each call. That runs after a delivery is kept, so a hook never
+waits for it.
 
-The host reads the grant again for every delivery. Without one it drops the delivery, and the module
+The host asks for the grant again for every delivery. Without one it drops the delivery, and the module
 forgets everything unsent. It keeps only the identities of calls and children that are still open, so
 their endings count once if collection starts again under the same key. A running chat learns of a new
 grant when it next starts a run without one, or connects again.

@@ -6,6 +6,8 @@ import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths
 import { loadHostDescriptor, loadOrCreateHostInstallationId } from '../runtime/host-descriptor'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { TraceProjectCatalog } from './trace-session-scope'
+import { trajectdbTraceExport } from '../trajectory-store/trajectdb-trace-export'
+import { trajectoryStoreOwner } from '../trajectory-store/trajectory-store-host'
 import { TraceObservationService } from './trace-observation-service'
 
 const services = new WeakMap<QuirkyRuntimeService, TraceObservationService>()
@@ -71,6 +73,8 @@ export function startTraceObservation(
       consentHost: () => consentHost(getProfileUserDataPath()),
       catalog: () => localCatalog(runtime, store)
     })
+    // Opens nothing by itself: it asks for the store once a grant names it.
+    service.connectStore(trajectdbTraceExport(trajectoryStoreOwner))
     setTraceObservation(runtime, service)
     void service.start()
     return service
