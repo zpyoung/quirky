@@ -10,12 +10,11 @@ import {
 } from '../../../shared/harness-bridge/present-report'
 import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { CHECKS_LIMIT_MS } from '../../native-chat/evidence-cards/evidence-cards'
 import { reportAsWritten, reportViewId } from '../../native-chat/evidence-cards/report-view-id'
 import { defineHostModule, hostRequest, type HostModuleCall } from './host-module'
 
 const { requests } = PRESENT_CONTRACT
-// Judging a large repository takes a while, and the tool waits four seconds for its answer.
-const CHECKS_LIMIT_MS = 2000
 type PresentCall = z.infer<typeof requests.publish.params>
 type Published = z.infer<typeof requests.publish.result>
 type Receipt = Extract<Published, { status: 'shown' }>['receipt']

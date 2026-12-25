@@ -6,7 +6,11 @@ import {
   type AgentJournalItemIdentity
 } from '../../../shared/agent-session-journal-types'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
-import { chatReviewNoticeBody, type ChatReviewVerdict } from '../../../shared/native-chat-review'
+import {
+  chatReviewLink,
+  chatReviewNoticeBody,
+  type ChatReviewVerdict
+} from '../../../shared/native-chat-review'
 import { VERIFICATION_CHECKS_PRESENTATION } from '../../../shared/verification-checklist'
 import { claudeBackgroundTaskBody } from '../../claude/claude-background-task-row-journal'
 import {
@@ -410,6 +414,21 @@ describe('the CI of the commit a chat is on', () => {
     const { ui, ran, restart } = await pushed([{ conclusion: 'failure' }], 'failed')
     ran([{}])
     await restart()
+    expect(ui()).toMatchObject({ status: 'passed' })
+  })
+
+  it('is read for a GitLab merge request, whose row names no commit', async () => {
+    const { chat, append, turn, ui } = await openObservedChat('git')
+    await turn('turn-1', 'running')
+    chat.write('src/retry.ts', 'edited\n')
+    chat.commit()
+    chat.world.ci = [ciCheck('ui 1')]
+    const link = chatReviewLink('https://gitlab.com/acme/app/-/merge_requests/7')
+    if (!link) {
+      throw new Error('not a GitLab link')
+    }
+    await append('opened', chatReviewNoticeBody({ kind: 'opened', review: link }), 'turn-1')
+    await turn('turn-1', 'completed')
     expect(ui()).toMatchObject({ status: 'passed' })
   })
 })

@@ -277,6 +277,7 @@ async function openedAfter(earlier: string) {
       clearStatus: (module) => chat.cleared.push(module)
     }
     session.opened(file, notes, async () => ({
+      turnId: 'turn-1',
       stop: new AbortController().signal,
       messageTakenAt: null,
       messageWaiting: () => false
