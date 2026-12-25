@@ -76,12 +76,18 @@ async function replay(scratch) {
   const start = () => {
     const store = new index.IndexStore(index.openIndexDb(scratch))
     const sessions = new index.RefreshSessions(store)
-    return { store, sessions, observations: index.openObservations(scratch) }
+    return {
+      store,
+      sessions,
+      observations: index.openObservations(scratch),
+      mappings: index.openMappings(scratch)
+    }
   }
   let opened = start()
   const stop = () => {
     opened.store.close()
     opened.observations.close()
+    opened.mappings?.close()
   }
   const call = async (name, input) => {
     const request = { method: 'call', projectKey, name, input }

@@ -9,7 +9,9 @@ const COLUMNS = [
   ['Sessions started', 'sessionsStarted'],
   ['Bound to a run', 'sessionsBoundToRuns'],
   ['Bound to a Workstream', 'sessionsBoundToWorkstreams'],
-  ['Prompts delivered', 'promptsDelivered']
+  ['Prompts delivered', 'promptsDelivered'],
+  ['Tabs opened', 'tabsOpened'],
+  ['Shells started', 'shellsStarted']
 ]
 
 function tableRow(cells) {

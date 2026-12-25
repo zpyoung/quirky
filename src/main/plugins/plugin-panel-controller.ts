@@ -144,7 +144,8 @@ export class PluginPanelController {
       binding.pluginKey,
       parsed.data.action,
       parsed.data.params,
-      ...(caller ? [caller] : [])
+      // only a live panel session gets here, so nothing else can claim to be one
+      ...(caller ? [{ ...caller, panel: true as const }] : [])
     )
     return this.isCurrent(ownerKey, sessionToken)
       ? result

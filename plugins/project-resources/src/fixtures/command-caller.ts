@@ -23,6 +23,25 @@ export const DESKTOP: Invocation = {
 }
 export const PAIRED: Invocation = { kind: 'paired-device', subject: 'device', projectKeys: [APP] }
 export const PAGE = 'https://example.com/guide'
+/** Claude opens as a chat here, and Codex only in a terminal. */
+export const AGENTS: Awaited<ReturnType<ResourceContext['sessions']['agents']>>['agents'] = [
+  {
+    id: 'claude',
+    label: 'Claude',
+    isDefault: true,
+    starts: [
+      { surface: 'chat', permissionMode: 'ask' },
+      { surface: 'terminal', permissionMode: 'accept-edits' },
+      { surface: 'terminal', permissionMode: 'plan' }
+    ]
+  },
+  {
+    id: 'codex',
+    label: 'Codex',
+    isDefault: false,
+    starts: [{ surface: 'terminal', permissionMode: 'own-settings' }]
+  }
+]
 
 const savedSchema = z.object({
   ok: z.literal(true),
@@ -42,6 +61,8 @@ export function prepareResourceCommands() {
   const host: {
     directory: string
     approved: string[]
+    /** How often the owner took each project back. */
+    withdrawals: Record<string, number>
     worktrees: ProjectCatalog['worktrees']
     files: {
       pick: Mock<FileReferencesContext['pick']>
@@ -69,20 +90,46 @@ export function prepareResourceCommands() {
       decisions: Mock<ResourceContext['projectActivity']['decisions']>
       open: Mock<ResourceContext['projectActivity']['open']>
     }
+    availability: { check: Mock<ResourceContext['availability']['check']> }
+    sessions: {
+      agents: Mock<ResourceContext['sessions']['agents']>
+      launch: Mock<ResourceContext['sessions']['launch']>
+      receipt: Mock<ResourceContext['sessions']['receipt']>
+      draftLoop: Mock<ResourceContext['sessions']['draftLoop']>
+      loopStart: Mock<ResourceContext['sessions']['loopStart']>
+      inspect: Mock<ResourceContext['sessions']['inspect']>
+    }
+    tabs: {
+      find: Mock<ResourceContext['workspaceTabs']['find']>
+      open: Mock<ResourceContext['workspaceTabs']['open']>
+      startTerminal: Mock<ResourceContext['workspaceTabs']['startTerminal']>
+    }
   } = {
     directory: '',
     approved: [],
+    withdrawals: {},
     worktrees: [],
     files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
     captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
     requests: { verify: vi.fn(), send: vi.fn() },
     liveResources: { open: vi.fn(), subscribe: vi.fn(), next: vi.fn(), release: vi.fn() },
     resourceViews: { open: vi.fn() },
-    projectActivity: { sessions: vi.fn(), decisions: vi.fn(), open: vi.fn() }
+    projectActivity: { sessions: vi.fn(), decisions: vi.fn(), open: vi.fn() },
+    availability: { check: vi.fn() },
+    sessions: {
+      agents: vi.fn(),
+      launch: vi.fn(),
+      receipt: vi.fn(),
+      draftLoop: vi.fn(),
+      loopStart: vi.fn(),
+      inspect: vi.fn()
+    },
+    tabs: { find: vi.fn(), open: vi.fn(), startTerminal: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
     host.approved = [APP, TWIN, NOTES]
+    host.withdrawals = {}
     host.worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
     host.files.pick.mockReset().mockResolvedValue({ status: 'cancelled' })
     host.files.inspect.mockReset().mockImplementation(async ({ references }) => ({
@@ -101,6 +148,25 @@ export function prepareResourceCommands() {
     host.projectActivity.sessions.mockReset().mockResolvedValue({ sessions: [], total: 0 })
     host.projectActivity.decisions.mockReset().mockResolvedValue({ decisions: [], total: 0 })
     host.projectActivity.open.mockReset().mockResolvedValue({ result: 'opened' })
+    host.availability.check.mockReset().mockResolvedValue({ available: true })
+    host.sessions.agents.mockReset().mockResolvedValue({ agents: AGENTS })
+    host.sessions.launch.mockReset()
+    host.sessions.receipt.mockReset().mockResolvedValue({ state: 'missing' })
+    host.sessions.draftLoop.mockReset().mockResolvedValue({ result: 'opened' })
+    host.sessions.loopStart.mockReset().mockResolvedValue({ state: 'draft' })
+    host.sessions.inspect.mockReset().mockResolvedValue({
+      found: false,
+      state: 'missing',
+      workspaceId: null,
+      hostId: null,
+      waitingReason: null
+    })
+    host.tabs.find.mockReset().mockImplementation(async ({ items }) => ({
+      neverOpened: false,
+      items: items.map(() => ({ state: 'absent' }))
+    }))
+    host.tabs.open.mockReset().mockResolvedValue({ status: 'opened' })
+    host.tabs.startTerminal.mockReset().mockResolvedValue({ status: 'started' })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -109,7 +175,7 @@ export function prepareResourceCommands() {
 
   /** Read anew each time, so a grant can end while a command waits. */
   function catalog(): ProjectCatalog {
-    const { approved, worktrees } = host
+    const { approved, withdrawals, worktrees } = host
     return {
       approved,
       projects: [
@@ -125,7 +191,8 @@ export function prepareResourceCommands() {
         approved.includes(NOTES)
       ),
       worktrees,
-      detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key))
+      detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key)),
+      withdrawals
     }
   }
 
@@ -138,6 +205,9 @@ export function prepareResourceCommands() {
       liveResources: host.liveResources,
       resourceViews: host.resourceViews,
       projectActivity: host.projectActivity,
+      availability: host.availability,
+      sessions: host.sessions,
+      workspaceTabs: host.tabs,
       projects: { catalog: async () => catalog() },
       profile: { directory: async () => ({ path: host.directory, generation: 'one' }) }
     }

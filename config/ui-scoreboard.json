@@ -1581,6 +1581,44 @@
       "runId": 51796506211,
       "specs": ["tests/e2e/consult-issue-export.spec.ts", "tests/e2e/native-chat-reply.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "system-explorer-requirements",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": ["tests/e2e/system-explorer-requirements.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-start-work",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/project-resources-start.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-workspace-presets",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/project-resources-presets.spec.ts",
+        "tests/e2e/project-resources-preset-retries.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-list-labels",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

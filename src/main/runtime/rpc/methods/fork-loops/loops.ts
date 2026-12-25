@@ -2,7 +2,10 @@ import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
-import { assertRpcLaunchPermissionMode } from '../../agent-launch-permission-admission'
+import {
+  assertRpcLaunchPermissionMode,
+  isPairedLaunchCaller
+} from '../../agent-launch-permission-admission'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import {
   LoopBindTabParamsSchema,
@@ -17,7 +20,7 @@ import {
   LoopStopParamsSchema,
   LoopTargetParamsSchema
 } from './loops-schemas'
-import { requireLoopService } from './service-binding'
+import { requireLoopService, requireLoopStartDrafts } from './service-binding'
 
 /**
  * RPC surface of the loop service. Handlers rethrow the service's `LoopStoreError` untouched so
@@ -28,13 +31,20 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.create,
     permission: 'workspace',
     params: LoopCreateParamsSchema,
-    handler: (params, context) => {
+    handler: ({ operationId, ...params }, context) => {
       const { agent } = params
       if (!isTuiAgent(agent)) {
         throw new InvalidArgumentError('Unsupported loop agent')
       }
       assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
-      return requireLoopService(context.runtime).create({ ...params, agent })
+      const input = { ...params, agent }
+      return operationId === undefined
+        ? requireLoopService(context.runtime).create(input)
+        : requireLoopStartDrafts(context.runtime).create(
+            input,
+            operationId,
+            isPairedLaunchCaller(context)
+          )
     }
   }),
   defineMethod({

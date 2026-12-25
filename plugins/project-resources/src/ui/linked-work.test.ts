@@ -102,6 +102,7 @@ beforeEach(() => {
         placements: [],
         associations: linked.map(({ association: { target } }) => place(target.id, target.name)),
         inherited: [],
+        starts: [],
         health: [],
         nextCursor: null
       }),
@@ -252,6 +253,7 @@ it('names the work that deleting a collection unlinks, including one added meanw
       placements: [],
       associations,
       inherited: [],
+      starts: [],
       health: [],
       nextCursor: null
     })
