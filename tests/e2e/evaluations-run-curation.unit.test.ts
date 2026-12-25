@@ -88,7 +88,8 @@ async function setup(play: (run: TwoRepositoryRun) => Promise<void> = playToTheE
   const provides = manifests.pipelines.contributes.provides ?? []
   const provider = await preparePlugin(pipelines, [
     ...manifests.pipelines.contributes.commands.map(({ id }) => id),
-    ...provides.map(({ handler }) => handler)
+    ...provides.map(({ handler }) => handler),
+    ...(manifests.pipelines.contributes.liveResources ?? []).map(({ handler }) => handler)
   ])
   const invoke = await preparePlugin(
     evaluations,
