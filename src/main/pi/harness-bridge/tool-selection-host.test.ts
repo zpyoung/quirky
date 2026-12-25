@@ -26,6 +26,16 @@ it('keeps pinned tools and everything that isn’t one of Pi’s own', () => {
   expect(toolsToHoldBack({ task: 'explore', pins: ['edit'] }, active, 'folder')).toEqual(['bash'])
 })
 
+it('holds back Quirky’s own code tools by task and keeps a pinned one', () => {
+  const code = ['quirky_references', 'quirky_diagnostics']
+  const hold = (task: 'explore' | 'verify' | 'edit', pins: string[] = []) =>
+    toolsToHoldBack({ task, pins }, tools(['read', 'grep', 'find', ...code], 'extension'), 'folder')
+  expect(hold('explore')).toEqual(['quirky_diagnostics'])
+  expect(hold('verify')).toEqual(['quirky_references'])
+  expect(hold('verify', ['quirky_references'])).toEqual([])
+  expect(hold('edit')).toEqual([])
+})
+
 it('keeps the shell where it is the only way to search', () => {
   const active = tools(['read', 'bash', 'edit', 'write'])
   expect(toolsToHoldBack({ task: 'explore', pins: [] }, active, 'folder')).toEqual([
@@ -87,6 +97,16 @@ it.each([
     restore,
     others: rest.map((name) => ({ name }))
   })
+})
+
+it('finds a code tool that is held back', async () => {
+  await expect(
+    ask(
+      'find',
+      { query: 'who are the callers', task: 'verify', heldBack: ['quirky_references', 'edit'] },
+      async () => ({ capabilities: [], complete: true })
+    )
+  ).resolves.toMatchObject({ restore: ['quirky_references'], others: [{ name: 'edit' }] })
 })
 
 it('names everything there is when no word fits', async () => {
