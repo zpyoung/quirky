@@ -380,10 +380,15 @@ describe('terminal subscribe buffering', () => {
   })
 })
 
-describe('mobile subscribe residual metadata', () => {
-  it.each([undefined, 5, 12])(
-    'strips a snapshot-boundary query without changing transformed span rawLength %s',
-    async (transformedRawLength) => {
+describe('subscribe residual metadata', () => {
+  it.each([
+    { viewer: 'phone', transformedRawLength: undefined },
+    { viewer: 'phone', transformedRawLength: 5 },
+    { viewer: 'phone', transformedRawLength: 12 },
+    { viewer: 'desktop', transformedRawLength: 12 }
+  ])(
+    'strips a snapshot-boundary query and sends a $viewer transformed output of rawLength $transformedRawLength',
+    async ({ viewer, transformedRawLength }) => {
       vi.useFakeTimers()
       const controller = new AbortController()
       try {
@@ -406,10 +411,11 @@ describe('mobile subscribe residual metadata', () => {
           }),
           getTerminalSize: vi.fn().mockReturnValue({ cols: 40, rows: 24 })
         })
-        const stream = startSubscribe(runtime, binaryParams, {
-          connectionId: 'phone-connection',
-          signal: controller.signal
-        })
+        const stream = startSubscribe(
+          runtime,
+          viewer === 'phone' ? binaryParams : desktopBinaryParams,
+          { connectionId: `${viewer}-connection`, signal: controller.signal }
+        )
         await vi.runOnlyPendingTimersAsync()
         expect(releaseSnapshot).toBeTypeOf('function')
         emitOutput?.('before\x1b[6nafter', { seq: 15, rawLength: 15 })
@@ -445,9 +451,18 @@ describe('mobile subscribe residual metadata', () => {
             ? []
             : [
                 {
-                  opcode: TerminalStreamOpcode.OutputSpan,
                   seq: 15 + transformedRawLength,
-                  payload: { data: 'PAINT', rawLength: transformedRawLength, transformed: true }
+                  // Installed phones cannot decode OutputSpan.
+                  ...(viewer === 'phone'
+                    ? { opcode: TerminalStreamOpcode.Output, payload: 'PAINT' }
+                    : {
+                        opcode: TerminalStreamOpcode.OutputSpan,
+                        payload: {
+                          data: 'PAINT',
+                          rawLength: transformedRawLength,
+                          transformed: true
+                        }
+                      })
                 }
               ])
         ])
