@@ -41,7 +41,12 @@ export async function readTurnSource(
     const tree = side === 'before' ? own.fromTree : own.toTree
     const listed = await gitExecFileAsync(['ls-tree', '-l', '-z', tree, '--', path], { cwd })
     const [, blob, size] = REGULAR_FILE.exec(listed.stdout) ?? []
-    if (blob === undefined || Number(size) > MAX_SOURCE_BYTES) {
+    // A folder's name with a slash would list the files in it.
+    if (
+      !listed.stdout.endsWith(`\t${path}\0`) ||
+      blob === undefined ||
+      Number(size) > MAX_SOURCE_BYTES
+    ) {
       return { ok: false }
     }
     const { stdout } = await gitExecFileAsync(['cat-file', 'blob', blob], {

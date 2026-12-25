@@ -22,7 +22,10 @@ import {
   type ReviewRequest
 } from './behavior-reviews'
 
-export type TurnPluginHost = AnalyzerPort & Pick<PluginService, 'findValidPlugin' | 'options'>
+export type TurnPluginHost = AnalyzerPort & {
+  findValidPlugin: (key: string) => { projectScopes?: string[] } | null
+  options: Pick<PluginService['options'], 'projectCatalog' | 'sourceSnapshots'>
+}
 
 export type TurnChangesSource = {
   sessionId: string
