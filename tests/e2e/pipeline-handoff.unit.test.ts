@@ -1,6 +1,7 @@
 import { assessHandoffOperation, type HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import { HANDOFF_INTERRUPTED_WRITE, HANDOFF_SCENARIO } from '@quirky/plugin-sdk/handoff-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
+import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 import {
   closeOneOffPipelineRuns,
   OneOffPipelineRun,
@@ -175,6 +176,37 @@ describe('pipeline handoffs', () => {
     expect(f.starts).toHaveLength(1)
   })
 
+  it('keeps a check that started while the handoff was being prepared', async () => {
+    const f = new OneOffPipelineRun()
+    const [required] = HANDOFF_SCENARIO.resources
+    f.sources.readResource = async () => required?.found ?? null
+    await f.start({
+      handoff: { policy: 'clean', resources: required ? [required.ref] : [] },
+      gate: { ...shellGate, attempts: 5 }
+    })
+    f.output = 'one failure'
+    await f.handOver(0)
+    f.output = ''
+    let finishCheck = (): void => undefined
+    let checking: ReturnType<OneOffPipelineRun['handOver']> | null = null
+    f.sources.readResource = async () => {
+      await new Promise<void>((started) => {
+        f.beforeCheck = () => {
+          started()
+          return new Promise<void>((resolve) => {
+            finishCheck = resolve
+          })
+        }
+        checking = f.handOver(0)
+      })
+      return null
+    }
+    await f.tick()
+    finishCheck()
+    expect(await checking).toMatchObject({ outcome: 'passed' })
+    expect(f.pendingDecision).toBeUndefined()
+  })
+
   it('waits for the owner when a required input is withdrawn, then starts once it is allowed', async () => {
     const f = new OneOffPipelineRun()
     const [required] = HANDOFF_SCENARIO.resources
@@ -243,6 +275,41 @@ describe('pipeline handoffs', () => {
     await f.answer('allow-more')
     expect(f.starts).toHaveLength(4)
   })
+
+  it.each(['scope', 'advice'] as const)(
+    'replaces an agent that is lost while its %s is read before keeping it',
+    async (read) => {
+      const f = new OneOffPipelineRun()
+      await f.start({ handoff: { policy: 'adaptive' }, gate: { ...shellGate, attempts: 9 } })
+      f.output = 'one failure'
+      await f.handOver(0)
+      const { get } = f.scope
+      let reads = 0
+      const loseOnce = async (lastRead: number) => {
+        reads += 1
+        if (reads === lastRead) {
+          f.loseSession()
+          await syncScopeEvents(projectKey, f, Date.now() + 60_000)
+        }
+      }
+      if (read === 'scope') {
+        f.scope.get = async (project, scopeId) => {
+          const found = await get(project, scopeId)
+          await loseOnce(2)
+          return found
+        }
+      } else {
+        f.sources.advice = async () => {
+          await loseOnce(1)
+          return null
+        }
+      }
+      await f.tick()
+      expect(f.stage.sessions[0]?.endedAt).not.toBeNull()
+      await f.tick()
+      expect(f.starts).toHaveLength(2)
+    }
+  )
 
   it('passes a rejection on as evidence only when the reviewer it started wrote it', async () => {
     const rejected = async (byReviewer: boolean, policy: HandoffPolicy) => {
