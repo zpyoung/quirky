@@ -45,7 +45,7 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_create',
     description:
-      'Create a workstream with home docs and optional local or remote repo and folder members. For work on an existing issue, pass tracker from the issue result (namespace, projectKey, uid, id, revision); a name or goal mentioning the issue does not link it. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
+      'Create a workstream with home docs and optional members. initialRepos creates a worktree in each repo on this host; pass existing worktrees or folders, including remote ones, in attachedWorkspaces. A repo whose worktree cannot be created is left out: compare members with your request and read the reason in the returned activity. For work on an existing issue, pass tracker from the issue result (namespace, projectKey, uid, id, revision); a name or goal mentioning the issue does not link it. Set launchOrchestrator to start its coordinator; reuse operationId when retrying. Returns before startup finishes: orchestratorSessionId is null while starting. Read workstreams_show for the session ID or stopReason if stopped.',
     inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
   },
   {

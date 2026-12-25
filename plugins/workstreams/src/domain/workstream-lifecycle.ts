@@ -15,6 +15,7 @@ import {
   buildSeedDocuments,
   slugifyWorkstreamName,
   type TrackerLink,
+  type WorkstreamActivity,
   type WorkstreamMember,
   type WorkstreamRecord
 } from './workstream-types'
@@ -196,6 +197,7 @@ export class WorkstreamLifecycle {
     }
 
     const usedBranches = new Set<string>()
+    const refusedRepos: WorkstreamActivity[] = []
     for (const [idx, repoReq] of (input.initialRepos ?? []).entries()) {
       if (!this.ports.workspaces) {
         continue
@@ -239,6 +241,16 @@ export class WorkstreamLifecycle {
           isFolder: false,
           attachedAt: now,
           createdByOpId: input.operationId
+        })
+      } else {
+        const label = repoReq.label ? `${repoReq.label} (${repoReq.repoId})` : repoReq.repoId
+        refusedRepos.push({
+          id: `act_${randomUUID().slice(0, 8)}`,
+          kind: 'lifecycle',
+          actor: 'workstreams',
+          summary: `Repo ${label} was not added: ${wtRes.reason}`,
+          payload: { refusedRepoId: repoReq.repoId, code: wtRes.code },
+          createdAt: now
         })
       }
     }
@@ -295,7 +307,8 @@ export class WorkstreamLifecycle {
           summary: `Workstream "${input.name}" created`,
           payload: null,
           createdAt: now
-        }
+        },
+        ...refusedRepos
       ],
       decisions: [],
       rules: [],

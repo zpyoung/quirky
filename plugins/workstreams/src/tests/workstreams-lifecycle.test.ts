@@ -438,6 +438,52 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
     db.close()
   })
 
+  it('keeps the reason for a repo the host refuses in the workstream and tells its coordinator', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const createWorktree = workspaces.createWorktree
+    workspaces.createWorktree = async (input) =>
+      input.repoId === 'web-repo'
+        ? {
+            status: 'refused',
+            code: 'peer_offline',
+            reason: 'Web is on another host, so worktrees cannot be created for it here.'
+          }
+        : createWorktree(input)
+    const launch = vi.fn<Context['sessions']['launch']>(async () => startedOrchestrator)
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions: sessionPorts(launch) })
+
+    try {
+      const created = await lifecycle.create({
+        operationId: 'partial-create',
+        projectKey: 'project:p1',
+        name: 'Partial',
+        initialRepos: [{ repoId: 'api-repo' }, { repoId: 'web-repo', label: 'Web' }]
+      })
+      if (created.status !== 'created') {
+        throw new Error(created.reason)
+      }
+      await lifecycle.whenIdle()
+
+      const saved = db.getWorkstream('project:p1', created.workstream.id)!
+      expect(saved.members.map((member) => member.repoId)).toEqual([null, 'api-repo'])
+      const missing =
+        'Repo Web (web-repo) was not added: Web is on another host, so worktrees cannot be created for it here.'
+      for (const workstream of [created.workstream, saved]) {
+        expect(workstream.activity.filter((entry) => entry.payload)).toEqual([
+          expect.objectContaining({
+            summary: missing,
+            payload: { refusedRepoId: 'web-repo', code: 'peer_offline' }
+          })
+        ])
+      }
+      expect(launch.mock.calls[0]?.[0].systemPrompt).toContain(missing)
+    } finally {
+      await lifecycle.whenIdle()
+      db.close()
+    }
+  })
+
   it('excludes restricted one-off scopes from normal lists and forbids expansion and reopen', () => {
     const db = new WorkstreamsDb(':memory:')
     const lifecycle = new WorkstreamLifecycle(db, {})
