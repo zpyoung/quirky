@@ -71,6 +71,7 @@ function asApprovalMethod(method: string): OwnerApprovalMethod | null {
     case 'ownerApprovals.submit':
     case 'ownerApprovals.withdraw':
     case 'ownerApprovals.changes':
+    case 'ownerApprovals.acknowledge':
       return method
     default:
       return null

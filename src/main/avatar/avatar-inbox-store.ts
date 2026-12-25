@@ -1,20 +1,31 @@
+import {
+  ownerAnswerOf,
+  withoutOwnerAnswer,
+  type StoredInboxItem
+} from '../../shared/avatar/avatar-owner-answer'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type InboxItem,
-  type InboxItemState
+  type InboxItemState,
+  type OwnerAnswerDelivery
 } from '../../shared/avatar/avatar-types'
 import { parseStoredJson, type AvatarDatabase } from './avatar-database'
 
 const SETTLED_ITEM_STATES: readonly InboxItemState[] = ['resolved', 'settled']
 
-function toItem(row: Record<string, unknown> | undefined): InboxItem | null {
+function toStoredItem(row: Record<string, unknown> | undefined): InboxItem | null {
   if (row === undefined || typeof row.item_json !== 'string') {
     return null
   }
   const parsed = inboxItemSchema.safeParse(parseStoredJson(row.item_json))
   return parsed.success ? parsed.data : null
+}
+
+function toItem(row: Record<string, unknown> | undefined): InboxItem | null {
+  const stored = toStoredItem(row)
+  return stored === null ? null : withoutOwnerAnswer(stored)
 }
 
 function items(rows: Record<string, unknown>[]): InboxItem[] {
@@ -32,27 +43,87 @@ export class AvatarInboxStore {
     private readonly now: () => number = Date.now
   ) {}
 
-  /** Inserts or replaces an item whole. Original words are capped at 4000 characters. */
+  /**
+   * Inserts or replaces an item whole. Original words are capped at 4000 characters. A stored
+   * owner answer stays, and one on the given item is ignored.
+   */
   save(item: InboxItem): InboxItem {
-    const stored = { ...item, originalText: item.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX) }
+    const stored = {
+      ...withoutOwnerAnswer(item),
+      originalText: item.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX)
+    }
+    this.write(
+      stored,
+      `CASE WHEN json_type(avatar_inbox_items.item_json, '$.ownerAnswer') IS NULL THEN excluded.item_json
+         ELSE json_set(excluded.item_json, '$.ownerAnswer', json(json_extract(avatar_inbox_items.item_json, '$.ownerAnswer'))) END`
+    )
+    return stored
+  }
+
+  private write(item: InboxItem, replacement: string): void {
     this.database.write((db) =>
       db
         .prepare(
           `INSERT INTO avatar_inbox_items (id, host_id, remote_item_id, state, deadline_ms, item_json)
            VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET host_id = excluded.host_id, remote_item_id = excluded.remote_item_id,
-             state = excluded.state, deadline_ms = excluded.deadline_ms, item_json = excluded.item_json`
+             state = excluded.state, deadline_ms = excluded.deadline_ms, item_json = ${replacement}`
         )
         .run(
-          stored.id,
-          stored.hostId,
-          stored.remoteItemId,
-          stored.state,
-          stored.deadlineAt,
-          JSON.stringify(stored)
+          item.id,
+          item.hostId,
+          item.remoteItemId,
+          item.state,
+          item.deadlineAt,
+          JSON.stringify(item)
         )
     )
-    return stored
+  }
+
+  private storedItem(id: string): InboxItem | null {
+    return toStoredItem(
+      this.database
+        .connection()
+        .prepare('SELECT item_json FROM avatar_inbox_items WHERE id = ?')
+        .get(id)
+    )
+  }
+
+  ownerAnswer(id: string): OwnerAnswerDelivery | undefined {
+    const stored = this.storedItem(id)
+    return stored === null ? undefined : ownerAnswerOf(stored)
+  }
+
+  ownerAnswers(): { item: InboxItem; ownerAnswer: OwnerAnswerDelivery }[] {
+    return this.database
+      .connection()
+      .prepare(
+        "SELECT item_json FROM avatar_inbox_items WHERE json_type(item_json, '$.ownerAnswer') IS NOT NULL ORDER BY rowid"
+      )
+      .all()
+      .flatMap((row) => {
+        const stored = toStoredItem(row)
+        const ownerAnswer = stored === null ? undefined : ownerAnswerOf(stored)
+        return stored === null || ownerAnswer === undefined
+          ? []
+          : [{ item: withoutOwnerAnswer(stored), ownerAnswer }]
+      })
+  }
+
+  changeOwnerAnswers(
+    ids: readonly string[],
+    change: (current: OwnerAnswerDelivery) => OwnerAnswerDelivery
+  ): void {
+    this.database.write(() => {
+      for (const id of ids) {
+        const stored = this.storedItem(id)
+        const current = stored === null ? undefined : ownerAnswerOf(stored)
+        if (stored !== null && current !== undefined) {
+          const next: StoredInboxItem = { ...stored, ownerAnswer: change(current) }
+          this.write(next, 'excluded.item_json')
+        }
+      }
+    })
   }
 
   get(id: string): InboxItem | null {
@@ -124,7 +195,8 @@ export class AvatarInboxStore {
   transition(
     ids: readonly string[],
     from: readonly InboxItemState[],
-    change: (item: InboxItem) => InboxItem
+    change: (item: InboxItem) => InboxItem,
+    ownerAnswer?: OwnerAnswerDelivery
   ): InboxItem[] {
     return this.database.write(() => {
       const changed: InboxItem[] = []
@@ -133,7 +205,12 @@ export class AvatarInboxStore {
         if (current === null || !from.includes(current.state)) {
           continue
         }
-        changed.push(this.save({ ...change(current), updatedAt: this.now() }))
+        const next = this.save({ ...change(current), updatedAt: this.now() })
+        if (ownerAnswer !== undefined) {
+          const accepted: StoredInboxItem = { ...next, ownerAnswer }
+          this.write(accepted, 'excluded.item_json')
+        }
+        changed.push(next)
       }
       return changed
     })
@@ -170,7 +247,10 @@ export class AvatarInboxStore {
     })
   }
 
-  /** Drops resolved and settled items not updated for 7 days. Returns how many were dropped. */
+  /**
+   * Drops resolved and settled items not updated for 7 days, except those whose owner answer is
+   * still waiting. Returns how many were dropped.
+   */
   prune(): number {
     const cutoff = this.now() - AVATAR_RESOLVED_ITEM_RETENTION_MS
     return this.database.write((db) =>
@@ -179,7 +259,8 @@ export class AvatarInboxStore {
           .prepare(
             `DELETE FROM avatar_inbox_items
              WHERE state IN (${placeholders(SETTLED_ITEM_STATES.length)})
-               AND json_extract(item_json, '$.updatedAt') < ?`
+               AND json_extract(item_json, '$.updatedAt') < ?
+               AND json_extract(item_json, '$.ownerAnswer.state') IS NOT 'pending'`
           )
           .run(...SETTLED_ITEM_STATES, cutoff).changes
       )

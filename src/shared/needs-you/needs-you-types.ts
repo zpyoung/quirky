@@ -35,7 +35,12 @@ export type NeedsYouItem = InboxItem & {
   answerShape: NeedsYouAnswerShape
   counted: boolean
   waitStartAt: number
+  /** Whether the plugin that asked has your answer; only on an answered plugin approval. */
+  answerDelivery?: NeedsYouAnswerDelivery
 }
+
+/** `unconfirmed` means nothing proves the plugin got it. */
+export type NeedsYouAnswerDelivery = 'pending' | 'acknowledged' | 'unconfirmed'
 
 export type NeedsYouStreamFrame =
   | { type: 'ready'; cursor: string }

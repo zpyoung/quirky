@@ -45,14 +45,12 @@ function onlyDecision(host: PluginRecoveryHost) {
   return decision
 }
 
-function answer(host: PluginRecoveryHost, optionId: string) {
-  return host.approvals.resolve({
-    pluginKey: 'quirky.workstreams',
-    projectKey,
-    correlationId: onlyDecision(host).id,
-    optionId,
-    actor: 'owner'
-  })
+function card(host: PluginRecoveryHost): string {
+  return host.questionCard(projectKey, onlyDecision(host).id)
+}
+
+function answer(host: PluginRecoveryHost, optionId: string): Promise<unknown> {
+  return host.answer(card(host), optionId)
 }
 
 /** Creation answers before its orchestrator starts, so wait for the saved outcome. */
@@ -220,18 +218,17 @@ async function askedWorkstream(): Promise<PluginRecoveryHost> {
   return host
 }
 
-it('asks again after a host exit loses an answer nobody had read', async () => {
+it('keeps an answer nobody had read across a host exit, and takes no second one', async () => {
   const host = await askedWorkstream()
-  expect(answer(host, 'yes')).toMatchObject({ ok: true })
+  const asked = card(host)
+  await answer(host, 'yes')
   host.restart()
+  await expect(host.answer(asked, 'no')).rejects.toThrow()
   await runBackgroundWork(host)
 
-  // The answer itself is gone, but the question is back and takes one again.
-  expect(onlyDecision(host)).toMatchObject({ state: 'waiting-on-you', answerOptionId: null })
-  expect(countWork(host, projectKey).promptsDelivered).toBe(0)
-  expect(answer(host, 'yes')).toMatchObject({ ok: true })
-  await runBackgroundWork(host)
+  expect(card(host)).toBe(asked)
   expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'yes' })
+  expect(host.ledger.pendingOwnerAnswers()).toEqual([])
   const counters = countWork(host, projectKey)
   expect(counters.promptsDelivered).toBe(1)
   recordObservation({
@@ -239,10 +236,45 @@ it('asks again after a host exit loses an answer nobody had read', async () => {
     owner,
     exit: 'after acceptance, before consumption',
     lost: 'host',
-    outcome: 'answer lost, question asked again, second answer delivered once',
+    outcome: 'answer kept, one prompt delivered, second answer refused',
     counters
   })
 })
+
+it.each([
+  { point: 'after intent', stage: 'requested', loss: 'host' },
+  { point: 'before acknowledgement', stage: 'answered', loss: 'host' },
+  { point: 'before acknowledgement', stage: 'answered', loss: 'worker' }
+] as const)(
+  'settles once after losing the $loss when the acknowledgement is $stage',
+  async ({ point, stage, loss }) => {
+    const host = await askedWorkstream()
+    await answer(host, 'yes')
+    host.advance(61_000)
+    const lost = host.boundaries.arm(`quirky.workstreams ownerApprovals.acknowledge ${stage}`, loss)
+    const interrupted = host.runJob('workstreams').catch(() => null)
+    await lost
+    if (loss === 'host') {
+      host.restart()
+    }
+    await interrupted
+    expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'yes' })
+
+    await runBackgroundWork(host)
+    await runBackgroundWork(host)
+    expect(host.ledger.pendingOwnerAnswers()).toEqual([])
+    const counters = countWork(host, projectKey)
+    expect(counters.promptsDelivered).toBe(1)
+    recordObservation({
+      request: 'owner answer',
+      owner,
+      exit: point,
+      lost: loss,
+      outcome: 'answer delivered until acknowledged, settled once',
+      counters
+    })
+  }
+)
 
 const SEND_EXITS: { point: string; boundary: string; loss: Loss }[] = [
   {
@@ -269,7 +301,7 @@ it.each(SEND_EXITS)(
   'delivers a consumed answer once after losing the $loss $point',
   async ({ point, boundary, loss }) => {
     const host = await askedWorkstream()
-    expect(answer(host, 'yes')).toMatchObject({ ok: true })
+    await answer(host, 'yes')
     host.advance(61_000)
     const lost = host.boundaries.arm(boundary, loss)
     const interrupted = host.runJob('workstreams').catch(() => null)
@@ -322,7 +354,7 @@ it.each(['none', 'host'] as const)(
       host.restart()
       await runBackgroundWork(host)
     }
-    expect(answer(host, 'approve')).toMatchObject({ ok: true })
+    await answer(host, 'approve')
     await runBackgroundWork(host)
 
     expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'approve' })
@@ -346,7 +378,7 @@ it.each(['worker', 'host'] as const)(
   async (loss) => {
     const host = await gatedOneOff()
     const before = readRuns(host, projectKey)[0]
-    expect(answer(host, 'approve')).toMatchObject({ ok: true })
+    await answer(host, 'approve')
     host.advance(61_000)
     await host.runJob('workstreams')
     const cursor = readAnswerCursor(host, projectKey)
