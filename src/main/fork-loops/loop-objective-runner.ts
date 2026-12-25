@@ -23,11 +23,12 @@ import {
 } from '../../shared/fork-loops/loop-decision'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
-import { LoopCheckpointRecorder } from './loop-checkpoint-recorder'
+import { LoopCheckpointRecorder, type CheckpointDecision } from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
 import { readOutputs } from './loop-output-files'
+import { LoopReferee } from './loop-referee'
 import { observeSignals } from './loop-signal-observer'
 import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
@@ -58,21 +59,24 @@ export class LoopObjectiveRunner {
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
   private readonly recorder: LoopCheckpointRecorder | null
+  private readonly referee: LoopReferee | null
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
     private readonly now: () => number
   ) {
-    const { checkpoints } = deps
+    const { checkpoints, referee } = deps
     this.recorder = checkpoints
       ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
       : null
+    this.referee = referee ? new LoopReferee(loopId, { ...deps, referee }, now) : null
   }
 
   /** Call on start and resume: earlier failed measurements stop counting against the loop. */
   begin(): void {
     this.attemptsSince = this.now()
+    this.referee?.begin()
     this.lastAssistantMessage = undefined
     this.workspaceMayHaveChanged()
   }
@@ -127,12 +131,14 @@ export class LoopObjectiveRunner {
       }
     }
     file(explanation)
-    if (!this.recorder || !base.loop.checkpoints || action.kind === 'observe') {
+    const recorder = base.loop.checkpoints ? this.recorder : null
+    const referee = base.loop.referee ? this.referee : null
+    if ((!recorder && !referee) || action.kind === 'observe') {
       return action
     }
     const stands = (): boolean =>
       structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
-    const checked = await this.recorder.afterDecision({
+    let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
       input,
       action,
@@ -140,7 +146,22 @@ export class LoopObjectiveRunner {
       iteration: this.lastAttempt(explanation.scope ?? LOOP_EVIDENCE_SCOPE),
       workspaceInput: this.input,
       stands
-    })
+    })) ?? { kind: 'proceed' }
+    if (referee && checked.kind === 'proceed' && stands()) {
+      const advised = await referee.afterDecision({ loop, input, action, explanation, stands })
+      if (advised.kind === 'wait') {
+        return { kind: 'wait', until: advised.until, reason: 'pacing' }
+      }
+      if (advised.kind === 'escalate') {
+        const { detail } = advised
+        file({ ...explanation, outcome: 'best-effort', reason: 'no-progress', detail })
+        return { kind: 'pause', reason: 'no-progress', detail }
+      }
+      if (advised.kind === 'backtrack' && this.recorder) {
+        const { checkpoint, why } = advised
+        checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+      }
+    }
     if (checked.kind === 'restored') {
       this.workspaceMayHaveChanged()
       this.deps.changed(this.loopId)

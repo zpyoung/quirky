@@ -1,5 +1,6 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
 import type { HandoffManifest, HandoffPolicy } from '@quirky/plugin-sdk/handoff'
+import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
@@ -151,6 +152,7 @@ export type StageDecisionKind =
   | 'stuck-hard-limit'
   | 'unanswered-question'
   | 'handoff-paused'
+  | 'progress-stalled'
 
 export type StageDecisionRecord = {
   decisionId: string
@@ -214,6 +216,8 @@ export type StageRunState = {
   }
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
+  /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
+  referee?: RefereeRecord[]
 }
 
 export type OneOffMetadata = {

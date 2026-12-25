@@ -87,6 +87,15 @@ The new session works in the same folder, so it can still read files that earlie
 --no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
 safely; the detail says why.
 
+### Ask whether the approach still pays off
+
+`QUIRKY loop edit <loopId> --referee advise` records, after each iteration of a loop that has an
+objective, whether to keep going, start over, go back or ask, with the iterations it is based on. The
+rail shows it on the iteration. Nothing else changes. `--referee act` also lets the loop follow it:
+wait, pause as `no-progress`, start a new session (with `--handoff adaptive`), or restore a checkpoint
+(with automatic recovery). Limits, stops and `--no-progress` always come first, and advice never
+completes a loop. `--no-referee` turns it off.
+
 ### Set limits
 
 No `--max-*` flag means no cap on that measure, so set at least one for unattended runs.

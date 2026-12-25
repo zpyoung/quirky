@@ -1,4 +1,5 @@
 import type { HandoffPolicy, HandoffResourceRef } from '@quirky/plugin-sdk/handoff'
+import type { RefereeMode } from '@quirky/plugin-sdk/referee'
 import { z } from 'zod'
 
 export const PIPELINE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/
@@ -89,6 +90,17 @@ export const stageHandoffSchema = z.strictObject({
     .optional()
 })
 
+/**
+ * Asks after each failed attempt whether the approach still pays off. `advise` only records the
+ * answer, `act` may follow it, and `experiment` may only go on or start a new session.
+ */
+export const stageRefereeSchema = z.strictObject({
+  mode: z.enum(['advise', 'act', 'experiment']) satisfies z.ZodType<RefereeMode>,
+  minConfidence: z.number().min(0).max(1).optional(),
+  /** Attempts that must follow one new session before the next. */
+  cooldown: z.number().int().min(1).max(10).optional()
+})
+
 const roundSideSchema = z.strictObject({
   cast: stageCastSchema.nullable().default(null),
   skill: z.string().max(256).nullable().default(null),
@@ -155,6 +167,7 @@ export const pipelineStageSchema = z.strictObject({
   cast: stageCastSchema.nullable().default(null),
   continueSession: z.boolean().default(false),
   handoff: stageHandoffSchema.optional(),
+  referee: stageRefereeSchema.optional(),
   gate: stageGateSchema,
   rounds: stageRoundsSchema.nullable().default(null),
   inputs: z.array(stageInputRefSchema).max(32).default([]),

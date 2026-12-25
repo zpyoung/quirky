@@ -261,6 +261,27 @@ one-off runs only.
 
 **Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts).
 
+#### Progress advice
+
+A loop with `config.referee` and a pipeline stage with `referee` ask the shared
+[referee contract](../../src/packages/plugin-sdk/referee.d.ts) after an attempt whether the approach still pays
+off. It is off unless someone sets it. With `advise`, nothing here changes what either engine does.
+
+- **Write order.** Advice, veto and cost saved → acted on. After an exit in between, the engine goes on by its own
+  rules, except that a loop still passes an advised reset to the next session. The outcome is added after the next
+  attempt.
+- **One reset per decision.** A reset goes only through the adaptive handoff, and only to the first session after
+  the advised attempt. If that session is lost, the engine's own rule picks the next one.
+- **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
+  loop whose policy may restore by itself.
+- **Stops and edits.** The run or loop is read again after the answer. A stop, pause or edit in between is a veto.
+- **Limits.** Advice comes after the objective, caps, protected paths and a loop's own no-progress rule. That rule
+  pauses after three iterations without a change, so turn it off to leave a stall to the referee.
+- **Not covered.** A provider's cost is on the record but isn't added to a loop's or run's own cost.
+
+**Test**: [loop-referee.test.ts](../../src/main/fork-loops/loop-referee.test.ts) and
+[progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider

@@ -5,6 +5,7 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
@@ -184,6 +185,8 @@ describe('loops RPC registration', () => {
     expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_HANDOFF_RUNTIME_CAPABILITY)
     expect(LOOPS_HANDOFF_RUNTIME_CAPABILITY).toBe('loops.handoff.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_REFEREE_RUNTIME_CAPABILITY)
+    expect(LOOPS_REFEREE_RUNTIME_CAPABILITY).toBe('loops.referee.v1')
   })
 })
 

@@ -25,6 +25,8 @@
     "./ownership-fixtures": "./ownership-fixtures.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
+    "./referee": "./referee.js",
+    "./referee-fixtures": "./referee-fixtures.js",
     "./test": "./test.js",
     "./trajectory": "./trajectory.js",
     "./trajectory-fixtures": "./trajectory-fixtures.js"

@@ -1,5 +1,6 @@
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
 import { LOOP_HANDOFF_EDIT_FLAGS, LOOP_HANDOFF_FLAGS } from './handoff-flags'
+import { LOOP_REFEREE_FLAGS } from './referee-flags'
 
 const CREATE_FLAGS = [
   'worktree',
@@ -39,7 +40,8 @@ const EDIT_CLEAR_FLAGS = [
 const EDIT_FLAGS = [
   ...CREATE_FLAGS.filter((flag) => !['worktree', 'agent', 'preset', 'queue-item'].includes(flag)),
   ...EDIT_CLEAR_FLAGS,
-  ...LOOP_HANDOFF_EDIT_FLAGS
+  ...LOOP_HANDOFF_EDIT_FLAGS,
+  ...LOOP_REFEREE_FLAGS
 ]
 
 export const LOOP_COMMAND_SPECS: CommandSpec[] = [
@@ -123,7 +125,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'edit'],
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
-      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
+      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--handoff-checkpoint <checkpoint>] [--no-handoff] [--referee advise|act] [--no-referee] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
     positionalArgs: ['loop-id'],
     repeatableFlags: ['protected-path', 'handoff-file'],
@@ -132,6 +134,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
       '--handoff-checkpoint names the verified result new sessions build on; the loop pauses once it is withdrawn. --no-handoff returns the loop to --session.',
       '--handoff-file replaces the list of files. A file already on it keeps the digest approved for it.',
+      '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs a loop with an objective.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.'
     ],
     examples: [

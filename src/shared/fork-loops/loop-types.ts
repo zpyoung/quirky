@@ -6,6 +6,7 @@ import { AdaptiveLoopConfigSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 import { LoopHandoffConfigSchema } from './loop-handoff'
+import { LoopRefereeConfigSchema, REFEREE_NEEDS_OBJECTIVE } from './loop-referee'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -81,7 +82,9 @@ export const LoopConfigSchema = z
     /** Keeps verified results to return to. Only an adaptive loop has any. */
     checkpoints: LoopCheckpointPolicySchema.optional(),
     /** Chooses what each new worker inherits; absent, `sessionPolicy` decides as before. */
-    handoff: LoopHandoffConfigSchema.optional()
+    handoff: LoopHandoffConfigSchema.optional(),
+    /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
+    referee: LoopRefereeConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -259,6 +262,10 @@ export const LoopCreateInputSchema = z
     message: CHECKPOINTS_NEED_OBJECTIVE,
     path: ['config', 'checkpoints']
   })
+  .refine(({ config }) => !config.referee || config.adaptive !== undefined, {
+    message: REFEREE_NEEDS_OBJECTIVE,
+    path: ['config', 'referee']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -400,7 +407,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null stops taking checkpoints; the ones already kept stay restorable. */
     checkpoints: LoopCheckpointPolicySchema.nullable().optional(),
     /** Null returns the loop to `sessionPolicy`. */
-    handoff: LoopHandoffConfigSchema.nullable().optional()
+    handoff: LoopHandoffConfigSchema.nullable().optional(),
+    /** Null stops asking for advice. */
+    referee: LoopRefereeConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

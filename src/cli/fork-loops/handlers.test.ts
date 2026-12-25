@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import { LOOP_CHECKPOINT_CHANNELS } from '../../shared/fork-loops/loop-checkpoint-api'
@@ -217,6 +218,55 @@ describe('loop edit --handoff-file', () => {
         }
       }
     })
+  })
+})
+
+describe('loop edit --referee', () => {
+  const edit = async (current: LoopSnapshot, flags: [string, string | boolean][]) => {
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(current))
+    primeCapabilities([LOOPS_REFEREE_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await LOOP_HANDLERS['loop edit'](context([['loop-id', 'loop-1'], ...flags]))
+    return rpcCalls().at(-1)?.[1]
+  }
+
+  it('changes the mode, keeps the thresholds, and turns the advice off', async () => {
+    const current = snapshot()
+    current.config.referee = { version: 1, mode: 'advise', cooldown: 4 }
+    expect(await edit(current, [['referee', 'act']])).toEqual({
+      loopId: 'loop-1',
+      patch: { referee: { version: 1, mode: 'act', cooldown: 4 } }
+    })
+    expect(await edit(current, [['no-referee', true]])).toEqual({
+      loopId: 'loop-1',
+      patch: { referee: null }
+    })
+  })
+
+  it('refuses a mode no loop has and a runtime without advice', async () => {
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['referee', 'experiment']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    primeCapabilities()
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['referee', 'advise']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
   })
 })
 

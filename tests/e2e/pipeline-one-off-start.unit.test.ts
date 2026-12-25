@@ -84,7 +84,8 @@ async function startHost(issuesManifest: PluginManifest) {
           '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
           '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
           '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
-          '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js')
+          '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+          '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js')
         },
         // yaml's CommonJS build requires node builtins, which an ESM bundle cannot do on its own.
         banner: {

@@ -6,16 +6,21 @@ import {
   type HandoffManifest,
   type HandoffResolution
 } from '../../packages/plugin-sdk/handoff'
-import { staleReferenceReason, type LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
+import {
+  attemptName,
+  staleReferenceReason,
+  type LoopAttempt
+} from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
+import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
 import type { QueueItem, SteerNote, StoredIteration } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { gatherLoopHandoffItems, loopInstructionItems, steeringItems } from './loop-handoff-items'
 import type { LoopHandoffRecord } from './loop-handoff-records'
-import { isLoopFile, MS_PER_MINUTE } from './loop-iteration-evidence'
+import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
 import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
@@ -34,10 +39,6 @@ export type LoopSessionUse = {
 }
 
 export type HandoffHeld = { held: string }
-
-function attemptName({ n, attempt }: LoopAttempt): string {
-  return `${n}.${attempt}`
-}
 
 function isSameAttempt(a: LoopAttempt, b: LoopAttempt): boolean {
   return a.n === b.n && a.attempt === b.attempt
@@ -298,7 +299,6 @@ export class LoopIterationHandoff {
   private create(notes: readonly SteerNote[]) {
     const { ctx, prompted, resolution } = this
     const { loop } = ctx
-    const { caps } = loop.config
     const effective = resolution.status === 'ready' ? resolution.effective : null
     const continues = effective === 'continue'
     const previousAttempts = prompted.slice(-ATTEMPTS_NAMED).map(attemptName)
@@ -326,17 +326,7 @@ export class LoopIterationHandoff {
         approvals: loop.objective ? [`objective:${loop.objective.revision}`] : [],
         authors: previousAttempts
       },
-      allowance: {
-        attempts: { limit: caps.maxIterations ?? null, spent: loop.iterationsCompleted },
-        activeMs: {
-          limit: caps.maxActiveMinutes === undefined ? null : caps.maxActiveMinutes * MS_PER_MINUTE,
-          spent: loop.activeMs
-        },
-        costUsd: {
-          limit: caps.maxCostUsd ?? null,
-          spent: loop.costUsd ?? (loop.iterationsCompleted === 0 ? 0 : null)
-        }
-      },
+      allowance: loopAllowance(loop),
       effects: this.effects()
     })
   }

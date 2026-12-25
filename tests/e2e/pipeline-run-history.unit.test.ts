@@ -394,7 +394,12 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
 
 it('replaces the agent after a failed check and says in the run what the new one was given', async () => {
   const f = await setup()
-  await savePipeline(f, 'ship', 'Ship', ['    handoff:', '      policy: evidence-only'])
+  await savePipeline(f, 'ship', 'Ship', [
+    '    handoff:',
+    '      policy: evidence-only',
+    '    referee:',
+    '      mode: advise'
+  ])
   const { run } = z.object({ run: z.object({ runId: z.string() }) }).parse(
     await f.call('one_off_start', {
       operationId: 'cart',
@@ -422,6 +427,9 @@ it('replaces the agent after a failed check and says in the run what the new one
   await vi.waitFor(() => expect(page()).toContain('Session sess-2'))
   expect(page()).toContain('Started with: Evidence only')
   expect(page()).toContain('It shared the workspace with earlier agents')
+  expect(page()).toContain(
+    'Attempt 1 · Advice: keep going (still exploring) · Not followed: low confidence'
+  )
 })
 
 it('keeps the stopped run when its workstream switches pipeline, and never shows its unknown cost as zero', async () => {

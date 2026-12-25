@@ -59,6 +59,40 @@ function checkRow({ el, t }, check) {
   ])
 }
 
+const ADVICE = {
+  continue: 'adviceContinue',
+  reset: 'adviceReset',
+  pivot: 'advicePivot',
+  rotate: 'adviceRotate',
+  backtrack: 'adviceBacktrack',
+  explore: 'adviceExplore',
+  wait: 'adviceWait',
+  escalate: 'adviceEscalate',
+  terminate: 'adviceTerminate'
+}
+
+function adviceRow({ el, t }, advice) {
+  const words = (code) => (code || '').replaceAll(/[_-]/g, ' ')
+  return el('div', {
+    text: joined([
+      attemptText(t, advice.attempt),
+      advice.action
+        ? fillText(t.adviceGiven, {
+            action: t[ADVICE[advice.action]],
+            reason: words(advice.reason)
+          })
+        : '',
+      advice.veto ? fillText(t.adviceVetoed, { reason: words(advice.veto) }) : t.adviceFollowed,
+      advice.outcome ? fillText(t.adviceOutcome, { progress: words(advice.outcome) }) : '',
+      advice.source === 'provider'
+        ? fillText(t.adviceCost, {
+            cost: advice.costUsd === null ? t.costUnavailable : `USD ${advice.costUsd.toFixed(4)}`
+          })
+        : ''
+    ])
+  })
+}
+
 function decisionRow({ el }, decision) {
   const words = (code) => (code || '').replaceAll('-', ' ')
   return el('div', {
@@ -81,6 +115,7 @@ export function renderRunStage(view, stage) {
     span ? el('div', { text: span }) : null,
     ...(stage.sessions || []).map((session) => sessionRow(view, session)),
     ...stage.checks.map((check) => checkRow(view, check)),
+    ...(stage.advice || []).map((advice) => adviceRow(view, advice)),
     ...(stage.decisions || []).map((decision) => decisionRow(view, decision))
   ])
 }

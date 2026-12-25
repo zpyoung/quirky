@@ -17,7 +17,8 @@ import {
 } from './LoopSetupAdvancedFields'
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
-import { loopHostEnvironmentId, requireHandoffHost } from './loop-host-support'
+import { LoopRefereeField, refereeFromChoice, type LoopRefereeChoice } from './LoopRefereeField'
+import { loopHostEnvironmentId, requireHandoffHost, requireRefereeHost } from './loop-host-support'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -27,7 +28,7 @@ import {
 } from './loop-config-fields'
 
 type PacingKind = 'on-idle' | 'interval'
-type EditDraft = LoopSetupDraft & { pacingKind: PacingKind }
+type EditDraft = LoopSetupDraft & { pacingKind: PacingKind; referee: LoopRefereeChoice }
 
 const DEFAULT_INTERVAL_MINUTES = '30'
 const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
@@ -43,7 +44,8 @@ const CONFIG_KEYS = [
   'checkpointCommits',
   'askBeforeNext',
   'resumeAtLimitReset',
-  'handoff'
+  'handoff',
+  'referee'
 ] as const satisfies readonly (keyof LoopConfig)[]
 
 const FIELD_ERROR_BY_PATH: Record<string, FieldError> = {
@@ -80,7 +82,8 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     checkpointCommits: config.checkpointCommits,
     askBeforeNext: config.askBeforeNext,
     resumeAtLimitReset: config.resumeAtLimitReset,
-    ...handoffDraft(config.handoff)
+    ...handoffDraft(config.handoff),
+    referee: config.referee?.mode ?? 'off'
   }
 }
 
@@ -134,7 +137,8 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
     checkpointCommits: draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
     resumeAtLimitReset: draft.resumeAtLimitReset,
-    handoff: handoffFromDraft(draft, source.handoff)
+    handoff: handoffFromDraft(draft, source.handoff),
+    referee: refereeFromChoice(draft.referee, source.referee)
   }
 }
 
@@ -213,10 +217,17 @@ export function LoopEditForm({
     setRefusal(null)
     try {
       const environmentId =
-        patch.handoff === undefined ? null : loopHostEnvironmentId(loop.worktreeId)
+        patch.handoff === undefined && patch.referee === undefined
+          ? null
+          : loopHostEnvironmentId(loop.worktreeId)
       if (environmentId) {
         setChecking(true)
-        await requireHandoffHost(environmentId)
+        if (patch.handoff !== undefined) {
+          await requireHandoffHost(environmentId)
+        }
+        if (patch.referee !== undefined) {
+          await requireRefereeHost(environmentId)
+        }
       }
       onSave(patch)
     } catch (error) {
@@ -291,6 +302,11 @@ export function LoopEditForm({
             showCost={showCost}
             showCheckpointCommits={!isFolderWorkspace}
           />
+          {loop.config.adaptive ? (
+            <div className="pt-4">
+              <LoopRefereeField value={draft.referee} onChange={(referee) => update({ referee })} />
+            </div>
+          ) : null}
         </CollapsibleContent>
       </Collapsible>
       {refusal ? (

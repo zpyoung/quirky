@@ -850,7 +850,62 @@ own stores to check what reaches a worker.
 
 Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
 ([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
-between sessions. Neither has a provider for resources, unresolved effects or advice yet.
+between sessions. Neither has a provider for resources or unresolved effects yet. Advice comes from the
+[progress referee](#progress-referee).
+
+## Progress referee
+
+`@quirky/plugin-sdk/referee` says whether an approach still pays off, and records what your engine did
+about it. It never says whether the goal is met. It calls no host API and is bundled into your plugin,
+so it needs no contract, grant or minimum host. It starts, stops and stores nothing. See the
+[types](../../src/packages/plugin-sdk/referee.d.ts).
+
+### Asking
+
+1. Build a `ProgressInput` from what your own checks observed. Every key is fixed, and output, files and
+   failures travel as digests, so a transcript, a hidden answer or an evaluator's label can't get in.
+   Say `unknown` or `null` for anything you didn't measure. Digest `comparableFailure(output)` for
+   `failure`, so times and line numbers don't make the same failure look new.
+2. `assessProgress(input)` returns the shared rules' recommendation. It is pure.
+   `consultReferee({ input, provider, bounds })` does the same, or asks `provider` within a time and cost
+   limit. A provider that fails, is late, costs too much or answers something else gives a `problem` and
+   no recommendation.
+3. `decideReferee({ consultation, input, policy, host })` returns the record to save **before** you act.
+   `effective` is null unless your engine may act on it, and then `veto` says why.
+4. After the next attempt, `settleRefereeOutcome(record, input)` adds how it went.
+
+A stall needs both: exploration has finished (three measured attempts, or an earlier gain), and at least
+two attempts in a row repeat a failed approach without a real gain. A rewrite whose failures keep
+changing, an outside wait and missing measurements are each named as such and never count as a stall.
+
+| Action                       | Means                                                                |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `continue`                   | Same worker, same approach                                           |
+| `reset`                      | A new session for the same work, through your engine's handoff       |
+| `pivot`, `rotate`, `explore` | Another approach, another worker, or several approaches side by side |
+| `backtrack`                  | Go back to `checkpoint`                                              |
+| `wait`                       | Until `wake`, for at most an hour                                    |
+| `escalate`, `terminate`      | Ask the owner, or stop. Neither says that the goal was met           |
+
+### Rules for an engine
+
+- List only actions you really perform in `host.supported`. The rest become `unsupported_action`.
+- Report a stop, a protected path, an open question, a required check or a hard cap in `host.holds`. Any
+  of them outranks advice. Check them again after a provider answers.
+- `mode: 'advise'` records and changes nothing. `experiment` allows only `continue` and `reset`.
+- Without a recommendation, or with a veto, go on by your own rules and limits.
+- Nothing here completes work or gives back a limit. An unknown spend against a limit blocks a change of
+  course.
+
+`@quirky/plugin-sdk/referee-fixtures` exports data-only cases: `REFEREE_FIXTURES`,
+`REFEREE_REFUSED_INPUTS`, `REFEREE_DECISION_FIXTURES`, and `REFEREE_SCENARIOS`, which you replay through
+your own engine to check that it gives the same explanation as the others.
+
+### Who uses it
+
+Loops ([recovery](../reference/recovery-guarantees.md#progress-advice)) and Pipelines
+([README](../../plugins/pipelines/README.md#progress-advice)), both off unless someone turns them on.
+Neither has a provider: no host contract offers a bounded model call, so both use the shared rules.
 
 ## Agent trajectories
 

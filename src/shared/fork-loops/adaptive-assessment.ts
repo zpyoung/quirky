@@ -1,5 +1,6 @@
 import type {
   AcceptanceSignal,
+  AdaptiveLoopConfig,
   CompleteObjective,
   HardConstraint,
   ImproveObjective
@@ -41,7 +42,16 @@ export type ObjectiveAssessment = {
 }
 
 /** How one workspace state compares with the ones before it. */
-type GroupOutcome = { verdict: ProgressVerdict; advanced: boolean; unreadable: boolean }
+type GroupOutcome = {
+  verdict: ProgressVerdict
+  advanced: boolean
+  unreadable: boolean
+  /** Every signal that decides the verdict was read. */
+  measured: boolean
+  /** Better than the best before it, by less than the objective counts. */
+  nudged: boolean
+}
+type GroupOutcomes = Map<EvidenceGroup, GroupOutcome>
 
 const FLOAT_TOLERANCE = 1e-9
 
@@ -98,8 +108,8 @@ function recentRun(
 function completeOutcomes(
   groups: readonly EvidenceGroup[],
   required: readonly AcceptanceSignal[]
-): Map<EvidenceGroup, GroupOutcome> {
-  const outcomes = new Map<EvidenceGroup, GroupOutcome>()
+): GroupOutcomes {
+  const outcomes: GroupOutcomes = new Map()
   let previous: Set<string> | null = null
   let most = -1
   for (const group of groups) {
@@ -122,7 +132,9 @@ function completeOutcomes(
     outcomes.set(group, {
       verdict,
       advanced: passing.size > most,
-      unreadable: unavailable && !statuses.some(({ status }) => status === 'failed')
+      unreadable: unavailable && !statuses.some(({ status }) => status === 'failed'),
+      measured: !unavailable,
+      nudged: false
     })
     previous = passing
     most = Math.max(most, passing.size)
@@ -218,19 +230,26 @@ function meetsTarget(objective: ImproveObjective, readings: readonly number[]): 
   )
 }
 
-export function assessImprove(
+/** Ranks each state against the best before it, the first confirmed one being the baseline. */
+function improveOutcomes(
   objective: ImproveObjective,
   constraints: readonly HardConstraint[],
-  evidence: ScopeEvidence
-): ObjectiveAssessment {
+  groups: readonly EvidenceGroup[]
+): {
+  outcomes: GroupOutcomes
+  baseline: EvidenceGroup | null
+  best: EvidenceGroup | null
+  worthConfirming: boolean
+} {
   const { metric } = objective
-  const { current, settled } = evidence
   const confirm = metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
-  const outcomes = new Map<EvidenceGroup, GroupOutcome>()
+  const valueOf = (group: EvidenceGroup): number =>
+    objectiveReading(group, metric.unit)?.value ?? Number.NaN
+  const outcomes: GroupOutcomes = new Map()
   let baseline: EvidenceGroup | null = null
   let best: EvidenceGroup | null = null
   let worthConfirming = true
-  for (const group of evidence.groups) {
+  for (const group of groups) {
     const readings = metricReadings(group)
     const confirmed = readings.length >= confirm
     const sound = constraintsHold(group, constraints)
@@ -243,22 +262,60 @@ export function assessImprove(
       }
       continue
     }
-    const seen = compareReadings(
-      objective,
-      readings,
-      objectiveReading(reference, metric.unit)?.value ?? Number.NaN
-    )
+    const seen = compareReadings(objective, readings, valueOf(reference))
     const verdict = seen !== 'no-material-change' && !confirmed ? 'unknown' : seen
     const advanced = confirmed && sound && (best === null || verdict === 'progress')
     worthConfirming =
       seen !== 'no-material-change' || (best === null && sound) || meetsTarget(objective, readings)
     if (readings.length > 0 || group.observations.length > 0) {
-      outcomes.set(group, { verdict, advanced, unreadable: verdict === 'unknown' })
+      const gain =
+        (valueOf(group) - valueOf(reference)) * (objective.direction === 'increase' ? 1 : -1)
+      outcomes.set(group, {
+        verdict,
+        advanced,
+        unreadable: verdict === 'unknown',
+        measured: verdict !== 'unknown',
+        nudged: verdict === 'no-material-change' && gain > 0
+      })
     }
     if (advanced) {
       best = group
     }
   }
+  return { outcomes, baseline, best, worthConfirming }
+}
+
+/** How each measured state compares with the ones before it, by the objective's own rules. */
+export function groupOutcomes(
+  { objective, constraints = [] }: AdaptiveLoopConfig,
+  { groups }: ScopeEvidence
+): ReadonlyMap<EvidenceGroup, GroupOutcome> {
+  switch (objective.kind) {
+    case 'complete':
+      return completeOutcomes(
+        groups,
+        objective.signals.filter((signal) => signal.required)
+      )
+    case 'improve':
+      return improveOutcomes(objective, constraints, groups).outcomes
+    case 'maintain':
+      return new Map()
+  }
+}
+
+export function assessImprove(
+  objective: ImproveObjective,
+  constraints: readonly HardConstraint[],
+  evidence: ScopeEvidence
+): ObjectiveAssessment {
+  const { metric } = objective
+  const { current, settled } = evidence
+  const confirm = metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
+  const { outcomes, baseline, best, worthConfirming } = improveOutcomes(
+    objective,
+    constraints,
+    evidence.groups
+  )
 
   const readings = metricReadings(current)
   const confirmed = readings.length >= confirm

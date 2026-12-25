@@ -12,6 +12,7 @@ import type {
   HandoffResourceFound,
   HandoffResourceRef
 } from '../../packages/plugin-sdk/handoff'
+import type { RefereeProvider } from '../../packages/plugin-sdk/referee'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -30,6 +31,7 @@ import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
+import type { LoopRefereeRecords } from './loop-referee-records'
 import type { LoopStore } from './loop-store'
 
 export type LoopTargets = {
@@ -117,6 +119,13 @@ export type LoopHandoffSources = {
   advice?(loopId: string): HandoffChoice | null
 }
 
+/** Advice about a loop's progress. Without it, `config.referee` has no effect. */
+export type LoopRefereeSources = {
+  records: LoopRefereeRecords
+  /** Asked in place of the shared rules. Quirky ships none: no host contract offers a bounded model call. */
+  provider?: RefereeProvider
+}
+
 export type LoopDriverDeps = {
   store: LoopStore
   runtime: LoopDriverRuntime
@@ -126,6 +135,7 @@ export type LoopDriverDeps = {
   tools: LoopEvidenceTools
   checkpoints?: LoopCheckpointRecording
   handoffs: LoopHandoffSources
+  referee?: LoopRefereeSources
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void

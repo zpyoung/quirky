@@ -128,7 +128,7 @@ export class LoopCheckpointRecorder {
     stands(): boolean
   }): Promise<CheckpointDecision> {
     const { loop, input, action, explanation, iteration, workspaceInput } = args
-    const { checkpoints, restores, store } = this.deps.checkpoints
+    const { checkpoints, store } = this.deps.checkpoints
     const policy = loop.config.checkpoints
     const { scope } = explanation
     if (!policy || scope === null || action.kind === 'observe') {
@@ -187,30 +187,55 @@ export class LoopCheckpointRecorder {
     if (!best) {
       return { kind: 'proceed' }
     }
-    const worse = `${verdict.worseIterations} iteration(s) ended worse than checkpoint ${best.seq}${measureOf(best)}`
+    return this.goBackTo(loop, best, {
+      why: `${verdict.worseIterations} iteration(s) ended worse than checkpoint ${best.seq}${measureOf(best)}`,
+      ask: policy.recovery === 'ask',
+      stands: args.stands
+    })
+  }
+
+  /** Goes back on advice, under the same fence and to the same best result as the policy would. */
+  async goBackOnAdvice(
+    loop: StoredLoop,
+    seq: number,
+    why: string,
+    stands: () => boolean
+  ): Promise<CheckpointDecision> {
+    const checkpoint = this.deps.checkpoints.store.get(this.loopId, seq)
+    return checkpoint
+      ? this.goBackTo(loop, checkpoint, { why, ask: false, stands })
+      : { kind: 'proceed' }
+  }
+
+  private async goBackTo(
+    loop: StoredLoop,
+    best: StoredCheckpoint,
+    { why, ask, stands }: { why: string; ask: boolean; stands(): boolean }
+  ): Promise<CheckpointDecision> {
+    const { checkpoints, restores } = this.deps.checkpoints
     const recovery = await checkpoints.recoveryOf(loop, best)
     if (recovery.state === 'none') {
       return {
         kind: 'pause',
-        detail: `${worse}, which cannot be restored: ${recovery.reasons.join('; ')}`
+        detail: `${why}, which cannot be restored: ${recovery.reasons.join('; ')}`
       }
     }
-    if (policy.recovery === 'ask') {
-      return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
+    if (ask) {
+      return { kind: 'pause', detail: `${why}; restore it, or resume to keep the current files` }
     }
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
-      stands: args.stands,
+      stands,
       reference: checkpoints.referenceTo(loop, best)
     })
-    if (restore.state !== 'applied' && !args.stands()) {
+    if (restore.state !== 'applied' && !stands()) {
       return { kind: 'overtaken' }
     }
     return restore.state === 'applied'
       ? { kind: 'restored' }
       : {
           kind: 'pause',
-          detail: `${worse}, but nothing was restored: ${restore.reason ?? restore.state}`
+          detail: `${why}, but nothing was restored: ${restore.reason ?? restore.state}`
         }
   }
 

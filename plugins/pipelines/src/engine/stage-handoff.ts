@@ -15,9 +15,10 @@ import type { StageSide } from '../domain/stage-sides'
 import type { RunDetail } from '../history/run-history'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
-import { stageAttemptCap } from './stage-attempt-cap'
 import { commitInput, gatherStageHandoffItems } from './stage-handoff-items'
 import { earlierSessions, stageHandoffRule } from './stage-handoff-rule'
+import { stageAllowance } from './stage-progress-input'
+import { stageRefereeAdvice } from './stage-referee'
 
 /** The most text one worker can be started with. */
 const WORKER_PROMPT_LIMIT = 32_768
@@ -36,7 +37,15 @@ export type StageHandoffSources = {
   readResource?(ref: HandoffResourceRef, member: ScopeMember): Promise<HandoffResourceFound | null>
   /** Writes outside the workspace whose outcome is still unknown, or already applied. */
   effects?(run: PipelineRunRecord, member: ScopeMember): Promise<HandoffEffect[]>
+  /** Replaces the stage's own referee as the source of advice. */
   advice?(start: Omit<StageStart, 'config'>): Promise<HandoffChoice | null>
+}
+
+async function adviceFor(
+  start: Omit<StageStart, 'config'>,
+  { advice }: StageHandoffSources
+): Promise<HandoffChoice | null> {
+  return advice ? advice(start) : stageRefereeAdvice(start)
 }
 
 /** `canKeep` says whether leaving the last session at work is an option. */
@@ -62,23 +71,8 @@ export async function resolveStageHandoff(
         ? ['handoff', 'evidence-only', 'clean']
         : ['continue', 'handoff', 'evidence-only', 'clean'],
     rule: stageHandoffRule(state, member.memberKey, side),
-    recommendation: config.policy === 'adaptive' ? ((await sources.advice?.(start)) ?? null) : null
+    recommendation: config.policy === 'adaptive' ? await adviceFor(start, sources) : null
   })
-}
-
-function activeMs(state: StageRunState, nowMs: number): number {
-  return state.sessions.reduce((total, session, index) => {
-    const end = session.endedAt ?? state.sessions[index + 1]?.startedAt
-    const until = end === undefined ? nowMs : Date.parse(end)
-    return total + Math.max(0, until - Date.parse(session.startedAt))
-  }, 0)
-}
-
-function spentUsd(cost: RunDetail['run']['cost'] | undefined): number | null {
-  const whole = cost?.quality === 'reported' || cost?.quality === 'estimated'
-  return whole && cost.currency === 'USD' && cost.micros !== null
-    ? Number(cost.micros) / 1_000_000
-    : null
 }
 
 /** The commit the last stage passed with, when its own check, not a person, passed it. */
@@ -141,11 +135,7 @@ export async function createStageHandoff(
         .slice(-128),
       authors: run.authorSessionIds.slice(-128)
     },
-    allowance: {
-      attempts: { limit: stageAttemptCap(stage, state), spent: state.attempts },
-      activeMs: { limit: null, spent: activeMs(state, start.nowMs) },
-      costUsd: { limit: null, spent: spentUsd(start.cost) }
-    },
+    allowance: stageAllowance(stage, state, start.cost, start.nowMs),
     effects: [
       ...(prUrl
         ? [

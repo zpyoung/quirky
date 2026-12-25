@@ -267,6 +267,62 @@
           "workspaceShared": "新しいセッションは同じフォルダーで作業したため、そこに残っていたファイルを見ることができました。",
           "memoryNotVerified": "以前のセッションについて、Agent が何を記憶しているかは確認できませんでした。"
         }
+      },
+      "referee": {
+        "label": "今のやり方で成果が出なくなったとき",
+        "actHint": "待機、確認の依頼、復元が許可されたチェックポイントへの復帰ができます。新しいイテレーションに進み具合に合わせて引き継ぐ設定なら、新しいセッションも開始できます。",
+        "off": "ループの上限だけを使う",
+        "advise": "助言を表示し、何も変えない",
+        "act": "助言に従う",
+        "unsupportedHost": "このホストは古いため、進み具合について助言できません。ホストの Quirky を更新するか、ループの上限だけを使ってください。",
+        "heading": "進み具合についての助言",
+        "because": "{{action}}: {{reason}}。",
+        "vetoed": "変更なし: {{reason}}。",
+        "followed": "ループはこの助言に従いました。",
+        "costUnknown": "助言の費用: 不明",
+        "cost": "助言の費用: ${{usd}}",
+        "action": {
+          "continue": "続ける",
+          "reset": "新しいセッションでやり直す",
+          "pivot": "別のやり方を試す",
+          "rotate": "別の Agent に任せる",
+          "backtrack": "最も良い結果に戻る",
+          "explore": "複数の案を並行して試す",
+          "wait": "待つ",
+          "escalate": "確認を求める",
+          "terminate": "やめる"
+        },
+        "reason": {
+          "externalWait": "ほかの処理を待っています",
+          "allowanceSpent": "上限を使い切りました",
+          "acceptanceUndecided": "すべてのチェックに合格しましたが、ループはまだ結果を確定していません",
+          "insufficientData": "直前の結果は測定されていません",
+          "makingGains": "直前のイテレーションで確かな改善がありました",
+          "stillExploring": "判断するにはまだ早い段階です",
+          "repeatedOnce": "同じ結果が出たのはまだ1回だけです",
+          "novelWork": "新しいことを試しています",
+          "resultsChanging": "結果はまだ変化しています",
+          "worseThanCheckpoint": "最も良いチェックポイントより悪い結果が続いています",
+          "alternatingApproaches": "失敗したやり方の間を行き来しています",
+          "gainsTooSmall": "同じやり方では、わずかな改善しか得られていません",
+          "approachRepeated": "同じやり方で同じ失敗が続いています",
+          "noGainAfterReset": "新しいセッションでも改善しませんでした"
+        },
+        "veto": {
+          "advisoryOnly": "このループは助言を表示するだけです",
+          "unsupported": "このループはそれを行う設定になっていません",
+          "lowConfidence": "根拠が十分ではありません",
+          "coolingDown": "方針を変えたばかりです",
+          "overtaken": "その間にループが停止、一時停止、または変更されました",
+          "unusable": "助言を使えませんでした（{{code}}）"
+        },
+        "outcome": {
+          "gain": "次のイテレーション: 確かな改善",
+          "smallGain": "次のイテレーション: わずかな改善",
+          "none": "次のイテレーション: 改善なし",
+          "worse": "次のイテレーション: 悪化",
+          "unknown": "次のイテレーション: 未測定"
+        }
       }
     }
   }

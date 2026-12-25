@@ -24,6 +24,7 @@ import { RuntimeClientError } from '../runtime/types'
 import { resolveHeimdallWorkspaceSelector } from '../fork-heimdall/watcher-row'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
 import { readHandoffFlags } from './handoff-flags'
+import { readRefereeFlags } from './referee-flags'
 
 type Flags = Map<string, string | boolean>
 
@@ -458,6 +459,10 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const handoff = await readHandoffFlags(context, { loopId, current: config.handoff })
     if (handoff !== undefined) {
       patch.handoff = handoff
+    }
+    const referee = await readRefereeFlags(context, config.referee)
+    if (referee !== undefined) {
+      patch.referee = referee
     }
     if (Object.keys(patch).length === 0) {
       throw invalid('Nothing to edit; pass at least one setting flag')
