@@ -12,7 +12,7 @@ it.each(['incomplete', 'operation', 'ended'] as const)(
     const { id, valid, definition } = pipelineEntry()
     const spaced = {
       ...definition,
-      stages: definition.stages.map((stage) => ({ ...stage, id: `${stage.id} draft` }))
+      stages: definition?.stages.map((stage, index) => ({ ...stage, id: `stage ${index}` }))
     }
     const resource = { kind: 'one-off', workstreamId: 'ws:1', label: 'Fix the crash' }
     const lookups: unknown[] = []
