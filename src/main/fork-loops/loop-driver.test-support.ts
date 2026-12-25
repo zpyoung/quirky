@@ -171,6 +171,9 @@ export function createHarness(options: {
         return {}
       }
     ),
+    waitForFreshWorkerComposer: async () => {
+      throw new Error('timeout')
+    },
     waitForTerminal: async (handle: string) => ({
       handle,
       condition: 'tui-idle' as const,
@@ -216,6 +219,9 @@ export function createHarness(options: {
     gitCalls.push(args)
     if (args[0] === 'commit' && options.commit === 'fail') {
       throw new Error('hook rejected the commit')
+    }
+    if (args[0] === 'status') {
+      return { stdout: ' M src/app.ts\0', stderr: '' }
     }
     return { stdout: args[0] === 'rev-parse' ? 'abc123\n' : '', stderr: '' }
   })

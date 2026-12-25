@@ -168,6 +168,50 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Set only by the user's answer; Claude writes `false` into every new folder entry. */
+const KEPT_FOLDER_APPROVALS = [
+  'hasTrustDialogAccepted',
+  'hasClaudeMdExternalIncludesApproved',
+  'hasClaudeMdExternalIncludesWarningShown'
+] as const
+
+/** Per-folder choices, each with the list that records the opposite choice. */
+const FOLDER_CHOICE_LISTS = [
+  ['allowedTools', null],
+  ['enabledMcpjsonServers', 'disabledMcpjsonServers'],
+  ['disabledMcpjsonServers', 'enabledMcpjsonServers'],
+  ['enabledMcpServers', 'disabledMcpServers'],
+  ['disabledMcpServers', 'enabledMcpServers']
+] as const
+
+function listOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
+}
+
+function mergeFolderEntry(
+  own: Record<string, unknown>,
+  source: Record<string, unknown>
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...own, ...source }
+  if (isPlainRecord(own.mcpServers) && isPlainRecord(source.mcpServers)) {
+    merged.mcpServers = { ...own.mcpServers, ...source.mcpServers }
+  }
+  for (const [key, opposite] of FOLDER_CHOICE_LISTS) {
+    if (Array.isArray(source[key])) {
+      // Why: a server the account enabled must not also land in its disabled list, or vice versa.
+      const opposed = opposite ? listOf(own[opposite]) : []
+      const added = listOf(source[key]).filter((name) => !opposed.includes(name))
+      merged[key] = [...new Set([...listOf(own[key]), ...added])]
+    }
+  }
+  for (const key of KEPT_FOLDER_APPROVALS) {
+    if (own[key] === true) {
+      merged[key] = true
+    }
+  }
+  return merged
+}
+
 function mergeEntries(key: string, current: unknown, source: unknown): unknown {
   if (!isPlainRecord(current) || !isPlainRecord(source)) {
     return source
@@ -176,9 +220,8 @@ function mergeEntries(key: string, current: unknown, source: unknown): unknown {
   if (key === 'projects') {
     for (const [path, entry] of Object.entries(source)) {
       const own = current[path]
-      // Why: a folder trusted in the account, often by Quirky just before launch, stays trusted.
-      if (isPlainRecord(own) && own.hasTrustDialogAccepted === true && isPlainRecord(entry)) {
-        merged[path] = { ...entry, hasTrustDialogAccepted: true }
+      if (isPlainRecord(own) && isPlainRecord(entry)) {
+        merged[path] = mergeFolderEntry(own, entry)
       }
     }
   }

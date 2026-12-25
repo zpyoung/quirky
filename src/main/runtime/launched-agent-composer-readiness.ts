@@ -1,7 +1,7 @@
 /**
  * The one answer to "has the agent Quirky just launched opened its composer?", shared by every host
  * path that writes a first input into a fresh agent: `agent.launch`'s terminal prompt and, through
- * `waitForWorkerStartComposer`, an orchestration worker's first dispatch.
+ * `waitForWorkerStartComposer`, an orchestration worker's first dispatch and a loop's first prompt.
  *
  * The signal is the one the desktop's own paste used: bracketed paste turned on (DECSET 2004) plus
  * the agent's `draftPasteReadySignal` (its composer marker, or a quiet render after 2004), read by
@@ -56,39 +56,47 @@ export function readFreshComposerHold(
 }
 
 /**
- * A fresh orchestration worker's first dispatch. Marker agents wait for their marker, as a launch
- * does; every other agent takes main's cue for this path, `tui-idle`, which settles on the agent's
- * own ready title instead of a quiet window after it. That dispatch waits for the render to settle
- * before Enter, so it never needed the desktop paste's later cue.
+ * A fresh orchestration worker's first dispatch, or a loop's first prompt. Marker agents wait for
+ * their marker, as a launch does; every other agent takes main's cue for this path, `tui-idle`,
+ * which settles on the agent's own ready title instead of a quiet window after it. That dispatch
+ * waits for the render to settle before Enter, so it never needed the desktop paste's later cue.
  */
 export async function waitForWorkerStartComposer(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   agent: TuiAgent,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
+    return runtime.waitForFreshWorkerComposer(
+      handle,
+      agent,
+      timeoutMs,
+      ...(signal ? [{ signal }] : [])
+    )
   }
   if (!workerStartReadsComposerMarker(agent)) {
     return runtime.waitForTerminal(handle, {
       condition: 'tui-idle',
       timeoutMs,
-      launchReadiness: true
+      launchReadiness: true,
+      ...(signal ? { signal } : {})
     })
   }
   const stop = new AbortController()
+  const stopped = signal ? AbortSignal.any([stop.signal, signal]) : stop.signal
   try {
     return await firstAnswer(
       runtime.waitForTerminal(handle, {
         condition: 'tui-idle',
         timeoutMs,
         launchReadiness: true,
-        signal: stop.signal
+        signal: stopped
       }),
       runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, {
         requireComposerMarker: true,
-        signal: stop.signal
+        signal: stopped
       })
     )
   } finally {
@@ -111,7 +119,10 @@ export function workerStartReadsComposerMarker(agent: TuiAgent): boolean {
   )
 }
 
-/** The first wait to answer; a failure counts only once both failed, and then as the idle wait's. */
+/**
+ * The first wait to answer; a failure counts only once both failed, and then as the idle wait's.
+ * An exit counts at once, since only the idle wait sees it.
+ */
 function firstAnswer(
   idle: Promise<RuntimeTerminalWait>,
   marker: Promise<RuntimeTerminalWait>
@@ -124,7 +135,8 @@ function firstAnswer(
         idleError = error
       }
       failures += 1
-      if (failures === 2) {
+      const exited = error instanceof Error && error.message === 'terminal_exited'
+      if (failures === 2 || exited) {
         reject(idleError ?? error)
       }
     }
