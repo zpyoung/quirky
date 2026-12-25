@@ -12,7 +12,8 @@ import {
   buildCohortFrontier,
   extendFrontier,
   intendedCandidate,
-  invalidateFrontier
+  invalidateFrontier,
+  isWithdrawnBy
 } from './cohort-frontier'
 import {
   frontierDigest,
@@ -24,6 +25,7 @@ import {
   intendedCandidateDigest,
   intendedCandidateSchema,
   storedFrontierSchema,
+  type FrontierEntry,
   type FrontierEvent,
   type FrontierRecord,
   type FrontierRules,
@@ -161,6 +163,17 @@ function knownEvents(records: EvaluationRecords, projectKey: string): FrontierEv
   return records
     .openStates(projectKey, FRONTIER_EVENT)
     .map((key) => frontierEventSchema.parse(records.state(key)?.state))
+}
+
+/** Why these results stopped counting in every comparison of the project, or null. */
+export function knownWithdrawal(
+  records: EvaluationRecords,
+  projectKey: string,
+  results: Pick<FrontierEntry, 'basis' | 'result'>
+): FrontierEvent['kind'] | null {
+  return (
+    knownEvents(records, projectKey).find((event) => isWithdrawnBy(results, event))?.kind ?? null
+  )
 }
 
 /**

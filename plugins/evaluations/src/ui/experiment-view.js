@@ -288,13 +288,16 @@ function verdictText({ t }, { outcome, reasons: [deciding] }) {
 
 function candidateSection(candidate, context) {
   const { t, plan } = context
-  const { armId, reasons, coverage, metrics, leftOut, unmet } = candidate
+  const { armId, reasons, coverage, metrics, leftOut, unmet, withdrawal } = candidate
   const name = armName(plan, armId)
   return el(
     'section',
     { 'aria-label': name },
     el('h3', {}, name),
     el('p', {}, el('strong', {}, verdictText(context, candidate))),
+    withdrawal
+      ? el('p', {}, t('tradeoffs.withdrawn', { reason: t(`tradeoffs.${withdrawal}`) }))
+      : null,
     reasonList('experiments.reasons', reasons, context),
     facts([
       [t('experiments.families'), String(coverage.units)],

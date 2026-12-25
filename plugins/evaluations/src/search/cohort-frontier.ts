@@ -96,7 +96,10 @@ function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   }
 }
 
-export function isWithdrawnBy(entry: FrontierEntry, { kind, subject }: FrontierEvent): boolean {
+export function isWithdrawnBy(
+  entry: Pick<FrontierEntry, 'basis' | 'result'>,
+  { kind, subject }: FrontierEvent
+): boolean {
   return (
     subject ===
     (kind === 'provider-drift'
