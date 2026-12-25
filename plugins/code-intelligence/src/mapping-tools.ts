@@ -19,7 +19,9 @@ export const mappingInstructions = `
 Links connect what the owner approved in Heimdall to code. trace_requirements without of lists the
 objectives. With an objectiveId it lists every obligation of the approved revision: each scenario, and
 approved text that no complete scenario covers. With a path and symbol, or a start and a stepId from
-trace_flow, it lists the links that lead there. Before you change mapped code, ask it that way.
+trace_flow, it lists the links that lead there. Before you change mapped code, ask it that way. With
+citations, which take the path and range that another answer about the same generationId gave, cited in
+each link has the positions of the lines that it covers.
 
 To suggest a link, call propose_mapping with the approvalRevision and generationId of the answer you
 read. Point at a "step" of trace_flow, a "range" of lines or one function by its symbol, a "test", or

@@ -100,7 +100,9 @@ expectation is a hypothesis read from the source. Nobody approved it, so ask bef
 requirement. coverage keeps a path that no test leads to ("uncovered") apart from one whose tests have
 old evidence ("stale"), and a related test doesn't prove that the failure is covered. Pass results that
 an engine recorded to have them compared with the index. Fail the step with a stub in a test, never in
-a live workspace. The same check keeps its ID, so don't suggest it twice.
+a live workspace. The same check keeps its ID, so don't suggest it twice. To see what the owner approved
+for that code, pass the path and range of its citations to trace_requirements. A scenario on a confirmed
+link doesn't ask for the check, so keep calling the expectations guesses.
 
 Read coverage before you draw a conclusion from something that is missing. A generation with
 complete set to false left something out, and the counts say why. A target of "ambiguous" lists

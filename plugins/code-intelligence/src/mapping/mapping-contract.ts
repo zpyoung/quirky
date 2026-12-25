@@ -18,6 +18,8 @@ export const MAPPING_LIMITS = {
   words: 1000,
   /** Obligations, links or objectives on one page. */
   page: 25,
+  /** As many as the checks of one failure can cite. */
+  citations: 128,
   /** Links listed beside one obligation. */
   shownLinks: 20
 } as const
@@ -31,6 +33,7 @@ const words = z.string().min(1).max(MAPPING_LIMITS.words).regex(/\S/)
 const title = z.string().min(1).max(400)
 const line = z.int().min(1).max(100_000_000)
 const count = z.int().nonnegative()
+const citedRange = z.tuple([count, count, count, count])
 
 const targetInput = z.union([
   z.strictObject({ kind: z.literal('step'), start: flowInput.shape.start, stepId: digestSchema }),
@@ -127,7 +130,14 @@ export const traceInput = z.strictObject({
         /** The function itself came, went or moved, with everything written inside it. */
         whole: z.boolean().optional()
       }),
-      z.strictObject({ start: flowInput.shape.start, stepId: digestSchema })
+      z.strictObject({ start: flowInput.shape.start, stepId: digestSchema }),
+      /** Lines as another answer about the same index cited them, such as those of one check. */
+      z.strictObject({
+        citations: z
+          .array(z.strictObject({ path: relativePath, range: citedRange }))
+          .min(1)
+          .max(MAPPING_LIMITS.citations)
+      })
     ])
     .optional(),
   cursor: z

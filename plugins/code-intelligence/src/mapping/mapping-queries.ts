@@ -4,6 +4,7 @@ import { described, type PinnedIndex } from '../flow/pinned-index'
 import type { OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
 import { isAtLink, placesOfAlternative } from '../verification/changed-links'
+import { citedAt, citedCode, type CitedCode } from './cited-code'
 import { codeOf, type IndexedCode } from './indexed-code'
 import {
   answerMapping,
@@ -206,6 +207,8 @@ type Wanted = {
   codes: ReadonlySet<string>
   /** Set for a change, which can be inside linked code or have moved it. */
   change: { whole: boolean } | null
+  /** Set for lines that another answer cited. */
+  cited: CitedCode[] | null
 }
 
 function isAt({ path, symbol }: Place, at: Place): boolean {
@@ -261,11 +264,20 @@ function codesAt(code: IndexedCode, { path, symbol }: Place): string[] {
     .map(codeOf)
 }
 
+type PlaceQuestion = Named<'path'> | Named<'stepId'> | Named<'citations'>
+
 async function wantedBy(
   { question, found }: Asked,
   code: IndexedCode,
-  of: Named<'path'> | Named<'stepId'>
+  of: PlaceQuestion
 ): Promise<Wanted | string> {
+  if ('citations' in of) {
+    const cited = citedCode(of.citations, code)
+    // The function around cited lines can be the one that is linked, so whole files are looked up.
+    const places = [...new Set(cited.flatMap((one) => one.paths))].map((path) => ({ path }))
+    const codes = new Set(cited.flatMap((one) => one.codes))
+    return { places, step: null, codes, change: null, cited }
+  }
   const step = 'path' in of ? null : await findStep(of, found!, question.open, code)
   if (typeof step === 'string') {
     return step
@@ -273,7 +285,7 @@ async function wantedBy(
   const places = 'path' in of ? [of, ...(of.was ?? [])] : placesOfStep(step!)
   const codes = new Set(places.flatMap((place) => codesAt(code, place)))
   const change = 'path' in of && of.was ? { whole: of.whole ?? false } : null
-  return { places, step, codes, change }
+  return { places, step, codes, change, cited: null }
 }
 
 /** One link that leads to the place, with the obligation it was made for. */
@@ -285,12 +297,11 @@ type ReverseRow = {
   title: string | null
   approvalRevision: number | null
   link: LinkView
+  /** Which of the cited lines the link covers, by their position in the question. */
+  cited?: number[]
 }
 
-async function tracePlace(
-  asked: Asked,
-  of: Named<'path'> | Named<'stepId'>
-): Promise<MappingAnswer> {
+async function tracePlace(asked: Asked, of: PlaceQuestion): Promise<MappingAnswer> {
   const { question, code } = asked
   if (!code) {
     return unanswered('unavailable', 'not_indexed')
@@ -323,9 +334,14 @@ async function tracePlace(
   for (const [objectiveId, mappings] of [...byObjective].slice(0, MAX_OBJECTIVES)) {
     const { scope, approved } = await approvedNow(question, objectiveId)
     const compared = await evaluateLinks(mappings, approved, code)
-    const links = compared.filter((one) => leadsHere(one, wanted))
+    const leading = compared.flatMap((link) => {
+      const cited = wanted.cited && citedAt(link, wanted.cited, code)
+      const leads = cited ? cited.length > 0 : leadsHere(link, wanted)
+      return leads ? [{ link, cited }] : []
+    })
+    const links = leading.map(({ link }) => link)
     const others = await othersFor(question, objectiveId, links, approved, code)
-    for (const link of links) {
+    for (const { link, cited } of leading) {
       const { mapping } = link
       const obligation = approved.obligations?.find(mapping)
       rows.push({
@@ -335,7 +351,8 @@ async function tracePlace(
         scenarioId: mapping.scenarioId,
         title: obligation?.scenario?.title ?? null,
         approvalRevision: scope?.revision ?? null,
-        link: linkView(link, others)
+        link: linkView(link, others),
+        ...(cited ? { cited } : {})
       })
     }
   }
