@@ -106,7 +106,9 @@ export function providerStart(ctx, issue) {
       ready()
     }
     const startWith =
-      providers.length > 1 && field('provider', t('Start with'), provider, { choices: providers })
+      providers.length > 1
+        ? field('provider', t('Start with'), provider, { choices: providers })
+        : null
     if (startWith) {
       startWith.querySelector('select').addEventListener('change', (event) => {
         provider = event.target.value

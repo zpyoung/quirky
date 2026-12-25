@@ -233,6 +233,7 @@ async function reviewPipeline(page: Page) {
   await click('Start work…')
   await expect(frame.getByText(/Workstreams unavailable/)).toBeVisible()
   await expect(frame.getByLabel('Start with')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toBeEnabled()
   await frame.getByLabel('Pipeline', { exact: true }).selectOption('triage-review')
   await click('Review start')
   await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()

@@ -119,3 +119,24 @@ it.each([
     expect(text.includes('Review start')).toBe(!workstreams || !pipelines)
   }
 )
+
+it('can review the listed pipeline at once when Workstreams is not offered', async () => {
+  const pipeline = { id: 'fix', title: 'Fix', revision: 1, digest: 'a'.repeat(64) }
+  const view = providerStart(
+    {
+      call: async (name: string) =>
+        name === 'start.options'
+          ? { workstreams: 'not_enabled', pipelines: null }
+          : { items: [pipeline], cursor: null, blocked: [] },
+      perform: vi.fn(),
+      message: vi.fn(),
+      project: { name: 'Notes', workspaces: ['folder:/notes'] }
+    },
+    { uid: 'uid-1', revision: 1 }
+  )
+  await view.load()
+
+  await vi.waitFor(() =>
+    expect(view.node.querySelector<HTMLButtonElement>('button.primary')?.disabled).toBe(false)
+  )
+})
