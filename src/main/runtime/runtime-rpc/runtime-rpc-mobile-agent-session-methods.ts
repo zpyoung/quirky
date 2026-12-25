@@ -46,6 +46,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   // Take back Pi's own edits in one turn: what that would do, and doing it.
   'agentSession.turnUndoPreview',
   'agentSession.turnUndo',
+  // Go on with a stalled chat's request in a new chat: what that would carry over, and doing it.
+  'agentSession.freshStartPreview',
+  'agentSession.freshStart',
   // What a turn's changes do to the code's behavior, as text. It names only files the turn shows.
   'agentSession.turnBehavior',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.

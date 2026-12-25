@@ -11,10 +11,10 @@ import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attri
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { claudeAndCodexRouter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
 import { claudeProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
+import type { StructuredAgentSessionForkCreateInput } from './structured-agent-session-fork-create'
 import {
   forkStructuredAgentSession,
   structuredChatCopiesConversation,
-  type StructuredAgentSessionForkCreateInput,
   type StructuredAgentSessionForkPorts
 } from './structured-agent-session-fork'
 import type { AgentSessionFoundingSeed } from '../../agent-session-reservation-admission'

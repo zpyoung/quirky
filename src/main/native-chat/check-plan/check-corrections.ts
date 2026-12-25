@@ -10,6 +10,7 @@ import type { TurnObserverJournal } from '../agent-session-wire/structured-agent
 import type {
   CheckPlanRecords,
   CorrectionProgress,
+  SpentAllowance,
   StoredCheck,
   StoredCorrection
 } from './check-plan-records'
@@ -65,6 +66,8 @@ type NoCorrectionReason =
   | 'busy'
   | 'time-limit'
   | 'cost-limit'
+  /** The request was begun in another chat, and nobody can tell what it cost there. */
+  | 'cost-unknown'
   | 'unavailable'
 
 /** What a request may still use. A correction past it stops before its next model call. */
@@ -100,7 +103,8 @@ const SHOWN_REASONS: ReadonlySet<NoCorrectionReason> = new Set([
   'unchanged',
   'message-waiting',
   'time-limit',
-  'cost-limit'
+  'cost-limit',
+  'cost-unknown'
 ])
 
 type CheckCorrectionsDeps = {
@@ -110,6 +114,8 @@ type CheckCorrectionsDeps = {
   directory: (sessionId: string) => Promise<string | null>
   /** Null when this host doesn't have the chat open. */
   journal: (sessionId: string) => CheckPlanJournal | null
+  /** The request of this chat that another chat goes on with now. */
+  replacedRequest?: (sessionId: string) => string | null
   limits?: Partial<CorrectionLimits>
   now?: () => number
 }
@@ -150,7 +156,13 @@ export class CheckCorrections {
       const { last, remaining } = this.allowance(sessionId, request)
       return { action: 'finish', reason, remaining, operationId: last?.operationId ?? null }
     }
-    if (run.stop.aborted) {
+    const before = request && this.carriedIn(sessionId, request)
+    const costBefore = before ? before.costMicros : 0
+    if (request && run.turnId !== null && costBefore !== null) {
+      const costMicros = costBefore + costSince(run.calls, request.callsSince)
+      records.noteCost(sessionId, request.id, { turnId: run.turnId, costMicros })
+    }
+    if (run.stop.aborted || (request && this.isReplaced(sessionId, request))) {
       return finish('stopped')
     }
     if (!judged || !journal || !request) {
@@ -171,13 +183,19 @@ export class CheckCorrections {
       return finish(held)
     }
     const keys = failures.map(failureKey)
-    const tried = new Set(records.corrections(sessionId).flatMap((claim) => claim.failures))
+    const tried = new Set([
+      ...records.corrections(sessionId).flatMap((claim) => claim.failures),
+      ...(before?.failures ?? [])
+    ])
     if (keys.every((key) => tried.has(key))) {
       return finish('unchanged')
     }
+    if (costBefore === null) {
+      return finish('cost-unknown')
+    }
     const budget = {
-      workMs: this.limits.workedMs - request.workedMs,
-      costMicros: this.limits.costMicros - costSince(run.calls, request.callsSince)
+      workMs: this.limits.workedMs - request.workedMs - (before?.workedMs ?? 0),
+      costMicros: this.limits.costMicros - costBefore - costSince(run.calls, request.callsSince)
     }
     if (budget.workMs <= 0) {
       return finish('time-limit')
@@ -187,7 +205,7 @@ export class CheckCorrections {
     }
     const message = correctionRequestText(
       failures,
-      (recordId) => outputOf(journal, recordId),
+      (recordId) => recordedOutput(journal, recordId),
       directory,
       this.openEvidence(sessionId, journal, judged)
     )
@@ -199,7 +217,7 @@ export class CheckCorrections {
         checks: failures.map(({ check }) => check.id),
         failures: keys
       },
-      this.limits.perRequest
+      this.limits.perRequest - (before?.corrections ?? 0)
     )
     return claim
       ? {
@@ -210,6 +228,37 @@ export class CheckCorrections {
           budget
         }
       : finish(isSpent() ? 'spent' : 'unavailable')
+  }
+
+  /** What the chat's newest request has used, in this chat and in those it was begun in. */
+  spent(sessionId: string): SpentAllowance | null {
+    const journal = this.deps.journal(sessionId)
+    const request = journal && this.request(sessionId, journal)
+    if (!request) {
+      return null
+    }
+    const { records } = this.deps
+    const before = this.carriedIn(sessionId, request)
+    const own = records.corrections(sessionId).filter(({ requestId }) => requestId === request.id)
+    const noted = records.notedCost(sessionId, request.id)
+    return {
+      corrections: own.length + (before?.corrections ?? 0),
+      workedMs: request.workedMs + (before?.workedMs ?? 0),
+      // Noted as a run ends, so a turn that was cut off since leaves the sum unknown.
+      costMicros: noted?.turnId === request.turn.turnId ? noted.costMicros : null,
+      failures: [
+        ...new Set([...own.flatMap(({ failures }) => failures), ...(before?.failures ?? [])])
+      ]
+    }
+  }
+
+  /** How many automatic corrections a request that used `spent` may still get. */
+  left(spent: SpentAllowance): number {
+    const isOver =
+      spent.costMicros === null ||
+      spent.costMicros >= this.limits.costMicros ||
+      spent.workedMs >= this.limits.workedMs
+    return isOver ? 0 : Math.max(0, this.limits.perRequest - spent.corrections)
   }
 
   /** Whether this says more about the claim than was known. */
@@ -282,10 +331,20 @@ export class CheckCorrections {
     const used = this.deps.records
       .corrections(sessionId)
       .filter(({ requestId }) => requestId === request?.id)
+    const spent = used.length + ((request && this.carriedIn(sessionId, request)?.corrections) ?? 0)
     return {
       last: used.at(-1) ?? null,
-      remaining: request ? Math.max(0, this.limits.perRequest - used.length) : 0
+      remaining: request ? Math.max(0, this.limits.perRequest - spent) : 0
     }
+  }
+
+  /** Only the first request of a chat can have been begun in another one. */
+  private carriedIn(sessionId: string, request: UserRequest): SpentAllowance | null {
+    return request.isFirst ? this.deps.records.carriedIn(sessionId) : null
+  }
+
+  private isReplaced(sessionId: string, request: UserRequest): boolean {
+    return this.deps.replacedRequest?.(sessionId) === request.id
   }
 
   private request(sessionId: string, journal: JournalRows): UserRequest | null {
@@ -332,7 +391,8 @@ function unlessStopped<T>(work: Promise<T>, stop: AbortSignal): Promise<T | null
   })
 }
 
-function outputOf(journal: CheckPlanJournal, recordId: string): string | undefined {
+/** What the run behind a stored result printed. */
+export function recordedOutput(journal: CheckPlanJournal, recordId: string): string | undefined {
   const [itemId = ''] = recordId.split('#')
   const call = journal.itemBody(itemId)
   return call?.kind === 'tool-call' ? call.output?.head : undefined

@@ -72,6 +72,8 @@ export type AgentJournalForkItem = {
   fromSessionId: string
   fromItemId?: string
   fromTitle?: string
+  /** The chat goes on with that one's request and holds none of its conversation. */
+  freshStart?: true
 }
 
 /** A view the agent opened. `spec` is bounded; a client that needs it whole reads
@@ -157,7 +159,8 @@ export const V1_CHAT_ITEM_ARMS = [
     kind: z.literal('fork'),
     fromSessionId: z.string(),
     fromItemId: z.string().optional(),
-    fromTitle: z.string().optional()
+    fromTitle: z.string().optional(),
+    freshStart: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     kind: z.literal('visual'),
