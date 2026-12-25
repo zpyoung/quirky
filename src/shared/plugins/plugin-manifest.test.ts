@@ -269,6 +269,22 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('gives a worker secrets only when it asks for both the contract and the capability', () => {
+  const parse = (requires: Record<string, number>, capabilities: { kind: string }[]) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { commands: 1, ...requires },
+        capabilities,
+        contributes: { commands: [{ id: 'open', title: 'Open' }] }
+      })
+    ).ok
+  expect(parse({ secrets: 1 }, [{ kind: 'secrets' }])).toBe(true)
+  expect(parse({}, [{ kind: 'secrets' }])).toBe(false)
+  expect(parse({ secrets: 1 }, [])).toBe(false)
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(

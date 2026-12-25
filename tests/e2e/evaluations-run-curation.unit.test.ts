@@ -1,0 +1,265 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Context } from '@quirky/plugin-sdk'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { afterEach, expect, it } from 'vitest'
+import { z } from 'zod'
+import evaluations from '../../plugins/evaluations/src/worker'
+import {
+  FIXTURE_PROJECT,
+  SEEDED_SECRET,
+  TwoRepositoryRun
+} from '../../plugins/pipelines/src/replay/two-repository-run-fixture'
+import pipelines from '../../plugins/pipelines/src/worker'
+import { createExecutionSnapshotsHost } from '../../src/main/plugins/plugin-execution-snapshot-owner'
+import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
+
+const HIDDEN = 'the order list must still name the saved order'
+const cleanups: (() => void)[] = []
+afterEach(() => {
+  evaluations.dispose?.()
+  pipelines.dispose?.()
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup()
+  }
+})
+
+function manifestOf(id: string) {
+  const text = readFileSync(`plugins/${id}/quirky-plugin.json`, 'utf8')
+  return pluginManifestSchema.parse(JSON.parse(text.replaceAll('__FIRST_V2_HOST__', '2.0.0')))
+}
+
+const answers = (tests: string) => ({
+  format: 'quirky.evaluation-answers',
+  version: 1,
+  environment: { runtime: 'node', minimumMajor: 20, notes: null },
+  facts: {
+    title: 'Service hand-over',
+    family: 'orders',
+    label: 'clean-control',
+    taskClass: 'review',
+    risk: 'low',
+    difficulty: 'easy',
+    repository: 'shop/service',
+    answersPublishedAt: null,
+    provenance: {
+      origin: 'historical',
+      sources: [],
+      confirmation: { method: 'git-history', detail: 'Merged and kept.' },
+      notes: null
+    }
+  },
+  answers: {
+    expected: HIDDEN,
+    tests: [{ path: 'hidden.mjs', text: tests }],
+    command: ['node', 'hidden.mjs'],
+    timeoutSeconds: 20,
+    checks: ['built'],
+    defects: [],
+    reference: null
+  }
+})
+
+/** Both shipped workers, a real finished run, and the host's own snapshot runner. */
+async function setup() {
+  const run = new TwoRepositoryRun(true)
+  cleanups.push(() => run.dispose())
+  await run.play()
+  await run.readDiffs()
+  const profile = join(run.directory, 'evaluations')
+  const secrets = new Map<string, string>()
+  const snapshots = createExecutionSnapshotsHost({
+    profileDirectory: run.directory,
+    resolveWorkspace: async (id) => ({
+      kind: 'git',
+      path: run.path(id.replace('worktree:', '')),
+      remote: false
+    }),
+    countActiveSessions: () => 0
+  })
+  const manifests = { pipelines: manifestOf('pipelines'), evaluations: manifestOf('evaluations') }
+  const provides = manifests.pipelines.contributes.provides ?? []
+  const provider = await preparePlugin(pipelines, [
+    ...manifests.pipelines.contributes.commands.map(({ id }) => id),
+    ...provides.map(({ handler }) => handler)
+  ])
+  const invoke = await preparePlugin(
+    evaluations,
+    manifests.evaluations.contributes.commands.map(({ id }) => id)
+  )
+  const catalog = async () => ({
+    approved: [FIXTURE_PROJECT],
+    projects: [{ id: 'shop', displayName: 'Shop', sourceRepoIds: ['repo-service', 'repo-web'] }],
+    folders: [],
+    worktrees: ['service', 'web'].map((id) => ({ id, repoId: `repo-${id}`, projectId: 'shop' }))
+  })
+  const context = (kind: string, plugin: string, extra: Record<string, unknown> = {}) =>
+    // SAFETY: the commands exercised here use only these host capabilities.
+    ({
+      invocation: { kind, subject: 'owner', projectKeys: [FIXTURE_PROJECT] },
+      profile: { directory: async () => ({ path: plugin, generation: 'current' }) },
+      projects: { catalog },
+      agentUsage: { changes: async () => ({ items: [], cursor: null }) },
+      ...extra
+    }) as unknown as Context
+  const send: Context['requests']['send'] = async ({ pluginKey, name, version, input }) => {
+    const declared = manifests.evaluations.contributes.requests?.some(
+      (route) => route.pluginKey === pluginKey && route.name === name && route.version === version
+    )
+    const route = provides.find((item) => item.name === name && item.version === version)
+    if (!declared || !route?.consumers.includes('quirky.evaluations')) {
+      return { available: false, reason: 'incompatible' }
+    }
+    const result = await provider(
+      route.handler,
+      context('plugin', join(run.directory, 'profile')),
+      input
+    )
+    return { available: true, result: z.record(z.string(), z.unknown()).parse(result) }
+  }
+  const call = (kind: string) => (command: string, input: Record<string, unknown>) =>
+    invoke(
+      command,
+      context(kind, profile, {
+        requests: { send },
+        secrets: {
+          get: async (key: string) => ({ value: secrets.get(key) ?? null }),
+          set: async (key: string, value: string) => {
+            secrets.set(key, value)
+            return { ok: true }
+          }
+        },
+        executionSnapshots: {
+          run: (request: Parameters<typeof snapshots.run>[1]) =>
+            snapshots.run('quirky.evaluations', request, new AbortController().signal)
+        }
+      }),
+      { projectKey: FIXTURE_PROJECT, ...input }
+    )
+  return { run, profile, owner: call('desktop'), phone: call('paired-device') }
+}
+
+const outputsSchema = z.object({
+  outputs: z.array(
+    z.object({ key: z.string(), member: z.string(), problem: z.string().nullable() })
+  )
+})
+const curatedSchema = z.object({ caseKey: z.string(), revision: z.number() })
+const caseSchema = z.object({
+  digest: z.string(),
+  status: z.string(),
+  checks: z.array(z.object({ part: z.string(), passed: z.boolean(), detail: z.string() })),
+  provenance: z.object({ sources: z.array(z.object({ kind: z.string(), id: z.string() })) }),
+  documents: z.array(z.object({ id: z.string() }))
+})
+
+it('curates, rebuilds, admits and withdraws a case from a real run without writing its answers in the clear', async () => {
+  const { run, profile, owner, phone } = await setup()
+  const { outputs } = outputsSchema.parse(
+    await owner('datasets.read', { view: 'run-outputs', runId: run.runId })
+  )
+  const output = outputs.find(({ member, problem }) => member === 'service' && problem === null)
+  await owner('datasets.upload', {
+    uploadId: 'answers',
+    index: 0,
+    text: JSON.stringify(
+      answers(
+        `import { existsSync, writeFileSync } from 'node:fs'
+const built = existsSync('start.txt') && existsSync('orders.txt')
+writeFileSync(process.env.QUIRKY_CHECK_REPORT, JSON.stringify({ checks: { built } }))`
+      )
+    )
+  })
+  const curated = await owner('datasets.act', {
+    action: 'curate',
+    uploadId: 'answers',
+    runId: run.runId,
+    outputKey: output?.key
+  })
+  const { caseKey, revision } = curatedSchema.parse(curated)
+  expect(await owner('datasets.act', { action: 'verify', caseKey, revision })).toEqual({
+    running: false
+  })
+  const read = async () => caseSchema.parse(await owner('datasets.read', { view: 'case', caseKey }))
+  const verified = await read()
+  expect(verified.checks).toEqual([
+    { part: 'base', passed: true, detail: 'rebuilt' },
+    { part: 'hidden-answers', passed: true, detail: 'none found' },
+    { part: 'control', passed: true, detail: 'every check passed' }
+  ])
+  expect(verified.provenance.sources).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'run', id: run.runId }),
+      expect.objectContaining({ kind: 'artifact' })
+    ])
+  )
+  const text = async (document: string) =>
+    JSON.stringify(await owner('datasets.read', { view: 'text', caseKey, revision, document }))
+  expect(await text('requirements')).toContain('Orders are saved.')
+  expect(await text('requirements')).not.toContain(SEEDED_SECRET)
+  expect(await text('tests')).toContain('QUIRKY_CHECK_REPORT')
+
+  await owner('datasets.act', {
+    action: 'admitted',
+    caseKey,
+    revision,
+    note: 'Read everything.'
+  })
+  expect(await read()).toMatchObject({ status: 'admitted' })
+  expect(await phone('datasets.read', { view: 'list' })).toEqual({ counts: { admitted: 1 } })
+  await expect(phone('datasets.read', { view: 'case', caseKey })).rejects.toThrow('scope_denied')
+
+  const stored = () =>
+    readdirSync(profile)
+      .map((file) => readFileSync(join(profile, file), 'latin1'))
+      .join('')
+  expect(stored()).toContain('Orders are saved.')
+  expect(stored()).not.toContain(HIDDEN)
+  expect(stored()).not.toContain('Service hand-over')
+
+  await owner('datasets.act', { action: 'withdraw', caseKey, note: 'The customer asked.' })
+  expect(await read()).toMatchObject({
+    status: 'withdrawn',
+    digest: verified.digest,
+    documents: []
+  })
+  expect(stored()).not.toContain('Orders are saved.')
+})
+
+it('refuses a base whose files no longer match what was recorded', async () => {
+  const { run, owner } = await setup()
+  const value = answers('')
+  const base = {
+    kind: 'repository',
+    repoId: 'repo-service',
+    commit: run.head('service'),
+    tree: 'a'.repeat(40)
+  }
+  await owner('datasets.upload', {
+    uploadId: 'case',
+    index: 0,
+    text: JSON.stringify({
+      format: 'quirky.evaluation-case',
+      version: 1,
+      participant: {
+        requirements: 'Keep orders.',
+        base,
+        change: null,
+        environment: value.environment
+      },
+      facts: value.facts,
+      answers: value.answers
+    })
+  })
+  const { caseKey, revision } = curatedSchema.parse(
+    await owner('datasets.act', { action: 'import', uploadId: 'case' })
+  )
+  await owner('datasets.act', { action: 'verify', caseKey, revision })
+  const { checks } = caseSchema.parse(await owner('datasets.read', { view: 'case', caseKey }))
+  expect(checks).toEqual([
+    { part: 'base', passed: false, detail: expect.stringContaining('base_differs') }
+  ])
+  expect(
+    await owner('datasets.act', { action: 'admitted', caseKey, revision, note: 'Fine.' })
+  ).toMatchObject({ problem: 'not_verified' })
+})

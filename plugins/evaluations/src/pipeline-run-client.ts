@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 
@@ -120,6 +121,70 @@ const changesSchema = z.object({
   cursor: token.nullable()
 })
 
+const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+const unknownFact = z.object({ unknown: token })
+/** Null when Pipelines never recorded it. */
+const known = <T extends z.ZodType>(value: T) => z.union([value, unknownFact.transform(() => null)])
+const artifactSchema = z.object({
+  id: token,
+  kind: token,
+  audience: z.enum(['worker', 'audit']),
+  digest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable()
+})
+const snapshotSchema = z.object({
+  runId: token,
+  snapshot: known(
+    z.object({
+      brief: artifactSchema.nullable(),
+      acceptanceCriteria: artifactSchema.nullable(),
+      definition: z.object({ digest: z.string().regex(/^[0-9a-f]{64}$/) }),
+      members: z.array(
+        z.object({
+          key: z.string(),
+          host: z.string(),
+          kind: z.enum(['git', 'folder']),
+          repoId: z.string().nullable()
+        })
+      )
+    })
+  ),
+  replay: z.object({
+    exact: z.boolean(),
+    missing: z.array(z.object({ part: z.string(), reason: z.string() }))
+  })
+})
+const outputSchema = z.object({
+  record: z.literal('output'),
+  key: token,
+  at: timestamp,
+  stageId: z.string().max(64),
+  attempt: known(z.number().int().nonnegative()),
+  member: z.object({ key: z.string(), host: z.string() }),
+  from: known(oid),
+  head: known(oid),
+  /** Null when nothing was committed. */
+  diff: z.union([artifactSchema, unknownFact, z.null()])
+})
+const outputsSchema = z.object({ records: z.array(outputSchema), cursor: token.nullable() })
+const artifactPageSchema = z.discriminatedUnion('state', [
+  z.object({
+    state: z.literal('available'),
+    artifact: artifactSchema,
+    offset: z.number().int().nonnegative(),
+    base64: z.base64(),
+    nextOffset: z.number().int().positive().nullable()
+  }),
+  z.object({ state: z.literal('unavailable'), reason: z.string().max(128) })
+])
+
+export type RunSnapshot = z.infer<typeof snapshotSchema>
+export type RunOutput = z.infer<typeof outputSchema>
+export type ArtifactPointer = z.infer<typeof artifactSchema>
+export type ArtifactText = { text: string; digest: string } | { unavailable: string }
+
 export type ObservedCost = z.infer<typeof costSchema>
 export type ProviderRun = z.infer<typeof runSchema>
 export type ProviderStage = z.infer<typeof stageSchema>
@@ -152,6 +217,10 @@ export type PipelineRunClient = {
   list(projectKey: string, cursor: string | null): Promise<z.infer<typeof listSchema>>
   changes(projectKey: string, cursor: string | null): Promise<z.infer<typeof changesSchema>>
   detail(projectKey: string, runId: string): Promise<ProviderDetail>
+  /** The rest needs version 2. An older Pipelines throws `incompatible`. */
+  snapshot(projectKey: string, runId: string): Promise<RunSnapshot>
+  outputs(projectKey: string, runId: string): Promise<RunOutput[]>
+  artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
 }
 
 // Host requests are capped at 64 KiB, so a page of summaries stays well under the contract's 100.
@@ -159,6 +228,8 @@ const LIST_PAGE = 25
 const CHANGES_PAGE = 100
 const MAX_DETAIL_PAGES = 20
 const MAX_DETAIL_RESTARTS = 3
+const EVIDENCE_PAGE = 50
+const MAX_EVIDENCE_PAGES = 40
 
 function requestFailure(error: unknown): Error {
   if (error instanceof ObservationDeadline) {
@@ -222,7 +293,13 @@ export function createPipelineRunClient(
 
   async function request<T>(
     projectKey: string,
-    name: 'runs.list' | 'runs.get' | 'runs.changes',
+    name:
+      | 'runs.list'
+      | 'runs.get'
+      | 'runs.changes'
+      | 'runs.snapshot'
+      | 'runs.evidence'
+      | 'artifacts.get',
     version: 1 | 2,
     input: Record<string, string | number>,
     schema: z.ZodType<T>
@@ -288,7 +365,64 @@ export function createPipelineRunClient(
     return first ? { run: first, stages, truncated: true } : null
   }
 
+  async function readOutputs(projectKey: string, runId: string): Promise<RunOutput[]> {
+    const outputs: RunOutput[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < MAX_EVIDENCE_PAGES; page += 1) {
+      const found: z.infer<typeof outputsSchema> = await request(
+        projectKey,
+        'runs.evidence',
+        2,
+        { runId, record: 'output', limit: EVIDENCE_PAGE, ...after(cursor) },
+        outputsSchema
+      )
+      outputs.push(...found.records)
+      if (found.cursor === null) {
+        return outputs
+      }
+      cursor = found.cursor
+    }
+    throw new RunDetailUnavailable('too_large')
+  }
+
+  async function readArtifact(
+    projectKey: string,
+    { id, digest }: ArtifactPointer
+  ): Promise<ArtifactText> {
+    const parts: Buffer[] = []
+    let offset: number | null = 0
+    let promised = digest
+    while (offset !== null) {
+      const page: z.infer<typeof artifactPageSchema> = await request(
+        projectKey,
+        'artifacts.get',
+        2,
+        { artifactId: id, offset },
+        artifactPageSchema
+      )
+      if (page.state === 'unavailable') {
+        return { unavailable: page.reason }
+      }
+      if (page.nextOffset !== null && page.nextOffset <= offset) {
+        throw new ProviderUnavailable('unexpected_response')
+      }
+      promised ??= page.artifact.digest
+      parts.push(Buffer.from(page.base64, 'base64'))
+      offset = page.nextOffset
+    }
+    const body = Buffer.concat(parts)
+    const actual = createHash('sha256').update(body).digest('hex')
+    if (actual !== promised) {
+      return { unavailable: 'altered' }
+    }
+    return { text: body.toString('utf8'), digest: actual }
+  }
+
   return {
+    snapshot: (projectKey, runId) =>
+      request(projectKey, 'runs.snapshot', 2, { runId }, snapshotSchema),
+    outputs: readOutputs,
+    artifactText: readArtifact,
     list: (projectKey, cursor) =>
       requestRuns(projectKey, 'runs.list', { limit: LIST_PAGE, ...after(cursor) }, listSchema),
     changes: (projectKey, cursor) =>

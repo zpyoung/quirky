@@ -311,6 +311,12 @@ export type Context = {
     get(key: string): Promise<{ value: unknown }>
     keys(): Promise<{ keys: string[] }>
   }
+  /** Sealed by the host's secret store. Requires secrets@1; `set` fails where nothing can seal it. */
+  secrets: {
+    set(key: string, value: string): Promise<{ ok: true }>
+    get(key: string): Promise<{ value: string | null }>
+    delete(key: string): Promise<{ ok: true }>
+  }
 }
 export type Command = (context: Context, input: unknown) => unknown
 export type PullRequestObservation = {

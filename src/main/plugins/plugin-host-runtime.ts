@@ -256,6 +256,12 @@ export function createPluginWorkerRuntime(
                     callHost('storage.set', { key, value }, invocationId),
                   get: (key: string) => callHost('storage.get', { key }, invocationId),
                   keys: () => callHost('storage.keys', {}, invocationId)
+                },
+                secrets: {
+                  set: (key: string, value: string) =>
+                    callHost('secrets.set', { key, value }, invocationId),
+                  get: (key: string) => callHost('secrets.get', { key }, invocationId),
+                  delete: (key: string) => callHost('secrets.delete', { key }, invocationId)
                 }
               },
               args

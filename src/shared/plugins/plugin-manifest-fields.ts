@@ -246,6 +246,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['sidebar', 1],
   ['consultExports', 1],
   ['storage', 1],
+  ['secrets', 1],
   ['services', 1],
   ['projects', 1],
   ['projects.relatedReads', 1],

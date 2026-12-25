@@ -9,6 +9,7 @@ export function panelMessages(tag) {
   const messages = translations[language]
   return {
     language,
+    has: (key) => Object.hasOwn(messages, key),
     t: (key, values = {}) =>
       messages[key].replace(/\{(\w+)\}/g, (token, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : token

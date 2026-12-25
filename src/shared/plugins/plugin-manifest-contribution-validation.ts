@@ -186,6 +186,15 @@ export function validatePluginManifestContributions(
   }
 }
 
+export const api2CoreCapabilities: ReadonlySet<string> = new Set([
+  'events:subscribe',
+  'panel:invoke',
+  'sidebar:contribute',
+  'storage',
+  'secrets',
+  'service'
+])
+
 export function validateApi2HostContracts(
   manifest: {
     requires?: Record<string, number>
@@ -213,6 +222,9 @@ export function validateApi2HostContracts(
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  if (has('secrets') !== (manifest.requires?.secrets === 1)) {
+    reject('secrets requires secrets@1 and the secrets capability')
+  }
   const creates = manifest.contributes.avatarCreateActions
   if (
     (creates || manifest.requires?.avatarCreateActions) &&

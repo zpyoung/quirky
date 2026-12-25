@@ -29,6 +29,7 @@ import {
   pluginRelativePathSchema
 } from './plugin-manifest-fields'
 import {
+  api2CoreCapabilities,
   validateApi2HostContracts,
   validatePluginManifestContributions
 } from './plugin-manifest-contribution-validation'
@@ -457,9 +458,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
         !Object.hasOwn(chatScopes, c.kind) &&
         !Object.hasOwn(workflowCapabilities, c.kind) &&
         !pluginAgents.isPluginAgentCapability(c.kind) &&
-        !['events:subscribe', 'panel:invoke', 'sidebar:contribute', 'storage', 'service'].includes(
-          c.kind
-        )
+        !api2CoreCapabilities.has(c.kind)
     ) ||
     (has('service') && manifest.requires?.services !== 1) ||
     services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||
