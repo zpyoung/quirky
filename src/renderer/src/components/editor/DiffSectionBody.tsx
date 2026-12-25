@@ -22,6 +22,7 @@ import { installDiffEditorShiftWheelScroll } from './diff-editor-shift-wheel-scr
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 import { installCombinedDiffCursorReveal } from './combined-diff-cursor-reveal'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 
 const ImageDiffViewer = lazy(() => import('./ImageDiffViewer'))
 
@@ -243,7 +244,8 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          // Why: a BOM never equals getValue(), so the wrapper would re-apply the whole text.
+          modified={withoutByteOrderMark(section.modifiedContent)}
           theme={monacoThemeFor(isDark)}
           onMount={handleEditorMount}
           // Why: @monaco-editor/react can dispose models before widget teardown.
