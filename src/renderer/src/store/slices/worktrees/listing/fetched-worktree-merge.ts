@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { runAsAutomaticDeselection } from '@/store/active-worktree-deselection-intent'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
 import type { AppState } from '../../../types'
 import type { WorktreeSlice } from '../../worktree-helpers'
@@ -364,6 +365,15 @@ export function mergeFetchedWorktrees(
       args.hostId,
       args.refresh.result.source === 'git' ? authoritativelyRemovedIds : []
     )
+    const { activeWorktreeId, worktreesByRepo, setActiveWorktree } = get()
+    // Its state is kept rather than purged, so nothing else leaves a workspace with no row to show.
+    if (
+      activeWorktreeId &&
+      args.refresh.result.unmountedWorktreeIds?.includes(activeWorktreeId) &&
+      !worktreesByRepo[args.repoId]?.some((worktree) => worktree.id === activeWorktreeId)
+    ) {
+      runAsAutomaticDeselection(() => setActiveWorktree(null))
+    }
   }
   return decision.outcome
 }
