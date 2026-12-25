@@ -83,8 +83,7 @@ export class PluginWorkstreamReads {
       find: (key: string) => ValidDiscoveredPlugin | undefined
       approved: (plugin: ValidDiscoveredPlugin) => boolean
       ensure?: PluginWorkerController['ensure']
-    },
-    private readonly nowMs: () => number = Date.now
+    }
   ) {}
 
   /** Records scope access only after the normal authenticated provider route succeeds. */
@@ -351,9 +350,6 @@ export class PluginWorkstreamReads {
     ) {
       throw refuseScopedRead('plugin_reloaded_since_acquire', consumer, query)
     }
-    if (record.lease.expiresAt <= this.nowMs()) {
-      throw refuseScopedRead('lease_expired', consumer, query)
-    }
     if (
       record.lease.token !== scope.token ||
       record.lease.scopeId !== scope.scopeId ||
@@ -379,6 +375,7 @@ export class PluginWorkstreamReads {
     if (this.leases.get(key) !== record) {
       throw refuseScopedRead('lease_released_during_read', consumer, query)
     }
+    // Workstreams renews the host lease; the expiry seen at acquire is only its first hour.
     if (!hostLease?.active) {
       throw refuseScopedRead('host_lease_inactive', consumer, query)
     }
