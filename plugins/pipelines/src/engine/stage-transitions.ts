@@ -259,6 +259,9 @@ export async function commitGateEvaluation(deps: {
   const st = run.stages[stage.id]!
   st.gateResults.push(...evaluation.results)
   st.outputSnapshots = [...(st.outputSnapshots ?? []), ...deps.outputs]
+  if (evaluation.outcome === 'passed' || evaluation.outcome === 'needs-approval') {
+    delete st.unreportedCheck
+  }
 
   if (evaluation.outcome === 'passed') {
     lockDeclaredTest(run, stage)

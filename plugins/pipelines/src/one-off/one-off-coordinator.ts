@@ -504,8 +504,12 @@ export class OneOffCoordinator {
     return { status: 'started', run }
   }
 
-  async stop(projectKey: string, runId: string): Promise<PipelineRunRecord | null> {
-    return this.deps.engine.stopRun(projectKey, runId, 'stopped')
+  async stop(
+    projectKey: string,
+    runId: string,
+    expectedRevision?: number
+  ): Promise<PipelineRunRecord | null> {
+    return this.deps.engine.stopRun(projectKey, runId, 'stopped', expectedRevision)
   }
 
   private recordRefusal(

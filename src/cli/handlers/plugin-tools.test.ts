@@ -57,7 +57,12 @@ it('prints the plugin skill and JSON tool schemas and pins calls to the discover
 
 it('refuses unlisted tools, invalid input and disabled plugins', async () => {
   const { ctx, call } = fixture()
-  await expect((await connectTools(ctx)).call('delete', {})).rejects.toThrow('Unknown tool')
+  const bridge = await connectTools(ctx)
+  call.mockClear()
+  await expect(bridge.call('runs_recover', {})).rejects.toThrow(
+    'Unknown tool runs_recover for lab.notebook. The plugin on this host may be older.'
+  )
+  expect(call).not.toHaveBeenCalled()
   ctx.flags.set('input', 'bad')
   await expect(callTool(ctx)).rejects.toThrow('JSON object')
   call.mockResolvedValueOnce({ ok: true, id: 'test', _meta: { runtimeId: 'fixture' }, result: [] })

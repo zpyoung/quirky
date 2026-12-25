@@ -1,7 +1,9 @@
+import { z } from 'zod'
 import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import {
+  EFFECT_RECEIPT_COLUMNS,
   hydrateEffect,
   type EffectIntent,
   type EffectSettlement,
@@ -153,7 +155,8 @@ export class PipelineRunStore {
         handoffTask: run.handoffTask,
         requirements: run.requirements,
         orchestratorUnresponsiveSince: run.orchestratorUnresponsiveSince,
-        rewakeSentAt: run.rewakeSentAt
+        rewakeSentAt: run.rewakeSentAt,
+        duplicateSignals: run.duplicateSignals
       }
       this.store.db
         .prepare(
@@ -315,7 +318,7 @@ export class PipelineRunStore {
   readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        'SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?'
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts WHERE project_key = ? AND operation_id = ? AND kind = ?`
       )
       .get(projectKey, operationId, kind)
     return hydrateEffect(row)
@@ -325,7 +328,7 @@ export class PipelineRunStore {
   listExecutingEffects(projectKey: string, kind: string): StoredEffect[] {
     const rows = this.store.db
       .prepare(
-        "SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'"
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'`
       )
       .all(projectKey, kind)
     return rows.flatMap((row) => hydrateEffect(row) ?? [])
@@ -340,13 +343,27 @@ export class PipelineRunStore {
   ): StoredEffect | null {
     const row = this.store.db
       .prepare(
-        `SELECT operation_id, status, payload_json, result_json FROM effect_receipts
+        `SELECT ${EFFECT_RECEIPT_COLUMNS} FROM effect_receipts
          WHERE project_key = ? AND kind = ? AND status IN (${statuses.map(() => '?').join(', ')})
            AND json_extract(payload_json, '$.runId') = ? AND json_extract(payload_json, '$.stageId') = ?
          ORDER BY updated_at DESC, rowid DESC LIMIT 1`
       )
       .get(projectKey, kind, ...statuses, stage.runId, stage.stageId)
     return hydrateEffect(row)
+  }
+
+  /** Effects of one run without a known outcome. A request still open in this worker isn't one yet. */
+  countUnknownEffects(projectKey: string, runId: string, workerStartedAt: number): number {
+    const { count } = z.object({ count: z.number() }).parse(
+      this.store.db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM effect_receipts
+           WHERE project_key = ? AND json_extract(payload_json, '$.runId') = ?
+             AND (status = 'unknown' OR (status = 'executing' AND updated_at < ?))`
+        )
+        .get(projectKey, runId, workerStartedAt)
+    )
+    return count
   }
 
   /** Saves intent before the effect. Only a payload proven never to have started is replaced. */

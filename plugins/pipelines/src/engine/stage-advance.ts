@@ -29,6 +29,8 @@ export type StageAdvanceInput = {
   handoffNote?: string
   /** The handoff the reporting session was started with. */
   handoffId?: string
+  /** A person asks for this check, so the stage's agent never hears its result. */
+  askedByPerson?: true
 }
 
 export type StageAdvanceResult = {
@@ -40,6 +42,10 @@ export type StageAdvanceResult = {
 
 // module-level because every command builds its own engine; empty again after a worker restart.
 const runningChecks = new Set<string>()
+
+export function isStageCheckRunning(projectKey: string, runId: string): boolean {
+  return runningChecks.has(JSON.stringify([projectKey, runId]))
+}
 
 /** Reopens a stage whose check will never record a result, keeping which commits it saw. */
 function releaseGate(
@@ -67,12 +73,20 @@ function releaseGate(
 }
 
 /** An unconfirmed agent may be running, so moving on could leave two agents alive for one run. */
+export function isStageAgentUnproven(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stageId: string
+): boolean {
+  return run.oneOff !== null && unresolvedStageLaunch(runs, run, stageId) !== null
+}
+
 function requireConfirmedAgent(
   runs: PipelineRunStore,
   run: PipelineRunRecord,
   stageId: string
 ): void {
-  if (run.oneOff && unresolvedStageLaunch(runs, run, stageId)) {
+  if (isStageAgentUnproven(runs, run, stageId)) {
     throw new Error(
       'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
     )
@@ -112,8 +126,11 @@ export async function advanceCurrentStage(
     if (runningChecks.has(checkKey)) {
       throw new Error('stage_gate_in_progress')
     }
-    releaseGate(runs, initial, stage, deps.nowIso())
-    return advanceCurrentStage(deps, current()!, stage, input)
+    // the background job asks for an unconfirmed agent again only on an open stage. Any other stage
+    // stays cut off until its next check begins, so a failure before that hides nothing.
+    if (isStageAgentUnproven(runs, initial, stage.id)) {
+      releaseGate(runs, initial, stage, deps.nowIso())
+    }
   }
   requireConfirmedAgent(runs, initial, stage.id)
 
@@ -133,7 +150,7 @@ export async function advanceCurrentStage(
       : null
   const run = current()
   if (!run || run.status !== 'running' || run.revision !== initial.revision) {
-    if (run?.status === 'running' && run.stages[stage.id]?.status === 'checking-gate') {
+    if (run?.status === 'running' && runningChecks.has(checkKey)) {
       throw new Error('stage_gate_in_progress')
     }
     return { outcome: 'stale-discarded', run }
@@ -174,6 +191,11 @@ export async function advanceCurrentStage(
   }
   state.handoffNote = input.handoffNote ?? null
   state.status = 'checking-gate'
+  if (input.askedByPerson) {
+    state.unreportedCheck = { at: deps.nowIso(), sessions: state.sessions.length }
+  } else {
+    delete state.unreportedCheck
+  }
   run.revision += 1
   run.updatedAt = deps.nowIso()
   runs.commitRun(run, preRevision)

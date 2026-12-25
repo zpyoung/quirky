@@ -12,8 +12,6 @@ import {
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
-import { createRequestScopePort } from './engine/scope-port'
-import { readStageWait } from './engine/stage-wait-status'
 import {
   DEFINITION_CHANGE_TOOLS,
   mayUseTool,
@@ -24,8 +22,19 @@ import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { recheckPage } from './replay/recheck-records'
 import { recheckReport } from './replay/recheck-report'
+import {
+  readRunRecovery,
+  recoverRunFromRequest,
+  type RunRecoveryMemory
+} from './worker-run-recovery'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
+
+const EXPECTED_REVISION_INPUT = {
+  type: 'number',
+  description:
+    'The recovery.revision you read with runs_get. If the run has changed since, nothing happens. Leave it out to act on the run as it is now.'
+}
 
 const LAUNCH_INPUT = {
   type: 'string',
@@ -68,7 +77,8 @@ export const PIPELINE_TOOL_DEFINITIONS = [
   },
   {
     name: 'runs_get',
-    description: 'Inspect stage timing, gate checks, decisions and cost breakdown of a run.',
+    description:
+      'Inspect stage timing, gate checks, decisions and cost breakdown of a run. recovery says why it is waiting, recovering or uncertain, and which actions are safe.',
     inputSchema: {
       type: 'object',
       required: ['runId'],
@@ -169,7 +179,8 @@ export const PIPELINE_TOOL_DEFINITIONS = [
         memberKey: {
           type: 'string',
           description: 'The workspace that holds the test, when the workstream has several.'
-        }
+        },
+        expectedRevision: EXPECTED_REVISION_INPUT
       }
     }
   },
@@ -239,7 +250,22 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     inputSchema: {
       type: 'object',
       required: ['runId'],
-      properties: { runId: { type: 'string' } }
+      properties: { runId: { type: 'string' }, expectedRevision: EXPECTED_REVISION_INPUT }
+    }
+  },
+  {
+    name: 'runs_recover',
+    description:
+      "Check one waiting item of a run again: an unconfirmed agent start, a question that wasn't delivered or read back, or a workspace that is still held. It repeats the same saved operation and never starts a second one. Read the run with runs_get first and pass the item's id and version from recovery.items. The answer always carries the current state. Only a person can retry a check, and runs_stop stops a run.",
+    inputSchema: {
+      type: 'object',
+      required: ['runId', 'itemId', 'version', 'action'],
+      properties: {
+        runId: { type: 'string' },
+        itemId: { type: 'string' },
+        version: { type: 'string' },
+        action: { type: 'string', enum: ['reconcile', 'retry'] }
+      }
     }
   }
 ]
@@ -255,6 +281,7 @@ export async function dispatchPipelineTools(
       history: RunHistoryStore,
       projectKey: string
     ) => Promise<void>
+    recovery: RunRecoveryMemory
   }
 ) {
   const req = z
@@ -270,7 +297,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. Its recovery part says why the run is waiting: use runs_recover to check an item again, and leave what needs a person to the owner. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
@@ -315,14 +342,22 @@ export async function dispatchPipelineTools(
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
         const runId = z.string().parse(args.runId)
-        const run = opened.runs.getRun(projectKey, runId)
+        const { run, wait, recovery } = await readRunRecovery(
+          context,
+          opened.runs,
+          projectKey,
+          runId,
+          deps.recovery,
+          'tool'
+        )
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
           ok: true,
           value: detail && {
             ...detail,
             launch: oneOffLaunchState(opened.runs, run),
-            wait: await readStageWait(createRequestScopePort(context), run)
+            wait,
+            recovery
           }
         }
       }
@@ -447,9 +482,28 @@ export async function dispatchPipelineTools(
         const { engine } = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
-          value: await engine.stopRun(projectKey, z.string().parse(args.runId), 'stopped')
+          value: await engine.stopRun(
+            projectKey,
+            z.string().parse(args.runId),
+            'stopped',
+            z.number().int().positive().optional().parse(args.expectedRevision)
+          )
         }
       }
+      case 'runs_recover':
+        return args.action === 'cancel'
+          ? { ok: false, code: 'use_runs_stop', message: 'Use runs_stop to stop this run.' }
+          : {
+              ok: true,
+              value: await recoverRunFromRequest(
+                context,
+                opened,
+                projectKey,
+                args,
+                deps.recovery,
+                'tool'
+              )
+            }
       default:
         return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
     }

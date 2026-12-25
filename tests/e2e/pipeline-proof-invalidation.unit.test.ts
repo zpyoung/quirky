@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { RunRecoveryGuard } from '../../plugins/pipelines/src/engine/run-recovery-guard'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import { saveReplaySettings } from '../../plugins/pipelines/src/replay/replay-settings'
 import { cleanState, project, ran } from './pipeline-gate-fixtures'
@@ -307,7 +308,7 @@ describe('owner approvals', () => {
 
     await resumeWaitingStages(
       project,
-      { runs: f.runs, engine: f.engine, scope: f.scope },
+      { runs: f.runs, engine: f.engine, scope: f.scope, guard: new RunRecoveryGuard() },
       Date.now() + 5_000
     )
     expect(f.cards(runId).map((card) => card.state)).toEqual(['settled', 'pending'])

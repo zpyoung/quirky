@@ -35,6 +35,7 @@ export type PersistedStateBlob = Pick<
   | 'requirements'
   | 'orchestratorUnresponsiveSince'
   | 'rewakeSentAt'
+  | 'duplicateSignals'
 >
 
 export function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
@@ -62,6 +63,7 @@ export function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
     ...(blob.requirements ? { requirements: blob.requirements } : {}),
     orchestratorUnresponsiveSince: blob.orchestratorUnresponsiveSince ?? null,
     rewakeSentAt: blob.rewakeSentAt ?? null,
+    ...(blob.duplicateSignals === undefined ? {} : { duplicateSignals: blob.duplicateSignals }),
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     finishedAt: row.finished_at,

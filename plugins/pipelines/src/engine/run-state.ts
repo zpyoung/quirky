@@ -336,6 +336,8 @@ export type StageRunState = {
   extraRechecks?: number
   /** Earlier proof that failed this stage's attempts. */
   brokenProof?: BrokenProof[]
+  /** The newest check, when a person asked for it. The sessions there were then haven't heard its result. */
+  unreportedCheck?: { at: string; sessions: number }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
   referee?: RefereeRecord[]
 }
@@ -386,6 +388,8 @@ export type PipelineRunRecord = {
   requirements?: RequirementsRef
   orchestratorUnresponsiveSince: string | null
   rewakeSentAt: string | null
+  /** Answers delivered again after they were applied; absent on runs older than the count. */
+  duplicateSignals?: number
   startedAt: string
   updatedAt: string
   finishedAt: string | null

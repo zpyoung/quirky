@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readStageWait } from './stage-wait-status'
+import { readStageWaitStatus } from './stage-wait-status'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -8,7 +8,7 @@ afterEach(() => {
 it('gives up on a status that does not come back', async () => {
   vi.useFakeTimers()
   const decisionStatus = vi.fn(() => new Promise<never>(() => {}))
-  const wait = readStageWait(
+  const wait = readStageWaitStatus(
     { decisionStatus },
     {
       projectKey: 'folder:notes',
@@ -21,6 +21,10 @@ it('gives up on a status that does not come back', async () => {
 
   await vi.advanceTimersByTimeAsync(2_000)
 
-  await expect(wait).resolves.toBeNull()
+  await expect(wait).resolves.toEqual({
+    state: 'unreadable',
+    correlationId: 'corr_1',
+    reason: 'unreachable'
+  })
   expect(decisionStatus).toHaveBeenCalledOnce()
 })

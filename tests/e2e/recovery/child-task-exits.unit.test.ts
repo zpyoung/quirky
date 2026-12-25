@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
+import { recoveryItemsFromChildren } from '../../../src/packages/plugin-sdk/recovery-state'
 import { sessionsOwner } from '../../../src/main/plugins/plugin-sessions-owner'
 import { PluginWorkflows } from '../../../src/main/plugins/plugin-workflows'
 import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
@@ -230,6 +231,18 @@ it.each(LAUNCH_EXITS)(
       expect((await host.read())?.completion.blockers).toEqual([
         { ...CHILD, reason: 'unverifiable' }
       ])
+      expect(recoveryItemsFromChildren(await host.read())).toMatchObject({
+        items: [
+          {
+            cause: 'child_unverifiable',
+            subject: { kind: 'child-task', id: CHILD.childId },
+            scope: { workspaceIds: ['folder:notes'], held: true },
+            blocked: { retry: 'needs-proof' }
+          }
+        ],
+        requiredChildren: { state: 'tracked', open: 1, total: 1 },
+        orphanedChildren: { state: 'counted', value: 1 }
+      })
       host.agents.deliverLaunchEvidence()
     }
     await host.launchChild()
@@ -238,6 +251,10 @@ it.each(LAUNCH_EXITS)(
     expect(await host.read()).toMatchObject({
       children: [{ id: CHILD.childId, attempts: 1, state: 'idle', sessionId: 'child-session-1' }],
       budget: { heldMicros: 60, concurrency: { used: 1, limit: 1 } }
+    })
+    expect(recoveryItemsFromChildren(await host.read())).toMatchObject({
+      items: [{ cause: 'child_idle', evidence: [{ id: 'child-session-1', state: 'available' }] }],
+      orphanedChildren: { state: 'counted', value: 0 }
     })
     host.exit()
     recordObservation({

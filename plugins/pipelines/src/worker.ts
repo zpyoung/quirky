@@ -1,10 +1,9 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
-import { DefinitionLibrary, LibraryError } from './library/definition-library'
+import { DefinitionLibrary } from './library/definition-library'
 import { readPanelProjects } from './panel-projects'
 import { PipelinesDb } from './store/pipelines-db'
 import {
@@ -13,18 +12,19 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { reportRunChanges } from './worker-live-runs'
+import { handlePanelAction } from './worker-panel-actions'
+import { readRunRecovery, RunRecoveryMemory } from './worker-run-recovery'
 import { dispatchPipelineTools } from './worker-tools'
-import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
+import { readReplayPanel } from './worker-replay-settings'
 import { readRunDetailPanel } from './worker-run-detail'
-import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
-import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
+import { readTestCommandPreview } from './worker-test-commands'
+import { syncScopeEvents } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
-import { presentOneOffStart } from './one-off/one-off-launch-state'
-import { advanceStageFromRequest } from './stage-advance-request'
 import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
+let recovery = new RunRecoveryMemory()
 
 async function openContextDb(context: Context): Promise<OpenedPluginContext> {
   if (disposed) {
@@ -97,6 +97,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'external-edit',
         'runs',
         'run-detail',
+        'run-recovery',
         'settings',
         'test-commands'
       ]),
@@ -112,7 +113,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     })
     .parse(rawInput)
   const opened = await openContextDb(context)
-  const { db, library, history, approved } = opened
+  const { db, library, history, runs, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
     if (input.view === 'test-commands') {
@@ -171,12 +172,17 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         cursor: input.cursor
       })
     }
+    if (input.view === 'run-recovery') {
+      const runId = z.string().parse(input.runId)
+      const read = await readRunRecovery(context, runs, projectKey, runId, recovery, 'panel')
+      return { recovery: read.recovery }
+    }
     if (input.view === 'run-detail') {
       if (!input.runId) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return await readRunDetailPanel(context, opened, projectKey, input.runId)
+      return await readRunDetailPanel(context, opened, projectKey, input.runId, recovery)
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -184,183 +190,25 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
   }
 }
 
-async function handlePanelAction(context: Context, rawInput: unknown) {
-  const input = z
-    .strictObject({
-      projectKey: z.string().min(1),
-      action: z.enum([
-        'definition.create',
-        'definition.saveYaml',
-        'definition.saveDefinition',
-        'definition.setHandoff',
-        'definition.archive',
-        'definition.restore',
-        'definition.validateImport',
-        'settings.saveTiers',
-        'settings.saveTestCommand',
-        'settings.changeReplayContent',
-        'oneOff.preflight',
-        'oneOff.start',
-        'oneOff.stop',
-        'run.apply',
-        'run.switch',
-        'run.advance',
-        'run.stop'
-      ]),
-      payload: z.record(z.string(), z.unknown())
-    })
-    .parse(rawInput)
-  const caller = context.invocation
-  const pairedScopedActions: Record<string, true> = {
-    'oneOff.preflight': true,
-    'run.advance': true
-  }
-  if (
-    !caller ||
-    (caller.kind !== 'desktop' &&
-      !(caller.kind === 'paired-device' && Object.hasOwn(pairedScopedActions, input.action)))
-  ) {
-    throw new Error('scope_denied')
-  }
-  const opened = await openContextDb(context)
-  const { db, library, approved } = opened
-  try {
-    const projectKey = requireProject(approved, input.projectKey)
-    const p = input.payload
-    switch (input.action) {
-      case 'definition.create':
-        return library.create(projectKey, {
-          id: z.string().parse(p.id),
-          name: z.string().optional().parse(p.name),
-          starter: z.enum(['feature', 'bug-fix', 'blank']).parse(p.starter),
-          actor: caller.subject
-        })
-      case 'definition.saveYaml':
-        return library.saveYaml(projectKey, {
-          id: z.string().parse(p.id),
-          rawYaml: z.string().parse(p.rawYaml),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          actor: caller.subject,
-          summary: z.string().optional().parse(p.summary),
-          reviewedFileDigest: z.string().optional().parse(p.reviewedFileDigest)
-        })
-      case 'definition.saveDefinition':
-        return library.saveDefinition(projectKey, {
-          definition: pipelineDefinitionSchema.parse(p.definition),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          actor: caller.subject,
-          summary: z.string().optional().parse(p.summary)
-        })
-      case 'definition.setHandoff':
-        return library.saveStageHandoff(projectKey, {
-          id: z.string().parse(p.id),
-          stageId: z.string().parse(p.stageId),
-          side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
-          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          actor: caller.subject
-        })
-      case 'definition.archive':
-        return library.archive(projectKey, {
-          id: z.string().parse(p.id),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          actor: caller.subject
-        })
-      case 'definition.restore':
-        return library.restoreRevision(projectKey, {
-          id: z.string().parse(p.id),
-          targetRevision: z.number().int().positive().parse(p.targetRevision),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          actor: caller.subject
-        })
-      case 'definition.validateImport':
-        return library.validateImportYaml(z.string().parse(p.id), z.string().parse(p.rawYaml))
-      case 'settings.saveTiers':
-        return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
-      case 'settings.saveTestCommand':
-        return saveTestCommand(opened, projectKey, p)
-      case 'settings.changeReplayContent':
-        return changeReplayContent(opened, projectKey, p)
-      case 'oneOff.preflight': {
-        const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return await oneOff.preflight(projectKey, {
-          workspaceId: z.string().parse(p.workspaceId),
-          hostId: z.string().optional().parse(p.hostId)
-        })
-      }
-      case 'oneOff.start': {
-        const { oneOff } = buildRuntimeCoordinators(context, opened)
-        const started = await oneOff.start(projectKey, {
-          operationId: z.string().parse(p.operationId),
-          workspaceId: z.string().parse(p.workspaceId),
-          hostId: z.string().optional().parse(p.hostId),
-          workspaceLabel: z.string().parse(p.workspaceLabel ?? p.workspaceId),
-          pipelineId: z.string().parse(p.pipelineId),
-          goal: z.string().parse(p.goal),
-          startedBy: 'user'
-        })
-        return presentOneOffStart(opened.runs, started)
-      }
-      case 'oneOff.stop': {
-        const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return await oneOff.stop(projectKey, z.string().parse(p.runId))
-      }
-      case 'run.apply': {
-        const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.apply(projectKey, {
-          scopeId: z.string().parse(p.scopeId),
-          pipelineId: z.string().parse(p.pipelineId),
-          operationId: z.string().parse(p.operationId),
-          startStageId: z.string().optional().parse(p.startStageId),
-          goal: z.string().max(1500).optional().parse(p.goal),
-          requireCoordinator: true
-        })
-      }
-      case 'run.switch': {
-        const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.switchPipeline(projectKey, {
-          scopeId: z.string().parse(p.scopeId),
-          pipelineId: z.string().parse(p.pipelineId),
-          operationId: z.string().parse(p.operationId),
-          startStageId: z.string().optional().parse(p.startStageId)
-        })
-      }
-      case 'run.advance': {
-        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        const coordinators = buildRuntimeCoordinators(context, opened)
-        return await advanceStageFromRequest(opened.runs, coordinators, projectKey, p)
-      }
-      case 'run.stop': {
-        const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
-      }
-    }
-  } catch (error) {
-    // Only an error's message reaches the panel.
-    throw error instanceof LibraryError ? new Error(`${error.code}: ${error.message}`) : error
-  } finally {
-    db.close()
-  }
-}
+const contextDeps = { openContextDb, requireProject }
 
 async function handleTools(context: Context, rawInput: unknown) {
-  return dispatchPipelineTools(context, rawInput, {
-    openContextDb,
-    requireProject,
-    syncProjectUsage
-  })
+  return dispatchPipelineTools(context, rawInput, { ...contextDeps, syncProjectUsage, recovery })
 }
 
 export default definePlugin({
   prepare(registry) {
     disposed = false
+    recovery = new RunRecoveryMemory()
     registry.command('open', async () => ({ panelId: 'pipelines' }))
     registry.command('slot.run', async () => ({ panelId: 'pipelines', tab: 'run' }))
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
     registry.command('slot.badge', async () => ({ panelId: 'pipelines' }))
     registry.command('panel.projects', readPanelProjects)
     registry.command('panel.read', handlePanelRead)
-    registry.command('panel.action', handlePanelAction)
+    registry.command('panel.action', (context, input) =>
+      handlePanelAction(context, input, { ...contextDeps, recovery })
+    )
     registry.command('tools.dispatch', handleTools)
     // when this worker last finished trying the running stages again.
     let resumedAt: number | null = null
@@ -371,6 +219,7 @@ export default definePlugin({
       if (!parsed.success || disposed) {
         return { ok: true }
       }
+      recovery.clock.noteTick(Date.now())
       // scope work ends early so usage always has the rest of the 20 s tick.
       const deadline = Date.now() + 15_000
       await context.jobs.checkpoint({
@@ -425,7 +274,8 @@ export default definePlugin({
                     console.error('Could not sync pipeline scope events', projectKey, error)
                   }
                   try {
-                    await resumeWaitingStages(projectKey, { runs, engine, scope }, deadline)
+                    const { guard } = recovery
+                    await resumeWaitingStages(projectKey, { runs, engine, scope, guard }, deadline)
                   } catch (error) {
                     console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }

@@ -9,6 +9,7 @@ import { PipelineEngine } from '../../../plugins/pipelines/src/engine/pipeline-e
 import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
 import { createFakeScopePort } from '../../../plugins/pipelines/src/engine/scope-port'
 import type { StageHandoffSources } from '../../../plugins/pipelines/src/engine/stage-handoff'
+import { RunRecoveryGuard } from '../../../plugins/pipelines/src/engine/run-recovery-guard'
 import { resumeWaitingStages } from '../../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
@@ -42,6 +43,7 @@ export class OneOffPipelineRun {
   readonly workstreams = new FakeWorkstreamsProvider({ nowMs: () => this.nowMs })
   readonly starts: ScopeStartWorkerRequest[] = []
   readonly sources: StageHandoffSources = {}
+  readonly guard = new RunRecoveryGuard()
   readonly engine: PipelineEngine
   readonly library = new DefinitionLibrary(this.db, { persistFiles: false })
   readonly scope = createFakeScopePort(this.workstreams)
@@ -165,7 +167,7 @@ export class OneOffPipelineRun {
   async tick(): Promise<void> {
     this.nowMs += 60_000
     const deadline = Date.now() + 60_000
-    const deps = { runs: this.runs, engine: this.engine, scope: this.scope }
+    const deps = { runs: this.runs, engine: this.engine, scope: this.scope, guard: this.guard }
     await syncScopeEvents(projectKey, deps, deadline)
     await resumeWaitingStages(projectKey, deps, deadline)
   }
