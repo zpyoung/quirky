@@ -1,5 +1,6 @@
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspace-worktree'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace-scope'
+import { isViewSectionKey } from '../../../../../../shared/sidebar-list/group-keys'
+import { getFolderRowSidebarKey } from '../navigation/render-row-lookup'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/host-section-rows'
 
 /** Every key the rendered rows answer to, for reveal and scroll lookups. */
@@ -11,8 +12,10 @@ export function collectRenderedSidebarRowKeys(sectionRows: readonly HostSectionR
     } else if (row.type === 'item') {
       keys.add(row.rowKey)
     } else if (row.type === 'folder-workspace') {
-      keys.add(getFolderWorkspaceHostIdentity(row.folderWorkspace))
-      keys.add(folderWorkspaceKey(row.folderWorkspace.id))
+      keys.add(getFolderRowSidebarKey(row))
+      if (!isViewSectionKey(row.sectionKey)) {
+        keys.add(folderWorkspaceKey(row.folderWorkspace.id))
+      }
     } else if (row.type === 'pending-creation') {
       keys.add(`pending:${row.creationId}`)
     } else if (row.type === 'imported-worktrees-card') {

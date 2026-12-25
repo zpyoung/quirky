@@ -23,12 +23,14 @@ export type MercurySupervisorProfiles = Pick<
 export type MercurySupervisorChat = Pick<
   MercuryChat,
   | 'sessionId'
+  | 'isFenced'
   | 'subscribe'
   | 'submit'
   | 'rows'
   | 'admissions'
   | 'openPrompts'
   | 'cancel'
+  | 'resolveUnknown'
   | 'flush'
   | 'respondToApproval'
   | 'answerClarification'

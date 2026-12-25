@@ -8,7 +8,11 @@ import { InterventionSchema } from '../../../shared/fork-heimdall/owner/interven
 import type { Snapshot } from '../../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../../shared/fork-heimdall/watcher-types'
 import type { LeaseWorkspaceTarget } from '../lease-store'
-import { ownerDeviationWakeToken, type OwnerDeviationEscalation } from './deviation-ledger'
+import {
+  decodeOwnerDeviation,
+  ownerDeviationWakeToken,
+  type OwnerDeviationEscalation
+} from './deviation-ledger'
 import { evaluateOwnerIntervention } from './owner-intervention'
 import { readOwnerReport, ownerReportPathForWake, MAX_OWNER_REPORT_BYTES } from './owner-report-io'
 import { resolveOwnerReportLocation } from './owner-report-location'
@@ -29,7 +33,8 @@ export async function preflightOwnerInterventionSubmission(args: {
     owner: args.owner,
     snapshot: args.snapshot,
     ledger: args.ledger,
-    enrollment: args.enrollment
+    enrollment: args.enrollment,
+    deviation: decodeOwnerDeviation(args.pending)
   })
   if (outcome.status !== 'malformed' && outcome.status !== 'rejected') {
     return { status: 'accepted' }

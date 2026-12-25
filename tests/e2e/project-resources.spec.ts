@@ -1,10 +1,4 @@
-import type {
-  ElectronApplication,
-  FrameLocator,
-  Locator,
-  Page,
-  TestInfo
-} from '@stablyai/playwright-test'
+import type { ElectronApplication, FrameLocator, Page, TestInfo } from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
 import { readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -30,6 +24,7 @@ import {
   runFromPalette,
   runResources,
   savedIn,
+  savedRows,
   searchPalette,
   seedProfile,
   settled,
@@ -366,7 +361,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
       .getByRole('textbox', { name: 'Editor content' })
     await editor.focus({ timeout: 30_000 })
     await expect(async () => {
-      for (const key of ['PageUp', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
+      for (const key of ['PageUp', 'Home', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
         await editor.press(key)
       }
       expect(
@@ -468,9 +463,6 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await session.dispose(running?.app)
   }
 }
-
-const savedRows = (palette: Locator) =>
-  palette.locator(`[data-value^="plugin-search:"][data-value*=":${resources}:"]`)
 
 /** Finds one link that two projects saved, then follows it after a restart until it is removed. */
 async function findAndFollow(testInfo: TestInfo, base: string, repository: string) {

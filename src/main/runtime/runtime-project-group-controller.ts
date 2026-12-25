@@ -40,6 +40,7 @@ import {
 } from '../project-groups/project-group-folder-hooks'
 import { removeFolderWorkspaceSetupRunner } from '../folder-workspace-hooks'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
+import { PROJECT_TERMINAL_STOP_BUDGET_MS, teardownStops } from './owned-session-teardown-policy'
 
 type RuntimeProjectGroupDependencies = {
   getStore: () => RuntimeStore | null
@@ -53,8 +54,19 @@ type RuntimeProjectGroupDependencies = {
   resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   teardownFolderWorkspacePtys: (worktreeId: string, connectionId: string | null) => Promise<void>
   cleanupRemovedFolderWorkspaceState: (worktreeId: string) => void
+  /** Optional so test doubles and older wiring keep removing without it. */
+  stopProjectTerminals?: (
+    repo: Repo,
+    options: { deadline: number; closeStructuredSessions: boolean }
+  ) => Promise<unknown>
   sleepFolderWorkspace: (worktreeId: string) => Promise<unknown>
   provisionFolderSetup?: FolderSetupProvision
+}
+
+/** `connectionId` is undefined when a mixed-host group leaves no single PTY target. */
+type FolderWorkspaceTeardownTarget = {
+  worktreeId: string
+  connectionId: string | null | undefined
 }
 
 type FolderWorkspaceUpdates = Partial<
@@ -177,7 +189,12 @@ export class RuntimeProjectGroupController {
     const reposBefore = store
       .getRepos()
       .filter((repo) => repo.projectGroupId && groupIds.has(repo.projectGroupId))
+    let removedFolders: FolderWorkspaceTeardownTarget[] = []
     const operation = (): boolean => {
+      // Why before the removal: connections are inferred from the group and repo rows it drops.
+      removedFolders = this.listFolderWorkspaces()
+        .filter((workspace) => groupIds.has(workspace.projectGroupId))
+        .map((workspace) => this.folderTeardownTarget(workspace))
       if (options?.removeContainedProjects) {
         for (const repo of reposBefore) {
           store.removeProjectForHost?.(repo)
@@ -194,6 +211,14 @@ export class RuntimeProjectGroupController {
       : { result: operation(), ledgers: [] }
     const deleted = removed.result
     if (deleted) {
+      // Why only now: a ledger conflict can still refuse the delete, which must stop nothing.
+      // Why at once: each stop has its own budget, and together they must fit the client's timeout.
+      await Promise.all([
+        ...removedFolders.map((folder) => this.tearDownDeletedGroupFolder(folder)),
+        ...(options?.removeContainedProjects
+          ? reposBefore.map((repo) => this.stopDeletedGroupProject(repo))
+          : [])
+      ])
       if (options?.removeContainedProjects) {
         // Why: contained projects are dropped straight from the store here, so they never pass
         // through removeProject's invalidations and would leave authorized roots and worktree
@@ -213,6 +238,23 @@ export class RuntimeProjectGroupController {
         ? { ledgers: markDetachedLedgers(removed.ledgers) }
         : {})
     }
+  }
+
+  private async tearDownDeletedGroupFolder(folder: FolderWorkspaceTeardownTarget): Promise<void> {
+    await this.tearDownFolderWorkspace(folder).catch((error: unknown) => {
+      console.warn(`[folder-workspace] teardown failed for ${folder.worktreeId}:`, error)
+    })
+  }
+
+  private async stopDeletedGroupProject(repo: Repo): Promise<void> {
+    await this.deps
+      .stopProjectTerminals?.(repo, {
+        deadline: Date.now() + PROJECT_TERMINAL_STOP_BUDGET_MS,
+        closeStructuredSessions: teardownStops('project-removal', 'structured-chat')
+      })
+      .catch((error: unknown) => {
+        console.warn('[runtime] failed to stop project terminals on group removal', error)
+      })
   }
 
   async moveProject(
@@ -379,29 +421,45 @@ export class RuntimeProjectGroupController {
 
     let archive: RemoveWorktreeResult = {}
     if (workspace) {
-      const worktreeId = folderWorkspaceKey(folderWorkspaceId)
-      // Why: a mixed-host group has no single PTY target; forgetting the
-      // workspace must still succeed, so skip the sweep instead of failing.
-      let connectionId: string | null | undefined
-      try {
-        connectionId = this.deps.resolveFolderConnectionId(workspace)
-      } catch (error) {
-        console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
-      }
+      const target = this.folderTeardownTarget(workspace)
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)
-      archive = await archiveProjectGroupFolderWorkspace(group, workspace, connectionId, options)
-      if (connectionId !== undefined) {
-        await this.deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
-      }
-      this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
-      await removeFolderWorkspaceSetupRunner(worktreeId)
+      archive = await archiveProjectGroupFolderWorkspace(
+        group,
+        workspace,
+        target.connectionId,
+        options
+      )
+      await this.tearDownFolderWorkspace(target)
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
       this.deps.notifyReposChanged()
     }
     return { deleted, ...archive }
+  }
+
+  private folderTeardownTarget(workspace: FolderWorkspace): FolderWorkspaceTeardownTarget {
+    const worktreeId = folderWorkspaceKey(workspace.id)
+    // Why: a mixed-host group has no single PTY target; forgetting the
+    // workspace must still succeed, so skip the sweep instead of failing.
+    try {
+      return { worktreeId, connectionId: this.deps.resolveFolderConnectionId(workspace) }
+    } catch (error) {
+      console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
+      return { worktreeId, connectionId: undefined }
+    }
+  }
+
+  private async tearDownFolderWorkspace({
+    worktreeId,
+    connectionId
+  }: FolderWorkspaceTeardownTarget): Promise<void> {
+    if (connectionId !== undefined) {
+      await this.deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
+    }
+    this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+    await removeFolderWorkspaceSetupRunner(worktreeId)
   }
 }

@@ -64,7 +64,7 @@ Persistence keeps to existing patterns:
 
 - New `src/shared/rpc-contract/worktree-tag-params.ts`, plus new `src/main/runtime/rpc/methods/worktree-tag.ts` registered in `src/main/runtime/rpc/methods/index.ts`. Methods are `worktreeTag.list`, `.create`, `.update` and `.delete`.
   - Classify them in `src/shared/public-rpc/method-classification.ts` next to `'worktree.'`.
-  - Add `worktreeTag.list` to the phone allowlist in `src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`. The phone only reads.
+  - Add `worktreeTag.list` to the phone allowlist in `src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`. FAB-188 later added `.create` and `.update`; renaming and deleting stay off the phone.
 - `src/shared/rpc-contract/worktree-params.ts:116-171`, `WorktreeSet`: add `addTags?: string[]` and `removeTags?: string[]`. Implement them in `src/main/runtime/runtime-managed-worktree-metadata.ts:38` through the persistence's `assignTags`, which creates any unknown tag grey.
 - Folder workspaces: `folderWorkspace.update` gets the same `addTags`/`removeTags`, through `src/main/runtime/runtime-project-group-controller.ts:266-307`.
 
@@ -311,7 +311,7 @@ Persistence keeps to existing patterns:
 - Workspace options sheet (`mobile/src/host-screen/workspace-options-sheet.tsx`, `workspace-option-controls.tsx:281-324`):
   - a Views section that switches among All, Needs you (with its count) and saved views, from `savedWorkspaceViews` read through `ui.get`
   - a Tags filter, which needs a new `WorkspaceViewOptionKey` and control
-  - the note "Create and edit tags on desktop" (`workspace-options-copy.ts`)
+  - the note "Touch and hold a workspace to edit its tags" (`workspace-options-copy.ts`; FAB-188 replaced "Create and edit tags on desktop")
 
   The phone's active view lives in local phone state (`MobileViewState`, `workspace-view-settings.ts:49-69`) and is never written to the host.
 

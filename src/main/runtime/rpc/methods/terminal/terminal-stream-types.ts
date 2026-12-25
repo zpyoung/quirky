@@ -97,6 +97,8 @@ export type TerminalMultiplexStream = {
   yieldedQueryScan: TerminalReplyQueryScanState
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
+  /** Output high-water of the last untagged snapshot after the initial one; later output resumes there. */
+  recoverySnapshotSeq: number | undefined
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

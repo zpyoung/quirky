@@ -341,6 +341,10 @@ couldn't be checked or reached. Only the owning
 host's desktop app can write, choose and open files, or review something to save. The panel says so, and marks each
 resource that only that computer can open.
 
+A paired desktop or browser opens the panel from its New tab menu, and its command palette searches the resources that
+the device was granted. An older one, which doesn't announce `plugins.catalog.v2`, gets the panel but no palette results.
+Phones have no palette.
+
 The phone app also shows saved resources on a workspace's Items page. It reads them through two operations that
 only the app itself can call, for one granted project at a time. Neither changes anything.
 

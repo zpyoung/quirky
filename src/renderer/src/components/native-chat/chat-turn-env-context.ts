@@ -9,6 +9,7 @@ import type { AgentJournalDebateRoundItem } from '../../../../shared/consult/con
 import type { ConsultActions, DebateExportDraft } from '../chat/consult/use-consult'
 import type { ChatMarkdownAssets } from '../chat/markdown'
 import type { WorkspaceImage } from '../chat/panels/view-render/view-runtime'
+import type { ViewReplySurface } from '../../../../shared/view-spec/view-answer-phase'
 import type { AgentsCardWatch } from '../chat/turn/use-agents-cards-on-screen'
 import type { ChatForkActions } from '../chat/session/use-chat-fork'
 import type { ChatReplyTarget } from '../chat/turn/ChatReply'
@@ -37,6 +38,8 @@ export type ChatTurnEnv = {
   workspaceRoot?: string | null
   /** Reads an inline visual's workspace image from the machine that owns the workspace. */
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
+  /** Answers the chat's decision cards; absent, they are drawn and say they take no answer. */
+  viewReplies?: ViewReplySurface
   /** The host serves `agentSession.turnDiff` and `agentSession.fork`. */
   hostServesV1ChatMethods: boolean
   fork?: ChatForkActions

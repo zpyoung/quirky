@@ -69,7 +69,10 @@ function checkWorkloads() {
   })
 }
 
-/** Outside this experiment, Chord may be written about but not used. */
+/** Also private and outside the app's workspace and lockfile; docs/reference/pi-durable-decision.md. */
+const OTHER_CHORD_PROTOTYPE = 'config/scripts/pi-durable-prototype'
+
+/** Outside the isolated prototypes, Chord may be written about but not used. */
 function checkChordIsolation() {
   const experiment = ROOT.slice(REPOSITORY.length + 1)
   const found = git([
@@ -80,12 +83,13 @@ function checkChordIsolation() {
     '--',
     '.',
     `:!${experiment}`,
+    `:!${OTHER_CHORD_PROTOTYPE}`,
     ':!docs'
   ])
   return {
     arm: 'all',
     runs: null,
-    name: 'no Chord import or dependency outside the experiment',
+    name: 'no Chord import or dependency outside the isolated prototypes',
     // git grep exits 1 when nothing matches.
     passed: found.code === 1,
     detail: `${found.stdout}${found.stderr}`.trim().replaceAll('\n', ', ')

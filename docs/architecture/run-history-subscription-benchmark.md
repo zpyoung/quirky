@@ -140,21 +140,53 @@ Medians, reference first:
 Every module was also refused by the phone app's Hermes compiler as published, even after lowering to
 ES2020.
 
-A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
-missed rules: phone bytes at 100 runs and retained heap at 1,000.
+### Rerun after the cost change
+
+Pipelines later began matching usage to stages when it is read (FAB-207), so every read adds up the
+whole project's sessions. Actions run
+[51705027986](https://github.com/zpyoung/quirky/actions/runs/51705027986) repeated the benchmark on
+`30a37cd90b08c5c4c44bf36d93ec6e4225394a30`. All 119 gates passed and every rule outcome above is the
+same, but on different rules:
+
+- **`native-subscription`** still misses phone bytes at 100 runs, 52.6%. It now also misses CPU there,
+  162% (349.8 ms to 566.8 ms), because it reads the store more often. Retained heap at 1,000 runs met its
+  limit, at 91%.
+- **`delta`** now meets both CPU rules. It misses retained heap at 1,000 runs, 135% against 125%.
+- CPU at 1,000 runs rose from 1,964 ms to 9,547 ms for cursor reads and from 302 ms to 7,171 ms for the
+  native subscription. The two runs used different processors, which explains only a small part of this.
+
+A change that moves Run History onto live subscriptions must first show that it meets the phone byte and
+CPU rules at 100 runs, and that retained heap at 1,000 stays inside its limit.
 
 ### Where the missed rules stand
 
 FAB-146 added live run resources to the Pipelines plugin, and FAB-148 made the Run History example follow
-the run on screen through them. The amendment below adds that code to this benchmark. **No run has measured
-it yet**, so the two missed rules are not shown to be fixed. Until a run on this code meets the
-`live-run` rules, don't merge Run History 0.3.0, move other panels onto live runs or quote a saving.
+the run on screen through them. The list still pages by cursor. The amendment below adds that code to this
+benchmark. **No run has measured it yet**, so the missed rules are not shown to be fixed. Until a run on
+this code meets the `live-run` rules, don't merge Run History 0.3.0, move other panels onto live runs or
+quote a saving.
+
+What the design settles without a measurement:
+
+- A reader follows one open run, not the whole list. What following it costs depends on that run's stages,
+  and not on how many runs the project has.
+- The provider keeps nothing per reader. A read is answered from the database, and the host shares one
+  view among readers with the same rights.
+- A change carries only the records that changed, and an open stage's checks and sessions are a separate
+  resource that is read on request.
+
+What a benchmark run must still show, against cursor reads:
+
+- Phone bytes at 100 runs, at most 50%. The bytes of paging the list count too.
+- CPU at 100 runs, at most 100%.
+- Retained heap at 1,000 runs, at most 150%, on the host, in the plugin worker and in the panel.
 
 ## Amendment, 25 December 2026 (FAB-148)
 
 Prompted by run [51682841219](https://github.com/zpyoung/quirky/actions/runs/51682841219), where the native
-subscription missed the phone byte rule at 100 runs and the heap rule at 1,000. It was written before the
-new arms ran once. No earlier rule changes.
+subscription missed the phone byte rule at 100 runs and the heap rule at 1,000. The rerun above missed the
+CPU rule at 100 runs instead of the heap rule. The amendment was written before the new arms ran once. No
+earlier rule changes.
 
 | New arm              | Mechanism                                                                                |
 | -------------------- | ---------------------------------------------------------------------------------------- |
@@ -169,8 +201,8 @@ drops its connection loses its panel, so it starts again from nothing.
 | `live-run` or `cursor-reads`                     | Phone bytes ≤ 50% at 100 and 1,000 runs                                          | CPU ≤ 100% at 100 and 1,000 runs; retained heap ≤ 150% at 1,000 |
 | `live-run` or `cursor-visible-run` (attribution) | Desktop p95 latency ≤ 50% at every size; phone bytes ≤ 50% at 100 and 1,000 runs | The same                                                        |
 
-The first decision answers the two missed rules with their original limits. The second says how much of a
-gain comes from the provider, and how much from reading less.
+The first decision answers every rule missed in either run, with its original limit. The second says how
+much of a gain comes from the provider, and how much from reading less.
 
 What to know before reading the numbers:
 

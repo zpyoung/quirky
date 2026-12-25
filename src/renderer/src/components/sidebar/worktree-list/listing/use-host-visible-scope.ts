@@ -6,16 +6,11 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspace-worktree'
-import { matchesTagFilter } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
-import { needsYouKeyOf } from '../../workspace-attention/needs-you'
+import { selectVisibleFolderWorkspaces } from './visible-folder-workspaces'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { useWorkspaceActivityFilter } from '../../fork-workspace-activity-window/use-workspace-activity-filter'
-import { filterFolderWorkspacesForActivityScope } from '../../fork-workspace-activity-window/workspace-activity-folder-filter'
-import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-creator-visibility'
 import {
-  filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/host-filtering'
@@ -28,7 +23,7 @@ export function useSidebarHostVisibleScope(args: {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
   folderWorkspaces: readonly FolderWorkspace[]
-  pairedDeviceIdsByEnvironment: Parameters<typeof filterFolderWorkspacesFromOtherDevices>[1]
+  pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
 }) {
   const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
   const {
@@ -59,49 +54,33 @@ export function useSidebarHostVisibleScope(args: {
     [defaultHostId, projectGroups, visibleHostIdSet]
   )
   const { visibleFolderWorkspaces: visibleFolderWorkspacesForRows, activityHiddenFolderCount } =
-    useMemo(() => {
-      const hostVisibleWorkspaces = filterFolderWorkspacesForVisibleHosts(
+    useMemo(
+      () =>
+        selectVisibleFolderWorkspaces({
+          folderWorkspaces,
+          projectGroups,
+          defaultHostId,
+          visibleHostIdSet,
+          hideWorkspacesFromOtherDevices,
+          pairedDeviceIdsByEnvironment: args.pairedDeviceIdsByEnvironment,
+          activityContext,
+          workspaceTags,
+          workspaceTagFilter,
+          onlyWorktreeKeys
+        }),
+      [
+        onlyWorktreeKeys,
+        workspaceTagFilter,
+        workspaceTags,
+        activityContext,
+        args.pairedDeviceIdsByEnvironment,
+        defaultHostId,
         folderWorkspaces,
+        hideWorkspacesFromOtherDevices,
         projectGroups,
-        visibleHostIdSet,
-        defaultHostId
-      )
-      const deviceVisibleWorkspaces = hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(
-            hostVisibleWorkspaces,
-            args.pairedDeviceIdsByEnvironment
-          )
-        : hostVisibleWorkspaces
-      // Needs you ignores the activity window, as it does for worktrees
-      const scoped =
-        onlyWorktreeKeys != null
-          ? { visibleFolderWorkspaces: deviceVisibleWorkspaces, activityHiddenFolderCount: 0 }
-          : filterFolderWorkspacesForActivityScope({
-              folderWorkspaces: deviceVisibleWorkspaces,
-              projectGroups,
-              defaultHostId,
-              context: activityContext
-            })
-      return {
-        ...scoped,
-        visibleFolderWorkspaces: scoped.visibleFolderWorkspaces.filter(
-          (folder) =>
-            matchesTagFilter(workspaceTags.tagsOfFolderWorkspace(folder), workspaceTagFilter) &&
-            folderIsInNeedsYouView(folder, onlyWorktreeKeys)
-        )
-      }
-    }, [
-      onlyWorktreeKeys,
-      workspaceTagFilter,
-      workspaceTags,
-      activityContext,
-      args.pairedDeviceIdsByEnvironment,
-      defaultHostId,
-      folderWorkspaces,
-      hideWorkspacesFromOtherDevices,
-      projectGroups,
-      visibleHostIdSet
-    ])
+        visibleHostIdSet
+      ]
+    )
 
   return {
     visibleReposForRows,
@@ -109,12 +88,4 @@ export function useSidebarHostVisibleScope(args: {
     visibleFolderWorkspacesForRows,
     activityHiddenFolderCount
   }
-}
-
-/** Folder workspaces join the Needs you view by the same host-qualified key as worktrees. */
-function folderIsInNeedsYouView(
-  folder: FolderWorkspace,
-  onlyWorktreeKeys: ReadonlySet<string> | null | undefined
-): boolean {
-  return !onlyWorktreeKeys || onlyWorktreeKeys.has(needsYouKeyOf(folderWorkspaceToWorktree(folder)))
 }

@@ -26,7 +26,7 @@ import {
   type TuiIdleHookTurn
 } from '../../tui-idle-hook-lane'
 import { selectFreshExplicitAgentStatusRow } from '../../runtime-hook-agent-row-selection'
-import { isClaudeDialogHoldingPane } from '../../claude-open-dialog-hold'
+import { isClaudeComposerShowing, isClaudeDialogHoldingPane } from '../../claude-open-dialog-hold'
 import { isShellProcess } from '../../../../shared/shell-process-detection'
 import { isDrivingInputKind } from '../../../../shared/terminal-input-kind'
 
@@ -221,6 +221,24 @@ export abstract class QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermissio
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
     })
+  }
+
+  /**
+   * Stops `row` blocking agent prompts once the screen shows Claude's composer again, because
+   * Claude posts no hook for a declined dialog; false while the dialog may be open. The caller must
+   * know the user typed after `row` arrived: the hook precedes the dialog's first paint.
+   */
+  releaseDismissedClaudeDialog(
+    ptyId: string,
+    row: Pick<AgentStatusIpcPayload, 'agentType' | 'receivedAt'>
+  ): boolean {
+    const lines = row.agentType === 'claude' ? this.readLiveTerminalScreenLines(ptyId) : null
+    if (lines === null || !isClaudeComposerShowing(lines)) {
+      return false
+    }
+    const floor = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId) ?? row.receivedAt
+    this.agentPromptExplicitStatusFloorByPtyId.set(ptyId, Math.max(floor, row.receivedAt))
+    return true
   }
 
   private readHookRowJoinForPty(ptyId: string): {

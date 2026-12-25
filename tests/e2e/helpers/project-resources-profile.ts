@@ -133,6 +133,10 @@ export async function searchPalette(page: Page, query: string): Promise<Locator>
   return palette
 }
 
+/** What a palette search found among saved resources. */
+export const savedRows = (palette: Locator) =>
+  palette.locator(`[data-value^="plugin-search:"][data-value*=":${resources}:"]`)
+
 export async function runFromPalette(page: Page, title: string, action: string) {
   const palette = await searchPalette(page, title)
   await palette.locator(`[data-value="quick-action:${action}"]`).click({ timeout: 30_000 })

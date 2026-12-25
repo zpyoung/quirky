@@ -249,6 +249,9 @@
     }
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Reload canceled: save or discard the unsaved edits in View all changes first."
+    },
     "saving": {
       "delayedTitle": "Profile storage is taking longer than usual",
       "delayedDescription": "Further saves may be delayed while this operation finishes."
@@ -19462,6 +19465,7 @@
         "attachmentUnreadable": "An attachment on this message couldn't be read, so the message was not sent.",
         "emptyMessage": "This message is empty, so it was not sent.",
         "commandUnavailable": "This command isn't available in {{agent}} chats, so it was not sent.",
+        "commandRunsAlone": "{{agent}} chats can't run this command as a message, so it was not sent. Run /{{command}} on its own instead.",
         "queueFull": "Too many messages were waiting for the agent, so this one was not sent.",
         "writeFailed": "Quirky couldn't hand this message to the agent, so it was not sent.",
         "cancelled": "This message was withdrawn before the agent started it.",
@@ -20973,6 +20977,9 @@
         "inlineVisualsTitle": "Inline visuals",
         "inlineVisualsCopy": "Let the agent show charts, diagrams and mockups inside its replies. Applies to newly started chats.",
         "inlineVisualsToggleLabel": "Toggle inline visuals",
+        "cardAnswersTitle": "Answers from cards",
+        "cardAnswersCopy": "Answer an agent's question with the buttons and forms on its card. When this is off, cards are read-only and you reply in a message.",
+        "cardAnswersToggleLabel": "Toggle answers from cards",
         "queueFollowUpsCopy": "Messages you send while the agent is working wait as cards you can steer, edit, or delete. Messages with images send right away.",
         "queueFollowUpsToggleLabel": "Toggle queue follow-ups",
         "behaviorTitle": "Behavior",
@@ -22205,6 +22212,11 @@
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
     },
     "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "Close without saving?",
+        "closeDescription": "These files have unsaved edits in View all changes. Closing the window discards them.",
+        "discardEdits": "Discard edits"
+      },
       "pdf": {
         "retryWithFormDraft": "Retry with unsaved edits",
         "saveConflict": "The PDF changed on disk. Your form edits are still open and can be saved to a copy.",
@@ -22392,6 +22404,8 @@
       "undecided": "The avatar and bots run on Claude. Nothing moves until you review it.",
       "lastRun": "Last run {{id}}: {{moved}} moved, {{blocked}} waiting, {{busy}} busy, {{ambiguous}} unsettled Mercury turns kept.",
       "heldSpend": "{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits.",
+      "heldCostUnknown": "{{calls}} Mercury calls had not settled. Cost unknown.",
+      "heldSpendWithUnknown": "{{calls}} Mercury calls had not settled and still hold {{amount}} against your limits. Some have an unknown cost.",
       "stopUnconfirmed": "Quirky couldn't confirm Mercury stopped for {{count}} of them. Quit and reopen Quirky to stop it.",
       "heldSpendUnknown": "Quirky couldn't read the spend still held by {{count}} of the profiles that left Mercury.",
       "slotOnMercury": "Already on Mercury",
@@ -23064,6 +23078,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "The host has not confirmed this commit. Check the branch history before you commit again."
+    },
     "autoName": {
       "retry": "Retry rename",
       "retryFailed": "The branch could not be renamed.",

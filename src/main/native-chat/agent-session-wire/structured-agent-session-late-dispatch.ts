@@ -5,6 +5,7 @@ import type {
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session-failure-words'
 import type { ResolveDispatchInput } from '../agent-session-journal/journal-store-contracts'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
+import { settleCarriedContext } from './structured-agent-session-carried-context'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 import { whileStructuredAgentSessionHandingOver } from './structured-agent-session-handing-over'
 
@@ -63,6 +64,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         await (settlement.state === 'accepted'
           ? session.journal.acceptLate(settlement)
           : session.journal.resolveDispatch(settlement))
+        await settleCarriedContext(session.journal, input.clientMessageId, fence)
       }
     )
   } catch (error) {

@@ -15,10 +15,15 @@ import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
 import { revokeMercuryChatGrants, stopMercuryChatTurns } from '../mercury/mercury-session-service'
-import { addMercuryGrantContributor, bindMercuryBotTools } from '../mercury-tools/mercury-tool-host'
+import {
+  addMercuryGrantContributor,
+  bindMercuryBotTools,
+  resumeUnsettledMercuryChanges
+} from '../mercury-tools/mercury-tool-host'
 import { bindMercuryBotEditingTools } from '../mercury-tools/mercury-editing-resources'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { Store } from '../persistence'
+import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { onStructuredAgentSessionHostInstalled } from '../runtime/structured-agent-session-runtime'
 import { bindAvatarBotVerbs } from './bot-avatar-verbs-binding'
@@ -197,11 +202,11 @@ export function startBots(
     },
     toolProfile: (sessionId) =>
       botToolProfile(sessionId, {
-        invoke: (id, call) => {
+        invoke: (id, call, signal) => {
           if (gate === null) {
             return Promise.reject(new Error('The bots gate is not ready.'))
           }
-          return gate.invoke(id, call)
+          return gate.invoke(id, call, signal)
         }
       }),
     toolFreeProfile,
@@ -454,6 +459,9 @@ export function startBots(
     attach()
     asks?.start()
     workerAsks.restore()
+    void resumeUnsettledMercuryChanges(getProfileUserDataPath()).catch((error: unknown) =>
+      warn('could not resume Mercury changes left open', { error: String(error) })
+    )
     void migrateTemplateBots({
       listBots: () => botStore.listBots(),
       getSetting: (key) => botStore.getSetting(key),

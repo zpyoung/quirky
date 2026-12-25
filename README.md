@@ -57,6 +57,7 @@ link.
 
 - [AGENTS.md](AGENTS.md): instructions for agents and contributors, including where tests run
 - [Developing an API 2 plugin](docs/readme/plugin-development.md)
+- [Showing views in chat](docs/readme/chat-views.md): comparisons, choices and forms from an agent
 - [Developing with local modules](docs/readme/local-modules.md)
 - [Worktree storage maintenance](docs/readme/worktree-storage-maintenance.md)
 

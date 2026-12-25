@@ -7,8 +7,9 @@ import {
   MERCURY_LEARNING_PHONE_CAPABILITY
 } from '../../../src/shared/mercury-learning'
 import { mountTreeAsync } from '../test-support/mounted-react'
-import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import type { RpcClient } from '../transport/rpc-client'
+import type { RpcResponse } from '../transport/types'
 import { recordBotsCapability } from './bot-hosts'
 import { MobileMercuryLearning } from './MobileMercuryLearning'
 
@@ -80,9 +81,13 @@ const REPLIES: Record<string, unknown> = {
   }
 }
 
-async function render(hostId: string, capabilities: string[]) {
+async function render(
+  hostId: string,
+  capabilities: string[],
+  answers: Record<string, RpcResponse> = {}
+) {
   recordBotsCapability(hostId, capabilities)
-  const client = rpcTestClient((method) => rpcOk(REPLIES[method]))
+  const client = rpcTestClient((method) => answers[method] ?? rpcOk(REPLIES[method]))
   const renderer = await mountTreeAsync(
     createElement(MobileMercuryLearning, { hostId, client, connected: true, botId: 'bot-1' })
   )
@@ -146,6 +151,23 @@ describe('MobileMercuryLearning on a paired phone', () => {
       }
     ])
   })
+
+  it.each(['Approve', 'Reject'])(
+    'shows why Mercury refused to %s a skill review',
+    async (label) => {
+      const refusal = 'That skill is protected. Unprotect it in Mercury before changing it.'
+      const pending = summary('review-4', 'pending')
+      const { root } = await render('refusing-host', [MERCURY_LEARNING_CAPABILITY], {
+        'mercuryLearning.skillReviews': rpcOk({ reviews: [pending] }),
+        'mercuryLearning.skillReview': rpcOk({ ...pending, changes: [] }),
+        'mercuryLearning.skillDecide': rpcFail(refusal, 'mercury_learning_protected')
+      })
+
+      await press(root(), label)
+
+      expect(texts(root())).toContain(refusal)
+    }
+  )
 
   it('restores and shares an approved skill only as new reviews, at the revision shown', async () => {
     const { root, sendRequest } = await render('share-host', [

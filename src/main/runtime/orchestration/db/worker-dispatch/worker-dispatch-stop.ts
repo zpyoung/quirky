@@ -142,7 +142,11 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
       id: dispatchId,
       from: 'stopping',
       to: 'stopped',
-      projection: { stage: 'process_stopped', updated_at: new Date().toISOString() }
+      projection: {
+        stage: 'process_stopped',
+        last_error: null,
+        updated_at: new Date().toISOString()
+      }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {

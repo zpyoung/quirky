@@ -4,17 +4,20 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import { useWorktreeMap } from '@/store/selectors'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
-import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import {
+  isWebTerminalSurfaceTabId,
+  toWebTerminalSurfaceTabId
+} from '../../../shared/terminal-surface-id'
+import { loopHostApi } from './loop-host-api'
 import { loopPill } from './loop-rail-parts'
 import { usePairedLoops } from './use-paired-loops'
 
-type LoopRow = { loop: LoopSnapshot; environmentId: string | null }
+type LoopRow = { loop: LoopSnapshot; environmentId: string | null; outOfDate: boolean }
 
 function revealLoopTab(loop: LoopSnapshot, environmentId: string | null): boolean {
   if (!loop.tab) {
@@ -24,7 +27,9 @@ function revealLoopTab(loop: LoopSnapshot, environmentId: string | null): boolea
   const pane = parsePaneKey(paneKey)
   return revealTerminalPane({
     worktreeId: loop.worktreeId,
-    tabId,
+    // this window mirrors a paired host's tab under a prefixed id
+    tabId:
+      environmentId && !isWebTerminalSurfaceTabId(tabId) ? toWebTerminalSurfaceTabId(tabId) : tabId,
     leafId: pane?.leafId ?? null,
     executionHostId: environmentId ? toRuntimeExecutionHostId(environmentId) : null
   })
@@ -45,7 +50,7 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
     })
     return owner.kind === 'resolved' ? owner.environmentId : undefined
   })
-  const { hostIds, lists } = usePairedLoops(visible)
+  const { hostIds, lists, lostHostIds } = usePairedLoops(visible)
   const hostReportsLoops =
     activeEnvironment === null
       ? typeof window.api?.loops?.list === 'function'
@@ -54,17 +59,23 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
     activeEnvironment && hostReportsLoops && !lists.has(activeEnvironment)
   )
   const noHostList = Boolean(activeEnvironment && lists.get(activeEnvironment) === null)
+  const activeHostLost = Boolean(activeEnvironment && lostHostIds.includes(activeEnvironment))
   const [opening, setOpening] = useState<string | null>(null)
   const [revealError, setRevealError] = useState<string | null>(null)
   const loops = useMemo(() => {
-    const rows: LoopRow[] = Object.values(loopsById).map((loop) => ({ loop, environmentId: null }))
-    for (const environmentId of hostIds) {
-      for (const loop of lists.get(environmentId) ?? []) {
-        rows.push({ loop, environmentId })
+    const rows: LoopRow[] = Object.values(loopsById).map((loop) => ({
+      loop,
+      environmentId: null,
+      outOfDate: false
+    }))
+    for (const [environmentId, listed] of lists) {
+      const outOfDate = lostHostIds.includes(environmentId)
+      for (const loop of listed ?? []) {
+        rows.push({ loop, environmentId, outOfDate })
       }
     }
     return rows.sort((a, b) => a.loop.name.localeCompare(b.loop.name))
-  }, [hostIds, lists, loopsById])
+  }, [lists, lostHostIds, loopsById])
 
   async function open({ loop, environmentId }: LoopRow, key: string): Promise<void> {
     setRevealError(null)
@@ -73,13 +84,9 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
     }
     setOpening(key)
     try {
-      const restored = environmentId
-        ? await callRuntimeRpc<LoopSnapshot>(
-            { kind: 'environment', environmentId },
-            LOOPS_CHANNELS.openTab,
-            { loopId: loop.id }
-          )
-        : await window.api.loops.openTab(loop.id)
+      const restored = await loopHostApi(
+        environmentId ? { kind: 'environment', environmentId } : { kind: 'local' }
+      ).openTab(loop.id)
       if (!revealLoopTab(restored, environmentId)) {
         setRevealError(key)
       }
@@ -98,7 +105,7 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
     ) : null
   return (
     <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek" data-loops-tool="">
-      {!hostReportsLoops || noHostList ? (
+      {(!hostReportsLoops && !activeHostLost) || noHostList ? (
         <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
           {translate('appRail.loops.unsupportedHost', 'This host does not report loops.')}
         </p>
@@ -121,7 +128,7 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
           ) : null}
           <ul>
             {loops.map((row) => {
-              const { loop, environmentId } = row
+              const { loop, environmentId, outOfDate } = row
               const key = `${environmentId ?? 'local'}:${loop.id}`
               const { label } = loopPill(loop)
               const worktree = worktreeById.get(loop.worktreeId)
@@ -131,7 +138,11 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
                   <button
                     type="button"
                     onClick={() => void open(row, key)}
-                    disabled={opening !== null || (ended && !loop.tab)}
+                    disabled={
+                      opening !== null ||
+                      (ended && !loop.tab) ||
+                      (outOfDate && (loop.detached || !loop.tab))
+                    }
                     className="flex min-h-9 w-full items-center gap-2 px-3 text-left text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60"
                   >
                     <Repeat className="size-3.5 shrink-0 text-muted-foreground" />
@@ -139,6 +150,11 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
                     {worktree ? (
                       <span className="max-w-1/4 truncate text-muted-foreground">
                         {worktree.displayName}
+                      </span>
+                    ) : null}
+                    {outOfDate ? (
+                      <span className="shrink-0 text-status-warning-foreground">
+                        {translate('fork.loops.host.outOfDate', 'Out of date')}
                       </span>
                     ) : null}
                     <span className="shrink-0 text-muted-foreground">{label}</span>

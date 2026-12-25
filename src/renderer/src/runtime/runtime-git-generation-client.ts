@@ -1,3 +1,4 @@
+import { SOURCE_CONTROL_GENERATION_RPC_TIMEOUT_MS } from '../../../shared/source-control-generation-rpc-timeout'
 import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
   callRuntimeGit,
@@ -10,7 +11,7 @@ import {
   type RuntimePullRequestGenerationInput
 } from './runtime-git-client-context'
 
-const GENERATION_TIMEOUT = { timeoutMs: 75_000 }
+const GENERATION_TIMEOUT = { timeoutMs: SOURCE_CONTROL_GENERATION_RPC_TIMEOUT_MS }
 const CANCEL_TIMEOUT = { timeoutMs: 5_000 }
 
 async function generate<TResult>(

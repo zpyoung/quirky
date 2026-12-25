@@ -75,25 +75,14 @@ export class RuntimeBrowserTabClose {
           : undefined
         : await this.targets.resolveBrowserWorktreeId(params.worktree)
 
-    let tabId: string | null = null
-    if (namedPageId !== null) {
-      tabId = namedPageId
-    } else {
-      // Why: try the bridge first; fall back to the renderer for tabs whose webview hasn't mounted yet (e.g. just created).
-      const tabs = bridge.getRegisteredTabs(worktreeId)
-      const entries = [...tabs.entries()]
-      const activeEntry = entries.find(([, wcId]) => wcId === bridge.getActiveWebContentsId())
-      if (activeEntry) {
-        tabId = activeEntry[0]
-      }
-    }
+    // Null while no webview here has mounted; the renderer then closes its selected tab.
+    const tabId = namedPageId ?? bridge.getActivePageId(worktreeId)
 
     // Popups are windows, not renderer tabs; close them as the page's own window.close() would.
-    const popupPageId = tabId ?? bridge.getActivePageId(worktreeId)
     if (
-      popupPageId &&
-      bridge.getRegisteredTabs(worktreeId).has(popupPageId) &&
-      (await browserManager.closePopupPage(popupPageId))
+      tabId &&
+      bridge.getRegisteredTabs(worktreeId).has(tabId) &&
+      (await browserManager.closePopupPage(tabId))
     ) {
       return { closed: true }
     }
@@ -102,29 +91,28 @@ export class RuntimeBrowserTabClose {
     const authoritativeWindow = this.host.getAvailableAuthoritativeWindow()
     const offscreen = authoritativeWindow ? null : this.host.getOffscreenBrowserBackend()
     if (offscreen) {
-      // Why: resolve the active page for implicit close so we don't report success while closing nothing.
-      const resolvedTabId = tabId ?? bridge.getActivePageId(worktreeId)
-      if (!resolvedTabId) {
+      // Why: don't report success while closing nothing.
+      if (!tabId) {
         return { closed: false }
       }
-      if (explicitPage && !bridge.getRegisteredTabs(worktreeId).has(resolvedTabId)) {
-        if (this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)) {
+      if (explicitPage && !bridge.getRegisteredTabs(worktreeId).has(tabId)) {
+        if (this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)) {
           // A freed page keeps its history and downloads in the backend until closed there too.
-          await offscreen.closeTab(resolvedTabId)
+          await offscreen.closeTab(tabId)
           return { closed: true }
         }
         const scope = worktreeId ? ' in this worktree' : ''
         throw new BrowserError(
           'browser_tab_not_found',
-          `Browser page ${resolvedTabId} was not found${scope}`
+          `Browser page ${tabId} was not found${scope}`
         )
       }
-      await offscreen.closeTab(resolvedTabId)
+      await offscreen.closeTab(tabId)
       // Why: closeTab only destroys the guest; without retirement, paired clients keep a
       // dead session tab until an unrelated republish (closeMobileSessionTab already retires).
       if (worktreeId) {
         if (this.host.retireRuntimeOwnedBrowserSessionTab) {
-          this.host.retireRuntimeOwnedBrowserSessionTab(worktreeId, resolvedTabId)
+          this.host.retireRuntimeOwnedBrowserSessionTab(worktreeId, tabId)
         } else {
           this.host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
         }

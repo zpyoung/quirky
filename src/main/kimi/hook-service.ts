@@ -21,6 +21,7 @@ import {
   wrapPosixHookCommand,
   writeManagedScript
 } from '../agent-hooks/installer-utils'
+import { resolveHooksJsonWritePath } from '../agent-hooks/hook-config-write-path'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -114,6 +115,15 @@ function readConfigToml(configPath: string): string | null {
   }
 }
 
+// Returns null when config.toml is a dangling symlink or its path cannot be inspected.
+function resolveConfigWritePath(configPath: string): string | null {
+  try {
+    return resolveHooksJsonWritePath(configPath)
+  } catch {
+    return null
+  }
+}
+
 // Why: temp+rename keeps a hand-editable config.toml intact if a write is
 // interrupted, and a single rolling .bak makes a bad write recoverable.
 function writeConfigToml(configPath: string, text: string): void {
@@ -174,6 +184,10 @@ function buildStatus(present: Set<string>, configPath: string): AgentHookInstall
   return { agent: 'kimi', state, configPath, managedHooksPresent: present.size > 0, detail }
 }
 
+function buildErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
+  return { agent: 'kimi', state: 'error', configPath, managedHooksPresent: false, detail }
+}
+
 export class KimiHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -183,34 +197,26 @@ export class KimiHookService {
     const configPath = getConfigPath()
     const text = readConfigToml(configPath)
     if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+      return buildErrorStatus(configPath, 'Could not read Kimi config.toml')
     }
     return buildStatus(readManagedKimiHookEvents(text, isManagedKimiCommand), configPath)
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
+    const writePath = resolveConfigWritePath(configPath)
+    if (writePath === null) {
+      return buildErrorStatus(configPath, 'Could not resolve Kimi config.toml')
+    }
+    const text = readConfigToml(writePath)
     if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+      return buildErrorStatus(configPath, 'Could not read Kimi config.toml')
     }
     const scriptPath = getManagedScriptPath()
     const command = getManagedCommand(scriptPath)
     // Write the script first so config.toml never points at a missing script.
     writeManagedScript(scriptPath, getManagedScript())
-    writeConfigToml(configPath, applyManagedKimiHooks(text, command, isManagedKimiCommand))
+    writeConfigToml(writePath, applyManagedKimiHooks(text, command, isManagedKimiCommand))
     return this.getStatus()
   }
 
@@ -255,19 +261,17 @@ export class KimiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
+    const writePath = resolveConfigWritePath(configPath)
+    if (writePath === null) {
+      return buildErrorStatus(configPath, 'Could not resolve Kimi config.toml')
+    }
+    const text = readConfigToml(writePath)
     if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+      return buildErrorStatus(configPath, 'Could not read Kimi config.toml')
     }
     const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
     if (changed) {
-      writeConfigToml(configPath, nextText)
+      writeConfigToml(writePath, nextText)
     }
     return this.getStatus()
   }

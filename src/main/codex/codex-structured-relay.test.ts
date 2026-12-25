@@ -1,6 +1,19 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
-import type { AgentJournalItemBody } from '../../shared/agent-session-journal-types'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../shared/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '../../shared/agent-session-journal-types'
+import {
+  agentSessionPromptQuestions,
+  legacyAgentSessionSelectedOptionId
+} from '../../shared/agent-session-question-answer'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session-record'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { DaemonClient } from '../daemon/client'
@@ -10,8 +23,13 @@ import {
   type ProviderRelayAttachResult,
   type ProviderRelayDataEvent
 } from '../daemon/daemon-provider-relay-protocol'
+import { createTrackedJournalOpener } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
-import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
+import {
+  createDeferredStructuredAgentSessionEventSink,
+  type StructuredAgentSessionEventSink
+} from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
+import { testEventSinkLogging } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
 import * as relayConnection from '../provider-relay/connect-provider-relay-channel'
 import { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { CodexStructuredSessionAdapter } from './codex-structured-session-adapter'
@@ -20,9 +38,16 @@ import { identityFor, THREAD_ID } from './codex-structured-session-adapter-fixtu
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
-afterEach(() => {
+const journals = createTrackedJournalOpener()
+let root: string | undefined
+afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  await journals.closeAll()
+  if (root) {
+    await rm(root, { recursive: true, force: true })
+    root = undefined
+  }
 })
 
 const SESSION = 'kept-codex'
@@ -53,6 +78,7 @@ function harness(input: {
   truncatedThrough?: number
   threadReadFails?: boolean
   exit?: 'attach-reply' | 'during-read'
+  events?: StructuredAgentSessionEventSink
 }) {
   const client = new DaemonClient({ socketPath: 'unused', tokenPath: 'unused' })
   const listeners = new Set<(event: unknown) => void>()
@@ -181,7 +207,7 @@ function harness(input: {
   ])
   const saved = Promise.withResolvers<{ ok: true }>()
   const written = vi.fn(() => saved.promise)
-  const events: StructuredAgentSessionEventSink = {
+  const events: StructuredAgentSessionEventSink = input.events ?? {
     appendItem: (identity, body) => {
       rows.set(agentJournalItemKey(identity), body)
     },
@@ -458,4 +484,122 @@ it('keeps a chat whose lost Codex still runs until a later close can prove it go
     expect.objectContaining({ cause: 'requested-close' })
   )
   expect(h.adapter.hasOwnedAcquisition(SESSION)).toBe(false)
+})
+
+const QUESTIONS = {
+  id: 'ask',
+  method: 'item/tool/requestUserInput',
+  params: {
+    itemId: 'ask-1',
+    threadId: THREAD_ID,
+    turnId: TURN,
+    questions: [
+      { id: 'color', question: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] },
+      { id: 'name', question: 'Which name?' }
+    ]
+  }
+}
+const FULL_REPLY = {
+  id: 'ask',
+  result: { answers: { color: { answers: ['Blue'] }, name: { answers: ['Fern'] } } }
+}
+
+async function questionChat() {
+  root = await mkdtemp(join(tmpdir(), 'quirky-codex-relay-questions-'))
+  const journal = await journals.open({ identity: identityFor(SESSION), stateDirectory: root })
+  const questionRows = () =>
+    journal
+      .snapshot()
+      .items.flatMap((item) =>
+        item.body.kind === 'question' ? [{ ...item, body: item.body }] : []
+      )
+  return {
+    questionStates: () => questionRows().map((row) => row.body.resolution.state),
+    /** One run of Quirky over the kept agent and the chat's one journal. */
+    launch: async () => {
+      const deferred = createDeferredStructuredAgentSessionEventSink(testEventSinkLogging(SESSION))
+      deferred.bind({ journal, fence: FENCE, publish: () => {} })
+      const run = harness({
+        replay: [[1, QUESTIONS]],
+        pending: [[1, QUESTIONS]],
+        events: deferred.sink
+      })
+      await run.open()
+      await deferred.drained()
+      return {
+        send: run.send,
+        drained: deferred.drained,
+        /** Waits for the writes already issued. */
+        quit: () => run.adapter.detachForRestart(SESSION, FENCE),
+        replies: () => run.writes.filter((frame) => frame.id === QUESTIONS.id),
+        answer: async (
+          question: string,
+          choice: { optionIds: string[]; other?: string },
+          options: { savedByOlderBuild?: true; afterCommit?: () => Promise<unknown> } = {}
+        ) => {
+          const row = questionRows().find(({ body }) => body.question === question)
+          const identity = row && parseAgentJournalItemKey(row.itemId)
+          if (!row || !identity) {
+            throw new Error(`${question} was not asked`)
+          }
+          const answers = [{ questionId: agentSessionPromptQuestions(row.body)[0].id, ...choice }]
+          await run.adapter.answerPrompt({
+            sessionId: SESSION,
+            itemId: row.itemId,
+            kind: 'question',
+            response: { kind: 'answers', answers },
+            fence: FENCE,
+            commit: async () => {
+              await journal.appendItem(
+                identity,
+                {
+                  ...row.body,
+                  resolution: {
+                    state: 'resolved',
+                    selectedOptionId: legacyAgentSessionSelectedOptionId(row.body, answers),
+                    ...(options.savedByOlderBuild ? {} : { answers }),
+                    resolvedBy: 'desktop',
+                    resolvedAt: 1
+                  }
+                },
+                { fence: FENCE, turnScope: row.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE }
+              )
+              await options.afterCommit?.()
+            }
+          })
+        }
+      }
+    }
+  }
+}
+
+it('replies with an answer given before a restart once the remaining question is answered', async () => {
+  const chat = await questionChat()
+  const first = await chat.launch()
+  await first.answer('Which color?', { optionIds: ['color:Blue'] })
+  await expect(first.quit()).resolves.toBe(true)
+  expect(first.replies()).toEqual([])
+
+  const second = await chat.launch()
+  expect(chat.questionStates()).toEqual(['resolved', 'pending'])
+  await second.answer('Which name?', { optionIds: [], other: 'Fern' })
+  await expect(second.quit()).resolves.toBe(true)
+  expect(second.replies()).toEqual([FULL_REPLY])
+})
+
+it('replies at once after a restart when every answer was saved but none was sent', async () => {
+  const chat = await questionChat()
+  const first = await chat.launch()
+  await first.answer('Which color?', { optionIds: ['color:Blue'] }, { savedByOlderBuild: true })
+  await expect(
+    first.answer('Which name?', { optionIds: [], other: 'Fern' }, { afterCommit: first.quit })
+  ).rejects.toThrow('no longer waiting')
+  expect(first.replies()).toEqual([])
+
+  const second = await chat.launch()
+  second.send(turnEnd)
+  await second.drained()
+  expect(chat.questionStates()).toEqual(['resolved', 'resolved'])
+  await expect(second.quit()).resolves.toBe(true)
+  expect(second.replies()).toEqual([FULL_REPLY])
 })

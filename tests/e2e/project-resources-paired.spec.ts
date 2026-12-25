@@ -15,6 +15,8 @@ import {
   press,
   project,
   resources,
+  savedRows,
+  searchPalette,
   settled,
   showScope,
   tracker,
@@ -250,6 +252,13 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
       await press(frame, 'Refresh')
       await expect(frame.locator('#scope option')).toHaveCount(1)
       await expect(frame.locator('main')).not.toContainText('Release app')
+      // project-resources.spec.ts searches from a paired desktop's palette.
+      if (!desktop) {
+        const found = savedRows(await searchPalette(page, savedLink.label))
+        await expect(found).toHaveCount(1, { timeout: 30_000 })
+        await expect(found).toContainText('Release desk')
+        await page.keyboard.press('Escape')
+      }
       await setDeviceProjects(host, resources, [])
       await press(frame, 'Refresh')
       await expect(frame.locator('#feedback')).toHaveAttribute('role', 'alert')

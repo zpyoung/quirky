@@ -50,7 +50,7 @@ function createAutomation(store: TestStore): Automation {
     agentId: 'claude',
     projectId: 'r1',
     workspaceMode: 'existing',
-    workspaceId: 'wt1',
+    workspaceId: 'r1::/repo',
     timezone: 'UTC',
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: new Date('2026-05-12T00:00:00Z').getTime()

@@ -4,6 +4,7 @@
 // aren't bound, keeps the empty, tool-free grant.
 
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AvatarGate } from '../avatar/avatar-gate'
@@ -35,7 +36,11 @@ import {
 } from './mercury-assignment-tools'
 import { mercuryEditingResources } from './mercury-editing-resources'
 import { MercuryPlanService } from './mercury-plan-service'
-import { MercuryProposalService, type MercuryProposalHold } from './mercury-proposal-service'
+import {
+  MercuryProposalService,
+  type MercuryProposalHold,
+  type MercuryStoredAnswer
+} from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
 import {
   mercuryOwnerBindsToolSessions,
@@ -59,9 +64,18 @@ type Bindings = {
   botGate: Pick<AvatarGate, 'invoke'> | null
   bots: MercuryBotTools | null
   hold: MercuryProposalHold | null
+  storedAnswer: MercuryStoredAnswer
+  closeCard: (requestKey: string) => void
 }
 
-const bindings: Bindings = { avatarGate: null, botGate: null, bots: null, hold: null }
+const bindings: Bindings = {
+  avatarGate: null,
+  botGate: null,
+  bots: null,
+  hold: null,
+  storedAnswer: () => null,
+  closeCard: () => {}
+}
 
 /** Called by the Avatar's registration with its gate. */
 export function bindMercuryAvatarTools(gate: Pick<AvatarGate, 'invoke'>): void {
@@ -107,9 +121,16 @@ const contributedGrants: GrantContributor = (ref, chatKey) => {
   return grants
 }
 
-/** The floor's hold, on this runtime's ask registry. */
-export function bindMercuryProposalHolds(hold: MercuryProposalHold): void {
+/** The floor's hold, the answers its cards already have, and how to close a card it left open, on
+ *  this runtime's ask registry. */
+export function bindMercuryProposalHolds(
+  hold: MercuryProposalHold,
+  storedAnswer: MercuryStoredAnswer,
+  closeCard: (requestKey: string) => void
+): void {
   bindings.hold = hold
+  bindings.storedAnswer = storedAnswer
+  bindings.closeCard = closeCard
   noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
@@ -202,6 +223,8 @@ async function buildHost(userDataPath: string): Promise<Host> {
     store,
     operations,
     hold,
+    storedAnswer: bindings.storedAnswer,
+    closeCard: bindings.closeCard,
     actorPermitted: (actor) => actorPermitted(actor, bots),
     botName: (botId) => bots.name(botId)
   })
@@ -249,11 +272,15 @@ async function buildHost(userDataPath: string): Promise<Host> {
   return { bridge, sessions, proposals, plans, catalogs }
 }
 
+function proposalStorePath(userDataPath: string): string {
+  return join(userDataPath, 'mercury', 'quirky-proposals.db')
+}
+
 let proposalStore: { path: string; store: MercuryProposalStore } | null = null
 
 /** The one proposal store of this run, shared by the bridge and your history views. */
 export function mercuryProposalStore(userDataPath: string): MercuryProposalStore {
-  const path = join(userDataPath, 'mercury', 'quirky-proposals.db')
+  const path = proposalStorePath(userDataPath)
   if (proposalStore?.path !== path) {
     proposalStore?.store.close()
     proposalStore = { path, store: new MercuryProposalStore(path) }
@@ -270,6 +297,24 @@ export async function mercuryProposalServices(
   }
   const { proposals, plans } = await startHost(userDataPath)
   return { proposals, plans }
+}
+
+/** At launch, starts the bridge if an earlier run left a change unsettled, so its card is waited on
+ *  before any chat binds. */
+export async function resumeUnsettledMercuryChanges(userDataPath: string): Promise<void> {
+  if (!mercuryProposalsAvailable() || !existsSync(proposalStorePath(userDataPath))) {
+    return
+  }
+  const store = mercuryProposalStore(userDataPath)
+  const unsettled = [
+    ...store.pending(),
+    ...store.withStatus('approving'),
+    ...store.plansWithStatus('pending'),
+    ...store.plansWithStatus('applying')
+  ]
+  if (unsettled.length > 0) {
+    await startHost(userDataPath)
+  }
 }
 
 /** Whether this host can serve Mercury proposals, so clients show their history. */

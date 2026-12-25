@@ -41,6 +41,7 @@ function makeBaseline(overrides: Partial<PersistedUIWriteBaseline> = {}): Persis
     savedWorkspaceViews: [],
     workspaceTagFilter: [],
     hiddenBuiltinViews: [],
+    workspaceViewSections: [],
     pendingTagCatalogOps: [],
     acknowledgedAgentsByPaneKey: {},
     activityClearedAtByPaneKey: {},

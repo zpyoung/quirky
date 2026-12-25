@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PINNED_GROUP_KEY } from '../../../../shared/sidebar-list/group-keys'
-import { getNaturalWorktreeIds } from './natural-worktree-ids'
+import { PINNED_GROUP_KEY, getViewSectionKey } from '../../../../shared/sidebar-list/group-keys'
+import { getNaturalWorktreeIds, isCopyForDrag } from './natural-worktree-ids'
 
 const item = (id: string, sectionKey: string) => ({
   type: 'item' as const,
@@ -41,5 +41,21 @@ describe('getNaturalWorktreeIds', () => {
 
   it('returns an empty set for no rows', () => {
     expect(getNaturalWorktreeIds([]).size).toBe(0)
+  })
+})
+
+describe('isCopyForDrag', () => {
+  it('never drags from a saved-view section, even when it is the only copy showing', () => {
+    const copy = item('a', getViewSectionKey('urgent'))
+    const natural = getNaturalWorktreeIds([copy])
+
+    expect(natural.size).toBe(0)
+    expect(isCopyForDrag(copy, natural)).toBe(true)
+  })
+
+  it('still drags a pinned row whose own place is not showing', () => {
+    const pinned = item('a', PINNED_GROUP_KEY)
+    expect(isCopyForDrag(pinned, new Set())).toBe(false)
+    expect(isCopyForDrag(pinned, new Set(['a']))).toBe(true)
   })
 })

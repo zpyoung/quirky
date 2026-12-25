@@ -9,7 +9,7 @@ import {
   readCompleteVisualSpec,
   type VisualRenderItem,
   type VisualSpecState
-} from './visual-spec-source'
+} from '../../../../../shared/view-spec/visual-item-spec'
 
 const LOADING: VisualSpecState = { kind: 'loading' }
 
@@ -20,12 +20,11 @@ export function useVisualSpec(
 ): VisualSpecState {
   const { target, sessionId } = scope
   const complete = useMemo(() => readCompleteVisualSpec(item), [item])
-  const [fetched, setFetched] = useState<{ key: string; state: VisualSpecState } | null>(null)
-  const key = `${item.itemId}:${item.revision}`
-  const needsFetch = complete === null
+  const [held, setHeld] = useState<{ itemId: string; state: VisualSpecState } | null>(null)
 
   useEffect(() => {
-    if (!needsFetch) {
+    if (complete !== null) {
+      setHeld({ itemId: item.itemId, state: complete })
       return
     }
     let live = true
@@ -36,16 +35,17 @@ export function useVisualSpec(
       return readStructuredAgentSessionItem(target, sessionId, item.itemId)
     }).then((state) => {
       if (live) {
-        setFetched({ key, state })
+        setHeld({ itemId: item.itemId, state })
       }
     })
     return () => {
       live = false
     }
-  }, [needsFetch, item, key, target, sessionId])
+  }, [complete, item, target, sessionId])
 
   if (complete !== null) {
     return complete
   }
-  return fetched?.key === key ? fetched.state : LOADING
+  // the revision last read stays up while a newer one loads, so the card keeps its focus
+  return held?.itemId === item.itemId ? held.state : LOADING
 }

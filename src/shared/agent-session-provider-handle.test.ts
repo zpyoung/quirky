@@ -180,34 +180,64 @@ describe('chain append', () => {
     ).toThrow('agent_session_provider_handle_invalid')
   })
 
+  function resumeAtFence(fence: number) {
+    return link({
+      linkId: `link-${fence}`,
+      origin: 'resumed',
+      handle: claudeProviderHandle('sess-1', `leaf-${fence}`),
+      mintedAtFence: fence
+    })
+  }
+
+  function forkAtFence(fence: number, seed: AgentSessionProviderHandle) {
+    return link({
+      linkId: `link-${fence}`,
+      origin: 'forked',
+      handle: claudeProviderHandle(`sess-${fence}`, `leaf-${fence}`),
+      mintedAtFence: fence,
+      forkedFromKey: agentSessionProviderHandleKey(seed)
+    })
+  }
+
+  it('keeps resuming one conversation past the cap, holding only the latest resume', () => {
+    const lastFence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS + 10
+    let chain: AgentSessionProviderHandleLink[] = [link()]
+    for (let fence = 2; fence <= lastFence; fence += 1) {
+      chain = appendAgentSessionProviderHandleLink(chain, resumeAtFence(fence))
+    }
+    expect(chain).toEqual([link(), resumeAtFence(lastFence)])
+  })
+
+  it('reads a stored chain already full of resumes, and lets it resume or fork again', () => {
+    const stored = [link()]
+    for (let fence = 2; fence <= MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS; fence += 1) {
+      stored.push(resumeAtFence(fence))
+    }
+    expect(stored).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(isAgentSessionProviderHandleChain(stored)).toBe(true)
+
+    const resumed = appendAgentSessionProviderHandleLink(stored, resumeAtFence(999))
+    expect(resumed).toEqual([link(), resumeAtFence(999)])
+
+    const lastResume = resumeAtFence(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const fork = forkAtFence(999, lastResume.handle)
+    const forked = appendAgentSessionProviderHandleLink(stored, fork)
+    expect(forked).toEqual([link(), lastResume, fork])
+    expect(isAgentSessionProviderHandleChain(forked)).toBe(true)
+  })
+
   it('refuses to grow past the cap rather than dropping fork provenance', () => {
-    const chain: AgentSessionProviderHandleLink[] = [link()]
-    for (let index = 1; index < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS; index += 1) {
-      chain.push(
-        link({
-          linkId: `link-${index + 1}`,
-          origin: 'resumed',
-          handle: claudeProviderHandle('sess-1', `leaf-${index + 1}`),
-          mintedAtFence: index + 1
-        })
-      )
+    let chain: AgentSessionProviderHandleLink[] = [link()]
+    let head = link()
+    for (let fence = 2; fence <= MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS; fence += 1) {
+      head = forkAtFence(fence, head.handle)
+      chain = appendAgentSessionProviderHandleLink(chain, head)
     }
     expect(chain).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    expect(() =>
-      appendAgentSessionProviderHandleLink(
-        chain,
-        link({
-          linkId: 'link-overflow',
-          origin: 'resumed',
-          handle: claudeProviderHandle('sess-1', 'leaf-overflow'),
-          mintedAtFence: 999
-        })
-      )
-    ).toThrow('agent_session_provider_handle_chain_overflow')
     expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
-    expect(agentSessionProviderHandleChainHead(chain)?.linkId).toBe(
-      `link-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS}`
-    )
+    expect(() =>
+      appendAgentSessionProviderHandleLink(chain, forkAtFence(999, head.handle))
+    ).toThrow('agent_session_provider_handle_chain_overflow')
   })
 
   it('never mutates the chain it was given', () => {

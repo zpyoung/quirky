@@ -30,13 +30,20 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   'error' | 'force' | 'closeWatcher'
 >
 
-function preservedBranchResult(
-  registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
-  deleteBranch: boolean
-): RemoveWorktreeResult {
+async function preserveBranchOrDetachedHead({
+  repoPath,
+  canonicalWorktreePath,
+  registeredWorktree,
+  deleteBranch
+}: StaleLocalWorktreeRegistrationArgs): Promise<RemoveWorktreeResult> {
   const branchName = normalizeLocalBranchRef(registeredWorktree.branch)
   if (!branchName) {
-    return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+    return deleteBranchOfUnregisteredWorktree(
+      repoPath,
+      canonicalWorktreePath,
+      { name: '', head: registeredWorktree.head },
+      { deleteBranch }
+    )
   }
   if (!deleteBranch) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
@@ -90,11 +97,9 @@ export async function removeStaleLocalWorktreeRegistration(
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
 
-  let result: RemoveWorktreeResult | undefined
   let removalError: unknown
   try {
     await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath)
-    result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     removalError = error
   }
@@ -109,7 +114,7 @@ export async function removeStaleLocalWorktreeRegistration(
   }
   // Why: if Git detached the row before reporting its filesystem error, keep
   // the branch rather than guessing whether the normal branch cleanup ran.
-  return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)
+  return preserveBranchOrDetachedHead(args)
 }
 
 export async function recoverPartialLocalWorktreeRemoval(
@@ -132,12 +137,11 @@ export async function recoverPartialLocalWorktreeRemoval(
     throw new Error(formatWorktreeRemovalError(error, args.canonicalWorktreePath, args.force))
   }
   const { branch, head } = args.registeredWorktree
-  const branchName = normalizeLocalBranchRef(branch)
-  // same merge-proof policy as a normal delete: merged branches go, unmerged ones are preserved
+  // same policy as a normal delete: merged branches go, unmerged ones and detached commits are kept
   return deleteBranchOfUnregisteredWorktree(
     args.repoPath,
     args.canonicalWorktreePath,
-    branchName ? { name: branchName, head } : null,
+    { name: normalizeLocalBranchRef(branch), head },
     { deleteBranch: args.deleteBranch }
   )
 }

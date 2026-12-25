@@ -18,6 +18,7 @@ import {
 } from '../../../shared/consult/consult-journal-items'
 import { isConversationalHandoffSend } from '../harness-switch/harness-switch-handoff-delivery'
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
+import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
 
 /** The replies an owner's `@@` message is delivered with. */
@@ -92,7 +93,7 @@ export type ConsultLeadDeliveryContext = {
   sessionId: string
   journal: {
     visitItems(visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void): void
-    item(itemId: string): Pick<AgentJournalRenderItem, 'turnScope'> | null
+    item(itemId: string): Pick<AgentJournalRenderItem, 'turnScope' | 'body'> | null
     appendItem(
       identity: AgentJournalItemIdentity,
       body: AgentJournalItemBody,
@@ -108,7 +109,7 @@ type ConsultLeadSubmission = Pick<AgentJournalSubmission, 'clientMessageId' | 'q
 export type AttachedConsultContext = {
   body: AgentJournalMessageItem
   /** Records what was delivered; for a dispatch the adapter took. */
-  markSent: () => Promise<void>
+  markSent: () => Promise<OweCarriedContextAgain>
 }
 
 function wordsOf(body: AgentJournalMessageItem): string {
@@ -243,6 +244,36 @@ function consultContextFor(
           )
           .catch(() => undefined)
       }
+      return async (fence) => {
+        oweAgain(ownerDeliveries, ctx.sessionId, owed, (delivery) => delivery.consultId)
+        oweAgain(leadNotes, ctx.sessionId, notes, (note) => note.id)
+        for (const { body } of resolved) {
+          const identity = openPointIdentity(body.openPointId)
+          const current = ctx.journal.item(agentJournalItemKey(identity))
+          if (current?.body.kind === 'open-point' && current.body.deliveredToLead) {
+            await ctx.journal.appendItem(
+              identity,
+              { ...current.body, deliveredToLead: false },
+              { fence, turnScope: current.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE }
+            )
+          }
+        }
+      }
     }
+  }
+}
+
+/** Puts `returned` back ahead of what the lead has been owed since, which wins under the same id. */
+function oweAgain<T>(
+  held: Map<string, T[]>,
+  leadSessionId: string,
+  returned: readonly T[],
+  idOf: (entry: T) => string
+): void {
+  const since = held.get(leadSessionId) ?? []
+  const ids = new Set(since.map(idOf))
+  const entries = [...returned.filter((entry) => !ids.has(idOf(entry))), ...since]
+  if (entries.length > 0) {
+    held.set(leadSessionId, entries)
   }
 }

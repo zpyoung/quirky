@@ -15,6 +15,7 @@ import {
 } from '../../shared/e2ee-crypto'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
 import { PUBLIC_CLI_RUNTIME_CAPABILITY } from '../../shared/public-cli-runtime-capabilities'
+import { REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX } from '../../shared/remote-runtime-client-capabilities'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../shared/runtime-rpc-staged-reply'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
@@ -102,6 +103,8 @@ describe('CLI remote WebSocket transport', () => {
     expect(
       advertised.filter((capability) => capability === RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
     ).toEqual([RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY])
+    // a host drops a longer list whole
+    expect(advertised.length).toBeLessThanOrEqual(REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX)
   })
 
   it('refuses a public call to a remote runtime without public-cli.v1 and sends nothing', async () => {

@@ -201,6 +201,7 @@ export function getDefaultUIState(): PersistedUIState {
     savedWorkspaceViews: [],
     workspaceTagFilter: [],
     hiddenBuiltinViews: [],
+    workspaceViewSections: [],
     pendingTagCatalogOps: [],
     automationHostFilter: { kind: 'all' },
     manualRepoOrder: [],

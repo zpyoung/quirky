@@ -35,6 +35,7 @@ import { useGlobalKeybindings } from './app-shell/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './app-shell/use-runtime-graph-sync'
+import { useUnsavedCombinedDiffReloadVeto } from './app-shell/use-unsaved-combined-diff-reload-veto'
 import { useWindowVisibilityEffects } from './app-shell/use-window-visibility-effects'
 import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSshTerminalPanels'
 import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
@@ -56,6 +57,8 @@ function App(): React.JSX.Element {
   useEffect(startNativeChatDraftLoad, [])
   useAppStartupHydration(onboardingGate.applyStartupOnboardingState)
   useAppSessionPersistence()
+  // Why after session persistence: a veto resets the checkpoint its listener has just staged.
+  useUnsavedCombinedDiffReloadVeto()
   useRuntimeGraphSync()
   usePersistedUIWriter()
   useDocumentAppearance()

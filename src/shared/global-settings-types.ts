@@ -274,6 +274,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
+  /** Take answers from decision cards; absent means on. Off, cards stay readable and past answers stay. */
+  nativeChatViewReplies?: boolean
   /** Structured chat only: Codex/Claude children inherit the whole login-shell environment.
    *  Off passes only `nativeChatShellEnvironmentVariables` (plus a PATH/locale baseline). */
   nativeChatInheritShellEnvironment?: boolean
@@ -588,7 +590,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalWslHosts?: boolean
   /** Compact worktree cards: hide the metadata row when title and branch say the same thing. */
   compactWorktreeCards: boolean
-  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. Auto is desktop-only. */
+  /** Card layout choice; absent reads as detailed or compact from `compactWorktreeCards`. A phone keeps its own Auto and ignores this one. */
   worktreeCardLayout?: WorktreeCardLayout
   /** Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards. */
   experimentalCompactWorktreeCards?: boolean

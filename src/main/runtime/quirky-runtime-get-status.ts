@@ -80,6 +80,7 @@ import { botsCapabilities } from '../bots/bot-capability'
 import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { mercuryChangesCapabilities } from '../mercury-tools/mercury-changes-capability'
 import { mercuryLearningCapabilities } from '../mercury-learning/mercury-learning-capability'
+import { AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY } from '../../shared/agent-session-view-reply-capabilities'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
@@ -154,6 +155,9 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
         (capability !== MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY ||
           this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
+        // Withheld, clients show a decision without controls and `quirky view` asks in text too.
+        (capability !== AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY ||
+          this.store?.getSettings?.().nativeChatViewReplies !== false) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)

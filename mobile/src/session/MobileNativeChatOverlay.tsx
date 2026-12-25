@@ -50,6 +50,7 @@ import {
   MobileNativeChatConsultContext,
   type MobileNativeChatConsult
 } from './mobile-native-chat-consult-context'
+import { MobileDecisionHostContext } from './decisions/mobile-decision-host-context'
 import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
@@ -449,104 +450,110 @@ export function MobileNativeChatOverlay({
                 <MobileNativeChatItemSourceContext.Provider value={detailSource}>
                   <MobileNativeChatReplyRevealsContext.Provider value={replyReveals}>
                     <MobileNativeChatConsultContext.Provider value={consult}>
-                      <MobileNativeChatView
-                        messages={session.messages}
-                        folded={folded}
-                        status={session.status}
-                        error={session.error}
-                        readFailedFinally={
-                          !controller.nativeChatOffline && session.readFailedFinally === true
-                        }
-                        agent={controller.nativeChatAgent}
-                        agentWorking={controller.nativeChatAgentWorking}
-                        canStop={controller.nativeChatCanStop}
-                        structuredActivityUi={controller.nativeChatStructured}
-                        turnIndicator={controller.nativeChatTurnIndicator}
-                        workingStartedAt={controller.nativeChatWorkingStartedAt}
-                        settledTurns={controller.nativeChatSettledTurns}
-                        turnJournal={controller.nativeChatTurnJournal}
-                        receipts={controller.nativeChatReceipts}
-                        actionablePromptIds={controller.nativeChatActionablePromptIds}
-                        streaming={streaming}
-                        onStop={controller.handleNativeChatStop}
-                        ask={controller.nativeChatAsk}
-                        askKey={controller.nativeChatAskKey}
-                        promptKey={controller.nativeChatPromptKey}
-                        onDismissAsk={controller.dismissNativeChatAsk}
-                        onAnswerAsk={controller.handleNativeChatAnswerAsk}
-                        onCancelAsk={controller.handleNativeChatCancelAsk}
-                        onCancelPrompt={controller.handleNativeChatCancelPrompt}
-                        onCollapseAsk={controller.collapseNativeChatAsk}
-                        onCollapsePrompt={controller.collapseNativeChatPrompt}
-                        collapsedPrompt={controller.nativeChatCollapsedPrompt}
-                        question={controller.nativeChatQuestion}
-                        onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
-                        permission={controller.nativeChatPermission}
-                        onRespondPermission={controller.handleNativeChatRespondPermission}
-                        composerTray={
-                          suggestion
-                            ? {
-                                ...trayWithAccessory,
-                                content: (
-                                  <>
-                                    {trayWithAccessory.content}
-                                    <MobileNativeChatSuggestion
-                                      key={`${sendSurfaceId}:${suggestion.turnItemId}`}
-                                      text={suggestion.text}
-                                      setDraft={setChatComposerText}
-                                    />
-                                  </>
-                                )
-                              }
-                            : trayWithAccessory
-                        }
-                        onOpenFile={onOpenFile}
-                        hasMore={session.hasMore}
-                        olderPages={session.olderPages}
-                        onLoadEarlier={session.loadEarlier}
-                        onSend={hasForkActions || hostCommands ? send : images.sendNativeChat}
-                        {...(controller.nativeChatFollowUpChoices === undefined
-                          ? {}
-                          : { followUpChoices: controller.nativeChatFollowUpChoices })}
-                        sendSurfaceId={sendSurfaceId}
-                        getSendCompletionGeneration={getSendCompletionGeneration}
-                        getComposerEditGeneration={controller.getChatComposerEditGeneration}
-                        pending={controller.chatPending}
-                        imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
-                        composerText={controller.chatComposerText}
-                        onComposerTextChange={controller.setChatComposerText}
-                        onAttachImage={
-                          controller.nativeChatAcceptsImages
-                            ? () => void images.attachImage('library')
-                            : undefined
-                        }
-                        {...(clipboard ? { clipboard } : {})}
-                        onPasteImage={controller.nativeChatAcceptsImages ? onPasteImage : undefined}
-                        attachments={images.attachments}
-                        onRemoveAttachment={images.removeAttachment}
-                        isAttaching={images.isAttaching}
-                        onMicPress={onMicPress}
-                        micActive={micActive}
-                        micStarting={micStarting}
-                        micProcessing={micProcessing}
-                        dictationMode={dictationMode}
-                        onMicPressIn={onMicPressIn}
-                        onMicPressOut={onMicPressOut}
-                        inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
-                        queueOffline={controller.nativeChatOffline}
-                        sendErrorMessage={sendErrorMessage}
-                        onClearSendError={onClearSendError}
-                        filePaths={controller.nativeChatFilePaths}
-                        onNeedFiles={controller.loadNativeChatFiles}
-                        sessionOptions={
-                          sessionOptionsHidden ? null : controller.nativeChatSessionOptions
-                        }
-                        structuredComposer={composer}
-                        keyboardInset={keyboardInset}
-                        transcriptHidden={transcriptHidden}
-                        peerSession={controller.nativeChatConsult?.peerSession}
-                        agentUnavailable={controller.nativeChatAgentUnavailable ?? null}
-                      />
+                      <MobileDecisionHostContext.Provider
+                        value={controller.nativeChatDecisions ?? null}
+                      >
+                        <MobileNativeChatView
+                          messages={session.messages}
+                          folded={folded}
+                          status={session.status}
+                          error={session.error}
+                          readFailedFinally={
+                            !controller.nativeChatOffline && session.readFailedFinally === true
+                          }
+                          agent={controller.nativeChatAgent}
+                          agentWorking={controller.nativeChatAgentWorking}
+                          canStop={controller.nativeChatCanStop}
+                          structuredActivityUi={controller.nativeChatStructured}
+                          turnIndicator={controller.nativeChatTurnIndicator}
+                          workingStartedAt={controller.nativeChatWorkingStartedAt}
+                          settledTurns={controller.nativeChatSettledTurns}
+                          turnJournal={controller.nativeChatTurnJournal}
+                          receipts={controller.nativeChatReceipts}
+                          actionablePromptIds={controller.nativeChatActionablePromptIds}
+                          streaming={streaming}
+                          onStop={controller.handleNativeChatStop}
+                          ask={controller.nativeChatAsk}
+                          askKey={controller.nativeChatAskKey}
+                          promptKey={controller.nativeChatPromptKey}
+                          onDismissAsk={controller.dismissNativeChatAsk}
+                          onAnswerAsk={controller.handleNativeChatAnswerAsk}
+                          onCancelAsk={controller.handleNativeChatCancelAsk}
+                          onCancelPrompt={controller.handleNativeChatCancelPrompt}
+                          onCollapseAsk={controller.collapseNativeChatAsk}
+                          onCollapsePrompt={controller.collapseNativeChatPrompt}
+                          collapsedPrompt={controller.nativeChatCollapsedPrompt}
+                          question={controller.nativeChatQuestion}
+                          onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
+                          permission={controller.nativeChatPermission}
+                          onRespondPermission={controller.handleNativeChatRespondPermission}
+                          composerTray={
+                            suggestion
+                              ? {
+                                  ...trayWithAccessory,
+                                  content: (
+                                    <>
+                                      {trayWithAccessory.content}
+                                      <MobileNativeChatSuggestion
+                                        key={`${sendSurfaceId}:${suggestion.turnItemId}`}
+                                        text={suggestion.text}
+                                        setDraft={setChatComposerText}
+                                      />
+                                    </>
+                                  )
+                                }
+                              : trayWithAccessory
+                          }
+                          onOpenFile={onOpenFile}
+                          hasMore={session.hasMore}
+                          olderPages={session.olderPages}
+                          onLoadEarlier={session.loadEarlier}
+                          onSend={hasForkActions || hostCommands ? send : images.sendNativeChat}
+                          {...(controller.nativeChatFollowUpChoices === undefined
+                            ? {}
+                            : { followUpChoices: controller.nativeChatFollowUpChoices })}
+                          sendSurfaceId={sendSurfaceId}
+                          getSendCompletionGeneration={getSendCompletionGeneration}
+                          getComposerEditGeneration={controller.getChatComposerEditGeneration}
+                          pending={controller.chatPending}
+                          imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
+                          composerText={controller.chatComposerText}
+                          onComposerTextChange={controller.setChatComposerText}
+                          onAttachImage={
+                            controller.nativeChatAcceptsImages
+                              ? () => void images.attachImage('library')
+                              : undefined
+                          }
+                          {...(clipboard ? { clipboard } : {})}
+                          onPasteImage={
+                            controller.nativeChatAcceptsImages ? onPasteImage : undefined
+                          }
+                          attachments={images.attachments}
+                          onRemoveAttachment={images.removeAttachment}
+                          isAttaching={images.isAttaching}
+                          onMicPress={onMicPress}
+                          micActive={micActive}
+                          micStarting={micStarting}
+                          micProcessing={micProcessing}
+                          dictationMode={dictationMode}
+                          onMicPressIn={onMicPressIn}
+                          onMicPressOut={onMicPressOut}
+                          inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
+                          queueOffline={controller.nativeChatOffline}
+                          sendErrorMessage={sendErrorMessage}
+                          onClearSendError={onClearSendError}
+                          filePaths={controller.nativeChatFilePaths}
+                          onNeedFiles={controller.loadNativeChatFiles}
+                          sessionOptions={
+                            sessionOptionsHidden ? null : controller.nativeChatSessionOptions
+                          }
+                          structuredComposer={composer}
+                          keyboardInset={keyboardInset}
+                          transcriptHidden={transcriptHidden}
+                          peerSession={controller.nativeChatConsult?.peerSession}
+                          agentUnavailable={controller.nativeChatAgentUnavailable ?? null}
+                        />
+                      </MobileDecisionHostContext.Provider>
                     </MobileNativeChatConsultContext.Provider>
                   </MobileNativeChatReplyRevealsContext.Provider>
                 </MobileNativeChatItemSourceContext.Provider>

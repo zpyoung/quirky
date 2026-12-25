@@ -4,8 +4,12 @@ import {
   type AgentSessionCancelOutcome,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
+import { legacyAgentSessionQuestionAnswers } from '../../shared/agent-session-question-answer'
+import { codexQuestionItems } from './codex-structured-prompt-items'
 import {
   answerCodexPrompt,
+  CODEX_USER_INPUT_METHOD,
   prepareCodexPromptAnswer,
   type CodexPendingPrompt,
   type CodexPreparedAnswer
@@ -178,5 +182,40 @@ export async function answerCodexStructuredPrompt(input: {
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error
+  }
+}
+
+/** A relay re-sends a whole request after a restart; its answered rows stay answered, so their
+ *  answers count towards the one reply Codex still waits for. */
+export function restoreCodexPromptAnswers(
+  session: CodexSession,
+  prompt: CodexPendingPrompt,
+  params: unknown
+): void {
+  const journal = session.events?.journalItems?.()
+  if (!journal || prompt.method !== CODEX_USER_INPUT_METHOD) {
+    return
+  }
+  const { threadId, promptKey } = prompt
+  for (const { identity } of codexQuestionItems({ threadId, promptKey, params })) {
+    const itemId = agentJournalItemKey(identity)
+    const body = journal.itemBody(itemId)
+    if (body?.kind !== 'question' || body.resolution.state !== 'resolved') {
+      continue
+    }
+    const { selectedOptionId } = body.resolution
+    const answers =
+      body.resolution.answers ??
+      (selectedOptionId === null ? null : legacyAgentSessionQuestionAnswers(body, selectedOptionId))
+    if (!answers) {
+      continue
+    }
+    const prepared = prepareCodexPromptAnswer(prompt, { kind: 'answers', answers })
+    const claim = session.prompts.claimBound(itemId)
+    if (claim) {
+      // Turn end cancels what is still pending; this row is not.
+      session.translator?.resolvePrompt(itemId)
+      answerCodexPrompt(session.prompts, session.connection, claim, prepared)
+    }
   }
 }
