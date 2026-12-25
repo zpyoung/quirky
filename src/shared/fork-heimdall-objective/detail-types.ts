@@ -17,6 +17,7 @@ import {
   ObjectiveWorkspaceKindSchema
 } from './contract-types'
 import { ObjectiveConflictSchedulingSchema } from './conflict-scheduling-types'
+import { ObjectiveOwnershipReviewSchema } from './ownership-review-types'
 import { ObjectiveParallelProjectionSchema } from './parallel-types'
 import { ObjectivePlanLintSchema } from './plan-lint'
 import {
@@ -291,6 +292,7 @@ export const ObjectiveWorldSchema = z
     parallel: ObjectiveParallelProjectionSchema.optional(),
     conflictScheduling: ObjectiveConflictSchedulingSchema.optional(),
     requirements: ObjectiveRequirementStateSchema.optional(),
+    ownership: ObjectiveOwnershipReviewSchema.optional(),
     judgment: JudgmentSnapshotSchema.optional()
   })
   .strict()

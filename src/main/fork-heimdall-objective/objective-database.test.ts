@@ -45,6 +45,10 @@ describe('Objective database initialization', () => {
         'landing_evidence',
         'objective_dispatch',
         'objective_parallel_state',
+        'ownership_assessment',
+        'ownership_base',
+        'ownership_decision',
+        'ownership_declaration',
         'plan_node',
         'plan_patch',
         'plan_review',
@@ -349,33 +353,48 @@ describe('Objective database initialization', () => {
     )
   })
 
-  it('keeps a schema 6 objective exactly as it was and gives it no approved scope', () => {
-    const current = new ObjectiveDatabase(root)
-    const store = new ObjectiveStore(current)
-    const plan = store.ingestPlan({
-      watcherId: WATCHER_ID,
-      revisionNumber: 1,
-      dispatchId: 'planner-v6',
-      report: { plan: [task('core')] },
-      digest: 'digest-v6',
-      createdAtMs: 1
-    })
-    store.activatePlan({ watcherId: WATCHER_ID, ...plan, approvedAtMs: 2 })
-    const before = store.project(WATCHER_ID)
-    current
-      .connection()
-      .exec(
-        'DROP TABLE requirement_revision; DROP TABLE requirement_proposal; DROP TABLE requirement_mapping; PRAGMA user_version = 6;'
-      )
-    current.close()
+  it.each([
+    [6, ['requirement_revision', 'requirement_proposal', 'requirement_mapping']],
+    [7, []]
+  ])(
+    'keeps a schema %i objective exactly as it was and decides nothing for it',
+    (version, newer) => {
+      const current = new ObjectiveDatabase(root)
+      const store = new ObjectiveStore(current)
+      const plan = store.ingestPlan({
+        watcherId: WATCHER_ID,
+        revisionNumber: 1,
+        dispatchId: 'planner-v6',
+        report: { plan: [task('core')] },
+        digest: 'digest-v6',
+        createdAtMs: 1
+      })
+      store.activatePlan({ watcherId: WATCHER_ID, ...plan, approvedAtMs: 2 })
+      const before = store.project(WATCHER_ID)
+      const tables = [
+        ...newer,
+        'ownership_base',
+        'ownership_declaration',
+        'ownership_assessment',
+        'ownership_decision'
+      ]
+      current
+        .connection()
+        .exec(
+          `${tables.map((table) => `DROP TABLE ${table};`).join(' ')} PRAGMA user_version = ${version};`
+        )
+      current.close()
 
-    const migrated = new ObjectiveDatabase(root)
-    opened.push(migrated)
-    const reopened = new ObjectiveStore(migrated)
-    expect(reopened.project(WATCHER_ID)).toEqual(before)
-    expect(reopened.requirements.approved(WATCHER_ID)).toBeNull()
-    expect(migrated.connection().pragma('user_version', { simple: true })).toBe(
-      OBJECTIVE_DATABASE_SCHEMA_VERSION
-    )
-  })
+      const migrated = new ObjectiveDatabase(root)
+      opened.push(migrated)
+      const reopened = new ObjectiveStore(migrated)
+      expect(reopened.project(WATCHER_ID)).toEqual(before)
+      expect(reopened.requirements.approved(WATCHER_ID)).toBeNull()
+      expect(reopened.ownership.base(WATCHER_ID)).toBeNull()
+      expect(reopened.ownership.decisions(WATCHER_ID)).toEqual([])
+      expect(migrated.connection().pragma('user_version', { simple: true })).toBe(
+        OBJECTIVE_DATABASE_SCHEMA_VERSION
+      )
+    }
+  )
 })

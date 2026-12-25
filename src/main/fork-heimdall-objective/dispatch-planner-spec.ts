@@ -15,6 +15,7 @@ import type { ObjectiveFailureContext } from './role-prompts'
 import { buildObjectiveRolePrompt } from './role-prompts'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import { plannerOwnershipPrompt } from './ownership-role-prompt'
 import { trackedRequirements } from './requirement-mapping-report'
 
 const PLAN_REVIEW_FINDINGS_MAX_CHARS = 8_000
@@ -68,6 +69,11 @@ export function buildObjectivePlannerDispatchSpec(args: {
   const findings = objectivePlannerReviewFindings(action, context, objectiveStore)
   const { watcherId } = binding.enrollment
   const approved = trackedRequirements(objectiveStore, watcherId, binding.contract)
+  const ownership = plannerOwnershipPrompt(
+    objectiveStore,
+    watcherId,
+    context.snapshot.world.ownership
+  )
   const activeRevision = activeObjectiveRevision(context.snapshot.world)
   return {
     role: 'planner',
@@ -99,7 +105,8 @@ export function buildObjectivePlannerDispatchSpec(args: {
                 : []
             }
           }
-        : {})
+        : {}),
+      ...(ownership ? { ownership } : {})
     })
   }
 }

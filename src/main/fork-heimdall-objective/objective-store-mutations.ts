@@ -478,6 +478,10 @@ export class ObjectiveStoreMutations {
     this.mutate(() => {
       const db = this.database.connection()
       for (const table of [
+        'ownership_decision',
+        'ownership_assessment',
+        'ownership_declaration',
+        'ownership_base',
         'requirement_mapping',
         'requirement_proposal',
         'requirement_revision',

@@ -153,15 +153,19 @@
       },
       "approval": {
         "action": {
-          "approveRequirements": "批准需求"
+          "approveRequirements": "批准需求",
+          "approveOwnership": "接受所有权检查结果"
         },
         "explanation": {
-          "approveRequirements": "将这些需求原样设为此目标的已批准范围。"
+          "approveRequirements": "将这些需求原样设为此目标的已批准范围。",
+          "approveOwnership": "仅针对这些任务、文件和理由接受检查结果，并让目标继续。"
         },
         "detail": {
           "requirements": "需求",
           "reducedRequirements": "缩减已批准的范围",
-          "uncoveredRequirements": "没有计划任务的需求"
+          "uncoveredRequirements": "没有计划任务的需求",
+          "ownershipFindings": "检查结果",
+          "ownershipWriters": "现有实现"
         }
       }
     }

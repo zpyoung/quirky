@@ -153,15 +153,19 @@
       },
       "approval": {
         "action": {
-          "approveRequirements": "요구 사항 승인"
+          "approveRequirements": "요구 사항 승인",
+          "approveOwnership": "소유권 검토 결과 승인"
         },
         "explanation": {
-          "approveRequirements": "이 목표의 승인된 범위를 정확히 이 요구 사항으로 설정합니다."
+          "approveRequirements": "이 목표의 승인된 범위를 정확히 이 요구 사항으로 설정합니다.",
+          "approveOwnership": "이 작업, 파일, 이유에 한해 검토 결과를 승인하고 목표를 계속 진행합니다."
         },
         "detail": {
           "requirements": "요구 사항",
           "reducedRequirements": "승인된 범위 축소",
-          "uncoveredRequirements": "작업이 계획되지 않은 항목"
+          "uncoveredRequirements": "작업이 계획되지 않은 항목",
+          "ownershipFindings": "검토 결과",
+          "ownershipWriters": "기존 구현"
         }
       }
     }

@@ -33,6 +33,10 @@ import {
 import type { IngestedRequirementCoverage } from './objective-store-requirements'
 import { readObjectiveRoleReport } from './report-ingestion'
 import {
+  acceptsOwnershipDeclaration,
+  readOwnershipDeclaration
+} from './ownership-declaration-report'
+import {
   declaresRequirementMapping,
   ingestedRequirementCoverage,
   readDeclaredRequirementMappings,
@@ -112,7 +116,10 @@ export async function ingestObjectivePlanReport(args: {
     mailboxReportPath: args.action.reportPath,
     role: 'planner',
     ...(args.action.plannerMode === 'repair' ? { plannerMode: 'repair' } : {}),
-    ...(approved ? { tracksRequirements: true } : {})
+    ...(approved ? { tracksRequirements: true } : {}),
+    ...(acceptsOwnershipDeclaration(args.objectiveStore, args.binding.enrollment)
+      ? { tracksOwnership: true }
+      : {})
   })
   if (!read.ok) {
     // a repair report that reads as JSON but fails schema/role validation still reaches
@@ -125,6 +132,7 @@ export async function ingestObjectivePlanReport(args: {
         repairOrdinal: origin.action.repairOrdinal as number,
         rawReport: read.rawInput,
         requirementMapping: undefined,
+        ownershipDeclaration: undefined,
         approved,
         evidenceAtMs: evidence.atMs,
         binding: args.binding,
@@ -148,6 +156,7 @@ export async function ingestObjectivePlanReport(args: {
       repairOrdinal: origin.action.repairOrdinal as number,
       rawReport: read.report,
       requirementMapping: read.requirementMapping,
+      ownershipDeclaration: read.ownershipDeclaration,
       approved,
       evidenceAtMs: evidence.atMs,
       binding: args.binding,
@@ -202,6 +211,14 @@ export async function ingestObjectivePlanReport(args: {
     },
     coverage
   )
+  const ownership = readOwnershipDeclaration(read.ownershipDeclaration, report.plan)
+  if (ownership) {
+    args.objectiveStore.ownership.saveDeclaration(
+      watcherId,
+      { kind: 'revision', id: stored.revisionId },
+      ownership
+    )
+  }
   return {
     effect: 'landed',
     result: {
@@ -275,6 +292,7 @@ async function ingestObjectivePlanRepair(args: {
   repairOrdinal: number
   rawReport: unknown
   requirementMapping: unknown
+  ownershipDeclaration: unknown
   approved: RequirementRevision | null
   evidenceAtMs: number
   binding: ObjectiveSnapshotBinding
@@ -388,5 +406,16 @@ async function ingestObjectivePlanRepair(args: {
     },
     coverage
   )
+  const ownership = readOwnershipDeclaration(
+    args.ownershipDeclaration,
+    repairedPlan(currentPlan, report)
+  )
+  if (ownership) {
+    args.objectiveStore.ownership.saveDeclaration(
+      watcherId,
+      { kind: 'patch', id: stored.id },
+      ownership
+    )
+  }
   return repairPatchOutcome(args.action, stored)
 }

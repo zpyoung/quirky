@@ -11,7 +11,8 @@ import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-al
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
-import { checkAvailability, verifyPluginRequest, type RequestScope } from './plugin-requests'
+import { sendHostRequest, verifyConsumerRequest, type HostRequest } from './plugin-host-requests'
+import { checkAvailability, type RequestScope } from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
@@ -290,6 +291,9 @@ export class PluginWorkflows {
     }
     await this.invoke(key, handler.command, next, { kind: 'job', subject: next.job.jobId })
   }
+  requestForHost(sent: HostRequest) {
+    return sendHostRequest(sent, (key) => this.active.get(key)?.plugin, this.approved, this.ensure)
+  }
   bind(plugin: ValidDiscoveredPlugin, scope?: RequestScope) {
     const { pluginKey, generation } = plugin
     return async (method: string, input: unknown) => {
@@ -378,7 +382,7 @@ export class PluginWorkflows {
             this.approved
           )
         case 'requests.verify':
-          return verifyPluginRequest(
+          return verifyConsumerRequest(
             active.plugin,
             args,
             (key) => this.active.get(key)?.plugin,

@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 7
+export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 8
 export const OBJECTIVE_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export type ObjectiveProfileDirectoryProvider = ScopedDatabaseDirectoryProvider
@@ -290,6 +290,38 @@ CREATE TABLE requirement_mapping (
 CREATE INDEX objective_requirement_mapping_watcher ON requirement_mapping (watcher_id);
 `
 
+const OBJECTIVE_SCHEMA_V8_SQL = `
+CREATE TABLE ownership_base (
+  watcher_id TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  captured_at_ms INTEGER NOT NULL
+);
+CREATE TABLE ownership_declaration (
+  target_kind TEXT NOT NULL CHECK (target_kind IN ('revision', 'patch')),
+  target_id TEXT NOT NULL,
+  watcher_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (target_kind, target_id)
+);
+CREATE INDEX objective_ownership_declaration_watcher ON ownership_declaration (watcher_id);
+CREATE TABLE ownership_assessment (
+  watcher_id TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  first_assessed_at_ms INTEGER NOT NULL,
+  check_ms INTEGER NOT NULL,
+  PRIMARY KEY (watcher_id, digest)
+);
+CREATE TABLE ownership_decision (
+  watcher_id TEXT NOT NULL,
+  approval_event_id TEXT NOT NULL,
+  assessment_digest TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  decided_at_ms INTEGER NOT NULL,
+  PRIMARY KEY (watcher_id, approval_event_id)
+);
+`
+
 const OBJECTIVE_MIGRATIONS = [
   OBJECTIVE_SCHEMA_V1_SQL,
   OBJECTIVE_SCHEMA_V2_SQL,
@@ -297,7 +329,8 @@ const OBJECTIVE_MIGRATIONS = [
   OBJECTIVE_SCHEMA_V4_SQL,
   OBJECTIVE_SCHEMA_V5_SQL,
   OBJECTIVE_SCHEMA_V6_SQL,
-  OBJECTIVE_SCHEMA_V7_SQL
+  OBJECTIVE_SCHEMA_V7_SQL,
+  OBJECTIVE_SCHEMA_V8_SQL
 ]
 
 /** Lazily owns the profile-scoped objective persistence database. */

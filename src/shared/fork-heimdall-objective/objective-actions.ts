@@ -12,6 +12,7 @@ import {
   ObjectiveWorkspacePathSchema,
   OBJECTIVE_PATH_MAX_LENGTH
 } from './contract-types'
+import { ApproveOwnershipActionSchema } from './approve-ownership-action'
 import { ApproveRequirementsActionSchema } from './approve-requirements-action'
 import { ObjectiveReviewRoleSchema } from './detail-types'
 import { ActionBase, IdSchema, ReplaySafeSchema } from './objective-action-base'
@@ -420,6 +421,7 @@ export const ObjectiveActionSchema = z.discriminatedUnion('kind', [
   SkipCheckActionSchema,
   ApplyPlanPatchActionSchema,
   ApproveRequirementsActionSchema,
+  ApproveOwnershipActionSchema,
   DispatchPlanReviewActionSchema,
   IngestPlanReviewActionSchema
 ])
@@ -484,7 +486,8 @@ export const ObjectiveActionNaturalKeySchema = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('plan-patch'), patchId: IdSchema }).strict(),
   z.object({ kind: z.literal('plan-review'), dispatchId: IdSchema }).strict(),
-  z.object({ kind: z.literal('requirement-approval'), digest: IdSchema }).strict()
+  z.object({ kind: z.literal('requirement-approval'), digest: IdSchema }).strict(),
+  z.object({ kind: z.literal('ownership-approval'), digest: IdSchema }).strict()
 ])
 export type ObjectiveActionNaturalKey = z.infer<typeof ObjectiveActionNaturalKeySchema>
 
@@ -541,6 +544,8 @@ export function objectiveActionNaturalKey(
       return { kind: 'plan-review', dispatchId: action.dispatchId }
     case 'approve-requirements':
       return { kind: 'requirement-approval', digest: action.digest }
+    case 'approve-ownership':
+      return { kind: 'ownership-approval', digest: action.digest }
     case 'dispatch-planner':
     case 'dispatch-node':
     case 'dispatch-reviewer':

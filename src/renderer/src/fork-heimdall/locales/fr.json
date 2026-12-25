@@ -153,15 +153,19 @@
       },
       "approval": {
         "action": {
-          "approveRequirements": "Approuver les exigences"
+          "approveRequirements": "Approuver les exigences",
+          "approveOwnership": "Accepter les constats de responsabilité"
         },
         "explanation": {
-          "approveRequirements": "Définir exactement ces exigences comme périmètre approuvé de cet objectif."
+          "approveRequirements": "Définir exactement ces exigences comme périmètre approuvé de cet objectif.",
+          "approveOwnership": "Accepter ces constats uniquement pour ces tâches, fichiers et raisons, et laisser l’objectif continuer."
         },
         "detail": {
           "requirements": "Exigences",
           "reducedRequirements": "Réduit le périmètre approuvé",
-          "uncoveredRequirements": "Aucune tâche prévue pour"
+          "uncoveredRequirements": "Aucune tâche prévue pour",
+          "ownershipFindings": "Constats",
+          "ownershipWriters": "Implémentation existante"
         }
       }
     }

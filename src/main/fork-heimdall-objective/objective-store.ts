@@ -23,6 +23,7 @@ import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import { readObjectiveConflictSchedulingMode } from './conflict-scheduling-mode'
 import type { ObjectiveDatabase } from './objective-database'
 import { ObjectiveStoreConflictRecords } from './objective-store-conflict-records'
+import { ObjectiveStoreOwnership } from './objective-store-ownership'
 import type {
   ActivatePlanArgs,
   ActivatePlanResult,
@@ -125,6 +126,7 @@ export class ObjectiveStore {
   private readonly queries: ObjectiveStoreQueries
   private readonly conflictRecords: ObjectiveStoreConflictRecords
   readonly requirements: ObjectiveStoreRequirements
+  readonly ownership: ObjectiveStoreOwnership
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -135,6 +137,7 @@ export class ObjectiveStore {
     this.queries = new ObjectiveStoreQueries(database)
     this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
     this.requirements = new ObjectiveStoreRequirements(database, this.queries, now)
+    this.ownership = new ObjectiveStoreOwnership(database, now)
   }
 
   getDispatch(attemptFingerprint: string): ObjectiveDispatchRecord | null {

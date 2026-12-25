@@ -63,6 +63,38 @@ describe('approval action presentation', () => {
     ])
   })
 
+  it('shows what an approver of ownership findings accepts and the code that already does it', () => {
+    const scope = {
+      actionKind: 'approve-ownership',
+      contentIdentity: 'content',
+      evidenceKey: 'ownership:revision:digest'
+    }
+    const summary = 'issues, pipelines: More than one task implements pipelines.launch-receipt.'
+    const presentation = approvalActionPresentation(scope, {
+      kind: 'approve-ownership',
+      capability: 'plan',
+      visibility: 'local',
+      contentIdentity: scope.contentIdentity,
+      evidenceKey: scope.evidenceKey,
+      recovery: 'replay-safe',
+      target: { kind: 'revision', id: 'revision-1' },
+      digest: 'digest',
+      summary,
+      writers: ['plugins/pipelines/src/engine/run-store.ts'],
+      approvalRequired: true
+    })
+
+    expect(presentation.title).toBe('Accept ownership findings')
+    expect(presentation.details).toEqual([
+      { label: 'Findings', value: summary },
+      {
+        label: 'Existing implementation',
+        value: 'plugins/pipelines/src/engine/run-store.ts',
+        mono: true
+      }
+    ])
+  })
+
   it.each([
     { checkScope: 'all', label: 'All checks' },
     { checkScope: 'required', label: 'Required checks only' }

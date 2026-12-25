@@ -34,6 +34,7 @@ import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled } from '../../shared/tui-agent-selection'
 import type { Store } from '../persistence'
 import { buildPlannerPromptPolicySection } from './planner-prompt-policy'
+import type { OwnershipRolePrompt } from './ownership-role-prompt'
 import { fitRepairPlanContext, type RepairPlanContext } from './repair-plan-context'
 import { MAX_OBJECTIVE_REPORT_BYTES } from './report-ingestion'
 import {
@@ -112,6 +113,8 @@ export type ObjectiveRolePromptInput = {
   planReviewFindings?: string
   /** The approved scope a planner maps its tasks to, when the objective tracks requirements. */
   requirementPlanning?: RequirementPlanningContext
+  /** Existing implementations and findings, when the run reviews ownership. */
+  ownership?: OwnershipRolePrompt
   /** Selects the plan-critic reviewer contract in place of the normal review-the-files-on-disk mode. */
   mode?: 'plan-review'
   /** Absolute path to the plan-review input file the dispatch executor wrote beside the report path. */
@@ -120,6 +123,8 @@ export type ObjectiveRolePromptInput = {
   planReviewSummary?: string
   /** Set when the input file carries approved requirements and the plan's mapping to them. */
   planReviewChecksRequirements?: boolean
+  /** Set when the input file carries the plan's ownership findings. */
+  planReviewChecksOwnership?: boolean
   /** Set only when the plan-review target qualifies for a delta review of a revised draft. */
   planReviewDelta?: {
     priorBlockingFindings: readonly string[]
@@ -239,6 +244,11 @@ function roleInstruction(input: ObjectiveRolePromptInput): string {
             ...(input.planReviewChecksRequirements
               ? [
                   'Under requirements in the input file, check each mapping against the requirement text it names: raise a blocking finding for a required ID the mapped tasks would not actually satisfy, and for a listed uncovered or outdated ID. A mapping shows planning coverage only.'
+                ]
+              : []),
+            ...(input.planReviewChecksOwnership
+              ? [
+                  'Under ownership in the input file, compare each declared change with the writer it names: read both and look for a second writer, competing state, a repeated read or a diverging retry path. Similar names prove nothing. Raise a blocking finding only for a duplicate you can show with the file on each side; pass a question that needs its owner on as an advisory finding.'
                 ]
               : []),
             ...(input.planReviewDelta
@@ -462,6 +472,7 @@ function buildSections(
         ]
       : []),
     ...roleContext(input),
+    ...(input.ownership ? [input.ownership.context] : []),
     ...repairSection,
     ...(input.requestedSkipStage === undefined
       ? []
@@ -471,6 +482,7 @@ function buildSections(
     ...(input.role === 'planner' && input.requirementPlanning
       ? [requirementMappingContract(input.requirementPlanning, input.plannerMode)]
       : []),
+    ...(input.ownership?.reportContract === undefined ? [] : [input.ownership.reportContract]),
     finishInstructions(input.reportPath)
   ]
 }
@@ -498,6 +510,10 @@ export function buildObjectiveRolePrompt(input: ObjectiveRolePromptInput): strin
   const prompt = buildSections(input, repairSection).join('\n\n')
   const bytes = Buffer.byteLength(prompt, 'utf8')
   if (bytes > ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES) {
+    if (input.ownership) {
+      // Ownership is advice; it must never be why a worker can't start.
+      return buildObjectiveRolePrompt({ ...input, ownership: undefined })
+    }
     throw new Error(
       `Objective ${input.role} prompt is ${bytes} bytes; maximum is ${ORCHESTRATION_WORKER_START_TASK_SPEC_MAX_BYTES}`
     )

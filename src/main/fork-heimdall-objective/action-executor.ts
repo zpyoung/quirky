@@ -150,6 +150,10 @@ function localActionOutcome(
       return objectiveStore.requirements.hasApproved(watcherId, action.digest)
         ? 'landed'
         : 'not-landed'
+    case 'approve-ownership':
+      return objectiveStore.ownership.hasDecision(watcherId, action.digest)
+        ? 'landed'
+        : 'not-landed'
     case 'apply-plan-patch': {
       const patch = objectiveStore.getPlanPatch(action.patchId)
       if (!patch || patch.status === 'pending') {

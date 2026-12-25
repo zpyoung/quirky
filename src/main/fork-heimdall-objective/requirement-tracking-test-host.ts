@@ -11,7 +11,10 @@ import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
-import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
+import {
+  ImplementerReportSchema,
+  type ObjectivePlanTask
+} from '../../shared/fork-heimdall-objective/plan-schema'
 import type { RequirementMappingReport } from '../../shared/fork-heimdall-objective/requirement-contract'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -21,6 +24,7 @@ import { createObjectiveKind } from './kind'
 import { ObjectiveDatabase } from './objective-database'
 import { git, createLandingRepositoryFixture } from './objective-git-test-fixtures'
 import { ObjectiveStore } from './objective-store'
+import type { OwnershipProvider } from './ownership-lookup'
 import { issueObjectiveReportPath } from './report-ingestion'
 
 const WATCHER_ID = 'watcher-1'
@@ -33,6 +37,9 @@ export type RequirementTrackingHostOptions = {
   workspace: 'folder' | 'git'
   contract: Partial<ObjectiveEnrollmentPayload>
   answer: WorkerAnswer
+  /** Fills the workspace before the objective first reads it. */
+  prepare?: (target: ObjectiveWorkspaceTarget, storage: string) => Promise<void>
+  ownershipProvider?: OwnershipProvider
   temporaryDirectories: string[]
 }
 
@@ -63,6 +70,7 @@ async function createWorkspace(
  */
 export async function createRequirementTrackingHost(options: RequirementTrackingHostOptions) {
   const { target, storage } = await createWorkspace(options)
+  await options.prepare?.(target, storage)
   const entries: LedgerEntry[] = []
   const submissions: SubmissionPreflightResult[] = []
   const dispatched: { action: DispatchAction; prompt: string }[] = []
@@ -92,7 +100,12 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     return {
       database,
       objectiveStore,
-      kind: createObjectiveKind({ runtime, store, objectiveStore })
+      kind: createObjectiveKind({
+        runtime,
+        store,
+        objectiveStore,
+        ...(options.ownershipProvider ? { ownershipProvider: options.ownershipProvider } : {})
+      })
     }
   }
   let host = open()
@@ -123,9 +136,11 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       action.evidenceKey
     )
     const reportPath = await issueObjectiveReportPath(target, fingerprint)
-    await writeFile(reportPath, JSON.stringify(options.answer(action, prompt)))
+    const report = options.answer(action, prompt)
+    await writeFile(reportPath, JSON.stringify(report))
+    const filesModified = ImplementerReportSchema.safeParse(report).data?.filesModified ?? []
     const submission = await host.kind.submission?.preflightWorkerReport(
-      { dispatchId, payload: { reportPath, filesModified: [] } },
+      { dispatchId, payload: { reportPath, filesModified } },
       {
         enrollment: watcher(),
         snapshot: null,
@@ -146,7 +161,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
           taskId: `task-${dispatchId}`,
           outcome: 'succeeded',
           reportPath,
-          filesModified: []
+          filesModified
         }
       }
     })
@@ -253,6 +268,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
         decision: 'approved',
         foldCount: 1
       })
+    },
+    advance(ms: number) {
+      clock += ms
     },
     restart() {
       host.database.close()
