@@ -2,6 +2,7 @@
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
 import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
+import type { LanguageToolsMessages } from './language-tools.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
@@ -299,6 +300,7 @@ export type HarnessModuleMessages = {
     events: Record<never, never>
     commands: Record<never, never>
   }
+  'language-tools': LanguageToolsMessages
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -306,6 +308,8 @@ export type PiHookEvents = {
   before_agent_start: object
   agent_start: object
   agent_settled: { aborted?: boolean }
+  /** Before a tool runs. Pi waits up to three seconds for a promise the listener returns. */
+  tool_call: PiToolCall & { input?: unknown }
   tool_execution_start: PiToolCall & { args?: unknown }
   tool_execution_update: PiToolCall
   tool_execution_end: PiToolCall & { isError: boolean; result?: unknown; durationMs?: number }
@@ -434,6 +438,10 @@ export type HarnessTool = {
   parameters: object
   /** Runs before that check; what it throws is the answer the model gets. */
   prepareArguments?(raw: unknown): unknown
+  /** Asked as each run starts; false leaves the tool out until a run where it isn't. */
+  isUseful?(): boolean
+  /** Whether a task the person picks may hold it back. */
+  isOptional?: boolean
   /** Another tool had this name when a run started and keeps it, so this one was not added. */
   onNameTaken(): void
   execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
@@ -520,6 +528,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   /** The names of the tools that modules which are on gave to `offerTool`, except one that another
    *  extension already had. */
   offeredTools(): string[]
+  /** Those of `offeredTools` that a task may hold back. */
+  optionalTools(): string[]
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
    *  does nothing while the module is off. */
   showStatus(text: string | null): void

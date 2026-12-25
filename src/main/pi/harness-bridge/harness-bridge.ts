@@ -105,6 +105,8 @@ export class HarnessBridge {
 
   /** The person turned modules on or off. */
   modulesChanged(): void {
+    const enabled = this.options.enabled()
+    this.stopModules((id) => !enabled.has(id))
     const { connection } = this
     if (!connection?.hello || !connection.modules) {
       return
@@ -159,11 +161,20 @@ export class HarnessBridge {
       return
     }
     this.closed = true
+    this.stopModules(() => true)
     clearTimeout(this.absence)
     const { connection } = this
     if (connection) {
       connection.peer.close()
       this.disconnected(connection)
+    }
+  }
+
+  private stopModules(isOver: (id: string) => boolean): void {
+    for (const module of this.options.modules) {
+      if (isOver(module.contract.id)) {
+        module.stopped?.()
+      }
     }
   }
 

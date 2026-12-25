@@ -68,6 +68,8 @@ export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** Lets go of what the module holds: a person turned it off, or its process is over. */
+  stopped?(): void
 }
 
 function parsed<T>(schema: z.ZodType<T>, value: unknown): T {

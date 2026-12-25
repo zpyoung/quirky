@@ -105,10 +105,18 @@ export class HarnessSession {
       gate: traceCollectionGate,
       log
     })
+    const chat = { ...scope, workspaceKind: input.workspaceKind }
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: hostHarnessModules(trace, input.chatContext, input.records, plan.qualifies),
+      modules: hostHarnessModules(
+        trace,
+        input.chatContext,
+        input.records,
+        plan.qualifies,
+        input.capabilities.languages ?? null,
+        chat
+      ),
       records: input.records,
       checks: input.checks,
       runBoundary: async () => {
@@ -117,11 +125,7 @@ export class HarnessSession {
         }
         return session.readBoundary()
       },
-      capabilities: new ChatCapabilities(
-        { ...scope, workspaceKind: input.workspaceKind },
-        input.capabilities,
-        log
-      ),
+      capabilities: new ChatCapabilities(chat, input.capabilities, log),
       views: input.views,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
