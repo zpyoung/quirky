@@ -144,6 +144,9 @@ test('tags the phone creates, colors, assigns and removes reach the desktop, off
     queue.add(assign('worktree', 'Backend', true, 'blue'))
     queue.add(assign('folder', 'Backend', true))
     await expect
+      .poll(() => queue.getStatus(), { timeout: 30_000 })
+      .toEqual({ pending: [], failure: null })
+    await expect
       .poll(() => desktopTags(page, worktreeId, folderId), { timeout: 30_000 })
       .toEqual({ worktree: ['Backend'], folder: ['Backend'], colors: { Backend: 'blue' } })
     const chips = page
