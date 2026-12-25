@@ -14,7 +14,9 @@ import {
   openTurnDraft,
   removeTurnComment,
   useTurnDrafts,
-  type TurnLineComment
+  useTurnDraftText,
+  type TurnLineComment,
+  type TurnLineDraft
 } from './turn-comment-store'
 import { useCitedLine } from './use-cited-line'
 import { positionKeyed } from '../position-keyed'
@@ -28,20 +30,16 @@ const commentSide = (line: Numbered): TurnLineComment['side'] =>
   line.kind === 'removed' ? 'old' : 'new'
 
 function CommentForm({
-  initialText,
-  focused,
-  onType,
-  onSave,
-  onCancel
+  commentKey,
+  place,
+  focused
 }: {
-  initialText: string
+  commentKey: string
+  place: TurnLineDraft
   /** Only a form the person just opened takes focus, not one that comes back on screen. */
   focused: boolean
-  onType: (text: string) => void
-  onSave: (text: string) => void
-  onCancel: () => void
 }): React.JSX.Element {
-  const [text, setText] = useState(initialText)
+  const text = useTurnDraftText(commentKey, place)
   return (
     <div className="flex flex-col gap-2 border-y border-border bg-card px-3 py-2">
       <Textarea
@@ -50,20 +48,25 @@ function CommentForm({
         aria-label={translate('components.chat.cards.commentOnThisLine', 'Comment on this line')}
         placeholder={translate('components.chat.cards.commentForAgent', 'Comment for the agent')}
         value={text}
-        onChange={(event) => {
-          setText(event.target.value)
-          onType(event.target.value)
-        }}
+        onChange={(event) => keepTurnDraftText(commentKey, place, event.target.value)}
       />
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => closeTurnDraft(commentKey, place)}
+        >
           {translate('components.chat.cards.cancel', 'Cancel')}
         </Button>
         <Button
           type="button"
           size="xs"
           disabled={text.trim() === ''}
-          onClick={() => onSave(text.trim())}
+          onClick={() => {
+            addTurnComment(commentKey, { ...place, text: text.trim() })
+            closeTurnDraft(commentKey, place)
+          }}
         >
           {translate('components.chat.cards.addComment', 'Add comment')}
         </Button>
@@ -174,16 +177,7 @@ export function DiffPane({
               </div>
             ))}
             {draft && commentKey !== null && (
-              <CommentForm
-                initialText={draft.text}
-                focused={opened === index}
-                onType={(text) => keepTurnDraftText(commentKey, place, text)}
-                onCancel={() => closeTurnDraft(commentKey, place)}
-                onSave={(text) => {
-                  addTurnComment(commentKey, { ...place, text })
-                  closeTurnDraft(commentKey, place)
-                }}
-              />
+              <CommentForm commentKey={commentKey} place={draft} focused={opened === index} />
             )}
           </div>
         )

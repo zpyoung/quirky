@@ -1,6 +1,6 @@
 import { MERCURY_LEARNING_FEATURE_VALUES } from '../../src/shared/mercury-learning'
 import type { RpcClient } from '../src/transport/rpc-client'
-import type { RpcResponse } from '../src/transport/types'
+import { createRenderCheckRpcClient } from './render-check-rpc-client'
 
 type Note = { id: string; text: string; origin: 'agent' | 'host' }
 type Review = {
@@ -168,24 +168,5 @@ export function createMercuryLearningRenderHost(onChange: () => void): RpcClient
         return undefined
     }
   }
-  return {
-    sendRequest: async (method: string, params?: unknown): Promise<RpcResponse> => {
-      const result = answer(method, params)
-      return result === undefined
-        ? {
-            id: method,
-            ok: false,
-            error: { code: 'not_found', message: `${method} is not part of this check` }
-          }
-        : { id: method, ok: true, result }
-    },
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  return createRenderCheckRpcClient(answer)
 }

@@ -47,6 +47,9 @@ function streamReply(response, reply, { index, body }) {
     }
     send('content_block_stop', { index: blockIndex })
   })
+  if (reply.stalls) {
+    return
+  }
   const stopReason = reply.stopReason ?? (reply.toolCalls?.length ? 'tool_use' : 'end_turn')
   send('message_delta', { delta: { stop_reason: stopReason }, usage })
   send('message_stop', {})
@@ -66,8 +69,8 @@ async function readBody(incoming) {
  *
  * `script(request)` may be async and receives `{ index, path, headers, body }`, where `index`
  * counts model requests from 0 and `body` is the parsed request. It returns either
- * `{ blocks?: [{ start, deltas }], text?, toolCalls?: [{ name, input, id? }], stopReason?, usage? }`,
- * streamed as one assistant message in that order, or `{ status, errorType?, message? }` to fail the request with that HTTP status.
+ * `{ blocks?: [{ start, deltas }], text?, toolCalls?: [{ name, input, id? }], stopReason?, usage?, stalls? }`,
+ * streamed as one assistant message in that order, which never ends when it `stalls`, or `{ status, errorType?, message? }` to fail the request with that HTTP status.
  *
  * Resolves to `{ url, requests, errors, stop() }`. `requests` holds every model request in arrival
  * order, without credential headers. `errors` holds whatever `script` threw.

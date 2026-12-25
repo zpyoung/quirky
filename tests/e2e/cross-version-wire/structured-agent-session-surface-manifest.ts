@@ -145,6 +145,7 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
     turnId: 'turn-1',
     targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
   },
+  'agentSession.turnUndo': { turnId: 'turn-1', previewId: 'preview-1' },
   'agentSession.view.open': { spec: VIEW_SPEC },
   'agentSession.view.update': { viewId: 'view-1', spec: VIEW_SPEC },
   'agentSession.view.patch': { viewId: 'view-1', patch: { ops: [] } },
@@ -233,6 +234,7 @@ const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
     endLine: 2
   },
   'agentSession.turnDiff': { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' },
+  'agentSession.turnUndoPreview': { sessionId: SESSION, turnId: 'turn-1' },
   'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
   'agentSession.workflow.artifact': {
     sessionId: SESSION,

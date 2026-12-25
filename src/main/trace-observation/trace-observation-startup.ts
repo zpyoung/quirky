@@ -8,22 +8,8 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { TraceProjectCatalog } from './trace-session-scope'
 import { trajectdbTraceExport } from '../trajectory-store/trajectdb-trace-export'
 import { trajectoryStoreOwner } from '../trajectory-store/trajectory-store-host'
+import { setTraceObservation } from './runtime-trace-observation'
 import { TraceObservationService } from './trace-observation-service'
-
-const services = new WeakMap<QuirkyRuntimeService, TraceObservationService>()
-
-export function getTraceObservation(
-  runtime: QuirkyRuntimeService
-): TraceObservationService | undefined {
-  return services.get(runtime)
-}
-
-export function setTraceObservation(
-  runtime: QuirkyRuntimeService,
-  service: TraceObservationService
-): void {
-  services.set(runtime, service)
-}
 
 async function localCatalog(
   runtime: QuirkyRuntimeService,

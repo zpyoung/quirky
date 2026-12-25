@@ -1,6 +1,4 @@
-import { agentSessionRefusalOperationState } from '../../../shared/agent-session-refusal-retry'
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session-wire'
-import { isAgentSessionWireRefusalCode } from '../../../shared/agent-session-wire-refusals'
 import type {
   AgentSessionCompletedFork,
   AgentSessionForkResult,
@@ -17,6 +15,12 @@ import {
   type TurnRevertTarget
 } from '../../../shared/turn-changes-review'
 import { AGENT_SESSION_TURN_REVERT_METHOD } from '../../../shared/rpc-contract/structured-agent-session-turn-revert-params'
+import {
+  readTurnReply,
+  turnUndoCaller,
+  type TurnUndoCaller,
+  type UnansweredTurnReply
+} from '../../../shared/turn-undo-caller'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { callStructuredAgentSession } from './structured-agent-session-client'
 
@@ -25,9 +29,7 @@ const TURN_DIFF_FAILED: AgentSessionTurnDiffResult = { ok: false, reason: 'faile
 
 /** A revert's answer. `failed`: nothing was asked of the host, or it turned the request away.
  *  `unconfirmed`: the request left and nothing says how it ended, so files may have changed. */
-export type StructuredAgentSessionTurnRevertReply =
-  | TurnRevertResult
-  | { ok: false; reason: 'failed' | 'unconfirmed' }
+export type StructuredAgentSessionTurnRevertReply = TurnRevertResult | UnansweredTurnReply
 
 async function readRuntimeFence(
   target: RuntimeClientTarget,
@@ -140,23 +142,6 @@ export async function readStructuredAgentSessionTurnDiff(
   }
 }
 
-function readTurnRevertReply(reply: unknown): StructuredAgentSessionTurnRevertReply {
-  const unconfirmed = { ok: false, reason: 'unconfirmed' } as const
-  if (!isRecord(reply)) {
-    return unconfirmed
-  }
-  if (reply.ok === false && isRecord(reply.refusal)) {
-    const { code } = reply.refusal
-    return isAgentSessionWireRefusalCode(code) &&
-      agentSessionRefusalOperationState(code) === 'unknown'
-      ? unconfirmed
-      : { ok: false, reason: 'failed' }
-  }
-  return (
-    TurnRevertResultSchema.safeParse('value' in reply ? reply.value : reply).data ?? unconfirmed
-  )
-}
-
 /** Removes chosen changes of one turn on the host that owns the files. Call only against a host
  *  advertising `AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY`. */
 export async function revertStructuredAgentSessionTurn(
@@ -184,13 +169,28 @@ export async function revertStructuredAgentSessionTurn(
       })
     }
     submitted = true
-    return readTurnRevertReply(
+    return readTurnReply(
       await callStructuredAgentSession<unknown>(target, AGENT_SESSION_TURN_REVERT_METHOD, {
         envelope,
         ...fields
-      })
+      }),
+      TurnRevertResultSchema
     )
   } catch {
     return { ok: false, reason: submitted ? 'unconfirmed' : 'failed' }
   }
 }
+
+/** Undoes Pi's edits of a turn of this chat on the host that owns the files. */
+export const structuredAgentSessionTurnUndoCaller = (
+  target: RuntimeClientTarget,
+  sessionId: string
+): TurnUndoCaller =>
+  turnUndoCaller(
+    {
+      call: (method, params) => callStructuredAgentSession<unknown>(target, method, params),
+      readFence: () => readRuntimeFence(target, sessionId),
+      newOperationId: () => createStructuredAgentSessionOperationId(createBrowserUuid)
+    },
+    sessionId
+  )

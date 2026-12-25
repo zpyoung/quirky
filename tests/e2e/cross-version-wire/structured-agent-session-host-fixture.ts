@@ -116,6 +116,19 @@ export function structuredHostStub(
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'reverted' }] }
     })),
+    previewTurnUndo: vi.fn(async () => ({
+      ok: true,
+      previewId: 'preview-1',
+      files: [],
+      otherWriters: []
+    })),
+    undoTurn: vi.fn(async () => ({
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'undone' }] }
+    })),
     readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
     changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
@@ -155,6 +168,7 @@ export function installableHost(
       modelCatalog: { read: hostCalls.modelCatalog },
       store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
     },
+    turnUndo: { preview: hostCalls.previewTurnUndo, undo: hostCalls.undoTurn },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {
       checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,

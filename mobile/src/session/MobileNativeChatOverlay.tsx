@@ -55,6 +55,7 @@ import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-com
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import { mobilePluginAgentDriver } from './mobile-host-agent-directory'
 import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
 import type { ClipboardReader } from '../platform/clipboard'
 
@@ -147,6 +148,10 @@ export function MobileNativeChatOverlay({
   const routeHostId = useContext(MobileHostIdContext)
   const hostId = controller.nativeChatHostId ?? routeHostId
   const agentHostId = useMobileAgentHostId(hostId)
+  const costSource =
+    mobilePluginAgentDriver(agent, agentHostId) === 'pi-rpc'
+      ? controller.nativeChatVisualSource
+      : null
   const agentName =
     useMobilePluginAgentName(agent, agentHostId) ?? tuiAgentDisplayName(agent) ?? agent
   const fullContent = useMobileNativeChatMessageDetail(
@@ -298,6 +303,7 @@ export function MobileNativeChatOverlay({
                     items={turnItems}
                     messages={session.messages}
                     onOpenFile={onOpenFile}
+                    costSource={costSource}
                     {...(canQuote
                       ? {
                           onQuote: (text: string) => {

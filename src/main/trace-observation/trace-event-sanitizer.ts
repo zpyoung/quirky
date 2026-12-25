@@ -3,6 +3,7 @@ import type {
   Known,
   TrajectoryAttemptReference,
   TrajectoryBody,
+  TrajectoryContext,
   TrajectoryEvent,
   TrajectoryModel,
   TrajectoryOrigin,
@@ -28,6 +29,18 @@ const MAX_COST_DIGITS = 13
 
 /** The only names a producer gets for its scope. They end with the collection. */
 export type TraceScopeHandles = { project: string; host: string; session: string }
+
+export function traceScopeHandles(
+  key: Buffer,
+  hostId: string,
+  place: { project: string; sessionId: string }
+): TraceScopeHandles {
+  return {
+    project: traceFingerprint(key, place.project),
+    host: traceFingerprint(key, hostId),
+    session: traceFingerprint(key, place.sessionId)
+  }
+}
 
 export function traceFingerprint(key: Buffer, value: string): string {
   return `fp:${createHmac('sha256', key).update(value).digest('hex').slice(0, 32)}`
@@ -111,6 +124,36 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
       }
     }),
     ...(value.replay && { replay: { of: id(value.replay.of) } })
+  })
+
+  const context = ({ version, request, result }: TrajectoryContext): TrajectoryContext => ({
+    version,
+    ...(request && {
+      request: {
+        segments: request.segments.map(({ part, loose, characters, ...segment }) => ({
+          part,
+          fingerprint: fingerprint(segment.fingerprint),
+          ...(loose === undefined ? {} : { loose: fingerprint(loose) }),
+          characters: count(characters)
+        })),
+        messages: count(request.messages),
+        shared: known(request.shared, (shared) => ({
+          with: fingerprint(shared.with),
+          messages: count(shared.messages),
+          characters: count(shared.characters)
+        })),
+        evicted: request.evicted.map(fingerprint)
+      }
+    }),
+    ...(result && {
+      result: {
+        kind: result.kind,
+        output: id(result.output),
+        source: id(result.source),
+        revision: id(result.revision),
+        characters: count(result.characters)
+      }
+    })
   })
 
   function body(event: TrajectoryEvent): TrajectoryBody {
@@ -234,6 +277,7 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
       missing: event.coverage.missing.map(reason)
     },
     ...(event.recovery && { recovery: known(event.recovery, recovery) }),
+    ...(event.context && { context: known(event.context, context) }),
     ...body(event)
   })
 }
