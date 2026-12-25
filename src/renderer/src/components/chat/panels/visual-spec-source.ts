@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
 import { checkStoredViewSpec } from '../../../../../shared/view-spec/stored-view-spec'
+import { hasViewControls } from '../../../../../shared/view-spec/view-reply-validation'
 import {
   checkViewSpec,
   formatViewErrors
@@ -66,7 +67,7 @@ function specFrom(body: AgentJournalVisualItem): VisualSpecState {
   }
   // an interactive view sent as its read-only summary holds no controls, so only this check fits it
   const summary = checkViewSpec(parsed)
-  return summary.ok
+  return summary.ok && !hasViewControls(summary.spec.root)
     ? { kind: 'ready', spec: summary.spec, body }
     : {
         kind: 'invalid',

@@ -72,6 +72,13 @@ export function viewControls(root: ViewNode): ViewControls {
   return collectControls(root, { actions: [], questions: [] })
 }
 
+/** Whether a tree draws any button or field, answerable or not. */
+export function hasViewControls(node: ViewNode): boolean {
+  return (
+    node.type === 'button' || node.type === 'field' || (node.children ?? []).some(hasViewControls)
+  )
+}
+
 function isReplyValue(value: unknown): value is ViewReplyValue {
   return (
     typeof value === 'string' ||

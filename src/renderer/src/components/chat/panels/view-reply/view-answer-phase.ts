@@ -75,8 +75,7 @@ export function viewAnswerPhase(
   }
   const { version } = standing
   const { draft, submission, refusal, accepted } = progress
-  // a newer row that is open again, as after a rewind, outranks an answer held from before it
-  if (accepted && accepted.reply.viewVersion >= version) {
+  if (accepted) {
     return answeredPhase(accepted.reply, progress, surface)
   }
   if (submission) {

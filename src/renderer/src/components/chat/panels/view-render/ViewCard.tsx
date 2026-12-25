@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import type { ViewNode, ViewSpec } from '../../../../../../shared/view-spec/view-spec-types'
+import { hasViewControls } from '../../../../../../shared/view-spec/view-reply-validation'
 import { openPanelLink, openPanelPreview, type PanelLinkOpener } from '../panel-link-opening'
 import { useViewAnswerFocus } from '../view-reply/use-view-answer-focus'
 import {
@@ -40,9 +41,6 @@ export type ViewCardProps = {
 const hasInteractiveHtml = (node: ViewNode): boolean =>
   (node.type === 'html' && node.props?.interactive === true) ||
   (node.children ?? []).some(hasInteractiveHtml)
-
-const hasControls = (node: ViewNode): boolean =>
-  node.type === 'button' || node.type === 'field' || (node.children ?? []).some(hasControls)
 
 /** One validated view spec: its title and content, and where answering it stands. */
 export function ViewCard({
@@ -123,7 +121,7 @@ export function ViewCard({
           <ViewNodeRenderer node={spec.root} />
         </ViewAnsweringContext.Provider>
       </ViewRuntimeContext.Provider>
-      {(answers?.standing || hasControls(spec.root)) && (
+      {(answers?.standing || hasViewControls(spec.root)) && (
         <ViewAnswerStatus ref={statusRef} answering={answeringHere} />
       )}
     </article>

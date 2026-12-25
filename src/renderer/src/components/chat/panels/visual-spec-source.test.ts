@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
 import { readOnlyViewSummary } from '../../../../../shared/view-spec/read-only-view-summary'
-import { storedVisual } from '../../../../../shared/view-spec/view-interaction.test-fixture'
+import {
+  HISTORICAL_PASSIVE_SPEC_TEXT,
+  storedVisual
+} from '../../../../../shared/view-spec/view-interaction.test-fixture'
 import { viewControls } from '../../../../../shared/view-spec/view-reply-validation'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../../shared/view-spec/view-spec-catalog-interaction'
 import {
@@ -107,6 +110,16 @@ describe('loadVisualSpec', () => {
     }
     expect(await drawn(whole.spec.head)).toBe(2)
     expect(await drawn(summary)).toBe(0)
+  })
+
+  it('never draws a decision whose controls break the reply rules, though a passive view may', async () => {
+    const { interaction, ...passive } = storedVisual(INTERACTIVE_VIEW_EXAMPLES.action)
+    const broken = { ...passive, spec: { ...passive.spec, head: HISTORICAL_PASSIVE_SPEC_TEXT } }
+
+    expect(await loadVisualSpec(visual('a', broken), vi.fn())).toMatchObject({ kind: 'ready' })
+    expect(await loadVisualSpec(visual('a', { ...broken, interaction }), vi.fn())).toMatchObject({
+      kind: 'invalid'
+    })
   })
 
   it('fails when the fetched item is still truncated', async () => {
