@@ -22,13 +22,16 @@ export function loopCallerOf(
   }
 }
 
+/** Where an agent of the loop runs: its own turn, or one worker of a race. */
+export type LoopAgentPane = Pick<StoredLoop, 'paneKey' | 'ptyId'>
+
 /**
  * Whether the call came from the loop's own terminal, where only its agent runs. False proves
  * nothing: a process can drop the environment that names its pane.
  */
 export function isLoopsOwnAgent(
   caller: LoopCaller,
-  loop: Pick<StoredLoop, 'paneKey' | 'ptyId'>,
+  loop: LoopAgentPane,
   runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>
 ): boolean {
   const { paneKey, terminalHandle } = caller

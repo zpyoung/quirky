@@ -9,6 +9,7 @@ import type { LoopDriverRuntime } from './loop-driver-types'
 import { assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
 import type { LoopRestoreOrder } from './loop-owner-decision-store'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
+import { raceOfScope } from './loop-race-records'
 import type { RestoreRequest } from './loop-restores'
 import type { LoopStore } from './loop-store'
 
@@ -77,6 +78,12 @@ export class LoopCheckpointControls {
       throw new LoopStoreError(
         'loop_checkpoint_unavailable',
         `Loop ${loopId} has no checkpoint ${checkpoint}`
+      )
+    }
+    if (raceOfScope(stored.scope) !== null) {
+      throw new LoopStoreError(
+        'loop_invalid_transition',
+        'This result belongs to a race, which applies one result only. Answer the race instead.'
       )
     }
     await this.settling

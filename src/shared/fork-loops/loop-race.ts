@@ -80,8 +80,8 @@ export type RaceWorkerView = {
   reason: string | null
   asked: RaceApproach
   ran: RaceBinding | null
-  /** The checkpoint this worker started from. */
-  parent: number
+  /** The checkpoint this worker started from; null while its wave waits. */
+  parent: number | null
   /** The checkpoint of its saved files. */
   candidate: number | null
   /** The lane that ended with the same files first. */
@@ -104,7 +104,8 @@ export type LoopRaceView = {
   /** The race whose start and shares this one repeats. */
   compareWith: string | null
   config: LoopRaceConfig
-  start: { checkpoint: number; measured: RaceMeasurement | null }
+  /** Null until the loop's files were saved. */
+  start: { checkpoint: number; measured: RaceMeasurement | null } | null
   workers: RaceWorkerView[]
   selected: number | null
   /** The comparison's own code. */

@@ -12,6 +12,7 @@ import {
   type LoopBudgetReport,
   type LoopBudgetSummary
 } from '../../shared/fork-loops/loop-budget-report'
+import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
 import type { StoredLoop } from './loop-database'
 import { isFree, isUnmeasured } from './loop-budget-records'
 import {
@@ -60,6 +61,22 @@ export function attemptCost(
   return spentMicros === null || quality === 'none' || quality === 'unavailable'
     ? { micros: null, quality: 'unavailable', operationIds }
     : { micros: spentMicros, quality, operationIds }
+}
+
+/** What one operation has cost and still holds. An operation nobody measured has no cost, not zero. */
+export function operationCost(
+  state: BudgetState,
+  opId: string
+): { usd: number | null; heldUsd: number | null; quality: BudgetQuality | 'none' } {
+  const record = state.operations[opId]
+  const totals = record ? totalsOf(state, [record]) : null
+  const toUsd = (micros: number | null | undefined) =>
+    micros === null || micros === undefined ? null : micros / MICROS_PER_DOLLAR
+  return {
+    usd: record && !wasSent(record) ? 0 : toUsd(totals?.spentMicros),
+    heldUsd: toUsd(totals?.heldMicros),
+    quality: totals?.quality ?? 'none'
+  }
 }
 
 /** How long an attempt's agent turn was active; null while nobody has measured it, or ever paid. */
