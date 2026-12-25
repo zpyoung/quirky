@@ -52,7 +52,7 @@ const open = (
 ) =>
   openExperiment(
     records,
-    { enforcesLimits },
+    { enforcesLimits, nature: 'simulated' },
     { projectKey, operationId, draft: fixturePlan(change) },
     1
   )
@@ -1015,10 +1015,10 @@ describe('opening', () => {
     )
   })
 
-  it('refuses a measured plan, because only simulated trials can run', () => {
+  it('refuses a measured plan when the launcher only simulates', () => {
     expect(open({ nature: 'measured' })).toEqual({
       ok: false,
-      reasons: [decisionReason('measured_launch_unavailable', 'measured')]
+      reasons: [decisionReason('nature_mismatch', 'measured')]
     })
     expect(records.openStates(PROJECT, 'experiment')).toEqual([])
   })

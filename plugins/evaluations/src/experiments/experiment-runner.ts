@@ -1,4 +1,4 @@
-import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
+import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
   decisionReasonSchema,
@@ -38,6 +38,13 @@ import { launchTrial, settleTrial } from './trial-settlement'
 const SEND_LIFETIME_MS = 300_000
 
 type OpenRequest = { projectKey: string; operationId: string; draft: unknown }
+type ExperimentPorts = {
+  launcher: TrialLauncher
+  scorer: TrialScorer
+  evaluator: Actor
+  /** Runs in the transaction that saves the verdicts, once. */
+  onDecided?: (verdicts: readonly EvaluationVerdict[], now: number) => void
+}
 type OpenedExperiment =
   | { ok: true; key: StateKey; digest: string }
   | { ok: false; reasons: DecisionReason[] }
@@ -52,7 +59,7 @@ const hasEnded = (send: Send): boolean => workerNote(send).endedAt !== null
  */
 export function openExperiment(
   records: EvaluationRecords,
-  launcher: Pick<TrialLauncher, 'enforcesLimits'>,
+  launcher: Pick<TrialLauncher, 'enforcesLimits' | 'nature'>,
   { projectKey, operationId, draft }: OpenRequest,
   now: number
 ): OpenedExperiment {
@@ -76,9 +83,9 @@ export function openExperiment(
         ? { ok: true, key, digest }
         : refuse('operation_conflict', operationId)
     }
-    // only a scripted launcher exists, and its results must never pass for measured ones
-    if (plan.nature === 'measured') {
-      return refuse('measured_launch_unavailable', plan.nature)
+    // scripted results must never pass for measured ones
+    if (plan.nature !== launcher.nature) {
+      return refuse('nature_mismatch', plan.nature)
     }
     if (plan.limits.bounds === 'enforced' && !launcher.enforcesLimits) {
       return refuse('bounds_not_enforced', plan.limits.bounds)
@@ -190,10 +197,25 @@ function awaitsDecidingUsage(frozen: FrozenPlan, ledger: TrialLedger): boolean {
   )
 }
 
+export function saveVerdicts(
+  records: EvaluationRecords,
+  projectKey: string,
+  planDigest: string,
+  verdicts: readonly EvaluationVerdict[],
+  now: number
+): void {
+  const digests = verdicts.map((verdict) => {
+    const verdictDigest = evaluationVerdictDigest(verdict)
+    records.putDocument(projectKey, VERDICT_DOCUMENT, verdictDigest, verdict, now)
+    return verdictDigest
+  })
+  records.putDocument(projectKey, EXPERIMENT_VERDICTS, planDigest, digests, now)
+}
+
 /** The verdicts are stored once and don't wait for a worker whose trial was left out. */
 function concludeExperiment(
   run: ExperimentRun,
-  evaluator: Actor,
+  { evaluator, onDecided }: Pick<ExperimentPorts, 'evaluator' | 'onDecided'>,
   now: number
 ): 'waiting' | 'closed' {
   const { records, key, frozen } = run
@@ -208,14 +230,9 @@ function concludeExperiment(
       return { ledger, result: 'waiting' }
     }
     if (records.document(projectKey, EXPERIMENT_VERDICTS, frozen.digest) === null) {
-      const digests = decideExperiment({ frozen, ledger, evaluator, decidedAt: now }).map(
-        (verdict) => {
-          const digest = evaluationVerdictDigest(verdict)
-          records.putDocument(projectKey, VERDICT_DOCUMENT, digest, verdict, now)
-          return digest
-        }
-      )
-      records.putDocument(projectKey, EXPERIMENT_VERDICTS, frozen.digest, digests, now)
+      const verdicts = decideExperiment({ frozen, ledger, evaluator, decidedAt: now })
+      saveVerdicts(records, projectKey, frozen.digest, verdicts, now)
+      onDecided?.(verdicts, now)
     }
     return sends.some(isOpenSend)
       ? { ledger, result: 'waiting' }
@@ -226,7 +243,7 @@ function concludeExperiment(
 /** Settles what is due, starts what may start, and decides when no trial is outstanding. */
 export async function advanceExperiment(
   records: EvaluationRecords,
-  ports: { launcher: TrialLauncher; scorer: TrialScorer; evaluator: Actor },
+  ports: ExperimentPorts,
   key: StateKey,
   clock: { now(): number; deadline: number }
 ): Promise<'waiting' | 'closed'> {
@@ -261,5 +278,5 @@ export async function advanceExperiment(
       await settleTrial(run, ports, operationId, clock)
     }
   }
-  return concludeExperiment(run, ports.evaluator, clock.now())
+  return concludeExperiment(run, ports, clock.now())
 }
