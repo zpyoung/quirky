@@ -1249,6 +1249,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "explorer-and-capture-refusals",
+      "sourceSha": "73dd32356f47311ba5d11f429d5ee81213ce74c5",
+      "runId": 51805684514,
+      "specs": ["tests/e2e/project-resources-capture.spec.ts", "tests/e2e/system-explorer.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,
