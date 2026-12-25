@@ -311,5 +311,8 @@ export async function resolveTargets(
   }
   // The order of the proposal must not decide which link this is.
   const alternatives = [...places].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, one]) => one)
-  return { kind: targets[0]!.kind, alternatives }
+  const { kind } = targets[0]!
+  // The start of a flow is a whole function, so naming it that way must not get past a rejection.
+  const isFunction = kind === 'step' && alternatives.every(({ is }) => is === 'function')
+  return { kind: isFunction ? 'range' : kind, alternatives }
 }
