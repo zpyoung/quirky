@@ -69,6 +69,12 @@ export function applyObjectiveSuggestion(
       confirmReadings: current.confirmReadings,
       finalCheckCostUsd: current.finalCheckCostUsd,
       finalCheckMinutes: current.finalCheckMinutes,
+      keepOutputs: current.keepOutputs,
+      recovery: current.recovery,
+      worseIterations: current.worseIterations,
+      asksBeforeReset: current.asksBeforeReset,
+      maxResets: current.maxResets,
+      maxConcurrency: current.maxConcurrency,
       agents: current.agents,
       race: current.race
     })

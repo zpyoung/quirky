@@ -77,3 +77,16 @@ it('leaves the competing approaches a person set up as they are', () => {
   const { patch } = applyObjectiveSuggestion(setup({ race }), suggestion, true)
   expect(patch.adaptive?.race).toEqual(race)
 })
+
+it('keeps the recovery, reset approval and budget limits a person set up', () => {
+  const chosen = {
+    keepOutputs: 'score.txt',
+    recovery: 'ask',
+    worseIterations: '1',
+    asksBeforeReset: true,
+    maxResets: '2',
+    maxConcurrency: '3'
+  } as const
+  const { patch } = applyObjectiveSuggestion(setup(chosen), suggestion, true)
+  expect(patch.adaptive).toMatchObject({ goal: 'maintain', ...chosen })
+})
