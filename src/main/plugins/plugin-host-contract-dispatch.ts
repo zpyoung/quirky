@@ -53,6 +53,9 @@ function asWorkspaceMethod(method: string): WorkspaceOperationMethod | null {
   switch (method) {
     case 'workspaces.createWorktree':
     case 'workspaces.removeWorktree':
+    case 'workspaces.createBareWorktree':
+    case 'workspaces.discardPreview':
+    case 'workspaces.discardWorktree':
     case 'workspaces.createFolder':
     case 'workspaces.deleteFolder':
     case 'workspaces.inspect':

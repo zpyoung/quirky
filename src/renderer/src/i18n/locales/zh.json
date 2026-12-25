@@ -19830,6 +19830,7 @@
         "cancel": "取消",
         "exportContextDraft": "{{lead}} 与 {{peer}} 就以下话题展开辩论:{{topic}}",
         "exportOpenPointsDraft": "尚未解决:",
+        "usageEstimatedCost": "约 {{cost}}",
         "usageThousands": "{{n}}k 个 token",
         "usageTokens": "{{n}} 个 token",
         "failRateLimited": "已达速率限制",

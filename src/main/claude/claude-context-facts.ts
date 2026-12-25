@@ -11,6 +11,7 @@ import {
   type AgentSessionContextReport,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow,
+  type AgentSessionCost,
   type AgentSessionPromptCache
 } from '../../shared/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../shared/agent-session-journal-types'
@@ -62,7 +63,8 @@ export class ClaudeContextFacts {
 
   constructor(
     private readonly turn: ClaudeOpenTurn,
-    private readonly sink: StructuredAgentSessionEventSink
+    private readonly sink: StructuredAgentSessionEventSink,
+    private readonly startedFromEarlierConversation: () => boolean
   ) {}
 
   /** Bumped whenever the main conversation moves; a subagent's frames leave the
@@ -169,16 +171,23 @@ export class ClaudeContextFacts {
   }
 
   /** End the turn a root result settles, with the window its per-model usage
-   *  reports, then ask for the breakdown. */
+   *  reports and the session's cost so far, then ask for the breakdown. */
   settle(message: Record<string, unknown>, end: ClaudeTurnEnd): void {
     const tokens = this.windowReported
       ? null
       : claudeContextWindowFromResult(message, this.mainModel)
-    const facts = tokens === null ? undefined : { window: { tokens, capturedAt: end.completedAt } }
-    if (facts) {
+    if (tokens !== null) {
       this.servedModel = null
       this.journalMayLackWindow = false
     }
+    const sessionCost = this.sessionCost(message, end.completedAt)
+    const facts: AgentSessionContextUsage | undefined =
+      tokens === null && !sessionCost
+        ? undefined
+        : {
+            ...(tokens === null ? {} : { window: { tokens, capturedAt: end.completedAt } }),
+            ...(sessionCost ? { sessionCost } : {})
+          }
     const settled = this.turn.identity
     if (settled === null) {
       this.turn.settle(end)
@@ -189,6 +198,21 @@ export class ClaudeContextFacts {
       this.turn.settle(end, facts)
     }
     this.requestReport(settled)
+  }
+
+  /** The CLI's running total. A zero only says that nothing was counted, as after a crash. */
+  private sessionCost(
+    message: Record<string, unknown>,
+    capturedAt: number
+  ): AgentSessionCost | null {
+    // Such a total also holds what the earlier conversation cost, and no frame says how much.
+    if (this.startedFromEarlierConversation()) {
+      return null
+    }
+    const usd = message.total_cost_usd
+    return typeof usd === 'number' && Number.isFinite(usd) && usd > 0
+      ? { usd, capturedAt, quality: 'estimated' }
+      : null
   }
 
   /** Record a requested report on the turn it was asked for; its window serves later estimates.

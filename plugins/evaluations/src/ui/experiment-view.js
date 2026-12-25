@@ -250,7 +250,9 @@ export function amountText({ t, language, values }, unit, value) {
     return t('unavailable')
   }
   if (unit === 'share') {
-    return new Intl.NumberFormat(language, { style: 'percent' }).format(value)
+    return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(
+      value
+    )
   }
   return unit === 'ms'
     ? values.duration(value)

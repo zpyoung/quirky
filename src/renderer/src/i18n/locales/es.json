@@ -19831,6 +19831,7 @@
         "cancel": "Cancelar",
         "exportContextDraft": "{{lead}} y {{peer}} debatieron: {{topic}}",
         "exportOpenPointsDraft": "Aún abierto:",
+        "usageEstimatedCost": "{{cost}} est.",
         "usageThousands": "{{n}}k tokens",
         "usageTokens": "{{n}} tokens",
         "failRateLimited": "Límite de uso alcanzado",
