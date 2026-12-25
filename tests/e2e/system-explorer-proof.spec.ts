@@ -357,9 +357,9 @@ test('only a current independent review verifies a requirement, in the explorer,
       expect(await evidenceOf(frame, edit)).not.toBe(evidence)
     })
 
-    await test.step('without its grant neither the explorer nor the review shows them', async () => {
+    await test.step('once the analyzer is off neither the explorer nor the review shows them', async () => {
       await page.evaluate(
-        (pluginKey) => window.api.plugins.grantProjects?.({ pluginKey, projectKeys: [] }),
+        (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
         BEHAVIOR_ANALYZER
       )
       await expect(requirements(frame)).toBeHidden(NEXT_LOOK)

@@ -260,11 +260,15 @@ export default definePlugin({ prepare(registry) {
         (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
         theme
       )
-      // A theme change reloads the panel, which closes the opened run.
       await expect(frame.locator('html')).toHaveClass(theme)
-      await frame.getByRole('tab', { name: 'Run History' }).click()
-      await frame.getByRole('button', { name: /Feature · stopped/ }).click()
-      await frame.getByText(/^Checked again for Simplify/).scrollIntoViewIfNeeded()
+      // A theme change reloads the panel, which closes the opened run, and it can do so after a click.
+      const recheck = frame.getByText(/^Checked again for Simplify/)
+      await expect(async () => {
+        await frame.getByRole('tab', { name: 'Run History' }).click({ timeout: 2_000 })
+        await frame.getByRole('button', { name: /Feature · stopped/ }).click({ timeout: 2_000 })
+        await expect(recheck).toBeVisible({ timeout: 2_000 })
+      }).toPass({ timeout: 30_000 })
+      await recheck.scrollIntoViewIfNeeded()
       await capture(`pipeline-history-rechecks-${theme}.png`)
     }
   } finally {
