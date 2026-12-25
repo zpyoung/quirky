@@ -56,13 +56,22 @@ describe('objections', () => {
 
   it.each([
     ['words that are not there', objection('return items.at(0).name')],
-    ['an artifact it was not given', objection(DEFECT, { artifact: 'brief' })],
-    ['a real start with an invented end', objection(`${DEFECT}${' '.repeat(3)}!${'x'.repeat(250)}`)]
+    ['an artifact it was not given', objection(DEFECT, { artifact: 'brief' })]
   ])('does not take %s as a defect or as a clear review', (_name, invented) => {
     expect(read({ objections: [invented] })).toMatchObject({
       result: 'unknown',
       reason: 'only-unsupported',
       unsupported: [{ claim: 'It throws on an empty list' }]
+    })
+  })
+
+  it('does not keep the real start of a quote whose end is invented', () => {
+    const long = `return [${'item, '.repeat(40)}]`
+    expect(read({ objections: [objection(long)] }, { text: long })).toMatchObject({
+      result: 'objected'
+    })
+    expect(read({ objections: [objection(`${long}.name`)] }, { text: long })).toMatchObject({
+      result: 'unknown'
     })
   })
 
