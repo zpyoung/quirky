@@ -502,7 +502,7 @@ describe('retrieval, retention and guidance', () => {
     trials: 4,
     contradicting: ['old-failure']
   }
-  const withCard = (changes: object) =>
+  const withCard = (changes: Record<string, unknown>) =>
     propose(
       recordingOf(failedTurn, {
         findings: alternating,
@@ -551,7 +551,7 @@ describe('retrieval, retention and guidance', () => {
       delivered: true,
       suppressed: []
     }
-    const vetoesFor = (changes: object) =>
+    const vetoesFor = (changes: Record<string, unknown>) =>
       vetoesOf(
         propose(
           recordingOf(failedTurn, {
