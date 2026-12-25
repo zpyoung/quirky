@@ -204,9 +204,10 @@ describe("a loop's own agent", () => {
   )
 
   it.each([
-    ['a pause someone asked for', true],
-    ['no such pause', false]
-  ])('after a restart during a turn with %s, may resume only without it', async (_name, asked) => {
+    ['a pause', 'pause'],
+    ['a stop', 'stop'],
+    ['neither', null]
+  ] as const)('after a restart during a turn, with %s asked for', async (_name, asked) => {
     const first = createService({ config: adaptiveLoop({ caps }) })
     first.h.steps.push(
       ({ signal }) =>
@@ -217,7 +218,7 @@ describe("a loop's own agent", () => {
     await first.service.resume('loop-1', {}, DESKTOP)
     await vi.waitFor(() => expect(first.h.observeIteration).toHaveBeenCalled())
     if (asked) {
-      await first.service.pause('loop-1', 'after-iteration')
+      await first.service[asked]('loop-1', 'after-iteration')
     }
     await first.service.shutdown()
 

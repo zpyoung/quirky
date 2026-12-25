@@ -301,6 +301,7 @@ export class LoopService {
       this.deps.driverDeps.ledger?.close(loopId)
     } else {
       this.driverFor(loopId).requestStop(mode)
+      recordPauseRequest(this.deps.store, loop)
     }
     return this.publish(loopId)
   }
