@@ -175,6 +175,58 @@ describe('an improving loop judges an attempt the way it decides', () => {
   })
 })
 
+describe('a watch judges a repair by the sample that checked it', () => {
+  const watch = (healthy: number, recovered: number, caps: { maxIterations: number }) =>
+    adaptiveLoop({
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'maintain',
+          metric: { command: 'score', timeoutSeconds: 60, unit: 'ms' },
+          healthy: { max: healthy },
+          sampleEveryMinutes: 1,
+          recovery: { bounds: { max: recovered }, consecutiveSamples: 1 }
+        }
+      },
+      noProgress: true,
+      caps
+    })
+
+  it('keeps a repair that worked when the metric drifts again later', async () => {
+    const h = createHarness({
+      paid: true,
+      config: watch(100, 100, { maxIterations: 4 }),
+      tree: () => 'same',
+      checks: [...Array.from({ length: 4 }, () => [500, 500, 50]).flat(), 500, 500].map(score)
+    })
+    h.steps.push(...Array(4).fill(settled('LOOP_APPROACH: restart the cache')))
+    await h.run()
+
+    expect(h.row().pauseReason).toBe('cap-iterations')
+    expect(h.attempts.report(h.row()).attempts.map(({ disposition }) => disposition)).toEqual(
+      Array(4).fill('advanced')
+    )
+  })
+
+  it('does not pass a repair that misses the recovery bounds', async () => {
+    const h = createHarness({
+      paid: true,
+      config: watch(100, 60, { maxIterations: 1 }),
+      tree: () => 'same',
+      checks: [500, 500, 90].map(score)
+    })
+    await h.run()
+
+    expect(h.store.listDecisions('loop-1').at(-1)?.explanation.unmet).toMatchObject([
+      { id: 'metric', status: 'failed' }
+    ])
+    expect(h.attempts.report(h.row()).attempts).toMatchObject([
+      { disposition: 'unchanged', verified: { observations: [{ outcome: 'failed' }] } }
+    ])
+  })
+})
+
 it('verifies an attempt whose host stopped right after measuring it', async () => {
   const options = {
     paid: true,

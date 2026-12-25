@@ -72,7 +72,9 @@ function outcomeOfReading(
     return withinBounds(reading, probe.bounds) ? 'passed' : 'failed'
   }
   if (objective.kind === 'maintain') {
-    return withinBounds(reading, objective.healthy) ? 'passed' : 'failed'
+    // an attempt only follows drift, which ends at the recovery bounds
+    const bounds = objective.recovery.bounds ?? objective.healthy
+    return withinBounds(reading, bounds) ? 'passed' : 'failed'
   }
   if (objective.kind === 'improve' && objective.target !== undefined) {
     const reached =
@@ -217,6 +219,9 @@ export function verifyLoopAttempt(args: {
           : null,
       failureSignature: failureSignatureOf([...latest.values()])
     },
-    disposition: improved ? improveDisposition(improved) : outcomeDisposition(seen, startedFrom)
+    disposition: improved
+      ? improveDisposition(improved)
+      : // a repair answers new drift, so an earlier repair is nothing to compare it with
+        outcomeDisposition(seen, objective.kind === 'maintain' ? null : startedFrom)
   }
 }

@@ -200,6 +200,10 @@ export class LoopAttemptRecorder {
     ) {
       return
     }
+    // later samples of a watch show new drift, not what the repair did
+    if (adaptive.objective.kind === 'maintain' && isVerified(last)) {
+      return
+    }
     // an edited goal says nothing about work done for the one before it
     if (last.scope.objectiveRevision !== String(objective.revision)) {
       return
