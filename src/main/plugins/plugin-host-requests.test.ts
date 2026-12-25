@@ -3,12 +3,8 @@ import { expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
-import {
-  sendHostRequest,
-  verifyConsumerRequest,
-  workspaceProviderScope,
-  type HostRequest
-} from './plugin-host-requests'
+import { sendHostRequest, verifyConsumerRequest, type HostRequest } from './plugin-host-requests'
+import { workspaceProviderScope } from './workspace-provider-request'
 
 const projectKey = 'folder:notes'
 const manifest = pluginManifestSchema.parse({

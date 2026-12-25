@@ -2,7 +2,7 @@ import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import { OWNERSHIP_APPROVAL_SUMMARY_MAX } from './approve-ownership-action'
 import {
-  objectiveAttemptDisposition,
+  objectiveApprovalHistory,
   objectiveNoAction,
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
@@ -65,22 +65,18 @@ export function decideObjectiveOwnership(
   if (!assessment) {
     return objectiveNoAction('ownership', 'ownership-review-pending', target?.id)
   }
-  const dispositions = attempts
-    .filter(
-      ({ action: prior }) =>
-        prior.kind === 'approve-ownership' && prior.digest === assessment.digest
-    )
-    .map(({ attempt }) => objectiveAttemptDisposition(attempt, ledger))
-  const disposition = dispositions.at(-1)
+  const { disposition, retrySuffix } = objectiveApprovalHistory(
+    attempts,
+    ledger,
+    (prior) => prior.kind === 'approve-ownership' && prior.digest === assessment.digest
+  )
   if (disposition === 'in-flight' || disposition === 'indeterminate') {
     return objectiveNoAction('ownership', 'ownership-approval-in-flight', assessment.digest)
   }
   if (disposition === 'landed') {
     return objectiveNoAction('ownership', 'projection-refresh-pending', assessment.digest)
   }
-  // The gate never repeats a failed key, so a save that failed needs a new one.
-  const failed = dispositions.filter((prior) => prior === 'not-landed').length
-  const evidenceKey = `ownership:${assessment.target.kind}:${assessment.digest}${failed > 0 ? `:retry-${failed}` : ''}`
+  const evidenceKey = `ownership:${assessment.target.kind}:${assessment.digest}${retrySuffix}`
   const open = unsettledOwnershipFindings(assessment, ownership.decisions)
   const named = new Set(open.flatMap(({ mechanism }) => mechanism?.id ?? []))
   return {

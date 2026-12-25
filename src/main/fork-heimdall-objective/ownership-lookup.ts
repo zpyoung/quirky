@@ -7,7 +7,7 @@ import {
 import type { AnsweredOwnership } from '../../shared/fork-heimdall-objective/ownership-assessment'
 import type { OwnershipAssessment } from '../../shared/fork-heimdall-objective/ownership-review-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
-import { requestForWorkspace } from '../plugins/plugin-host-requests'
+import { requestForWorkspace } from '../plugins/workspace-provider-request'
 import type { OwnershipBase } from './objective-store-ownership'
 import { ownershipBaseInput, usableOwnershipMap } from './ownership-base'
 

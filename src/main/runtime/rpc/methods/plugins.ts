@@ -19,7 +19,7 @@ import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
 import { installBotActionHost } from '../../../plugins/plugin-bot-actions'
-import { installHostRequestOwner } from '../../../plugins/plugin-host-requests'
+import { installHostRequestOwner } from '../../../plugins/workspace-provider-request'
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
