@@ -1,3 +1,4 @@
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import type {
   RecoveryItem,
   RecoveryOutcome,
@@ -110,7 +111,7 @@ async function everySurface(host: PluginRecoveryHost) {
 async function expectSameEverywhere(host: PluginRecoveryHost, state: object): Promise<void> {
   const [desktop, phone, cli] = await everySurface(host)
   expect(desktop).toMatchObject(state)
-  expect(phone).toEqual(desktop)
+  expect(phone).toEqual(forPairedDevice(desktop))
   expect(cli).toEqual(desktop)
 }
 

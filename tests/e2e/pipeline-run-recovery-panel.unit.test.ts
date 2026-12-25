@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { withoutHostPaths } from '@quirky/plugin-sdk/paired-text'
 import {
   describeRecoveryState,
   recoveryRefusalText,
@@ -203,6 +204,13 @@ it('names a workspace by its folder or its project, never by an ID', async () =>
   expect(shown()).toContain('Other work is kept out of Service.')
   expect(shown()).toContain('Other work is kept out of fix-parser.')
   expect(shown()).not.toContain('5f0c1f0e')
+})
+
+it('names a workspace by its project where the host keeps the path to itself', async () => {
+  const workspaceIds = [withoutHostPaths('worktree:host::/work/fix-parser')]
+  recovery = state([{ scope: { workspaceIds, held: true } }])
+  await openRun()
+  expect(shown()).toContain('Other work is kept out of Service.')
 })
 
 it('says how a retried check ended, in place of what waited', async () => {
