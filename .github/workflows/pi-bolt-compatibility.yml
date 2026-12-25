@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
+      - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
       - 'src/cli/plugin-build.ts'
@@ -17,6 +18,7 @@ on:
       - 'src/main/plugins/plugin-command-invocation.ts'
       - 'src/main/plugins/plugin-discovery.ts'
       - 'src/main/plugins/plugin-harness-capabilities.ts'
+      - 'src/main/plugins/plugin-project-scopes.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/shared/harness-bridge/**'

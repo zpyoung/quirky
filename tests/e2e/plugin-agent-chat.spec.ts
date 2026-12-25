@@ -193,6 +193,7 @@ test.describe('plugin agent chats', () => {
       const allow = dialog.getByRole('button', { name: 'Allow modules' })
       const module = dialog.getByRole('checkbox', { name: /^Run summary/ })
       await expect(dialog).toContainText('This plugin’s code runs inside Pi-Bolt.')
+      await expect(dialog).toContainText('Shows the model only the tools for the task you pick')
       await expect(module).not.toBeChecked()
       await expect(allow).toBeDisabled()
       await capture(page, testInfo, 'turn-on-modules-default')

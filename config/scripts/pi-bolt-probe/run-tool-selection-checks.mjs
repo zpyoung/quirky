@@ -53,13 +53,14 @@ async function openChat(chat, decision = ON) {
   await chat.decide('extension', decision)
   await chat.start()
 }
-/** Waits until this process has its plan; the usage line can't be left over from the last one. */
-const connected = (chat) =>
-  eventually('the plan to arrive', async () => {
-    await choose(chat, '', /^(Tools for|Tool selection)/)
+/** Waits until this process has its plan, which is when it starts to answer with the usage line. */
+async function connected(chat) {
+  assert.doesNotMatch((await notice(chat)) ?? '', /^Usage/, 'left over from the last process')
+  await eventually('the plan to arrive', async () => {
     await choose(chat, 'help', /^(Usage|Tool selection)/)
     return (await notice(chat)).startsWith('Usage')
   })
+}
 
 const OWN_GREP = `
 export default (pi) => {
@@ -234,12 +235,12 @@ const cases = [
     async run(chat, issues) {
       await openChat(chat)
       await connected(chat)
-      await ask(chat, find('show issue'), nested(SHOW, { id: 'A-1' }))
-      assert.match(resultTexts(chat.requests.at(-1)).at(-1), /only for the granted/)
-      issues.grant([])
-      await ask(chat, nested(SHOW, { id: 'A-2' }))
+      issues.beforeReply = () => issues.calls.length > 0 && issues.grant([])
+      await ask(chat, find('show issue'), nested(SHOW, { id: 'A-1' }), nested(SHOW, { id: 'A-2' }))
+      const [ran, refused] = chat.requests.slice(-2)
+      assert.match(resultTexts(ran).at(-1), /only for the granted/)
       assert.match(
-        resultTexts(chat.requests.at(-1)).at(-1),
+        resultTexts(refused).at(-1),
         /nested call failed: .*this chat may not use it any more/
       )
       assert.equal(issues.calls.length, 1)
@@ -264,19 +265,153 @@ const cases = [
       await chat.send('/load-again', () =>
         chat.log.some((line) => line.includes('loaded the harness extension again'))
       )
-      await connected(chat)
       await sendsPinned()
       await chat.stop()
       await chat.start()
-      await connected(chat)
       await sendsPinned()
       issues.grant([])
       await choose(chat, 'review', /^Tools for: review\./)
       await say(chat)
       assert.ok(!toolNames(chat.requests.at(-1)).includes(SHOW))
+      await choose(
+        chat,
+        '',
+        /Pinned: bash\. Pinned, but this chat can’t use it now: quirky__issues__show\.$/
+      )
       issues.grant([FOLDER_GRANT])
+      await sendsPinned()
+      issues.failNextListing()
+      await sendsPinned()
+      await sendsPinned()
+      await choose(chat, '', /Pinned: quirky__issues__show, bash\.$/)
       await choose(chat, `unpin ${SHOW}`, /Pinned: bash\.$/)
       await choose(chat, 'unpin bash', /^Tools for: review\. Held back: bash, edit, write\.$/)
+    }
+  },
+  {
+    title: 'a grant given or taken back while the chat is open counts from the next message',
+    grants: [],
+    async run(chat, issues) {
+      await openChat(chat)
+      await connected(chat)
+      await say(chat)
+      assert.deepEqual(toolNames(chat.requests.at(-1)), PI_TOOLS)
+      const without = promptText(chat.requests.at(-1))
+      issues.grant([FOLDER_GRANT])
+      await ask(chat, find('show issue'), call(SHOW, { id: 'A-1' }))
+      const [first, second, last] = chat.requests.slice(-3)
+      assert.deepEqual(toolNames(first), [...PI_TOOLS, FINDER])
+      assert.match(promptText(first), /Use quirky_find_tools when/)
+      assert.ok(toolNames(second).includes(SHOW))
+      assert.match(resultTexts(last).at(-1), /only for the granted/)
+      issues.grant([])
+      await say(chat)
+      assert.deepEqual(toolNames(chat.requests.at(-1)), PI_TOOLS)
+      assert.equal(promptText(chat.requests.at(-1)), without)
+    }
+  },
+  {
+    title: 'choices made while Quirky is still answering are all kept',
+    async run(chat, issues) {
+      await openChat(chat)
+      await connected(chat)
+      await choose(chat, `pin ${LIST}`, /Pinned: quirky__issues__list/)
+      const listing = issues.holdNextListing()
+      const exploring = choose(chat, 'explore', /^Tools for: explore\./)
+      await listing.asked
+      const pinning = choose(chat, 'pin bash', /Pinned: quirky__issues__list, bash/)
+      await eventually('the pin to be stored', () =>
+        chat.storedEvents().some(({ payload }) => payload.includes('"bash"'))
+      )
+      listing.release()
+      await Promise.all([exploring, pinning])
+      await say(chat)
+      assert.deepEqual(
+        toolNames(chat.requests.at(-1)).toSorted(),
+        ['read', 'bash', 'grep', 'find', FINDER, LIST].toSorted()
+      )
+      await chat.stop()
+      await chat.start()
+      await connected(chat)
+      await choose(chat, '', /^Tools for: explore\. .*Pinned: quirky__issues__list, bash\.$/)
+    }
+  },
+  {
+    title: 'a choice and a find during one turn keep each other’s tools',
+    async run(chat, issues) {
+      await openChat(chat)
+      await connected(chat)
+      await choose(chat, `pin ${LIST}`, /Pinned: quirky__issues__list/)
+      await choose(chat, 'explore', /^Tools for: explore\./)
+      let planning
+      let pinning
+      issues.beforeReply = async (request) => {
+        const answered = resultTexts(request).length
+        if (answered === 0) {
+          planning = issues.holdNextListing()
+          pinning = choose(chat, 'pin bash', /Pinned: quirky__issues__list, bash/)
+          await planning.asked
+        } else if (answered === 1) {
+          planning.release()
+          await pinning
+        } else if (answered === 2) {
+          // Refused: it changed, so the chat plans again, here while a choice is being answered.
+          issues.update()
+          planning = issues.holdNextListing()
+          pinning = choose(chat, 'pin write', /Pinned: quirky__issues__list, bash, write/)
+          await planning.asked
+          setTimeout(planning.release, 300)
+        }
+      }
+      await ask(
+        chat,
+        find('show issue'),
+        call(SHOW, { id: 'A-1' }),
+        call(SHOW, { id: 'A-2' }),
+        call('read', { path: 'nothing-here' })
+      )
+      await pinning
+      issues.beforeReply = undefined
+      const [, found, ran, refused] = chat.requests.slice(-5)
+      assert.match(
+        resultTexts(found).at(-1),
+        /You can use these from your next step: quirky__issues__show/
+      )
+      assert.ok(toolNames(ran).includes(SHOW) && toolNames(ran).includes('bash'))
+      assert.match(resultTexts(refused).at(-1), /it changed since it was found/)
+      await say(chat)
+      assert.deepEqual(
+        toolNames(chat.requests.at(-1)).toSorted(),
+        ['read', 'bash', 'write', 'grep', 'find', FINDER, LIST].toSorted()
+      )
+    }
+  },
+  {
+    title: 'a tool whose words the model doesn’t hit is named, and then found by name',
+    async run(chat) {
+      await openChat(chat)
+      await connected(chat)
+      await choose(chat, 'explore', /^Tools for: explore\./)
+      await ask(
+        chat,
+        find('reproduce the crash'),
+        find('bash'),
+        call('bash', { command: 'echo back' }),
+        find('tidy up'),
+        find(LIST)
+      )
+      const [asked, missed, found, ran, named, last] = chat.requests.slice(-6)
+      assert.deepEqual(toolNames(missed), toolNames(asked))
+      const answer = resultTexts(missed).at(-1)
+      assert.match(answer, /look for its exact name/)
+      for (const name of ['bash', 'edit', 'write', LIST, SHOW]) {
+        assert.ok(answer.includes(`- ${name}: `), `${name} is named`)
+      }
+      assert.ok(!answer.includes(COMMENT))
+      assert.deepEqual(toolNames(found), ['read', 'bash', 'grep', 'find', FINDER])
+      assert.match(resultTexts(ran).at(-1), /back/)
+      assert.ok(!resultTexts(named).at(-1).includes('- bash: '))
+      assert.ok(toolNames(last).includes(LIST) && !toolNames(last).includes(SHOW))
     }
   },
   {
@@ -386,8 +521,10 @@ const cases = [
       await say(chat)
       assert.deepEqual(toolNames(chat.requests.at(-1)), PI_TOOLS)
       await choose(chat, 'explore', /^Tools for: explore\./)
-      await ask(chat, find('run a shell command'), call('bash', { command: 'echo back' }))
-      assert.match(resultTexts(chat.requests.at(-1)).at(-1), /back/)
+      await ask(chat, find('delete the old logs'), call('bash', { command: 'echo back' }))
+      const [found, ran] = chat.requests.slice(-2)
+      assert.deepEqual(toolNames(found), ['read', 'bash', 'grep', 'find', FINDER])
+      assert.match(resultTexts(ran).at(-1), /back/)
     }
   },
   {
@@ -443,8 +580,8 @@ async function runToolSelectionChecks(command, only, print = console.log) {
       const chat = await openHost(host, {
         command,
         extension,
-        reply: (request) => {
-          issues?.beforeReply?.(request)
+        reply: async (request) => {
+          await issues?.beforeReply?.(request)
           return callsAsTold(request)
         },
         capabilities: issues?.capabilities,

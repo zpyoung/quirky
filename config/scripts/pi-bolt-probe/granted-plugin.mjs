@@ -40,10 +40,14 @@ export function grantIssuesPlugin(host, projectScopes) {
     projectScopes
   }
   let approved = true
+  let listing = async () => {}
   const worker = {
     commands: plugin.manifest.contributes.commands.map((command) => command.id),
     invokeCommand: async (_command, request, caller) => {
       if (request.method === 'list') {
+        const wait = listing
+        listing = async () => {}
+        await wait()
         return { skill: { name: 'issues', instructions: 'Read issues.' }, tools: TOOLS }
       }
       calls.push({ name: request.name, input: request.input, projects: caller.projectKeys })
@@ -76,6 +80,21 @@ export function grantIssuesPlugin(host, projectScopes) {
     calls,
     grant: (scopes) => (plugin.projectScopes = scopes),
     update: () => (plugin.generation = randomUUID()),
+    failNextListing: () => {
+      listing = async () => {
+        throw new Error('the worker did not answer')
+      }
+    },
+    /** The next listing takes until `release`, and resolves `asked` when it is asked for. */
+    holdNextListing: () => {
+      const asked = Promise.withResolvers()
+      const released = Promise.withResolvers()
+      listing = () => {
+        asked.resolve()
+        return released.promise
+      }
+      return { asked: asked.promise, release: released.resolve }
+    },
     turnOff: () => (approved = false)
   }
 }

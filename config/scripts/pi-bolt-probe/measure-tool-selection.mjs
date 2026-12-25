@@ -36,6 +36,16 @@ const TASKS = [
     ]
   },
   {
+    name: 'edit, then a held-back command the first search misses',
+    turns: [
+      {
+        task: 'edit',
+        calls: [EDIT, shell('true')],
+        selected: [EDIT, find('reproduce the crash'), find('bash'), shell('true')]
+      }
+    ]
+  },
+  {
     name: 'explore, edit, then verify in one chat',
     turns: [
       { task: 'explore', calls: [READ, GREP] },
@@ -110,6 +120,28 @@ const toolErrors = (body) =>
       : []
   )
 
+/** The tools a request offers: its list, then what the conversation adds and takes away. */
+function offeredTools({ tools = [], messages }) {
+  const names = new Set(tools.filter((tool) => !tool.defer_loading).map(({ name }) => name))
+  for (const { type, tool } of messages.flatMap(({ content }) => content)) {
+    if (type === 'tool_addition') {
+      names.add(tool.definition?.name ?? tool.name)
+    } else if (type === 'tool_removal') {
+      names.delete(tool.name)
+    }
+  }
+  return names
+}
+
+/** Calls to a tool the model wasn't shown. One that is held back still runs, so no error shows it. */
+function callsToUnlistedTools(bodies) {
+  return bodies.slice(1).flatMap(({ messages }, index) => {
+    const offered = offeredTools(bodies[index])
+    const { content = [] } = messages.findLast(({ role }) => role === 'assistant') ?? {}
+    return content.filter(({ type, name }) => type === 'tool_use' && !offered.has(name))
+  }).length
+}
+
 function measured(bodies) {
   const errors = toolErrors(bodies.at(-1))
   const sum = (count) => bodies.reduce((total, body, index) => total + count(body, index), 0)
@@ -128,8 +160,7 @@ function measured(bodies) {
     reusableBytes: reusable,
     newBytes: cacheable - reusable,
     callsThatFailed: errors.length,
-    callsToMissingTools: errors.filter((block) => /not found/.test(JSON.stringify(block.content)))
-      .length
+    callsToUnlistedTools: callsToUnlistedTools(bodies)
   }
 }
 
@@ -227,7 +258,7 @@ function printMeasurements({ tasks, notMeasured }) {
           `first request ${change(everyTool.firstRequest.bytes, selected.firstRequest.bytes)} bytes`,
           `all ${change(everyTool.allRequestBytes, selected.allRequestBytes)}`,
           `not reusable ${change(everyTool.newBytes, selected.newBytes)}`,
-          `calls to missing tools ${selected.callsToMissingTools}, failed ${everyTool.callsThatFailed} → ${selected.callsThatFailed}`
+          `calls to unlisted tools ${selected.callsToUnlistedTools}, failed ${everyTool.callsThatFailed} → ${selected.callsThatFailed}`
         ].join('\n    ')
       )
     }
@@ -253,7 +284,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     writeFileSync(file, `${JSON.stringify(measurements, null, 2)}\n`)
   }
   const wrong = measurements.tasks.filter(
-    ({ selected }) => selected.callsThatFailed > 0 || selected.callsToMissingTools > 0
+    ({ selected }) => selected.callsThatFailed > 0 || selected.callsToUnlistedTools > 0
   )
   process.exitCode = wrong.length === 0 ? 0 : 1
 }
