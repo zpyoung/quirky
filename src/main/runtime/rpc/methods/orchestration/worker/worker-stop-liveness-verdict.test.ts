@@ -104,6 +104,29 @@ describe('worker-stop against a terminal we lost contact with', () => {
     expect(stopped.lastError).not.toContain('exited')
   })
 
+  it('closes the terminal again when a stop with an unknown outcome is retried', async () => {
+    vi.spyOn(runtime, 'getTerminalLivenessVerdict').mockReturnValue({
+      status: 'unverifiable',
+      reason: 'its SSH provider is no longer registered'
+    })
+    const unconfirmed = { handle: 'term_worker', tabId: 'tab_worker', ptyKilled: false }
+    const closeTerminal = vi
+      .spyOn(runtime, 'closeTerminal')
+      .mockResolvedValueOnce(unconfirmed)
+      .mockResolvedValueOnce({ ...unconfirmed, ptyKilled: true })
+    const dispatch = createWorker()
+
+    await expect(
+      call('orchestration.workerStop', { dispatch: dispatch.id })
+    ).resolves.toMatchObject({ state: 'stop_unknown' })
+    await expect(
+      call('orchestration.workerStop', { dispatch: dispatch.id })
+    ).resolves.toMatchObject({ state: 'stopped', processAction: 'closed_agent_terminal' })
+
+    expect(closeTerminal).toHaveBeenCalledTimes(2)
+    expect(db.getWorkerDispatch(dispatch.id)).toMatchObject({ state: 'stopped', last_error: null })
+  })
+
   it('does not settle a bare false close as stopped', async () => {
     vi.spyOn(runtime, 'showTerminal').mockResolvedValue({
       handle: 'term_worker',
