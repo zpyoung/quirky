@@ -40,8 +40,8 @@ import {
 } from './mercury-profile-stop'
 import type { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
-import { readMercurySoul, writeMercurySoul } from './mercury-soul-file'
-import { soulHash } from '../bots/bot-home'
+import { readSoul, soulHash } from '../bots/bot-home'
+import { writeMercurySoul } from './mercury-soul-file'
 
 export type MercuryProfileServiceDeps = {
   registry: MercuryProfileRegistry
@@ -429,8 +429,7 @@ export class MercuryProfileService {
       throw new MercuryProfileRefusedError({ state: 'blocked', reason: 'archived' })
     }
     const record = this.deps.registry.get(slot)
-    const file = await readMercurySoul(paths.dataDir)
-    const current = file === null ? null : soulHash(file)
+    const current = (await readSoul(paths.dataDir))?.hash ?? null
     const wanted = soulHash(confirmed)
     if (current === wanted) {
       this.deps.registry.update(slot, () => ({ soulAppliedHash: wanted, soulConflictHash: null }))
@@ -451,11 +450,11 @@ export class MercuryProfileService {
     if (record.soulConflictHash === null || confirmed === null) {
       return null
     }
-    const mercury = await readMercurySoul(this.deps.dataPaths(this.ref(slot)).dataDir)
+    const mercury = await readSoul(this.deps.dataPaths(this.ref(slot)).dataDir)
     if (mercury === null) {
       return null
     }
-    return { botId, hash: soulHash(mercury), confirmed, mercury }
+    return { botId, hash: mercury.hash, confirmed, mercury: mercury.text }
   }
 
   /** Settles a changed Mercury SOUL.md you reviewed: Mercury goes back to the confirmed text, and

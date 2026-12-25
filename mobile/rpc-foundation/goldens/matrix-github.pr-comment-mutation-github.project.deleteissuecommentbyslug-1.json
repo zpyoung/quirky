@@ -4,44 +4,7 @@
   "family": "github.pr-comment-mutation",
   "namedDeltas": [],
   "values": {
-    "14120b04af8e": {
-      "name": "github.project.updateIssueCommentBySlug#1",
-      "ordinal": 7,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.updateIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "edited",
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
-    "189e0a1cf6ae": {
+    "0811c53a6949": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -52,6 +15,9 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -69,12 +35,11 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
           "id": "frame-5",
-          "ok": false
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
         }
       }
     },
@@ -85,110 +50,6 @@
       "value": {
         "error": "outer refused",
         "ok": false
-      }
-    },
-    "2186b36ec880": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true
-        }
-      }
-    },
-    "22fc08f495be": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "transport failure",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "275158c5f674": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
-        }
       }
     },
     "2dd1ced3c6e3": {
@@ -241,6 +102,83 @@
         "ok": true
       }
     },
+    "363a5aa3b477": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "transport failure",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "3754bdca6ad7": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "error": "inner refused",
+            "ok": false
+          }
+        }
+      }
+    },
     "38b3fe4d71dc": {
       "delete-comment": {
         "error": "transport failure",
@@ -259,8 +197,7 @@
         "ok": true
       }
     },
-    "44136fa355b3": {},
-    "571423de77e6": {
+    "3f5f3b9c5d92": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -271,6 +208,9 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -294,6 +234,17 @@
         }
       }
     },
+    "44136fa355b3": {},
+    "5505f81f0985": {
+      "name": "github.project.updateIssueCommentBySlug#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.updateIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"body\":\"edited\",\"accountRepo\":{\"repo\":\"id:repo-9\"}}}"
+    },
+    "562e107f63df": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.deleteIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"accountRepo\":{\"repo\":\"id:repo-9\"}}}"
+    },
     "58627406aba1": {
       "name": "github.addPRReviewCommentReply#1",
       "ordinal": 2,
@@ -304,18 +255,7 @@
       "ordinal": 6,
       "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.resolveReviewThread\",\"params\":{\"repo\":\"id:repo-9\",\"threadId\":\"thread-1\",\"resolve\":true}}"
     },
-    "720507281e9c": {
-      "reply": {
-        "ok": true
-      },
-      "resolve-thread": {
-        "ok": true
-      },
-      "root-comment": {
-        "ok": true
-      }
-    },
-    "857b46179267": {
+    "619dabb1a596": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -326,6 +266,45 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true
+        }
+      }
+    },
+    "62b6ce0d8a49": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -346,7 +325,100 @@
           "id": "frame-5",
           "ok": true,
           "result": {
-            "$rpc": "null"
+            "error": "refused"
+          }
+        }
+      }
+    },
+    "720507281e9c": {
+      "reply": {
+        "ok": true
+      },
+      "resolve-thread": {
+        "ok": true
+      },
+      "root-comment": {
+        "ok": true
+      }
+    },
+    "754b0f366adc": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-5",
+          "ok": false
+        }
+      }
+    },
+    "8947e12eb9e6": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
           }
         }
       }
@@ -396,17 +468,21 @@
         "ok": true
       }
     },
-    "99be0a6e0565": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
+    "961e45197d6c": {
+      "name": "github.project.updateIssueCommentBySlug#1",
+      "ordinal": 7,
       "args": [
         {
           "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
+          "value": "github.project.updateIssueCommentBySlug"
         },
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "body": "edited",
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -424,13 +500,10 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-5",
+          "id": "frame-4",
           "ok": true,
           "result": {
-            "error": {
-              "message": "inner refused"
-            },
-            "ok": false
+            "ok": true
           }
         }
       }
@@ -450,42 +523,6 @@
       },
       "root-comment": {
         "ok": true
-      }
-    },
-    "a07493bedc8a": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
       }
     },
     "a197c20578aa": {
@@ -576,7 +613,7 @@
         }
       }
     },
-    "aa6692c70feb": {
+    "b67370b55d4d": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -587,6 +624,9 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -606,22 +646,12 @@
         "value": {
           "error": {
             "code": "refused",
-            "message": "outer refused"
+            "message": ""
           },
           "id": "frame-5",
           "ok": false
         }
       }
-    },
-    "aaea0ed8039c": {
-      "name": "github.project.updateIssueCommentBySlug#1",
-      "ordinal": 8,
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.updateIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"body\":\"edited\"}}"
-    },
-    "b038a4dffade": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 10,
-      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.deleteIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55}}"
     },
     "b9fd8579bf37": {
       "name": "github.addPRReviewCommentReply#1",
@@ -666,7 +696,7 @@
         }
       }
     },
-    "c5d3b19f680a": {
+    "c67facf0843a": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -677,6 +707,9 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -694,12 +727,11 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
           "id": "frame-5",
-          "ok": false
+          "ok": true,
+          "result": {
+            "ok": true
+          }
         }
       }
     },
@@ -725,7 +757,7 @@
         "ok": true
       }
     },
-    "ec416f0d6057": {
+    "ea2c3ada78f2": {
       "name": "github.project.deleteIssueCommentBySlug#1",
       "ordinal": 9,
       "args": [
@@ -736,6 +768,9 @@
         {
           "name": "params",
           "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
             "commentId": 55,
             "owner": "owner",
             "repo": "repo"
@@ -753,11 +788,12 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
           "id": "frame-5",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
+          "ok": false
         }
       }
     },
@@ -861,8 +897,8 @@
       {
         "id": "pr-comment-mutation.prelude:edit-comment",
         "observation": {
-          "sender": ["b9fd8579bf37", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["b9fd8579bf37", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fbc958e4d46e",
             "root-comment": "fbc958e4d46e",
@@ -880,15 +916,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -908,15 +944,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "2186b36ec880"
+            "961e45197d6c",
+            "619dabb1a596"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -936,15 +972,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "857b46179267"
+            "961e45197d6c",
+            "0811c53a6949"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -964,15 +1000,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "ec416f0d6057"
+            "961e45197d6c",
+            "62b6ce0d8a49"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -992,15 +1028,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "275158c5f674"
+            "961e45197d6c",
+            "3754bdca6ad7"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1020,15 +1056,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "99be0a6e0565"
+            "961e45197d6c",
+            "8947e12eb9e6"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1048,15 +1084,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "aa6692c70feb"
+            "961e45197d6c",
+            "754b0f366adc"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1076,15 +1112,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "c5d3b19f680a"
+            "961e45197d6c",
+            "b67370b55d4d"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1104,15 +1140,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "189e0a1cf6ae"
+            "961e45197d6c",
+            "ea2c3ada78f2"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1132,15 +1168,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "22fc08f495be"
+            "961e45197d6c",
+            "363a5aa3b477"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1160,15 +1196,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "571423de77e6"
+            "961e45197d6c",
+            "3f5f3b9c5d92"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",

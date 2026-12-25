@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import { childAssignmentId } from '../bots/bot-assignment-rules'
 import type { BotAssignmentRow } from '../bots/bot-assignment-store'
+import { BotDeliveryStore } from '../bots/bot-delivery-store'
 import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import {
   BUDGET,
@@ -229,6 +230,71 @@ describe('Mercury bot assignment tools', () => {
     )
     expect(done).toMatchObject({ ok: true, result: { status: 'accepted' } })
     expect(current(tree.watch).state).toBe('done')
+  })
+
+  describe('two spellings of one commit', () => {
+    const FULL = `a1b2c3d${'e'.repeat(33)}`
+    const SHORT = FULL.slice(0, 7)
+
+    const report = (resultId: string, commitSha: string) =>
+      call(
+        'fixer',
+        world.chatOn('fixer', tree.fix),
+        'quirky_assignment_result',
+        fixResult(resultId, commitSha),
+        world.wake(tree.fix)
+      )
+    const judge = (commitSha: string) =>
+      call(
+        'shepherd',
+        world.chatOn('shepherd', tree.watch),
+        'quirky_assignment_evidence',
+        checks(commitSha),
+        world.wake(tree.watch)
+      )
+    const fixView = () => world.assignments.view(current(tree.fix))
+    const evidenceStates = () => fixView().evidence.map(({ state }) => state)
+    const shepherdWakes = () =>
+      new BotDeliveryStore(world.database, () => world.clock.now)
+        .list('shepherd')
+        .map(({ occurrenceKey }) => occurrenceKey)
+    const headWake = (commitSha: string) =>
+      `assignment:${tree.watch.assignmentId}:head:${tree.fix.assignmentId}:${commitSha}`
+
+    it.each([
+      { reported: SHORT, judged: SHORT },
+      { reported: SHORT.toUpperCase(), judged: FULL }
+    ])(
+      'keeps a result at $reported and checks at $judged when the PR refresh names the full id',
+      async ({ reported, judged }) => {
+        expect(await report('fix-1', reported)).toMatchObject({ ok: true })
+        expect(await judge(judged)).toMatchObject({ ok: true })
+
+        expect(await world.assignments.observePullRequestHead(PR_URL, FULL)).toBe(0)
+        expect(fixView().result?.resultId).toBe('fix-1')
+        expect(evidenceStates()).toEqual(['valid'])
+        expect(fixView().blockers).not.toContain('awaiting-checks')
+        expect(shepherdWakes()).not.toContain(headWake(FULL))
+
+        expect(await world.assignments.observePullRequestHead(PR_URL, SECOND)).toBe(1)
+        expect(fixView().result).toBeNull()
+        expect(evidenceStates()).toEqual(['stale'])
+        expect(shepherdWakes()).toContain(headWake(SECOND))
+      }
+    )
+
+    it('keeps checks at the full id when the next result names the short one', async () => {
+      await report('fix-1', FIRST)
+      expect(await world.assignments.observePullRequestHead(PR_URL, FULL)).toBe(1)
+      expect(await judge(FULL)).toMatchObject({ ok: true })
+
+      expect(await report('fix-2', SHORT)).toMatchObject({ ok: true })
+
+      expect(fixView()).toMatchObject({ headSha: FULL, result: { resultId: 'fix-2' } })
+      expect(evidenceStates()).toEqual(['valid'])
+      expect(fixView().blockers).not.toContain('awaiting-checks')
+      expect(shepherdWakes()).not.toContain(headWake(SHORT))
+    })
   })
 
   it('refuses a turn sent for another assignment, bot or budget, or one nobody marked', async () => {

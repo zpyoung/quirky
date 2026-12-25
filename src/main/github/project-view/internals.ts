@@ -36,7 +36,8 @@ export type { RateLimitBucketKind }
  *
  * Intentionally ambient: Project View does not honor `Repo.ghAccount` (Part A).
  * Work-items drawer / create-worktree search use bound injection; Project View
- * keeps the process login so host-scoped project boards stay stable.
+ * keeps the process login so host-scoped project boards stay stable. Tracked-repo callers
+ * sharing these calls name their repo in `accountRepo`, which scopes them to its account.
  */
 export type ProjectGhExecOptions = { cwd?: string; host?: string }
 

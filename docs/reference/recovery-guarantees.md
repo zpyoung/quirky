@@ -195,6 +195,8 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 | Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                 |
 | Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
+A queue item goes back to pending instead of done when its agent printed `LOOP_BLOCKED` or `LOOP_DECIDE`.
+
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
 it, and checks what every attempt since the last settled iteration touched.
