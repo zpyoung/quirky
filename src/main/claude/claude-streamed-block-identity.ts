@@ -21,15 +21,20 @@ export type ClaudeStreamedTextDelta = {
 
 export type StreamedBlock = { identity: AgentJournalItemIdentity; startedAt: number }
 
+type OpenBlock = StreamedBlock & {
+  /** Whitespace received before any visible text, or null once the block awaits its final frame. */
+  blankText: string | null
+}
+
 type StreamedMessage = {
   messageId: string | null
-  blocks: Map<number, StreamedBlock>
+  blocks: Map<number, OpenBlock>
   /** Streamed text blocks whose final assistant frame has not arrived, in block order. */
   awaitingFinal: StreamedBlock[]
 }
 
 export type ClaudeStreamedBlockRegistry = {
-  /** Text a stream_event frame appends to its block, or null when it carries none. */
+  /** Text a stream_event frame appends to its block, or null while there is none to show. */
   observe: (frame: Record<string, unknown>, observedAt: number) => ClaudeStreamedTextDelta | null
   /** The streamed block a final assistant frame reconciles onto, if its block streamed. */
   reconcile: (frame: {
@@ -64,12 +69,37 @@ export function createClaudeStreamedBlockRegistry(
     index: number,
     uuid: string,
     startedAt: number
-  ): StreamedBlock => {
+  ): OpenBlock => {
     const identity: AgentJournalItemIdentity = { provider: 'claude', sessionId, uuid }
-    const block = { identity, startedAt }
+    // Claude never finalizes a blank text block, but does finalize a blank thinking block.
+    const block: OpenBlock = {
+      identity,
+      startedAt,
+      blankText: blockType === 'text' ? '' : null
+    }
     streamed.blocks.set(index, block)
-    streamed.awaitingFinal.push(block)
+    if (block.blankText === null) {
+      streamed.awaitingFinal.push(block)
+    }
     return block
+  }
+
+  const receive = (
+    streamed: StreamedMessage,
+    block: OpenBlock,
+    received: string,
+    parentToolUseId: string | null
+  ): ClaudeStreamedTextDelta | null => {
+    const text = (block.blankText ?? '') + received
+    if (block.blankText !== null) {
+      if (!text.trim()) {
+        block.blankText = text
+        return null
+      }
+      block.blankText = null
+      streamed.awaitingFinal.push(block)
+    }
+    return { identity: block.identity, startedAt: block.startedAt, text, parentToolUseId }
   }
 
   return {
@@ -96,9 +126,10 @@ export function createClaudeStreamedBlockRegistry(
         if (block?.type !== blockType) {
           return null
         }
-        const started = mint(messageFor(scope), sessionId, index, uuid, observedAt)
+        const streamed = messageFor(scope)
+        const started = mint(streamed, sessionId, index, uuid, observedAt)
         const text = claudeText(block[blockType])
-        return text ? { ...started, text, parentToolUseId } : null
+        return text ? receive(streamed, started, text, parentToolUseId) : null
       }
       if (event.type !== 'content_block_delta') {
         return null
@@ -111,7 +142,7 @@ export function createClaudeStreamedBlockRegistry(
       const streamed = messageFor(scope)
       const started =
         streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid, observedAt)
-      return { ...started, text, parentToolUseId }
+      return receive(streamed, started, text, parentToolUseId)
     },
     reconcile: (frame) => {
       const streamed = messages.get(scopeKey(frame.sessionId, frame.parentToolUseId))
