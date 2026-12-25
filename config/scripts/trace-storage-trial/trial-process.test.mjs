@@ -38,6 +38,23 @@ setInterval(() => {}, 1000)`,
   expect(failure).toBe('memory_limit')
 })
 
+it('forgets the largest memory of a process once it was read', async () => {
+  const { failure } = await runScript(`import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
+import { takePeakRss } from ${JSON.stringify(join(import.meta.dirname, 'trial-process.mjs'))}
+setFlagsFromString('--expose-gc')
+const collect = runInNewContext('gc')
+const take = () => takePeakRss(process.pid) / 1024 / 1024
+const before = take()
+Buffer.alloc(200 * 1024 * 1024, 1)
+collect()
+const [during, after] = [take(), take()]
+if (during < before + 180 || after > before + 100) {
+  throw new Error([before, during, after].join())
+}`)
+  expect(failure).toBeNull()
+})
+
 it('gives a trial none of the caller environment', async () => {
   const { failure } = await runScript(
     `const extra = Object.keys(process.env).filter((name) => !['HOME', 'TMPDIR', 'PATH', 'TZ'].includes(name))

@@ -69,8 +69,10 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     memory[part] = Math.max(memory[part] ?? 0, storeMiB)
     trialRssMiB = Math.max(trialRssMiB, trialMiB)
   }
+  /** The part that pays for what happens between two phases. */
+  let between = 'other'
   const phase = async (name, work, part = name) => {
-    chargeMemory('other')
+    chargeMemory(between)
     const before = instruments.cpuSeconds(engine)
     const result = await work()
     cpu[name] = round((cpu[name] ?? 0) + instruments.cpuSeconds(engine) - before)
@@ -167,8 +169,6 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     }
   }
   await askAll(questions.filter((question) => !isDeclared(question)))
-  // Last, because a server keeps the memory that a refused question took.
-  await askAll(questions.filter(isDeclared), 'declaredUnsupported')
   for (const [index, { scope, history }] of projects.entries()) {
     await checkHistory(index, history, 'everything')
     const other = projects[(index + 1) % projects.length].scope
@@ -181,9 +181,17 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
       )
     note(refused ? null : 'crossProjectLeak', 'history', 'another project', index)
   }
+  // Last, because a server keeps the memory that a refused question took. A restart gives it back.
+  const declared = questions.filter(isDeclared)
+  if (declared.length > 0) {
+    chargeMemory(between)
+    between = 'declaredUnsupported'
+    await askAll(declared, between)
+  }
 
-  chargeMemory('other')
+  chargeMemory(between)
   await store.close()
+  between = 'other'
   once.diskBytes = instruments.diskBytes()
   once.reopenMs = (
     await timed(async () => {
@@ -208,7 +216,7 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
   if (held !== left) {
     note(held < left ? 'lostEvent' : 'wrongMatch', 'erase', 'count', null)
   }
-  chargeMemory('other')
+  chargeMemory(between)
   once.closeMs = (await timed(() => store.close())).ms
   return {
     version: engine.version,
