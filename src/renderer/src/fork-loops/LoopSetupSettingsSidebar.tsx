@@ -40,10 +40,6 @@ export function presetLabel(preset: LoopPreset): string {
   return translate('fork.loops.setup.presetUntilDone', 'Until done')
 }
 
-function SegmentedTrack({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="rounded-md bg-muted p-0.5">{children}</div>
-}
-
 function SectionHint({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <p className="text-[11px] text-muted-foreground">{children}</p>
 }
@@ -54,30 +50,29 @@ function RunField({ draft, errors, update }: SectionProps): React.JSX.Element {
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={translate('fork.loops.setup.preset', 'Run')}
     >
-      <SegmentedTrack>
-        <ToggleGroup
-          type="single"
-          spacing={1}
-          size="sm"
-          className="grid w-full grid-cols-3"
-          value={draft.preset}
-          onValueChange={(value) => {
-            const preset = LoopPresetSchema.safeParse(value)
-            if (preset.success) {
-              update({
-                preset: preset.data,
-                sessionPolicy: defaultSessionPolicyForPreset(preset.data)
-              })
-            }
-          }}
-        >
-          {LoopPresetSchema.options.map((preset) => (
-            <ToggleGroupItem key={preset} value={preset} aria-label={presetLabel(preset)}>
-              <span className="truncate text-xs">{presetLabel(preset)}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </SegmentedTrack>
+      <ToggleGroup
+        type="single"
+        variant="segmented"
+        spacing={1}
+        size="sm"
+        className="grid w-full grid-cols-3"
+        value={draft.preset}
+        onValueChange={(value) => {
+          const preset = LoopPresetSchema.safeParse(value)
+          if (preset.success) {
+            update({
+              preset: preset.data,
+              sessionPolicy: defaultSessionPolicyForPreset(preset.data)
+            })
+          }
+        }}
+      >
+        {LoopPresetSchema.options.map((preset) => (
+          <ToggleGroupItem key={preset} value={preset} aria-label={presetLabel(preset)}>
+            <span className="truncate text-xs">{presetLabel(preset)}</span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       {draft.preset === 'interval' ? (
         <div className="pt-2">
           <IntervalFields draft={draft} errors={errors} update={update} />
@@ -93,32 +88,31 @@ function SessionField({ draft, update }: SectionProps): React.JSX.Element {
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={translate('fork.loops.setup.session', 'Session')}
     >
-      <SegmentedTrack>
-        <ToggleGroup
-          type="single"
-          spacing={1}
-          size="sm"
-          className="grid w-full grid-cols-2"
-          value={draft.sessionPolicy}
-          onValueChange={(value) => {
-            const policy = LoopSessionPolicySchema.safeParse(value)
-            if (policy.success) {
-              update({ sessionPolicy: policy.data })
-            }
-          }}
-        >
-          <ToggleGroupItem value="fresh">
-            <span className="text-xs">
-              {translate('fork.loops.setup.sessionFreshShort', 'Fresh')}
-            </span>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="continue">
-            <span className="text-xs">
-              {translate('fork.loops.setup.sessionContinueShort', 'Continue')}
-            </span>
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </SegmentedTrack>
+      <ToggleGroup
+        type="single"
+        variant="segmented"
+        spacing={1}
+        size="sm"
+        className="grid w-full grid-cols-2"
+        value={draft.sessionPolicy}
+        onValueChange={(value) => {
+          const policy = LoopSessionPolicySchema.safeParse(value)
+          if (policy.success) {
+            update({ sessionPolicy: policy.data })
+          }
+        }}
+      >
+        <ToggleGroupItem value="fresh">
+          <span className="text-xs">
+            {translate('fork.loops.setup.sessionFreshShort', 'Fresh')}
+          </span>
+        </ToggleGroupItem>
+        <ToggleGroupItem value="continue">
+          <span className="text-xs">
+            {translate('fork.loops.setup.sessionContinueShort', 'Continue')}
+          </span>
+        </ToggleGroupItem>
+      </ToggleGroup>
       <SectionHint>
         {draft.sessionPolicy === 'continue'
           ? translate('fork.loops.setup.sessionContinue', 'Continue the same session')

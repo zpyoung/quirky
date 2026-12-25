@@ -78,6 +78,7 @@ async function observe(overrides: Partial<SignalObservationArgs>) {
     tools,
     signal: new AbortController().signal,
     now: () => 5,
+    isAsLeftBy: async () => true,
     ...overrides
   })
 }

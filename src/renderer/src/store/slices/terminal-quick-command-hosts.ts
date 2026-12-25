@@ -4,6 +4,7 @@ import type { AppState } from '../types'
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
 import {
   applyTerminalQuickCommandMutation,
+  assertTerminalQuickCommandMutationWithinLimit,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal-quick-commands'
@@ -71,6 +72,7 @@ async function mutateLocalCommands(
 ): Promise<boolean> {
   try {
     const current = get().settings?.terminalQuickCommands ?? []
+    assertTerminalQuickCommandMutationWithinLimit(current, mutation)
     const next = applyTerminalQuickCommandMutation(current, mutation)
     await get().updateSettingsOrThrow({ terminalQuickCommands: next })
     return true

@@ -8,6 +8,8 @@ import { AskDb } from '../fork-ask-question-tool/ask-db'
 import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
+import { BOT_DELIVERY_REFUSAL_RECHECK_MS } from './bot-delivery-drain'
+import { BOT_DELIVERY_PENDING_MAX } from './bot-delivery-store'
 import { BotRuntime } from './bot-runtime'
 import { testBot } from './bot-soul.test-fixture'
 import { BotStore } from './bot-store'
@@ -25,6 +27,10 @@ let asks: BotAsks
 let sends: string[]
 let sessionId: string
 let itemId: string
+let logs: Record<string, unknown>[]
+/** The bot's Mercury profile, or null while it runs on Claude. */
+let profile: { unattendedReady: boolean } | null
+let aheadMs: number
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'quirky-bot-asks-'))
@@ -34,6 +40,9 @@ beforeEach(async () => {
   store = new BotStore(database)
   store.saveBot(bot)
   sends = []
+  logs = []
+  profile = null
+  aheadMs = 0
   let minted = 0
   runtime = new BotRuntime({
     store,
@@ -54,7 +63,7 @@ beforeEach(async () => {
       lastReply: async () => null
     },
     avatar: {
-      logUpdate: () => {},
+      logUpdate: (_botId, body) => logs.push(body),
       raise: async (input) => {
         await asks.ask(input)
       },
@@ -68,7 +77,15 @@ beforeEach(async () => {
     toolFreeProfile: () => {
       throw new Error('unexpected profile request')
     },
-    isBotHomeLocation: () => false
+    isBotHomeLocation: () => false,
+    mercury: {
+      engine: () => (profile === null ? 'claude' : 'mercury'),
+      blocked: () => null,
+      unattendedReady: () => profile?.unattendedReady === true,
+      refused: () => {}
+    },
+    deliveryBudget: { reserve: () => ({ ok: true }), commit: () => {}, release: () => {} },
+    now: () => Date.now() + aheadMs
   })
   asks = new BotAsks(
     runtime,
@@ -171,21 +188,75 @@ it('delivers every answer when a bot has two questions open on one item', async 
   expect(item()).toMatchObject({ status: 'working', question: null })
 })
 
-it.each([
-  ['its card', (capAskId: string) => answer(capAskId, 'Resume')],
+const resumes: [string, (capAskId: string) => unknown][] = [
+  ['its card', (capAskId) => answer(capAskId, 'Resume')],
   ['the app', () => runtime.resumeAndWake(itemId)]
-])('holds an answer to a capped item until it resumes from %s', async (_from, resume) => {
+]
+
+it.each(resumes)(
+  'holds an answer to a capped item until it resumes from %s',
+  async (_from, resume) => {
+    const question = await askCard('Ship it?')
+    const cap = await capCard()
+
+    answer(question, 'Yes')
+    await vi.waitFor(() => expect(activity('answered')).toEqual(['Yes']))
+    expect(item()).toMatchObject({ status: 'needs-you', cappedAt: expect.any(Number) })
+
+    await resume(cap)
+    await vi.waitFor(() => expect(sends).toHaveLength(1))
+    expect(sends[0]).toMatch(/resumed item .*\n.*answered your questions.*\nYes$/)
+    expect(item()).toMatchObject({ status: 'working', cappedAt: null, turns: 0 })
+  }
+)
+
+it.each(resumes)(
+  'keeps the wake of an item resumed from %s until its Mercury profile is ready',
+  async (_from, resume) => {
+    const question = await askCard('Ship it?')
+    const cap = await capCard()
+    answer(question, 'Yes')
+    await vi.waitFor(() => expect(activity('answered')).toEqual(['Yes']))
+
+    profile = { unattendedReady: false }
+    await resume(cap)
+    await vi.waitFor(() => expect(item()).toMatchObject({ status: 'working', cappedAt: null }))
+    expect(await runtime.flushSome(bot.id, 1)).toBe(0)
+    expect(runtime.deliveries.pendingCount(bot.id)).toBe(1)
+    expect(sends).toEqual([])
+
+    profile = { unattendedReady: true }
+    aheadMs = BOT_DELIVERY_REFUSAL_RECHECK_MS + 60_000
+    expect(await runtime.flushSome(bot.id, 1)).toBe(1)
+    expect(sends).toEqual([
+      expect.stringMatching(/resumed item .*\n.*answered your questions.*\nYes$/)
+    ])
+  }
+)
+
+it('leaves an item capped while its bot has no room for the wake, then resumes it with only your answers', async () => {
   const question = await askCard('Ship it?')
   const cap = await capCard()
-
   answer(question, 'Yes')
   await vi.waitFor(() => expect(activity('answered')).toEqual(['Yes']))
+  for (let wake = 0; wake < BOT_DELIVERY_PENDING_MAX; wake++) {
+    runtime.deliveries.intake({
+      botId: bot.id,
+      occurrenceKey: `wait:${wake}`,
+      source: 'wait',
+      trigger: { botId: bot.id, kind: 'timer', askedBy: 'timer', title: 'Timer', text: 'Wake' }
+    })
+  }
+
+  answer(cap, 'Resume')
+  await vi.waitFor(() =>
+    expect(logs).toContainEqual({ event: 'delivery-full', title: 'Check release' })
+  )
   expect(item()).toMatchObject({ status: 'needs-you', cappedAt: expect.any(Number) })
 
-  await resume(cap)
-  await vi.waitFor(() => expect(sends).toHaveLength(1))
-  expect(sends[0]).toMatch(/resumed item .*\n.*answered your questions.*\nYes$/)
-  expect(item()).toMatchObject({ status: 'working', cappedAt: null, turns: 0 })
+  runtime.deliveries.cancelWaiting(bot.id, 'discarded', () => true)
+  expect(await runtime.resumeAndWake(itemId)).toMatchObject({ status: 'working', cappedAt: null })
+  expect(sends).toEqual([expect.stringMatching(/answered your questions.*\nYes$/)])
 })
 
 it('cancels a capped item from its card after another question was answered', async () => {
