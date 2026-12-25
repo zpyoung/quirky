@@ -12,6 +12,7 @@ import {
   hostTestOperationId,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data'
+import { openRigTurnFor } from './structured-agent-session-queued-rig-turn.test-fixture'
 import { AgentSessionOptionRejectedError } from './structured-agent-session-option-error'
 
 let rig: QueuedMessageTestRig
@@ -200,6 +201,43 @@ it('steers a matching choice but holds a different one for a new turn', async ()
     model: 'model-a',
     effort: 'low'
   })
+})
+
+async function runningTurnWith(carried?: Readonly<Record<string, string>>): Promise<string> {
+  const first = rig.send('first', undefined, { carried })
+  expect(await first.result).toMatchObject({ ok: true })
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+  await rig.settleAccepted(first.id, 'a')
+  await openRigTurnFor(rig, first.id)
+  return first.id
+}
+
+it.each([
+  ['plan', 'default'],
+  ['default', 'plan']
+])('holds a message sent in another mode for its own turn: %s to %s', async (running, picked) => {
+  const first = await runningTurnWith({ interactionMode: running })
+  const other = rig.send('other mode', undefined, { carried: { interactionMode: picked } })
+  expect(await other.result).toMatchObject({ ok: true })
+  const { loop } = rig.host.collaboratorsForTests().conversationDelivery
+  await eventually(() => expect(loop.isRunning(SESSION)).toBe(false))
+  expect((await rig.submission(other.id))?.handedOverAt).toBeUndefined()
+  expect(rig.dispatch).toHaveBeenCalledTimes(1)
+
+  await openRigTurnFor(rig, first, 'interrupted')
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  expect(rig.dispatch.mock.calls[1]?.[0].executionOptions).toEqual({ interactionMode: picked })
+})
+
+it.each([
+  ['unset', undefined, { interactionMode: 'default' }],
+  ['default', { interactionMode: 'default' }, undefined]
+])('steers when one message leaves the default mode unset: %s first', async (_, first, second) => {
+  await runningTurnWith(first)
+  expect(await rig.send('same mode', undefined, { carried: second }).result).toMatchObject({
+    ok: true
+  })
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
 })
 
 it.each(['before', 'during', 'after'])(
