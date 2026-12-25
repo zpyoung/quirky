@@ -170,6 +170,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['projectActivity', 1],
   ['languageNavigation', 1],
   ['reviewNotes', 1],
+  ['approvedRequirements', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],

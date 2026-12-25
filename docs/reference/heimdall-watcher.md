@@ -1010,7 +1010,8 @@ approval event. The event is the actor: Heimdall's approval command carries no p
 starts a complete scenario (`### SC-2: …` or `### Scenario: …` with Given, When and Then) is one
 requirement too, with its heading and every line up to the next scenario or heading of that level. It is
 named by its ID or title, so it keeps its requirement ID when it moves. Text outside both is reported as not
-captured. Above 100 entries, neighbours share a requirement.
+captured. When a source has more entries than an objective can track, neighbours
+share a requirement.
 
 **Changing scope.** `heimdall propose-requirements <watcherId> --file change.json` takes one request:
 

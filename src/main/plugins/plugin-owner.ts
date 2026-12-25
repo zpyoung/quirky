@@ -11,6 +11,7 @@ import {
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
 import { sessionsOwner } from './plugin-sessions-owner'
+import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
@@ -24,6 +25,8 @@ import {
 } from '../../shared/plugins/plugin-consent-state'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { requireHeimdallKernel } from '../runtime/rpc/methods/fork-heimdall/kernel-binding'
+import { requireHeimdallObjectiveStore } from '../runtime/rpc/methods/fork-heimdall-objective/objective-binding'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import {
   applyPluginConsent,
@@ -83,6 +86,10 @@ export function pluginOwnerOptions(
       updateFolder: (id, updates) => runtime.updateFolderWorkspace(id, updates),
       worktree: (selector) => runtime.showManagedWorktree(selector),
       updateWorktree: (selector, updates) => runtime.updateManagedWorktreeMeta(selector, updates)
+    }),
+    approvedRequirements: approvedRequirementsOwner({
+      watchers: () => requireHeimdallKernel(runtime).list(),
+      requirements: () => requireHeimdallObjectiveStore(runtime).requirements
     }),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),

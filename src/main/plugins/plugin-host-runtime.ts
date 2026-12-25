@@ -194,6 +194,10 @@ export function createPluginWorkerRuntime(
             add: method('reviewNotes.add'),
             status: method('reviewNotes.status')
           },
+          approvedRequirements: {
+            list: method('approvedRequirements.list'),
+            read: method('approvedRequirements.read')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

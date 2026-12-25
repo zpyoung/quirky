@@ -1706,6 +1706,34 @@ The phone has no review for a folder, so there the note waits for the desktop. D
 
 One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
 
+### Approved requirements
+
+`approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
+objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
+`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+them. Nothing here approves, changes or starts anything.
+
+- `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
+  with its `workspaceId`, `status`, approved `revision` and `sourceDigest`. `workspaceId` is null when the
+  worktree was removed. `status` is `approved`, `awaiting-approval`, `not-tracked`, `unsupported` or
+  `unreadable`; only `approved` has requirements to read.
+- `ctx.approvedRequirements.read({ projectKey, objectiveId, revision, cursor })` returns the requirements of
+  the approved revision, or of an earlier one. An answer is at most 48 KiB. A longer text goes on in the next
+  page: `offset` says where a part starts, and `more` that another follows.
+
+A `cursor` belongs to one revision. If the owner approves a newer one between pages, the rest of the old one
+still arrives, with `current: false`. Start again without the cursor. A requirement ID that is no longer in
+the list is retired.
+
+`changePending` says that a newer proposal waits for the owner, never what it says. `sourceChanged` says that
+the brief or plan the objective was enrolled with differs from the approved one. A `sourceId` that is free
+text or a path arrives as null.
+
+`{ state: 'unavailable' }` means that Heimdall isn't running on this host, not that there are no objectives.
+An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
+projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
+answers for its own objectives.
+
 ### Captures
 
 `captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
