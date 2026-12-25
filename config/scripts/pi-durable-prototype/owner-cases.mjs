@@ -69,8 +69,13 @@ const together = {
   async run(host) {
     const contenders = [host.startRival(), host.startRival()]
     const answers = await Promise.all(contenders.map((contender) => contender.started()))
-    host.note({ contenders: answers.map(({ type }) => type).toSorted() })
-    host.follow(contenders[answers.findIndex(({ type }) => type === 'ready')])
+    const types = answers.map(({ type }) => type).toSorted()
+    host.note({ contenders: types })
+    const owner = contenders[answers.findIndex(({ type }) => type === 'ready')]
+    if (!owner) {
+      throw new Error(`neither worker became the owner: ${types.join(', ')}`)
+    }
+    host.follow(owner)
     await host.send('request-1', 'plan: edit:x')
     await host.finished()
   },

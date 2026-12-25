@@ -2,8 +2,8 @@
   "worker": "0.1.0",
   "library": "1.11.0",
   "esbuild": "0.28.2",
-  "bytes": 418979,
-  "sha256": "fb49c23d99cae57b86ea355889fad6369720e6787b8cb33f90bc19cb70186eb1",
+  "bytes": 418987,
+  "sha256": "6340baabb5ed0fdadc3503f5bdd23dfad5be42ebf7d979ae56bbb5ff41ea91a6",
   "importsOutsideNode": [],
   "packages": [
     "@earendil-works/chord@1.11.0 (MIT)",
