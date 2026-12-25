@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
+import { VIEW_PRODUCER_EXAMPLES } from '../../shared/view-spec/view-producer-examples'
 
 const SESSION_NOTE =
   'Runs only inside a Quirky chat: the chat is the one named by QUIRKY_AGENT_SESSION_ID.'
@@ -12,8 +13,28 @@ const VERSION_NOTE =
   '--expected-version is the version you read. It is required for a view that asks for a decision; if the view has moved on, nothing changes and the stale-version error names the current version. Read the view again with quirky view get before you retry.'
 const DECISION_NOTE =
   'Add "interaction": {"version": 1, "mode": "action"|"form", "text": "<the decision in plain text>"} beside title and root to ask for one decision. A host that cannot show it opens a read-only summary and sets readOnlySummary. When the result has nextSteps, also ask in your message.'
+const GUIDE_NOTE =
+  'quirky view guide prints the spec format, every component and complete examples to start from.'
+const ANSWER_NOTE =
+  'An answer arrives as an ordinary user message; no command waits for it, and it approves no tool, command or permission.'
 
 export const VIEW_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['view', 'guide'],
+    summary: 'Print how to show a view in a chat, or one complete example spec',
+    usage: 'quirky view guide [--example <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'example'],
+    notes: [
+      'Read-only. The guide covers what the connected host supports.',
+      `--example prints one spec and needs no host. Examples: ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}.`,
+      'quirky view list and quirky view show are about saved workspace views, not views in a chat.'
+    ],
+    examples: [
+      'quirky view guide',
+      'quirky view guide --example comparison > view.json',
+      'quirky view guide --example form --json'
+    ]
+  },
   {
     path: ['view', 'open'],
     summary: 'Show a visual (page, diagram or view spec) in this chat',
@@ -30,9 +51,11 @@ export const VIEW_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       SESSION_NOTE,
+      GUIDE_NOTE,
       SPEC_NOTE,
       '--html wraps a file as an html node and --mermaid wraps a file as a diagram node; the title defaults to the file name.',
       DECISION_NOTE,
+      ANSWER_NOTE,
       RETRY_NOTE
     ],
     examples: [

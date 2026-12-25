@@ -51,7 +51,7 @@
         "refusedValues": "The host didn't accept these answers. Check the marked fields.",
         "refused": "The host didn't accept your answer. Try again.",
         "passive": "This card can't take an answer. Reply in a message.",
-        "unsupported": "This chat's host can't take answers from a card. Update Quirky there, or reply in a message.",
+        "unsupported": "This chat's host isn't taking answers from cards: they're turned off there, or Quirky there needs an update. Reply in a message.",
         "closed": "The agent closed this card without an answer.",
         "checking": "Checking whether this chat takes answers…",
         "disconnected": "Connecting to this chat…",

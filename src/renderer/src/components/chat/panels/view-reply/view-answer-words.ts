@@ -163,7 +163,7 @@ export function phaseWords(
         case 'unsupported':
           return translate(
             'components.chat.viewReply.unsupported',
-            "This chat's host can't take answers from a card. Update Quirky there, or reply in a message."
+            "This chat's host isn't taking answers from cards: they're turned off there, or Quirky there needs an update. Reply in a message."
           )
         case 'closed':
           return translate(

@@ -45,6 +45,8 @@ function registerAliases(code: StableErrorCode, names: readonly string[], reason
 }
 
 registerAliases('invalid_argument', [
+  'invalid_spec',
+  'invalid_patch',
   'plugin_agent_chat_only',
   MENTION.handleInvalid,
   MENTION.handleReserved,

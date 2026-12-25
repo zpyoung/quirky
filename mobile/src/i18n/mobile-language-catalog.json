@@ -1330,11 +1330,11 @@
     "zh": "此卡片无法作答。请用消息回复。"
   },
   "session.decision.unsupported": {
-    "es": "Para responder desde esta tarjeta, hace falta una versión más reciente de Quirky en tu ordenador o en el host de este chat. Responde con un mensaje.",
-    "fr": "Pour répondre depuis cette carte, il faut une version plus récente de Quirky sur votre ordinateur ou sur l’hôte de ce chat. Répondez par un message.",
-    "ja": "このカードから回答するには、コンピューターまたはこのチャットのホストの Quirky を新しいバージョンに更新する必要があります。メッセージで返信してください。",
-    "ko": "이 카드에서 답변하려면 컴퓨터 또는 이 채팅 호스트의 Quirky를 최신 버전으로 업데이트해야 합니다. 메시지로 답장하세요.",
-    "zh": "需要先将电脑或此聊天主机上的 Quirky 更新到较新版本，才能通过此卡片回答。请用消息回复。"
+    "es": "El host de este chat no admite respuestas desde tarjetas: están desactivadas allí, o hay que actualizar Quirky en ese host o en tu ordenador. Responde con un mensaje.",
+    "fr": "L’hôte de ce chat n’accepte pas les réponses depuis les cartes : elles y sont désactivées, ou Quirky doit être mis à jour sur cet hôte ou sur votre ordinateur. Répondez par un message.",
+    "ja": "このチャットのホストはカードからの回答を受け付けていません。ホストでオフになっているか、ホストまたはコンピューターの Quirky を更新する必要があります。メッセージで返信してください。",
+    "ko": "이 채팅의 호스트가 카드 답변을 받지 않습니다. 호스트에서 꺼져 있거나, 호스트 또는 컴퓨터의 Quirky를 업데이트해야 합니다. 메시지로 답장하세요.",
+    "zh": "此聊天的主机不接受通过卡片回答：可能已在该主机上关闭，或需要更新该主机或电脑上的 Quirky。请用消息回复。"
   },
   "session.decision.checking": {
     "es": "Comprobando si este chat admite respuestas…",

@@ -26,6 +26,8 @@ describe('normalizeErrorCode', () => {
     ['terminal_handle_stale', 'conflict', 'terminal_handle_stale'],
     ['stale_delivery', 'conflict', 'stale_delivery'],
     ['conflict', 'conflict', 'conflict'],
+    ['invalid_spec', 'invalid_argument', 'invalid_spec'],
+    ['invalid_patch', 'invalid_argument', 'invalid_patch'],
     ['plugin_agent_chat_only', 'invalid_argument', 'plugin_agent_chat_only'],
     ['plugin_agent_busy', 'conflict', 'plugin_agent_busy'],
     ['plugin_approval_stale', 'conflict', 'plugin_approval_stale'],

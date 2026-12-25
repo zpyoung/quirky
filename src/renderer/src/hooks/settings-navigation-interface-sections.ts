@@ -3,6 +3,7 @@ import { getChatAppearanceSearchEntries } from '@/components/settings/chat-appea
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat-behavior-search'
 import { getNewChatEngineSearchEntry } from '@/components/settings/chat-new-chat-engine-search'
 import { getChatNamingSearchEntry } from '@/components/settings/chat-naming-search'
+import { getChatCardAnswersSearchEntry } from '@/components/settings/chat-card-answers-search'
 import { getChatInlineVisualsSearchEntry } from '@/components/settings/chat-inline-visuals-search'
 import { getChatPermissionSearchEntry } from '@/components/settings/chat-permission-search'
 import { getChatProvidersSearchEntry } from '@/components/settings/chat-providers-search'
@@ -56,7 +57,8 @@ export function buildInterfaceSettingsSections({
               getNewChatEngineSearchEntry(),
               getChatProvidersSearchEntry(),
               getChatNamingSearchEntry(),
-              getChatInlineVisualsSearchEntry()
+              getChatInlineVisualsSearchEntry(),
+              getChatCardAnswersSearchEntry()
             ]
           : [])
       ],

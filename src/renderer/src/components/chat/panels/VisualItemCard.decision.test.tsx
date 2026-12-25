@@ -394,7 +394,7 @@ describe('controls that cannot answer', () => {
       ACTION,
       {},
       { support: 'unsupported' },
-      "This chat's host can't take answers from a card. Update Quirky there, or reply in a message."
+      "This chat's host isn't taking answers from cards: they're turned off there, or Quirky there needs an update. Reply in a message."
     ],
     ['a closed view', ACTION, { closed: true }, {}, 'The agent closed this card without an answer.']
   ] as const)('are off for %s, which says so', (_label, spec, body, overrides, words) => {

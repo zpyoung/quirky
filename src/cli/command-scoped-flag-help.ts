@@ -7,6 +7,14 @@ const FILE_OPEN_FOCUS_HELP =
 const REVIEW_HOST_HELP =
   '--host <host>          The host that owns the worktree: local, ssh:<id>, runtime:<id> or a name from quirky host list'
 
+const VIEW_ID_HELP = '--id <viewId>          Chat view id printed by quirky view open'
+const VIEW_REVISION_HELP = {
+  id: VIEW_ID_HELP,
+  'expected-version': '--expected-version <n> Change the view only if it is still at this version',
+  'operation-id':
+    '--operation-id <id>    Retry an unconfirmed run by the operationId it printed, without repeating it'
+}
+
 /** Per-command flag help, kept out of the shared help chain it would crowd. */
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent send': {
@@ -49,6 +57,20 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'include-archived': '--include-archived     Include archived workspaces',
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
+  'view guide': {
+    example: '--example <name>       Print one complete example spec instead of the guide'
+  },
+  'view open': {
+    title: '--title <text>         Title of the view, over the one in the spec',
+    'operation-id': VIEW_REVISION_HELP['operation-id']
+  },
+  'view update': {
+    ...VIEW_REVISION_HELP,
+    title: '--title <text>         Title when the view comes from --html or --mermaid'
+  },
+  'view patch': VIEW_REVISION_HELP,
+  'view get': { id: VIEW_ID_HELP },
+  'view close': VIEW_REVISION_HELP,
   'view show': {
     view: '--view <id|name>       Saved view from view list; same as the positional',
     id: '--id <viewId>          Chat view to print instead, as view get does'

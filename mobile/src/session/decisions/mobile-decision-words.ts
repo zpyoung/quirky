@@ -149,7 +149,7 @@ function phaseWords(
         case 'unsupported':
           return t(
             'session.decision.unsupported',
-            "This card needs a newer Quirky on your computer or this chat's host before it can take an answer. Reply in a message."
+            "This chat's host isn't taking answers from cards: they're turned off there, or Quirky on it or on your computer needs an update. Reply in a message."
           )
         case 'closed':
           return t('session.decision.closed', 'The agent closed this card without an answer.')

@@ -199,6 +199,8 @@ export type StructuredAgentSessionHostDeps = {
   modelCatalog?: AgentModelCatalogService
   /** The chat-naming job: its last failure per chat, and the user's request to run it again. */
   conversationNaming?: StructuredAgentSessionConversationNaming
+  /** Whether this host takes answers from views, read at each one; absent, it does. */
+  takesViewAnswers?: () => boolean
   /** What the unified skill catalog reads from the runtime; absent, only chats the launch side
    *  registered show shared skills. */
   sharedSkills?: StructuredAgentSessionSharedSkillsDeps
