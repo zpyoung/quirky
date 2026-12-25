@@ -282,7 +282,8 @@ What the answer never claims:
 
 `retries` keeps two limits apart. `attempts` is how often something runs again, and `delay` is how long
 each pause is. A capped delay with `no_cap_found` for attempts goes on for as long as the step fails, and
-is listed as `no_retry_cap_found`. A retry isn't unrolled: it is one entry, whatever its limit.
+is listed as `no_retry_cap_found`. A retry isn't unrolled: it is one entry, whatever its limit. `handler`
+means that a fallback calls the same target again, perhaps with other arguments.
 
 Methods on values the index can't place count as effects unless they are named like a read (`get`, `has`,
 `is`). `effect_before_failure` and `repeated` can therefore mark a call that has none.

@@ -1,4 +1,4 @@
-import type { ModuleFacts, SourceRange } from '../extraction/module-facts'
+import type { JumpFact, ModuleFacts, SourceRange } from '../extraction/module-facts'
 import { isWithin, regionsAround, tryStatementOf } from '../flow/region-tree'
 import type { Recovery } from './failure-contract'
 
@@ -48,7 +48,7 @@ export class BlockEndings {
       })),
       ...jumps.map((jump) => ({
         ...jump,
-        ends: jump.labelled
+        ends: this.isElsewhere(jump)
           ? ('jumps_to_label' as const)
           : jump.kind === 'break' && this.isInSwitch(jump.region)
             ? ('leaves_switch' as const)
@@ -57,6 +57,13 @@ export class BlockEndings {
     ]
       .filter((one) => one.owner === owner)
       .sort((a, b) => a.sequence - b.sequence)
+  }
+
+  /** Whether a label can take a jump out of the nearest loop. `continue` only ever names a loop. */
+  private isElsewhere({ kind, labelled, region }: JumpFact): boolean {
+    const { regions } = this.facts
+    const loops = [...regionsAround(regions, region)].filter((at) => LOOPS.has(regions[at]!.kind))
+    return labelled === true && (kind === 'break' || loops.length > 1)
   }
 
   private isInSwitch(region: number | null): boolean {

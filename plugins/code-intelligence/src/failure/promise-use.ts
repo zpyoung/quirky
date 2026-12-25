@@ -1,4 +1,4 @@
-import type { ModuleFacts, SourceRange } from '../extraction/module-facts'
+import type { SourceRange } from '../extraction/module-facts'
 import { encloses } from '../behavior/source-ranges'
 import type { IndexedModule } from '../flow/indexed-modules'
 
@@ -30,14 +30,6 @@ export function joinOf(module: IndexedModule, at: number): (typeof JOINS)[number
 
 function sameStart(a: SourceRange, b: SourceRange): boolean {
   return a[0] === b[0] && a[1] === b[1]
-}
-
-/** Whether a `return` gives what a call gives, or what is made of it. */
-export function isReturned({ exits, calls }: ModuleFacts, at: number): boolean {
-  const { owner, range } = calls[at]!
-  return exits.some(
-    (exit) => exit.kind === 'return' && exit.owner === owner && encloses(exit.range, range)
-  )
 }
 
 export function promiseUse(module: IndexedModule, at: number): PromiseUse {

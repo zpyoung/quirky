@@ -26,6 +26,7 @@ it('ends on a cycle and on repeats without a cap, and says that none was found',
   }
 }
 async function round() {
+  await pause()
   await work()
   await run()
 }`)
@@ -43,12 +44,78 @@ async function round() {
     ['duplicate_dispatch', 'none_found'],
     ['no_retry_cap_found', undefined]
   ])
+  // The loop around `round` repeats what `round` did before the failure.
+  const [round] = result.frames
+  expect(
+    result.steps.find(({ frame, name }) => frame === round?.id && name === 'remote.api.pause')
+  ).toMatchObject({
+    notes: ['effect_before_failure', 'repeated', 'no_idempotency_evidence']
+  })
 
   expect(await ask()).toEqual(result)
   // An index with another file gives other IDs, and the same verdict on each step.
   const verdicts = ({ steps }: typeof result) => steps.map(({ category, name }) => [category, name])
   const { result: rebuilt } = await analyzedFailure({ ...source, 'src/more.ts': '' }, QUESTION)
   expect(verdicts(rebuilt)).toEqual(verdicts(result))
+})
+
+it.each([
+  [
+    'a handler gets back through another function',
+    `export async function run(attempt = 0) {
+  try { await work() } catch { await again(attempt + 1) }
+}
+async function again(attempt: number) {
+  if (attempt > 2) return
+  await pause()
+  await run(attempt)
+}`,
+    {
+      form: 'recursion',
+      repeats: 'again',
+      attempts: { state: 'capped', value: 2 },
+      delay: { state: 'computed' }
+    },
+    ['duplicate_dispatch']
+  ],
+  [
+    'a caller asks again because the fallback gave nothing',
+    `export async function run() {
+  while (true) { if (await attempt()) return }
+}
+async function attempt() {
+  const made = await work().catch(() => null)
+  return made
+}`,
+    { form: 'loop', repeats: 'attempt', attempts: { state: 'no_cap_found' } },
+    ['duplicate_dispatch', 'no_retry_cap_found']
+  ],
+  [
+    'a label names the loop around the handler',
+    `export async function run() {
+  each: for (let at = 0; at < 3; at += 1) {
+    try { await work(); return } catch { continue each }
+  }
+}`,
+    { form: 'loop', repeats: 'work', attempts: { state: 'capped', value: 3 } },
+    ['duplicate_dispatch']
+  ]
+])('finds a retry when %s', async (_name, run, retry, risks) => {
+  const { result } = await analyzedFailure(files(run), QUESTION)
+  expect(result.retries).toMatchObject([retry])
+  expect(result.risks.map(({ kind }) => kind)).toEqual(risks)
+})
+
+it('counts a function that calls itself as one retry', async () => {
+  const run = "export async function run() { try { await fetch('a') } catch { await run() } }"
+  const at = run.indexOf('fetch')
+  const { result } = await analyzedFailure(
+    { 'src/run.ts': run },
+    { ...QUESTION, target: { path: 'src/run.ts', range: [1, at, 1, at + "fetch('a')".length] } }
+  )
+  expect(result.retries).toMatchObject([
+    { form: 'recursion', repeats: 'run', attempts: { state: 'no_cap_found' } }
+  ])
 })
 
 it('reports a rejection that nothing handles', async () => {

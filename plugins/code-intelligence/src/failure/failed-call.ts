@@ -10,7 +10,7 @@ import { BlockEndings, type Endings } from './block-endings'
 import type { StepReason } from './failure-contract'
 import type { Delivery, FoundRecovery, FrameOutcome, LoopTurn } from './frame-outcome'
 import type { ListedStep } from './listed-steps'
-import { isReturned, promiseUse } from './promise-use'
+import { promiseUse } from './promise-use'
 import {
   StepLedger,
   citedExits,
@@ -60,6 +60,7 @@ export class FailedCall {
           reason: 'fallback_value',
           basis: [this.ledger.cite(this.at, 'failure')]
         })
+        this.takesTurn()
         return this.outcome('fallback_value', 'recovered', null)
       case 'callback':
         return this.lost('callback_receiver_unknown')
@@ -189,7 +190,7 @@ export class FailedCall {
       const resume = this.ledger.lastOf(tried)
       if (!ends.has('throws')) {
         this.after(statement, resume, ends, cite)
-        const value = this.givesValue(handler, resume)
+        const value = this.givesValue(resume, handler)
         return this.outcome(
           handling,
           varies ? 'depends' : 'recovered',
@@ -297,11 +298,8 @@ export class FailedCall {
       return this.unnoticed(false)
     }
     const { sequence } = calls[by]!
-    const loop = this.loopAround(this.region)
+    const loop = this.takesTurn()
     const later = this.ledger.onward(sequence)
-    if (loop !== null) {
-      this.turn = { loop, from: this.region }
-    }
     const [inside, outside] = [
       later.filter(({ region }) => loop === null || isWithin(regions, region, loop)),
       later.filter(({ region }) => loop !== null && !isWithin(regions, region, loop))
@@ -315,7 +313,7 @@ export class FailedCall {
     return this.outcome(
       'awaited',
       this.ledger.doubt ? 'depends' : 'recovered',
-      isReturned(this.module.facts, by) ? { delivery: 'value', certain: false } : null
+      this.givesValue(sequence) ? { delivery: 'value', certain: false } : null
     )
   }
 
@@ -495,15 +493,22 @@ export class FailedCall {
     })
   }
 
+  /** Notes the loop around the failed step, which can go on once the failure is a value. */
+  private takesTurn(): number | null {
+    const loop = this.loopAround(this.region)
+    this.turn = loop === null ? null : { loop, from: this.region }
+    return loop
+  }
+
   /** Whether the caller gets an answer that a handler gave, or the code after it. */
-  private givesValue(handler: number, resume: number): boolean {
+  private givesValue(resume: number, handler?: number): boolean {
     const { regions, exits } = this.module.facts
     return exits.some(
       ({ kind, value, region, owner, sequence }) =>
         kind === 'return' &&
         owner === this.node.symbol &&
         value !== undefined &&
-        (sequence > resume || isWithin(regions, region, handler))
+        (sequence > resume || (handler !== undefined && isWithin(regions, region, handler)))
     )
   }
 

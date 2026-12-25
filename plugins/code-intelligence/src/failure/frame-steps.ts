@@ -1,6 +1,7 @@
 import type { AskedCondition } from '../behavior/retry-policy'
 import type { FlowNode } from '../flow/indexed-modules'
 import type { FailureCitation, StepNote } from './failure-contract'
+import type { CallSite } from './flow-reach'
 import { asksForWork, cancels, hasEffect, runsCallbacks, type ListedStep } from './listed-steps'
 import { mayCompensate, undone } from './compensating-names'
 import type { NestedEffects } from './nested-effects'
@@ -68,11 +69,12 @@ export function ownEffects(
 /** Marks what a reader has to look at: effects that stay, that repeat, and that may be undone. */
 export function annotated(
   steps: readonly FrameStep[],
-  failed: { name: string; sequence: number; cite: FailureCite },
+  failed: { name: string; call: CallSite; cite: FailureCite },
   isRepeated: (step: FrameStep) => boolean
 ): FrameStep[] {
+  const { sequence } = failed.call.module.facts.calls[failed.call.at]!
   const isEarlier = ({ root, reason }: FrameStep) =>
-    root.step.sequence < failed.sequence || reason === 'started_alongside'
+    root.step.sequence < sequence || reason === 'started_alongside'
   const role: FailureCitation['role'] = 'step'
   const earlier = [
     ...steps

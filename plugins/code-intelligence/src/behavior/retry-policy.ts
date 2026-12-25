@@ -50,6 +50,15 @@ export type RetryPolicy = {
 
 type Way = { node: FlowNode; up: Way | null; byName: boolean; through: number | null }
 
+/** A way from where it starts to where it ends. */
+function waysTo(last: Way): Way[] {
+  const ways: Way[] = []
+  for (let way: Way | null = last; way; way = way.up) {
+    ways.unshift(way)
+  }
+  return ways
+}
+
 function lastName(label: string): string {
   return label.split('.').at(-1)!
 }
@@ -88,8 +97,26 @@ export class RetryPolicies {
     return way && this.policy(node, at, way)
   }
 
+  /** What a call runs on the way back to a function, or null when it isn't seen to get there. */
+  wayFrom(
+    { module }: FlowNode,
+    at: number,
+    goal: FlowNode
+  ): { nodes: FlowNode[]; conditions: AskedCondition[] } | null {
+    const target = module.target(module.links.calls[at]!.target)
+    const start = target.to === 'symbol' ? this.modules.node(target) : null
+    // A name alone doesn't show that a call gets back, and here nothing else would say so.
+    const way = start && this.wayBack([start], goal, { byName: false })
+    const ways = way ? waysTo(way) : []
+    return way && { nodes: ways.map(({ node }) => node), conditions: this.along(ways) }
+  }
+
   /** The calls that lead from a callback to a function, or null when none were found. */
-  private wayBack(starts: readonly FlowNode[], goal: FlowNode): Way | null {
+  private wayBack(
+    starts: readonly FlowNode[],
+    goal: FlowNode,
+    { byName: named }: { byName: boolean } = { byName: true }
+  ): Way | null {
     const queue: { way: Way; depth: number }[] = starts.map((node) => ({
       way: { node, up: null, byName: false, through: null },
       depth: 0
@@ -101,7 +128,7 @@ export class RetryPolicies {
       }
       for (const { node, byName, through } of depth < MAX_DEPTH ? this.next(way.node) : []) {
         const key = nodeKey(node)
-        if (!seen.has(key) && queue.length < MAX_VISITS) {
+        if (!seen.has(key) && queue.length < MAX_VISITS && (named || !byName)) {
           seen.add(key)
           queue.push({ way: { node, up: way, byName, through }, depth: depth + 1 })
         }
@@ -135,22 +162,8 @@ export class RetryPolicies {
     const steps = this.reader.steps.of(node, asWritten)
     const own = steps.find((step) => step.kind === 'call' && step.at === at)
     const conditions = (own?.conditions ?? []).map((condition) => ({ module, condition }))
-    const ways: Way[] = []
-    for (let way: Way | null = last; way; way = way.up) {
-      ways.unshift(way)
-    }
-    const along = ways.flatMap(({ up, through }) => {
-      const from = up?.node
-      const step =
-        from &&
-        this.reader.steps
-          .of(from, asWritten)
-          .find((one) => one.kind === 'call' && one.at === through)
-      return from && step
-        ? step.conditions.map((condition) => ({ module: from.module, condition }))
-        : []
-    })
-    const all = [...conditions, ...along]
+    const ways = waysTo(last)
+    const all = [...conditions, ...this.along(ways)]
     const asked = this.questions(all)
     const limit = this.limit(asked)
     return {
@@ -162,6 +175,21 @@ export class RetryPolicies {
       terms: this.terms(asked.filter(({ term }) => term !== limit?.term)),
       byName: ways.some((way) => way.byName)
     }
+  }
+
+  /** What has to hold for each call on a way to run. */
+  private along(ways: readonly Way[]): AskedCondition[] {
+    return ways.flatMap(({ up, through }) => {
+      const from = up?.node
+      const step =
+        from &&
+        this.reader.steps
+          .of(from, asWritten)
+          .find((one) => one.kind === 'call' && one.at === through)
+      return from && step
+        ? step.conditions.map((condition) => ({ module: from.module, condition }))
+        : []
+    })
   }
 
   /** The number that ends repeats which go on while these conditions hold. */

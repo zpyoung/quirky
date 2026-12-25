@@ -120,6 +120,29 @@ export class FailureAnalysis {
         ;(caller.site.scope === 'flow' ? inside : outside).push(caller)
       }
     }
+    const rerun = this.rerun()
+    for (const frame of this.frames) {
+      const { id, retries } = frame
+      frame.steps = annotated(
+        frame.steps,
+        frame,
+        (step) => rerun.has(id) || retries.some((retry) => retry.again(step))
+      )
+    }
+  }
+
+  /** The frames a failure came through before one that retries, which calls their functions again. */
+  private rerun(): ReadonlySet<string> {
+    const parents = new Map(this.frames.map(({ id, parent }) => [id, parent]))
+    const found = new Set<string>()
+    for (const { retries, parent } of this.frames) {
+      let at = retries.length > 0 ? parent : null
+      while (at !== null && !found.has(at)) {
+        found.add(at)
+        at = parents.get(at) ?? null
+      }
+    }
+    return found
   }
 
   private frame({ site, parent, flow }: Waiting): FoundFrame {
@@ -141,11 +164,7 @@ export class FailureAnalysis {
     }))
     const inside = parent === null && step ? ownEffects({ node, step, cite }, this.effects) : []
     const last = found.findLastIndex(({ root }) => root.step.sequence < sequence)
-    const steps = annotated(
-      [...found.slice(0, last + 1), ...inside, ...found.slice(last + 1)],
-      { name, sequence, cite },
-      (one) => retries.some((retry) => retry.again(one))
-    )
+    const steps = [...found.slice(0, last + 1), ...inside, ...found.slice(last + 1)]
     this.unknowns.push(
       ...(isUnknown(outcome.reason) ? [{ reason: outcome.reason, name, cite }] : []),
       ...(module.facts.state === 'indexed' ? [] : [{ reason: 'syntax_errors' as const, cite }]),

@@ -166,54 +166,51 @@ export class RepeatedAttempts {
     })
   }
 
-  /** A handler that makes the failed call again, or calls the function it is in. */
+  /** A handler that calls the same target again, or something that gets back to its own function. */
   private handlers(failed: Failed): FoundRetry[] {
     const { node, outcome } = failed
     const first = this.failedStep(failed)
     return failed.steps.flatMap((found): FoundRetry[] => {
-      const { node: around, step, root, category, conditions } = found
+      const { node: around, step, root, through, category, conditions } = found
       const runs = category === 'recovered' || category === 'affected'
       if (!first || step.kind !== 'call' || !runs) {
         return []
       }
-      const recurses = this.leadsTo(around, step.at, node)
-      if (!recurses && (step.key !== first.key || step.name !== first.name)) {
+      const back = this.policies.wayFrom(root.node, root.step.at, node)
+      // What a call that gets back does on its way is part of the same retry.
+      if (back ? through.length > 0 : step.key !== first.key || step.name !== first.name) {
         return []
       }
       const handlers = outcome.recoveries.flatMap(({ kind, cites }) =>
         kind === 'catch' ? cites.filter(({ role }) => role === 'handler') : []
       )
-      const wait = this.wait(
-        root.node,
-        handlers.map(({ range }) => range).filter((range) => encloses(range, root.step.range))
-      )
-      const limit = recurses ? this.policies.limitOf(conditions) : null
+      // The last function on the way back is the failed one, whose own pauses come before the failure.
+      const helpers = back?.nodes.slice(0, -1) ?? []
+      const wait = [
+        this.wait(
+          root.node,
+          handlers.map(({ range }) => range).filter((range) => encloses(range, root.step.range))
+        ),
+        ...helpers.map((one) => this.wait(one, [one.module.facts.symbols[one.symbol!]!.range]))
+      ].find((found) => found !== null)
+      const asked = [...conditions, ...(back?.conditions ?? [])]
+      const limit = back ? this.policies.limitOf(asked) : null
       const cite: FailureCite = { module: around.module, range: step.range, role: 'step' }
       return [
         {
-          form: recurses ? 'recursion' : 'handler',
+          form: back ? 'recursion' : 'handler',
           repeats: step.name,
-          attempts: recurses ? attemptsOf(limit) : { state: 'once' },
+          attempts: back ? attemptsOf(limit) : { state: 'once' },
           delay: wait ? delayOf(wait) : { state: 'none_found' },
-          conditions,
+          conditions: asked,
           cites: [cite, ...(limit?.cites ?? []).map(asCite), ...(wait?.cites ?? []).map(asCite)],
-          again: () => recurses,
+          again: () => back !== null,
           unknowns: [
             ...unproven('limit_source_unproven', limit),
-            ...unproven('delay_source_unproven', wait)
+            ...unproven('delay_source_unproven', wait ?? null)
           ]
         }
       ]
     })
-  }
-
-  private leadsTo({ module }: FlowNode, at: number, goal: FlowNode): boolean {
-    const target = module.target(module.links.calls[at]!.target)
-    return (
-      target.to === 'symbol' &&
-      target.path === goal.module.path &&
-      goal.symbol !== null &&
-      goal.module.symbol(target.symbol) === goal.symbol
-    )
   }
 }

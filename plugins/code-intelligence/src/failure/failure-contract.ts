@@ -222,7 +222,10 @@ const flow = z.strictObject({
 const retry = z.strictObject({
   id: digestSchema,
   frame: digestSchema,
-  /** `recursion`: a handler calls the function it is in. `handler`: it makes the same call again. */
+  /**
+   * `recursion`: a handler gets back to the function it is in. `handler`: it calls the same target
+   * again. Its arguments can differ.
+   */
   form: z.enum(['loop', 'timer', 'handler', 'recursion']),
   /** What runs again. */
   repeats: z.string(),
