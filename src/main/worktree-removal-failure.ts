@@ -56,7 +56,7 @@ async function finishGitSideOfFailedRemoval(
     await deleteBranchOfUnregisteredWorktree(
       record.repoPath,
       record.worktreePath,
-      record.branch ? { name: record.branch, head: record.head } : null,
+      { name: record.branch, head: record.head },
       { deleteBranch: record.deleteBranch }
     )
   } catch (error) {

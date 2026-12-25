@@ -114,6 +114,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
     false
 
+  providerChildSuperseded = (sessionId: string): boolean =>
+    this.liveOwnerOrNull(sessionId)?.providerChildSuperseded?.(sessionId) ?? false
+
   providerProcessShared = (agent: string): boolean =>
     this.agents.registration(agent)?.adapter.providerProcessShared?.(agent) ?? false
 

@@ -43,6 +43,14 @@ export type ResolvedBrowserCommandTarget = {
   webContentsId: number
 }
 
+/** A route that left a page because its guest went away, which a profile switch also does. */
+export type DisplacedRoute = {
+  browserPageId: string
+  /** An agent was using the page, so its return outranks a person's pick. */
+  agentDriven: boolean
+  heldPersonSelection: number | undefined
+}
+
 export type AgentBrowserCleanupOptions = {
   closeTimeoutMs?: number
   /** Retire only the helper and proxy; commands waiting on the page still run, on a fresh session. */

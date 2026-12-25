@@ -404,6 +404,27 @@ describe('federation host liveness verdicts', () => {
     expect(stopped.lastError).toContain('could not be confirmed stopped')
   })
 
+  it('closes the terminal again when a stop with an unknown outcome is retried', async () => {
+    const unconfirmed = { handle: HANDLE, tabId: 'tab_remote', ptyKilled: false }
+    const closeTerminal = vi
+      .spyOn(runtime, 'closeTerminal')
+      .mockResolvedValueOnce(unconfirmed)
+      .mockResolvedValueOnce({ ...unconfirmed, ptyKilled: true })
+
+    await expect(
+      call('orchestration.federationStop', { dispatchId: DISPATCH_ID })
+    ).resolves.toMatchObject({ state: 'stop_unknown' })
+    await expect(
+      call('orchestration.federationStop', { dispatchId: DISPATCH_ID })
+    ).resolves.toMatchObject({ state: 'stopped', processAction: 'closed_agent_terminal' })
+
+    expect(closeTerminal).toHaveBeenCalledTimes(2)
+    expect(db.getRemoteDispatchAttachment(DISPATCH_ID)).toMatchObject({
+      state: 'stopped',
+      last_error: null
+    })
+  })
+
   it('still settles a confirmed close as a stop', async () => {
     vi.spyOn(runtime, 'closeTerminal').mockResolvedValue({
       handle: HANDLE,

@@ -198,7 +198,7 @@ async function ambiguousStore() {
     projectId: 'repo-local',
     workspaceMode: 'existing',
     workspaceId: 'folder:fw-1',
-    timezone: 'UTC',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     dtstart: new Date('2026-05-12T00:00:00').getTime()
   })

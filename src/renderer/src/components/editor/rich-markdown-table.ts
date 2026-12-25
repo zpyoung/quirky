@@ -1,8 +1,42 @@
-import { Table } from '@tiptap/extension-table'
+import type { JSONContent, MarkdownRendererHelpers } from '@tiptap/core'
+import { renderTableToMarkdown, Table } from '@tiptap/extension-table'
 
 const tokenizer = Table.config.markdownTokenizer
 
+// Unicode noncharacter, so it cannot collide with authored text.
+const VERBATIM_PIPE = '\uFDD0'
+
+// Parsed before the table splits into cells, so escaping their pipes would change their source.
+const VERBATIM_NODE_TYPES = new Set([
+  'markdownDocLink',
+  'rawMarkdownHtmlBlock',
+  'rawMarkdownHtmlInline',
+  'richMarkdownHtmlSuperscriptLink',
+  'richMarkdownLiteral'
+])
+
+function maskVerbatimPipes(node: JSONContent, helpers: MarkdownRendererHelpers): JSONContent {
+  if (node.type && VERBATIM_NODE_TYPES.has(node.type)) {
+    const value = helpers.renderChildren(node).replaceAll('|', VERBATIM_PIPE)
+    return { ...node, type: 'richMarkdownLiteral', attrs: { value } }
+  }
+  return node.content
+    ? { ...node, content: node.content.map((child) => maskVerbatimPipes(child, helpers)) }
+    : node
+}
+
+function escapeCellPipes(markdown: string): string {
+  // A pipe after an odd backslash run is already escaped; another backslash would split the cell.
+  return markdown.replace(/(?<!\\)((?:\\\\)*)\|/g, '$1\\|')
+}
+
 export const RichMarkdownTable = Table.extend({
+  renderMarkdown: (node, helpers) =>
+    renderTableToMarkdown(maskVerbatimPipes(node, helpers), {
+      ...helpers,
+      renderChildren: (nodes, separator) =>
+        escapeCellPipes(helpers.renderChildren(nodes, separator))
+    }).replaceAll(VERBATIM_PIPE, '|'),
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {
