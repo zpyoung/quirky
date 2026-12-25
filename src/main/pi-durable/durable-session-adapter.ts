@@ -51,7 +51,7 @@ import {
 
 export type PiDurableSessionAdapterDeps = Omit<
   PiDurableSessionDeps,
-  'isSuperseded' | 'onAtRest' | 'onCannotGoOn'
+  'onAtRest' | 'onCannotGoOn'
 > & {
   resolveLaunch: StructuredAgentLaunchResolver<PiDurableResolvedLaunch>
   /** The conversation the chat is on; null until its first worker opens. */
@@ -392,7 +392,6 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
         attempt.signal.throwIfAborted()
         const session = new PiDurableSession(input, launch, {
           ...this.deps,
-          isSuperseded: (one) => (this.sessions.get(identity.sessionId) ?? one) !== one,
           onAtRest: (one) =>
             this.noteWakes(identity.sessionId, one.launch.storage, (wakes, chat) =>
               wakes.settled(chat)

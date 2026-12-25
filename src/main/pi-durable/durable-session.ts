@@ -57,8 +57,6 @@ export type PiDurableSessionDeps = {
   chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
-  /** Another child has this chat now. */
-  isSuperseded: (session: PiDurableSession) => boolean
   /** The saved work has nothing to run now, or cannot go on until a person looks. */
   onAtRest: (session: PiDurableSession) => void
   onCannotGoOn: (session: PiDurableSession, why: string) => void
@@ -290,8 +288,7 @@ export class PiDurableSession {
 
   private receive(record: Parameters<typeof readPiDurableFrame>[0]): void {
     const frame = readPiDurableFrame(record)
-    // What a replaced worker still says is in its database, and the one after it says it again.
-    if (!frame || this.deps.isSuperseded(this)) {
+    if (!frame) {
       return
     }
     switch (frame.type) {
