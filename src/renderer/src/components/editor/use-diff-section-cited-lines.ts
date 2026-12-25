@@ -4,6 +4,7 @@ import type { CitedPassages } from '@/components/chat/cards/cited-patch-lines'
 import { hasLayoutBox } from '@/hooks/virtualized-hidden-row-measurement'
 import type { BehaviorPassage } from '../../../../shared/behavior-review/behavior-review'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from './combined-diff-viewport'
+import { diffEditorIsSideBySide } from './diff-editor-word-wrap-options'
 import type { DiffSection } from './diff-section-types'
 import { modifiedLineOf } from './use-diff-viewer-line-reveal'
 
@@ -30,12 +31,11 @@ function unfold(pane: editor.ICodeEditor, { line, endLine }: BehaviorPassage): v
 
 function centerInViewport(
   diffEditor: editor.IStandaloneDiffEditor,
-  passage: BehaviorPassage,
-  sideBySide: boolean
+  passage: BehaviorPassage
 ): void {
   const modified = diffEditor.getModifiedEditor()
   // An inline diff has the old lines between the new ones.
-  const ownPane = passage.side === 'after' || sideBySide
+  const ownPane = passage.side === 'after' || diffEditorIsSideBySide(diffEditor)
   const pane = ownPane ? paneOf(diffEditor, passage) : modified
   const line = ownPane
     ? passage.line
@@ -74,13 +74,11 @@ function canShowLines({
 export function useDiffSectionCitedLines({
   cited,
   section,
-  sideBySide,
   diffEditorRef,
   modifiedEditor
 }: {
   cited: CitedPassages | null
   section: DiffSection
-  sideBySide: boolean
   diffEditorRef: RefObject<editor.IStandaloneDiffEditor | null>
   modifiedEditor: editor.ICodeEditor | null
 }): void {
@@ -131,7 +129,7 @@ export function useDiffSectionCitedLines({
       held.forEach((passage) => unfold(paneOf(diffEditor, passage), passage))
       let left = SETTLING_FRAMES
       const settle = (): void => {
-        centerInViewport(diffEditor, first, sideBySide)
+        centerInViewport(diffEditor, first)
         left -= 1
         if (left > 0) {
           frame = requestAnimationFrame(settle)
@@ -151,5 +149,5 @@ export function useDiffSectionCitedLines({
       cancelAnimationFrame(frame)
       clearMarks()
     }
-  }, [cited, diffEditorRef, modifiedEditor, showable, sideBySide])
+  }, [cited, diffEditorRef, modifiedEditor, showable])
 }

@@ -52,10 +52,13 @@ function layoutBox(node: HTMLElement, rectangle: () => DOMRect): void {
 
 function CitedSection({
   cited,
-  shownSection = section
+  shownSection = section,
+  narrow = false
 }: {
   cited: CitedPassages
   shownSection?: DiffSection
+  /** Too narrow for two panes, so Monaco shows one whatever the reader chose. */
+  narrow?: boolean
 }): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const outer = useRef<HTMLDivElement>(null)
@@ -72,7 +75,7 @@ function CitedSection({
       automaticLayout: false,
       dimension: { width: 1000, height: 2200 },
       lineHeight: LINE_HEIGHT,
-      renderSideBySideInlineBreakpoint: 0,
+      renderSideBySideInlineBreakpoint: narrow ? 2000 : 0,
       hideUnchangedRegions: { enabled: true }
     })
     const models = {
@@ -80,7 +83,11 @@ function CitedSection({
       modified: monaco.editor.createModel(modified)
     }
     editor.setModel(models)
-    for (const pane of [editor.getOriginalEditor(), editor.getModifiedEditor()]) {
+    // One pane on screen leaves the old text's own editor without a box.
+    const panes = narrow
+      ? [editor.getModifiedEditor()]
+      : [editor.getOriginalEditor(), editor.getModifiedEditor()]
+    for (const pane of panes) {
       const scrolled = viewport
       layoutBox(
         pane.getContainerDomNode(),
@@ -96,11 +103,10 @@ function CitedSection({
       models.original.dispose()
       models.modified.dispose()
     }
-  }, [])
+  }, [narrow])
   useDiffSectionCitedLines({
     cited,
     section: shownSection,
-    sideBySide: true,
     diffEditorRef,
     modifiedEditor
   })
@@ -145,6 +151,15 @@ it.each(['before', 'after'] as const)(
     field.remove()
   }
 )
+
+it('goes to old lines in a diff that is too narrow for two panes', async () => {
+  render(<CitedSection narrow cited={citing('before', 60)} />)
+
+  await waitFor(() => {
+    const top = 130 - viewport.scrollTop + diff.getModifiedEditor().getTopForLineNumber(60)
+    expect(Math.abs(top - VIEWPORT_MIDDLE)).toBeLessThanOrEqual(1)
+  })
+})
 
 it('leaves the reader where they scrolled when the row comes back on screen', async () => {
   const cited = citing('after', 60)

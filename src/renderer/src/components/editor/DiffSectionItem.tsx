@@ -158,7 +158,7 @@ export function DiffSectionItem({
     }
   }, [sideBySide])
 
-  useDiffSectionCitedLines({ cited, section, sideBySide, diffEditorRef, modifiedEditor })
+  useDiffSectionCitedLines({ cited, section, diffEditorRef, modifiedEditor })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,
