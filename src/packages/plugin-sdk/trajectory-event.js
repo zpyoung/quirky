@@ -45,6 +45,11 @@ export function isTrajectoryUnknown(value) {
 }
 
 const token = text(TOKEN)
+
+export function isTrajectoryIdentifier(value) {
+  return token(value)
+}
+
 const count = known(integer(0))
 const reference = record({ id: token, digest: nullable(text(DIGEST)) })
 const outcome = known(

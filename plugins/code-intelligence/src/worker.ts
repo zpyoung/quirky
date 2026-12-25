@@ -2,8 +2,10 @@ import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { provideBehavior } from './behavior-provider'
 import { provideFailure } from './failure-provider'
-import { provideFlow, type OpenIndex } from './flow-provider'
+import { provideFlow, purgeUngranted, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
+import { provideObservations } from './observation-provider'
+import { openObservations } from './observation/observations'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
@@ -31,7 +33,13 @@ export default definePlugin({
       }
       activeIndex ??= Promise.resolve().then(() => {
         const store = new IndexStore(openIndexDb(path))
-        return { store, sessions: new RefreshSessions(store) }
+        try {
+          const observations = openObservations(path)
+          return { store, sessions: new RefreshSessions(store), observations }
+        } catch (error) {
+          store.close()
+          throw error
+        }
       })
       const opening = activeIndex
       const opened = await opening.catch((error: unknown) => {
@@ -56,11 +64,20 @@ export default definePlugin({
     registry.command('failure.analyze', (context, input) =>
       provideFailure(context, input, () => open(context))
     )
+    registry.command('observation.status', (context, input) =>
+      provideObservations('observation_status', context, input, () => open(context))
+    )
+    registry.command('observation.read', (context, input) =>
+      provideObservations('read_observations', context, input, () => open(context))
+    )
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)
-      const { store, sessions } = await open(context)
-      store.purge(approvalOf(await context.projects.catalog()))
-      await sessions.endIdle(context)
+      const index = await open(context)
+      const approval = approvalOf(await context.projects.catalog())
+      purgeUngranted(index, approval)
+      await index.sessions.endIdle(context)
+      // An owner who can't be reached now is asked by the next sweep.
+      await index.observations.tend(context, approval).catch(() => null)
       await context.jobs.checkpoint({
         lease,
         checkpoint: null,
@@ -75,5 +92,6 @@ export default definePlugin({
     const opened = await activeIndex?.catch(() => null)
     activeIndex = null
     opened?.store.close()
+    opened?.observations.close()
   }
 })

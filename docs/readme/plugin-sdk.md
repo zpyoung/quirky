@@ -1220,7 +1220,12 @@ whose `launch` names its parent in `origin`.
 Identifiers are at most 128 characters with no spaces or slashes. When yours is a path or longer,
 send a project-local fingerprint. Extra fields make the event unreadable, so prompts, commands and
 output have no place to go. The validator can't tell whether an identifier is itself secret. Redact
-before you create the event.
+before you create the event. `isTrajectoryIdentifier(value)` applies the same rule elsewhere.
+
+What an application did in a test run isn't an agent trajectory. The
+[Code Intelligence plugin](../../plugins/code-intelligence/README.md#recorded-spans) imports application
+spans under an approval, a retention and a store of their own. It shares the identifier rule, the explicit
+unknowns, the coverage shape and the receipt names of this contract, and no data.
 
 ### Reading and versions
 

@@ -7,8 +7,12 @@ import type {
   SourceSnapshotOpenRequest,
   SourceSnapshotsContext
 } from '@quirky/plugin-sdk'
+import { ownerInbox } from './owner-inbox'
 
-type HostContext = Pick<Context, 'invocation' | 'jobs' | 'profile' | 'projects' | 'sourceSnapshots'>
+type HostContext = Pick<
+  Context,
+  'invocation' | 'jobs' | 'ownerApprovals' | 'profile' | 'projects' | 'sourceSnapshots'
+>
 type Pinned = {
   operationId: string
   source: SourceIdentity
@@ -55,6 +59,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     pageBytes = 64 * 1024
   } = options
   const pinned = new Map<string, Pinned>()
+  const owner = ownerInbox()
   const state = {
     disk: new Map(Object.entries(files)),
     /** Null once the commit can't be reached any more. */
@@ -231,6 +236,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     return {
       invocation: { kind, subject: 'test', projectKeys: [projectKey] },
       sourceSnapshots,
+      ownerApprovals: owner.ownerApprovals,
       profile: { directory: async () => ({ path: directory, generation: 'test' }) },
       projects: {
         catalog: async () => ({
@@ -268,5 +274,5 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     }
   }
 
-  return { state, sourceSnapshots, context, projectKey, workspaceId }
+  return { state, owner, sourceSnapshots, context, projectKey, workspaceId }
 }

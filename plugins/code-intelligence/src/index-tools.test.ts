@@ -99,7 +99,13 @@ it('answers only the project the host checked for this caller', async () => {
     'trace_flow',
     'change_impact',
     'compare_behavior',
-    'analyze_failure'
+    'analyze_failure',
+    'request_observations',
+    'import_observations',
+    'observation_status',
+    'read_observations',
+    'stop_observations',
+    'erase_observations'
   ])
   const context = host.context(directory)
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')

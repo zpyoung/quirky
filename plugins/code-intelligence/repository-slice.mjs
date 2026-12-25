@@ -28,6 +28,7 @@ export async function loadIndex(scratch) {
       contents: `
         export { sourceHost } from './src/fixtures/source-host'
         export { runTool } from './src/index-tools'
+        export { openObservations } from './src/observation/observations'
         export { RefreshSessions } from './src/refresh/refresh-sessions'
         export { openIndexDb } from './src/store/index-db'
         export { IndexStore } from './src/store/index-store'`,

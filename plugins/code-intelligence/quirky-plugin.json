@@ -17,13 +17,15 @@
     "jobs": 1,
     "schedules": 1,
     "sourceSnapshots": 1,
-    "requests": 1
+    "requests": 1,
+    "ownerApprovals": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "profile:own" },
     { "kind": "jobs:own" },
-    { "kind": "sourceSnapshots:read" }
+    { "kind": "sourceSnapshots:read" },
+    { "kind": "ownerApprovals:request" }
   ],
   "contributes": {
     "tools": "index.tools",
@@ -50,6 +52,18 @@
         "name": "analyze_failure",
         "version": 1,
         "handler": "failure.analyze",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "observation_status",
+        "version": 1,
+        "handler": "observation.status",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "read_observations",
+        "version": 1,
+        "handler": "observation.read",
         "consumers": ["quirky.host"]
       }
     ],

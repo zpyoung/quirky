@@ -1,17 +1,29 @@
 import { flowInput, type FlowInput, type FlowResult } from './flow/flow-contract'
 import type { FlowBudgetOptions } from './flow/flow-budget'
 import { readFlow, type FlowOperation } from './flow/flow-queries'
+import type { Observations } from './observation/observations'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import type { IndexRequest } from './refresh/index-request'
 import type { RefreshSessions } from './refresh/refresh-sessions'
-import type { IndexStore } from './store/index-store'
+import type { Approval, IndexStore } from './store/index-store'
 
 export type OpenIndex = {
   store: IndexStore
   sessions: RefreshSessions
+  /** Recorded spans, with an approval, a retention and a file of their own. */
+  observations: Observations
   /** Limits for one question, and the signal that ends it with the plugin. */
   budget?: FlowBudgetOptions
+}
+
+/** Removes what a withdrawn grant no longer covers. */
+export function purgeUngranted(
+  { store, observations }: Pick<OpenIndex, 'store' | 'observations'>,
+  approval: Approval
+): void {
+  store.purge(approval)
+  observations.purge(approval)
 }
 
 const CONSUMERS: ReadonlySet<string> = new Set(['plugin', 'desktop', 'local-cli', 'paired-device'])
@@ -26,7 +38,8 @@ export function projectOf({ invocation }: IndexContext): string {
 }
 
 /** What every question asks of the index around it, for whoever the host let ask. */
-export function questionOf(context: IndexContext, { store, sessions, budget }: OpenIndex) {
+export function questionOf(context: IndexContext, open: OpenIndex) {
+  const { store, sessions, budget } = open
   const projectKey = projectOf(context)
   return {
     projectKey,
@@ -37,7 +50,7 @@ export function questionOf(context: IndexContext, { store, sessions, budget }: O
       async confirm(workspaceId: string) {
         const approval = approvalOf(await context.projects.catalog())
         if (!approval.get(projectKey)?.has(workspaceId)) {
-          store.purge(approval)
+          purgeUngranted(open, approval)
           throw new Error('scope_denied')
         }
       }
@@ -54,7 +67,7 @@ export async function grantedIndex(
   const approval = approvalOf(await context.projects.catalog())
   const index = await open()
   // Before the check, so a call that comes too late still removes what it can't read any more.
-  index.store.purge(approval)
+  purgeUngranted(index, approval)
   if (!approval.has(projectKey)) {
     throw new Error('scope_denied')
   }
