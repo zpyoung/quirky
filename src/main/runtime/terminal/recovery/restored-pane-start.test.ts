@@ -46,6 +46,23 @@ describe('restoredPaneStartPlan', () => {
       sessionId: 'ssh:ssh-1@@relay-pty'
     })
   })
+
+  it('restores a terminal minted before its worktree was re-keyed from NFD to NFC', () => {
+    const pane = { ...PANE, worktreeId: 'repo-1::/프로젝트/café'.normalize('NFC') }
+    const minted = `${pane.worktreeId.normalize('NFD')}@@abc`
+
+    expect(restoredPaneStartPlan(pane, minted)).toEqual({ sessionId: minted })
+    expect(restoredPaneStartPlan(pane, minted.replace('repo-1', 'repo-2'))).toEqual({})
+  })
+
+  it("never restores a sibling folder workspace's terminal from their shared folder", () => {
+    const sibling = (suffix: string) =>
+      `repo-1::/notes::workspace:123e4567-e89b-12d3-a456-42661417400${suffix}`
+
+    expect(
+      restoredPaneStartPlan({ ...PANE, worktreeId: sibling('0') }, `${sibling('1')}@@abc`)
+    ).toEqual({})
+  })
 })
 
 describe('RestoredPaneStarter', () => {

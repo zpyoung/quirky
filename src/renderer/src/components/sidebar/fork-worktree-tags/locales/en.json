@@ -85,6 +85,10 @@
           "description": "This removes the tag from every workspace on every connected host. A host that is offline loses it when it reconnects. This can’t be undone.",
           "cancel": "Cancel",
           "confirm": "Delete tag"
+        },
+        "createdWorkspaceTags": {
+          "notAssigned": "“{{name}}” was created without its tags",
+          "tagAgain": "Tag again"
         }
       },
       "workspace": {
@@ -103,6 +107,12 @@
             "idle_other": "Idle {{count}} days"
           }
         }
+      },
+      "ComposerTagsPicker": {
+        "label": "Tags",
+        "none": "No tags",
+        "clear": "Clear tags",
+        "chosen": "Selected"
       }
     },
     "store": {

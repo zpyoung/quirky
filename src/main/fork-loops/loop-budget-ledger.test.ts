@@ -277,7 +277,7 @@ describe('what an adaptive loop is charged for', () => {
       Object.values(operations).flatMap(({ request, state }) =>
         request.kind === 'worker' ? [state] : []
       )
-    ).toEqual(['released', 'uncertain'])
+    ).toEqual(['uncertain'])
     expect(budgetOf(h).iterations.used).toBe(1)
   })
 })

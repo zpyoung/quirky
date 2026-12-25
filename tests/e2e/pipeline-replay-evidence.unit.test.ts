@@ -54,7 +54,7 @@ async function open(keepContent: boolean) {
   await run.readDiffs()
   const approved = [FIXTURE_PROJECT]
   const context = (kind: string, subject: string) =>
-    // SAFETY: the reads and settings used here need only these host capabilities.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads and settings used here need only these host capabilities.
     ({
       invocation: { kind, subject, projectKeys: [FIXTURE_PROJECT] },
       profile: {

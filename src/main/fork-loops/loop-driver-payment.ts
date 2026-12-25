@@ -244,7 +244,8 @@ export class LoopDriverPayment {
       spending,
       loop: this.driver.row(),
       ended,
-      isTurnOver: ended.settlement.kind !== 'aborted' || this.overrun === 'stopped',
+      isTurnOver:
+        this.overrun === 'stopped' || !['aborted', 'unconfirmed'].includes(ended.settlement.kind),
       isStillRunning: this.overrun === 'still-running'
     })
     return { costUsd }

@@ -48,6 +48,8 @@ export const WorktreeCreate = z
     linkedGitLabIssue: TriStateLinkedIssue,
     linkedWorkItem: WorkspaceLinkedItemSchema.nullable().optional(),
     linkedItems: WorkspaceAttachmentsSchema.optional(),
+    /** Resolved by the host that owns the workspace; hosts that predate it drop the field. */
+    tags: z.array(z.string()).optional(),
     linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
     comment: OptionalString,
     displayName: OptionalString,

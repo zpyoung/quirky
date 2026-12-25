@@ -106,6 +106,7 @@ QUIRKY worktree create --repo id:<repoId> --name related-task --parent-worktree 
 QUIRKY worktree create --repo id:<repoId> --name folder-child --parent-worktree folder:<folderId> --json
 QUIRKY worktree create --name child-task --agent codex --prompt "hi" --json
 QUIRKY worktree create --name independent-task --no-parent --json
+QUIRKY worktree create --name release-notes --tag docs --tag "needs review" --json
 QUIRKY worktree set --worktree id:<repoId>::<worktreePath> --display-name "My Task" --json
 QUIRKY worktree set --worktree active --comment "reproduced bug; testing fix" --json
 QUIRKY worktree set --worktree active --workspace-status in-review --json

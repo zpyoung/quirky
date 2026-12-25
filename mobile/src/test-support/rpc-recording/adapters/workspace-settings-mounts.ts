@@ -84,6 +84,7 @@ export function workspaceSettingsMounts(
         sshGate: { requiresConnection: false },
         composer: { name: 'recorded', createSelection: null, isNameAutoManaged: false },
         note: '',
+        tags: [],
         retiredWorktreeNames: {},
         setupCommand: null,
         setupTrust: null,

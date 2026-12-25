@@ -223,7 +223,7 @@ export function startLoops(
       store: loopStore,
       ledger,
       attempts,
-      readSession: sessionReaderOf({ tools, runtime }),
+      readSession: sessionReaderOf({ tools, runtime, inputAttribution }),
       runtime
     }),
     decide: async (params, caller) => {

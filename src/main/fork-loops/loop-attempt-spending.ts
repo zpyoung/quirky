@@ -5,7 +5,7 @@ import type {
   PauseReason,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
-import { isAgentBusy, nextIterationSlot } from './loop-agent-session'
+import { nextIterationSlot } from './loop-agent-session'
 import type { AttemptSlot } from './loop-budget-requests'
 import type {
   LoopBudgetLedger,
@@ -15,6 +15,7 @@ import type {
 } from './loop-budget-ledger'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
+import { readAgentActivity } from './loop-pane-activity'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -45,7 +46,7 @@ function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution'>
 ): LoopSessionReader {
   return async ({ sourceKey, loop }) => {
     const prefix = sourceKeyOf(loop, '')
@@ -57,7 +58,9 @@ export function sessionReaderOf(
       loop.worktreeId,
       loop.agent
     )
-    return totals && { ...sessionCostOf(totals), isFinal: !isAgentBusy(deps.runtime, loop.paneKey) }
+    // a dialog in the pane holds a turn that is not over
+    const isFinal = readAgentActivity(deps, loop.paneKey) === 'idle'
+    return totals && { ...sessionCostOf(totals), isFinal }
   }
 }
 
@@ -179,10 +182,10 @@ export class LoopAttemptSpending {
     return refused
   }
 
-  /** The user typed first, so the write provably never happened. */
+  /** The write provably never happened, so the next try holds the budget again. */
   notSent(): void {
     const attempt = this.open()
-    this.ledger.release(this.loopId, attempt.opId, 0)
+    this.ledger.retract(this.loopId, attempt.opId)
     attempt.state = 'released'
   }
 

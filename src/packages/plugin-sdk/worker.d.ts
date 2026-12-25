@@ -3,6 +3,7 @@ import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
   SessionsContext,
+  SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
 export type * from './chat.js'
@@ -17,6 +18,24 @@ export type Job = {
   dueAt: number
   attempts: number
 }
+export type JobOccurrenceKey = {
+  projectKey: string
+  operationId: string
+  occurrence: string
+  attempt: number
+}
+export type JobSignalType = { name: string; version: number }
+export type JobWake =
+  | {
+      kind: 'signal'
+      key: JobOccurrenceKey
+      signal: JobSignalType
+      payload: Record<string, unknown>
+      receivedAt: number
+    }
+  | { kind: 'timeout'; key: JobOccurrenceKey; deadline: number }
+/** What a job's command receives. */
+export type JobClaim = { job: Job; lease: Lease; wake?: JobWake }
 export type Stored = {
   collection: string
   id: string
@@ -212,6 +231,7 @@ export type Context = {
     readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
+  sourceSnapshots: SourceSnapshotsContext
   agentUsage: {
     changes(input: {
       projectKey: string
@@ -258,6 +278,20 @@ export type Context = {
       dueAt?: number
     }): Promise<Job>
     cancel(input: { jobId: string }): Promise<Job>
+    /** Needs jobs.waits@1. Saves the checkpoint and releases the lease. */
+    wait(input: {
+      lease: Lease
+      checkpoint: unknown
+      wait: JobOccurrenceKey & { signal: JobSignalType; deadline?: number }
+    }): Promise<{ job: Job; state: 'waiting' | 'woken' }>
+    /** Needs jobs.waits@1. */
+    signal(
+      input: JobOccurrenceKey & {
+        signal: JobSignalType
+        payload: Record<string, unknown>
+        expiresAt?: number
+      }
+    ): Promise<{ state: 'stored' | 'woken' | 'closed' }>
   }
   agents: {
     completed(input?: Query & { projectKey?: string }): Promise<Page<Completion>>
@@ -340,7 +374,7 @@ export type Registry = {
     handler: (
       ctx: {
         records: Pick<Context['records'], 'get' | 'commit'>
-        jobs: Pick<Context['jobs'], 'enqueue'>
+        jobs: Pick<Context['jobs'], 'enqueue' | 'signal'>
         panels: { publish(topic: string, data: unknown): Promise<{ delivered: number }> }
       },
       event: Completion

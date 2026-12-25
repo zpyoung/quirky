@@ -320,9 +320,11 @@ export async function advanceConsultations(
     ({ state, ownerSessionId }) => state === 'waiting-owner' && ownerSessionId === null
   )
   await Promise.all(
-    unwoken.map((entry) => {
+    unwoken.map(async (entry) => {
       const domain = domains.get(entry.domain)
-      return domain ? wakeOwner(ledger, ports, entry, domain) : null
+      if (domain) {
+        await wakeOwner(ledger, ports, entry, domain)
+      }
     })
   )
 

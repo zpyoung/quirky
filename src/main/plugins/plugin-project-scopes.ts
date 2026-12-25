@@ -116,6 +116,24 @@ export function approvedCatalog(
   }
 }
 
+/** Throws unless the approved catalog says this workspace belongs to this project. */
+export function requireApprovedWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): void {
+  const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
+  const tree = approved.worktrees.find((w) => `worktree:${w.id}` === workspaceId)
+  const belongs = workspaceId.startsWith('folder:')
+    ? projectKey === workspaceId && approved.folders.some((f) => `folder:${f.id}` === workspaceId)
+    : owner &&
+      tree &&
+      (tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId))
+  if (!belongs) {
+    throw new Error('scope_denied')
+  }
+}
+
 export function profileDataDirectory(profileDirectory: string, pluginKey: string): string {
   if (!isQualifiedPluginKey(pluginKey)) {
     throw new Error('scope_denied')

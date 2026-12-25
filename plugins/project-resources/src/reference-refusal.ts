@@ -1,0 +1,37 @@
+export type RefusalCode =
+  | 'invalid_argument'
+  | 'invalid_address'
+  | 'unsupported_scheme'
+  | 'credentials_refused'
+  | 'unsupported_tracker'
+  | 'invalid_path'
+  | 'unknown_workspace'
+  | 'invalid_cursor'
+  | 'not_found'
+  | 'operation_reused'
+  | 'already_removed'
+
+/** Messages never repeat the refused value, because it can hold a secret. */
+const MESSAGES: Record<RefusalCode, string> = {
+  invalid_argument: 'The request has missing or invalid fields.',
+  invalid_address: 'Expected a full web address that starts with http:// or https://.',
+  unsupported_scheme: 'Only http and https addresses can be saved.',
+  credentials_refused: 'This looks like it contains a password, token or signed link.',
+  unsupported_tracker: 'Expected the address of an issue, pull request or merge request.',
+  invalid_path: 'Expected a path inside the project or workspace.',
+  unknown_workspace: 'This workspace is not part of the project.',
+  invalid_cursor: 'The page cursor is not valid. Start from the first page.',
+  not_found: 'This resource is not in the project.',
+  operation_reused: 'This operation ID was already used for a different request.',
+  already_removed: 'This resource was saved and then removed.'
+}
+
+export class ReferenceRefusal extends Error {
+  readonly code: RefusalCode
+
+  constructor(code: RefusalCode) {
+    super(MESSAGES[code])
+    this.name = 'ReferenceRefusal'
+    this.code = code
+  }
+}

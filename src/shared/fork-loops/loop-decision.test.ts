@@ -351,6 +351,21 @@ describe('decideNext crashes and settlement', () => {
     })
   })
 
+  it('keeps saying a send is unconfirmed when the owner paused during it', () => {
+    const latest = evidence({ endReason: 'interrupted', settlement: 'unconfirmed' })
+
+    expect(decide({ latest, hold: { userPaused: true } })).toMatchObject({
+      kind: 'pause',
+      reason: 'unverifiable',
+      detail: expect.stringContaining('may already have reached the agent')
+    })
+  })
+
+  it('pauses an unconfirmed send instead of retrying it or calling it a restart', () => {
+    const latest = evidence({ endReason: 'interrupted', settlement: 'unconfirmed' })
+    expect(decide({ latest })).toMatchObject({ kind: 'pause', reason: 'unverifiable' })
+  })
+
   it('pauses with the matching reason when the iteration was interrupted or stopped', () => {
     expect(decide({ latest: evidence({ endReason: 'interrupted' }) })).toEqual({
       kind: 'pause',

@@ -28,7 +28,8 @@ import { tagColorVar } from './tag-color-tokens'
 import { TagDeleteDialog } from './TagDeleteDialog'
 import { TagRowMenu } from './TagRowMenu'
 import { TagSwatchRow } from './TagSwatchRow'
-import { describeTagWriteFailure, useLiveWorktrees } from './use-worktree-tag-actions'
+import { describeTagWriteFailure } from './tag-write-failure-message'
+import { useLiveWorktrees } from './use-live-worktrees'
 
 type TagsPopoverProps = {
   open: boolean
