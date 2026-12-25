@@ -51,7 +51,7 @@ export class RecoveryProjectGrants {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saving grants reads only these members of the store.
     const store = {
       getSettings: () => settings,
-      updateSettings: (updates: object) => Object.assign(settings, updates),
+      updateSettings: (updates: Partial<typeof settings>) => Object.assign(settings, updates),
       getProjects: () => recoveryCatalog.projects,
       getFolderWorkspaces: () => recoveryCatalog.folders
     } as never
