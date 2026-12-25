@@ -212,6 +212,31 @@ describe('turn observer', () => {
     expect(journal.bodiesOfKind('turn-changes')).toEqual([])
   })
 
+  it('takes no tool of Quirky’s own Pi extension for one that may have written a file', async () => {
+    const { dir } = repo()
+    const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    for (const name of [
+      'quirky_references',
+      'quirky_diagnostics',
+      'quirky_find_tools',
+      'quirky__issues__list',
+      'present'
+    ]) {
+      journal.tool(name, 't1', { name, input: {}, state: 'completed' })
+    }
+    writeFileSync(join(dir, 'app.ts'), 'their uncommitted edit\n')
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toEqual([])
+  })
+
   it('keeps its own edits and drops files a HEAD move it did not make brought in', async () => {
     const { dir, git } = repo()
     const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })

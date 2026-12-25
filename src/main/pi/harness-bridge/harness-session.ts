@@ -219,6 +219,10 @@ export class HarnessSession {
     this.bridge.runStarted(turnId)
   }
 
+  runContinuesIn(turnId: string): void {
+    this.bridge.runContinuesIn(turnId)
+  }
+
   toolStarted(toolCallId: string): void {
     this.bridge.toolStarted(toolCallId)
   }

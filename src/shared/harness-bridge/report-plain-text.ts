@@ -91,7 +91,7 @@ const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u
 
 /** Quirky's own words beside a check it has a record of, which an agent's text can't borrow. */
 export function recordClaimProblems(text: string): string[] {
-  return /\brecorded\s+by\s+quirky\b/i.test(text)
+  return /\brecorded\W+by\W+quirky\b/i.test(text)
     ? ['must not say that Quirky recorded it; only a check that Quirky ran shows that']
     : []
 }
