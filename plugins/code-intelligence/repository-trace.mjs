@@ -57,23 +57,35 @@ async function lostLaunch(call, index) {
     cursor = page.cursor
   } while (cursor && !request)
   assert.ok(request, 'Pipelines no longer calls startWorker in stage-launch.ts')
-  const answer = await call('analyze_failure', {
+  const question = {
     index,
     start: { path: STAGE_LAUNCH, symbol: request.owner },
     target: { path: STAGE_LAUNCH, range: request.range },
     fault: 'lost_acknowledgement'
-  })
+  }
+  const answer = await call('analyze_failure', question)
+  const steps = [...answer.steps]
+  for (let next = answer.cursor; next !== null;) {
+    const page = await call('analyze_failure', { ...question, cursor: next })
+    steps.push(...page.steps)
+    next = page.cursor
+  }
   assert.equal(answer.flows[0]?.remote, 'uncertain')
-  assert.equal(answer.flows[0].failed.repeatKey, 'operationId')
-  const stopped = answer.steps.filter(({ category }) => category === 'stopped')
-  assert.ok(stopped.some(({ name }) => name.endsWith('.commitRun')))
-  assert.ok(stopped.every(({ basis }) => basis.length > 0))
+  // The launch spreads its stored request, so the index can't claim to have seen the key in it.
+  assert.equal(answer.flows[0].failed.repeatKey, undefined)
+  // The handler returns an answer that arrived meanwhile, or throws, so binding isn't ruled out.
+  const affected = steps.filter(({ category }) => category === 'affected')
+  assert.equal(
+    affected.find(({ name }) => name.endsWith('.commitRun'))?.reason,
+    'handler_outcome_varies'
+  )
+  assert.ok(affected.every(({ basis }) => basis.length > 0))
   const { status, limits, summary: categories, frames, risks } = answer
   return {
     status,
     limits,
     categories,
-    stopped: stopped.map(({ name }) => name),
+    affected: affected.map(({ name, reason }) => [name, reason]),
     frames: frames.map(
       (frame) => `${frame.function.path}#${frame.function.symbol} ${frame.result}`
     ),

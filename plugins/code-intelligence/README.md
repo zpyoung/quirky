@@ -300,6 +300,7 @@ What the answer never claims:
 - **That a repeat is safe.** `duplicate_dispatch` marks a retry that asks again for work that may be
   done. `repeatKey` and `key_passed` say that an argument is _named_ like a key, for example
   `operationId`. Whether the target checks it, or the caller makes a new one each time, isn't known.
+  `none_found` doesn't mean that there is no key: one inside a spread or a variable isn't seen.
 - **That an effect was undone.** `may_compensate` goes by names, such as `releaseStock` after
   `reserveStock`.
 
