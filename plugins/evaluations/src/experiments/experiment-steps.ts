@@ -3,12 +3,14 @@ import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
 import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
 import type { BackgroundStep } from '../section-commands'
+import { ATTEMPT_FOLDER } from './attempt-folder-record'
 import {
   attemptHostFolders,
   attemptPlan,
   closeFolder,
   forgetOpeningFolders,
   openFolders,
+  removeHalfMade,
   removeUnfinished
 } from './attempt-folders'
 import {
@@ -229,8 +231,19 @@ export function stepOver(
   }
 }
 
+/** Also those of an ended owner, because nobody sees them and one holds back every hidden test. */
+const removeHalfMadeFolders = stepOver(
+  ATTEMPT_FOLDER,
+  (openStore, _projectKey, workspaceId) => openStore((store) => removeHalfMade(store, workspaceId)),
+  'a folder'
+)
+const advanceExperiments = stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment')
+
 export const experimentSteps: BackgroundStep = {
-  run: stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment'),
+  async run(...input) {
+    await removeHalfMadeFolders(...input)
+    await advanceExperiments(...input)
+  },
   reset() {
     advancing.clear()
     forgetTestPasses()

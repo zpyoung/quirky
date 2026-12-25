@@ -1,11 +1,15 @@
+import { tmpdir } from 'node:os'
+import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   closeFolder,
   forgetOpeningFolders,
   openAttemptFolders,
+  openFolderCount,
   openFolders,
   takeResult
 } from '../experiments/attempt-folders'
+import { experimentSteps } from '../experiments/experiment-steps'
 import {
   openRecordedFixture,
   person,
@@ -94,26 +98,61 @@ it('registers a draft once when the worker ends right after it, and then scores 
   })
 }, 60_000)
 
-it('deletes a folder that a crash left half made, also when the search was stopped since', async () => {
+/** The worker ends while it opens a folder for these attempts. */
+async function crashWhileOpening(id: string) {
   const { store, workspaces } = fixture
-  const attemptId = bringDraft()
-  await advance()
   const crash = () => {
     throw new Error('worker_ended')
   }
   const saving = vi.spyOn(store.records, 'saveState').mockImplementation(crash)
   const closing = vi.spyOn(workspaces, 'close').mockImplementation(async () => crash())
-  await expect(
-    openAttemptFolders(store, checkId(searchId, attemptId), Date.now() + 60_000, awaitedWork)
-  ).rejects.toThrow('worker_ended')
+  await expect(openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)).rejects.toThrow(
+    'worker_ended'
+  )
   saving.mockRestore()
   closing.mockRestore()
   forgetOpeningFolders()
+}
+
+it('deletes a folder that a crash left half made, also when the search was stopped since', async () => {
+  const { store } = fixture
+  const attemptId = bringDraft()
+  await advance()
+  await crashWhileOpening(checkId(searchId, attemptId))
   expect(searchFolders(store, searchId)).toMatchObject([{ phase: 'opening' }])
 
   endSearch(store, searchId, 'cancelled', now())
   await advance()
   expect(searchFolders(store, searchId)).toEqual([])
+}, 60_000)
+
+it('deletes it also when the search ended before it had a score, and gets no pass any more', async () => {
+  const { store, db, secrets } = fixture
+  const unscored = addManualSearch(store, {
+    operationId: 'search-2',
+    file: searchFile(),
+    by: person
+  })
+  const { digest } = previewSearch(store, unscored, Date.now())
+  startSearch(store, unscored, { shownDigest: digest, by: person }, Date.now())
+  await crashWhileOpening(checkId(unscored, awaitedCheck(store, unscored) ?? ''))
+  endSearch(store, unscored, 'cancelled', now())
+  expect(loadManualSearch(store, unscored).isOpen).toBe(false)
+  expect(openFolderCount(store)).toBe(1)
+
+  const context =
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this step uses only the secret store and the profile folder.
+    {
+      secrets,
+      profile: { directory: async () => ({ path: tmpdir(), generation: 'current' }) }
+    } as unknown as Context
+  await experimentSteps.run(
+    context,
+    [store.projectKey],
+    async (_projectKey, work) => work(db),
+    Date.now() + 30_000
+  )
+  expect(openFolderCount(store)).toBe(0)
 }, 60_000)
 
 it.each([
