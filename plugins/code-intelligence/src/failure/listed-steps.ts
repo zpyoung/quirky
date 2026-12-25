@@ -2,6 +2,7 @@ import type { Step } from '../behavior/function-steps'
 import { encloses } from '../behavior/source-ranges'
 import { handedOver } from '../flow/flow-edge'
 import type { IndexedModule } from '../flow/indexed-modules'
+import type { LinkTarget } from '../resolution/module-links'
 import { chainOf, joinOf } from './promise-use'
 
 /** Methods of arrays, maps, strings and dates. A call to one by name alone says nothing about effects. */
@@ -13,6 +14,19 @@ const EVERYDAY_METHODS: ReadonlySet<string> = new Set(
     'trim unshift values'
   ).split(' ')
 )
+
+function isEveryday(target: LinkTarget): boolean {
+  return target.to === 'dynamic' && EVERYDAY_METHODS.has(target.members.at(-1) ?? '')
+}
+
+/** Whether a call runs a function for each of several values, such as `items.forEach(save)`. */
+export function iterates(module: IndexedModule, at: number): boolean {
+  const { target, passes } = module.links.calls[at]!
+  return (
+    isEveryday(module.target(target)) &&
+    passes.length + module.facts.calls[at]!.callbacks.length > 0
+  )
+}
 
 export type ListedStep = Step & { kind: 'call' | 'write' | 'delete' }
 
@@ -36,7 +50,7 @@ export function isListed(module: IndexedModule, step: Step): step is ListedStep 
     return false
   }
   if (target.to === 'dynamic') {
-    return !EVERYDAY_METHODS.has(target.members.at(-1) ?? '')
+    return !isEveryday(target) || iterates(module, step.at)
   }
   return target.to === 'global' ? step.outside : true
 }
@@ -64,6 +78,6 @@ export function cancels(module: IndexedModule, { kind, at }: Step): 'work' | 'ti
 }
 
 /** Whether a call hands a function to a timer. */
-export function isTimer(module: IndexedModule, { kind, at }: Step): boolean {
+export function isTimer(module: IndexedModule, { kind, at }: Pick<Step, 'kind' | 'at'>): boolean {
   return kind === 'call' && handedOver(module.target(module.links.calls[at]!.target)) === 'queued'
 }

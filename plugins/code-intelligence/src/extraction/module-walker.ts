@@ -112,9 +112,13 @@ export class ModuleWalker {
       this.recorder.statement(frame, node)
     }
     switch (node.type) {
-      case 'ExpressionStatement':
-        this.drop(node.expression)
-        this.visit(node.expression, frame)
+      case 'ImportDeclaration':
+      case 'TSImportEqualsDeclaration':
+      case 'ExportAllDeclaration':
+      case 'Identifier':
+        return
+      case 'ExportNamedDeclaration':
+        this.each([node.declaration], frame)
         return
       case 'BreakStatement':
       case 'ContinueStatement':
@@ -124,13 +128,9 @@ export class ModuleWalker {
           labelled: node.label ? true : undefined
         })
         return
-      case 'ImportDeclaration':
-      case 'TSImportEqualsDeclaration':
-      case 'ExportAllDeclaration':
-      case 'Identifier':
-        return
-      case 'ExportNamedDeclaration':
-        this.each([node.declaration], frame)
+      case 'ExpressionStatement':
+        this.drop(node.expression)
+        this.visit(node.expression, frame)
         return
       case 'BlockStatement':
         this.block(node.body, frame)

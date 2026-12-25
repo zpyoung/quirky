@@ -3,6 +3,8 @@ import { digestSchema } from './content-digest'
 import { MODULE_SECTIONS, modulePage } from './module-page'
 import { answerBehavior } from './behavior-provider'
 import { behaviorInput } from './behavior/behavior-contract'
+import { answerFailure } from './failure-provider'
+import { failureInput } from './failure/failure-contract'
 import { answerFlow, type OpenIndex } from './flow-provider'
 import { flowInput } from './flow/flow-contract'
 import type { IndexContext } from './refresh/index-context'
@@ -30,6 +32,10 @@ language service, project script or plugin from the workspace runs.
 5. To see what an edit changes, index both sources and call compare_behavior with before and after.
    In Git, index the baseline with tree "base" and a commit. A folder has no commits, so index the
    earlier texts of its files as overlays, or another folder. Keep the generationId of each.
+6. To see what a failure stops, call analyze_failure with a start, a target and a fault. The target
+   is the step that fails: a call by the path and range that trace_flow cites, a path and symbol, or
+   a transport and name. The fault is "rejection", "timeout", "unavailable" for a disconnected host
+   or a provider that isn't there, or "lost_acknowledgement" for an answer that never came back.
 
 A workspaceId is "worktree:" and the full ID from "quirky worktree list --json", or the project key
 itself for a folder project. Set within to index one folder of a large repository. Pass an unsaved
@@ -48,6 +54,15 @@ inferred says what could follow, and only when its assumptions hold. checkOutcom
 comparison, use only its records and cite them, keep "could" for what is inferred, and repeat its
 gaps, limits and unknowns. No change in the answer never means that the two behave the same. When a
 baseline is unavailable, say so. Don't compare with another one instead.
+
+analyze_failure reads the source and breaks nothing. Each step is "stopped", "unreachable" after an
+exit, "recovered" by a fallback, "independent" of the failure as far as the functions in the answer
+go, "affected" when it can change, or "unknown". Give the basis with each, and its assumptions and
+conditions. remote "uncertain" means that the work may have been done: never say that it wasn't, and
+never repeat it because of this answer. replay is always "owner_decides", so point to the receipt or
+status that the owner of the operation keeps. attempts and delay are two limits, and one never
+stands in for the other. A key that is passed doesn't prove that the target checks it, and
+may_compensate rests on a name. Repeat the risks, unknowns and limits when you summarize.
 
 Read coverage before you draw a conclusion from something that is missing. A generation with
 complete set to false left something out, and the counts say why. A target of "ambiguous" lists
@@ -78,7 +93,8 @@ const inputs = {
   }),
   trace_flow: flowInput,
   change_impact: flowInput,
-  compare_behavior: behaviorInput
+  compare_behavior: behaviorInput,
+  analyze_failure: failureInput
 }
 type ToolName = keyof typeof inputs
 
@@ -94,7 +110,9 @@ const descriptions: Record<ToolName, string> = {
   change_impact:
     'List the callers, senders, importers and tests that depend on a function or contract, on every surface.',
   compare_behavior:
-    'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.'
+    'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.',
+  analyze_failure:
+    'Say what stops, goes on, recovers or repeats in a flow when one step is rejected, times out, is unavailable or loses its answer. Reads the source only.'
 }
 
 function toolInfo(name: ToolName) {
@@ -212,7 +230,8 @@ export async function runTool(
         toolInfo('read_module'),
         toolInfo('trace_flow'),
         toolInfo('change_impact'),
-        toolInfo('compare_behavior')
+        toolInfo('compare_behavior'),
+        toolInfo('analyze_failure')
       ]
     }
   }
@@ -278,6 +297,12 @@ export async function runTool(
       const input = inputs.compare_behavior.safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerBehavior(context, index, input.data) }
+        : INVALID
+    }
+    case 'analyze_failure': {
+      const input = inputs.analyze_failure.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerFailure(context, index, input.data) }
         : INVALID
     }
     default:

@@ -45,6 +45,12 @@
         "version": 1,
         "handler": "behavior.compare",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "analyze_failure",
+        "version": 1,
+        "handler": "failure.analyze",
+        "consumers": ["quirky.host"]
       }
     ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],

@@ -1,13 +1,12 @@
 import { digestOf } from '../content-digest'
 import { EXTRACTOR_VERSION } from '../extraction/module-facts'
-import { FlowBudget, FlowCancelled, type FlowBudgetOptions } from '../flow/flow-budget'
+import { FlowBudget, FlowCancelled } from '../flow/flow-budget'
 import { GenerationGone, IndexedModules, type FlowNode } from '../flow/indexed-modules'
+import { pageOf, type AnswerSource } from '../flow/pinned-answer'
 import { described, lookUp, outdated, type PinnedIndex } from '../flow/pinned-index'
 import type { IndexContext } from '../refresh/index-context'
-import { THIS_HOST, type IndexRequest } from '../refresh/index-request'
-import type { IndexStatus } from '../refresh/refresh-sessions'
+import { THIS_HOST } from '../refresh/index-request'
 import type { GenerationRecord } from '../store/index-generation'
-import type { IndexStore } from '../store/index-store'
 import {
   COMPARER,
   type BehaviorChange,
@@ -29,15 +28,7 @@ const PAGE_BYTES = 44 * 1024
 const MAX_GAPS = 25
 const SIDES = ['before', 'after'] as const satisfies readonly SideName[]
 
-type BehaviorIndex = {
-  store: IndexStore
-  context: IndexContext
-  /** Compares an index with the workspace, for a caller that asks for a current one. */
-  status: (request: IndexRequest) => Promise<IndexStatus>
-  /** Refuses when a grant ended while the answer was put together. */
-  confirm: (workspaceId: string) => Promise<void>
-  budget?: FlowBudgetOptions
-}
+type BehaviorIndex = AnswerSource & { context: IndexContext }
 type Records = Record<SideName, GenerationRecord>
 type Answer = Omit<BehaviorResult, 'cursor' | 'before' | 'after'>
 
@@ -238,23 +229,13 @@ export async function readBehavior(
     throw error
   }
   const { changes } = whole
-  const from = last === undefined ? 0 : changes.findIndex(({ id }) => id === last) + 1
+  const header = Buffer.byteLength(JSON.stringify([sources, whole.gaps]))
+  const found = pageOf(changes, last, PAGE_BYTES - header)
   // A slower comparison can end before the change this cursor continues from.
-  if (last !== undefined && from === 0) {
+  if (!found) {
     return without('stale', 'answer_changed')
   }
-  let end = from
-  for (
-    let size = Buffer.byteLength(JSON.stringify([sources, whole.gaps]));
-    end < changes.length;
-    end += 1
-  ) {
-    size += Buffer.byteLength(JSON.stringify(changes[end]))
-    if (size > PAGE_BYTES && end > from) {
-      break
-    }
-  }
-  const shown = changes.slice(from, end)
+  const shown = found.rows
   const quoted = input.quotes
     ? await withQuotes(index.context, projectKey, records, shown)
     : { changes: shown, gaps: [] }
@@ -276,6 +257,6 @@ export async function readBehavior(
     ...(quoted.gaps.length > 0 ? { status: 'partial' } : {}),
     changes: quoted.changes,
     gaps: [...whole.gaps, ...quoted.gaps],
-    cursor: end < changes.length ? `${page}.${changes[end - 1]!.id}` : null
+    cursor: found.last && `${page}.${found.last}`
   }
 }
