@@ -13,7 +13,15 @@ export function peerUsageText(usage: AgentJournalPeerCardItem['usage']): string 
           n: Math.round(total / 100) / 10
         })
       : translate('components.chat.consult.usageTokens', '{{n}} tokens', { n: total })
-  return usage.costUsd === null ? tokens : `${tokens} · $${usage.costUsd.toFixed(2)}`
+  if (usage.costUsd === null) {
+    return tokens
+  }
+  const amount = `$${usage.costUsd.toFixed(2)}`
+  const cost =
+    usage.costQuality === 'estimated'
+      ? translate('components.chat.consult.usageEstimatedCost', '{{cost}} est.', { cost: amount })
+      : amount
+  return `${tokens} · ${cost}`
 }
 
 /** Why a peer failed, in the card's words. */

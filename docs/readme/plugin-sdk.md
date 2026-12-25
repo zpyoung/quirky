@@ -1488,6 +1488,11 @@ stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 `ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
 session with explicit `complete`, `partial` or `unavailable` coverage.
 
+A sample's `micros` is the session's running total, not what the turn added. A total below the one
+before it means that the agent started counting again. `quality` is `estimated` when the agent calls
+its amount an estimate, as Claude does. A chat whose agent gives no cost has no samples, and neither
+does a Claude chat that continues a conversation from before it, because its total counts that too.
+
 Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
 and in `session()`, `sessionId` is the lowercase hex SHA-256 of
 `JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
