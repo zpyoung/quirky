@@ -222,7 +222,7 @@ async function beforeDeadline<T>(work: Promise<T>, milliseconds: number): Promis
   }
 }
 
-export type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'gone' | 'remote'>
+export type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'unresolved' | 'remote'>
 
 function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
   const known = new Map<string, ReturnType<LocalWorkspaces>>()
@@ -232,7 +232,7 @@ function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
       port.resolveWorkspace(id).then((workspace) =>
         // A remote path is never looked up here, where another file can have the same one.
         !workspace
-          ? 'gone'
+          ? 'unresolved'
           : workspace.remote
             ? 'remote'
             : {
@@ -304,13 +304,14 @@ async function inspect(
 }
 
 async function inspectIn(
-  workspace: Workspace | 'gone' | 'remote',
+  workspace: Workspace | 'unresolved' | 'remote',
   path: string,
   reference: FileReference,
   signal: AbortSignal
 ): Promise<Inspected> {
-  if (workspace === 'gone') {
-    return { result: { state: 'missing', reason: 'workspace' } }
+  // The project still has it, so its host not answering says nothing about the file.
+  if (workspace === 'unresolved') {
+    return { result: { state: 'offline' } }
   }
   if (workspace === 'remote') {
     return { result: { state: 'unsupported', reason: 'remote' } }
@@ -395,7 +396,7 @@ async function placeOf(
   let inner: { workspace: Workspace; path: string; depth: number } | undefined
   for (const id of project.workspaceIds) {
     const workspace = await workspaces(id)
-    if (workspace === 'gone' || workspace === 'remote') {
+    if (workspace === 'unresolved' || workspace === 'remote') {
       continue
     }
     const root = await externalFileAt(workspace.root).catch(() => null)

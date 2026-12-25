@@ -337,6 +337,9 @@ it('calls an ejected disk offline, not missing', async () => {
   const path = '/Volumes/quirky-test-disk-that-is-not-there/service'
   workspaces.set(MAIN, { kind: 'git', path, remote: false })
   expect(await library.inspect(inCheckout('src/app.ts'))).toEqual({ state: 'offline' })
+  // Still in the project, but nothing says where it is.
+  workspaces.delete(MAIN)
+  expect(await library.inspect(inCheckout('src/app.ts'))).toEqual({ state: 'offline' })
 })
 
 it('places a picked item in the project, or keeps one outside it by handle', async () => {
