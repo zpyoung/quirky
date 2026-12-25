@@ -38,7 +38,7 @@ import { createRichMarkdownAnnotationHighlightExtension } from './rich-markdown-
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from './rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
-import { RichMarkdownOrderedList } from './rich-markdown-ordered-list'
+import { createRichMarkdownOrderedList } from './rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from './rich-markdown-lowlight'
@@ -232,7 +232,7 @@ export function createRichMarkdownExtensions({
       // that reassembles the paragraph.
       inline: true
     }),
-    RichMarkdownOrderedList,
+    createRichMarkdownOrderedList(codec.transport),
     RichMarkdownTaskList,
     RichMarkdownTaskItem.configure({
       nested: true

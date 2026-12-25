@@ -110,6 +110,40 @@ describe('rich markdown ordered list markers', () => {
     }
   })
 
+  it.each([
+    [
+      '1. Parent\n\t1. Open settings\n\t\t<br>\n\t\tmore text\n\t2. Click save',
+      '1. Parent\n   1. Open settings\n      <br>\n      more text\n   2. Click save'
+    ],
+    [
+      '1. Parent\n   1. Open settings\n   <details>\n   <summary>More</summary>\n   </details>\n2. Click save',
+      '1. Parent\n   1. Open settings\n   <details>\n   <summary>More</summary>\n   </details>\n2. Click save'
+    ],
+    [
+      '1. Parent\n   - Pick\n     1. Open settings\n        <br>\n        more text\n   - Save',
+      '1. Parent\n   - Pick\n     1. Open settings\n        <br>\n        more text\n   - Save'
+    ],
+    [
+      '1. Open settings\n   <br>\n   ```html\n   <details>\n   ```\n   - [ ] Pick\n2. Click save',
+      '1. Open settings\n   <br>\n   ```html\n   <details>\n   ```\n   - [ ] Pick\n2. Click save'
+    ],
+    [
+      '1. Open settings\n   ```html\n<details>\n</details>\n   ```\n2. Click save',
+      '1. Open settings\n   ```html\n   <details>\n   </details>\n   ```\n2. Click save'
+    ]
+  ])('keeps the HTML in %j with its step when saved and reopened', (source, saved) => {
+    const first = openMarkdown(source)
+    const reopened = openMarkdown(saved)
+    try {
+      expect(first.getMarkdown()).toBe(saved)
+      expect(reopened.getMarkdown()).toBe(saved)
+      expect(reopened.getJSON()).toEqual(first.getJSON())
+    } finally {
+      first.destroy()
+      reopened.destroy()
+    }
+  })
+
   it('keeps a toggle directly below a numbered step editable', () => {
     const editor = openMarkdown(
       '1. Open settings\n<details>\n<summary>More</summary>\nBody\n</details>'
