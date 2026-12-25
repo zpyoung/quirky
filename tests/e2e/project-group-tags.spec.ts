@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../src/shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../src/shared/workspace-view/workspace-row-filters'
 import type { SavedWorkspaceView } from '../../src/shared/workspace-view/workspace-view-ui'
+import { capture } from './helpers/plugin-agent-chat-steps'
 import { test, expect } from './helpers/quirky-app'
 import {
   waitForActiveWorktree,
@@ -109,16 +110,6 @@ function viewOf(tag: string): SavedWorkspaceView {
   }
 }
 
-async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  const screenshot = await cdp.send('Page.captureScreenshot')
-  const file = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-  mkdirSync(path.dirname(file), { recursive: true })
-  writeFileSync(file, Buffer.from(screenshot.data, 'base64'))
-  await testInfo.attach(`${name}.png`, { path: file, contentType: 'image/png' })
-  await cdp.detach()
-}
-
 test('project and group tags reach every workspace below them and follow a move', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
@@ -153,6 +144,11 @@ test('project and group tags reach every workspace below them and follow a move'
   const reopened = await openHeaderTags(page, project, projectMenu)
   await expect(page.getByText('From Team', { exact: true })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /^backend/ })).not.toBeChecked()
+  await page
+    .locator('[data-slot="popover-content"]')
+    .evaluate((popover) =>
+      Promise.allSettled(popover.getAnimations().map((animation) => animation.finished))
+    )
   await capture(page, testInfo, 'project-tags-popover')
   await reopened.press('Escape')
   expect((await directWorktreeTags(page, seeded.repoId)).flat()).toEqual([])
