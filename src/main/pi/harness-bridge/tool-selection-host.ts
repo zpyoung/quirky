@@ -38,23 +38,71 @@ const PI_TOOLS = [
   { name: 'find', does: 'finds files by name', words: 'search path locate glob list directory' }
 ] as const
 
-type PiTool = (typeof PI_TOOLS)[number]['name']
+/** Quirky's own tools that not every task needs. The extension lists them only where it added them. */
+const OPTIONAL_TOOLS = [
+  {
+    name: 'quirky_symbol',
+    does: 'shows the type and documentation of a name in code',
+    words: 'type signature documentation hover symbol function class typescript javascript'
+  },
+  {
+    name: 'quirky_definition',
+    does: 'finds where a name in code is defined',
+    words: 'definition declaration defined symbol function class typescript javascript'
+  },
+  {
+    name: 'quirky_references',
+    does: 'finds every use of a name in code',
+    words: 'reference usage caller used symbol function class typescript javascript'
+  },
+  {
+    name: 'quirky_implementations',
+    does: 'finds what implements an interface',
+    words: 'implementation implements interface abstract class typescript'
+  },
+  {
+    name: 'quirky_diagnostics',
+    does: 'checks edited code for new compiler errors',
+    words: 'diagnostic problem error warning type check typecheck lint typescript javascript'
+  }
+] as const
 
-function toolsFor(task: ToolSelectionTask, kind: AgentSessionWorkspaceKind): readonly PiTool[] {
+const TOOLS = [...PI_TOOLS, ...OPTIONAL_TOOLS]
+type SelectableTool = (typeof TOOLS)[number]['name']
+
+const DIAGNOSTICS = 'quirky_diagnostics'
+const NAVIGATION = [
+  'quirky_symbol',
+  'quirky_definition',
+  'quirky_references',
+  'quirky_implementations'
+] as const
+
+function toolsFor(
+  task: ToolSelectionTask,
+  kind: AgentSessionWorkspaceKind
+): readonly SelectableTool[] {
   switch (task) {
     case 'explore':
-      return ['read', 'grep', 'find']
+      return ['read', 'grep', 'find', ...NAVIGATION]
     case 'edit':
-      return ['read', 'grep', 'find', 'edit', 'write']
+      return ['read', 'grep', 'find', 'edit', 'write', ...NAVIGATION, DIAGNOSTICS]
     case 'verify':
-      return ['read', 'grep', 'bash']
+      return ['read', 'grep', 'bash', DIAGNOSTICS]
     case 'review':
       // A plain folder has no git history to compare with.
-      return kind === 'folder' ? ['read', 'grep', 'find'] : ['read', 'grep', 'find', 'bash']
+      return [
+        'read',
+        'grep',
+        'find',
+        ...(kind === 'folder' ? [] : (['bash'] as const)),
+        ...NAVIGATION,
+        DIAGNOSTICS
+      ]
   }
 }
 
-/** The active tools of Pi's own that the task can do without. */
+/** The active tools of Pi's own, and Quirky's optional ones, that the task can do without. */
 export function toolsToHoldBack(
   { task, pins }: ToolChoice,
   active: readonly { name: string; owner: 'pi' | 'extension' }[],
@@ -69,8 +117,13 @@ export function toolsToHoldBack(
   if (!on.has('grep') || !on.has('find')) {
     kept.add('bash')
   }
-  const own = new Set(active.flatMap(({ name, owner }) => (owner === 'pi' ? [name] : [])))
-  return PI_TOOLS.flatMap(({ name }) => (own.has(name) && !kept.has(name) ? [name] : []))
+  const owners = new Map(active.map(({ name, owner }) => [name, owner]))
+  const isSpare = (name: string, owner: 'pi' | 'extension') =>
+    owners.get(name) === owner && !kept.has(name)
+  return [
+    ...PI_TOOLS.filter(({ name }) => isSpare(name, 'pi')),
+    ...OPTIONAL_TOOLS.filter(({ name }) => isSpare(name, 'extension'))
+  ].map(({ name }) => name)
 }
 
 export const toolSelection: HostHarnessModule = defineHostModule(TOOL_SELECTION_CONTRACT, {
@@ -98,7 +151,7 @@ export const toolSelection: HostHarnessModule = defineHostModule(TOOL_SELECTION_
     find: hostRequest(
       requests.find,
       async ({ query, task, heldBack }, { capabilities, signal }) => {
-        const held = PI_TOOLS.filter(({ name }) => heldBack.includes(name))
+        const held = TOOLS.filter(({ name }) => heldBack.includes(name))
         const restore = rankByWords(
           query,
           held.map(({ name, words }) => ({ name, description: words }))

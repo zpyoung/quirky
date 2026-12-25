@@ -79,9 +79,10 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** A turn began. `turn` is the provider's turn id when it has one; the assembler mints one otherwise. */
-  | { type: 'turn.open'; turn?: string; at: number }
-  /** The open turn turned out to be the agent's own. Changes only that, and only on the open turn. */
-  | { type: 'turn.revise'; turn: string; startedBy: 'agent' }
+  | { type: 'turn.open'; turn?: string; at: number; commandOnly?: true }
+  /** The open turn turned out to be the agent's own, or its command started a run after all.
+   *  Changes only that, and only on the open turn. */
+  | ({ type: 'turn.revise'; turn: string } & ({ startedBy: 'agent' } | { commandOnly: false }))
   /** The provider ended a turn. Absent `turn` means the open turn, else the one a person stopped
    *  that the provider had not ended yet. A turn already over (another writer's Stop, a newer
    *  turn) takes it too: what it left open settles, its row stays, and the open turn's text and

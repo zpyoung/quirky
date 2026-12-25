@@ -61,7 +61,8 @@ describe('agentJournalTurnBody', () => {
       durationMs: 7_172,
       contextUsage: { window: { tokens: 100, capturedAt: 8_200 } },
       providerTurnId: 'provider-t1',
-      startedBy: 'agent'
+      startedBy: 'agent',
+      commandOnly: true
     }
     expect(agentJournalTurnBody(complete)).toEqual({ kind: 'turn', ...complete })
   })

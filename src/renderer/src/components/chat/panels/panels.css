@@ -334,6 +334,11 @@
   overflow-wrap: break-word;
 }
 
+.native-chat-view-table:not(.native-chat-view-matrix) td {
+  /* Room for a short word: "anywhere" splits it in a narrow column. The table scrolls instead. */
+  min-width: calc(10ch + var(--spacing) * 4);
+}
+
 .native-chat-view-matrix th,
 .native-chat-view-matrix td {
   text-align: center;

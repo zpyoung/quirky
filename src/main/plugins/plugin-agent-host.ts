@@ -8,7 +8,7 @@ import {
   installPluginAgentRegistration,
   type PluginAgentRegistration
 } from './plugin-agent-registration'
-import { pluginHarnessCapabilities } from './plugin-harness-capabilities'
+import { pluginHarnessSources } from './plugin-harness-capabilities'
 import type { PluginService } from './plugin-service'
 
 /**
@@ -17,10 +17,10 @@ import type { PluginService } from './plugin-service'
  */
 export function installPluginAgentHost(
   plugins: Pick<PluginService, 'approvals' | 'onChanged'> &
-    Parameters<typeof pluginHarnessCapabilities>[0]
+    Parameters<typeof pluginHarnessSources>[0]
 ): PluginAgentRegistration {
   installPluginAgentDriverSource((agent) => structuredAgentDriver(agent) ?? undefined)
-  const capabilities = { plugins: pluginHarnessCapabilities(plugins) }
+  const capabilities = pluginHarnessSources(plugins)
   const registration = installPluginAgentRegistration({
     approvals: plugins.approvals,
     createPiRpcRegistration: (profile) => pluginPiRpcRuntimeRegistration(profile, capabilities)

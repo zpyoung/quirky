@@ -143,6 +143,23 @@ describe('what each question finds', () => {
     })
   })
 
+  it('describes a name by its type and documentation', () => {
+    write('src/lib.ts', LIB.replace('export function', '/** Makes a box. */\nexport function'))
+    const ask = navigationOver()
+    const described = ask('symbol', 'src/app.ts', { sources: SOURCES, at: 'build()' })
+    expect(described).toMatchObject({
+      status: 'ok',
+      symbol: {
+        kind: 'alias',
+        signature: '(alias) build(): Shape\nimport build',
+        documentation: 'Makes a box.',
+        range: { startLine: 2, startColumn: 22, endLine: 2, endColumn: 27 }
+      },
+      locations: []
+    })
+    expect(ask('symbol', 'src/app.ts', { at: "from './lib'" })).toMatchObject({ symbol: null })
+  })
+
   it('names a package or the standard library instead of a file in it', () => {
     write('node_modules/dep/package.json', '{"name":"dep","types":"index.d.ts"}')
     write('node_modules/dep/index.d.ts', 'export declare function used(value: unknown): void\n')
@@ -299,6 +316,58 @@ describe('project files', () => {
       configuration: null,
       partial: [],
       locations: [{ relativePath: 'src/lib.ts' }]
+    })
+  })
+
+  it('leaves a document to the project that covers it when its own only refers to others', () => {
+    const settings = (more: object) =>
+      JSON.stringify({ compilerOptions: { strict: true, types: [] }, ...more })
+    write('tsconfig.json', '{"files":[],"references":[{"path":"./tools"},{"path":"./all.json"}]}')
+    write('tools/tsconfig.json', settings({ include: ['*.ts'] }))
+    // It refers back to the start as well, which must end.
+    write('all.json', '{"files":[],"references":[{"path":"."},{"path":"./app.json"}]}')
+    write(
+      'app.json',
+      settings({
+        compilerOptions: { strict: true, types: [], paths: { '@/*': ['./src/*'] } },
+        include: ['src']
+      })
+    )
+    write('src/app.ts', APP.replace('./lib', '@/lib'))
+    write('tools/run.ts', 'export const count: string = 1\n')
+    write('other.ts', 'export const other = 1\n')
+    const sources = [
+      'all.json',
+      'app.json',
+      'other.ts',
+      'tools/run.ts',
+      'tools/tsconfig.json',
+      ...SOURCES
+    ]
+    const ask = navigationOver()
+    expect(ask('diagnostics', 'src/app.ts', { sources })).toMatchObject({
+      configuration: 'app.json',
+      partial: [],
+      diagnostics: [{ code: 2322 }]
+    })
+    expect(ask('references', 'src/lib.ts', { at: 'build()' })).toMatchObject({
+      locations: expect.arrayContaining([expect.objectContaining({ relativePath: 'src/app.ts' })])
+    })
+    expect(ask('diagnostics', 'tools/run.ts')).toMatchObject({
+      configuration: 'tools/tsconfig.json',
+      partial: [],
+      diagnostics: [{ code: 2322 }]
+    })
+    expect(ask('diagnostics', 'other.ts')).toMatchObject({
+      configuration: 'tsconfig.json',
+      partial: ['outside_configuration']
+    })
+    // The next question goes by the settings as they are then.
+    write('app.json', settings({ include: ['nothing'] }))
+    write('all.json', '{"files":["src/app.ts"]}')
+    expect(ask('definition', 'src/app.ts', { at: 'build()' })).toMatchObject({
+      configuration: 'all.json',
+      partial: ['unresolved_imports']
     })
   })
 
