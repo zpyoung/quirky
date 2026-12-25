@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   closeOneOffPipelineRuns,
   OneOffPipelineRun,
+  projectKey,
   shellGate,
   type Stage
 } from './helpers/one-off-pipeline-run'
@@ -73,6 +74,47 @@ describe('a verdict that names the author of the work', () => {
     await f.review(2, 'pass')
     expect((await f.handOver(2)).outcome).toBe('failed')
     expect(lastReason(f)).toBe('verdict_from_author')
+  })
+})
+
+describe('the last verified result a new agent is told about', () => {
+  async function checkpointAfter(gate: Stage['gate']) {
+    const f = new OneOffPipelineRun()
+    await f.start({ handoff: { policy: 'evidence-only' } }, undefined, [
+      { id: 'first', name: 'First', prompt: 'Begin.', required: true, gate }
+    ])
+    const isReproduction = gate.kind === 'evidence' && gate.check === 'test-fails-now'
+    f.output = isReproduction ? 'FAIL parser.test.ts: expected 2 got 3' : ''
+    await f.engine.advanceStage(projectKey, {
+      runId: f.runId,
+      stageId: 'first',
+      handoffId: f.handoffId(0),
+      ...(isReproduction
+        ? {
+            declaredTest: {
+              memberKey: 'primary',
+              testFilePath: 'parser.test.ts',
+              command: 'pnpm test'
+            },
+            lockedTestContents: 'it.fails()'
+          }
+        : {})
+    })
+    await f.tick()
+    expect(f.run.stages.first?.passedBy).toBe('gate')
+    return f.attempts.at(-1)?.handoff?.checkpoint
+  }
+
+  it('is the commit an earlier check passed on', async () => {
+    expect(await checkpointAfter(shellGate)).toMatchObject({
+      id: expect.stringMatching(/^commit:/)
+    })
+  })
+
+  it('is not a commit that only holds a failing test', async () => {
+    expect(
+      await checkpointAfter({ kind: 'evidence', check: 'test-fails-now', attempts: 1 })
+    ).toBeNull()
   })
 })
 

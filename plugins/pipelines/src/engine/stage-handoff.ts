@@ -12,6 +12,7 @@ import {
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage, StageHandoff } from '../domain/pipeline-schema'
 import type { StageSide } from '../domain/stage-sides'
+import { bindsMemberContent, machineProof } from '../gates/accepted-proof'
 import type { RunDetail } from '../history/run-history'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
@@ -75,19 +76,33 @@ export async function resolveStageHandoff(
   })
 }
 
-/** The commit the last stage passed with, when its own check, not a person, passed it. */
-function verifiedCheckpoint(run: PipelineRunRecord, stage: PipelineStage, member: ScopeMember) {
+const cleanAt = (headOid: string): ExecutionSnapshotStateResult => ({
+  state: 'git',
+  headOid,
+  dirty: false,
+  dirtyPaths: [],
+  branch: null,
+  activeSessions: 0
+})
+
+/** The last commit an earlier stage's own check, not a person, still proves. */
+function verifiedCheckpoint(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  member: ScopeMember,
+  workspace: ExecutionSnapshotStateResult
+) {
   const index = run.definition.stages.findIndex(({ id }) => id === stage.id)
-  for (const { id } of run.definition.stages.slice(0, index).toReversed()) {
-    const state = run.stages[id]
-    const output = state?.outputSnapshots?.findLast(
-      ({ memberKey }) => memberKey === member.memberKey
-    )
-    if (state?.passedBy === 'gate' && output?.head && output.changes === 'clean') {
+  for (const prior of run.definition.stages.slice(0, index).toReversed()) {
+    if (run.stages[prior.id]?.passedBy !== 'gate' || !bindsMemberContent(prior)) {
+      continue
+    }
+    const { head } = machineProof(run, prior, member, workspace)
+    if (head && machineProof(run, prior, member, cleanAt(head)).applicability === 'applies') {
       return {
         owner: 'quirky.pipelines',
-        id: `commit:${output.head}`,
-        digest: sha256Hex(JSON.stringify([member.workspaceId, output.head])),
+        id: `commit:${head}`,
+        digest: sha256Hex(JSON.stringify([member.workspaceId, head])),
         problem: null
       }
     }
@@ -117,7 +132,7 @@ export async function createStageHandoff(
     start: 'new-attempt',
     resolution: start.resolution,
     input,
-    checkpoint: verifiedCheckpoint(run, stage, member),
+    checkpoint: verifiedCheckpoint(run, stage, member, workspace),
     parentAttempt: earlierSessions(state, member.memberKey, start.side).at(-1)?.attemptKey ?? null,
     previousAttempts: attempts.flatMap(({ attemptKey }) => attemptKey ?? []).slice(-64),
     items: await gatherStageHandoffItems({

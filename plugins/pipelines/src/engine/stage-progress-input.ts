@@ -1,3 +1,4 @@
+import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
 import type { HandoffAllowance } from '@quirky/plugin-sdk/handoff'
 import {
   comparableFailure,
@@ -38,8 +39,7 @@ export function stageActiveMs(state: StageRunState, nowMs: number): number {
 }
 
 function spentUsd(cost: RunDetail['run']['cost'] | undefined): number | null {
-  const whole = cost?.quality === 'reported' || cost?.quality === 'estimated'
-  return whole && cost.currency === 'USD' && cost.micros !== null
+  return cost && isCompleteQuality(cost.quality) && cost.currency === 'USD' && cost.micros !== null
     ? Number(cost.micros) / 1_000_000
     : null
 }
