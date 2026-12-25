@@ -328,6 +328,7 @@ export async function startPluginWorker(
                   'sessions.inspect',
                   'sessions.agents',
                   'sessions.list',
+                  'sessions.readChildren',
                   'executionLeases.status',
                   'ownerApprovals.changes',
                   'projects.catalog',

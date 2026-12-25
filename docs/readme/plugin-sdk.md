@@ -715,6 +715,9 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
+  is waiting for, stop them in order, and share one budget between them. See
+  [Child work](#child-work).
 - `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
   host-enforced workspace boundary and worker-limit leases. The host enforces
   exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if
@@ -860,6 +863,88 @@ When the stored and current policies differ, the stricter one wins, and an unkno
 `@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
 cases with their expected decisions. Run them in each consumer. The host applies the rule to
 job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
+
+## Child work
+
+`@quirky/plugin-sdk/child-tasks` is one rule for a run that starts other work: when the run is
+finished, what a cancel reaches, who may spend, and when a workspace is free again. It is a pure
+fold over a plain JSON tree, calls no host API and needs no contract. See the
+[types](../../src/packages/plugin-sdk/child-tasks.d.ts). An engine with its own store applies
+`foldChildTasks(tree, event)` in its own transaction.
+
+With `sessions.children@1` the host keeps the tree for you and reports on the sessions itself:
+
+- `ctx.sessionChildren.record({ projectKey, rootId, event })` saves one step and returns
+  `{ outcome, children }`. A repeated event answers `replayed: true` and changes nothing.
+- `ctx.sessionChildren.read({ projectKey, rootId })` looks at the sessions again and returns the
+  current view.
+
+The host takes these calls only from a plugin that lists the contract in `requires`, and an older
+host refuses that plugin version. Without it, nothing about your sessions or leases changes.
+
+### Order of calls
+
+1. `open` the run with a `policy` and, if children share money or slots, an `allowance`. Its limits
+   and deadline can't change later.
+2. `attach` each child with the operation ID its launch will use. This reserves its budget, its
+   worker slot and, for a writer, its workspace.
+3. `dispatch` it, then call `sessions.launch` with that operation ID, workspace and lease. The host
+   refuses the launch of an attempt that was not dispatched, was cancelled, or names other work.
+4. Send `end` with the result you accepted and `usage` with the session's running total.
+5. `cancel` what is left. The host stops sessions, children before their parents. Send it again
+   until `pendingStops` is empty.
+6. `close` once `completion.status` is `complete` and every child but an observer has stopped.
+
+After a restart, send `resume` with a higher `generation`. Older generations can no longer act.
+To retry a child, attach `attempt + 1` with a new operation ID once the last attempt has a `proof`.
+
+### Three independent choices
+
+| `relation`         | When true                                                          |
+| ------------------ | ------------------------------------------------------------------ |
+| `blocksCompletion` | The run isn't complete until this child has a known result         |
+| `cancelWithParent` | A cancel of the parent reaches it                                  |
+| `sharesBudget`     | It needs a reservation from the run's allowance, as its parents do |
+
+They can't change after `attach`. A child with neither of the first two is a detached observer. It
+can't spend from the allowance, write, start children or cancel anything, and no cancel reaches it.
+Any other child can cancel only work beneath itself.
+
+`providerChildRelation(kind)` maps the work a provider starts inside a session. A `monitor` doesn't
+hold the session open; everything else does, including a kind this version doesn't know. Its cost is
+already in the session's total, so don't reserve it again.
+
+### When a run is complete
+
+| `policy`        | The result is known when                                      |
+| --------------- | ------------------------------------------------------------- |
+| `all-settled`   | Every required child has ended. The worst outcome wins.       |
+| `fail-fast`     | A required child fails or is cancelled, or all have succeeded |
+| `first-settled` | One required child has ended, whatever its outcome            |
+
+After a first result the run is `settling`: it accepts no new children and still owns the others. It
+has to stop those it may cancel and wait for the rest.
+
+`blockers` says what is missing. A child that waits for permission, whose own build still runs,
+whose host can't be reached, or that exited without a result keeps the run open. `unverifiable` is
+never read as finished. `result: 'none'` means that nothing was required, which isn't a success.
+
+`proof` says that an attempt can't write any more: `exited` or `not-sent`. A result is not proof, so
+`heldWorkspaces` can still list a finished child. Only the host can say that a session exited.
+While a plugin with this contract is on, the host also refuses to release or hand over an
+[execution lease](#generic-workspaces-sessions-execution-leases-and-owner-approvals) on a workspace
+where a child of any plugin may still write.
+
+### Budget
+
+An allowance and a reservation use the names and arithmetic of the budget-reservations v1 format.
+This version takes the cost and concurrency limits, the deadline and `pool: 'work'`, and refuses the
+rest instead of ignoring it. A reservation holds its bound until the usage is final, and its slot
+until the attempt is proven to have stopped. Repeated and late readings charge nothing.
+
+`@quirky/plugin-sdk/child-tasks-fixtures` exports `CHILD_TASK_FIXTURES`: events with their expected
+outcomes and view. Run them in each consumer. The view holds IDs, states, times and amounts, never
+prompts, titles or commands.
 
 ## Agent trajectories
 

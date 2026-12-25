@@ -272,7 +272,7 @@ export class PluginExecutionLeaseRegistry {
   }
 }
 
-function hasLeaseGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
+export function hasLeaseGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
   return (
     plugin.manifest.requires?.executionLeases === 1 &&
     plugin.manifest.requires?.projects === 1 &&

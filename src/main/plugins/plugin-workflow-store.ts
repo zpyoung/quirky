@@ -9,6 +9,13 @@ import {
   reconcileJobWaits,
   settleJobWait
 } from './plugin-job-waits'
+import {
+  childAttemptFor,
+  childTaskTables,
+  childWorkspaceHolders,
+  foldSavedChildTasks,
+  purgeChildTasks
+} from './plugin-child-task-store'
 import { authorizeJobEffect, settleJobEffect } from './plugin-effect-receipts'
 import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
 import { randomUUID, createHash } from 'node:crypto'
@@ -93,6 +100,7 @@ export class PluginWorkflowStore {
     const db = this.database.connection()
     if (!this.extended && !this.database.isReadOnly()) {
       db.exec(jobWaitTables)
+      db.exec(childTaskTables)
       this.extended = true
     }
     return db
@@ -113,6 +121,7 @@ export class PluginWorkflowStore {
       if (method === 'purge') {
         const { scope, pluginKey } = identity
         purgeJobWaits(db, identity)
+        purgeChildTasks(db, identity)
         if (db.prepare('SELECT 1 FROM owners WHERE scope=? AND plugin=?').get(scope, pluginKey)) {
           db.prepare('DELETE FROM records WHERE scope=?').run(scope)
           db.prepare('DELETE FROM jobs WHERE scope=?').run(scope)
@@ -349,6 +358,12 @@ export class PluginWorkflowStore {
         settleJobWait(db, scope, jobId, this.now(), true)
         return this.job(scope, jobId)
       }
+      case 'children.fold':
+        return foldSavedChildTasks(db, identity, args, this.now())
+      case 'children.attempt':
+        return childAttemptFor(db, identity, args)
+      case 'children.holders':
+        return childWorkspaceHolders(db, args)
       case 'delivered':
         return Boolean(this.receipt(scope, 'session.completed', id()))
       case 'acknowledge':

@@ -31,6 +31,8 @@ import {
   type ProjectWorkspaces
 } from './plugin-session-workspaces'
 import type { SessionsPort } from './plugin-sessions'
+import { childSessions } from './plugin-child-sessions'
+import { pluginSessionEvidence, type PluginSessionEvidence } from './plugin-session-evidence'
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
@@ -72,8 +74,9 @@ export function sessionsOwner(
   store: Store,
   runtime: QuirkyRuntimeService,
   profileDirectory: string,
-  host: PluginSessionRuntime = pluginSessionRuntime(runtime)
-): SessionsPort {
+  host: PluginSessionRuntime = pluginSessionRuntime(runtime),
+  evidence: PluginSessionEvidence = pluginSessionEvidence(runtime)
+): SessionsPort & Required<Pick<SessionsPort, 'children'>> {
   const launches = operationFile(join(profileDirectory, 'plugin-sessions.json'), launchRow)
   const sends = operationFile(
     join(profileDirectory, 'plugin-session-sends.json'),
@@ -294,6 +297,11 @@ export function sessionsOwner(
     openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
 
   return {
+    children: childSessions(host, evidence, async (key) => ({
+      starting: launching.has(key),
+      launch: await launches.get(key)
+    })),
+
     launch(pluginKey, params, custodyProjectKey = params.projectKey) {
       const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
       const active = launching.get(key)

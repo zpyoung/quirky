@@ -30,6 +30,7 @@ import {
   sessionStopParams,
   sessionStopResult
 } from '../../shared/plugins/session-operations'
+import type { ChildSessionsPort } from './plugin-child-sessions'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -60,6 +61,7 @@ export type SessionsPort = {
     params: SessionSendParams,
     scope: ProjectWorkspaces
   ): Promise<SessionSendResult>
+  children?: ChildSessionsPort
 }
 
 export type SessionOperationMethod =
@@ -71,7 +73,7 @@ export type SessionOperationMethod =
   | 'sessions.list'
   | 'sessions.send'
 
-function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
+export function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boolean {
   return (
     plugin.manifest.requires?.sessions === 1 &&
     plugin.manifest.requires?.projects === 1 &&
@@ -82,7 +84,7 @@ function hasSessionGrant(plugin: ValidDiscoveredPlugin, projectKey: string): boo
 }
 
 /** The workspaces of one granted project, never of the plugin's other grants. */
-async function projectWorkspaces(
+export async function projectWorkspaces(
   plugin: ValidDiscoveredPlugin,
   projectKey: string,
   catalog: (() => Promise<ProjectIdentities>) | undefined,
@@ -120,7 +122,8 @@ export async function dispatchScopedSessionOperation(
   port: SessionsPort | undefined,
   leases: PluginExecutionLeaseRegistry,
   check: () => void,
-  authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
+  authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch'],
+  childLaunchProblem?: (params: SessionLaunchParams) => Promise<string | null>
 ): Promise<unknown> {
   if (!port) {
     throw new Error('unsupported_contract')
@@ -148,6 +151,14 @@ export async function dispatchScopedSessionOperation(
       if (resolved.workspaceId !== params.workspaceId) {
         throw new Error('scope_denied')
       }
+      const childProblem = await childLaunchProblem?.(params)
+      if (childProblem) {
+        return sessionLaunchResult.parse({
+          status: 'refused',
+          code: 'scope_denied',
+          reason: childProblem
+        })
+      }
       if (params.leaseId) {
         const leaseCheck = leases.authorizeWorkerStart(
           plugin.pluginKey,
@@ -170,7 +181,11 @@ export async function dispatchScopedSessionOperation(
       const parsed = sessionLaunchResult.parse(res)
       try {
         const confirmed = await authorize()
-        if (confirmed.projectKey !== resolved.projectKey || confirmed.hostId !== resolved.hostId) {
+        if (
+          confirmed.projectKey !== resolved.projectKey ||
+          confirmed.hostId !== resolved.hostId ||
+          (await childLaunchProblem?.(params))
+        ) {
           throw new Error('scope_denied')
         }
       } catch (error) {
