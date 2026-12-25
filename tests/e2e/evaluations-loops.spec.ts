@@ -146,11 +146,7 @@ test('shows a real loop once, though the plugin was off for half of it and the a
       agent.command
     )
     const project = await openFolderWorkspace(first.page, folderPath)
-    await installEvaluations(first.page, base)
-    await first.page.evaluate((args) => window.api.plugins.grantProjects?.(args), {
-      pluginKey: EVALUATIONS,
-      projectKeys: [project]
-    })
+    await installEvaluations(first.page, base, [project])
     const loopId = await startLoop(first.page, project)
     const loopIn = (page: Page) =>
       page.evaluate(async (id) => {
