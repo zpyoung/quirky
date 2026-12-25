@@ -49,6 +49,14 @@ describe('inspectWorkspaceHooks', () => {
     expect(result).toMatchObject({ hasHooks: true, hooks: null, mayNeedUpdate: true })
   })
 
+  it('reads a file that only lists checks as one it knows', async () => {
+    writeFileSync(join(repoPath, 'quirky.yaml'), 'checks:\n  - id: unit\n')
+
+    const result = await inspectWorkspaceHooks(repoPath)
+
+    expect(result).toMatchObject({ hooks: { scripts: {} }, mayNeedUpdate: false })
+  })
+
   it('still reports an oversized file as present without reading it all', async () => {
     writeFileSync(join(repoPath, 'quirky.yaml'), `# ${'x'.repeat(MAX_QUIRKY_YAML_BYTES)}\n`)
 

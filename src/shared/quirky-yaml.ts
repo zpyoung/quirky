@@ -224,7 +224,9 @@ export function parseQuirkyYaml(content: string): QuirkyHooks | null {
     defaultTabs.length === 0 &&
     environmentRecipes.length === 0 &&
     environmentRecipeDiagnostics.length === 0 &&
-    sharedDirectories.length === 0
+    sharedDirectories.length === 0 &&
+    // The check plan reads these itself; a file with only checks still isn't a broken one.
+    record.checks === undefined
   ) {
     return null
   }
