@@ -22,6 +22,9 @@ vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceD
 vi.mock('./MobileWorkspaceItemsPage', () => ({
   MobileWorkspaceItemsPage: 'MobileWorkspaceItemsPage'
 }))
+vi.mock('../live-runs/LazyMobileLiveRunsPage', () => ({
+  LazyMobileLiveRunsPage: 'LazyMobileLiveRunsPage'
+}))
 
 import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
@@ -56,6 +59,7 @@ async function renderSheet(
       actionTarget: { worktreeId: 'wt', repo: 'quirky', branch: 'main', ...row },
       confirmDelete: null,
       setActionTarget: vi.fn(),
+      setConfirmDelete: vi.fn(),
       view: INITIAL_MOBILE_VIEW,
       hostLabelById: new Map(),
       pinnedIds: new Set()
@@ -68,6 +72,7 @@ async function renderSheet(
     })
   )
   return {
+    root: renderer.root,
     sheet: renderer.root.find((node) => String(node.type) === 'ActionSheetContent'),
     details: renderer.root.find((node) => String(node.type) === 'WorkspaceDetailsSheet')
   }
@@ -115,6 +120,26 @@ describe('the workspace long-press sheet', () => {
     const toggleArchive = vi.fn()
     ;(await sheetAction({}, 'Archive', { toggleArchive })).onPress()
     expect(toggleArchive).toHaveBeenCalledWith(expect.objectContaining({ worktreeId: 'wt' }))
+  })
+
+  it("follows the pipeline runs of a folder workspace on its owner's client", async () => {
+    const owner = new FakeSession('connected')
+    const { root, sheet } = await renderSheet(
+      { worktreeId: 'folder:notes', workspaceKind: 'folder-workspace' },
+      {
+        ownerForRow: () => ({
+          client: owner,
+          executionHost: 'runtime:server',
+          hostId: 'runtime:server'
+        })
+      }
+    )
+    await act(async () => {
+      sheet.props.actions.find(({ label }: SheetAction) => label === 'Pipeline runs').onPress()
+      root.find((node) => String(node.type) === 'BottomDrawer').props.onAfterClose()
+    })
+    const page = root.find((node) => String(node.type) === 'LazyMobileLiveRunsPage')
+    expect(page.props).toMatchObject({ client: owner, workspace: 'folder:notes' })
   })
 
   it("shows the workspace's details above its actions", async () => {
