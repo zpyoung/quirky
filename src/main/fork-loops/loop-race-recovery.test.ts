@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import { isRaceOpen, isRaceWaiting } from './loop-race-records'
 import {
@@ -174,7 +174,8 @@ describe('a host that dies during a race', () => {
     const place = world()
     const dying = connect(place, dyingAt(1000))
     const race = await dying.start()
-    place.scripts[0] = () => {
+    place.scripts[0] = async () => {
+      await vi.waitFor(() => expect(place.worktrees.size).toBe(2))
       dying.database.isDead = true
     }
     await dying.drive(race.id).catch(() => undefined)
@@ -195,7 +196,8 @@ describe('a host that dies during a race', () => {
       write('score.txt', '60\n')
       return 'hangs'
     }
-    place.scripts[1] = () => {
+    place.scripts[1] = async () => {
+      await vi.waitFor(() => expect(place.prompts).toHaveLength(2))
       throw new Error('the observer broke')
     }
     const host = connect(place)
