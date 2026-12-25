@@ -226,6 +226,10 @@ th {
   font-weight: 500;
   color: var(--muted-foreground);
 }
+tbody th {
+  font-weight: inherit;
+  color: inherit;
+}
 caption {
   padding-top: 0.5rem;
   font-weight: 500;
@@ -250,5 +254,9 @@ caption {
 @media (max-width: 32rem) {
   .facts {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  tbody th {
+    min-width: 7rem;
+    white-space: normal;
   }
 }

@@ -182,7 +182,8 @@ function sideBySide({ arms, paired }, context) {
         row(t('behavior.inputTokens'), tokens('input')),
         row(t('behavior.outputTokens'), tokens('output'))
       ],
-      t('behavior.eachReviewer')
+      t('behavior.eachReviewer'),
+      true
     ),
     el('p', { class: 'muted' }, t('behavior.pairedNote', { name: arms[1].name })),
     facts([
@@ -228,7 +229,9 @@ function claimsSection({ arms }, { t }) {
         row(t('behavior.change.covered'), change('covered')),
         row(t('behavior.change.misstated'), change('misstated')),
         row(t('behavior.change.omitted'), change('omitted'))
-      ]
+      ],
+      null,
+      true
     )
   )
 }
@@ -264,7 +267,8 @@ function categoriesSection({ arms, categories }, context) {
           endings(context, arm)
         ])
       ),
-      t('behavior.eachByCategory')
+      t('behavior.eachByCategory'),
+      true
     ),
     table(
       t('behavior.pairedByCategory'),
@@ -280,7 +284,8 @@ function categoriesSection({ arms, categories }, context) {
           avoided: row.avoidedFalseAlarms
         })
       ]),
-      t('behavior.pairedByCategory')
+      t('behavior.pairedByCategory'),
+      true
     )
   )
 }
@@ -341,7 +346,9 @@ function criteriaSection({ promotion, earlierComparisons }, context) {
         rules[id].limit(limit),
         value === null ? t('behavior.notMeasured') : rules[id].value(value),
         t(`behavior.result.${result}`)
-      ])
+      ]),
+      null,
+      true
     )
   )
 }

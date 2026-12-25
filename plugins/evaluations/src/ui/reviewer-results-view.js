@@ -86,7 +86,8 @@ function metricsTable(name, arms, metricsOf, context) {
       t(`metric.${key}`),
       ...arms.map((arm) => show(context, metricsOf(arm)))
     ]),
-    name
+    name,
+    true
   )
 }
 

@@ -11,7 +11,8 @@ export function el(tag, attributes = {}, ...children) {
   return node
 }
 
-export function table(label, headings, rows, caption) {
+/** `named` makes the first cell of a row its name, which a screen reader says with each value. */
+export function table(label, headings, rows, caption = null, named = false) {
   return el(
     'div',
     {
@@ -41,7 +42,9 @@ export function table(label, headings, rows, caption) {
           el(
             'tr',
             {},
-            cells.map((cell) => el('td', {}, cell))
+            cells.map((cell, index) =>
+              named && index === 0 ? el('th', { scope: 'row' }, cell) : el('td', {}, cell)
+            )
           )
         )
       )
