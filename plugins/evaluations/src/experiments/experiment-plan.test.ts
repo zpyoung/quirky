@@ -137,6 +137,12 @@ describe('freezing', () => {
     ).toEqual(['tolerance_covers_range:verified-correct'])
   })
 
+  it('refuses rules the shared comparison cannot read, before any trial is paid for', () => {
+    expect(refusals({ constraints: ['permissions', 'permissions'] })).toEqual([
+      'comparison_unreadable:malformed_comparison'
+    ])
+  })
+
   it('refuses a plan with more trials than the ledger can follow', () => {
     expect(refusals({ cases: fixtureCases(500), repetitions: 6 })).toEqual(['too_many_trials:6000'])
   })

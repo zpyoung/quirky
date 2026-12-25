@@ -942,6 +942,8 @@ one row for each, in the same order. The first standing that fits applies:
 
 - IDs, units, basis values and reasons are tokens: letters, digits, `:`, `.`, `_` and `-`, up to 128
   characters. A unit such as `%` or `ms/op` makes the comparison unreadable.
+- Each row's `reasons` are `{ code, subject }`, such as `constraint_failed` and the constraint's ID.
+  The types list every code. `subject` is `null` when the reason is about the whole candidate.
 - A `value` of `null` is unknown, never zero. Record a partial cost as
   `{ low: cost, high: null }`: it can lose on cost and can't win on it.
 - Without `uncertainty`, a value is compared as an exact point. If you repeated a measurement and

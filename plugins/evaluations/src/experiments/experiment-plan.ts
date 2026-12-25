@@ -1,9 +1,11 @@
+import { compareCandidates } from '@quirky/plugin-sdk/objective-comparison'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   actorSchema,
   candidateRefSchema,
   cohortKey,
+  comparisonBasis,
   configurationDigest,
   COST_UNIT,
   decisionReason,
@@ -14,6 +16,7 @@ import {
   sha256Schema,
   taskCohortSchema,
   tokenSchema,
+  toSdkMetric,
   type DecisionReason,
   type EvaluationMetric,
   type TaskCohort
@@ -147,6 +150,21 @@ export function trialBounds(
     : { min: 0, max: bounds === 'enforced' ? cap : null }
 }
 
+/** The rules the shared comparison judges every candidate by. */
+export function planComparison(plan: ExperimentPlan, digest: string) {
+  return {
+    version: 1,
+    id: plan.experimentId,
+    revision: digest,
+    basis: comparisonBasis(plan.basis),
+    constraints: plan.constraints,
+    metrics: plan.metrics
+      .filter(({ role }) => role !== 'observed')
+      .map(({ definition }) => toSdkMetric(definition)),
+    uncertainty: 'supported-only'
+  }
+}
+
 /** The error allowed at each end of an interval, shared out over the candidates. */
 export function comparisonTail({ confidence, candidates }: ExperimentPlan): number {
   return (1 - confidence) / 2 / candidates.length
@@ -215,7 +233,7 @@ function caseProblems({ basis, cases, scope, stageId }: ExperimentPlan): Decisio
 }
 
 function metricProblems(plan: ExperimentPlan) {
-  const { metrics, cases, constraints, minimumEvidence } = plan
+  const { metrics, cases, minimumEvidence } = plan
   const primary = metrics.filter(({ role }) => role === 'primary')
   const deciding = metrics.filter(({ role }) => role !== 'observed')
   const unguarded = cases.filter(
@@ -247,7 +265,6 @@ function metricProblems(plan: ExperimentPlan) {
         .map(({ definition }) => definition.id)
     ),
     ...each('metric_repeated', repeated(metrics.map(({ definition }) => definition.id))),
-    ...each('constraint_repeated', repeated(constraints)),
     ...each('case_kind_unknown', [...new Set(named.filter((kind) => !kinds.has(kind)))]),
     // a better score for a failed trial would count the failure as a win
     ...each(
@@ -395,16 +412,15 @@ export function freezeExperimentPlan(draft: unknown): FreezeResult {
     ...armProblems(plan),
     ...limitProblems(plan)
   ]
-  return reasons.length > 0
-    ? { ok: false, reasons }
-    : {
-        ok: true,
-        frozen: {
-          plan,
-          digest: canonicalDigest('experiment-plan', plan),
-          advisories: planAdvisories(plan)
-        }
-      }
+  if (reasons.length > 0) {
+    return { ok: false, reasons }
+  }
+  const digest = canonicalDigest('experiment-plan', plan)
+  // asked now, because at the end every trial would already be paid for
+  const { status, reason } = compareCandidates(planComparison(plan, digest), [])
+  return status === 'unreadable'
+    ? { ok: false, reasons: [decisionReason('comparison_unreadable', reason)] }
+    : { ok: true, frozen: { plan, digest, advisories: planAdvisories(plan) } }
 }
 
 /** For a stored plan. A plan that no longer matches its digest is a different experiment. */
