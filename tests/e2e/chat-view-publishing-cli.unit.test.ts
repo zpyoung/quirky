@@ -242,7 +242,7 @@ describe.each([
         flags: new Map([['example', name]]),
         client: hostClient(),
         cwd: hostTestState().root,
-        json: false
+        json: true
       })
       await writeFile(join(hostTestState().root, 'view.json'), printed.pop() ?? '')
 

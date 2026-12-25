@@ -1075,7 +1075,9 @@ keyspace, key and schema version. It grants nothing, and opening it checks today
 
 Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
 addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
-Collections, labels and notes belong to the plugin that saved the reference.
+Collections, labels and notes belong to the plugin that saved the reference. To show a resource as a
+card in chat, and what to show when it can't be read, see
+[cards about a resource](chat-views.md#cards-about-a-resource-and-what-may-be-saved).
 
 A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
