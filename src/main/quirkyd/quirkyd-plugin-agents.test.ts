@@ -93,7 +93,7 @@ async function publishBuild(root: string) {
 }
 
 /** A linked plugin whose program ships with it, and everything a windowless host runs it on. */
-function setup({ chatView = false } = {}) {
+function setup({ chatView = false, extension = false } = {}) {
   testState.dir = mkdtempSync(join(tmpdir(), 'quirky-plugin-agent-'))
   const root = join(testState.dir, 'plugin')
   const workspace = join(testState.dir, 'workspace')
@@ -109,6 +109,9 @@ function setup({ chatView = false } = {}) {
     { mode: 0o755 }
   )
   writeFileSync(join(root, 'icon.svg'), '<svg/>')
+  if (extension) {
+    writeFileSync(join(root, 'extension.mjs'), 'export default () => {}')
+  }
   if (chatView) {
     mkdirSync(join(root, 'view'))
     writeFileSync(join(root, 'view', 'index.mjs'), 'export default 1')
@@ -144,7 +147,10 @@ function setup({ chatView = false } = {}) {
             driver: 'pi-rpc',
             command: './bin/pi-bolt',
             args: [],
-            version: { label: 'Pi-Bolt', supported: '>=1.4.0 <2.0.0' }
+            version: { label: 'Pi-Bolt', supported: '>=1.4.0 <2.0.0' },
+            ...(extension
+              ? { extension: { entry: 'extension.mjs', modules: ['run-summary'] } }
+              : {})
           }
         ]
       }
@@ -371,6 +377,42 @@ describe('a plugin agent on a windowless host', () => {
     await vi.waitFor(() => expect(structuredAgentRoster.find(AGENT)).not.toBeNull(), WAIT)
     await expect(send(host, 'back again')).resolves.toMatchObject({ ok: true })
     await answered(host, 'back again')
+  }, 90_000)
+
+  it('starts a chat with the modules turned on from the command line, and without them once off', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { deps, call, startPlugins, launches, piFolder } = setup({ extension: true })
+    startPlugins()
+    const host = await ensureStructuredAgentSessionHost(deps)
+    await approve(call)
+    const decide = async (decision: Record<string, unknown>) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the approvals route answers with rows.
+      const rows = (await call('plugins.approvals', { extensions: true })) as PluginApprovalRow[]
+      const row = rows.find(({ subject }) => subject.kind === 'extension')
+      return call('plugins.decideApproval', {
+        pluginKey: PLUGIN,
+        subject: row?.subject,
+        reviewedFingerprint: row?.fingerprint,
+        ...decision
+      })
+    }
+    const extensionOf = (argv: string[] | undefined) =>
+      argv?.includes('-e') ? argv[argv.indexOf('-e') + 1] : undefined
+    const lastChat = () =>
+      launches().findLast((argv) => argv.includes('--mode') && !argv.includes('--no-session'))
+
+    await decide({ decision: 'approve', modules: ['run-summary'], allowUntested: true })
+    await expect(createChat(host, piFolder, 'hello')).resolves.toMatchObject({ ok: true })
+    await answered(host, 'Reply to: hello')
+    const copy = extensionOf(lastChat())
+    expect(copy?.startsWith(join(deps.stateDirectory, 'harness-extensions'))).toBe(true)
+    expect(readFileSync(copy ?? '', 'utf8')).toBe('export default () => {}')
+
+    await host.close(SESSION, 'evict')
+    await decide({ decision: 'decline' })
+    await expect(send(host, 'again')).resolves.toMatchObject({ ok: true })
+    await answered(host, 'You first said: hello')
+    expect(extensionOf(lastChat())).toBeUndefined()
   }, 90_000)
 
   it('runs nothing of a bundled program replaced after its approval', async () => {

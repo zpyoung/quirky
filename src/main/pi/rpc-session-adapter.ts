@@ -11,6 +11,8 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
+import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
 import { buildPiRpcLaunch } from './rpc-launch'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
@@ -25,6 +27,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     spawnToken: string
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  /** Where extension modules keep what they report; absent, no extension is loaded. */
+  harnessRecords?: HarnessBridgeRecords
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -49,6 +53,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     this.acquiring.add(id)
     const attempt = this.starts.begin(input.signal)
     let session: PiRpcSession | undefined
+    let harness: HarnessSession | null = null
     try {
       if (attempt.signal.aborted) {
         throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
@@ -73,19 +78,35 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       } catch (error) {
         throw new AgentSessionPreSpawnError(error)
       }
-      const spec = buildPiRpcLaunch(launch)
+      const generation = randomUUID()
+      harness = await this.prepareHarness(input, generation, launch)
       const fresh = !launch.sessionFile && !launch.forkFile
       const spawn = (): PiRpcSession => {
         if (attempt.signal.aborted) {
           throw new AgentSessionPreSpawnError(new Error(`${name} closed while starting`))
         }
-        session = new PiRpcSession(input, randomUUID(), spec, this.deps, launch, fresh)
+        // Built here so the extension's approval and code are checked with nothing awaited since.
+        const { args, env } = harness?.launchAdditions() ?? { args: [], env: {} }
+        const spec = buildPiRpcLaunch({
+          ...launch,
+          extraArgs: [...(launch.extraArgs ?? []), ...args],
+          env: { ...launch.env, ...env }
+        })
+        session = new PiRpcSession(
+          input,
+          generation,
+          spec,
+          this.deps,
+          launch,
+          fresh,
+          harness ?? undefined
+        )
         this.sessions.set(id, session)
         this.starts.track(attempt, session.connection)
         return session
       }
       session = launch.start
-        ? await waitForPromiseWithSignal(launch.start(spec.command, spawn), attempt.signal)
+        ? await waitForPromiseWithSignal(launch.start(launch.command, spawn), attempt.signal)
         : spawn()
       const spawned = providerSpawnedProcessIdentity(
         input,
@@ -104,6 +125,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         acquisitionGeneration: session.generation
       }
     } catch (error) {
+      harness?.close()
       if (!session) {
         throw error instanceof AgentSessionPreSpawnError ||
           error instanceof AgentSessionAcquisitionExitUnprovenError
@@ -123,6 +145,20 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       this.starts.end(attempt)
       this.acquiring.delete(id)
     }
+  }
+
+  private async prepareHarness(
+    { identity }: StructuredAgentSessionAcquireInput,
+    generation: string,
+    { harness: plan }: PiRpcResolvedLaunch
+  ): Promise<HarnessSession | null> {
+    const { harnessRecords: records, logger } = this.deps
+    if (!plan || !records) {
+      return null
+    }
+    const { hostId: host, workspaceId: workspace, sessionId: session } = identity
+    const scope = { host, workspace, session, generation }
+    return HarnessSession.prepare({ plan, scope, agentName: this.name, records, logger })
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

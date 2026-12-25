@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "pi-durable",
+  "name": "Pi Durable (practice)",
+  "version": "0.1.0",
+  "description": "An experimental agent whose work survives a crash or restart. It calls no AI model: its answers are fixed practice text, so use it to try the recovery, not to get work done.",
+  "icon": "icon.png",
+  "engines": {
+    "quirky": ">=2026.1224.0"
+  },
+  "requires": {
+    "agentHarness": 1,
+    "agentHarness.durable": 1
+  },
+  "capabilities": [{ "kind": "agentHarness:run" }],
+  "contributes": {
+    "agentHarnesses": [
+      {
+        "id": "pi-durable",
+        "title": "Pi Durable (practice, no AI)",
+        "icon": "icon.png",
+        "driver": "pi-durable",
+        "command": "./bin/pi-durable-worker.mjs",
+        "args": [],
+        "version": {
+          "label": "Pi Durable worker",
+          "supported": ">=0.1.0 <0.2.0"
+        }
+      }
+    ]
+  }
+}

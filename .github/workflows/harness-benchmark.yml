@@ -9,6 +9,7 @@ on:
       - 'config/scripts/benchmark-sample-summary.mjs'
       - 'config/scripts/harness-benchmark/**'
       - 'config/scripts/pi-bolt-probe/*.mjs'
+      - 'src/shared/crash-report-redaction.ts'
       - 'config/scripts/pi-bolt-probe/pinned-releases.json'
   workflow_dispatch:
 
@@ -46,8 +47,19 @@ jobs:
           node "$BENCHMARK/replay-harness-benchmark.mjs" \
             "$BENCHMARK/fixtures/pipeline-exercise/run-records.json" \
             --expect "$BENCHMARK/fixtures/pipeline-exercise/report.json"
+      - name: Import the stored baseline twice and compare its report
+        run: |
+          node "$BENCHMARK/read-harness-baseline.mjs" \
+            "$BENCHMARK/fixtures/pipeline-exercise/baseline.json" \
+            "$BENCHMARK/fixtures/pipeline-exercise/baseline.json" \
+            --expect "$BENCHMARK/fixtures/pipeline-exercise/report.json"
       - name: Check that every pinned task can fail and can be solved
         run: node "$BENCHMARK/verify-task-corpus.mjs" --cache "$RUNNER_TEMP/task-source.git"
+      - name: Check that no worker payload holds a hidden answer
+        if: runner.os == 'Linux'
+        run: |
+          node "$BENCHMARK/verify-worker-payloads.mjs" --cache "$RUNNER_TEMP/task-source.git" \
+            --baseline "$BENCHMARK/fixtures/pipeline-exercise/baseline.json"
       - name: Check that a confined worker cannot reach the hidden checks
         if: runner.os == 'macOS'
         run: node "$BENCHMARK/verify-worker-confinement.mjs"
@@ -64,6 +76,18 @@ jobs:
             --expect harness-benchmark-run/report.json \
             --same-outcomes-as "$BENCHMARK/fixtures/pipeline-exercise/run-records.json" \
             >> "$GITHUB_STEP_SUMMARY"
+      - name: Export the baseline of this run
+        run: |
+          node "$BENCHMARK/export-harness-baseline.mjs" harness-benchmark-run/run-records.json \
+            --out harness-benchmark-run/baseline.json
+          node "$BENCHMARK/read-harness-baseline.mjs" harness-benchmark-run/baseline.json \
+            --expect harness-benchmark-run/report.json
+      # The stored run is from Linux, and another platform is another configuration
+      - name: Check that this run and the stored one give equal baselines
+        if: runner.os == 'Linux'
+        run: |
+          node "$BENCHMARK/read-harness-baseline.mjs" harness-benchmark-run/baseline.json \
+            --same-as "$BENCHMARK/fixtures/pipeline-exercise/baseline.json"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

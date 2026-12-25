@@ -1,7 +1,10 @@
 import { defineMethod, type RpcContext } from '../core'
 import type { PluginService } from '../../../plugins/plugin-service'
 import type { PluginApprovalOutcome } from '../../../../shared/plugins/plugin-approval'
-import { PluginDecideApprovalParams } from '../../../../shared/rpc-contract/plugins-params'
+import {
+  PluginApprovalsParams,
+  PluginDecideApprovalParams
+} from '../../../../shared/rpc-contract/plugins-params'
 import { decidePluginApproval } from '../../../plugins/plugin-agent-running-chats'
 
 /** Only the CLI a person runs: paired devices, the avatar and agents never approve anything. */
@@ -23,12 +26,15 @@ export function pluginApprovalMethods(serviceForCall: () => PluginService) {
     defineMethod({
       name: 'plugins.approvals',
       permission: 'host-admin',
-      params: null,
-      handler: async (_params, context) => {
+      params: PluginApprovalsParams,
+      handler: async (params, context) => {
         refuseAllButLocalPerson(context)
         const service = serviceForCall()
         await service.whenReady()
-        return service.approvals.rows()
+        const rows = await service.approvals.rows()
+        return params?.extensions
+          ? rows
+          : rows.filter(({ subject }) => subject.kind !== 'extension')
       }
     }),
     defineMethod({

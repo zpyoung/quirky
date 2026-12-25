@@ -18,7 +18,7 @@ export const PLUGIN_APPROVAL_PROBLEMS = [
 
 /** `id` is the harness or view id its own plugin declares. */
 export const pluginApprovalSubjectSchema = z.object({
-  kind: z.enum(['agent', 'view']),
+  kind: z.enum(['agent', 'view', 'extension']),
   id: z.string().min(1).max(64)
 })
 
@@ -53,6 +53,23 @@ export const pluginApprovalRowSchema = z.object({
       /** The kit major the view needs, set when this Quirky doesn't have it. */
       requiresKit: z.number().int().positive().optional()
     })
+    .optional(),
+  /** The code an agent loads into Pi, and which of its modules are on. */
+  extension: z
+    .object({
+      modules: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          access: z.enum(['read', 'write']),
+          /** Turned on by the last decision; kept to preselect a changed extension's review. */
+          on: z.boolean()
+        })
+      ),
+      allowUntested: z.boolean(),
+      /** The Pi-Bolt versions Quirky tested on this computer's platform; empty for none. */
+      testedVersions: z.array(z.string())
+    })
     .optional()
 })
 
@@ -61,7 +78,11 @@ export const pluginApprovalDecisionSchema = z.strictObject({
   pluginKey: z.string().min(1),
   subject: pluginApprovalSubjectSchema,
   reviewedFingerprint: z.string().min(1),
-  decision: z.enum(['approve', 'decline'])
+  decision: z.enum(['approve', 'decline']),
+  /** For an extension: the modules to turn on, and whether they may run on a Pi-Bolt Quirky hasn't
+   *  tested. Absent means none, and no. */
+  modules: z.array(z.string().min(1).max(64)).max(16).optional(),
+  allowUntested: z.boolean().optional()
 })
 
 export const pluginApprovalOutcomeSchema = z.discriminatedUnion('kind', [
@@ -73,7 +94,9 @@ export const pluginApprovalRecordSchema = z.object({
   decision: z.enum(['approved', 'declined']),
   fingerprint: z.string().min(1),
   commandLine: z.array(z.string()).optional(),
-  versionCommandLine: z.array(z.string()).optional()
+  versionCommandLine: z.array(z.string()).optional(),
+  modules: z.array(z.string()).optional(),
+  allowUntested: z.boolean().optional()
 })
 
 export const pluginViewOffSchema = z.object({
@@ -91,11 +114,22 @@ export type PluginViewOff = z.infer<typeof pluginViewOffSchema>
 /** `settings.pluginApprovals`: by grant key, then by subject. */
 export type PluginApprovalSettings = Record<
   string,
-  Record<`agent:${string}` | `view:${string}`, PluginApprovalRecord>
+  Record<`agent:${string}` | `view:${string}` | `extension:${string}`, PluginApprovalRecord>
 >
 
 /** `settings.chatViewByAgent` values: the built-in view, or `<grantKey>/<viewId>`. */
 export type ChatViewChoice = 'builtin' | `${string}/${string}`
+
+/** An allowed extension with at least one module on. */
+export type ApprovedAgentExtension = {
+  entry: string
+  /** SHA-256 of the code the person allowed. */
+  sha256: string
+  modules: readonly string[]
+  allowUntested: boolean
+  /** The file or its declaration differs from what was allowed, so it isn't loaded. */
+  changed?: true
+}
 
 export type ApprovedPluginAgent = {
   agent: string
@@ -107,6 +141,7 @@ export type ApprovedPluginAgent = {
   resolvedPath: string | null
   iconDataUrl?: string
   problem?: 'program-missing' | 'changed'
+  extension?: ApprovedAgentExtension
 }
 
 export type PluginApprovalOutcome = z.infer<typeof pluginApprovalOutcomeSchema>

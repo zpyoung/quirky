@@ -147,9 +147,11 @@ describe('new ACP chat permissions on the phone', () => {
 })
 
 describe("a plugin agent's permissions on the phone", () => {
-  it('shows a pi-rpc agent full access and never offers Ask', async () => {
-    const agent = 'pi-bolt-p0000000001'
-    publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver: 'pi-rpc' })])
+  it.each([
+    ['pi-rpc', 'pi-bolt-p0000000001'],
+    ['pi-durable', 'pi-durable-p0000000006']
+  ] as const)('shows a %s agent full access and never offers Ask', async (driver, agent) => {
+    publishMobileHostAgentRows('host-1', [pluginAgentRow(agent, { driver })])
     const options = await mountOptions({
       client: optionsClient('full-access').client,
       agent,

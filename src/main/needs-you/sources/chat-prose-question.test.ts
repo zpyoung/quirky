@@ -183,7 +183,7 @@ describe('Chat final prose questions', () => {
     }
   )
 
-  it('restores an unanswered reply silently and withdraws it when the host releases the chat', () => {
+  it('restores an unanswered reply silently and withdraws it only while the host has released the chat', () => {
     const h = setup('pi-bolt', 'folder')
     h.publish([USER, turn(), ANSWER])
     expect(h.open()).toHaveLength(1)
@@ -191,6 +191,36 @@ describe('Chat final prose questions', () => {
     h.feed.forget('session-1')
     expect(h.open()).toEqual([])
     expect(h.ledger.recent(900)[0]?.resolution).toMatchObject({ by: 'source', reason: 'withdrawn' })
+    h.publish([USER, turn(), ANSWER])
+    expect(h.open()).toHaveLength(1)
+  })
+
+  it('keeps a question you stopped ended when the chat reopens, until the agent asks again', () => {
+    const h = setup('pi-bolt', 'folder')
+    const stopAndReopen = (rows: AgentJournalRenderItem[]) => {
+      h.ledger.resolve(h.open()[0]!.holdKey, {
+        by: 'you',
+        surface: 'desktop',
+        reason: 'withdrawn',
+        at: 900
+      })
+      h.feed.forget('session-1')
+      h.publish(rows)
+    }
+    h.publish([USER, turn(), ANSWER])
+    const stopped = h.open()[0]?.id
+    stopAndReopen([USER, turn(), ANSWER])
+    expect(h.open()).toEqual([])
+    expect(h.ledger.recent(900).map(({ id }) => id)).toEqual([stopped])
+
+    const revised = { ...ANSWER, revision: 2 }
+    h.publish([USER, turn(), revised])
+    expect(h.open()[0]?.source.chatPrompt).toEqual({ epoch: 'epoch-1', revision: 2 })
+    stopAndReopen([USER, turn(), revised])
+    expect(h.open()).toEqual([])
+
+    h.publish([USER, turn(), { ...ANSWER, itemId: 'reply-2', sequence: 4 }])
+    expect(h.open()).toEqual([expect.objectContaining({ holdKey: 'chat:session-1:reply-2' })])
   })
 
   it('reconciles revised prose and new epochs by the actual message identity', () => {

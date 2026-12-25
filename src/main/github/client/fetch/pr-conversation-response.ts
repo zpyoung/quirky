@@ -102,7 +102,7 @@ function mapGraphQLComment(
 export function parsePRConversationResponse(stdout: string): {
   issueComments?: PRComment[]
   reviewSummaries?: PRComment[]
-  reviewComments: PRComment[]
+  reviewComments?: PRComment[]
 } {
   const envelope = envelopeSchema.parse(JSON.parse(stdout))
   const pr = envelope.data?.repository?.pullRequest
@@ -161,7 +161,7 @@ export function parsePRConversationResponse(stdout: string): {
             ...(anchor && c.databaseId === source?.databaseId ? { anchor } : {})
           }))
         })
-      : []
+      : undefined
   }
 }
 
