@@ -17,7 +17,7 @@ export const STRAY_AGENT = {
   ok: false,
   code: 'stray_agent',
   reason:
-    'The last liaison start was lost, and an agent this workstream doesn’t know may still be in its home workspace, or that couldn’t be checked. Nothing was started. Stop it in Agent sessions, then start the liaison again.'
+    'The last liaison start was lost, and an agent this workstream doesn’t know may still be in its home workspace, or that couldn’t be checked. Nothing was started. Stop any such agent in Agent sessions and close its terminal, then start the liaison again.'
 } as const
 
 export function saveLiaison(
@@ -126,5 +126,14 @@ export async function repeatLaunch(
     projectKey: ws.projectKey,
     sessionId: launched.sessionId
   })
-  return state === 'ended' || state === 'missing' ? null : launched
+  if (state !== 'ended' && state !== 'missing') {
+    return launched
+  }
+  // a listing can miss a running terminal; stopping throws unless it can tell, so nothing starts.
+  await ports.sessions.stop({
+    operationId: `${launch.operationId}:replaced`,
+    projectKey: ws.projectKey,
+    sessionId: launched.sessionId
+  })
+  return null
 }

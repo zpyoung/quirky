@@ -104,8 +104,6 @@ export async function openSessions(
   profileDirectory?: string
 ): Promise<OpenSession[]> {
   const granted = new Set([...scope.worktreeIds, ...scope.folderIds])
-  const terminals = await readTerminals(host)
-  const own = new Map<string, LaunchRow>()
   const uncertainFolders = new Map<string, LaunchRow>()
   for (const row of launched) {
     if (!row.session && profileDirectory) {
@@ -114,6 +112,15 @@ export async function openSessions(
         uncertainFolders.set(pluginFolderPath(profileDirectory, row.pluginKey, workspace.name), row)
       }
     }
+  }
+  // an unconfirmed launch must not read as gone from a stale listing; this throws without a fresh one.
+  const fresh =
+    uncertainFolders.size > 0 ? await readTerminals(host, { requireFreshPtyLiveness: true }) : []
+  const listed = await readTerminals(host)
+  const known = new Set(listed.map((t) => t.handle))
+  const terminals = [...listed, ...fresh.filter((t) => !known.has(t.handle))]
+  const own = new Map<string, LaunchRow>()
+  for (const row of launched) {
     const match =
       row.session?.surface === 'terminal'
         ? launchedTerminal(host, row.session, terminals)
