@@ -362,6 +362,47 @@ describe('turn observer', () => {
     ])
   })
 
+  it.each([
+    { kind: 'git-worktree' as const, status: 'declined' },
+    { kind: 'git-worktree' as const, status: 'failed' },
+    { kind: 'folder' as const, status: 'declined' },
+    { kind: 'folder' as const, status: 'failed' }
+  ])('lists no file of a $status multi-file Codex patch in a $kind', async ({ kind, status }) => {
+    const dir = kind === 'folder' ? folder('quirky-turn-observer-plain-') : repo().dir
+    const { observer } = observerFor({ directory: dir, kind })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    writeFileSync(join(dir, 'app.ts'), 'another session\n')
+    for (const patchStatus of ['inProgress', status]) {
+      const patch = codexItemBody({
+        type: 'fileChange',
+        id: 'patch-1',
+        status: patchStatus,
+        changes: [
+          {
+            path: join(dir, 'app.ts'),
+            kind: { type: 'update' },
+            diff: '@@ -1 +1 @@\n-one\n+two\n'
+          },
+          { path: join(dir, 'fresh.ts'), kind: { type: 'add' }, diff: 'x\n' }
+        ]
+      })
+      if (!patch) {
+        throw new Error('expected a file change row')
+      }
+      journal.item('patch-1', 't1', patch)
+      observer.observe(SESSION, journal)
+    }
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toEqual([])
+  })
+
   it('lists what changed in git beside an older diff row that only counts its files', async () => {
     const { dir } = repo()
     const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })

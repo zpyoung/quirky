@@ -7,7 +7,10 @@ import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-qu
 import type { StructuredAgentSessionProviderChild } from './structured-agent-session-host-types'
 import { stopReachesUnrecordedWork } from './structured-agent-session-queued-stop'
 import { isMainAgentWorking } from './structured-agent-session-turns-cancel'
-import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
+import {
+  contextStructuredAgentSessionCurrentWork,
+  StructuredAgentSessionCurrentWork
+} from './structured-agent-session-current-work'
 import {
   structuredAgentSessionStopNamesEndedTurn,
   structuredAgentSessionStoppedTurnId
@@ -35,6 +38,31 @@ export type ChatStopTarget = {
   queued: boolean
   /** It writes a Stop event of its own; else it repeats the one in force, or only joins a close. */
   marks: boolean
+}
+
+/** `ctx` as a chat's Stop reads it: what a superseded child left open still counts as running, since
+ *  clients may still show it so and this Stop can end that child and settle it. */
+export function chatStopContext(
+  ctx: AgentSessionTurnContext,
+  currentChild: () => StructuredAgentSessionProviderChild | null | undefined
+): AgentSessionTurnContext {
+  return {
+    ...ctx,
+    currentWork: () => {
+      const child = currentChild()
+      return child?.superseded?.() === true
+        ? new StructuredAgentSessionCurrentWork(
+            ctx.journal,
+            child.fence,
+            undefined,
+            undefined,
+            undefined,
+            false,
+            child.heldSends
+          )
+        : (ctx.currentWork?.() ?? null)
+    }
+  }
 }
 
 /** Null: a late Stop, or one with nothing queued and nothing in flight, which is an accepted

@@ -596,6 +596,29 @@ describe('codex item bodies', () => {
     })
   })
 
+  it.each(['declined', 'failed'])('shows a %s patch as a failed call, not an edit', (status) => {
+    const changes = [{ path: 'src/a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-a\n+b' }]
+
+    expect(codexItemBody({ type: 'fileChange', id: 'patch-1', status, changes })).toEqual({
+      kind: 'tool-call',
+      name: 'apply_patch',
+      callId: 'patch-1',
+      input: { changes },
+      state: 'failed'
+    })
+  })
+
+  it('previews the diff of a patch still waiting to be applied', () => {
+    expect(
+      codexItemBody({
+        type: 'fileChange',
+        id: 'patch-1',
+        status: 'inProgress',
+        changes: [{ path: 'src/a.ts', diff: '@@ a @@' }]
+      })
+    ).toMatchObject({ kind: 'diff', path: 'src/a.ts', patch: { head: '@@ a @@' } })
+  })
+
   it('preserves plan prose documents byte-for-byte as status text', () => {
     const text =
       '  # Implementation plan\r\n\r\n- [ ] Preserve prose\r\n- [x] Keep café → 日本語\r\n\r\n```ts\r\nconst task = "pending"\r\n```\r\n  '

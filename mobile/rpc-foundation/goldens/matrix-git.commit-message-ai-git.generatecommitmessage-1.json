@@ -4,73 +4,6 @@
   "family": "git.commit-message-ai",
   "namedDeltas": [],
   "values": {
-    "021e6483c4ec": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
-    },
-    "0a0727f6eedd": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
     "1290c04bc26c": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -80,16 +13,7 @@
         "success": true
       }
     },
-    "3186ccdbc53f": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "error": "Unknown method",
-        "success": false
-      }
-    },
-    "399b9b20939f": {
+    "21507ff6fb5a": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -106,39 +30,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "transport failure",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "3ac0364dde47": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
@@ -156,19 +48,16 @@
         }
       }
     },
-    "3ef8a5f65bc8": {
-      "generated": {
-        "message": "feat: recorded",
-        "success": true
-      }
-    },
-    "5246b9fd2d12": {
-      "generated": {
-        "error": "outer refused",
+    "3186ccdbc53f": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "error": "Unknown method",
         "success": false
       }
     },
-    "59b13964ffde": {
+    "31f9226ea3c6": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -185,7 +74,38 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true
+        }
+      }
+    },
+    "32a4617d5080": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
           }
         }
       ],
@@ -197,9 +117,91 @@
           "id": "frame-1",
           "ok": true,
           "result": {
-            "$rpc": "null"
+            "error": "inner refused",
+            "ok": false
           }
         }
+      }
+    },
+    "36582e5baaf3": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "3ef8a5f65bc8": {
+      "generated": {
+        "message": "feat: recorded",
+        "success": true
+      }
+    },
+    "3fe1aaf44a93": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
+        }
+      }
+    },
+    "5246b9fd2d12": {
+      "generated": {
+        "error": "outer refused",
+        "success": false
       }
     },
     "5ad7ea556320": {
@@ -222,7 +224,7 @@
         "success": false
       }
     },
-    "6e1eb1940570": {
+    "688373e7b7cd": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -239,25 +241,22 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
+        "status": "rejected",
         "startedAt": 0,
         "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
+        "error": {
+          "category": "Error",
+          "message": "transport failure",
+          "isRpcDeliveryUnknown": true
         }
       }
     },
-    "7f1f9740a3b3": {
+    "7fbecae9ccad": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -274,50 +273,22 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
       "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "7fc8f7372502": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
+        "status": "rejected",
         "startedAt": 0,
         "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
         }
       }
     },
-    "8fabb6263107": {
+    "841544c63fa6": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -334,7 +305,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
@@ -360,11 +331,7 @@
         "success": false
       }
     },
-    "9270aeb7d9c6": {
-      "status": "pending",
-      "startedAt": 0
-    },
-    "92c673998abd": {
+    "91e8ad3cab63": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -381,7 +348,46 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "message": "feat: recorded",
+            "success": true
+          }
+        }
+      }
+    },
+    "9270aeb7d9c6": {
+      "status": "pending",
+      "startedAt": 0
+    },
+    "95ce05a7d378": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
           }
         }
       ],
@@ -408,7 +414,7 @@
         "success": false
       }
     },
-    "a0ffc875c2ef": {
+    "a4ceb7be99ae": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -425,18 +431,13 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true
-        }
+        "status": "pending",
+        "startedAt": 0
       }
     },
     "a947768bc0ed": {
@@ -449,10 +450,7 @@
         "isRpcDeliveryUnknown": true
       }
     },
-    "adb40821f3e2": {
-      "generated": "ungenerated"
-    },
-    "b4da9398fc8e": {
+    "abeea7cd5914": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 1,
       "args": [
@@ -469,7 +467,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
@@ -481,11 +479,13 @@
           "id": "frame-1",
           "ok": true,
           "result": {
-            "message": "feat: recorded",
-            "success": true
+            "$rpc": "null"
           }
         }
       }
+    },
+    "adb40821f3e2": {
+      "generated": "ungenerated"
     },
     "b95c8d57adc9": {
       "status": "fulfilled",
@@ -519,7 +519,7 @@
       {
         "id": "sc-commit-message-generated.prelude:pending",
         "observation": {
-          "sender": ["7f1f9740a3b3"],
+          "sender": ["a4ceb7be99ae"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "9270aeb7d9c6"
@@ -531,7 +531,7 @@
       {
         "id": "sc-commit-message-generated.normal:settled",
         "observation": {
-          "sender": ["b4da9398fc8e"],
+          "sender": ["91e8ad3cab63"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "1290c04bc26c"
@@ -543,7 +543,7 @@
       {
         "id": "sc-commit-message-generated.result-absent:settled",
         "observation": {
-          "sender": ["a0ffc875c2ef"],
+          "sender": ["31f9226ea3c6"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "b95c8d57adc9"
@@ -555,7 +555,7 @@
       {
         "id": "sc-commit-message-generated.result-null:settled",
         "observation": {
-          "sender": ["59b13964ffde"],
+          "sender": ["abeea7cd5914"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "b95c8d57adc9"
@@ -567,7 +567,7 @@
       {
         "id": "sc-commit-message-generated.inner-ok-missing:settled",
         "observation": {
-          "sender": ["7fc8f7372502"],
+          "sender": ["3fe1aaf44a93"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "a0551476eb3b"
@@ -579,7 +579,7 @@
       {
         "id": "sc-commit-message-generated.inner-false-string-error:settled",
         "observation": {
-          "sender": ["6e1eb1940570"],
+          "sender": ["32a4617d5080"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "a0551476eb3b"
@@ -591,7 +591,7 @@
       {
         "id": "sc-commit-message-generated.inner-false-object-error:settled",
         "observation": {
-          "sender": ["8fabb6263107"],
+          "sender": ["841544c63fa6"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "a0551476eb3b"
@@ -603,7 +603,7 @@
       {
         "id": "sc-commit-message-generated.outer-refused:settled",
         "observation": {
-          "sender": ["92c673998abd"],
+          "sender": ["95ce05a7d378"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "5ad7ea556320"
@@ -615,7 +615,7 @@
       {
         "id": "sc-commit-message-generated.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["3ac0364dde47"],
+          "sender": ["21507ff6fb5a"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "b95c8d57adc9"
@@ -627,7 +627,7 @@
       {
         "id": "sc-commit-message-generated.method-not-found:settled",
         "observation": {
-          "sender": ["021e6483c4ec"],
+          "sender": ["36582e5baaf3"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "3186ccdbc53f"
@@ -639,7 +639,7 @@
       {
         "id": "sc-commit-message-generated.transport-rejection:settled",
         "observation": {
-          "sender": ["399b9b20939f"],
+          "sender": ["688373e7b7cd"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "a947768bc0ed"
@@ -651,7 +651,7 @@
       {
         "id": "sc-commit-message-generated.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["0a0727f6eedd"],
+          "sender": ["7fbecae9ccad"],
           "payloads": ["5be6b62a713f"],
           "settlements": {
             "generate": "c7584e82c72f"
