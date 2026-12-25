@@ -1,8 +1,23 @@
+export const GREETING_FILES = {
+  greeter: 'src/shared/greeter.ts',
+  desktop: 'src/main/desktop-greeter.ts',
+  desktopTest: 'src/main/desktop-greeter.test.ts',
+  runtime: 'src/main/runtime/runtime-greeter.ts',
+  clock: 'src/shared/clock.ts',
+  clockTest: 'src/shared/clock.test.ts'
+}
+
+export const NOTE_FILES = {
+  window: 'src/renderer/note-list.ts',
+  handler: 'src/main/ipc/notes.ts',
+  store: 'src/main/notes/note-store.ts'
+}
+
 /** A type that every surface uses. Its desktop user calls it, so a new parameter breaks it there. */
 export const SHARED_INTERFACE = {
   'tsconfig.json':
     '{"compilerOptions":{"strict":true,"types":[],"noEmit":true},"include":["src","mobile"]}\n',
-  'src/shared/greeter.ts': `export interface Greeter {
+  [GREETING_FILES.greeter]: `export interface Greeter {
   greet(name: string): string
 }
 
@@ -14,13 +29,13 @@ export function greetAll(greeter: Greeter, names: string[]): string[] {
   return names.map((name) => greeter.greet(trimmed(name)))
 }
 `,
-  'src/main/desktop-greeter.ts': `import type { Greeter } from '../shared/greeter'
+  [GREETING_FILES.desktop]: `import type { Greeter } from '../shared/greeter'
 
 export function greetWindow(greeter: Greeter): string {
   return greeter.greet('window')
 }
 `,
-  'src/main/runtime/runtime-greeter.ts': `import type { Greeter } from '../../shared/greeter'
+  [GREETING_FILES.runtime]: `import type { Greeter } from '../../shared/greeter'
 
 export const runtimeGreeter: Greeter = { greet: (name) => 'Hello ' + name }
 `,
@@ -28,7 +43,7 @@ export const runtimeGreeter: Greeter = { greet: (name) => 'Hello ' + name }
 
 export const greetPhones = () => greetAll({ greet: (name) => 'Hi ' + name }, ['phone'])
 `,
-  'src/main/desktop-greeter.test.ts': `import { greetWindow } from './desktop-greeter'
+  [GREETING_FILES.desktopTest]: `import { greetWindow } from './desktop-greeter'
 
 it('greets a window', () => greetWindow({ greet: (name: string) => name }))
 `,
@@ -36,12 +51,12 @@ it('greets a window', () => greetWindow({ greet: (name: string) => name }))
 
 it('greets phones', () => greetPhones())
 `,
-  'src/shared/clock.ts': 'export const now = () => 1\n',
+  [GREETING_FILES.clock]: 'export const now = () => 1\n',
   'src/main/clock-window.ts': `import { now } from '../shared/clock'
 
 export const showClock = () => now()
 `,
-  'src/shared/clock.test.ts': `import { now } from './clock'
+  [GREETING_FILES.clockTest]: `import { now } from './clock'
 
 it('tells the time', () => now())
 `,
@@ -61,20 +76,20 @@ it('tells the time', () => now())
 
 /** A window that asks the main process for its notes, which are two steps away behind a channel. */
 export const TWO_HOPS = {
-  'src/renderer/note-list.ts': `import { ipcRenderer } from 'electron'
+  [NOTE_FILES.window]: `import { ipcRenderer } from 'electron'
 
 export async function showNotes(): Promise<string[]> {
   return ipcRenderer.invoke('notes:list')
 }
 `,
-  'src/main/ipc/notes.ts': `import { ipcMain } from 'electron'
+  [NOTE_FILES.handler]: `import { ipcMain } from 'electron'
 import { listNotes } from '../notes/note-store'
 
 export function registerNotes() {
   ipcMain.handle('notes:list', async () => listNotes())
 }
 `,
-  'src/main/notes/note-store.ts': `const formats: Record<string, () => string[]> = {}
+  [NOTE_FILES.store]: `const formats: Record<string, () => string[]> = {}
 
 export function listNotes(): string[] {
   return formats['plain']()

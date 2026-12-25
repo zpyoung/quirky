@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { eventually } from './harness-bridge-host.mjs'
 import {
+  GREETING_FILES,
   MANY_USERS,
+  NOTE_FILES,
   ownershipMap,
   SHARED_INTERFACE,
   TWO_HOPS,
@@ -16,8 +18,8 @@ const IMPACT = 'quirky_change_impact'
 const TRACE = 'quirky_trace_flow'
 const STATUS = 'status:quirky:change-impact'
 const ORDINARY = /Use the code navigation tools, grep, find and read instead\./
-const GREETER = 'src/shared/greeter.ts'
-const NOTES = { path: 'src/renderer/note-list.ts', symbol: 'showNotes' }
+const GREETER = GREETING_FILES.greeter
+const NOTES = { path: NOTE_FILES.window, symbol: 'showNotes' }
 /** A model writes the cursor or a step ID it was given; the script takes them from the last answer. */
 const [CURSOR, STEP] = ['<cursor>', '<step>']
 
@@ -130,7 +132,7 @@ export const changeImpactCases = [
         newParameter,
         call(IMPACT, {}),
         call(IMPACT, {}),
-        edit('src/shared/clock.ts', '1', '2'),
+        edit(GREETING_FILES.clock, '1', '2'),
         call(IMPACT, { path: GREETER, symbol: 'greetAll' }),
         call(IMPACT, { path: GREETER, symbol: 'greetAll', repeat: true }),
         call(IMPACT, { step: STEP })
@@ -152,7 +154,7 @@ export const changeImpactCases = [
       const [{ tests, answer }] = details(chat, IMPACT)
       assert.deepEqual(tests.map(({ path }) => path).toSorted(), [
         'mobile/src/phone-greeter.test.ts',
-        'src/main/desktop-greeter.test.ts'
+        GREETING_FILES.desktopTest
       ])
       assert.match(found, /desktop-greeter\.test\.ts:3 imports .*; inferred/)
       assert.match(found, /Likely tests, none of them run:/)

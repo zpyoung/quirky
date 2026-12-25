@@ -4,7 +4,12 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { loadHost, openHost, shippedExtension } from './harness-bridge-host.mjs'
-import { SHARED_INTERFACE, TWO_HOPS } from './impact-fixture-projects.mjs'
+import {
+  GREETING_FILES,
+  NOTE_FILES,
+  SHARED_INTERFACE,
+  TWO_HOPS
+} from './impact-fixture-projects.mjs'
 import { readVersions } from './probe-run.mjs'
 import { bytes } from './request-cache.mjs'
 import { packCodeIntelligence, withCodeIntelligence } from './running-code-intelligence.mjs'
@@ -33,27 +38,27 @@ const REPLAYS = [
     name: 'a new parameter in an interface that three surfaces share',
     files: () => SHARED_INTERFACE,
     edits: [
-      edit('src/shared/greeter.ts', ' greet(name: string)', ' greet(name: string, tongue: string)')
+      edit(GREETING_FILES.greeter, ' greet(name: string)', ' greet(name: string, tongue: string)')
     ],
     question: call('quirky_change_impact', {}),
     leadsTo: [
-      'src/main/desktop-greeter.ts',
-      'src/main/desktop-greeter.test.ts',
-      'src/main/runtime/runtime-greeter.ts',
+      GREETING_FILES.desktop,
+      GREETING_FILES.desktopTest,
+      GREETING_FILES.runtime,
       'mobile/src/phone-greeter.ts',
       'mobile/src/phone-greeter.test.ts'
     ],
-    staysOut: 'src/shared/clock.test.ts'
+    staysOut: GREETING_FILES.clockTest
   },
   {
     name: 'a call that ends two steps away behind a channel',
     files: () => TWO_HOPS,
     edits: [],
     question: call('quirky_trace_flow', {
-      path: 'src/renderer/note-list.ts',
+      path: NOTE_FILES.window,
       symbol: 'showNotes'
     }),
-    leadsTo: ['src/main/ipc/notes.ts', 'src/main/notes/note-store.ts']
+    leadsTo: [NOTE_FILES.handler, NOTE_FILES.store]
   },
   {
     name: 'a new parameter in a function of the Code Intelligence plugin’s own source',
