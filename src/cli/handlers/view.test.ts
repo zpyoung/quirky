@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../shared/agent-session-runtime-capabilities'
-import { AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY } from '../../shared/agent-session-view-reply-capabilities'
+import {
+  AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+} from '../../shared/agent-session-view-reply-capabilities'
+import { VIEW_PRODUCER_EXAMPLES } from '../../shared/view-spec/view-producer-examples'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../shared/view-spec/view-spec-catalog-interaction'
 import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../shared/agent-session-caller-env'
 import { validateViewSpec } from '../../shared/view-spec/view-spec-validation'
@@ -216,6 +220,59 @@ describe('quirky view CLI handlers', () => {
       "This Quirky host doesn't support quirky view yet."
     )
   })
+
+  describe('the guide', () => {
+    it('prints one example a producer can pipe to a file, outside a chat and with no host', async () => {
+      delete process.env[QUIRKY_AGENT_SESSION_ID_ENV]
+
+      await VIEW_HANDLERS['view guide'](ctx({ example: 'comparison' }))
+      // agent shells default to JSON output, and the file must hold the spec there too
+      await VIEW_HANDLERS['view guide'](ctx({ example: 'form' }, true))
+
+      expect(JSON.parse(logs[0] ?? '')).toEqual(VIEW_PRODUCER_EXAMPLES.comparison.spec)
+      expect(JSON.parse(logs[1] ?? '')).toEqual(VIEW_PRODUCER_EXAMPLES.form.spec)
+      expect(callMock).not.toHaveBeenCalled()
+    })
+
+    it.each(['nope', 'toString'])(
+      'refuses the unknown example %s by naming the known ones',
+      async (name) => {
+        await expect(VIEW_HANDLERS['view guide'](ctx({ example: name }))).rejects.toMatchObject({
+          code: 'invalid_argument',
+          message: expect.stringContaining('comparison, choice, form')
+        })
+      }
+    )
+
+    it.each([
+      ['none', [], 'takes no --expected-version'],
+      [
+        'publish',
+        [AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY],
+        'takes no answer from a card'
+      ],
+      [
+        'reply',
+        [
+          AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+          AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+        ],
+        'arrives as an ordinary user message'
+      ]
+    ])('teaches what a host with %s support takes', async (support, extra, words) => {
+      callMock.mockImplementation(async () => ({
+        result: { capabilities: [AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY, ...extra] }
+      }))
+
+      await VIEW_HANDLERS['view guide'](ctx({}, true))
+
+      const printed = JSON.parse(logs[0] ?? '')
+      expect(printed.support).toBe(support)
+      expect(printed.guide).toContain(words)
+      expect(printed.guide).toContain('never approves a tool')
+    })
+  })
+
   describe('asking for a decision', () => {
     const DECISION = INTERACTIVE_VIEW_EXAMPLES.action
     const OLD_HOST = [AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY]

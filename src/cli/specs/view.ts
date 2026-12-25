@@ -26,13 +26,13 @@ export const VIEW_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'example'],
     notes: [
       'Read-only. The guide covers what the connected host supports.',
-      `--example prints one spec and needs no host. Examples: ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}.`,
+      `--example prints one spec, ready for quirky view open, and needs no host. Examples: ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}.`,
       'quirky view list and quirky view show are about saved workspace views, not views in a chat.'
     ],
     examples: [
       'quirky view guide',
       'quirky view guide --example comparison > view.json',
-      'quirky view guide --example form --json'
+      'quirky view guide --example form > view.json'
     ]
   },
   {

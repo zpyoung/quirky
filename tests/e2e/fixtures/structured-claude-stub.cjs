@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const { homedir } = require('node:os')
 const { dirname, join } = require('node:path')
+const { openGuideExample, requestedGuideExample } = require('./guide-example-publisher.cjs')
 
 const [launchLog, ...args] = process.argv.slice(2)
 const pausedTurnDir = args[0] === '--stub-paused-turn' ? dirname(launchLog) : null
@@ -217,6 +218,19 @@ async function startTurn(frame) {
   if (prompt.includes('Publish a decision card')) {
     await publishDecisionCard()
     finishTurn('The decision card is ready.')
+    return
+  }
+  const guideExample = requestedGuideExample(prompt)
+  if (guideExample) {
+    finishTurn(await openGuideExample(guideExample, dirname(launchLog), process.env))
+    return
+  }
+  if (prompt.includes('Show an HTML page')) {
+    fs.writeFileSync(
+      join(process.env.QUIRKY_CHAT_SCRATCH_DIR, 'guide-page.html'),
+      '<!doctype html><title>Guide page</title><p>Drawn by a page of its own.</p>'
+    )
+    finishTurn('::quirky-visual{file="guide-page.html" title="Guide page"}')
     return
   }
   const scenario = join(dirname(launchLog), 'workflow.json')

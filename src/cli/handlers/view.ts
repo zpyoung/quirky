@@ -311,8 +311,9 @@ function readExample(name: string): ViewProducerExample {
 export const VIEW_HANDLERS: Record<string, CommandHandler> = {
   'view guide': async (ctx) => {
     if (ctx.flags.has('example')) {
+      // The bare spec even with --json, which agent shells set by default: it is piped to a file.
       const example = readExample(getRequiredStringFlag(ctx.flags, 'example'))
-      console.log(JSON.stringify(ctx.json ? example : example.spec, null, 2))
+      console.log(JSON.stringify(example.spec, null, 2))
       return
     }
     const support = await readHostSupport(ctx)

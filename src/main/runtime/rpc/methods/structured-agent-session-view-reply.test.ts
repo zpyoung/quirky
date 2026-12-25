@@ -52,9 +52,12 @@ const PENDING_APPROVAL = {
 } as const satisfies AgentJournalItemBody
 
 let rig: QueuedMessageTestRig
+let takesAnswers: boolean
 
 beforeEach(async () => {
+  takesAnswers = true
   rig = await createQueuedMessageTestRig({
+    takesViewAnswers: () => takesAnswers,
     restartable: true,
     rewind: async () => ({ ok: true })
   })
@@ -446,6 +449,39 @@ describe('when the host stops', () => {
     await rig.settleAccepted(operationId, 'late')
     expect(await retry()).toMatchObject({ delivery: 'sent' })
     expect(deliveredAnswers()).toEqual([KEEP_TEXT])
+  })
+})
+
+describe('while the host takes no answers from views', () => {
+  it('refuses a new one, still shows the view and leaves the person to reply in text', async () => {
+    const viewId = await openView(DECISION)
+    takesAnswers = false
+
+    expect(await replyToView(keep(viewId))).toEqual({ ok: false, reason: 'unsupported' })
+    expect(await answersInChat()).toEqual(NO_ANSWER)
+    expect(await readView(viewId)).toMatchObject({
+      spec: DECISION,
+      interaction: { status: 'available', answerable: false }
+    })
+    await settledSend('Keep it, please', 'typed')
+
+    takesAnswers = true
+    expect(await replyToView(keep(viewId))).toMatchObject({ ok: true })
+  })
+
+  it('keeps an earlier answer, and a late retry of it reads it back', async () => {
+    const viewId = await openView(DECISION)
+    const operationId = viewOperationId()
+    const first = await replyToView(keep(viewId), { operationId })
+    takesAnswers = false
+
+    expect(await replyToView(keep(viewId), { operationId })).toMatchObject({
+      ok: true,
+      replayed: true,
+      reply: first.reply
+    })
+    expect(await replyToView(lazyLoad(viewId))).toMatchObject({ reason: 'answered' })
+    expect(await answersInChat()).toEqual({ messages: 1, cards: 0, answered: 1 })
   })
 })
 

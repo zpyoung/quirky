@@ -28,9 +28,10 @@ export function viewProducerGuide(support: ViewInteractionSupport): string {
   return [
     'Show a view',
     '  Start from an example: quirky view guide --example <name> > view.json',
-    ...Object.entries(VIEW_PRODUCER_EXAMPLES).map(
-      ([name, { summary }]) => `    ${name}: ${summary}`
-    ),
+    ...Object.entries(VIEW_PRODUCER_EXAMPLES).flatMap(([name, { summary, text }]) => [
+      `    ${name}: ${summary}`,
+      `      In the message beside it: ${text}`
+    ]),
     '  Open it: quirky view open --spec @view.json --json. Keep viewId and version from the result.',
     ...(support === 'none' ? UNGUARDED_REVISIONS : REVISIONS),
     '  Close it when it no longer applies: quirky view close --id <viewId>',
