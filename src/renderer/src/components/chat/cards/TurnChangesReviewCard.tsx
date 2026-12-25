@@ -1,11 +1,16 @@
 import { useCallback, useId, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
-import { AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session-runtime-capabilities'
+import { turnUndoRows } from '../../../../../shared/turn-undo-card'
 import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
 import type { RenderItemOf } from '../chat-turns'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
@@ -13,9 +18,14 @@ import { viewOnlyWords } from '../turn-changes-tab/turn-changes-wording'
 import { Delta } from './Card'
 import { fileCountLabel } from './turn-changes-card-labels'
 import { rememberTurnPatch, useRevertedTurnFiles } from './turn-changes-reverted'
+import { TurnChangesCardNote } from './TurnChangesCardNote'
 import { TurnChangesCommentBar } from './TurnChangesCommentBar'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
 import { turnCommentKey } from './turn-comment-store'
+import { undoReasonWords } from './turn-undo-wording'
+import { TurnUndoDialog } from './TurnUndoDialog'
+import { TurnUndoButton, TurnUndoNote, TurnUndoSection } from './TurnUndoSection'
+import { useTurnUndo } from './use-turn-undo'
 
 const FILES_BEFORE_SHOW_ALL = 4
 
@@ -23,14 +33,6 @@ function changedCountLabel(count: number): string {
   return count === 1
     ? translate('components.chat.cards.turnFileCountOne', '{{count}} file changed', { count })
     : translate('components.chat.cards.turnFileCountMany', '{{count}} files changed', { count })
-}
-
-function Note({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <p className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground first:border-t-0">
-      {children}
-    </p>
-  )
 }
 
 /** Opens the turn in its tab; nothing where there is no patch to show or no workspace for a tab. */
@@ -62,7 +64,7 @@ function OpenTurnButton({
       type="button"
       variant="outline"
       size="xs"
-      className="ml-auto shrink-0"
+      className="shrink-0"
       onClick={() => openTurnChangesTab({ target, sessionId, turnId, worktreeId })}
     >
       {capability === 'supported' && review.viewOnly === undefined
@@ -83,8 +85,13 @@ export function TurnChangesReviewCard({
   item: RenderItemOf<'turn-changes'>
   review: TurnChangesReview
 }): React.JSX.Element | null {
-  const { sessionId, hostServesV1ChatMethods } = useChatTurnEnv()
+  const { sessionId, target, hostServesV1ChatMethods } = useChatTurnEnv()
   const { turnId, source, files } = item.body
+  const undoCapability = useStructuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY
+  )
+  const flow = useTurnUndo(target, sessionId, turnId)
   const commentKey = turnCommentKey(sessionId, turnId)
   const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
@@ -106,7 +113,20 @@ export function TurnChangesReviewCard({
   if (files.length === 0 && !unlisted) {
     return null
   }
-  const small = files.length <= 2
+  const undo =
+    review.undo && !expired && undoCapability === 'supported'
+      ? turnUndoRows(files, review.undo)
+      : null
+  // With nothing of Pi's to list apart, the card stays one list.
+  const sections = undo && undo.pi.length > 0 ? undo : null
+  const reasons = new Map(undo?.others.map(({ file, reason }) => [file.path, reason]))
+  const wholeTurnReason =
+    undo && !sections
+      ? (['not-saved', 'expired'] as const).find((reason) =>
+          undo.others.every((other) => other.reason === undefined || other.reason === reason)
+        )
+      : undefined
+  const small = (sections ? sections.pi.length + sections.others.length : files.length) <= 2
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0)
   const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0)
   const known = files.some((file) => file.added !== undefined || file.removed !== undefined)
@@ -120,11 +140,46 @@ export function TurnChangesReviewCard({
           expandable={!expired && source === 'git-tree' && hostServesV1ChatMethods}
           commentKey={commentKey}
           reverted={revertedFiles.has(file.path)}
+          {...(!wholeTurnReason && reasons.get(file.path)
+            ? { detail: undoReasonWords(reasons.get(file.path)) }
+            : {})}
           onPatchRead={onPatchRead}
         />
       ))}
     </ul>
   )
+  const listed = (all: boolean): React.JSX.Element =>
+    sections ? (
+      <>
+        <TurnUndoSection
+          rows={all ? sections.pi : sections.pi.slice(0, FILES_BEFORE_SHOW_ALL)}
+          flow={flow}
+          rowProps={{ turnId, commentKey, onPatchRead }}
+          expandable={source === 'git-tree' && hostServesV1ChatMethods}
+          offersAll={!small && sections.isOpen}
+          reverted={revertedFiles}
+        />
+        {sections.others.length > 0 && (
+          <section
+            aria-label={translate('components.chat.turnChanges.title', 'Changed during this turn')}
+          >
+            <h4 className="border-t border-border px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+              {translate('components.chat.turnChanges.title', 'Changed during this turn')}
+            </h4>
+            {rows(
+              sections.others
+                .map(({ file }) => file)
+                .slice(0, all ? undefined : FILES_BEFORE_SHOW_ALL)
+            )}
+          </section>
+        )}
+      </>
+    ) : (
+      rows(all ? files : files.slice(0, FILES_BEFORE_SHOW_ALL))
+    )
+  const hasMore = sections
+    ? Math.max(sections.pi.length, sections.others.length) > FILES_BEFORE_SHOW_ALL
+    : files.length > FILES_BEFORE_SHOW_ALL
   return (
     <article
       aria-label={
@@ -158,15 +213,23 @@ export function TurnChangesReviewCard({
             </button>
           ) : (
             <h3 className="min-w-0 truncate font-medium">
-              {translate('components.chat.turnChanges.title', 'Changed during this turn')}
+              {sections
+                ? changedCountLabel(files.length)
+                : translate('components.chat.turnChanges.title', 'Changed during this turn')}
             </h3>
           )}
-          <OpenTurnButton item={item} review={review} />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {flow.isSlow && flow.step.at === 'checking' && (
+              <LoadingSpinner className="size-3.5 text-muted-foreground" />
+            )}
+            {small && sections?.isOpen && <TurnUndoButton flow={flow} />}
+            <OpenTurnButton item={item} review={review} />
+          </div>
         </div>
       )}
-      {!small && rows(showAll ? files : files.slice(0, FILES_BEFORE_SHOW_ALL))}
-      {small && files.length > 0 && <div id={listId}>{open && rows(files)}</div>}
-      {!showAll && files.length > FILES_BEFORE_SHOW_ALL && (
+      {!small && listed(showAll)}
+      {small && files.length > 0 && <div id={listId}>{open && listed(true)}</div>}
+      {!showAll && !small && hasMore && (
         <div className="border-t border-border px-2 py-1">
           <Button type="button" variant="ghost" size="xs" onClick={() => setShowAll(true)}>
             {translate('components.chat.cards.showAllFiles', 'Show all {{count}}', {
@@ -175,27 +238,41 @@ export function TurnChangesReviewCard({
           </Button>
         </div>
       )}
-      {files.length > 0 && revertedFiles.size === files.length && (
-        <Note>
-          {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}
-        </Note>
+      {sections && <TurnUndoNote rows={sections.pi} />}
+      {undo && !sections && (
+        <TurnChangesCardNote>
+          {translate(
+            'components.chat.turnUndo.notAvailable',
+            "Undo isn't available for this turn."
+          )}
+          {wholeTurnReason && ` ${undoReasonWords(wholeTurnReason)}`}
+        </TurnChangesCardNote>
       )}
-      {expired && <Note>{viewOnlyWords('expired', review.commandRan)}</Note>}
+      {files.length > 0 && revertedFiles.size === files.length && !sections && (
+        <TurnChangesCardNote>
+          {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}
+        </TurnChangesCardNote>
+      )}
+      {expired && (
+        <TurnChangesCardNote>{viewOnlyWords('expired', review.commandRan)}</TurnChangesCardNote>
+      )}
       {unlisted ? (
-        <Note>{viewOnlyWords('not-git', true)}</Note>
+        <TurnChangesCardNote>{viewOnlyWords('not-git', true)}</TurnChangesCardNote>
       ) : (
-        review.commandRan && (
-          <Note>
+        review.commandRan &&
+        (!sections || sections.others.length > 0) && (
+          <TurnChangesCardNote>
             {translate(
               'components.chat.cards.turnCommandRan',
               "A command ran in this turn. Quirky can't tell who made these changes."
             )}
-          </Note>
+          </TurnChangesCardNote>
         )
       )}
       <div className="px-3 pb-2 empty:hidden">
         <TurnChangesCommentBar commentKey={commentKey} />
       </div>
+      <TurnUndoDialog flow={flow} files={files} />
     </article>
   )
 }
