@@ -5,7 +5,6 @@ import { PipelineRunStore } from './engine/run-store'
 import { withStageCompletions } from './history/stage-completion'
 import { createRequestScopePort } from './engine/scope-port'
 import { readStageWait } from './engine/stage-wait-status'
-import { declaredTestInput } from './gates/declared-test'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -21,6 +20,7 @@ import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-eve
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
 import { oneOffLaunchState, presentOneOffStart } from './one-off/one-off-launch-state'
+import { advanceStageFromRequest } from './stage-advance-request'
 import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
@@ -323,13 +323,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'run.advance': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.advanceStage(projectKey, {
-          runId: z.string().parse(p.runId),
-          stageId: z.string().parse(p.stageId),
-          handoffNote: z.string().optional().parse(p.handoffNote),
-          declaredTest: declaredTestInput.optional().parse(p.declaredTest)
-        })
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return await advanceStageFromRequest(opened.runs, coordinators, projectKey, p)
       }
       case 'run.stop': {
         const { engine } = buildRuntimeCoordinators(context, opened)

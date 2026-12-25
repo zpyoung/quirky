@@ -1,6 +1,23 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
-import type { PipelineRunRecord } from '../engine/run-state'
+import type { DeclaredTest, LockedTest, PipelineRunRecord } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
+
+export function lockTest(
+  declared: DeclaredTest,
+  contents: string,
+  hostId: string,
+  startingCommitByMember: Record<string, string>
+): LockedTest {
+  return {
+    memberKey: declared.memberKey,
+    hostId,
+    command: declared.command,
+    testFilePath: declared.testFilePath,
+    commitOid: startingCommitByMember[declared.memberKey] ?? '',
+    contentsSha256: sha256Hex(contents),
+    contents
+  }
+}
 
 /** Hands the reproduction test, as it was run, to the next stage. */
 export function lockDeclaredTest(run: PipelineRunRecord, stage: PipelineStage): void {
@@ -19,27 +36,7 @@ export function lockDeclaredTest(run: PipelineRunRecord, stage: PipelineStage): 
   if (!result || !commitOid) {
     return
   }
-  run.stages[next.id]!.lockedTest = {
-    memberKey: declared.memberKey,
-    hostId: result.hostId,
-    command: declared.command,
-    testFilePath: declared.testFilePath,
-    commitOid,
-    contentsSha256: sha256Hex(declared.contents),
-    contents: declared.contents
-  }
-}
-
-/** True when the reproduction stage was approved or skipped, so no test may have been locked. */
-export function reproductionWaivedWithoutTest(
-  run: PipelineRunRecord,
-  stage: PipelineStage
-): boolean {
-  const previous =
-    run.definition.stages[run.definition.stages.findIndex((s) => s.id === stage.id) - 1]
-  if (previous?.gate.kind !== 'evidence' || previous.gate.check !== 'test-fails-now') {
-    return false
-  }
-  const state = run.stages[previous.id]
-  return state?.status === 'skipped' || state?.passedBy === 'approved'
+  run.stages[next.id]!.lockedTest = lockTest(declared, declared.contents, result.hostId, {
+    [declared.memberKey]: commitOid
+  })
 }

@@ -177,6 +177,10 @@ export type StageDecisionRecord = {
   /** The answer was refused because the work had changed; it covers nothing. */
   notApplied?: boolean
   settledAt?: string
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */

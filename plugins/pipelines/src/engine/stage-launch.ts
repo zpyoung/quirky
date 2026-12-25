@@ -16,6 +16,7 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { fileStageDecision } from './stage-decision-filing'
 import {
   decideStageLaunch,
+  launchRound,
   STAGE_LAUNCH,
   stageLaunchIdentity,
   unresolvedStageLaunch,
@@ -165,7 +166,7 @@ export async function launchStageWorkerForRun(
       deps.runs.replay.recordRefusedLaunch(
         run,
         stage,
-        intent.request,
+        { ...intent.request, round: launchRound(intent) },
         intent.attemptKey,
         started.code,
         deps.nowIso()
@@ -247,6 +248,13 @@ async function prepareStageLaunch(
     return { decisionId }
   }
 
+  // what judged the work this agent is about to change must not decide its hand-over.
+  const opensRound =
+    run.oneOff !== null &&
+    input.role !== 'check' &&
+    [...stageState.verdicts, ...stageState.gateResults].some(
+      (entry) => entry.round === stageState.round
+    )
   // checked before it is saved, so a request the boundary would reject is never held as unanswered.
   const parsed = scopeStartWorkerParams.omit({ leaseId: true, token: true }).safeParse({
     operationId: input.operationId,
@@ -295,6 +303,7 @@ async function prepareStageLaunch(
     stageId: stage.id,
     attempts: stageState.attempts,
     round: stageState.round,
+    opensRound,
     family: cast.family,
     castReason: cast.reason,
     relaunchOf: input.relaunchOf ?? null,
@@ -305,6 +314,7 @@ async function prepareStageLaunch(
     attempt: {
       operationId: request.operationId,
       member,
+      round: launchRound(intent),
       role: input.role,
       cast,
       skill: request.skill ?? null,
@@ -351,6 +361,12 @@ function bindStageSession(
     ) {
       deps.runs.settleEffect(projectKey, settlement('superseded'))
       return { status: 'superseded', sessionId }
+    }
+    state.round = launchRound(intent)
+    if (fresh.oneOff && role !== 'check' && state.declaredTest) {
+      // an earlier agent chose this test, so it must not decide what this one makes.
+      state.declaredTest = null
+      state.lockedTest = null
     }
     state.sessions.push({
       sessionId,

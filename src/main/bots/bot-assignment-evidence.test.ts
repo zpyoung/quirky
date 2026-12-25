@@ -61,11 +61,19 @@ function evidenceWakes(): string[] {
     .filter((key) => key.startsWith('assignment:basg_fix:evidence:'))
 }
 
+/** Opens the store on disk, as a launch of Quirky does. */
+function launch(): BotStore {
+  database = new BotDatabase(root)
+  const bots = new BotStore(database, () => now)
+  deliveries = new BotDeliveryStore(database, () => now)
+  assignments = new BotAssignments({ database, bots, deliveries, now: () => now })
+  return bots
+}
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-bot-evidence-'))
   now = Date.parse('2026-12-12T10:00:00Z')
-  database = new BotDatabase(root)
-  const bots = new BotStore(database, () => now)
+  const bots = launch()
   for (const id of ['lead', 'reviewer', 'shepherd']) {
     bots.saveBot({
       id,
@@ -81,8 +89,6 @@ beforeEach(async () => {
       deletedAt: null
     })
   }
-  deliveries = new BotDeliveryStore(database, () => now)
-  assignments = new BotAssignments({ database, bots, deliveries, now: () => now })
   assignments.open({
     assignmentId: 'basg_lead',
     botId: 'lead',
@@ -196,6 +202,7 @@ describe('a judge that judges the same commit again', () => {
     async ({ returned }) => {
       await record('review', 'pass')
       await assignments.observePullRequestHead(PR, SECOND)
+      await assignments.observePullRequestHead(PR, returned)
       await assignments.submitResult(LEAD, {
         assignmentId: 'basg_fix',
         resultId: 'fix-2',
@@ -211,4 +218,24 @@ describe('a judge that judges the same commit again', () => {
       expect(view('basg_fix').evidence.map(({ state }) => state)).toEqual(['stale', 'valid'])
     }
   )
+})
+
+it('still follows the PR and refuses a past head after a restart between pushes', async () => {
+  await assignments.observePullRequestHead(PR, SECOND)
+  database.close()
+  launch()
+
+  await expect(
+    assignments.submitResult(LEAD, {
+      assignmentId: 'basg_fix',
+      resultId: 'fix-late',
+      attempt: 1,
+      summary: 'Reported late',
+      commitSha: FIRST_SHORT,
+      prUrl: PR
+    })
+  ).rejects.toMatchObject({ code: 'stale-commit' })
+  await expect(record('checks', 'pass')).rejects.toMatchObject({ code: 'stale-commit' })
+  expect(await assignments.observePullRequestHead(PR, 'c3c3c3c3c3c3c3c3')).toBe(1)
+  expect(view('basg_fix').headSha).toBe('c3c3c3c3c3c3c3c3')
 })

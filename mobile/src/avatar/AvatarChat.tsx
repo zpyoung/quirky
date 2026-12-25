@@ -219,6 +219,7 @@ export function AvatarChat({
           inputLockReason={locked || !connected ? 'disconnected' : null}
           sendErrorMessage={sendError.message}
           onClearSendError={sendError.clear}
+          onConsultError={sendError.show}
           sendSurfaceId={scopeKey ?? ''}
           sessionId={sessionId}
           getSendCompletionGeneration={getSendCompletionGeneration}

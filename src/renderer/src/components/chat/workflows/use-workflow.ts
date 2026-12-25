@@ -2,7 +2,7 @@ import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/runtime-rpc-subscribe'
 import { toast } from 'sonner'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
+import type { StructuredAgentLatestWorkflow } from '../../../../../shared/structured-agent-session-latest-workflow'
 import { getIntlLocale } from '@/i18n/i18n'
 import {
   localizedWorkflowRoute,
@@ -103,14 +103,15 @@ export function useWorkflow({
   target,
   sessionId,
   fence,
-  journalItems
+  latestWorkflow
 }: {
   target: RuntimeClientTarget
   sessionId: string
   fence: number | null
-  journalItems: readonly AgentJournalRenderItem[]
+  latestWorkflow: StructuredAgentLatestWorkflow | undefined
 }) {
   const routes = useWorkflowCatalog(target)
+  const served = useStructuredAgentSessionHostCapability(target, CHAT_WORKFLOW_CAPABILITY)
   const commands = useMemo(
     () => routes.map(({ workflow: { title, slashCommand } }) => ({ title, slashCommand })),
     [routes]
@@ -119,7 +120,6 @@ export function useWorkflow({
   const [loaded, set] = useState<{ key: string; data: WorkflowSnapshot | null }>()
   const snapshot = loaded?.key === key ? loaded.data : null
   const state = snapshot && !snapshot.suspended ? snapshot.view : null
-  const revision = journalItems.findLast((row) => row.body.kind === 'plugin-workflow')?.revision
   const request = useRef(0)
   const [busy, markBusy] = useState(false)
   const active = useRef(false)
@@ -168,14 +168,14 @@ export function useWorkflow({
     }
   }, [key])
   useEffect(() => {
-    if (revision !== undefined && fence !== null) {
+    if (latestWorkflow && (served || latestWorkflow.item) && fence !== null) {
       void refresh()
     }
     const token = request
     return () => {
       token.current++
     }
-  }, [refresh, revision, routes, fence])
+  }, [refresh, latestWorkflow, served, routes, fence])
   async function send(method: string, fields: Record<string, unknown>, quiet = false) {
     if (!quiet) {
       if (active.current) {
