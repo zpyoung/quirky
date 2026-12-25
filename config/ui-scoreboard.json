@@ -1256,6 +1256,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-edit-versions-approval",
+      "sourceSha": "bd5fed153d5abb8f15f3f27cadb95e15523e5da9",
+      "runId": 51804453872,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,
