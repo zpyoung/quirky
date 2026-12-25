@@ -1,5 +1,6 @@
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { isCheckpointPauseReason } from './loop-checkpoint-schema'
+import { isHandoffPauseReason } from './loop-handoff-schema'
 
 /**
  * Version 2 keeps objectives out of `config_json` and new pause reasons out of `pause_reason`: an
@@ -63,7 +64,7 @@ export function encodePauseReason(reason: PauseReason | null): PauseReason | nul
   if (isCheckpointPauseReason(reason)) {
     return 'no-progress'
   }
-  return reason === ADAPTIVE_PAUSE_REASON ? 'unverifiable' : reason
+  return reason === ADAPTIVE_PAUSE_REASON || isHandoffPauseReason(reason) ? 'unverifiable' : reason
 }
 
 export function encodeAdaptivePauseReason(reason: PauseReason | null): PauseReason | null {

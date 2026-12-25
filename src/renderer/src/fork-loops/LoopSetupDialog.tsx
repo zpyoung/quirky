@@ -19,7 +19,10 @@ import {
   type LoopCreateInput
 } from '../../../shared/fork-loops/loop-types'
 import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
+import {
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../../shared/fork-loops/capability'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
@@ -28,6 +31,7 @@ import {
 } from '../../../shared/tui-agent-selection'
 import { useIsFolderWorkspace } from './loop-config-fields'
 import { selectLoopsForWorktree } from './loops-slice'
+import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { LoopSetupPromptPane } from './LoopSetupPromptPane'
 import { LoopSetupSettingsSidebar, presetLabel } from './LoopSetupSettingsSidebar'
@@ -56,6 +60,7 @@ function createInitialDraft(): LoopSetupDraft {
     checkRunWhen: 'every-iteration',
     evaluatorCondition: '',
     protectedPaths: '',
+    ...handoffDraft(undefined),
     noProgress: true,
     checkpointCommits: false,
     askBeforeNext: false,
@@ -95,6 +100,7 @@ function buildLoopCreateInput(
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '')
+  const handoff = handoffFromDraft(draft)
   const config: LoopConfig = {
     promptSource:
       draft.preset === 'queue'
@@ -130,7 +136,8 @@ function buildLoopCreateInput(
     protectedPaths: protectedPaths.length > 0 ? protectedPaths : undefined,
     checkpointCommits: allowCheckpointCommits && draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
-    resumeAtLimitReset: draft.resumeAtLimitReset
+    resumeAtLimitReset: draft.resumeAtLimitReset,
+    ...(handoff ? { handoff } : {})
   }
   const input: LoopCreateInput = {
     worktreeId,
@@ -155,7 +162,9 @@ function buildLoopCreateInput(
     }
   }
   for (const issue of LoopCreateInputSchema.safeParse(input).error?.issues ?? []) {
-    const field = FIELD_ERROR_BY_PATH[issue.path.join('.')]
+    const field = issue.path.includes('handoff')
+      ? 'handoffFiles'
+      : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
     }
@@ -249,6 +258,20 @@ function LoopSetupForm({
         ) {
           throw new Error(
             translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
+          )
+        }
+        if (
+          built.input.config.handoff &&
+          !(await runtimeEnvironmentSupportsCapability(
+            owner.environmentId,
+            LOOPS_HANDOFF_RUNTIME_CAPABILITY
+          ))
+        ) {
+          throw new Error(
+            translate(
+              'fork.loops.handoff.unsupportedHost',
+              'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
+            )
           )
         }
         await callRuntimeRpc(

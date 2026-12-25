@@ -1,3 +1,4 @@
+import { renderSessionHandoff } from './stage-handoff-view.js'
 import { commandPlace, fillText } from './test-commands-view.js'
 
 const COST_QUALITY = {
@@ -30,8 +31,9 @@ function attemptText(t, attempt) {
   return attempt === null || attempt === undefined ? '' : fillText(t.attempt, { number: attempt })
 }
 
-function sessionRow({ el, t }, session) {
-  return el('div', { className: 'run-session' }, [
+function sessionRow({ el, t, handoffs }, session) {
+  const handoff = handoffs?.find(({ sessionId }) => sessionId === session.sessionId)
+  const row = el('div', { className: 'run-session' }, [
     el('span', {
       text: joined([
         attemptText(t, session.attempt),
@@ -42,6 +44,7 @@ function sessionRow({ el, t }, session) {
     }),
     el('span', { text: fillText(t.sessionId, { id: session.sessionId }) })
   ])
+  return handoff ? el('div', {}, [row, renderSessionHandoff({ el, t }, handoff)]) : row
 }
 
 function checkRow({ el, t }, check) {

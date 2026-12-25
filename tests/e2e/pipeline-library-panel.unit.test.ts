@@ -183,3 +183,34 @@ it('opens on the pipeline a Needs you card was about, archived or not', async ()
   await f.navigate({ slotId: 'record', projectKey, resourceId: 'never-saved' })
   await vi.waitFor(() => expect(document.querySelector('button[aria-current="true"]')).toBeTruthy())
 })
+
+it('saves what new agents inherit for one stage, and changes nothing else in the file', async () => {
+  const f = await open()
+  const original = (await f.read('feature')).rawYaml
+  const commented = original.replace('stages:', '# the team agreed on these stages\nstages:')
+  await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 1 })
+  await press(/^Refresh$/)
+  await press(/^Feature \(r2\)$/)
+  const choice = () => {
+    const group = document.querySelector('[aria-label="What new agent sessions inherit"]')
+    return [...(group?.querySelectorAll('label') ?? [])]
+      .find((label) => label.textContent?.startsWith('Discovery'))
+      ?.querySelector('select')
+  }
+  const choose = (policy: string) => {
+    choice()!.value = policy
+    choice()!.dispatchEvent(new Event('change'))
+  }
+  await vi.waitFor(() => expect(choice()?.value).toBe(''))
+
+  choose('evidence-only')
+  await vi.waitFor(() => expect(shown(/^Feature \(r3\)$/)).toBeTruthy())
+  const chosen = (await f.read('feature')).rawYaml
+  expect(chosen).toContain('# the team agreed on these stages')
+  expect(chosen).toMatch(/handoff:\n\s+policy: evidence-only/)
+  await vi.waitFor(() => expect(choice()?.value).toBe('evidence-only'))
+
+  choose('')
+  await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
+  expect((await f.read('feature')).rawYaml).toBe(commented)
+})

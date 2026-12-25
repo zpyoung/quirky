@@ -17,7 +17,14 @@ export type LoopCheckpointRecording = {
   restores: LoopRestores
   store: Pick<
     LoopCheckpointStore,
-    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'withdraw' | 'listRestores'
+    | 'get'
+    | 'openStep'
+    | 'closeStep'
+    | 'dropStep'
+    | 'addEffect'
+    | 'withdraw'
+    | 'listRestores'
+    | 'listEffects'
   >
   writers: LoopWorkspaceWriters
 }

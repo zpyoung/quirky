@@ -12,7 +12,10 @@ import type {
   ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
-import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
+import {
+  describeObjectiveFailures,
+  describeObjectiveGoal
+} from '../../shared/fork-loops/adaptive-worker-status'
 import {
   decideNext,
   type DecideNextInput,
@@ -30,6 +33,13 @@ import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
+
+export type ObjectiveStatus = {
+  goal: string[]
+  failures: string[]
+  restored: string[]
+  input: string | null
+}
 
 type InputIdentity = { id: string | null; changedFiles: string[] }
 
@@ -199,19 +209,25 @@ export class LoopObjectiveRunner {
 
   /** The objective lines of the next prompt. */
   workerStatus(): string[] {
-    const { store } = this.deps
+    const { goal, failures, restored } = this.objectiveStatus()
+    return [...goal, ...failures, ...restored]
+  }
+
+  /** The same lines apart, with the workspace state the failures were measured on. */
+  objectiveStatus(): ObjectiveStatus {
     const { adaptive } = this.row().config
-    const last = store.listDecisions(this.loopId, 1).at(-1)
-    return adaptive && last
-      ? [
-          ...describeObjectiveForWorker(
-            adaptive,
-            last.explanation,
-            this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
-          ),
-          ...(this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [])
-        ]
-      : []
+    const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)
+    if (!adaptive || !last) {
+      return { goal: [], failures: [], restored: [], input: null }
+    }
+    const { explanation } = last
+    const cited = this.observations().filter(({ seq }) => explanation.evidence.includes(seq))
+    return {
+      goal: describeObjectiveGoal(adaptive, explanation),
+      failures: describeObjectiveFailures(adaptive, explanation, cited),
+      restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
+      input: this.input ?? null
+    }
   }
 
   private observations(): LoopObservation[] {

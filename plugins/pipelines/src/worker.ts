@@ -1,6 +1,6 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { pipelineDefinitionSchema } from './domain/pipeline-schema'
+import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -169,7 +169,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return history.getRunDetail(projectKey, input.runId)
+      const detail = history.getRunDetail(projectKey, input.runId)
+      return detail && { ...detail, handoffs: opened.runs.replay.handoffs(projectKey, input.runId) }
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -185,6 +186,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.create',
         'definition.saveYaml',
         'definition.saveDefinition',
+        'definition.setHandoff',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
@@ -242,6 +244,15 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary)
+        })
+      case 'definition.setHandoff':
+        return library.saveStageHandoff(projectKey, {
+          id: z.string().parse(p.id),
+          stageId: z.string().parse(p.stageId),
+          side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
+          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
+          actor: caller.subject
         })
       case 'definition.archive':
         return library.archive(projectKey, {

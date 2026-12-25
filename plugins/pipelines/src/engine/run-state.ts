@@ -1,4 +1,5 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
+import type { HandoffManifest, HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
@@ -46,6 +47,8 @@ export type StageSessionBinding = {
   outcome: string
   /** Its attempt record; absent on sessions started before Pipelines kept one. */
   attemptKey?: string
+  /** Set when the stage chooses what a new session inherits. Later results must name this ID. */
+  handoff?: Pick<HandoffManifest, 'id' | 'policy'> & { steering: string[] }
 }
 
 export type VerdictFinding = {
@@ -69,6 +72,8 @@ export type StageVerdict = {
   /** Absent on verdicts recorded before Pipelines kept them. */
   attempt?: number
   findings?: VerdictFinding[]
+  /** The handoff whose session recorded it, when that session said so. */
+  handoffId?: string
 }
 
 /** Where a member's tests run and who chose them, or why no command could be chosen. */
@@ -145,6 +150,7 @@ export type StageDecisionKind =
   | 'missing-skill'
   | 'stuck-hard-limit'
   | 'unanswered-question'
+  | 'handoff-paused'
 
 export type StageDecisionRecord = {
   decisionId: string
@@ -157,6 +163,8 @@ export type StageDecisionRecord = {
   optionId: string | null
   degradedReasons?: string[]
   settledAt?: string
+  /** What the owner wrote with the answer, kept for the next session of a stage with a handoff. */
+  note?: string
 }
 
 export type CastOverride = {
@@ -196,6 +204,16 @@ export type StageRunState = {
   skipReason: string | null
   openedAt: string | null
   finishedAt: string | null
+  /** The newest start asked for, saved first, so a session it replaces can't report a late result. */
+  startingHandoff?: {
+    id: string
+    attempt: number
+    steering: string[]
+    /** What was asked for while the answer is unknown: the host refuses the same start with other text. */
+    unanswered?: { manifest: HandoffManifest; text: string }
+  }
+  /** The failed attempt after which the running session was left to go on. */
+  keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
 }
 
 export type OneOffMetadata = {
@@ -228,6 +246,8 @@ export type PipelineRunRecord = {
   stages: Record<string, StageRunState>
   authorSessionIds: string[]
   authorFamiliesByMember: Record<string, ModelFamily[]>
+  /** What every handoff repeats. Kept only when the definition uses handoffs. */
+  handoffTask?: { goal: string | null; acceptanceCriteria: string | null }
   orchestratorUnresponsiveSince: string | null
   rewakeSentAt: string | null
   startedAt: string

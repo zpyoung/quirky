@@ -116,5 +116,11 @@ export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label
       ]
     case 'unanswered-question':
       return [{ id: 'continue', label: 'Resume' }]
+    case 'handoff-paused':
+      return [
+        { id: 'try-again', label: 'Try again' },
+        { id: 'skip', label: 'Skip stage' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
   }
 }

@@ -4,6 +4,7 @@ import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
@@ -13,6 +14,7 @@ import type {
 } from '../../../../../shared/fork-loops/loop-types'
 import { RUNTIME_CAPABILITIES } from '../../../../../shared/protocol-version'
 import { LoopDatabase } from '../../../../fork-loops/loop-database'
+import { LoopHandoffRecords } from '../../../../fork-loops/loop-handoff-records'
 import { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStore } from '../../../../fork-loops/loop-store'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
@@ -87,6 +89,7 @@ function createHarness() {
     store,
     runtime: {},
     driverDeps: {
+      handoffs: { records: new LoopHandoffRecords(database) },
       observer: { observeIteration: vi.fn() },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
       tools: {
@@ -179,6 +182,8 @@ describe('loops RPC registration', () => {
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
     expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_HANDOFF_RUNTIME_CAPABILITY)
+    expect(LOOPS_HANDOFF_RUNTIME_CAPABILITY).toBe('loops.handoff.v1')
   })
 })
 

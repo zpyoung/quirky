@@ -258,6 +258,29 @@ describe('LoopSetupDialog', () => {
     expect(mocks.state.applyLoopSnapshot).toHaveBeenCalledWith({ id: 'loop-1' })
   })
 
+  it('sends what new iterations inherit only once it is chosen', async () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'fix the tests' } })
+    openAdvanced()
+    expect(screen.queryByLabelText('Files to point new sessions to')).not.toBeInTheDocument()
+    const select = screen
+      .getAllByRole('combobox')
+      .find((element) => element.querySelector('option[value="evidence-only"]'))
+    fireEvent.change(select ?? document.body, { target: { value: 'evidence-only' } })
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: ' docs/plan.md \n' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
+    const input = LoopCreateInputSchema.parse(mocks.create.mock.calls[0][0])
+    expect(input.config.handoff).toEqual({
+      version: 1,
+      policy: 'evidence-only',
+      artifacts: [{ path: 'docs/plan.md' }]
+    })
+  })
+
   it('omits the cap from the payload once it is cleared', async () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })

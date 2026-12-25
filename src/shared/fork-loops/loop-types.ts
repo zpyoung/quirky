@@ -5,6 +5,7 @@ import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
+import { LoopHandoffConfigSchema } from './loop-handoff'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -78,7 +79,9 @@ export const LoopConfigSchema = z
     /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
     adaptive: AdaptiveLoopConfigSchema.optional(),
     /** Keeps verified results to return to. Only an adaptive loop has any. */
-    checkpoints: LoopCheckpointPolicySchema.optional()
+    checkpoints: LoopCheckpointPolicySchema.optional(),
+    /** Chooses what each new worker inherits; absent, `sessionPolicy` decides as before. */
+    handoff: LoopHandoffConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -110,7 +113,8 @@ export const PauseReasonSchema = z.enum([
   'ask-before-next',
   'queue-exhausted',
   'measurement-unavailable',
-  'checkpoint-recovery'
+  'checkpoint-recovery',
+  'handoff'
 ])
 export type PauseReason = z.infer<typeof PauseReasonSchema>
 
@@ -394,7 +398,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null returns the loop to Standard. */
     adaptive: AdaptiveLoopConfigSchema.nullable().optional(),
     /** Null stops taking checkpoints; the ones already kept stay restorable. */
-    checkpoints: LoopCheckpointPolicySchema.nullable().optional()
+    checkpoints: LoopCheckpointPolicySchema.nullable().optional(),
+    /** Null returns the loop to `sessionPolicy`. */
+    handoff: LoopHandoffConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

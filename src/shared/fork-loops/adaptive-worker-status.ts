@@ -30,36 +30,39 @@ function unmetLines(
   ]
 }
 
+/** The objective itself, with the host's readings; empty when the task text already says it all. */
+export function describeObjectiveGoal(
+  { objective }: AdaptiveLoopConfig,
+  explanation: ObjectiveExplanation
+): string[] {
+  if (objective.kind === 'complete') {
+    return []
+  }
+  const { metric } = objective
+  const name = metric.label ?? 'the measured value'
+  const show = (reading: ObjectiveReading | null): string =>
+    reading ? `${reading.value} ${metric.unit}` : 'unknown'
+  return [
+    objective.kind === 'improve'
+      ? `Goal: ${objective.direction} ${name}. Baseline ${show(explanation.baseline)}, best ${show(explanation.best)}, latest ${show(explanation.current)}${objective.target === undefined ? '' : `, target ${objective.target} ${metric.unit}`}.`
+      : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`
+  ]
+}
+
 /**
- * What the next prompt says about the objective: the latest measurements and what failed. Approved
- * requirements and their mapping stay with the host, so nothing here names them.
+ * What was measured and failed, for the next prompt. Approved requirements and their mapping stay
+ * with the host, so nothing here names them.
  */
-export function describeObjectiveForWorker(
+export function describeObjectiveFailures(
   adaptive: AdaptiveLoopConfig,
   explanation: ObjectiveExplanation,
   observations: readonly LoopObservation[]
 ): string[] {
-  const { objective } = adaptive
-  const lines: string[] = []
-  if (objective.kind !== 'complete') {
-    const { metric } = objective
-    const name = metric.label ?? 'the measured value'
-    const show = (reading: ObjectiveReading | null): string =>
-      reading ? `${reading.value} ${metric.unit}` : 'unknown'
-    lines.push(
-      objective.kind === 'improve'
-        ? `Goal: ${objective.direction} ${name}. Baseline ${show(explanation.baseline)}, best ${show(explanation.best)}, latest ${show(explanation.current)}${objective.target === undefined ? '' : `, target ${objective.target} ${metric.unit}`}.`
-        : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`
-    )
-  }
   const labels = labelsById(adaptive)
-  for (const item of explanation.unmet) {
-    if (
-      (item.kind === 'signal' || item.kind === 'constraint') &&
-      (item.status === 'failed' || item.status === 'unavailable')
-    ) {
-      lines.push(...unmetLines(item, labels.get(item.id) ?? 'an acceptance check', observations))
-    }
-  }
-  return lines
+  return explanation.unmet.flatMap((item) =>
+    (item.kind === 'signal' || item.kind === 'constraint') &&
+    (item.status === 'failed' || item.status === 'unavailable')
+      ? unmetLines(item, labels.get(item.id) ?? 'an acceptance check', observations)
+      : []
+  )
 }

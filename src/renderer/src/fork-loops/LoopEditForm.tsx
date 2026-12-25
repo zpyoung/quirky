@@ -10,13 +10,12 @@ import {
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
 import {
-  CheckboxField,
   LoopSetupAdvancedFields,
-  SelectField,
-  TextField,
   type FieldError,
   type LoopSetupDraft
 } from './LoopSetupAdvancedFields'
+import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
+import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -41,7 +40,8 @@ const CONFIG_KEYS = [
   'protectedPaths',
   'checkpointCommits',
   'askBeforeNext',
-  'resumeAtLimitReset'
+  'resumeAtLimitReset',
+  'handoff'
 ] as const satisfies readonly (keyof LoopConfig)[]
 
 const FIELD_ERROR_BY_PATH: Record<string, FieldError> = {
@@ -77,7 +77,8 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     noProgress: config.noProgress,
     checkpointCommits: config.checkpointCommits,
     askBeforeNext: config.askBeforeNext,
-    resumeAtLimitReset: config.resumeAtLimitReset
+    resumeAtLimitReset: config.resumeAtLimitReset,
+    ...handoffDraft(config.handoff)
   }
 }
 
@@ -130,7 +131,8 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
       .filter((line) => line !== ''),
     checkpointCommits: draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
-    resumeAtLimitReset: draft.resumeAtLimitReset
+    resumeAtLimitReset: draft.resumeAtLimitReset,
+    handoff: handoffFromDraft(draft, source.handoff)
   }
 }
 
@@ -160,7 +162,7 @@ function buildEditPatch(draft: EditDraft, loop: LoopSnapshot): EditOutcome {
   }
   for (const key of CONFIG_KEYS) {
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
-      Object.assign(patch, { [key]: next[key] })
+      Object.assign(patch, { [key]: next[key] ?? null })
     }
   }
   const errors = new Set<FieldError>()
@@ -171,7 +173,8 @@ function buildEditPatch(draft: EditDraft, loop: LoopSnapshot): EditOutcome {
     errors.add('prompt')
   }
   for (const issue of LoopEditPatchSchema.safeParse(patch).error?.issues ?? []) {
-    const field = FIELD_ERROR_BY_PATH[issue.path.join('.')]
+    const field =
+      issue.path[0] === 'handoff' ? 'handoffFiles' : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
     }

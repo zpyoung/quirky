@@ -158,15 +158,15 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 
 ### Native Loops
 
-|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                     |
-| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                            |
-| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([driver](../../src/main/fork-loops/loop-driver.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
-| Lease or generation | None for iterations. A restore holds the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts) that native chat rewind uses, and raises the loop's `restore_epoch`                                                                                                                                                                                                                                          |
-| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop. A restore left at `applying` is put back before anything else touches the loop                                                                                                                                                                                                                            |
-| Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                 |
-| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                                   |
+| Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                                          |
+| Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([iteration run](../../src/main/fork-loops/loop-iteration-run.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
+| Lease or generation | None for iterations. A restore holds the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts) that native chat rewind uses, and raises the loop's `restore_epoch`                                                                                                                                                                                                                                                        |
+| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop. A restore left at `applying` is put back before anything else touches the loop                                                                                                                                                                                                                                          |
+| Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                               |
+| Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
@@ -214,6 +214,52 @@ constraint. A commit by itself never makes a result the best. The policy is off 
 
 **Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
+
+#### Loop handoffs
+
+A loop with `config.handoff` decides what each new session inherits through the
+[handoff contract](../../src/packages/plugin-sdk/handoff.d.ts), in place of `sessionPolicy`. It is off unless
+someone sets it, and with it off nothing here applies.
+
+- **A new attempt is not a resume.** A replacement always gets a new `(n, attempt)` and is told what earlier
+  attempts left open. The loop never replays a tool call or a suspended turn.
+- **Write order.** Policy and manifest saved as `prepared` → relaunch → pane saved on the loop, then
+  `launched` → prompt and the notes it carries saved → `sending` → write → `sent`
+  ([records](../../src/main/fork-loops/loop-handoff-records.ts)).
+- **After an exit.** A session in `launched` was sent nothing, so the next attempt uses it. From `sending` on it may
+  have the prompt, so it is closed and replaced, the user's notes go back in the queue, and the replacement is
+  told that the earlier attempt's outside effects are unresolved. An exit after the agent process starts and before
+  its pane is saved on the loop still leaves an agent with no loop.
+- **Two sessions at once.** If the replaced session can't be closed, the loop pauses as `handoff` and nothing is
+  sent to the new one until the old one is gone.
+- **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
+  spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
+  row; no handoff resets them.
+- **What isn't isolated.** A new session opens in the same folder and no provider reports what it remembers, so
+  every fresh handoff records `workspace_shared` and `memory_not_verified`.
+
+**Test**: [loop-iteration-handoff.test.ts](../../src/main/fork-loops/loop-iteration-handoff.test.ts).
+
+#### Pipeline handoffs
+
+A stage with `handoff` replaces its agent after a failed check, a send-back or a lost session, under the same
+contract. Without it, a one-off keeps the agent it has. Coordinators start a workstream's agents, so this covers
+one-off runs only.
+
+- **Write order.** Start and the attempt it belongs to saved on the stage → `scope.startWorker` → session and
+  manifest saved with the run ([start](../../plugins/pipelines/src/engine/stage-launch.ts)).
+- **After an exit.** The operation ID depends on the sessions already recorded, and the instructions are saved
+  with the start until it is answered, so the next tick repeats the same request word for word and Workstreams
+  answers with the same receipt. One session starts.
+- **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
+  ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
+  not recognized as late.
+- **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
+- **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them
+  to Pipelines yet; the test uses the contract's fixture.
+
+**Test**: [pipeline-handoff.unit.test.ts](../../tests/e2e/pipeline-handoff.unit.test.ts).
 
 ## What providers can do
 
@@ -370,7 +416,7 @@ Nobody has shown these either way. Don't build on them.
 - Heimdall: whether a dispatch that names a model or effort is refused on replay because the saved request omits them.
 - Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
 - Heimdall: whether a worker's question can be lost when the host exits while saving it.
-- Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
+- Native Loops: what a kill between two steps of an iteration leaves, including an agent with no loop. Without a handoff policy, lost steering notes too.
 - Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
 - Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.

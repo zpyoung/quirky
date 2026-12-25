@@ -158,7 +158,8 @@
           "queueExhausted": "La cola está vacía",
           "unverifiable": "Se perdió el contacto con el host del agente",
           "usageLimit": "Se alcanzó el límite de uso del agente",
-          "user": "Pausado por ti"
+          "user": "Pausado por ti",
+          "handoff": "Una sesión nueva no pudo tomar el relevo"
         },
         "phase": {
           "checking": "Ejecutando la comprobación de finalización",
@@ -242,6 +243,29 @@
           "stop": "Detener bucle",
           "keepRunning": "Seguir ejecutando",
           "failed": "No se pudo actualizar el bucle, así que la pestaña sigue abierta."
+        }
+      },
+      "handoff": {
+        "label": "Qué hereda cada iteración nueva",
+        "hint": "Se usa en lugar del ajuste de sesión. La tarea, tus notas de orientación y los límites siempre se conservan.",
+        "useSession": "Seguir el ajuste de sesión",
+        "policy": {
+          "continue": "La misma conversación",
+          "handoff": "Resultados verificados y notas",
+          "evidenceOnly": "Solo resultados verificados",
+          "clean": "Solo la tarea",
+          "adaptive": "Lo que convenga según su progreso"
+        },
+        "files": "Archivos que se indican a las sesiones nuevas",
+        "filesHint": "Una ruta del espacio de trabajo por línea.",
+        "errorFiles": "Introduce hasta 20 rutas dentro del espacio de trabajo.",
+        "unsupportedHost": "Este host es demasiado antiguo para elegir qué heredan las iteraciones nuevas. Actualiza Quirky allí o sigue el ajuste de sesión.",
+        "inherited": "Heredado",
+        "appliedInstead": "{{applied}} (ajuste: {{requested}})",
+        "unresolved": "Se le avisó de que un intento anterior se interrumpió y pudo haber actuado fuera del espacio de trabajo.",
+        "gap": {
+          "workspaceShared": "La sesión nueva trabajó en la misma carpeta, así que podía ver los archivos que quedaron allí.",
+          "memoryNotVerified": "Quirky no pudo comprobar qué recuerda el agente de sesiones anteriores."
         }
       }
     }

@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { stageUsesHandoffs } from '../domain/stage-sides'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord, StageDecisionKind, StageOutputSnapshot } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
+import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody, stageDecisionTitle } from './stage-approval-text'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
@@ -198,6 +200,10 @@ export function applySettledDecisionToRun(
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
   dec.settledAt = nowIso
+  const byOwner = event.settledBy === 'owner' || event.settledBy === 'paired-device'
+  if (byOwner && event.text?.trim() && stageUsesHandoffs(stage)) {
+    dec.note = event.text.trim()
+  }
 
   for (const other of stageState.decisions) {
     if (other.state === 'pending') {
@@ -233,6 +239,9 @@ export function applySettledDecisionToRun(
   } else if (opt === 'keep-trying' || opt === 'retry') {
     stageState.extraAttempts += 1
     stageState.consecutiveCheckErrors = 0
+    stageState.status = stage.rounds ? 'in-round' : 'open'
+  } else if (opt === 'allow-more') {
+    stageState.extraRelaunches += 1
     stageState.status = stage.rounds ? 'in-round' : 'open'
   } else if (opt === 'relax') {
     stageState.castOverrides.push({ selector: { kind: 'relax' }, decisionId: dec.decisionId })
@@ -378,7 +387,7 @@ export async function commitGateEvaluation(deps: {
   st.attempts += 1
   st.consecutiveCheckErrors = 0
   st.status = stage.rounds ? 'in-round' : 'open'
-  const cap = (stage.gate.kind === 'evidence' ? stage.gate.attempts : 3) + st.extraAttempts
+  const cap = stageAttemptCap(stage, st)
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)

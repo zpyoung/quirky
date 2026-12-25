@@ -158,7 +158,8 @@
           "queueExhausted": "队列已空",
           "unverifiable": "与代理主机失去联系",
           "usageLimit": "已达到代理使用上限",
-          "user": "已由您暂停"
+          "user": "已由您暂停",
+          "handoff": "新会话无法接手"
         },
         "phase": {
           "checking": "正在运行完成检查",
@@ -242,6 +243,29 @@
           "stop": "停止循环",
           "keepRunning": "继续运行",
           "failed": "无法更新循环，因此标签页保持打开。"
+        }
+      },
+      "handoff": {
+        "label": "每次新迭代继承的内容",
+        "hint": "用来代替会话设置。任务、引导备注和各项上限始终会保留。",
+        "useSession": "遵循会话设置",
+        "policy": {
+          "continue": "同一个对话",
+          "handoff": "已验证的结果和笔记",
+          "evidenceOnly": "仅已验证的结果",
+          "clean": "仅任务",
+          "adaptive": "根据进展决定"
+        },
+        "files": "告知新会话的文件",
+        "filesHint": "每行一个工作区内的路径。",
+        "errorFiles": "请输入最多 20 个工作区内的路径。",
+        "unsupportedHost": "此主机版本过旧，无法选择新迭代继承的内容。请更新该主机上的 Quirky，或遵循会话设置。",
+        "inherited": "继承内容",
+        "appliedInstead": "{{applied}}（设置：{{requested}}）",
+        "unresolved": "已告知它：之前的一次尝试中途中断，可能已在工作区之外执行过操作。",
+        "gap": {
+          "workspaceShared": "新会话在同一文件夹中工作，因此能看到留在那里的文件。",
+          "memoryNotVerified": "Quirky 无法确认智能体记得哪些以前会话的内容。"
         }
       }
     }

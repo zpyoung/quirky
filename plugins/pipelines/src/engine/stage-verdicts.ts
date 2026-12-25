@@ -30,6 +30,7 @@ export async function commitStageVerdicts(
     relayed?: boolean
     members: { memberKey: string; reviewedHeadOid: string | null }[]
     independenceUnchecked: boolean
+    handoffId?: string
   }
 ): Promise<{ roundEnded: boolean; decisionId: string | null }> {
   if (run.currentStageId !== input.stageId) {
@@ -65,7 +66,8 @@ export async function commitStageVerdicts(
         },
         reported
       ),
-      ...(input.independenceUnchecked ? { independenceUnchecked: true } : {})
+      ...(input.independenceUnchecked ? { independenceUnchecked: true } : {}),
+      ...(input.handoffId ? { handoffId: input.handoffId } : {})
     })
   }
 

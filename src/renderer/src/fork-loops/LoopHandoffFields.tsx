@@ -1,0 +1,119 @@
+import { translate } from '@/i18n/i18n'
+import {
+  LOOP_HANDOFF_VERSION,
+  LoopHandoffPolicySchema,
+  type LoopHandoffConfig,
+  type LoopHandoffPolicy
+} from '../../../shared/fork-loops/loop-handoff'
+import { SelectField, TextField } from './LoopLabeledFields'
+
+export type LoopHandoffDraft = {
+  /** `session` leaves the choice to the loop's session setting. */
+  handoffPolicy: LoopHandoffPolicy | 'session'
+  handoffFiles: string
+}
+
+export function handoffPolicyLabel(policy: LoopHandoffPolicy): string {
+  switch (policy) {
+    case 'continue':
+      return translate('fork.loops.handoff.policy.continue', 'The same conversation')
+    case 'handoff':
+      return translate('fork.loops.handoff.policy.handoff', 'Verified results and notes')
+    case 'evidence-only':
+      return translate('fork.loops.handoff.policy.evidenceOnly', 'Verified results only')
+    case 'clean':
+      return translate('fork.loops.handoff.policy.clean', 'The task only')
+    case 'adaptive':
+      return translate('fork.loops.handoff.policy.adaptive', 'Whatever fits its progress')
+  }
+}
+
+export function handoffDraft(handoff: LoopHandoffConfig | undefined): LoopHandoffDraft {
+  return {
+    handoffPolicy: handoff?.policy ?? 'session',
+    handoffFiles: (handoff?.artifacts ?? []).map(({ path }) => path).join('\n')
+  }
+}
+
+/** Keeps what the form doesn't show: approved digests, the named checkpoint and resources. */
+export function handoffFromDraft(
+  { handoffPolicy, handoffFiles }: LoopHandoffDraft,
+  current?: LoopHandoffConfig
+): LoopHandoffConfig | undefined {
+  if (handoffPolicy === 'session') {
+    return undefined
+  }
+  const paths = handoffFiles
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  const { artifacts: before, ...kept } = current ?? {}
+  const artifacts = paths.map((path) => before?.find((entry) => entry.path === path) ?? { path })
+  return {
+    ...kept,
+    version: LOOP_HANDOFF_VERSION,
+    policy: handoffPolicy,
+    ...(artifacts.length > 0 ? { artifacts } : {})
+  }
+}
+
+export function LoopHandoffFields({
+  draft,
+  invalidFiles,
+  update,
+  idPrefix
+}: {
+  draft: LoopHandoffDraft
+  invalidFiles: boolean
+  update: (patch: Partial<LoopHandoffDraft>) => void
+  idPrefix: string
+}): React.JSX.Element {
+  return (
+    <>
+      <SelectField
+        label={translate('fork.loops.handoff.label', 'What each new iteration inherits')}
+        hint={
+          draft.handoffPolicy === 'session'
+            ? undefined
+            : translate(
+                'fork.loops.handoff.hint',
+                'Used instead of the session setting. The task, your steering notes and the limits always carry over.'
+              )
+        }
+        value={draft.handoffPolicy}
+        options={[
+          {
+            value: 'session',
+            label: translate('fork.loops.handoff.useSession', 'Follow the session setting')
+          },
+          ...LoopHandoffPolicySchema.options.map((value) => ({
+            value,
+            label: handoffPolicyLabel(value)
+          }))
+        ]}
+        onChange={(value) => {
+          const policy = LoopHandoffPolicySchema.safeParse(value)
+          update({ handoffPolicy: policy.success ? policy.data : 'session' })
+        }}
+      />
+      {draft.handoffPolicy === 'session' ? null : (
+        <TextField
+          id={`${idPrefix}-handoff-files`}
+          rows={2}
+          label={translate('fork.loops.handoff.files', 'Files to point new sessions to')}
+          hint={translate('fork.loops.handoff.filesHint', 'One path in the workspace per line.')}
+          value={draft.handoffFiles}
+          error={
+            invalidFiles
+              ? translate(
+                  'fork.loops.handoff.errorFiles',
+                  'Enter up to 20 paths inside the workspace.'
+                )
+              : undefined
+          }
+          onChange={(handoffFiles) => update({ handoffFiles })}
+        />
+      )}
+    </>
+  )
+}

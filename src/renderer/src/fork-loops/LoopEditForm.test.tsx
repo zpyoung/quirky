@@ -172,6 +172,46 @@ describe('LoopEditForm', () => {
     expect(savedPatch(onSave)).toEqual({ promptSource: { kind: 'repeat', body: 'try again' } })
   })
 
+  it('changes what new sessions inherit without losing what the form does not show', () => {
+    const digest = 'a'.repeat(64)
+    const onSave = renderForm(
+      makeLoop({
+        handoff: {
+          version: 1,
+          policy: 'handoff',
+          artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/old.md' }]
+        }
+      })
+    )
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'evidence-only' } })
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: 'docs/plan.md\n../outside.md' }
+    })
+    expect(screen.getByText('Enter up to 20 paths inside the workspace.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: 'docs/plan.md' }
+    })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({
+      handoff: {
+        version: 1,
+        policy: 'evidence-only',
+        artifacts: [{ path: 'docs/plan.md', digest }]
+      }
+    })
+  })
+
+  it('returns the loop to its session setting', () => {
+    const onSave = renderForm(makeLoop({ handoff: { version: 1, policy: 'clean' } }))
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'session' } })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({ handoff: null })
+  })
+
   it('submits a rename on its own', () => {
     const onSave = renderForm(makeLoop())
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' Renamed ' } })

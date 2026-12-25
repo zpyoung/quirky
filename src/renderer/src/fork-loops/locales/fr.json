@@ -158,7 +158,8 @@
           "queueExhausted": "La file d’attente est vide",
           "unverifiable": "Contact perdu avec l’hôte de l’agent",
           "usageLimit": "Limite d’utilisation de l’agent atteinte",
-          "user": "Mis en pause par vous"
+          "user": "Mis en pause par vous",
+          "handoff": "Une nouvelle session n’a pas pu prendre le relais"
         },
         "phase": {
           "checking": "Exécution de la vérification de fin",
@@ -242,6 +243,29 @@
           "stop": "Arrêter la boucle",
           "keepRunning": "Continuer en arrière-plan",
           "failed": "Impossible de mettre à jour la boucle, l'onglet reste donc ouvert."
+        }
+      },
+      "handoff": {
+        "label": "Ce dont chaque nouvelle itération hérite",
+        "hint": "Remplace le réglage de session. La tâche, vos notes d’orientation et les limites sont toujours conservées.",
+        "useSession": "Suivre le réglage de session",
+        "policy": {
+          "continue": "La même conversation",
+          "handoff": "Les résultats vérifiés et les notes",
+          "evidenceOnly": "Les résultats vérifiés seulement",
+          "clean": "La tâche seulement",
+          "adaptive": "Ce qui convient à sa progression"
+        },
+        "files": "Fichiers à signaler aux nouvelles sessions",
+        "filesHint": "Un chemin de l’espace de travail par ligne.",
+        "errorFiles": "Saisissez au plus 20 chemins situés dans l’espace de travail.",
+        "unsupportedHost": "Cet hôte est trop ancien pour choisir ce dont les nouvelles itérations héritent. Mettez Quirky à jour sur cet hôte ou suivez le réglage de session.",
+        "inherited": "Hérité",
+        "appliedInstead": "{{applied}} (réglage : {{requested}})",
+        "unresolved": "Elle a été avertie qu’une tentative précédente a été interrompue et a pu agir hors de l’espace de travail.",
+        "gap": {
+          "workspaceShared": "La nouvelle session a travaillé dans le même dossier et pouvait donc voir les fichiers qui s’y trouvaient.",
+          "memoryNotVerified": "Quirky n’a pas pu vérifier ce dont l’agent se souvient des sessions précédentes."
         }
       }
     }

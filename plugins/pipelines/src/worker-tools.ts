@@ -107,6 +107,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description:
             'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
+        },
+        handoffId: {
+          type: 'string',
+          description:
+            'The handoffId your instructions gave you, if any. An agent that was replaced is told its result came too late.'
         }
       }
     }
@@ -157,6 +162,10 @@ export const PIPELINE_TOOL_DEFINITIONS = [
         memberKey: {
           type: 'string',
           description: 'Only this workspace of the workstream. Leave out to cover all of them.'
+        },
+        handoffId: {
+          type: 'string',
+          description: 'The handoffId your instructions gave you, if any.'
         }
       }
     }
@@ -278,7 +287,8 @@ export async function dispatchPipelineTools(
           value: await engine.advanceStage(projectKey, {
             runId: z.string().parse(args.runId),
             stageId: z.string().parse(args.stageId),
-            handoffNote: z.string().optional().parse(args.handoffNote)
+            handoffNote: z.string().optional().parse(args.handoffNote),
+            handoffId: z.string().optional().parse(args.handoffId)
           })
         }
       }
@@ -290,7 +300,8 @@ export async function dispatchPipelineTools(
             status: z.enum(['pass', 'fail']),
             summary: z.string().min(1),
             findings: z.array(reportedFindingSchema).optional(),
-            memberKey: z.string().min(1).optional()
+            memberKey: z.string().min(1).optional(),
+            handoffId: z.string().min(1).optional()
           })
           .parse(args)
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
@@ -304,7 +315,8 @@ export async function dispatchPipelineTools(
             status: input.status,
             summary: input.summary,
             findingKeys: input.findings,
-            memberKey: input.memberKey
+            memberKey: input.memberKey,
+            handoffId: input.handoffId
           })
         }
       }

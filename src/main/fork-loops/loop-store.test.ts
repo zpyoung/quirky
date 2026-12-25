@@ -2,12 +2,19 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createHandoff,
+  resolveHandoffPolicy,
+  type HandoffManifest
+} from '../../packages/plugin-sdk/handoff'
+import { HANDOFF_FIXTURES } from '../../packages/plugin-sdk/handoff-fixtures'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
 import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopStore } from './loop-store'
 
@@ -53,6 +60,16 @@ beforeEach(() => {
 afterEach(() => {
   database.close()
 })
+
+function readyManifest(): HandoffManifest {
+  const ready = HANDOFF_FIXTURES.map(({ policy, request }) =>
+    createHandoff({ ...request, resolution: resolveHandoffPolicy(policy) })
+  ).find(({ status }) => status === 'ready')
+  if (ready?.status !== 'ready') {
+    throw new Error('No fixture is ready')
+  }
+  return ready.manifest
+}
 
 function addIterations(loopId: string, count: number): void {
   for (let n = 1; n <= count; n += 1) {
@@ -417,6 +434,30 @@ describe('iteration retention', () => {
     store.updateLoop('a', { state: 'stopped' })
     expect(store.pruneEndedLoopIterations(3)).toBe(7)
     expect(store.listIterations('a').map((row) => row.n)).toEqual([8, 9, 10])
+  })
+
+  it('drops the handoffs of the iterations it removes', () => {
+    const records = new LoopHandoffRecords(database)
+    const manifest = readyManifest()
+    for (const id of ['ended', 'live']) {
+      store.insertLoop(loopInput(id))
+      addIterations(id, 4)
+      for (const n of [1, 2, 3, 4]) {
+        records.save(id, {
+          n,
+          attempt: 0,
+          state: 'sent',
+          manifest,
+          paneKey: null,
+          unclosedPaneKey: null,
+          steerNoteIds: []
+        })
+      }
+    }
+    store.updateLoop('ended', { state: 'completed' })
+    store.pruneEndedLoopIterations(1)
+    expect(records.list('ended').map(({ n }) => n)).toEqual([4])
+    expect(records.list('live')).toHaveLength(4)
   })
 })
 

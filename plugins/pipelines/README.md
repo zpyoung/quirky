@@ -32,6 +32,44 @@ Agents and scripts that reach these tools through `quirky plugin call` can previ
 
 An explanation resolves agents, tiers, inputs and commands. It doesn't check whether a skill is installed or an agent is enabled, which is only known on the host when a stage starts.
 
+## What a new session inherits
+
+A stage can say what its next agent session is given, in place of `continueSession`. Without `handoff`, nothing here applies.
+
+```yaml
+stages:
+  - id: build
+    handoff:
+      policy: evidence-only
+      resources: # optional, up to 20
+        - provider: example.resources
+          id: schema
+          revision: r2
+          digest: <sha-256>
+          required: true
+```
+
+A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy, but not the resources, can also be chosen in the visual editor.
+
+| Policy          | A new session gets                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `continue`      | Nothing new: the agent that is running is kept. If it is lost, or the owner answers with a note, the start is a `handoff` |
+| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified        |
+| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                             |
+| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                          |
+| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping                 |
+
+- **Always passed on:** the goal, the acceptance criteria, the stage's instructions and the text the owner sent the stage back with. Each owner note reaches a side once.
+- **Never passed on:** transcripts, findings written for evaluators, or what a resource's provider marks as private.
+- **Verified** means a check this plugin ran on the current commit, or a review from the reviewer it started. A folder has no commit to compare, so its failures are left out as `input_unknown`.
+- **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
+- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`.
+- **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses.
+- **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused.
+- **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
+
+The policy rules and the manifest come from [`@quirky/plugin-sdk/handoff`](../../docs/readme/plugin-sdk.md#handoffs), which Loops uses too.
+
 ## Run history and cost
 
 A run keeps its definition version, stage times, attempts, checks, agents and decisions after it is stopped, switched or archived. Secrets are removed from check output before it is saved.
@@ -64,9 +102,10 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
-`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
+`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
+- An attempt on a stage with a handoff also has `handoff`, the handoff manifest: what was passed on or left out and why. It holds digests and IDs, never the text.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
 - A finding reported again has the same `findingId`, and `firstReported` points at the first one.
 - Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
