@@ -60,10 +60,11 @@ Every change and the wakes it owes are one write. Wakes go out as bot deliveries
 scheduler's `assignments` step sends owed wakes, cancels what ran past its deadline, stops retired
 workers until that succeeds, and closes items a crash left open.
 
-A retry gives the assignment a new attempt. The old attempt's workers are stopped and its late
-results refused, so a disconnected worker that comes back can't finish too. Cancelling cancels the
-whole subtree in one write, withdraws its waiting deliveries and refuses new children. A worker
-that reports its launch after the cancellation is stopped, not adopted.
+A retry gives the assignment a new attempt. The old attempt's workers are stopped, its opening wake
+is withdrawn if it hasn't been sent, and its late results are refused, so a disconnected worker that
+comes back can't finish too. Cancelling cancels the whole subtree in one write, withdraws its waiting
+deliveries and refuses new children. A worker that reports its launch after the cancellation is
+stopped, not adopted.
 
 ## Workers: host-held claims, exits and stops
 
