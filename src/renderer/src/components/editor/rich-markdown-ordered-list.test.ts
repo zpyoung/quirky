@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from './raw-markdown-html'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
+import { normalizeSoftBreaks } from './rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 function openMarkdown(source: string): Editor {
@@ -45,6 +46,39 @@ describe('rich markdown ordered list markers', () => {
     try {
       expect(orderedListCount(editor)).toBe(lists)
       expect(editor.getMarkdown()).toBe(source)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    '1. Open settings\n   <img width="600" alt="Image" src="https://example.com/a.png" />\n2. Click save',
+    '1. Open settings\n<img src="https://example.com/a.png">\n2. Click save',
+    '1. Open settings\n   <br>\n   more text\n2. Click save',
+    '10. Open settings\n    <!-- note -->\n11. Click save',
+    '1. Open settings\n   <details>\n   <summary>More</summary>\n   Body\n   </details>\n2. Click save',
+    '- Parent\n  1. Open settings\n     <img src="https://example.com/a.png">\n  2. Click save',
+    '1. Parent\n   1. Open settings\n      <br>\n   2. Click save'
+  ])('saves HTML directly under a numbered step unchanged: %j', (source) => {
+    const editor = openMarkdown(source)
+    try {
+      expect(editor.getMarkdown()).toBe(source)
+      // The GitHub composer also splits soft breaks when it loads a body.
+      normalizeSoftBreaks(editor)
+      expect(editor.getMarkdown()).toBe(source)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('keeps a toggle directly below a numbered step editable', () => {
+    const editor = openMarkdown(
+      '1. Open settings\n<details>\n<summary>More</summary>\nBody\n</details>'
+    )
+    try {
+      expect(editor.getMarkdown()).toBe(
+        '1. Open settings\n\n<details class="quirky-details">\n<summary>More</summary>\n\nBody\n\n</details>'
+      )
     } finally {
       editor.destroy()
     }

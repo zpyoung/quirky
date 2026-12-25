@@ -33,7 +33,7 @@ function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions
     | { from: number; to: number; kind: 'empty-list-item'; node: PmNode }
   )[] = []
 
-  doc.descendants((node, pos) => {
+  doc.descendants((node, pos, parent) => {
     if (node.type.name === 'listItem' && node.childCount === 0) {
       // Why: marked parses `3. ` immediately before a heading as a list item
       // with no paragraph. It renders a marker but has no editable caret target.
@@ -55,6 +55,14 @@ function normalizeRichMarkdownDocument(editor: Editor, options: NormalizeOptions
     }
     if (!node.textContent.includes('\n')) {
       return false // no need to descend into inline content
+    }
+    if (
+      parent?.type.name === 'listItem' &&
+      doc.resolve(pos).node(-1).type.name === 'orderedList' &&
+      node.children.some((child) => child.type.name === 'rawMarkdownHtmlInline')
+    ) {
+      // Why: a blank line before HTML under a numbered step ends the list when it is reopened.
+      return false
     }
 
     // Build an array of Fragment contents — one per output paragraph.
