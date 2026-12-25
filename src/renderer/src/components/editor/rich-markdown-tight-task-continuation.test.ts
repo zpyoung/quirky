@@ -180,7 +180,7 @@ describe('tab-indented task children', () => {
       expect(editor.commands.splitListItem('taskItem')).toBe(true)
       editor.view.dispatch(editor.state.tr.insertText('New step'))
       expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-        '# Shopping\n\n- [ ] Buy milk\n  - [ ] Whole milk\n  - [x] Oat milk\n- [ ] Bake bread\n- [ ] New step'
+        `${source}- [ ] New step\n`
       )
     } finally {
       editor.destroy()
