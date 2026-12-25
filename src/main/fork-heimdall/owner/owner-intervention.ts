@@ -9,6 +9,7 @@ import {
 } from '../../../shared/fork-heimdall/owner/intervention'
 import type { Snapshot } from '../../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../../shared/fork-heimdall/watcher-types'
+import { isWorkerQuestionOpen } from '../question-resolution'
 import type { OwnerReportReadResult } from './owner-report-io'
 
 export type OwnerInterventionOutcome<TAction extends KernelAction> =
@@ -84,7 +85,7 @@ export function evaluateOwnerIntervention<TWorld, TAction extends KernelAction>(
   snapshot: Snapshot<TWorld>
   ledger: WatcherLedger
   enrollment: WatcherEnrollment
-  /** What this reply answers, null if undecodable; message-worker must target its stalled dispatch. */
+  /** What this reply answers, null if undecodable; some agnostic moves apply only to certain deviations. */
   deviation: Deviation | null
 }): OwnerInterventionOutcome<TAction> {
   if (!args.read.ok) {
@@ -110,6 +111,16 @@ export function evaluateOwnerIntervention<TWorld, TAction extends KernelAction>(
       return {
         status: 'malformed',
         reason: `message-worker dispatchId ${intervention.dispatchId} does not match the open stall deviation; message-worker only answers a stalled worker.`
+      }
+    }
+    if (
+      intervention.kind === 'continue' &&
+      deviation?.kind === 'worker-question' &&
+      isWorkerQuestionOpen(args.ledger, args.ledger.watcherId, deviation.messageId)
+    ) {
+      return {
+        status: 'malformed',
+        reason: `continue: question ${deviation.messageId} is still waiting for an answer. Respond with answer-worker, stop-worker, ask-human, or abandon.`
       }
     }
     return { status: 'agnostic', move: intervention }

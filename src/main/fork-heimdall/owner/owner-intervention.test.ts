@@ -83,6 +83,43 @@ describe('evaluateOwnerIntervention', () => {
     expect(outcome).toEqual({ status: 'agnostic', move: { kind: 'continue' } })
   })
 
+  it.each([
+    ['refuses continue while the question is open', 'open', 'malformed'],
+    ['accepts continue once the question was answered', 'resolved', 'agnostic']
+  ] as const)('%s', (_label, status, expected) => {
+    const outcome = evaluateOwnerIntervention({
+      read: readOk({ kind: 'continue' }),
+      owner: fakeOwner(null),
+      snapshot,
+      ledger: {
+        watcherId: 'watcher-1',
+        entries: [
+          {
+            eventId: 'question-1',
+            watcherId: 'watcher-1',
+            atMs: 1,
+            origin: 'owner',
+            class: 'fact',
+            kind: 'escalation',
+            escalationId: 'worker-question:dispatch-1:message-1',
+            escalationKind: 'worker-question',
+            status,
+            foldCount: 1,
+            reason: 'message-1: Which branch?'
+          }
+        ]
+      },
+      enrollment,
+      deviation: {
+        kind: 'worker-question',
+        messageId: 'message-1',
+        dispatchId: 'dispatch-1',
+        question: 'Which branch?'
+      }
+    })
+    expect(outcome.status).toBe(expected)
+  })
+
   it('propagates a read failure as malformed', () => {
     const outcome = evaluateOwnerIntervention({
       read: { ok: false, reason: 'missing' },

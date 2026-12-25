@@ -105,7 +105,8 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   /**
    * Has each new worker's host claim it for its attempt. The host accepts only the caller that
    * launched it, shortly after the launch, and pins the process it proves; until then a worker is
-   * neither read nor stopped. A launch the host hasn't recorded yet is asked again next pass.
+   * neither read nor stopped. A launch the host hasn't recorded yet, or a host that couldn't be
+   * reached, is asked again next pass.
    */
   async claimWorkers(limit = RECONCILE_BATCH): Promise<void> {
     const unclaimed = this.rows
@@ -130,12 +131,18 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
           this.rows.saveClaim(link, answer.claim, answer.ptyId, at)
           return
         }
-        if (answer.refused === 'not-launched-by-caller' && at - link.linkedAt < CLAIM_WINDOW_MS) {
+        const unreachable = answer.refused === 'host-unreachable'
+        if (
+          (answer.refused === 'not-launched-by-caller' ||
+            (unreachable && link.state !== 'stopping')) &&
+          at - link.linkedAt < CLAIM_WINDOW_MS
+        ) {
           return
         }
         const reason = `claim-${answer.refused}`
         if (link.state === 'stopping') {
-          this.rows.settleWorkerStop(link, 'refused', reason, WORKER_STOP_ATTEMPTS, at)
+          const outcome = unreachable ? 'failed' : 'refused'
+          this.rows.settleWorkerStop(link, outcome, reason, WORKER_STOP_ATTEMPTS, at)
         } else {
           this.rows.settleWorker(
             link,
