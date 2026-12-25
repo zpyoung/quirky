@@ -60,3 +60,34 @@ export const attachMemberArgs = z.strictObject({
     )
     .optional()
 })
+
+export const requestDecisionArgs = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  operationId: z.string().min(1).optional(),
+  floor: z.enum(['scope-change', 'irreversible']).optional(),
+  options: z
+    .array(z.object({ id: z.string(), label: z.string(), description: z.string().optional() }))
+    .optional()
+})
+
+export const passDecisionArgs = z.object({
+  id: z.string().min(1),
+  decisionId: z.string().min(1)
+})
+
+export const settleDecisionArgs = z.object({
+  id: z.string().min(1),
+  decisionId: z.string().min(1),
+  optionId: z.string().nullable().optional(),
+  text: z.string().nullable().optional(),
+  precedentId: z.string().nullable().optional()
+})
+
+export const setSummaryArgs = z.object({
+  id: z.string().min(1),
+  stand: z.string().min(1),
+  next: z.string().min(1),
+  risks: z.string().nullable().optional(),
+  reason: z.string().min(1)
+})

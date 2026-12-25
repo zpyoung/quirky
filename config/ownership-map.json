@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "ae28a1d1b2abd1f6e597d1e813e8ed695a522aac",
+  "sourceRevision": "46e79dcf73bd5cf0a31126f2d6d66c32f5e1f034",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -195,7 +195,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "49f8d812f0d63ab4baa632590da88bbc7a3cc66ca71811563243c2301e4033fc"
+            "digest": "660c45fb43319487f25f4ec3a6c600c8e98bc6c3c6f6be6acd34160ff8ae713a"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -260,11 +260,16 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "bc9f01be8e555ff695a0391014ff97e5c968c9475bd10d47e07a02ef6d0d4469"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [

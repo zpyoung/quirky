@@ -59,6 +59,33 @@ describe('LoopDriver until-done run', () => {
     expect(h.row().paneKey).toBe('tab-1:leaf-1')
   })
 
+  it.each(['continue', 'fresh'] as const)(
+    'briefs the agent again after a prompt that may not have arrived, under %s',
+    async (sessionPolicy) => {
+      const h = createHarness({ config: { sessionPolicy }, checks: [PASS] })
+      const briefed: { handle: string; preamble: boolean }[] = []
+      const send = h.runtime.sendTerminalAgentPrompt.getMockImplementation()
+      h.runtime.sendTerminalAgentPrompt.mockImplementation(async (handle, prompt, options) => {
+        briefed.push({ handle, preamble: prompt.includes('automated loop') })
+        if (briefed.length === 1) {
+          await options.beforeWrite?.('pty')
+          throw new Error('terminal_handle_stale')
+        }
+        return send?.(handle, prompt, options) ?? {}
+      })
+      await h.run()
+      expect(h.row().pauseReason).toBe('unverifiable')
+
+      h.store.updateLoop('loop-1', { state: 'running', pauseReason: null, pauseDetail: null })
+      h.driver.resume()
+      await h.driver.whenIdle()
+      expect(briefed).toEqual([
+        { handle: 'term-0', preamble: true },
+        { handle: sessionPolicy === 'fresh' ? 'term-1' : 'term-0', preamble: true }
+      ])
+    }
+  )
+
   it('keeps one session and sends the preamble once when the policy is continue', async () => {
     const h = createHarness({ config: { sessionPolicy: 'continue' }, checks: [FAIL, PASS] })
 
@@ -769,6 +796,15 @@ describe('LoopDriver checkpoint commits', () => {
     await h.run()
 
     expect(h.gitCalls).toEqual([
+      [
+        'status',
+        '--porcelain',
+        '-z',
+        '--no-renames',
+        '--untracked-files=all',
+        '--',
+        ':(top,literal)src/app.ts'
+      ],
       ['add', '-A', '--', ':(top,literal)src/app.ts'],
       ['commit', '--only', '-m', 'loop(Fix tests): iteration 1', '--', ':(top,literal)src/app.ts'],
       ['rev-parse', 'HEAD']

@@ -1,7 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { getUserPluginsDir } from '../plugins/plugin-discovery'
+import { installPluginFromLocalPath } from '../plugins/plugin-install'
+import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
 import type { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
-import type { PluginService } from '../plugins/plugin-service'
+import { PluginService } from '../plugins/plugin-service'
 
 type IpcHandler = (event: unknown, args?: unknown) => unknown
 
@@ -150,23 +155,82 @@ describe('plugin marketplace IPC authority', () => {
     expect(pluginService.refresh).not.toHaveBeenCalled()
   })
 
-  it('deactivates before rollback and refreshes discovery only on success', async () => {
+  it('deactivates and refreshes a plugin only after its rollback succeeds', async () => {
     const services = createServices()
     const pluginService = createPluginService()
     registerPluginMarketplaceHandlers(pluginService, services)
 
     await invoke('plugins:rollbackMarketplacePlugin', { pluginKey: PLUGIN_KEY })
 
-    expect(pluginService.deactivatePlugin).toHaveBeenCalledWith(PLUGIN_KEY)
     expect(services.installer.rollback).toHaveBeenCalledWith(PLUGIN_KEY)
-    expect(vi.mocked(pluginService.deactivatePlugin).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(services.installer.rollback).mock.invocationCallOrder[0]
-    )
+    expect(pluginService.deactivatePlugin).toHaveBeenCalledWith(PLUGIN_KEY)
     expect(pluginService.refresh).toHaveBeenCalledOnce()
+    const [rollback, deactivate, refresh] = [
+      services.installer.rollback,
+      pluginService.deactivatePlugin,
+      pluginService.refresh
+    ].map((method) => vi.mocked(method).mock.invocationCallOrder[0])
+    expect(rollback).toBeLessThan(deactivate)
+    expect(deactivate).toBeLessThan(refresh)
 
+    vi.mocked(pluginService.deactivatePlugin).mockClear()
     vi.mocked(pluginService.refresh).mockClear()
     vi.mocked(services.installer.rollback).mockResolvedValueOnce({ ok: false, error: 'failed' })
     await invoke('plugins:rollbackMarketplacePlugin', { pluginKey: PLUGIN_KEY })
+    expect(pluginService.deactivatePlugin).not.toHaveBeenCalled()
     expect(pluginService.refresh).not.toHaveBeenCalled()
+  })
+
+  it('keeps plugin services available when there is no version to roll back to', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-marketplace-rollback-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const sourcePath = join(root, 'source')
+    await mkdir(sourcePath)
+    await writeFile(
+      join(sourcePath, 'quirky-plugin.json'),
+      JSON.stringify({
+        manifestVersion: 1,
+        id: 'demo',
+        publisher: 'quirky-samples',
+        name: 'Demo',
+        version: '1.0.0',
+        engines: { quirky: '>=1.0.0' },
+        pluginApi: 1,
+        contributes: { services: [{ id: 'hub', command: 'node', start: 'panelOpen' }] },
+        capabilities: [{ kind: 'service' }]
+      })
+    )
+    const hostVersion = '1.4.0'
+    const installed = await installPluginFromLocalPath({
+      pluginsDir: getUserPluginsDir(root),
+      sourcePath,
+      hostVersion
+    })
+    if (!installed.ok) {
+      throw new Error(installed.error)
+    }
+    const pluginService = new PluginService({
+      userDataPath: root,
+      hostVersion,
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({ [PLUGIN_KEY]: installed.consentFingerprint }),
+      getDevPluginPaths: () => [],
+      resolveLoginShellEnv: async () => ({ PATH: '/usr/bin:/bin' })
+    })
+    onTestFinished(() => pluginService.dispose())
+    await pluginService.initialize()
+    expect(pluginService.serviceSnapshot(PLUGIN_KEY)).toMatchObject([{ id: 'hub' }])
+    const { marketplace } = createServices()
+    registerPluginMarketplaceHandlers(pluginService, {
+      marketplace,
+      installer: new PluginMarketplaceInstaller({ marketplace, userDataPath: root, hostVersion })
+    })
+
+    await expect(
+      invoke('plugins:rollbackMarketplacePlugin', { pluginKey: PLUGIN_KEY })
+    ).resolves.toEqual({ ok: false, error: 'no rollback version is available' })
+
+    expect(pluginService.serviceSnapshot(PLUGIN_KEY)).toMatchObject([{ id: 'hub' }])
   })
 })

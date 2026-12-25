@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+  PLUGIN_WORKER_TEXT_LIMIT,
   pluginWorkerParentMessageSchema,
   type PluginWorkerInit,
   type PluginInvocation,
@@ -57,8 +58,9 @@ function freezeSnapshot(value: unknown): unknown {
   return value
 }
 
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? (error.stack ?? error.message) : String(error)
+export function toErrorMessage(error: unknown): string {
+  const text = error instanceof Error ? (error.stack ?? error.message) : String(error)
+  return text.slice(0, PLUGIN_WORKER_TEXT_LIMIT)
 }
 
 export function createPluginWorkerRuntime(
@@ -315,7 +317,11 @@ export function createPluginWorkerRuntime(
       },
       grantedCapabilities: input.grantedCapabilities,
       log(message) {
-        send({ type: 'log', level: 'info', message: String(message).slice(0, 8192) })
+        send({
+          type: 'log',
+          level: 'info',
+          message: String(message).slice(0, PLUGIN_WORKER_TEXT_LIMIT)
+        })
       }
     }
     await activate(quirky)
@@ -401,7 +407,7 @@ export function createPluginWorkerRuntime(
             try {
               await deactivate?.()
             } catch (error) {
-              send({ type: 'log', level: 'error', message: toErrorMessage(error).slice(0, 8192) })
+              send({ type: 'log', level: 'error', message: toErrorMessage(error) })
             }
             exit(0)
           }
