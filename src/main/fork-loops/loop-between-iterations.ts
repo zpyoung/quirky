@@ -101,7 +101,7 @@ type BetweenIterationsHost = {
   forgetEvidence(): void
 }
 
-const GO_ON: AgentHandoverOutcome = { kind: 'go-on', replaced: null }
+const GO_ON: AgentHandoverOutcome = { kind: 'go-on', isReplaced: false }
 
 /** What a driver does while no iteration runs, besides waiting and measuring. */
 export class LoopBetweenIterations {
@@ -275,7 +275,7 @@ export class LoopBetweenIterations {
     if (this.showsNeedsYou) {
       this.leaveNeedsYou()
     }
-    if (outcome.kind === 'go-on' && outcome.replaced) {
+    if (outcome.kind === 'go-on' && outcome.isReplaced) {
       host.payment.agentReplaced()
       host.objective.agentReplaced()
       host.rereadUsageLimit()

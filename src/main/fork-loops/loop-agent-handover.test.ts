@@ -7,11 +7,10 @@ import { createLoopAgentServices } from './loop-agent-services'
 import { LoopAttemptStore } from './loop-attempt-store'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
-import type { LoopWorkerHandoffPort } from './loop-worker-handoff'
 
 afterEach(closeHarnessDatabases)
 
-function createHandover({ handoff }: { handoff?: LoopWorkerHandoffPort } = {}) {
+function createHandover() {
   const h = createHarness({ paid: true, config: adaptiveLoop({ agents: TWO_AGENTS }) })
   const { database, store: loops, attempts: recorder, ledger } = h
   const services = createLoopAgentServices({
@@ -33,7 +32,7 @@ function createHandover({ handoff }: { handoff?: LoopWorkerHandoffPort } = {}) {
   const state = { isClosing: false }
   const handover = new LoopAgentHandover(
     'loop-1',
-    { ...h.deps, agentServices: services, ...(handoff ? { handoff } : {}) },
+    { ...h.deps, agentServices: services },
     {
       now: () => h.state.clock,
       watch: () => ({
@@ -56,7 +55,7 @@ describe("a driver changing its loop's agent", () => {
     expect(handover.isRunning()).toBe(true)
     await handover.idle()
     expect(h.row().ptyId).toBe('pty-1')
-    expect(await change).toEqual({ kind: 'go-on', replaced: { note: [] } })
+    expect(await change).toEqual({ kind: 'go-on', isReplaced: true })
     expect(handover.isRunning()).toBe(false)
   })
 
@@ -82,11 +81,11 @@ describe("a driver changing its loop's agent", () => {
   it('starts no other agent while someone uses the old one, and decides again after that', async () => {
     const { h, services, handover } = createHandover()
     h.typing.busy = 3
-    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', replaced: null })
+    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', isReplaced: false })
     expect(h.typing.busy).toBe(0)
     expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
     expect(services.agents.changes('loop-1')).toEqual([])
-    expect(await handover.change(TO_SECOND)).toMatchObject({ replaced: { note: [] } })
+    expect(await handover.change(TO_SECOND)).toMatchObject({ isReplaced: true })
   })
 
   it('says that the old agent waits for an answer, until it got one', async () => {
@@ -96,7 +95,7 @@ describe("a driver changing its loop's agent", () => {
     Object.assign(h.runtime, {
       getAgentStatusRowsForPane: () => ((reads += 1) <= 3 ? [asking] : [])
     })
-    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', replaced: null })
+    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', isReplaced: false })
     expect(onBlocked.mock.calls).toEqual([['interactive-prompt']])
     expect(onUnblocked).toHaveBeenCalledOnce()
   })
@@ -106,7 +105,7 @@ describe("a driver changing its loop's agent", () => {
     Object.assign(h.runtime, { getAgentStatusRowsForPane: () => [{ state: 'working' }] })
     const change = handover.change(TO_SECOND)
     abort.abort()
-    expect(await change).toEqual({ kind: 'go-on', replaced: null })
+    expect(await change).toEqual({ kind: 'go-on', isReplaced: false })
     expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
   })
 
@@ -128,20 +127,8 @@ describe("a driver changing its loop's agent", () => {
   it('keeps the old agent and decides again when the new one could not start', async () => {
     const { h, handover } = createHandover()
     h.runtime.launchAgentTerminal.mockRejectedValue(new Error('no terminal'))
-    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', replaced: null })
+    expect(await handover.change(TO_SECOND)).toEqual({ kind: 'go-on', isReplaced: false })
     expect(h.row().ptyId).toBe('pty-0')
-  })
-
-  it('pauses instead of asking for ever when the handoff is refused', async () => {
-    const { h, handover } = createHandover({
-      handoff: { prepare: () => ({ ok: false, reason: 'The notes could not be read' }) }
-    })
-    expect(await handover.change(TO_SECOND)).toEqual({
-      kind: 'pause',
-      reason: 'ask-before-next',
-      detail: 'The notes could not be read'
-    })
-    expect(h.runtime.launchAgentTerminal).not.toHaveBeenCalled()
   })
 
   it('goes no further once Quirky closes, and the next start drops the change', async () => {
@@ -154,7 +141,7 @@ describe("a driver changing its loop's agent", () => {
     expect(services.agents.open('loop-1')).toMatchObject({ state: 'launched' })
 
     state.isClosing = false
-    expect(await handover.settle()).toEqual({ kind: 'go-on', replaced: null })
+    expect(await handover.settle()).toEqual({ kind: 'go-on', isReplaced: false })
     expect(services.agents.open('loop-1')).toBeNull()
     expect(h.row().ptyId).toBe('pty-0')
     expect(h.runtime.closeTerminalTab.mock.calls.flat()).toEqual(['term-1'])

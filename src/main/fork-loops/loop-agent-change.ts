@@ -3,7 +3,6 @@ import {
   AGENT_DID_NOT_STOP,
   type LoopChangeDetail
 } from '../../shared/fork-loops/loop-agent-change-detail'
-import type { LoopFinding } from '../../shared/fork-loops/loop-finding'
 import type {
   LoopAgentChange,
   LoopAgentChangeStore,
@@ -15,7 +14,6 @@ import { actingLoop, sessionBindingOf, type LoopSessionPane } from './loop-agent
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
-import type { LoopWorkerHandoffPort } from './loop-worker-handoff'
 
 /** What a change does to terminals. Each call may be the last thing this process does. */
 export type LoopAgentChangePorts = {
@@ -53,12 +51,10 @@ export type LoopAgentChangeRequest = {
 
 /** No prompt may be sent until a change is `changed` or `kept`. */
 export type LoopAgentChangeResult =
-  /** Another agent or session works now. `note` belongs in its first prompt. */
-  | { kind: 'changed'; note: string[] }
+  /** Another agent or session works now. */
+  | { kind: 'changed' }
   /** The old agent still works. The loop should decide again. */
   | { kind: 'kept'; state: 'failed' | 'abandoned'; detail: string }
-  /** Nothing was started. */
-  | { kind: 'refused'; reason: string }
   /** The old agent may still run: pause for a person, with this detail. */
   | { kind: 'blocked'; detail: typeof AGENT_DID_NOT_STOP }
   | { kind: 'closing' }
@@ -67,8 +63,6 @@ type ChangerDeps = {
   loops: Pick<LoopStore, 'getLoop' | 'updateLoop' | 'listQueue'>
   agents: LoopAgentChangeStore
   ledger?: Pick<LoopBudgetLedger, 'chargeReset' | 'resetsLeft'>
-  handoff: LoopWorkerHandoffPort
-  openFindings(loop: StoredLoop): LoopFinding[]
   ports: LoopAgentChangePorts
 }
 
@@ -87,23 +81,10 @@ export class LoopAgentChanger {
     { step, to, trigger, skipped }: LoopAgentChangeRequest,
     control: LoopAgentChangeControl
   ): Promise<LoopAgentChangeResult> {
-    const { agents, handoff, loops, openFindings, ports } = this.deps
+    const { agents, loops, ports } = this.deps
     const loop = this.loop(loopId)
-    const from = agents.working(loopId)
-    if (!from) {
-      throw new Error(`Loop ${loopId} has no agent session to change from`)
-    }
     const { member, binding: chosen, permission } = to
     const binding = sessionBindingOf(loop, member, chosen && { binding: chosen, permission })
-    const prepared = handoff.prepare({
-      step,
-      from,
-      to: { member, binding },
-      findings: openFindings(loop)
-    })
-    if (!prepared.ok) {
-      return { kind: 'refused', reason: prepared.reason }
-    }
     const change = agents.begin(
       loopId,
       { ...changeBasisOf(loop, loops.listQueue(loopId)), step, toMember: member, trigger, skipped },
@@ -144,7 +125,7 @@ export class LoopAgentChanger {
       agents.releasing(loopId, change)
       this.charge(loopId, change)
     })
-    return this.release(loopId, change, control, prepared.note)
+    return this.release(loopId, change, control)
   }
 
   /**
@@ -168,7 +149,7 @@ export class LoopAgentChanger {
     if (change.state === 'releasing' && old && ports.isLive(old) && ports.isInUse(old)) {
       return this.block(loopId, change)
     }
-    return this.release(loopId, change, control, [])
+    return this.release(loopId, change, control)
   }
 
   /** Drops an open change of a loop a person has stopped. The old agent is left as it is. */
@@ -219,8 +200,7 @@ export class LoopAgentChanger {
   private async release(
     loopId: string,
     change: LoopAgentChange,
-    control: LoopAgentChangeControl,
-    note: string[]
+    control: LoopAgentChangeControl
   ): Promise<LoopAgentChangeResult> {
     const { agents, loops, ports } = this.deps
     const old = agents.session(loopId, change.fromSession)
@@ -248,7 +228,7 @@ export class LoopAgentChanger {
         ports.isLive(next) ? { tabId, paneKey, ptyId } : { tabId: null, paneKey: null, ptyId: null }
       )
     })
-    return { kind: 'changed', note }
+    return { kind: 'changed' }
   }
 
   private block(loopId: string, change: LoopAgentChange): LoopAgentChangeResult {

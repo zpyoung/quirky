@@ -10,17 +10,16 @@ import { createAgentChangeTerminals } from './loop-agent-change-terminals'
 import type { LoopAgentServices } from './loop-agent-services'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { waitForInputIdle } from './loop-pane-activity'
-import { FRESH_SESSION_HANDOFF, type LoopWorkerHandoffPort } from './loop-worker-handoff'
 
 /** What the driver does once a change of agent is over. */
 export type AgentHandoverOutcome =
-  /** Decide again. With `replaced` another session works now, and `note` goes in its first prompt. */
-  | { kind: 'go-on'; replaced: { note: string[] } | null }
+  /** Decide again. With `isReplaced` another session works now. */
+  | { kind: 'go-on'; isReplaced: boolean }
   | { kind: 'pause'; reason: PauseReason; detail: string }
   /** Quirky is closing: return and store nothing. */
   | { kind: 'closing' }
 
-const GO_ON: AgentHandoverOutcome = { kind: 'go-on', replaced: null }
+const GO_ON: AgentHandoverOutcome = { kind: 'go-on', isReplaced: false }
 
 function outcomeOf(result: LoopAgentChangeResult | null): AgentHandoverOutcome {
   switch (result?.kind) {
@@ -28,10 +27,7 @@ function outcomeOf(result: LoopAgentChangeResult | null): AgentHandoverOutcome {
     case 'kept':
       return GO_ON
     case 'changed':
-      return { kind: 'go-on', replaced: { note: result.note } }
-    // deciding again would only ask for the same change
-    case 'refused':
-      return { kind: 'pause', reason: 'ask-before-next', detail: result.reason }
+      return { kind: 'go-on', isReplaced: true }
     case 'blocked':
       return { kind: 'pause', reason: 'ask-before-next', detail: result.detail }
     case 'closing':
@@ -51,8 +47,7 @@ export class LoopAgentHandover {
       LoopDriverDeps,
       'store' | 'runtime' | 'inputAttribution' | 'ledger' | 'sleep' | 'pollMs'
     > & {
-      agentServices: Pick<LoopAgentServices, 'agents' | 'standings'>
-      handoff?: LoopWorkerHandoffPort
+      agentServices: Pick<LoopAgentServices, 'agents'>
     },
     private readonly driver: {
       now(): number
@@ -74,8 +69,6 @@ export class LoopAgentHandover {
       loops: store,
       agents: agentServices.agents,
       ...(ledger ? { ledger } : {}),
-      handoff: deps.handoff ?? FRESH_SESSION_HANDOFF,
-      openFindings: (loop) => agentServices.standings.openFindings(loop),
       ports: this.terminals
     })
   }

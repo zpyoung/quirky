@@ -29,7 +29,7 @@ describe('changing the agent of a loop', () => {
       expect(world.resets()).toBe(1)
     }
 
-    expect(await world.change()).toEqual({ kind: 'changed', note: [] })
+    expect(await world.change()).toEqual({ kind: 'changed' })
     expect(world.launchedWith).toEqual([
       {
         agent: 'codex',
@@ -98,15 +98,6 @@ describe('changing the agent of a loop', () => {
       detail: 'codex is not installed'
     })
     expect(world.sessions()).toEqual(['1 main active', '2 second failed codex is not installed'])
-  })
-
-  it('starts nothing when the work cannot be handed over', async () => {
-    const world = createChangeWorld({
-      handoff: { prepare: () => ({ ok: false, reason: 'no handoff' }) }
-    })
-    expect(await world.change()).toEqual({ kind: 'refused', reason: 'no handoff' })
-    expect(world.terminals).toHaveLength(1)
-    expect(world.changes()).toEqual([])
   })
 })
 

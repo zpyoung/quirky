@@ -18,7 +18,6 @@ import { adaptiveLoop } from './loop-budget.test-support'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
 import type { Harness } from './loop-driver.test-support'
 import { LoopStore } from './loop-store'
-import { FRESH_SESSION_HANDOFF, type LoopWorkerHandoffPort } from './loop-worker-handoff'
 
 export type PortName = 'launch' | 'ready' | 'stop' | 'close'
 type Terminal = LoopSessionPane & {
@@ -94,7 +93,6 @@ export function createChangeWorld(
   options: {
     config?: Partial<LoopConfig>
     loop?: Partial<LoopInsert>
-    handoff?: LoopWorkerHandoffPort
   } = {}
 ) {
   const directory = mkdtempSync(join(tmpdir(), 'loop-agent-change-'))
@@ -168,8 +166,6 @@ export function createChangeWorld(
       loops,
       agents,
       ledger,
-      handoff: options.handoff ?? FRESH_SESSION_HANDOFF,
-      openFindings: () => [],
       ports
     })
     return { database, loops, agents, ledger, changer }
