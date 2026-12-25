@@ -1796,6 +1796,17 @@
       "runId": 51851883814,
       "specs": ["tests/e2e/native-chat-plugin-limits.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-real-reviewers",
+      "sourceSha": "081b2dc43a9725daa7d09e6b91b7adb353944b3c",
+      "runId": 51857767741,
+      "specs": [
+        "tests/e2e/evaluations-live-reviews.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations-behavior.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
