@@ -6,7 +6,7 @@ import { textDigest, trajectoryFingerprint } from '@quirky/plugin-sdk/trajectory
 import { RECALL_TOOL } from './output-shortening'
 import { amount, list, member, text } from './pi-event-values'
 import { filePrint, isBuiltIn } from './pi-file-edits'
-import { outputPrint } from './request-fingerprints'
+import { outputOperation, outputPrint } from './request-fingerprints'
 
 type ReadContent = NonNullable<TrajectoryContext['result']>
 
@@ -64,7 +64,7 @@ export function piReadContent(
   const revision = textDigest(shown)
   return {
     kind: 'read',
-    output: outputPrint(key, textDigest(`${toolCallId}\n${revision}`).slice(0, 16)),
+    output: outputPrint(key, outputOperation(toolCallId, revision)),
     source,
     revision: revisionPrint(key, revision),
     characters: shown.length

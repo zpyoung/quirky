@@ -379,8 +379,8 @@ export function createProjectHome(panel, main, root) {
     // Whatever failed takes the place of an older answer, which could be wrong by now.
     if (at === turn && asked.get(name) === question) {
       asked.set(name, { loading: false, answer: reply?.ok ? reply.value : unanswered() })
-      drawSection(name)
       watchExpiry()
+      drawSection(name)
       if (!reply?.ok) {
         void confirmAccess(at)
       }
@@ -400,7 +400,8 @@ export function createProjectHome(panel, main, root) {
     }
   }
 
-  /** Draws the runs again when a verification runs out, so an old one never reads as current. */
+  /** Draws the runs again when a verification runs out, so an old one never reads as current. Ask
+   *  before drawing: one that ends in between, or a timer that is early, would stay as drawn. */
   function watchExpiry() {
     clearTimeout(expiry)
     const ends = (asked.get('runs')?.answer?.items ?? [])
@@ -409,8 +410,8 @@ export function createProjectHome(panel, main, root) {
     if (ends.length > 0) {
       expiry = setTimeout(
         () => {
-          drawSection('runs')
           watchExpiry()
+          drawSection('runs')
         },
         Math.min(...ends) - Date.now()
       )

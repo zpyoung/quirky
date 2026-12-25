@@ -75,6 +75,8 @@ async function audit(
     /** Null for a host that starts no loops, such as quirkyd. */
     port?: LoopHistoryPort | null
     catalog?: () => Promise<ProjectIdentities>
+    /** What the owner's settings grant now, which can be less than the plugin started with. */
+    projectGrants?: () => Record<string, string[]>
   } = {}
 ) {
   const h = createHarness({ loop: { worktreeId: 'r1::/one' } })
@@ -104,7 +106,10 @@ async function audit(
     undefined,
     undefined,
     undefined,
-    options.port === null ? {} : { loopHistory: options.port ?? { reader: () => history } }
+    {
+      projectGrants: options.projectGrants,
+      ...(options.port === null ? {} : { loopHistory: options.port ?? { reader: () => history } })
+    }
   )
   const plugin = historyPlugin(options.scopes ?? SCOPES)
   workflows.reconcile([plugin])
@@ -160,6 +165,13 @@ describe('loopHistory@1', () => {
     load(CATALOG)
     await pending
 
+    const unread = await audit({
+      catalog: async () => {
+        throw new Error('ENOENT: no such file or directory, scandir /Users/me/work')
+      }
+    })
+    await expect(unread.list(projectKey)).rejects.toThrow(/^catalog_unavailable$/)
+
     const loopless = await audit({ port: null })
     await expect(loopless.list(projectKey)).rejects.toThrow('unsupported_contract')
 
@@ -168,5 +180,24 @@ describe('loopHistory@1', () => {
 
     const gone = await audit({ scopes: ['project:gone'] })
     await expect(gone.list('project:gone')).rejects.toThrow('project_unavailable')
+  })
+
+  it('stops as soon as the owner withdraws a project, also from a read under way', async () => {
+    let granted = SCOPES
+    let withdrawDuringRead = false
+    const { list } = await audit({
+      projectGrants: () => ({ 'lab.loop-audit': granted }),
+      catalog: async () => {
+        if (withdrawDuringRead) {
+          granted = ['project:p2']
+        }
+        return CATALOG
+      }
+    })
+    expect(await list('project:p1')).toHaveLength(2)
+    withdrawDuringRead = true
+    await expect(list('project:p1')).rejects.toThrow('scope_denied')
+    await expect(list('folder:notes')).rejects.toThrow('scope_denied')
+    expect(await list('project:p2')).toHaveLength(1)
   })
 })

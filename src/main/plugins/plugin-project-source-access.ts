@@ -18,6 +18,7 @@ const SOURCE_CAPABILITIES = {
   projectActivity: 'projectActivity:read',
   reviewNotes: 'reviewNotes:add',
   approvedRequirements: 'approvedRequirements:read',
+  loopHistory: 'loopHistory:read',
   workspaceTabs: 'workspaceTabs:open'
 } as const satisfies Record<string, PluginCapabilityKind>
 
@@ -59,6 +60,25 @@ export class ProjectSourceAccess {
     return [...plugin.projectScopes]
   }
 
+  /** Every project on this host, for a plugin that still has this one when they have been read. */
+  async identities(
+    plugin: ValidDiscoveredPlugin,
+    projectKey: string,
+    check: () => void
+  ): Promise<ProjectIdentities> {
+    check()
+    this.requireGrant(plugin, projectKey)
+    if (!this.catalog) {
+      throw new Error('unsupported_contract')
+    }
+    const identities = await this.catalog().catch(() => {
+      throw new Error('catalog_unavailable')
+    })
+    check()
+    this.requireGrant(plugin, projectKey)
+    return identities
+  }
+
   /** The project's workspaces now, so one that was removed or moved away stops counting at once. */
   async workspaceIds(
     plugin: ValidDiscoveredPlugin,
@@ -74,15 +94,7 @@ export class ProjectSourceAccess {
     projectKey: string,
     check: () => void
   ): Promise<ProjectWorkspaces> {
-    check()
-    this.requireGrant(plugin, projectKey)
-    if (!this.catalog) {
-      throw new Error('unsupported_contract')
-    }
-    const identities = await this.catalog().catch(() => {
-      throw new Error('catalog_unavailable')
-    })
-    check()
+    const identities = await this.identities(plugin, projectKey, check)
     const scopes = this.requireGrant(plugin, projectKey)
     return {
       workspaceIds: projectWorkspaceIds(approvedCatalog(identities, scopes), projectKey),

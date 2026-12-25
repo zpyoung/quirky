@@ -1,3 +1,4 @@
+import { StoredLoops } from '../loops/loop-store'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
 import { OutcomeLedger } from './outcome-ledger'
@@ -11,13 +12,17 @@ export function reportFor(db: EvaluationsDb, project: string, cohort: Cohort, no
   const [current] = rules
   const records = ledger.records()
   const runs = observations.runs(project)
+  const loopsByIssue = new StoredLoops(db, project).loopsByIssue()
   return {
     ledger,
     observations,
     records,
     runs,
+    loopsByIssue,
     rules,
     tracking: ledger.tracking(),
-    built: current ? buildOutcomeReport(records, runs, current.rule, cohort, now) : null
+    built: current
+      ? buildOutcomeReport(records, runs, current.rule, cohort, now, loopsByIssue)
+      : null
   }
 }

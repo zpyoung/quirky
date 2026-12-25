@@ -125,6 +125,25 @@ export class KnowledgeRecords {
 
   /** One change, whole or not at all; undefined when the database can't take it. */
   change<T>(project: KnowledgeProject, run: (rows: KnowledgeRows) => T): T | undefined {
+    return this.write((db) => {
+      const rows = new KnowledgeRows(db, project, () => (this.scrubOwed = true))
+      rows.follow(project)
+      return run(rows)
+    })
+  }
+
+  /** Drops a project whose key is never used again, words and all, for every host. */
+  forget(key: string): void {
+    this.write((db) => {
+      const tables = ['entries', 'history', 'projects'].map((name) => `journal_knowledge_${name}`)
+      for (const table of tables) {
+        db.prepare(`DELETE FROM ${table} WHERE project_key=?`).run(key)
+      }
+      this.scrubOwed = true
+    })
+  }
+
+  private write<T>(run: (db: Database.Database) => T): T | undefined {
     const database = this.open()
     if (!database) {
       return undefined
@@ -134,11 +153,7 @@ export class KnowledgeRecords {
     // Every write, not only a delete: a row that grows leaves its old words behind in the file.
     db.pragma('secure_delete = ON')
     try {
-      return database.transaction((open) => {
-        const rows = new KnowledgeRows(open, project, () => (this.scrubOwed = true))
-        rows.follow(project)
-        return run(rows)
-      })
+      return database.transaction(run)
     } finally {
       db.pragma(`secure_delete = ${before}`)
       this.clearLog(db)
