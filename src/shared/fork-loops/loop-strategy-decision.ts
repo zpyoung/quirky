@@ -1,19 +1,22 @@
-import type { AgentIneligibleReason, PoolMemberEligibility } from './loop-agent-eligibility'
-import type { LoopAgentPlan, LoopAgentStep } from './loop-agent-plan'
+import { z } from 'zod'
+import { AgentIneligibleReasonSchema, type PoolMemberEligibility } from './loop-agent-eligibility'
+import { LoopAgentStepSchema, type LoopAgentPlan, type LoopAgentStep } from './loop-agent-plan'
 import { LOOP_NO_PROGRESS_ITERATIONS, type LoopSessionPolicy } from './loop-types'
 
 /** An option that was passed over. `member` is set when it is about one agent. */
-export type LoopStrategySkip = {
-  step: LoopAgentStep
-  member?: string
-  reason:
-    | AgentIneligibleReason
-    | 'level'
-    | 'already-tried'
-    | 'always-fresh'
-    | 'reset-limit'
-    | 'allowance-too-small'
-}
+export const LoopStrategySkipSchema = z.object({
+  step: LoopAgentStepSchema,
+  member: z.string().optional(),
+  reason: z.enum([
+    ...AgentIneligibleReasonSchema.options,
+    'level',
+    'already-tried',
+    'always-fresh',
+    'reset-limit',
+    'allowance-too-small'
+  ])
+})
+export type LoopStrategySkip = z.infer<typeof LoopStrategySkipSchema>
 
 export type LoopStrategyPauseDetail = 'changes-used-up' | 'approaches-tried' | 'no-eligible-agent'
 

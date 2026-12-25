@@ -1,3 +1,4 @@
+import { agentPlanRelaxations } from '../../shared/fork-loops/loop-agent-plan-changes'
 import { loopLimitRelaxations } from '../../shared/fork-loops/loop-budget-changes'
 import type { LoopConfig, PauseReason } from '../../shared/fork-loops/loop-types'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
@@ -24,7 +25,7 @@ function refuse(message: string): never {
   throw new LoopStoreError('loop_limit_refused', message)
 }
 
-/** Approvals and accepted usage always need someone other than the loop's agent. */
+/** Approvals and accepted usage always need someone other than an agent the loop started. */
 export function assertNotOwnAgent({ loop, caller, runtime }: LoopLimitGuardArgs): void {
   if (caller && isLoopsOwnAgent(caller, loop, runtime)) {
     refuse(OWN_AGENT_REFUSED)
@@ -62,7 +63,10 @@ export function assertMayEditLoop(
     return
   }
   const isAdaptive = loop.config.adaptive !== undefined
-  const loosens = addsIterations || loopLimitRelaxations(loop.config, after).length > 0
+  const loosens =
+    addsIterations ||
+    loopLimitRelaxations(loop.config, after).length > 0 ||
+    agentPlanRelaxations(loop.config.agents, after.agents).length > 0
   if (loosens || (isAdaptive && args.isEdit)) {
     assertNotOwnAgent(args)
   }

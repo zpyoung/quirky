@@ -1,20 +1,23 @@
+import { z } from 'zod'
 import { checkAgentLaunchModelPreferences } from '../agent-launch-model-preferences'
 import type { TuiAgent } from '../tui-agent'
 import { MAIN_MEMBER_ID, type LoopAgentBinding } from './loop-agent-plan'
 import { permissionProblem } from './loop-agent-permission'
 
-type ModelProblem = 'model-not-accepted' | 'effort-not-accepted'
-
-export type AgentIneligibleReason =
-  | 'not-installed'
-  | 'install-unknown'
-  | 'turned-off'
-  | ModelProblem
-  | 'more-permissions'
-  | 'permissions-unknown'
-  | 'cost-unmeasured'
-  | 'usage-limit'
-  | 'failed-to-start'
+export const AgentIneligibleReasonSchema = z.enum([
+  'not-installed',
+  'install-unknown',
+  'turned-off',
+  'model-not-accepted',
+  'effort-not-accepted',
+  'more-permissions',
+  'permissions-unknown',
+  'cost-unmeasured',
+  'usage-limit',
+  'failed-to-start'
+])
+export type AgentIneligibleReason = z.infer<typeof AgentIneligibleReasonSchema>
+type ModelProblem = Extract<AgentIneligibleReason, 'model-not-accepted' | 'effort-not-accepted'>
 
 /** `model-not-confirmed`: the launch takes any name, so only a settled turn shows the model exists. */
 export type AgentEligibilityNote = 'model-not-confirmed'
