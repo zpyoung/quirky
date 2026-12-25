@@ -193,11 +193,12 @@ export async function buildExtension(source) {
   return outputFiles[0].text
 }
 
-export async function eventually(what, read, limitMs = WAIT_LIMIT_MS) {
-  const until = Date.now() + limitMs
+/** Gives up `limitMs` after the start or, where `movedAt` tells of any, the last sign of progress. */
+export async function eventually(what, read, limitMs = WAIT_LIMIT_MS, movedAt = () => 0) {
+  const from = Date.now()
   let value = await read()
   while (!value) {
-    if (Date.now() > until) {
+    if (Date.now() - Math.max(from, movedAt()) > limitMs) {
       throw new Error(`waited too long for ${what}`)
     }
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -566,7 +567,9 @@ export async function openHost(
     // As the real host does: told of every commit, whether or not a module is on.
     const moreObservers = []
     let readyToSend = async () => {}
+    let committedAt = 0
     const observe = () => {
+      committedAt = Date.now()
       moreObservers.forEach((tell) => tell())
       checks.observe(sessionId, rig.journal)
       views.observe(sessionId, rig.journal)
@@ -701,7 +704,10 @@ export async function openHost(
         })
         const turn = await eventually(
           `the end of "${text}"`,
-          until ?? (async () => (await endedTurns())[already])
+          until ?? (async () => (await endedTurns())[already]),
+          // A slow disk stretches a long turn past any limit on the whole of it.
+          WAIT_LIMIT_MS,
+          () => committedAt
         ).catch(async (error) => {
           const state = { turn: (await rig.turns()).at(-1), requests: standin.requests.length, log }
           throw new Error(`${error.message}: ${JSON.stringify(state)}`, { cause: error })
