@@ -141,6 +141,14 @@ it('drops what it shows before a frame sent under another grant', () => {
   expect(states.at(-1)).toMatchObject({ status: 'connecting', view: null })
 })
 
+it.each([
+  ['a reason from a newer host', { reason: 'from_a_newer_host' }, 'unavailable'],
+  ['no reason at all', {}, 'connecting']
+])('reads an unavailable message with %s', (_case, rest, status) => {
+  receive({ type: 'unavailable', ...rest })
+  expect(states.at(-1)).toMatchObject({ status })
+})
+
 it('subscribes again once the host says that the stream is gone', async () => {
   isHeld = false
   await vi.advanceTimersByTimeAsync(READY.leaseMs / 3 + 500)

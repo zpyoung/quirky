@@ -16,6 +16,11 @@ export type AvatarItemControls =
   | { kind: 'dismiss' }
   | { kind: 'text' }
 
+/** The loop's host offers nothing else while a decision waits that only the loop's own view can take. */
+function offersOnlyStop({ answerOptions }: InboxItem): boolean {
+  return answerOptions?.length === 1 && answerOptions[0].id === 'stop'
+}
+
 /**
  * Chooses an item's answer controls from its kind and the host it came from. Remote workstream
  * decisions, workstream escalations and watcher approvals are opened on their source host, whose
@@ -39,10 +44,10 @@ export function avatarItemControls(item: InboxItem): AvatarItemControls {
         askId: key?.kind === 'ask' && item.hostId === LOCAL_EXECUTION_HOST_ID ? key.askId : null
       }
     case 'loop-cap':
-      return { kind: 'loop', options: ['extend', 'stop'] }
+      return { kind: 'loop', options: offersOnlyStop(item) ? ['stop'] : ['extend', 'stop'] }
     case 'loop-needs-you':
     case 'loop-paused':
-      return { kind: 'loop', options: ['resume', 'stop'] }
+      return { kind: 'loop', options: offersOnlyStop(item) ? ['stop'] : ['resume', 'stop'] }
     case 'heimdall-approval':
       return { kind: 'approve' }
     case 'heimdall-escalation':

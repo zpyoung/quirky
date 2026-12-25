@@ -171,7 +171,7 @@ What the design settles without a measurement:
 - A reader follows one open run, not the whole list. What following it costs depends on that run's stages,
   and not on how many runs the project has.
 - The provider keeps nothing per reader. A read is answered from the database, and the host shares one
-  view among readers with the same rights.
+  view only within one plugin and one caller. Two phones on the same run cost two views and two reads.
 - A change carries only the records that changed, and an open stage's checks and sessions are a separate
   resource that is read on request.
 

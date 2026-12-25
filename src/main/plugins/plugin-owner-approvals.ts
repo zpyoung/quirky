@@ -23,6 +23,7 @@ import {
 } from '../../shared/plugins/owner-approvals'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { operationDigest } from './plugin-workflow-store'
 
 export type OwnerApprovalsPort = {
   onSubmit?(
@@ -97,17 +98,13 @@ type RetainedResolution = OwnerApprovalResolution & {
   unconfirmed: boolean
 }
 
-function digestOf(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
-}
-
 /** `optionsDigest` covers what an answer can choose; `questionDigest` adds the wording. */
 function digestsOf({ question, options = [], floor }: OwnerApprovalSubmitParams) {
-  const optionsDigest = digestOf([
+  const optionsDigest = operationDigest([
     floor ?? null,
     options.map(({ id, label, description }) => [id, label, description ?? null])
   ])
-  return { optionsDigest, questionDigest: digestOf([question, optionsDigest]) }
+  return { optionsDigest, questionDigest: operationDigest([question, optionsDigest]) }
 }
 
 function corrKey({ pluginKey, projectKey, correlationId }: ApprovalSubject): string {

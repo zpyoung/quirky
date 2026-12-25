@@ -1,5 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
+import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../src/shared/verification-checklist'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -59,6 +61,7 @@ export function MobileNativeChatTurnChangesCard({
 }): React.JSX.Element {
   useMobileColorScheme()
   const t = useMobileTranslation()
+  const gates = useOptionalHostProtocolGates()
   const [showsAll, setShowsAll] = useMobileNativeChatDisclosure(disclosureKey, false)
   const { files, review } = changes
   const shown = showsAll ? files : files.slice(0, FILES_SHOWN_FIRST)
@@ -127,6 +130,15 @@ export function MobileNativeChatTurnChangesCard({
       ) : files.length > 0 ? (
         <Text style={note}>
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
+        </Text>
+      ) : null}
+      {gates?.statusReadable &&
+      !gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY) ? (
+        <Text style={note}>
+          {t(
+            'session.checks.olderHost',
+            'This host’s Quirky is older and can’t check these changes.'
+          )}
         </Text>
       ) : null}
     </View>

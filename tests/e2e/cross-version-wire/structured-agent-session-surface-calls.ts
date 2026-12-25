@@ -343,6 +343,16 @@ export const STRUCTURED_CALLS: {
     result: { ok: false }
   },
   {
+    method: 'agentSession.context',
+    hostMethod: 'readContext',
+    result: { standing: { state: 'unsupported' }, entries: [] }
+  },
+  {
+    method: 'agentSession.contextChange',
+    hostMethod: 'changeContext',
+    result: { ok: false, reason: 'changed' }
+  },
+  {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',
     result: { ok: false, reason: 'gone' }

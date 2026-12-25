@@ -1,19 +1,30 @@
 import type { ResourceFrame, ResourceRecord } from '../../packages/plugin-sdk/live-resources'
 import { PRIVATE_KEY_PATTERN, sanitizeCrashReportString } from '../../shared/crash-report-redaction'
+import {
+  withoutKnownCredentials,
+  withoutNamedCredentials
+} from '../../shared/fork-loops/loop-credential-redaction'
 
 /** The patterns can backtrack, so a longer line is withheld instead of being searched. */
 const MAX_SEARCHED_LINE = 4096
 const FILE_URL_PATTERN = /\bfile:\/{2}[^\s"'`<>)]*/gi
 
+function redactLine(line: string): string {
+  if (line.length > MAX_SEARCHED_LINE) {
+    return '[redacted-long-line]'
+  }
+  const withoutFileUrls = line.replace(FILE_URL_PATTERN, '[redacted-path]')
+  return sanitizeCrashReportString(
+    withoutNamedCredentials(withoutKnownCredentials(withoutFileUrls)),
+    Infinity
+  )
+}
+
 export function redactPathsAndSecrets(text: string): string {
   return text
     .replace(PRIVATE_KEY_PATTERN, '[redacted-secret]')
     .split('\n')
-    .map((line) =>
-      line.length > MAX_SEARCHED_LINE
-        ? '[redacted-long-line]'
-        : sanitizeCrashReportString(line.replace(FILE_URL_PATTERN, '[redacted-path]'), Infinity)
-    )
+    .map(redactLine)
     .join('\n')
 }
 

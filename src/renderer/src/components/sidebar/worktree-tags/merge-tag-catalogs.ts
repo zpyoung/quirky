@@ -1,7 +1,7 @@
-import {
-  normalizeTagName,
-  type WorktreeTag,
-  type WorktreeTagColor
+import { joinTagsByName } from '../../../../../shared/worktree-tags/join-tags-by-name'
+import type {
+  WorktreeTag,
+  WorktreeTagColor
 } from '../../../../../shared/worktree-tags/worktree-tag-types'
 
 export const LOCAL_TAG_HOST_KEY = 'local'
@@ -21,34 +21,16 @@ export type MergedTag = {
   hostKeys: string[]
 }
 
-/**
- * The desktop's view of the tag list: hosts own their tags, the desktop joins them by normalized
- * name. This app's own host wins on casing and color, so a recolor made here reads the same
- * everywhere; otherwise the first host to name a tag decides.
- */
+/** The desktop's view of the tag list, with this app's own host as the one that decides. */
 export function mergeTagCatalogs(catalogs: readonly HostTagCatalog[]): MergedTag[] {
-  const ordered = [...catalogs].sort(
-    (left, right) =>
-      Number(right.hostKey === LOCAL_TAG_HOST_KEY) - Number(left.hostKey === LOCAL_TAG_HOST_KEY)
-  )
-  const merged = new Map<string, MergedTag>()
-  for (const catalog of ordered) {
-    for (const tag of catalog.tags) {
-      const key = normalizeTagName(tag.name)
-      const existing = merged.get(key)
-      if (existing) {
-        existing.hostKeys.push(catalog.hostKey)
-        existing.createdAt = Math.min(existing.createdAt, tag.createdAt)
-        continue
-      }
-      merged.set(key, {
-        key,
-        name: tag.name,
-        color: tag.color,
-        createdAt: tag.createdAt,
-        hostKeys: [catalog.hostKey]
-      })
-    }
-  }
-  return [...merged.values()].sort((left, right) => left.name.localeCompare(right.name))
+  return joinTagsByName(
+    catalogs.map(({ hostKey, tags }) => ({ host: hostKey, tags })),
+    LOCAL_TAG_HOST_KEY
+  ).map(({ key, tag, holders }) => ({
+    key,
+    name: tag.name,
+    color: tag.color,
+    createdAt: Math.min(...holders.map((holder) => holder.tag.createdAt)),
+    hostKeys: holders.map((holder) => holder.host)
+  }))
 }

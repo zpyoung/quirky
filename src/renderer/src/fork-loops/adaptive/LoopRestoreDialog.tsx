@@ -46,6 +46,10 @@ function ownerText(owner: RestoreFile['owner']): string {
   }
 }
 
+function canRestore({ state, change }: Pick<RestoreFile, 'state' | 'change'>): boolean {
+  return state !== 'blocked' && change !== null
+}
+
 function FileRow({
   file: { path, change, owner, state, reason },
   checked,
@@ -63,7 +67,7 @@ function FileRow({
       <Checkbox
         id={id}
         checked={checked}
-        disabled={disabled || state === 'blocked'}
+        disabled={disabled || !canRestore({ state, change })}
         onCheckedChange={(next) => onCheckedChange(next === true)}
       />
       <label htmlFor={id} className="min-w-0 flex-1 space-y-0.5">
@@ -187,8 +191,8 @@ export function LoopRestoreDialog({
     `${loopId}:${checkpoint}:${round}`,
     (api) => api.previewRestore(loopId, checkpoint)
   )
-  const isChecked = ({ path, state }: RestoreFile): boolean =>
-    state !== 'blocked' && (ticked.get(path) ?? state === 'ready')
+  const isChecked = ({ path, state, change }: RestoreFile): boolean =>
+    canRestore({ state, change }) && (ticked.get(path) ?? state === 'ready')
   const selected = preview?.files.filter(isChecked) ?? []
   const isRestored = outcome?.kind === 'record' && outcome.record.state === 'applied'
   const canApply = status === 'ready' && outcome === null && host.blocked === null
@@ -234,7 +238,7 @@ export function LoopRestoreDialog({
         }
       }}
     >
-      <DialogContent className="max-w-lg">
+      <DialogContent surface="security" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {translate('fork.loops.adaptive.restore.title', 'Restore checkpoint {{checkpoint}}', {

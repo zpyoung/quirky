@@ -2,7 +2,7 @@ import { COUNTS, entry } from './budget-reservations-requests.js'
 
 const COMPLETE = ['reported', 'estimated']
 
-export function isComplete(quality) {
+export function isCompleteQuality(quality) {
   return COMPLETE.includes(quality)
 }
 
@@ -58,7 +58,7 @@ function qualityOf(record) {
   if (measured(record, 'costMicros') === null) {
     return 'unavailable'
   }
-  if (readings.some(({ final, quality }) => !final || !isComplete(quality))) {
+  if (readings.some(({ final, quality }) => !final || !isCompleteQuality(quality))) {
     return 'partial'
   }
   return readings.some(({ quality }) => quality === 'estimated') ? 'estimated' : 'reported'
@@ -129,7 +129,7 @@ function summarizeAmount(records, dimension, limit) {
     remaining: limit === undefined || held === Infinity ? null : Math.max(0, limit - known - held),
     remainingIsUpperBound: sent.some((record) =>
       dimension === 'costMicros'
-        ? isMetered(record) && !isComplete(qualityOf(record))
+        ? isMetered(record) && !isCompleteQuality(qualityOf(record))
         : !isMeasured(record, dimension)
     )
   }

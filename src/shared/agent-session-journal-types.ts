@@ -17,6 +17,7 @@ import type { AgentJournalTurnOutcome } from './agent-turn-outcome'
 import type { NativeChatToolMetadata } from './native-chat-tool-identity'
 import type { AgentSessionContextUsage } from './agent-session-context-usage'
 import type { AgentSessionCompactionTokens } from './agent-session-compaction'
+import type { VerificationChecklist } from './verification-checklist'
 import type { AgentSessionProviderHandle } from './agent-session-provider-handle'
 import type { NativeChatBlock, NativeChatRole } from './native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
@@ -344,6 +345,8 @@ type AgentJournalStatusItemFields = {
   presentation?: string
   contextClear?: AgentSessionProviderContextBoundary
   compaction?: AgentSessionCompactionTokens
+  /** On a `verification-checks` row; `text` says the same for clients that can't draw it. */
+  checklist?: VerificationChecklist
   tone?: string
   /** Legacy carrier of a turn record: written by hosts before v3, and published
    *  to clients that predate the `turn` item. New code reads turns through

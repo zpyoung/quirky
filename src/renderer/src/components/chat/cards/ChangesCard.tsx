@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { readTurnChangesReview } from '../../../../../shared/turn-changes-review'
+import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../../../shared/verification-checklist'
 import type { RenderItemOf } from '../chat-turns'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { Card, Delta } from './Card'
@@ -19,15 +21,37 @@ import { turnCommentKey } from './turn-comment-store'
  */
 export function ChangesCard({ item }: { item: RenderItemOf<'turn-changes'> }): React.JSX.Element {
   const review = useMemo(() => readTurnChangesReview(item.body.review), [item.body.review])
-  return review ? (
-    <TurnChangesReviewCard item={item} review={review} />
-  ) : (
-    <UnreviewedChangesCard item={item} />
+  return (
+    <>
+      {review ? (
+        <TurnChangesReviewCard item={item} review={review} />
+      ) : (
+        <UnreviewedChangesCard item={item} />
+      )}
+      {item.body.files.length > 0 ? <OlderHostChecksNote /> : null}
+    </>
   )
 }
 
 /** Only a reviewed turn can be reverted. */
 const neverReverted = (): boolean => false
+
+/** Without this, a host that can't judge checks looks like one with nothing to report. */
+function OlderHostChecksNote(): React.JSX.Element | null {
+  const { target } = useChatTurnEnv()
+  const capability = useStructuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_CHECKLIST_CAPABILITY
+  )
+  return capability === 'unsupported' ? (
+    <p className="mt-1 px-1 text-xs text-chat-foreground-faint">
+      {translate(
+        'components.chat.checks.olderHost',
+        'This host’s Quirky is older and can’t check these changes.'
+      )}
+    </p>
+  ) : null
+}
 
 function UnreviewedChangesCard({
   item

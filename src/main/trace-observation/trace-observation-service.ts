@@ -475,7 +475,7 @@ export class TraceObservationService {
         )
         .map(({ id }) => id)
       if (empty?.length) {
-        events?.purge(empty)
+        events?.forget(empty)
         control?.forget(empty)
       }
     }

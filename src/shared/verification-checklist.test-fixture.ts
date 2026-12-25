@@ -1,0 +1,47 @@
+import {
+  isOpenVerificationItem,
+  type VerificationChecklist,
+  type VerificationItem
+} from './verification-checklist'
+
+const item = (
+  id: string,
+  title: string,
+  kind: VerificationItem['kind'],
+  status: VerificationItem['status'],
+  reason: string | null,
+  more: Partial<VerificationItem> = {}
+): VerificationItem => ({ id, title, kind, status, reason, evidence: [], ...more })
+
+/** A chat whose tests passed before the last edit. Every client that draws checks gets this one. */
+export const STALE_PASS_CHECKLIST: VerificationChecklist = {
+  version: 1,
+  revision: 'list:0123456789abcdef',
+  input: { kind: 'folder-manifest', id: 'c'.repeat(64) },
+  checkedAt: 1_798_000_000_000,
+  impact: 'known',
+  requirements: { coverage: 'current', revision: 'scope-1' },
+  items: [
+    item('check:lint', 'Lint', 'diagnostics', 'passed', null, { runner: 'local' }),
+    item(
+      'requirement:REQ-2',
+      'Shows a retry count',
+      'requirement',
+      'unverified',
+      'no_check_mapped'
+    ),
+    item('check:unit', 'Unit tests', 'tests', 'stale', 'input_changed', {
+      runner: 'ci',
+      evidence: [{ id: 'ci:1', url: 'https://github.com/acme/app/actions/runs/1' }]
+    }),
+    item('check:speed', 'Benchmarks', 'performance', 'skipped', 'skipped_by_repository', {
+      note: 'Measured in the nightly workflow.'
+    })
+  ],
+  omitted: 0,
+  openCount: 3
+}
+
+export const STALE_PASS_OPEN_IDS: readonly string[] = STALE_PASS_CHECKLIST.items
+  .filter(isOpenVerificationItem)
+  .map(({ id }) => id)

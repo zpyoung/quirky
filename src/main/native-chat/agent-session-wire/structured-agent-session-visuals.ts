@@ -362,7 +362,7 @@ function nextRevision(current: VisualBody, raw: unknown): VisualRevision {
   }
 }
 
-function visualBody(input: {
+export function visualBody(input: {
   viewId: string
   version: number
   placement: 'inline' | 'pane'
@@ -396,7 +396,9 @@ export function storedContent(body: VisualBody): unknown {
 }
 
 /** A visual opened mid-turn belongs to that turn, so its chip sits beside the turn's work. */
-function runningTurnScope(journal: VisualJournal): AgentJournalTurnScope {
+export function runningTurnScope(
+  journal: Pick<VisualJournal, 'runningTurn'>
+): AgentJournalTurnScope {
   const running = journal.runningTurn()
   return running ? { kind: 'turn', turnItemId: running.item.itemId } : AGENT_JOURNAL_THREAD_SCOPE
 }

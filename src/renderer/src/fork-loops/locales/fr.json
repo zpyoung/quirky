@@ -371,7 +371,8 @@
             "unknown": "inconnu"
           },
           "noOperations": "Rien n’a encore été dépensé.",
-          "omitted": "{{count}} entrées plus anciennes non affichées",
+          "omitted_one": "1 entrée plus ancienne non affichée",
+          "omitted_other": "{{count}} entrées plus anciennes non affichées",
           "changes": "Modifications des limites",
           "refused": "Refusé : {{detail}} ({{by}})",
           "granted": "{{detail}} ({{by}})",
@@ -545,7 +546,8 @@
           "claimed": "L’agent a dit : {{approach}}",
           "advice": "Conseil de Quirky. Il ne modifie pas la boucle.",
           "empty": "Aucune tentative enregistrée pour l’instant",
-          "omitted": "{{count}} tentatives plus anciennes non affichées",
+          "omitted_one": "1 tentative plus ancienne non affichée",
+          "omitted_other": "{{count}} tentatives plus anciennes non affichées",
           "title": "Tentatives",
           "timeUnknown": "temps non mesuré",
           "action": {
@@ -676,7 +678,8 @@
           "restores_other": "Restaurera {{count}} fichiers",
           "removes_one": "Supprimera 1 fichier",
           "removes_other": "Supprimera {{count}} fichiers",
-          "moreFiles": "{{count}} autres non affichés",
+          "moreFiles_one": "1 autre non affiché",
+          "moreFiles_other": "{{count}} autres non affichés",
           "file": {
             "restore": "Restaurer",
             "remove": "Supprimer",

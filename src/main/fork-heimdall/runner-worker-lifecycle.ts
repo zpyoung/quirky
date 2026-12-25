@@ -23,7 +23,11 @@ import {
 import type { WatcherRunnerStatusLifecycle } from './runner-status'
 import type { RunnerLedgerStore, WatcherRunner } from './runner-state'
 import { releaseSettledWorker } from './runner-worker-release'
-import { appendWorkerEscalation, resolveWorkerEscalation } from './worker-escalation-record'
+import {
+  appendWorkerEscalation,
+  resolveWorkerEscalation,
+  workerEscalationRecorded
+} from './worker-escalation-record'
 import {
   parkedForWorkerQuestion,
   parseWorkerEscalationId,
@@ -190,7 +194,20 @@ export class WatcherRunnerWorkerLifecycle {
         continue
       }
       const body = entry.kind === 'evidence' ? mailboxBody(entry) : null
-      if (body?.type === 'question' && body.messageId) {
+      const questionId =
+        body?.type === 'question' && body.messageId
+          ? `worker-question:${body.dispatchId ?? 'unknown'}:${body.messageId}`
+          : null
+      // A redelivered question may be answered by now, so it is carried over below, not raised again.
+      if (
+        body?.messageId &&
+        questionId &&
+        !workerEscalationRecorded(
+          this.dependencies.ledgerStore,
+          runner.enrollment.watcherId,
+          questionId
+        )
+      ) {
         question = {
           messageId: body.messageId,
           ...(body.dispatchId ? { dispatchId: body.dispatchId } : {}),
@@ -209,7 +226,7 @@ export class WatcherRunnerWorkerLifecycle {
           origin: 'owner',
           class: 'fact',
           kind: 'escalation',
-          escalationId: `worker-question:${body.dispatchId ?? 'unknown'}:${body.messageId}`,
+          escalationId: questionId,
           escalationKind: 'worker-question',
           status: 'open',
           foldCount: 1,

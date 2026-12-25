@@ -47,6 +47,7 @@
     "./resource-views-fixtures": "./resource-views-fixtures.js",
     "./test": "./test.js",
     "./trajectory": "./trajectory.js",
+    "./trajectory-fingerprint": "./trajectory-fingerprint.js",
     "./trajectory-fixtures": "./trajectory-fixtures.js"
   }
 }

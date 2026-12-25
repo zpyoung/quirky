@@ -11,3 +11,17 @@ it('reads the same input whatever its key order, but not in another list order',
   expect(canonicalEffectInput({ to: [{ a: 1, b: 2 }, 'x'], goal: 'fix' })).toBe(input)
   expect(canonicalEffectInput({ goal: 'fix', to: ['x', { a: 1, b: 2 }] })).not.toBe(input)
 })
+
+it('reads a key left undefined as left out, and refuses what JSON would change', () => {
+  const sent = canonicalEffectInput({ goal: 'fix', to: { agent: 'a' } })
+  expect(
+    canonicalEffectInput({ goal: 'fix', skill: undefined, to: { agent: 'a', model: undefined } })
+  ).toBe(sent)
+  expect(canonicalEffectInput({ goal: 'fix', to: null })).not.toBe(sent)
+  expect(() => canonicalEffectInput({ at: new Date(0) })).toThrow(
+    'canonical_json_unsupported_value'
+  )
+  expect(() => canonicalEffectInput({ cost: Number.NaN })).toThrow(
+    'canonical_json_unsupported_value'
+  )
+})

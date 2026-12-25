@@ -28,6 +28,7 @@ import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
 import { ChatReviewCard } from '../cards/ChatReviewCard'
+import { VerificationChecklistCard } from '../cards/VerificationChecklistCard'
 import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
 import { ChatCompactionMarker } from './ChatCompactionMarker'
@@ -305,6 +306,9 @@ function BlockView({
       const review = block.item.body.kind === 'status' && readChatReviewNotice(block.item.body)
       if (review) {
         return <ChatReviewCard notice={review} />
+      }
+      if (block.item.body.kind === 'status' && block.item.body.checklist) {
+        return <VerificationChecklistCard checklist={block.item.body.checklist} />
       }
       const body = block.item.body
       const marker =

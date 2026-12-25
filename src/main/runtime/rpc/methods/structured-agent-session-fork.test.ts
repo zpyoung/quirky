@@ -76,6 +76,29 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
 }
 
 describe('agentSession.fork', () => {
+  it('gives the new chat the pinned context before it can run, and takes it back on failure', async () => {
+    const order: string[] = []
+    const context = {
+      carryContext: (from: string, to: string) => void order.push(`carry ${from} ${to}`),
+      dropContext: (id: string) => void order.push(`drop ${id}`)
+    }
+    const made = ports({ ...context, create: async () => void order.push('create') })
+    await forkStructuredAgentSession(made.value, { sessionId: SOURCE.sessionId })
+    expect(order).toEqual(['carry omp_source omp_fork', 'create'])
+
+    order.length = 0
+    const refused = ports({
+      ...context,
+      create: async () => {
+        throw new Error('no room')
+      }
+    })
+    await expect(
+      forkStructuredAgentSession(refused.value, { sessionId: SOURCE.sessionId })
+    ).resolves.toMatchObject({ ok: false })
+    expect(order).toEqual(['carry omp_source omp_fork', 'drop omp_fork'])
+  })
+
   it('refuses while a turn is running, before copying anything', async () => {
     const copy = vi.fn(async () => ({ providerSessionId: 'copy-1' }))
     const { value } = ports({ isWorking: async () => true, copy })

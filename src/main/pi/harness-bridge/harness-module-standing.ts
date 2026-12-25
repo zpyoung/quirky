@@ -37,6 +37,21 @@ function blockedBy(report: PiBoltCompatibilityReport, contract: HarnessModuleCon
   )
 }
 
+/** Whether a committed report of this very build shows that a probed part of it works. */
+export function buildQualifies(
+  build: PiBoltBuild | null,
+  part: PiBoltCompatibilityReport['modules'][number]['id'],
+  reports: readonly PiBoltCompatibilityReport[]
+): boolean {
+  return reports.some(
+    (report) =>
+      report.piBoltVersion === build?.version &&
+      report.piVersion === build.piVersion &&
+      report.platform === build.platform &&
+      report.modules.some(({ id, available }) => id === part && available)
+  )
+}
+
 function standing(
   contract: HarnessModuleContract,
   build: PiBoltBuild | null,
