@@ -154,6 +154,11 @@ export function formatCostReport(scope: string, report: TraceCostReport): string
     ...(report.childrenNotReported > 0
       ? [`${counted(report.childrenNotReported, 'child', 'children')} didn’t report any usage`]
       : []),
+    ...(report.turnsPartlyCollected > 0
+      ? [
+          `the rest of ${counted(report.turnsPartlyCollected, 'turn', 'turns')} collected only in part`
+        ]
+      : []),
     ...(lost ? [`events the history lacks: ${lost}`] : [])
   ]
   const missing = gaps.length > 0 ? [`Not in these sums: ${gaps.join('; ')}.`] : []

@@ -83,7 +83,7 @@ function Statement({
 }): React.JSX.Element {
   return (
     <div>
-      <dt className="text-3xs font-medium text-muted-foreground">{name}</dt>
+      <dt className="text-2xs font-medium text-muted-foreground">{name}</dt>
       <dd className="text-xs text-muted-foreground">{children}</dd>
     </div>
   )

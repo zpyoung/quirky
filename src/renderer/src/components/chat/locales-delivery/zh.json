@@ -113,6 +113,7 @@
           "alsoChanged": "其他变化：{{changes}}",
           "requestsSilent": "未完整报告 token 数的请求：{{number}}",
           "childrenSilent": "未报告用量的子智能体：{{number}}",
+          "turnsPartly": "Observe 只收集到一部分的回合：{{number}}",
           "eventsMissing": "Observe 缺少此项目的部分事件。",
           "requests": "模型请求",
           "input": "输入",

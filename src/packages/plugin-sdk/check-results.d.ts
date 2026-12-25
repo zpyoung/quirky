@@ -152,9 +152,9 @@ export type CompletionTrace = {
 }
 
 export type CompletionWarningKind =
-  /** The check fails on the present inputs. */
+  /** The check fails on the present inputs, and hadn't passed on others when the claim was made. */
   | 'contradicted'
-  /** It passed on other inputs. */
+  /** The result it had was for other inputs. */
   | 'stale'
   /** Nothing has a result for these inputs. */
   | 'missing'

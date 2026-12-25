@@ -162,6 +162,7 @@ const REPORT = {
     recalled: nothing
   },
   childrenNotReported: 1,
+  turnsPartlyCollected: 1,
   coverage: { refused: 0, removed: 0, missing: 0 }
 }
 
@@ -188,7 +189,7 @@ it('tells charges, estimates and unknowns apart, and calls no coincidence a caus
     '1 time, 900 tokens: only a date or time in the system prompt changed',
     '1 time, 900 tokens: unknown',
     '(rule 1, an estimate and not a saving)',
-    '1 child didn’t report any usage'
+    '1 child didn’t report any usage; the rest of 1 turn collected only in part'
   ]) {
     expect(printed).toContain(line)
   }

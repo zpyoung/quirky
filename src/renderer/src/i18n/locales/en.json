@@ -13777,7 +13777,7 @@
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
-          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky collects it only while Observe is on for the project, and works out what a chat cost from it."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",
@@ -22272,7 +22272,7 @@
         "lastKnownRequirements": "Quirky can’t reach the approved requirements. These are the last ones it read.",
         "olderHost": "This host’s Quirky is older and can’t check these changes.",
         "warnContradicted": "Contradicted: the last result on these files is a failure",
-        "warnStale": "Stale: the last result no longer applies",
+        "warnStale": "Stale: the result it had no longer applies",
         "warnMissing": "Missing: there is no result for these files",
         "warnPending": "Pending: it hasn’t ended yet",
         "warnUnsupported": "Unsupported: nothing verified here confirms the work",

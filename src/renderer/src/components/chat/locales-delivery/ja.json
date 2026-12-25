@@ -113,6 +113,7 @@
           "alsoChanged": "ほかの変更: {{changes}}",
           "requestsSilent": "トークン数がすべては報告されなかったリクエスト: {{number}}",
           "childrenSilent": "使用量を報告しなかった子 Agent: {{number}}",
+          "turnsPartly": "Observe が一部しか収集していないターン: {{number}}",
           "eventsMissing": "Observe にはこのプロジェクトのイベントの一部がありません。",
           "requests": "モデルリクエスト",
           "input": "入力",

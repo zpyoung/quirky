@@ -154,8 +154,8 @@ export function createHostCheckPlan(deps: () => HostDeps) {
   const claims: CompletionClaims = new CompletionClaims({
     records,
     journal: (sessionId) => observer.journal(sessionId),
-    trace: async (sessionId, turnId) =>
-      (await deps().chatTurnTrace?.(sessionId, turnId)) ?? { state: 'off', evidence: [] },
+    trace: async (sessionId, turn) =>
+      (await deps().chatTurnTrace?.(sessionId, turn)) ?? { state: 'off', evidence: [] },
     recheck: (sessionId) => observer.recheck(sessionId)
   })
   const observer = new CheckPlanObserver({

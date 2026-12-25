@@ -15,7 +15,7 @@ export function warningWords(kind: CompletionWarningKind, t: Translate): string 
         'Contradicted: the last result on these files is a failure'
       )
     case 'stale':
-      return t('session.checks.warnStale', 'Stale: the last result no longer applies')
+      return t('session.checks.warnStale', 'Stale: the result it had no longer applies')
     case 'missing':
       return t('session.checks.warnMissing', 'Missing: there is no result for these files')
     case 'pending':

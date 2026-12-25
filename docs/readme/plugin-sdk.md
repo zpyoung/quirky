@@ -1709,14 +1709,17 @@ capability. Without it, a missing checklist says nothing about the chat's checks
 - `claim.warnings` names each item without a current independent pass as `contradicted`, `stale`,
   `missing`, `pending` or `unsupported`, with the evidence IDs per kind of statement. A zero exit, an
   unrelated passing command, a trace or the agent's own words never clear one. Only a pass that
-  applies does. The warnings are advice: they start nothing and block nothing.
+  applies does. The warnings are advice: they start nothing and block nothing. A check that had passed
+  when the claim was made and fails on other files since, such as those an undo brought back, is
+  `stale` and not `contradicted`.
 - `claim.id` and `claim.reported` are the statement, and stay as they were made. `claim.warnings`
   isn't a record of that moment: until a later turn's list replaces this one, it follows the items,
   so a late pass removes its warning under the same `id`. A replaced list keeps the warnings it last
   had. `claim.later` links each change since, such as an edit after a pass, a required rerun or a late
   CI result, oldest first and at most the newest ten. The `from` of an item's first change is how it
   stood when the claim was made, unless older changes were left out. When the files are back as the chat
-  found them, after an undo for example, the check leaves the list and its pass becomes `stale` here.
+  found them, after an undo for example, the check leaves the list and its result, a pass or a failure,
+  becomes `stale` here.
 - A turn that adds nothing gets no list of its own, so the list before it stays current and goes on
   gathering changes. When the next request calls a tool before Quirky has read the files a turn left,
   the items of that turn are `unavailable` with `files_moved_on`, because nothing can show any more

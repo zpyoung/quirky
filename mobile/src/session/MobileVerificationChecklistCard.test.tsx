@@ -85,7 +85,7 @@ it('keeps what the agent reported, what Quirky observed and what was verified ap
     'Out of date · Files changed since it ran',
     'Agent reported: Passed',
     'Evidence: report:1',
-    'Stale: the last result no longer applies',
+    'Stale: the result it had no longer applies',
     'Quirky observed: ci:1'
   ])
   expect(textIn(root).join('\n')).toContain(

@@ -128,7 +128,7 @@ it('keeps what the agent reported, what Quirky observed and what was verified ap
 
   const unit = within(card).getByText('Unit tests').closest('li')
   expect(unit).toHaveTextContent('Agent reported: PassedEvidence: report:1')
-  expect(unit).toHaveTextContent('Stale: the last result no longer applies')
+  expect(unit).toHaveTextContent('Stale: the result it had no longer applies')
   expect(unit).toHaveTextContent('Quirky observed: ci:1')
   expect(within(card).getByText('Benchmarks').closest('li')).not.toHaveTextContent('Agent')
 

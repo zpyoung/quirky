@@ -20,11 +20,7 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
-import {
-  collectedTraceEvents,
-  type ChatTraceSince,
-  type CollectedTrace
-} from './collected-trace-events'
+import { collectedTraceEvents, type CollectedTrace } from './collected-trace-events'
 import {
   traceCoverage,
   traceEventPage,
@@ -32,10 +28,12 @@ import {
   type TraceReadQuery
 } from './trace-event-page'
 import { staleReason } from './trace-event-time'
+import { failureName } from './trace-failure-name'
 import { TraceEventStore } from './trace-event-store'
 import {
   createTraceSanitizer,
   traceFingerprint,
+  traceScopeHandles,
   type TraceScopeHandles
 } from './trace-event-sanitizer'
 import {
@@ -266,7 +264,7 @@ export class TraceObservationService {
     if (openedAt === undefined) {
       throw new TraceObservationError('collection_closed')
     }
-    const handles = scopeHandles(key, hostId, place)
+    const handles = traceScopeHandles(key, hostId, place)
     const sanitize = createTraceSanitizer(key, handles)
     const receive = (): TraceReceipt[] => {
       // Before the first event, so what the limits remove while a store is left alone is counted.
@@ -367,20 +365,36 @@ export class TraceObservationService {
     return this.collected(grant, grant.collection, null)
   }
 
-  /** The open collection a chat is in, for the person or this host. With `own`, only what the chat
-   *  itself sent, after an earlier read if there was one. */
-  async collectedOfChat(
+  /** The open collection a chat is in, for the person or this host. */
+  async collectedOfChat(record: TraceSessionCaller['record']): Promise<CollectedTrace> {
+    const { grant, place } = await this.admitHost(record)
+    return this.collected(
+      grant,
+      grant.collection,
+      this.storedName(grant.collection, place.sessionId)
+    )
+  }
+
+  /** What a chat itself sent since a time, and whether nothing of that is missing here. */
+  async sentByChat(
     record: TraceSessionCaller['record'],
-    own?: { since: ChatTraceSince | null }
-  ): Promise<CollectedTrace> {
-    // No agent asks here, so the chat's own proof isn't needed.
-    const { grant, place } = await this.admit({ record, holdsProof: true })
+    since: number
+  ): Promise<CollectedTrace & { isWhole: boolean }> {
+    const { grant, place } = await this.admitHost(record)
     const { collection } = grant
     const session = this.storedName(collection, place.sessionId)
-    return this.collected(grant, collection, session, {
-      run: own && this.storedName(collection, session),
-      after: own?.since?.collection === collection ? own.since.position : 0
-    })
+    const run = this.storedName(collection, session)
+    const read = await this.collected(grant, collection, session, { run, since })
+    const isWhole =
+      read.coverage.missing === 0 &&
+      receivedSince(grant, this.now()) <= since &&
+      this.openEvents()?.keptSince(collection, since) === true
+    return { ...read, isWhole }
+  }
+
+  /** No agent asks here, so the chat's own proof isn't needed. */
+  private admitHost(record: TraceSessionCaller['record']): Promise<Admission> {
+    return this.admit({ record, holdsProof: true })
   }
 
   private namedCollection(
@@ -400,21 +414,21 @@ export class TraceObservationService {
     grant: TraceScopeRecord,
     collection: string,
     session: string | null,
-    range: { run?: string; after?: number } = {}
+    { run, since = 0 }: { run?: string; since?: number } = {}
   ): Promise<CollectedTrace> {
     const store = this.openEvents()
     if (!store) {
       throw new TraceObservationError('storage_unavailable')
     }
-    const read = await collectedTraceEvents(store, collection, {
-      ...range,
-      receivedSince: receivedSince(grant, this.now())
+    const events = await collectedTraceEvents(store, collection, {
+      run,
+      receivedSince: Math.max(since, receivedSince(grant, this.now()))
     })
     // An erase during the read takes back what was read.
     if (!this.control?.collections(grant.id).some(({ id }) => id === collection)) {
       throw new TraceObservationError('collection_closed')
     }
-    return { collection, ...read, session, coverage: traceCoverage(store, collection) }
+    return { collection, events, session, coverage: traceCoverage(store, collection) }
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
@@ -475,7 +489,7 @@ export class TraceObservationService {
   }
 
   private async handles(key: Buffer, place: TraceSessionPlace): Promise<TraceScopeHandles> {
-    return scopeHandles(key, await this.deps.hostId(), place)
+    return traceScopeHandles(key, await this.deps.hostId(), place)
   }
 
   private async sweep(): Promise<void> {
@@ -553,17 +567,4 @@ export class TraceObservationService {
     }
     return describeTraceScope(scope, control, this.openEvents(), this.dispatch)
   }
-}
-
-function scopeHandles(key: Buffer, hostId: string, place: TraceSessionPlace): TraceScopeHandles {
-  return {
-    project: traceFingerprint(key, place.project),
-    host: traceFingerprint(key, hostId),
-    session: traceFingerprint(key, place.sessionId)
-  }
-}
-
-/** An error's message can quote what was being written, so only its name is logged. */
-function failureName(error: unknown): string {
-  return error instanceof Error ? error.name : 'unknown'
 }

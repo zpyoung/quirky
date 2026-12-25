@@ -333,25 +333,23 @@ export const completionClaimCases = [
         const { previewId } = await undo.preview(turnId, paths)
         assert.ok((await undo.press(turnId, previewId)).value.ok)
       }
-      const claims = async (...calls) => {
-        const turnId = await undo.play(() =>
-          ask(chat, write('fixed\n'), ...calls, report('passed'))
-        )
-        return { turnId, claim: await claimSays(chat) }
+      const claims = async (content, calls, ...expected) => {
+        const turnId = await undo.play(() => ask(chat, write(content), ...calls, report('passed')))
+        return { turnId, claim: await claimSays(chat, ...expected) }
       }
       /** Nothing is left to check, and the claim whose files are gone says so. */
-      const isAllUndone = async (claim) => {
+      const isAllUndone = async (claim, result = 'passed') => {
         const row = await eventually('a list with nothing to check', async () => {
           const { checklist } = await currentRow(chat)
           return checklist.items.length === 0 && checklist
         })
         assert.deepEqual(facts(row.claim), facts(claim))
-        assert.deepEqual(changes(row.claim), [`${UNIT} passed stale`])
+        assert.deepEqual(changes(row.claim), [`${UNIT} ${result} stale`])
       }
 
       const more = { name: 'write', input: { path: 'src/more.js', content: 'from pi\n' } }
       const both = bash('sh check.sh src/retry.js src/more.js')
-      const first = await claims(more, both)
+      const first = await claims('fixed\n', [more, both])
       await undoes(first.turnId, ['src/more.js'])
       const stale = await claimSays(chat, `${UNIT} stale`)
       assert.deepEqual(changes(stale), [`${UNIT} passed stale`])
@@ -359,9 +357,23 @@ export const completionClaimCases = [
       await undoes(first.turnId)
       await isAllUndone(first.claim)
 
-      const second = await claims(CHECK)
+      const second = await claims('fixed\n', [CHECK])
       await undoes(second.turnId)
       await isAllUndone(second.claim)
+
+      const wrong = `${UNIT} contradicted`
+      const third = await claims('broken\n', [CHECK], wrong)
+      await undoes(third.turnId)
+      await isAllUndone(third.claim, 'failed')
+
+      await claims('broken\n', [CHECK], wrong)
+      const failure = await lastRun(chat)
+      const fix = await claims('fixed\n', [CHECK])
+      await undoes(fix.turnId)
+      const replaced = await claimSays(chat, `${UNIT} stale`)
+      assert.deepEqual(changes(replaced), [`${UNIT} passed failed`])
+      assert.deepEqual(warned(replaced)[UNIT].verified, [failure])
+      assert.equal((await currentRow(chat)).checklist.items[0].status, 'failed')
     }
   },
   {
@@ -582,13 +594,23 @@ export const completionClaimCases = [
         'the check plan says the same without any claim'
       )
 
+      const traceSays = async (when, state, evidence) => {
+        const id = await lastTurn(chat)
+        return eventually(`${when}: ${state}, ${evidence} events`, async () => {
+          const { claim } = await chat.checks().checklist()
+          const { trace } = claim
+          return (
+            claim.id === id && trace.state === state && trace.evidence.length === evidence && trace
+          )
+        })
+      }
       await chat.person.erase()
-      await ask(chat, bash('true'))
-      const erased = await eventually('the claim after an erase', async () => {
-        const claim = (await chat.checks().checklist()).claim
-        return claim?.id === (await lastTurn(chat)) && claim
-      })
-      assert.ok(!recorded.trace.evidence.some((id) => erased.trace.evidence.includes(id)))
+      // Its start is refused, and the chat asks to be collected again while the command waits.
+      await ask(chat, bash('sleep 2'), bash('exit 3'))
+      const erased = await traceSays('the turn after an erase', 'incomplete', 2)
+      assert.ok(!recorded.trace.evidence.some((id) => erased.evidence.includes(id)))
+      await ask(chat, bash('exit 3'))
+      await traceSays('a turn that began after it', 'recorded', 2)
     }
   },
   {

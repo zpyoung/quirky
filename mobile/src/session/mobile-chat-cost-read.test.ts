@@ -32,6 +32,7 @@ const REPORT = {
     { id: 'event-2', turn: null, cache: { lost: 90, explanation: { unknown: 'same_start' } } }
   ],
   childrenNotReported: 0,
+  turnsPartlyCollected: 0,
   coverage: { refused: 0, removed: 0, missing: 0 }
 }
 

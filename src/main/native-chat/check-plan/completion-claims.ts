@@ -6,7 +6,8 @@ import {
   type CompletionTrace,
   type CompletionUpdate,
   type VerificationChecklist,
-  type VerificationItem
+  type VerificationItem,
+  type VerificationStatus
 } from '../../../shared/verification-checklist'
 import type { ReadChatTurnTrace } from '../../trace-observation/chat-turn-trace'
 import type { CheckPlanJournal } from './check-corrections'
@@ -34,6 +35,7 @@ type CompletionClaimsDeps = {
 export type JudgedMoment = { turnItemId: string; shownClaims: string[] }
 
 const OFF: CompletionTrace = { state: 'off', evidence: [] }
+const VERDICTS: ReadonlySet<VerificationStatus> = new Set(['passed', 'failed'])
 const TRACE_RETRIES = 5
 const TRACE_RETRY_MS = 2_000
 
@@ -110,20 +112,35 @@ export class CompletionClaims {
 
   private async withWork(
     sessionId: string,
-    { id, turnId, reported, observed }: ClaimedWork,
+    { id, turn, reported, observed }: ClaimedWork,
     shown: VerificationChecklist
   ): Promise<VerificationChecklist> {
-    const trace = (await this.deps.trace?.(sessionId, turnId)) ?? OFF
+    const trace = (await this.deps.trace?.(sessionId, turn)) ?? OFF
     return saidBeside(shown, {
       claim: {
         id,
         reported,
         observed,
         trace,
-        warnings: claimWarnings({ id, reported }, shown.items),
+        warnings: claimWarnings(
+          { id, reported, passedBefore: this.passedOnOtherFiles(sessionId, id, shown) },
+          shown.items
+        ),
         later: this.updates(sessionId, id)
       }
     })
+  }
+
+  /** What had passed when the claim was made, if the files aren't the ones it was made on any more. */
+  private passedOnOtherFiles(
+    sessionId: string,
+    claimId: string,
+    { input }: VerificationChecklist
+  ): string[] {
+    const made = this.deps.records.claim(sessionId, claimId)
+    return made && (made.input.kind !== input.kind || made.input.id !== input.id)
+      ? made.standings.flatMap(({ item, status }) => (status === 'passed' ? [item] : []))
+      : []
   }
 
   private updates(sessionId: string, claimId: string): CompletionUpdate[] {
@@ -160,10 +177,10 @@ export class CompletionClaims {
             }
           ]
     })
-    // Files that are back as the chat found them need no check, and the pass was for other contents.
+    // Files that are back as the chat found them need no check, and the result was for other contents.
     const listed = new Set(judged.items.map(({ id }) => id))
     const gone = [...standing].flatMap(([item, from]): CompletionUpdate[] =>
-      from !== 'passed' || judged.omitted > 0 || listed.has(item)
+      !VERDICTS.has(from) || judged.omitted > 0 || listed.has(item)
         ? []
         : [{ item, from, to: 'stale', reason: 'input_changed', at: this.now(), evidence: [] }]
     )

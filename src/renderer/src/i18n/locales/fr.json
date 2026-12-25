@@ -12669,7 +12669,7 @@
           "extensionRow": "Modules dans {{value0}}",
           "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
-          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne collecte pas encore ces traces."
+          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne la collecte que si Observe est activé pour le projet, et s’en sert pour calculer le coût d’un chat."
         },
         "PluginStopChatsDialog": {
           "title": "Arrêter les chats en cours ?",
@@ -20109,7 +20109,7 @@
         "lastKnownRequirements": "Quirky ne peut pas lire les exigences approuvées. Voici les dernières lues.",
         "olderHost": "Le Quirky de cet hôte est plus ancien et ne peut pas vérifier ces modifications.",
         "warnContradicted": "Contredite : le dernier résultat sur ces fichiers est un échec",
-        "warnStale": "Périmée : le dernier résultat ne s’applique plus",
+        "warnStale": "Périmée : le résultat qu’elle avait ne s’applique plus",
         "warnMissing": "Manquante : aucun résultat pour ces fichiers",
         "warnPending": "En attente : elle n’est pas encore terminée",
         "warnUnsupported": "Non étayée : rien de vérifié ici ne confirme le travail",

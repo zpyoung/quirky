@@ -159,6 +159,8 @@ export type TraceCostReport = {
   childrenNotReported: number
   /** Totals of children that say no more than the children's own requests do. */
   childTotalsLeftOut: number
+  /** Turns that were under way when collection began, so what they did before isn't here. */
+  turnsPartlyCollected: number
   /** Recorded answers handed back. Nothing was billed for them. */
   replays: number
   /** What the history lacks, so the sums can be too low. */

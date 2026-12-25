@@ -166,6 +166,9 @@ the same events would give another number.
 
 - Pi makes two requests for a compaction that cuts a turn in half, and reports them as one.
 - Events past the age or size limit are gone, and the report says how many.
+- A turn that was under way when collection began, or began again after an erase, is only there from
+  that point on. The report counts such turns (`turnsPartlyCollected`). One that ended before the chat
+  learned that it is collected again is missing whole, and nothing counts it.
 - TrajectDB's `ANALYZE CACHE` isn't used. Run it yourself only on synthetic spans or on spans you allowed
   Observe to export. It can't see the fingerprints.
 
@@ -180,7 +183,9 @@ node config/scripts/pi-bolt-probe/run-trace-cost-checks.mjs <pi-bolt program>
 When an agent finishes a request, the host looks up that turn in the chat's own collection and puts
 its event IDs beside the checklist (`chat-turn-trace.ts`): the turn's end and its failed calls. That
 is an observation. It never passes a check and never clears a warning. With Observe off, the card
-says that only the chat's own record is known. An erase leaves the IDs in rows already written to
+says that only the chat's own record is known. It calls the record of a turn incomplete when
+collection began during that turn, when a limit removed events since the turn began, or when the
+turn's end hasn't arrived. An erase leaves the IDs in rows already written to
 the chat, where they no longer lead to anything.
 
 ## Export to TrajectDB

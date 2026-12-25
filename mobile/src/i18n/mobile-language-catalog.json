@@ -1715,11 +1715,11 @@
     "zh": "相互矛盾：这些文件的最近结果是失败"
   },
   "session.checks.warnStale": {
-    "es": "Obsoleta: el último resultado ya no es válido",
-    "fr": "Périmée : le dernier résultat ne s’applique plus",
-    "ja": "古い結果: 最新の結果はもう当てはまりません",
-    "ko": "오래됨: 마지막 결과가 더 이상 적용되지 않습니다",
-    "zh": "已过期：最近的结果不再适用"
+    "es": "Obsoleta: el resultado que tenía ya no es válido",
+    "fr": "Périmée : le résultat qu’elle avait ne s’applique plus",
+    "ja": "古い結果: 以前の結果はもう当てはまりません",
+    "ko": "오래됨: 이전 결과가 더 이상 적용되지 않습니다",
+    "zh": "已过期：之前的结果不再适用"
   },
   "session.checks.warnMissing": {
     "es": "Falta: no hay ningún resultado para estos archivos",

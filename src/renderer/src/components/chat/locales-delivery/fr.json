@@ -113,6 +113,7 @@
           "alsoChanged": "Aussi : {{changes}}",
           "requestsSilent": "Requêtes qui n’ont pas indiqué tous leurs jetons : {{number}}",
           "childrenSilent": "Agents enfants qui n’ont pas indiqué leur consommation : {{number}}",
+          "turnsPartly": "Tours qu’Observe n’a collectés qu’en partie : {{number}}",
           "eventsMissing": "Il manque à Observe des événements de ce projet.",
           "requests": "Requêtes au modèle",
           "input": "Entrée",
