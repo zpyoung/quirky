@@ -6,7 +6,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import type {
   KnowledgeChangeResult,
   ProjectKnowledgeInspection
@@ -22,6 +22,7 @@ import {
   linkPlugin,
   openNewChat,
   readChatTab,
+  reviewModules,
   send,
   startQuirky,
   visibleChat,
@@ -52,16 +53,17 @@ async function reopenKnowledge(page: Page): Promise<Locator> {
 const entryOf = (knowledge: Locator, text: string): Locator =>
   knowledge.locator('[data-knowledge-entry]').filter({ hasText: text })
 
-/** Allows both modules without the dialog, which the pinned context spec already goes through. */
-async function allowModules(page: Page, pluginDir: string): Promise<void> {
+/** Allows both modules, with a picture of where the dialog lists the newest ones. */
+async function allowModules(page: Page, testInfo: TestInfo, pluginDir: string): Promise<void> {
   mkdirSync(path.join(pluginDir, 'extension'))
   writeFileSync(path.join(pluginDir, 'extension', 'index.mjs'), 'export default () => {}\n')
   await page.evaluate(() => window.api.plugins.refresh())
-  const row = page.locator('[data-approval="extension:pi-bolt"]')
-  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+  const dialog = await reviewModules(page)
   await dialog.getByRole('checkbox', { name: /^Pinned context/ }).click()
-  await dialog.getByRole('checkbox', { name: /^Project knowledge/ }).click()
+  await expect(dialog.getByRole('checkbox', { name: /^Change impact/ })).toBeVisible()
+  const knowledge = dialog.getByRole('checkbox', { name: /^Project knowledge/ })
+  await knowledge.click()
+  await captureThemes(page, testInfo, 'project-knowledge-approval', knowledge)
   await dialog.getByRole('checkbox', { name: /^Allow untested versions/ }).click()
   await dialog.getByRole('button', { name: 'Allow modules' }).click()
   await expect(dialog).toBeHidden()
@@ -79,7 +81,7 @@ test('decide what a project remembers, on the desktop and from a phone', async (
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await allowModules(page, standIn.pluginDir)
+    await allowModules(page, testInfo, standIn.pluginDir)
     await closeSettings(page)
     const chat = await openNewChat(page)
     await send(page, chat, 'hello from quirky')
@@ -128,11 +130,16 @@ test('decide what a project remembers, on the desktop and from a phone', async (
     await expect(linked).toContainText('From Importer guide, revision r1')
     await knowledge.getByRole('button', { name: 'Add an entry' }).click()
     const words = knowledge.getByLabel('What the project should remember')
+    await expect(words).toBeFocused()
     await words.fill(`token ghp_${'a1B2'.repeat(9)}`)
     await knowledge.getByRole('button', { name: 'Save' }).click()
     await expect(knowledge.getByRole('alert')).toContainText('looks like a password or key')
+    const paths = knowledge.getByLabel('Files or folders, separated by commas')
+    await paths.fill('/src/retry.ts')
+    await expect(paths).toHaveAccessibleDescription(/from the project’s own folder/)
+    await captureThemes(page, testInfo, 'project-knowledge-form', words)
     await words.fill(OWN)
-    await knowledge.getByLabel('Files or folders, separated by commas').fill('src/retry.ts')
+    await paths.fill('./src/retry.ts')
     await knowledge.getByLabel('Names in the code, separated by commas').fill('retry01')
     await knowledge.getByRole('button', { name: 'Save' }).click()
     const own = entryOf(knowledge, OWN)
@@ -150,9 +157,11 @@ test('decide what a project remembers, on the desktop and from a phone', async (
     await captureThemes(page, testInfo, 'project-knowledge-held', stale)
     await expect.poll(onPhone).toEqual([`off: ${LINKED}`, `held: ${OWN}`])
     await stale.getByRole('button', { name: 'Still true' }).click()
+    await expect(stale).toBeFocused()
     await expect(stale).toContainText('Not sent')
     await stale.getByText('History', { exact: true }).click()
     await expect(stale).toContainText('You said it’s still true')
+    await captureThemes(page, testInfo, 'project-knowledge-history', stale)
 
     await stale.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(stale).toContainText('Its words and history are removed')
