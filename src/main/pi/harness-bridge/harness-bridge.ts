@@ -1,7 +1,7 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import {
   HARNESS_BRIDGE_LIMITS,
@@ -20,13 +20,14 @@ import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
 import {
   HarnessBridgeError,
   type HostHarnessModule,
   type HostModuleCall,
+  type PiToolReport,
   type RunBoundary
 } from './host-module'
 
@@ -69,14 +70,6 @@ type Connection = {
   hello: HarnessHello | null
   /** Set once welcome: the modules the extension was last told are on. */
   modules: ReadonlySet<string> | null
-}
-
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
 }
 
 export class HarnessBridge {
@@ -129,6 +122,17 @@ export class HarnessBridge {
   /** Pi reported a tool call, whose row is on its way to the chat. */
   toolStarted(toolCallId: string): void {
     this.tools.start(toolCallId)
+  }
+
+  /** The same, for the modules that go by what Pi itself says of a call. */
+  toolReported(report: PiToolReport, turnId: string | null): void {
+    const enabled = this.options.enabled()
+    for (const { contract, toolReported } of this.options.modules) {
+      if (enabled.has(contract.id) && this.connection?.modules?.has(contract.id)) {
+        const note: HostModuleCall['note'] = (text) => this.options.onNote?.(contract.id, text)
+        toolReported?.(report, { turnId, note })
+      }
+    }
   }
 
   readonly accept = (socket: Socket): void => {

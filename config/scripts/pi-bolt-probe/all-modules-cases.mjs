@@ -16,7 +16,8 @@ export const ALL_MODULES = [
   'pinned-context',
   'tool-selection',
   'present',
-  'language-tools'
+  'language-tools',
+  'edit-versions'
 ]
 export const RECALL = 'quirky_recall_output'
 export const FINDER = 'quirky_find_tools'

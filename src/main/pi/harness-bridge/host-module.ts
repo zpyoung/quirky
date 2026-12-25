@@ -64,10 +64,23 @@ type HostEvent = {
   stored(payload: unknown, call: HostModuleCall): void
 }
 
+/** A tool call as Pi's own output tells of it, whatever the extension says. */
+export type PiToolReport = {
+  phase: 'start' | 'end'
+  toolCallId: string
+  toolName: string
+  /** With `start`: what the model asked for. */
+  args?: unknown
+  /** With `end`: it failed, or it never ran. */
+  isError?: boolean
+}
+
 export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** Told only while the module is on. */
+  toolReported?(report: PiToolReport, call: Pick<HostModuleCall, 'turnId' | 'note'>): void
   /** Lets go of what the module holds: a person turned it off, or its process is over. */
   stopped?(): void
 }

@@ -743,6 +743,19 @@ An answer is about the text that is in the file when it arrives; an older one is
 with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
 of the process drops the questions under way and gives the servers back.
 
+#### Versions around an edit
+
+`edit-versions` lets Quirky save what a file held right before and after a call of Pi's `edit` or `write`.
+
+- **`before`** and **`after`** name the call and hold Pi while Quirky reads the file. They carry no
+  contents, and an edit runs whether or not they are answered.
+- Quirky takes the requested change from Pi's own output. It keeps the versions only if that change, applied
+  to the earlier text, gives exactly the later text and nothing else was seen in the file meanwhile.
+- A call whose id the chat used before has no version either, because the messages of the two can't be told apart.
+- Any other change can only be reviewed, and a row in the chat says `Not captured` with the file and the reason.
+- `src/main/pi/harness-bridge/edit-versions.ts` holds the limits: 50 turns and 32 MB for a chat, 256 MB for
+  a host, 5 MB for a file. The oldest turns go first, and deleting the chat deletes its versions.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the

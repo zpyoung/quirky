@@ -48,6 +48,7 @@ export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
+export { replayableEdits } from './src/main/pi/harness-bridge/edit-replay'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
@@ -664,6 +665,10 @@ export async function openHost(
           .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
           .all(),
       commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
+      /** What the host saved of the chat's edits. */
+      editVersions: harnessRecords.editVersions,
+      /** What deleting the chat does to these records. */
+      forget: () => harnessRecords.forget(sessionId),
       commandsWaiting: () => harnessRecords.unconfirmedCommands(sessionId),
       writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
       writeOwnExtension: (name, source) => writeFileSync(path.join(ownExtensions, name), source),

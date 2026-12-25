@@ -56,14 +56,20 @@ function fileSignature(stats: BigIntStats): string {
   return [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(':')
 }
 
+/** Which file a signature is of, whatever it held, and when it last changed. */
+export function readFileSignature(signature: string): { file: string; changedAtMs: number } {
+  const [device, inode, , , changedAtNs] = signature.split(':')
+  return { file: `${device}:${inode}`, changedAtMs: Number(changedAtNs) / 1e6 }
+}
+
 /** Reads one file under `root` without following a link, or says why it cannot. */
 export async function readContainedSource(
   root: string,
   relativePath: string,
   checkDirectory: SourceDirectoryCheck,
-  signal: AbortSignal
+  signal: AbortSignal,
+  limit: number = SOURCE_SNAPSHOT_LIMITS.fileBytes
 ): Promise<ContainedSourceRead> {
-  const limit = SOURCE_SNAPSHOT_LIMITS.fileBytes
   const path = posix.join(root, relativePath)
   try {
     const parent = await checkDirectory(parentOf(relativePath))
