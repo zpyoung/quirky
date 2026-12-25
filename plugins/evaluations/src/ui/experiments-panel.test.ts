@@ -342,6 +342,31 @@ it('calls an attempt that cost too much over the limit, not out of time', async 
   expect(text()).not.toContain('Ran out of time')
 })
 
+it.each([
+  ['Worse than the baseline', ['metric_worse', 'no_improvement']],
+  ['Breaks a condition it must meet', ['limit_failed', 'metric_worse', 'primary_better']],
+  ['No better than the baseline', ['no_improvement', 'cost_unknown']]
+])('says “%s” for the reason that decided, not for one after it', async (verdict, codes) => {
+  const candidate = {
+    armId: 'b',
+    outcome: 'rejected',
+    reasons: codes.map((code) => ({ code, subject: 'cost' })),
+    coverage: { units: 2, plannedPairs: 2, completePairs: 2, omittedPairs: 0 },
+    unmet: [],
+    metrics: [],
+    leftOut: []
+  }
+  withExperiment(
+    { state: 'finished', folders: 0 },
+    { results: { unscored: 0, candidates: [candidate], arms: [], repairs: [], frontierId: null } }
+  )
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() =>
+    expect(document.querySelector('[aria-label="Setup b"] strong')?.textContent).toBe(verdict)
+  )
+})
+
 it('says that a folder is gone, and asks for nothing about it', async () => {
   folders = [{ ...folder(1), path: null }]
   await openFolderPage()

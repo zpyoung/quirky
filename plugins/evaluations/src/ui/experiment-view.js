@@ -271,19 +271,18 @@ export function measured(context, unit, { value, uncertainty }) {
     : `${text} (${low === null ? '?' : amountText(context, unit, low)} – ${high === null ? '?' : amountText(context, unit, high)})`
 }
 
-/** A rejection has more than one meaning, and only one of them is "worse". */
-function verdictText({ t }, { outcome, reasons }) {
+const REJECTIONS = new Map([
+  ['constraint_failed', 'experiments.breaks'],
+  ['limit_failed', 'experiments.breaks'],
+  ['no_improvement', 'experiments.noBetter']
+])
+
+/** The worker puts what decided first. The reasons after it only add to that. */
+function verdictText({ t }, { outcome, reasons: [deciding] }) {
   if (outcome !== 'rejected') {
     return t(outcome === 'eligible' ? 'experiments.better' : 'experiments.notEnough')
   }
-  const codes = reasons.map(({ code }) => code)
-  return t(
-    codes.includes('constraint_failed')
-      ? 'experiments.breaks'
-      : codes.includes('no_improvement')
-        ? 'experiments.noBetter'
-        : 'experiments.worse'
-  )
+  return t(REJECTIONS.get(deciding?.code) ?? 'experiments.worse')
 }
 
 function candidateSection(candidate, context) {
