@@ -415,9 +415,14 @@ export async function recheckAcceptedProof(
     ).length
     if (spent >= policy.max + (checked.extraRechecks ?? 0)) {
       found.isExhausted = true
-      ask(
-        `${proof.change ?? `The ${prior.name} result no longer matches ${member.label}.`} Its check has already run again ${spent} ${spent === 1 ? 'time' : 'times'}, and the work keeps changing.`
-      )
+      const again = `Its check has already run again ${spent} ${spent === 1 ? 'time' : 'times'}`
+      if (failed && proof.change) {
+        found.asks.push({ stageId: prior.id, memberKey, change: `${proof.change} ${again}.` })
+      } else {
+        ask(
+          `${proof.change ?? `The ${prior.name} result no longer matches ${member.label}.`} ${again}, and the work keeps changing.`
+        )
+      }
       continue
     }
     hasRun = true

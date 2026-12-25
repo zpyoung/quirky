@@ -7,7 +7,9 @@ import {
 } from '@quirky/plugin-sdk/check-results'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
+import { brokenProofText } from '../engine/broken-proof'
 import type { MemberGateCheckResult, PipelineRunRecord } from '../engine/run-state'
+import { coveredCriteria } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 import { gateCheckExpectation, gateCheckName, type GateCheckBindings } from './gate-check-result'
 import { gateExpectedMembers } from './gate-expected-members'
@@ -18,7 +20,7 @@ export type MemberObservations = ReadonlyMap<string, ExecutionSnapshotStateResul
 export type AcceptedProof = CheckApplicability & {
   stageId: string
   memberKey: string
-  /** Says what changed, when the proof no longer covers the member and nothing else does. */
+  /** Says what changed or what fails now, when nothing else covers the member. */
   change: string | null
   /** An owner's answer stands for it, whatever the check says. */
   covered: boolean
@@ -263,16 +265,20 @@ export function assessAcceptedProof(
         ? [...machine.reasons, 'approval_input_changed']
         : machine.reasons
       const accepted = bound.at(-1)?.decision.inputs?.[memberKey] ?? machine.head
+      const failed = prior.recheck && reasons.includes('status_failed') ? machine.result : null
+      const requirements = coveredCriteria(run.requirements, prior.id)
+      const change = failed
+        ? brokenProofText(run, { ...failed, stageId: prior.id, requirements })
+        : applicability === 'stale'
+          ? changeText(prior, member, accepted, now, reasons)
+          : null
       return [
         {
           stageId: prior.id,
           memberKey,
           applicability,
           reasons,
-          change:
-            applicability === 'stale' && !covered
-              ? changeText(prior, member, accepted, now, reasons)
-              : null,
+          change: covered ? null : change,
           covered,
           result: machine.result
         }

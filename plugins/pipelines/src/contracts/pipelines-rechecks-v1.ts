@@ -134,9 +134,9 @@ const strategyReportSchema = z.strictObject({
 
 const policyReportSchema = z.strictObject({
   runs: count,
-  /** Cards that asked the owner about proof that no longer matched. */
+  /** Cards that asked the owner about proof that no longer held. */
   ownerQuestions: count,
-  /** Of those, the ones approved without another check. */
+  /** Of those, the ones accepted without a pass. */
   acceptedUnchecked: count,
   /** Failures that only running an accepted check again could show. */
   regressionsFound: count

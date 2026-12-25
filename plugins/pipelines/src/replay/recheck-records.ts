@@ -5,7 +5,7 @@ import type {
 } from '../contracts/pipelines-rechecks-v1'
 import type { EvidenceRecord } from '../contracts/replay-records-v2'
 import { pipelineUsesRechecks } from '../domain/pipeline-schema'
-import type { PipelineRunRecord } from '../engine/run-state'
+import type { PipelineRunRecord, StageRecheck } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
 import { REPLAY_PAGE_BYTES } from './evidence-ledger'
 import { recheckFindings, requirementRecords } from './requirement-proof'
@@ -29,6 +29,13 @@ export function repairStrategy(
   return strategies.get(repairs.at(-1) ?? '') ?? UNTRACKED
 }
 
+/** A check that a restart cut short is still saved as running, and its stage may never check again. */
+function outcomeNow(run: PipelineRunRecord, { outcome, neededBy }: StageRecheck) {
+  const isChecking =
+    run.status === 'running' && run.stages[neededBy.stageId]?.status === 'checking-gate'
+  return outcome === 'running' && !isChecking ? 'interrupted' : outcome
+}
+
 export function recheckRecords(
   run: PipelineRunRecord,
   evidence: readonly EvidenceRecord[]
@@ -48,7 +55,7 @@ export function recheckRecords(
         repairs: recheck.repairs,
         strategy: recheck.keptSession ? 'continue' : repairStrategy(recheck.repairs, strategies),
         requirements: recheck.requirements ?? null,
-        outcome: recheck.outcome,
+        outcome: outcomeNow(run, recheck),
         checkKey: recheck.result === undefined ? null : checkKey(run.runId, id, recheck.result),
         startedAt: recheck.startedAt,
         finishedAt: recheck.finishedAt,

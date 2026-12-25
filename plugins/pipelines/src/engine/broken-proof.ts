@@ -12,7 +12,13 @@ export function affectedRequirements(ids: readonly string[]): string {
 /** Says which earlier stage stopped passing, where, and for which requirements. */
 export function brokenProofText(
   run: PipelineRunRecord,
-  { stageId, memberKey, inputFingerprint, reason, requirements }: BrokenProof
+  {
+    stageId,
+    memberKey,
+    inputFingerprint,
+    reason,
+    requirements
+  }: Pick<BrokenProof, 'stageId' | 'memberKey' | 'inputFingerprint' | 'reason' | 'requirements'>
 ): string {
   const name = run.definition.stages.find(({ id }) => id === stageId)?.name ?? stageId
   const at = inputFingerprint ? ` at ${inputFingerprint.slice(0, 8)}` : ''

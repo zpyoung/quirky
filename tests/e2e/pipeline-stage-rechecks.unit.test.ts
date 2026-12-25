@@ -258,6 +258,62 @@ it('keeps the proof of an unaffected workspace when the workstream gains one mid
   f.db.close()
 })
 
+it('calls a requirement partly met while one workspace fails its check', async () => {
+  const f = setupFeature(TWO)
+  const { runId } = await f.engine.apply(project, {
+    scopeId: 'ws_1',
+    pipelineId: 'feature',
+    startStageId: 'implement',
+    operationId: 'apply',
+    launchContext: {
+      requirements: { ...requirements, criteria: [{ id: 'HEIM-REQ-1', stages: ['implement'] }] }
+    }
+  })
+  await f.advance(runId, 'implement')
+  f.moveTo(B, 'service')
+  await f.review(runId)
+  f.runSnapshot.mockResolvedValueOnce({ ...ran(1, 'FAIL'), headBefore: B, headAfter: B })
+
+  expect((await f.advance(runId, 'review')).outcome).toBe('failed')
+  expect(
+    recheckPage(f.read(runId), [], undefined).records.find(({ record }) => record === 'requirement')
+  ).toMatchObject({
+    state: 'partial',
+    proofs: [
+      { member: { key: 'service' }, result: 'failed', commit: B },
+      { member: { key: 'web' }, result: 'passed', commit: A }
+    ]
+  })
+  f.db.close()
+})
+
+it('names the broken check when the owner is asked to accept the review as it is', async () => {
+  const f = setupRechecks()
+  const runId = await f.start()
+  f.moveTo(B)
+  f.broken.add(B)
+  await f.reviewAt(runId)
+  for (const reviewer of ['one', 'two']) {
+    await f.engine.recordReviewerVerdict(project, {
+      runId,
+      stageId: 'review',
+      bySessionId: `tool:${reviewer}`,
+      status: 'fail',
+      findingKeys: ['goal-is-wrong'],
+      summary: 'The goal is wrong.'
+    })
+  }
+
+  expect(f.cards(runId)).toMatchObject([{ kind: 'round-cap', covers: ['fix'] }])
+  expect(f.lastBody()).toContain(
+    'Fix no longer passes on service at bbbbbbbb. This affects HEIM-REQ-1.'
+  )
+  await f.answer(runId, 'review', 'accept')
+  expect(f.read(runId).currentStageId).toBe('draft-pr')
+  expect(f.of(runId, 'requirement')[0]).toMatchObject({ state: 'missing' })
+  f.db.close()
+})
+
 describe('a result that comes back after things moved on', () => {
   it('never carries over to the commit that replaced the one it checked', async () => {
     const f = setupRechecks()
@@ -287,7 +343,7 @@ describe('a result that comes back after things moved on', () => {
     f.db.close()
   })
 
-  it('counts a check that a restart cut short, and runs it again', async () => {
+  const restartMidCheck = async () => {
     const f = setupRechecks()
     const runId = await f.start()
     f.moveTo(B)
@@ -298,6 +354,22 @@ describe('a result that comes back after things moved on', () => {
     await f.reviewAt(runId)
     f.runs.commitRun(saved)
     expect(f.of(runId, 'recheck')).toMatchObject([{ outcome: 'running', finishedAt: null }])
+    return { f, runId }
+  }
+
+  it('never shows a check as running once a restarted run was stopped', async () => {
+    const { f, runId } = await restartMidCheck()
+    await f.engine.stopRun(project, runId, 'stopped')
+
+    expect(f.of(runId, 'recheck')).toMatchObject([{ outcome: 'interrupted' }])
+    expect(recheckReport(f.runs, project).strategies).toMatchObject([
+      { rechecks: { interrupted: 1 } }
+    ])
+    f.db.close()
+  })
+
+  it('counts a check that a restart cut short, and runs it again', async () => {
+    const { f, runId } = await restartMidCheck()
 
     expect((await f.advance(runId, 'review')).outcome).toBe('passed')
     expect(f.of(runId, 'recheck').map(({ outcome }) => outcome)).toEqual(['interrupted', 'passed'])
@@ -327,6 +399,24 @@ describe('when the work keeps changing', () => {
 
     expect((await f.advance(runId, 'review')).outcome).toBe('passed')
     expect(f.of(runId, 'recheck').at(-1)).toMatchObject({ to: C, outcome: 'passed' })
+    f.db.close()
+  })
+
+  it('says that the check still fails when only the repeats of a known failure are used up', async () => {
+    const f = setupRechecks(WORKTREE, { max: 1 })
+    const runId = await f.start()
+    f.moveTo(B)
+    f.broken.add(B)
+    await f.reviewAt(runId)
+    await f.advance(runId, 'review')
+    await f.advance(runId, 'review')
+    await f.answer(runId, 'review', 'keep-trying')
+
+    expect((await f.advance(runId, 'review')).outcome).toBe('needs-approval')
+    expect(f.lastBody()).toContain(
+      'Fix no longer passes on service at bbbbbbbb. This affects HEIM-REQ-1. Its check has already run again 1 time.'
+    )
+    expect(f.lastBody()).not.toContain('keeps changing')
     f.db.close()
   })
 
