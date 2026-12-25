@@ -112,6 +112,15 @@ test('the packed plugin keeps entries and collections per scope across a restart
     ).value.items.map(({ id }) => id)
   assert.deepEqual(await linkedResults(), [resourceId])
 
+  const pin = { id: resourceId, expectedRevision: 1, pinned: true }
+  assert.equal((await call('resources.pin', scopes[0], pin)).ok, true)
+  const written = { expectedRevision: 1, lastOutcome: 'Cutover done', nextStep: 'Watch errors' }
+  assert.equal((await call('home.note', scopes[0], written)).ok, true)
+  const homeOf = async (projectKey) => {
+    const { note, pins } = (await call('home.read', projectKey)).value
+    return [note.nextStep, pins.items.map(({ entry }) => entry.id)]
+  }
+
   const beforeRestart = invoke
   plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
@@ -119,6 +128,12 @@ test('the packed plugin keeps entries and collections per scope across a restart
     beforeRestart('resources.list', context(scopes[0]), { projectKey: scopes[0] }),
     /stale_generation/
   )
+  assert.deepEqual(await homeOf(scopes[0]), ['Watch errors', [resourceId]])
+  assert.deepEqual(await homeOf(scopes[1]), [null, []])
+  const sidebar = await invoke('home.sidebar', context(scopes[0]), {})
+  assert.deepEqual(sidebar.sidebarItems, [
+    { projectKey: scopes[0], resourceId: 'home', title: 'Release', description: 'Watch errors' }
+  ])
   for (const projectKey of scopes) {
     const { value } = await call('resources.list', projectKey)
     assert.deepEqual(value.items.map(({ source }) => source.url).sort(), [...targets].sort())

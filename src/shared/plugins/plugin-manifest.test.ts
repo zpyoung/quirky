@@ -296,6 +296,25 @@ it('lets a plugin review picked items only with the contract, the permission and
   }
 })
 
+it('lets a plugin read what a project is doing only with the contract and the permission', () => {
+  const activity = {
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { projects: 1, invocation: 1, projectActivity: 1 },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'projectActivity:read' }]
+  }
+  expect(parsePluginManifest(manifest(activity))).toMatchObject({ ok: true })
+  for (const overrides of [
+    { requires: { projects: 1, invocation: 1 } },
+    { capabilities: [{ kind: 'projects:read' }] },
+    { requires: { projectActivity: 1 }, capabilities: [{ kind: 'projectActivity:read' }] }
+  ]) {
+    expect(parsePluginManifest(manifest({ ...activity, ...overrides }))).toMatchObject({
+      ok: false
+    })
+  }
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(
