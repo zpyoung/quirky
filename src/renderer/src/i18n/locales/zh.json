@@ -18542,6 +18542,13 @@
         }
       }
     },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "不保存就关闭？",
+        "closeDescription": "以下文件在“查看所有更改”中有未保存的编辑内容。关闭窗口将丢弃这些内容。",
+        "discardEdits": "丢弃编辑内容"
+      }
+    },
     "workspace": {
       "cleanup": {
         "confirm": {

@@ -23,6 +23,9 @@ export type CombinedDiffDraft = {
   filePath: string
 }
 
+/** The text of an unsaved section edit whose workspace is gone. */
+export type RemovedCombinedDiffDraft = { filePath: string; dirtyDraftContent: string }
+
 type CombinedDiffViewMemory = {
   worktreeId: string
   succession?: CombinedDiffViewSuccessionTag
@@ -385,11 +388,26 @@ export function renameCombinedDiffViewOwner(oldWorktreeId: string, newWorktreeId
   announceDraftChanges()
 }
 
-/** A deleted workspace cannot restore its cached file bodies. Ordinary tab closes keep them. */
-export function forgetCombinedDiffViewsForWorktrees(worktreeIds: Iterable<string>): void {
+/**
+ * A deleted workspace cannot restore its cached file bodies. Ordinary tab closes keep them.
+ * Returns the unsaved edits it dropped, which have no other copy.
+ */
+export function forgetCombinedDiffViewsForWorktrees(
+  worktreeIds: Iterable<string>
+): RemovedCombinedDiffDraft[] {
   const removed = new Set(worktreeIds)
+  const drafts: RemovedCombinedDiffDraft[] = []
   for (const [viewKey, memory] of memoryByViewKey) {
     if (removed.has(memory.worktreeId)) {
+      const { owner, view } = memory
+      if (owner && view) {
+        for (const section of view.sections.filter(hasUnsavedEdit)) {
+          drafts.push({
+            filePath: joinPath(owner.rootPath, section.path),
+            dirtyDraftContent: section.modifiedContent
+          })
+        }
+      }
       memoryByViewKey.delete(viewKey)
     }
   }
@@ -400,6 +418,7 @@ export function forgetCombinedDiffViewsForWorktrees(worktreeIds: Iterable<string
     }
   }
   announceDraftChanges()
+  return drafts
 }
 
 export function clearCombinedDiffViewMemory(): void {
