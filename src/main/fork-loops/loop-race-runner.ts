@@ -16,7 +16,14 @@ import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-st
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { measureRaceContents } from './loop-race-check'
-import { judgeRace, keptReason, unknownsOf } from './loop-race-judgement'
+import {
+  judgeRace,
+  mayBeCheckedLater,
+  missingCopies,
+  raceEnd,
+  unknownsOf
+} from './loop-race-judgement'
+import { raceInputsRefusal } from './loop-race-inputs'
 import type { RaceStart, StoredRace, StoredRaceWorker } from './loop-race-records'
 import type { RaceResultApplier } from './loop-race-application'
 import {
@@ -169,6 +176,14 @@ export class RaceRun {
     const { store } = this.deps
     const loop = this.loop()
     const start = this.startOf(race)
+    const refusal = await raceInputsRefusal(this.deps, loop, start)
+    if (refusal) {
+      this.deps.ledger.atomically(() => {
+        this.cancelUnsent(race, raceRefusalText(refusal))
+        store.move(race, 'checking')
+      })
+      return
+    }
     const { workspace } = await this.deps.targets(loop.worktreeId)
     const before = await branchesOf(workspace.workspacePath)
     const workers = store
@@ -273,7 +288,12 @@ export class RaceRun {
     }
     const report = judgeRace(start, startMeasured, workers, await this.filesOf(workers))
     const next = workers.filter(({ wave, state }) => wave === race.wave + 1 && state === 'reserved')
-    if (next.length > 0 && !this.control.isPausing() && now() < (race.deadlineAt ?? 0)) {
+    if (
+      missingCopies(workers) === null &&
+      next.length > 0 &&
+      !this.control.isPausing() &&
+      now() < (race.deadlineAt ?? 0)
+    ) {
       const current = workers.find(({ wave }) => wave === race.wave)?.parentSeq ?? start.checkpoint
       const picked = report.kind === 'selected' ? report.picked : null
       const parentSeq = nextWaveParent(
@@ -298,37 +318,16 @@ export class RaceRun {
     }
     this.deps.ledger.atomically(() => {
       this.cancelUnsent(race, RACE_WORKER_REASONS['race-ended'])
-      const selected = report.picked
       const unchecked = workers.filter(({ state }) => state === 'submitted')
-      const mayBeCheckedLater = report.kind === 'kept' && unchecked.length > 0
-      if (!mayBeCheckedLater) {
+      if (!mayBeCheckedLater(report, workers)) {
         for (const worker of unchecked) {
           store.moveWorker(worker, 'unverified', {
             reason: RACE_WORKER_REASONS['race-out-of-time']
           })
         }
       }
-      if (workers.every(({ ran }) => ran === null)) {
-        const isPaused = workers.some(({ reason }) => reason === RACE_WORKER_REASONS['loop-paused'])
-        store.move(race, isPaused ? 'cancelled' : 'failed', {
-          reason: RACE_REASONS[isPaused ? 'loop-paused' : 'none-started'],
-          report
-        })
-      } else if (mayBeCheckedLater) {
-        store.move(race, 'interrupted', { reason: RACE_REASONS['out-of-time'] })
-      } else if (race.purpose === 'compare') {
-        store.move(race, 'compared', { report, selected })
-      } else if (report.kind === 'kept') {
-        store.move(race, 'kept', { reason: keptReason(start, startMeasured, workers), report })
-      } else if (report.kind === 'choose') {
-        store.move(race, 'needs-choice', {
-          reason: RACE_REASONS['needs-person'],
-          report,
-          selected
-        })
-      } else {
-        store.move(race, 'selected', { report, selected })
-      }
+      const { state, patch } = raceEnd(race, start, startMeasured, workers, report)
+      store.move(race, state, patch)
     })
   }
 

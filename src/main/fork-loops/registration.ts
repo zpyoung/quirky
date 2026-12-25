@@ -253,6 +253,10 @@ export function startLoops(
     meterFor,
     changed
   })
+  const readResource = createLoopFrozenInputs(
+    currentPluginService,
+    (loopId) => loopStore.getLoop(loopId)?.name
+  )
   const observer = createIterationObserver({
     runtime,
     hookSource: agentHookServer,
@@ -283,6 +287,7 @@ export function startLoops(
       targets
     }),
     targets,
+    readResource,
     setupPolicy: (worktreeId) => setupPolicyIn(store, worktreeId),
     meterFor,
     changed,
@@ -299,10 +304,7 @@ export function startLoops(
       handoffs: {
         records: new LoopHandoffRecords(database),
         advice: refereeHandoffAdvice(loopStore, refereeRecords),
-        readResource: createLoopFrozenInputs(
-          currentPluginService,
-          (loopId) => loopStore.getLoop(loopId)?.name
-        )
+        readResource
       },
       referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),

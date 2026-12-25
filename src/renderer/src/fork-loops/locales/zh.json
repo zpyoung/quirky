@@ -1265,9 +1265,15 @@
             "agentNotEligible": "有智能体无法在此启动。{{reason}}",
             "raceOpen": "此循环的上一场竞赛尚未结束。",
             "staleRevision": "您查看之后循环已更改。请检查后重试。",
-            "notComparable": "自第一场竞赛以来，目标或机器已更改，因此无法比较两者。",
+            "notComparable": "自第一场竞赛以来，目标、机器或循环所用的材料已更改，因此无法比较两者。",
             "comparisonApplies": "重复先前竞赛的竞赛从旧文件开始，因此无法应用其结果。",
             "comparisonWaves": "请选择能平均分配参与者、且第一场竞赛未使用过的批次数。",
+            "copyWithdrawn": "每个参与者都需要相同的材料，但精确副本 {{number}} 已不再获得允许。",
+            "copyUnconfirmed": "每个参与者都需要相同的材料，但 Quirky 无法确认精确副本 {{number}} 是否获得允许。",
+            "copyExpired": "每个参与者都需要相同的材料，但精确副本 {{number}} 已过期。",
+            "copyDeleted": "每个参与者都需要相同的材料，但精确副本 {{number}} 已被删除。",
+            "copyChanged": "每个参与者都需要相同的材料，但精确副本 {{number}} 与批准的内容不一致。",
+            "copyUnavailable": "每个参与者都需要相同的材料，但精确副本 {{number}} 不可用。",
             "startUnmeasurable": "Quirky 无法在新副本中测量目标：{{reason}}"
           },
           "apply": {

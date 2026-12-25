@@ -113,7 +113,7 @@ class RaceTerminal implements RaceSession {
     return { ...this.launched, sessionId: this.sessionId() }
   }
 
-  async send(prompt: string, signal: AbortSignal): Promise<void> {
+  async send(compose: () => Promise<string>, signal: AbortSignal): Promise<void> {
     const { runtime, inputAttribution, now, sleep = abortableSleep, pollMs } = this.deps
     const { paneKey } = this.launched
     try {
@@ -122,7 +122,11 @@ class RaceTerminal implements RaceSession {
         const activity = readAgentActivity(this.deps, paneKey)
         if (activity === 'idle' && !isUserTyping(this.deps, paneKey)) {
           try {
-            this.sentAt = at
+            const prompt = await compose()
+            if (signal.aborted) {
+              break
+            }
+            this.sentAt = now()
             return await sendAgentPrompt(runtime, inputAttribution, this.pane, prompt, now, at)
           } catch (error) {
             if (error instanceof LoopAgentAwaitingUserError) {

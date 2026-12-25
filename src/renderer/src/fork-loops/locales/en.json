@@ -1265,9 +1265,15 @@
             "agentNotEligible": "An agent can't start here. {{reason}}",
             "raceOpen": "This loop's last race isn't finished.",
             "staleRevision": "The loop has changed since you looked. Check it and try again.",
-            "notComparable": "The goal or the machine has changed since the first race, so the two can't be compared.",
+            "notComparable": "The goal, the machine or the loop's inputs have changed since the first race, so the two can't be compared.",
             "comparisonApplies": "A race that repeats an earlier one starts from old files, so its result can't be applied.",
             "comparisonWaves": "Choose a number of waves that splits the workers evenly and that the first race did not use.",
+            "copyWithdrawn": "Every worker needs the same inputs, but exact copy {{number}} is no longer allowed.",
+            "copyUnconfirmed": "Every worker needs the same inputs, but Quirky couldn't confirm that exact copy {{number}} is allowed.",
+            "copyExpired": "Every worker needs the same inputs, but exact copy {{number}} has expired.",
+            "copyDeleted": "Every worker needs the same inputs, but exact copy {{number}} was deleted.",
+            "copyChanged": "Every worker needs the same inputs, but exact copy {{number}} doesn't match what was approved.",
+            "copyUnavailable": "Every worker needs the same inputs, but exact copy {{number}} isn't available.",
             "startUnmeasurable": "Quirky couldn't measure the goal in a fresh copy: {{reason}}"
           },
           "apply": {

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import type { HandoffResourceFound, HandoffResourceRef } from '../../packages/plugin-sdk/handoff'
 import type { RaceBinding } from '../../shared/fork-loops/loop-race'
 import type { LoopRaceConfig } from '../../shared/fork-loops/loop-race-config'
 import type { LoopCheckpointPolicy } from '../../shared/fork-loops/loop-checkpoint-policy'
@@ -198,6 +199,8 @@ export function createRaceWorld(options: {
     scripts: options.scripts,
     /** Runs before each check, in its worktree. */
     onCheck: (_command: string, _root: string): void => undefined,
+    /** What Project Resources answers about an exact copy. */
+    readCopy: async (_ref: HandoffResourceRef): Promise<HandoffResourceFound | null> => null,
     /** Lanes whose agent nobody sees end. */
     unseenLanes: new Set<number>(),
     setupPolicy: 'run-by-default' as SetupRunPolicy | null,
@@ -403,8 +406,9 @@ export function connect(
       let prompt = ''
       return {
         binding: agent.binding,
-        send: async (text) => {
+        send: async (compose) => {
           database.assertAlive()
+          const text = await compose()
           const sent = store.openRace(LOOP)
           const row = sent && store.workers(sent.id).find((worker) => worker.lane === lane)
           world.prompts.push({ lane, opId: row?.opId ?? null, text })
@@ -471,6 +475,7 @@ export function connect(
       targets
     }),
     targets,
+    readResource: (ref) => world.readCopy(ref),
     setupPolicy: (worktreeId) => {
       if (world.isFolder) {
         throw new Error(`no repository of ${worktreeId}`)

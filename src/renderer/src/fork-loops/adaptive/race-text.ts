@@ -312,8 +312,10 @@ export function workerReasonText(reason: string): string {
       )
     case 'unseen':
       return workerStateText({ state: 'unknown-end', duplicateOf: null })
-    case null:
-      return hostIneligibleText(reason) ?? reason
+    case null: {
+      const refusal = raceRefusalFrom(reason)
+      return refusal ? raceRefusalMessage(refusal) : (hostIneligibleText(reason) ?? reason)
+    }
   }
 }
 

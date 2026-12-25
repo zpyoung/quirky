@@ -1265,9 +1265,15 @@
             "agentNotEligible": "Un agent ne peut pas démarrer ici. {{reason}}",
             "raceOpen": "La dernière course de cette boucle n’est pas terminée.",
             "staleRevision": "La boucle a changé depuis que vous l’avez consultée. Vérifiez-la et réessayez.",
-            "notComparable": "L’objectif ou la machine a changé depuis la première course, donc les deux ne peuvent pas être comparées.",
+            "notComparable": "L’objectif, la machine ou les éléments fournis à la boucle ont changé depuis la première course, donc les deux ne peuvent pas être comparées.",
             "comparisonApplies": "Une course qui en répète une autre part d’anciens fichiers, donc son résultat ne peut pas être appliqué.",
             "comparisonWaves": "Choisissez un nombre de vagues qui répartit également les participants et que la première course n’a pas utilisé.",
+            "copyWithdrawn": "Tous les participants ont besoin des mêmes éléments, mais la copie exacte {{number}} n’est plus autorisée.",
+            "copyUnconfirmed": "Tous les participants ont besoin des mêmes éléments, mais Quirky n’a pas pu confirmer que la copie exacte {{number}} est autorisée.",
+            "copyExpired": "Tous les participants ont besoin des mêmes éléments, mais la copie exacte {{number}} a expiré.",
+            "copyDeleted": "Tous les participants ont besoin des mêmes éléments, mais la copie exacte {{number}} a été supprimée.",
+            "copyChanged": "Tous les participants ont besoin des mêmes éléments, mais la copie exacte {{number}} ne correspond pas à ce qui a été approuvé.",
+            "copyUnavailable": "Tous les participants ont besoin des mêmes éléments, mais la copie exacte {{number}} n’est pas disponible.",
             "startUnmeasurable": "Quirky n’a pas pu mesurer l’objectif dans une nouvelle copie : {{reason}}"
           },
           "apply": {

@@ -154,7 +154,7 @@ describe('the agent of a race worker', () => {
       h.state.clock += MINUTE
       return { kind: 'settled', settledAt: h.state.clock }
     })
-    await session.send('work', signal)
+    await session.send(async () => 'work', signal)
     expect(await session.observe(signal)).toMatchObject({ kind: 'settled' })
     expect(session.waitedMs()).toBe(5 * MINUTE)
     expect(asked).toEqual([true, false])
@@ -164,7 +164,7 @@ describe('the agent of a race worker', () => {
     const { h, open, signal, asked } = world()
     const session = await open()
     h.typing.busy = 3
-    await session.send('work', signal)
+    await session.send(async () => 'work', signal)
     expect(h.prompts).toEqual([{ handle: 'term-1', prompt: 'work' }])
     expect(session.waitedMs()).toBeGreaterThan(0)
     // whoever types there needs no notice about it
@@ -176,8 +176,21 @@ describe('the agent of a race worker', () => {
       ending.abort()
       return true
     })
-    await expect(session.send('more', ending.signal)).rejects.toThrow('stopped before')
+    await expect(session.send(async () => 'more', ending.signal)).rejects.toThrow('stopped before')
     expect(h.prompts).toHaveLength(1)
+  })
+
+  it('composes the prompt again for each try, and writes nothing once it may not', async () => {
+    const { h, open, signal } = world()
+    const session = await open()
+    h.runtime.sendTerminalAgentPrompt.mockRejectedValueOnce(new Error('agent_prompt_blocked'))
+    const compose = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('work')
+      .mockRejectedValueOnce(new Error('no longer allowed'))
+    await expect(session.send(compose, signal)).rejects.toThrow('no longer allowed')
+    expect(h.runtime.sendTerminalAgentPrompt).toHaveBeenCalledTimes(1)
+    expect(h.prompts).toEqual([])
   })
 
   it('counts as stopped only when the host saw it go', async () => {

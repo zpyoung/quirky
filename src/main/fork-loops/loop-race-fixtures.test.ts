@@ -110,6 +110,8 @@ class StoredReplay {
       environment: 'here',
       protectedPaths: [],
       prompt: 'go',
+      inputs: null,
+      copies: null,
       queueItemId: null,
       setup: 'none'
     }

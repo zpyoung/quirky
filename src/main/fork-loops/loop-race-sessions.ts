@@ -9,11 +9,11 @@ export type RaceSession = {
   /** What really started, never what was asked for. */
   binding: RaceBinding
   /**
-   * Writes the prompt once. It throws `LoopPromptOutcomeUnknownError` when the agent may have it;
+   * Writes the prompt once, composed anew for every try. It throws `LoopPromptOutcomeUnknownError` when the agent may have it;
    * any other error proves that nothing was written. It waits while a person uses the terminal, and
    * throws once `signal` aborts.
    */
-  send(prompt: string, signal: AbortSignal): Promise<void>
+  send(compose: () => Promise<string>, signal: AbortSignal): Promise<void>
   /** Follows the turn until it ends, or until `signal` aborts. */
   observe(signal: AbortSignal): Promise<IterationSettlement>
   interrupt(): Promise<void>

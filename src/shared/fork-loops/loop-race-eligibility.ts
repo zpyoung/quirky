@@ -4,9 +4,21 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../tui-agent-display-names'
 import { raceMetrics } from './adaptive-objective'
 import type { LoopBudgetRefusal } from './loop-budget-allocation'
 import type { LoopExternalEffect } from './loop-checkpoint'
+import { copyProblem } from './loop-copy-problem'
 import { hasRubric } from './loop-config-capabilities'
 import { RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import type { LoopConfig, LoopState } from './loop-types'
+
+/** What is wrong with an exact copy that every worker needs, by the handoff's own reasons. */
+const COPY_REFUSALS = {
+  'copy-withdrawn': 'required_grant_withdrawn',
+  'copy-unconfirmed': 'required_grant_unknown',
+  'copy-expired': 'required_expired',
+  'copy-deleted': 'required_deleted',
+  'copy-changed': 'required_content_changed',
+  'copy-unavailable': 'required_content_unavailable'
+} as const
+type CopyRefusalCode = keyof typeof COPY_REFUSALS
 
 export type RaceRefusalCode =
   | 'not-set-up'
@@ -36,6 +48,7 @@ export type RaceRefusalCode =
   | 'not-comparable'
   | 'comparison-applies'
   | 'comparison-waves'
+  | CopyRefusalCode
   /** Known only after one check worktree was made, so nothing here answers it. */
   | 'start-unmeasurable'
 
@@ -119,6 +132,8 @@ export type RaceStartFacts = {
   /** Why some of the start could not be saved, with the files; null when all of it was. */
   unsavedReason: string | null
   effects: readonly Pick<LoopExternalEffect, 'kind'>[]
+  /** An exact copy that the workers can't be given now. */
+  copy: RaceRefusal | null
   /** Approved agents that can't launch here now, each with the pool's reason. */
   unavailableAgents: readonly { agent: string; reason: string }[]
   /** What the ledger answered for the whole race; null when it fits. */
@@ -191,11 +206,19 @@ export function raceStartRefusal(facts: RaceStartFacts): RaceRefusal | null {
   if (facts.comparison?.hasOtherWaves === false) {
     return refuse('comparison-waves')
   }
+  if (facts.copy) {
+    return facts.copy
+  }
   const [unavailable] = facts.unavailableAgents
   return unavailable
     ? refuse('agent-not-eligible', `${unavailable.agent}: ${unavailable.reason}`)
     : raceBudgetProblem(facts.budget)
 }
+
+const copyText =
+  (code: CopyRefusalCode) =>
+  (number: string): string =>
+    `Every worker needs the same inputs, but ${copyProblem(COPY_REFUSALS[code], `exact copy ${number}`)}.`
 
 const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string)> = {
   'not-set-up': 'Set up competing approaches for this loop first.',
@@ -235,11 +258,17 @@ const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string
   'race-open': "This loop's last race isn't finished.",
   'stale-revision': 'The loop has changed since you looked. Check it and try again.',
   'not-comparable':
-    "The goal or the machine has changed since the first race, so the two can't be compared.",
+    "The goal, the machine or the loop's inputs have changed since the first race, so the two can't be compared.",
   'comparison-applies':
     "A race that repeats an earlier one starts from old files, so its result can't be applied.",
   'comparison-waves':
     'Choose a number of waves that splits the workers evenly and that the first race did not use.',
+  'copy-withdrawn': copyText('copy-withdrawn'),
+  'copy-unconfirmed': copyText('copy-unconfirmed'),
+  'copy-expired': copyText('copy-expired'),
+  'copy-deleted': copyText('copy-deleted'),
+  'copy-changed': copyText('copy-changed'),
+  'copy-unavailable': copyText('copy-unavailable'),
   'start-unmeasurable': (reason) => `Quirky couldn't measure the goal in a fresh copy: ${reason}`
 }
 
@@ -250,6 +279,24 @@ export function raceRefusalText({ code, detail }: RaceRefusal): string {
 
 function isRaceRefusalCode(code: string): code is RaceRefusalCode {
   return Object.hasOwn(REFUSAL_TEXT, code)
+}
+
+function isCopyRefusalCode(code: string): code is CopyRefusalCode {
+  return Object.hasOwn(COPY_REFUSALS, code)
+}
+
+/** Names the copy by its number only, because the text can reach devices that must not see more. */
+export function raceCopyRefusal(reason: string, copy: number): RaceRefusal {
+  const code = Object.keys(COPY_REFUSALS)
+    .filter(isCopyRefusalCode)
+    .find((entry) => COPY_REFUSALS[entry] === reason)
+  return refuse(code ?? 'copy-unavailable', `${copy}`)
+}
+
+/** Whether a worker ended because it couldn't be given the same exact copies as the others. */
+export function lacksCopies(reason: string | null): boolean {
+  const code = reason === null ? undefined : raceRefusalFrom(reason)?.code
+  return code !== undefined && isCopyRefusalCode(code)
 }
 
 const DETAIL = '\u0000'

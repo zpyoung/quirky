@@ -1265,9 +1265,15 @@
             "agentNotEligible": "Un agente no puede iniciarse aquí. {{reason}}",
             "raceOpen": "La última carrera de este bucle no ha terminado.",
             "staleRevision": "El bucle ha cambiado desde que lo miraste. Revísalo e inténtalo de nuevo.",
-            "notComparable": "El objetivo o el equipo han cambiado desde la primera carrera, así que no se pueden comparar.",
+            "notComparable": "El objetivo, el equipo o el material del bucle han cambiado desde la primera carrera, así que no se pueden comparar.",
             "comparisonApplies": "Una carrera que repite otra anterior parte de archivos antiguos, así que su resultado no se puede aplicar.",
             "comparisonWaves": "Elige un número de tandas que reparta por igual a los participantes y que la primera carrera no haya usado.",
+            "copyWithdrawn": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ya no está permitida.",
+            "copyUnconfirmed": "Todos los participantes necesitan el mismo material, pero Quirky no pudo confirmar que la copia exacta {{number}} esté permitida.",
+            "copyExpired": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ha caducado.",
+            "copyDeleted": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} se eliminó.",
+            "copyChanged": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no coincide con lo que se aprobó.",
+            "copyUnavailable": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no está disponible.",
             "startUnmeasurable": "Quirky no pudo medir el objetivo en una copia nueva: {{reason}}"
           },
           "apply": {
