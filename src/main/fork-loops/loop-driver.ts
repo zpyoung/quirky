@@ -1,4 +1,4 @@
-import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
+import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
 import type {
   IterationEvidence,
@@ -21,9 +21,9 @@ import {
 import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
+import { recordIterationEnd } from './loop-iteration-end'
 import {
   gatherIterationEvidence,
-  iterationEvidenceOf,
   logIteration,
   skippedWallClockTicks
 } from './loop-iteration-evidence'
@@ -508,22 +508,17 @@ export class LoopDriver {
     const stopped =
       settlement.kind === 'aborted' || (gathered !== null && this.abort.signal.aborted)
     const endedAt = this.now()
-    const evidence = iterationEvidenceOf(gathered, ctx)
-    const endReason = stopped ? 'stopped' : settlement.kind === 'crashed' ? 'crashed' : 'settled'
-    const error =
-      [failure ?? gathered?.error ?? ctx.error, interruptError].filter(Boolean).join('; ') || null
-    store.updateIteration(this.loopId, ctx.n, ctx.attempt, {
+    const { evidence, endReason } = recordIterationEnd({
+      store,
+      ctx,
+      item,
+      config: this.row().config,
+      settlement,
+      gathered,
+      stopped,
       endedAt,
-      endReason,
-      ...evidence,
-      ...(gathered ? { outputTail: gathered.outputTail } : {}),
-      error
+      errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
     })
-    // written with the iteration's end so a quit cannot leave one recorded without the other;
-    // an item whose evidence is its own stays in flight until that evidence passes
-    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
-      store.setQueueItemState(this.loopId, item.id, 'done')
-    }
     this.objective.iterationEnded(
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
     )
