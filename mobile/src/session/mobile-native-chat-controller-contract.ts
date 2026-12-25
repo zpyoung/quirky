@@ -61,6 +61,8 @@ export type MobileNativeChatController = {
   nativeChatAttachmentSource?: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  /** The same chat, where its host serves its project's knowledge. */
+  nativeChatKnowledgeSource?: MobileNativeChatVisualSource
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
   nativeChatRewind?: MobileChatRewind
   nativeChatInterruptedContinue?: MobileInterruptedContinue
