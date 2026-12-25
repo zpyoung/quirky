@@ -36,6 +36,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'approvedRequirements:read',
   'workspaceTabs:open',
   'agentUsage:read',
+  'loopHistory:read',
   'workspaces:manage',
   'sessions:manage',
   'executionLeases:own',
@@ -102,6 +103,8 @@ export const workflowCapabilities = {
   'workspaceTabs:open':
     'Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
+  'loopHistory:read':
+    'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
   'sessions:manage':

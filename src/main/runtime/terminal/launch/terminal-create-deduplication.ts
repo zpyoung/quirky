@@ -12,7 +12,6 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host'
-import { resolveWorktreeLaunchHost } from '../../worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
@@ -160,23 +159,19 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       launchOverrides?: AgentLaunchOverrides
     }
   ): Promise<RuntimeTerminalCreate> {
-    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
-    // Why: `getRepo(id)` is host-blind; the same repo id on two hosts must build the launch for the
-    // host that owns this worktree (#11163).
-    const resolution = resolveWorktreeLaunchHost(this.store?.getRepos() ?? [], worktree)
-    if (resolution.kind === 'ambiguous') {
-      throw new Error('worktree_execution_host_unresolved')
-    }
-    const repo = resolution.repo ?? this.store?.getRepo(worktree.repoId)
-    if (!repo) {
+    // The scope's repo is the row of the host that owns this worktree, or it throws (#11163).
+    const launchScope = await this.resolveTerminalWorkspaceLaunchScope(worktreeSelector)
+    const { id, repo, folderWorkspace, connectionId } = launchScope
+    if (!repo && !folderWorkspace) {
       throw new Error('Repository for the selected workspace is no longer available.')
     }
-    const startup = this.buildStartupForAgent(repo, opts.agent, opts.prompt, undefined, {
+    const host = repo ?? { connectionId }
+    const startup = this.buildStartupForAgent(host, opts.agent, opts.prompt, undefined, {
       ...(opts.extraAgentArgs ? { extraAgentArgs: opts.extraAgentArgs } : {}),
       ...(opts.launchOverrides ? { launchOverrides: opts.launchOverrides } : {}),
-      launchScope: await this.resolveTerminalWorkspaceLaunchScope(`id:${worktree.id}`)
+      launchScope
     })
-    const terminal = await this.createTerminal(`id:${worktree.id}`, {
+    const terminal = await this.createTerminal(`id:${id}`, {
       command: startup.startup.command,
       env: startup.startup.env,
       ...(startup.startup.launchConfig ? { launchConfig: startup.startup.launchConfig } : {}),

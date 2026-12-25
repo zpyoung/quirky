@@ -39,9 +39,9 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * With the project knowledge screens it measures 9,760,778 budgeted bytes. Round up to the next
- * 32 KiB boundary and one more (36,854 bytes of headroom); the first-route, chunk-count and
- * asset-count limits stay put.
+ * The project knowledge screens measure 9,760,778 budgeted bytes, before about 4 KB for loop
+ * history. Round up to the next 32 KiB boundary and one more (about 32 KB of headroom); the
+ * first-route, chunk-count and asset-count limits stay put.
  */
 export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 352 * 1024
 

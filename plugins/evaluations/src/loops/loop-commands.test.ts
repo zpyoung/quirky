@@ -1,0 +1,338 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { Context } from '@quirky/plugin-sdk'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { DeliveryOutcomeFixture, OUTCOME_RULE } from '../contracts/delivery-outcome-fixture'
+import evaluations from '../worker'
+import { FixtureLoopHistory } from './loop-scenario.fixture'
+
+const PROJECT = 'project:shop'
+const DAY = 86_400_000
+const { contributes } = z
+  .object({ contributes: z.object({ commands: z.array(z.object({ id: z.string() })) }) })
+  .parse(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../quirky-plugin.json'), 'utf8')))
+
+const outcome = z.object({ state: z.string(), from: z.string(), reason: z.string() })
+const listing = z.object({
+  counts: z.object({ loops: z.number(), outcomes: z.record(z.string(), z.number()) }),
+  history: z.object({ completeAt: z.number().nullable(), problem: z.string().nullable() }),
+  loops: z.array(z.object({ loopId: z.string(), ended: z.string().nullable(), outcome }))
+})
+
+let profile: string
+let delivery: DeliveryOutcomeFixture
+let host: FixtureLoopHistory
+let invoke: Awaited<ReturnType<typeof preparePlugin>>
+
+const contextAs = (invocation: object) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands need only these host capabilities.
+  ({
+    invocation: { subject: 'owner', projectKeys: [PROJECT], ...invocation },
+    profile: { directory: async () => ({ path: profile, generation: 'current' }) },
+    projects: { catalog: async () => ({ approved: [PROJECT], projects: [], folders: [] }) },
+    secrets: { get: async () => ({ value: null }), set: async () => ({ ok: true }) },
+    requests: {
+      send: async () => ({ available: false, reason: 'not_installed' })
+    },
+    loopHistory: host
+  }) as unknown as Context
+const desktop = () => contextAs({ kind: 'desktop' })
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-01T12:00:00.000Z') })
+  profile = mkdtempSync(join(tmpdir(), 'evaluations-loops-'))
+  delivery = new DeliveryOutcomeFixture(profile, {
+    ...OUTCOME_RULE,
+    requireChecks: false,
+    requireReview: false
+  })
+  host = new FixtureLoopHistory()
+  invoke = await preparePlugin(
+    evaluations,
+    contributes.commands.map(({ id }) => id),
+    ['pullRequest.observed']
+  )
+})
+afterEach(() => {
+  evaluations.dispose?.()
+  delivery.close()
+  vi.useRealTimers()
+  rmSync(profile, { recursive: true, force: true })
+})
+
+const act = (input: object, context = desktop()) =>
+  invoke('loops.act', context, { projectKey: PROJECT, ...input })
+const list = async () =>
+  listing.parse(await invoke('loops.read', desktop(), { projectKey: PROJECT, view: 'list' }))
+const outcomeOf = async (loopId: string) =>
+  (await list()).loops.find((loop) => loop.loopId === loopId)?.outcome
+const later = async (loopId: string) =>
+  z
+    .object({ laterProblem: z.boolean() })
+    .parse(await invoke('loops.read', desktop(), { projectKey: PROJECT, view: 'loop', loopId }))
+    .laterProblem
+const link = (loopId: string, issue: string | null, context = desktop()) =>
+  act({ action: 'link', loopId, issue, note: 'This loop did it.' }, context)
+/** Delivers the issue now and looks at it again after the window. */
+function deliver(issue: string) {
+  delivery.clock = Date.now()
+  delivery.say(issue, 'delivered')
+  delivery.passDays(8)
+  delivery.say(issue, 'follow-up-clear')
+  vi.setSystemTime(delivery.clock)
+}
+const addIssue = (id: string) =>
+  delivery.ledger.write(() =>
+    delivery.ledger.addIssue({ namespace: 'linear', id, uid: null }, Date.now())
+  )
+
+it('never takes a loop’s own word: verified without a linked issue is unknown', async () => {
+  host.add('a')
+  await act({ action: 'read-now' })
+  const { counts, loops } = await list()
+  expect(loops[0]).toMatchObject({
+    ended: 'verified',
+    outcome: { state: 'unknown', reason: 'issue_not_linked' }
+  })
+  expect(counts.outcomes).toEqual({ confirmed: 0, failed: 0, pending: 0, unknown: 1 })
+})
+
+it('takes the outcome from the linked issue, under the project’s rule', async () => {
+  host.add('a')
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  expect(await link('a', 'shop-1')).toEqual({ ok: true })
+  expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'nothing-delivered' })
+  // the issue has no run, so nobody could open its page before
+  expect(
+    await invoke('outcomes.read', desktop(), {
+      projectKey: PROJECT,
+      view: 'issue',
+      issueKey: 'linear:SHOP-1'
+    })
+  ).toMatchObject({ issue: { key: 'linear:SHOP-1' } })
+
+  deliver('SHOP-1')
+  expect(await outcomeOf('a')).toEqual({
+    state: 'confirmed',
+    from: 'issue',
+    reason: 'stayed-fixed'
+  })
+
+  await link('a', null)
+  expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'issue_not_linked' })
+})
+
+it('gives no loop the credit for an issue that others worked on too', async () => {
+  host.add('a')
+  host.add('b')
+  delivery.commit('SHOP-2', { runId: 'run-2' })
+  await delivery.sync()
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  await link('a', 'SHOP-1')
+  deliver('SHOP-1')
+  expect(await outcomeOf('a')).toMatchObject({ state: 'confirmed' })
+
+  await link('b', 'SHOP-1')
+  expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
+  expect(await outcomeOf('b')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
+  await link('b', 'SHOP-2')
+  expect(await outcomeOf('b')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
+})
+
+it('gives no loop the credit for an issue that a deleted loop worked on too', async () => {
+  host.add('a')
+  host.add('b')
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  await link('a', 'SHOP-1')
+  await link('b', 'SHOP-1')
+  deliver('SHOP-1')
+  host.records.delete('b')
+  await act({ action: 'read-now' })
+  expect(await outcomeOf('b')).toBeUndefined()
+  expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
+  expect(await link('b', null)).toMatchObject({ problem: 'loop_unknown' })
+})
+
+it('counts a late regression against its loop once, and only if it began within the window', async () => {
+  for (const [loop, issue] of [
+    ['a', 'SHOP-1'],
+    ['b', 'SHOP-2']
+  ]) {
+    host.add(loop)
+    addIssue(issue)
+  }
+  await act({ action: 'read-now' })
+  await link('a', 'SHOP-1')
+  await link('b', 'SHOP-2')
+  const delivered = Date.now()
+  deliver('SHOP-1')
+  vi.setSystemTime(delivered)
+  deliver('SHOP-2')
+  expect((await list()).counts.outcomes).toMatchObject({ confirmed: 2, failed: 0 })
+
+  delivery.clock = Date.now() + 30 * DAY
+  vi.setSystemTime(delivery.clock)
+  delivery.say('SHOP-1', 'regression', 'found', delivered + 2 * DAY)
+  delivery.say('SHOP-2', 'regression')
+  const failed = { state: 'failed', from: 'issue', reason: 'regression' }
+  expect(await outcomeOf('a')).toEqual(failed)
+  expect(await outcomeOf('b')).toMatchObject({ state: 'confirmed' })
+  // it stands, but the loop's page must not look as if nothing came after it
+  expect([await later('a'), await later('b')]).toEqual([false, true])
+
+  // reading the loop again, or hearing of it twice, adds nothing
+  host.add('a', { revision: 'r2' })
+  await act({ action: 'read-now' })
+  delivery.passDays(1)
+  delivery.say('SHOP-1', 'regression', 'found', delivered + 3 * DAY)
+  expect(await list()).toMatchObject({
+    counts: { loops: 2, outcomes: { confirmed: 1, failed: 1, pending: 0, unknown: 0 } }
+  })
+})
+
+it('gives no credit for something delivered before the loop started', async () => {
+  addIssue('SHOP-1')
+  deliver('SHOP-1')
+  host.add('late', { startedAt: Date.now(), endedAt: Date.now() + 1000 })
+  await act({ action: 'read-now' })
+  await link('late', 'SHOP-1')
+  expect(await outcomeOf('late')).toMatchObject({
+    state: 'unknown',
+    reason: 'delivered_before_loop'
+  })
+})
+
+it('blames no loop for what went wrong with an earlier delivery that it put right', async () => {
+  addIssue('SHOP-1')
+  const start = Date.now()
+  const sayOn = (day: number, fact: string) => {
+    delivery.clock = start + day * DAY
+    delivery.say('SHOP-1', fact)
+  }
+  sayOn(0, 'delivered')
+  sayOn(1, 'reverted')
+  sayOn(3, 'delivered')
+  vi.setSystemTime(delivery.clock)
+  host.add('repair', { startedAt: start + 2 * DAY, endedAt: start + 3 * DAY })
+  await act({ action: 'read-now' })
+  await link('repair', 'SHOP-1')
+  expect(await outcomeOf('repair')).toMatchObject({
+    state: 'unknown',
+    reason: 'delivered_before_loop'
+  })
+})
+
+it('blames no loop for an issue that had failed before the loop started', async () => {
+  addIssue('SHOP-1')
+  delivery.clock = Date.now()
+  delivery.pullRequest(4, { state: 'closed', headRefName: 'SHOP-1-fix' })
+  const later = Date.now() + 60_000
+  vi.setSystemTime(later + 60_000)
+  host.add('late', { startedAt: later, endedAt: later + 1000 })
+  await act({ action: 'read-now' })
+  await link('late', 'linear:SHOP-1')
+  expect(await outcomeOf('late')).toMatchObject({ state: 'unknown', reason: 'failed_before_loop' })
+
+  delivery.clock = Date.now()
+  delivery.pullRequest(5, { state: 'closed', headRefName: 'SHOP-1-again' })
+  expect(await outcomeOf('late')).toMatchObject({ state: 'failed', reason: 'closed-unmerged' })
+})
+
+it('takes no outcome for a replay, or for an open loop that can’t be read any more', async () => {
+  host.add('replayed', { purpose: 'replay' })
+  host.add('open', { state: 'open', outcome: null, endedAt: null })
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  await link('replayed', 'SHOP-1')
+  deliver('SHOP-1')
+  expect(await outcomeOf('replayed')).toMatchObject({ state: 'unknown', reason: 'loop_not_live' })
+  expect(await outcomeOf('open')).toMatchObject({ state: 'pending', reason: 'loop_open' })
+
+  host.add('open', { revision: 'r2' })
+  host.unreadable.add('open')
+  await act({ action: 'read-now' })
+  expect(await outcomeOf('open')).toMatchObject({ state: 'unknown', reason: 'loop_unreadable' })
+})
+
+it('shows that a loop ended as soon as a person refreshes', async () => {
+  host.add('a', { state: 'open', outcome: null })
+  await act({ action: 'read-now' })
+  host.add('a', { revision: 'r2' })
+  await act({ action: 'read-now' })
+  expect((await list()).loops).toMatchObject([{ ended: 'verified' }])
+})
+
+it('shows the stored loops, and what is wrong, when the permission is gone', async () => {
+  host.add('a')
+  await act({ action: 'read-now' })
+  const { history } = await list()
+  host.failure = 'scope_denied'
+  await act({ action: 'read-now' })
+  expect(await list()).toMatchObject({
+    counts: { loops: 1 },
+    history: { completeAt: history.completeAt, problem: 'scope_denied' }
+  })
+})
+
+it('gives a paired device only counts, and lets no one but the person at the computer link', async () => {
+  const paired = contextAs({ kind: 'paired' })
+  const counts = () => invoke('loops.read', paired, { projectKey: PROJECT, view: 'list' })
+  host.add('a')
+  host.failure = 'scope_denied'
+  await act({ action: 'read-now' })
+  // no loops because none could be read isn't the same as none
+  expect(await counts()).toMatchObject({
+    counts: { loops: 0 },
+    history: { completeAt: null, problem: 'scope_denied' }
+  })
+  host.failure = null
+  await act({ action: 'read-now' })
+  expect(await counts()).toEqual({
+    counts: { loops: 1, outcomes: { confirmed: 0, failed: 0, pending: 0, unknown: 1 } },
+    history: {
+      completeAt: Date.now(),
+      problem: null,
+      isPartial: false,
+      waiting: 0,
+      gaps: [],
+      unreadable: 0
+    }
+  })
+  await expect(
+    invoke('loops.read', paired, { projectKey: PROJECT, view: 'loop', loopId: 'a' })
+  ).rejects.toThrow('scope_denied')
+  await expect(link('a', 'SHOP-1', paired)).rejects.toThrow('scope_denied')
+  const agent = contextAs({ kind: 'desktop', source: 'agent' })
+  await expect(link('a', 'SHOP-1', agent)).rejects.toThrow('scope_denied')
+})
+
+it('deletes the loops with the stored runs, and reads them again once observation resumes', async () => {
+  host.add('a')
+  await act({ action: 'read-now' })
+  const change = (action: string) =>
+    invoke('panel.action', desktop(), { projectKey: PROJECT, action })
+  await change('delete')
+  await act({ action: 'read-now' })
+  expect((await list()).loops).toEqual([])
+  await change('resume')
+  await act({ action: 'read-now' })
+  expect((await list()).loops).toHaveLength(1)
+})
+
+it('says why a loop or an issue can’t be used', async () => {
+  host.add('a')
+  await act({ action: 'read-now' })
+  expect(await link('gone', 'SHOP-1')).toMatchObject({ problem: 'loop_unknown' })
+  addIssue('SHOP-1')
+  delivery.ledger.write(() =>
+    delivery.ledger.addIssue({ namespace: 'issues', id: 'SHOP-1', uid: null }, Date.now())
+  )
+  expect(await link('a', 'SHOP-1')).toMatchObject({ problem: 'issue_ambiguous' })
+  expect(await outcomeOf('a')).toMatchObject({ reason: 'issue_not_linked' })
+})

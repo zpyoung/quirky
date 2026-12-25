@@ -173,6 +173,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['approvedRequirements', 1],
   ['workspaceTabs', 1],
   ['agentUsage', 1],
+  ['loopHistory', 1],
   ['workspaces', 1],
   ['workspaces.discard', 1],
   ['sessions', 1],

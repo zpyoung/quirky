@@ -12,7 +12,9 @@ import type { Repo } from '../../../shared/repo-types'
 import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { RuntimeTerminalWait } from '../../../shared/runtime-terminal-contracts'
+import { newWorktreeLaunchScope } from '../agent-launch-scope-runtime'
 import type {
+  AgentStartupHost,
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from '../runtime-worktree-agent-startup'
@@ -184,29 +186,29 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       ...(launchSource ? { launchSource } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
       settings: this.store.getSettings(),
-      getLaunchRuntime: () => this.resolveStartupAgentLaunchRuntime(repo)
+      getLaunchRuntime: () => this.resolveStartupAgentLaunchRuntime(newWorktreeLaunchScope(repo))
     })
   }
 
   protected buildStartupForAgent(
-    repo: Repo,
+    repo: AgentStartupHost,
     agent: TuiAgent,
     prompt: string | undefined,
-    launchPreferences?: AgentLaunchPreferences,
-    launchInputs?: {
+    launchPreferences: AgentLaunchPreferences | undefined,
+    launchInputs: {
       agentArgs?: string | null
       extraAgentArgs?: string
       launchSource?: string
       launchOverrides?: AgentLaunchOverrides
       onPromptCarry?: (carried: boolean) => void
-      /** The existing workspace it starts in; absent is a new workspace of `repo`. */
-      launchScope?: TerminalWorkspaceLaunchScope
+      /** The workspace it starts in, which a create names before it exists. */
+      launchScope: TerminalWorkspaceLaunchScope
     }
   ): ReturnType<typeof buildWorktreeStartupForAgent> {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const launchOverrides = launchInputs?.launchOverrides
+    const { launchOverrides } = launchInputs
     if (launchPreferences && launchOverrides) {
       throw new Error('Launch preferences and launch overrides cannot be combined.')
     }
@@ -215,14 +217,13 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       agent,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
-      ...(launchInputs?.agentArgs !== undefined ? { agentArgs: launchInputs.agentArgs } : {}),
-      ...(launchInputs?.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
-      ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
+      ...(launchInputs.agentArgs !== undefined ? { agentArgs: launchInputs.agentArgs } : {}),
+      ...(launchInputs.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
+      ...(launchInputs.launchSource ? { launchSource: launchInputs.launchSource } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
-      ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
+      ...(launchInputs.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       settings: this.store.getSettings(),
-      getLaunchRuntime: () =>
-        this.resolveStartupAgentLaunchRuntime(repo, launchInputs?.launchScope),
+      getLaunchRuntime: () => this.resolveStartupAgentLaunchRuntime(launchInputs.launchScope),
       toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
     })
   }
@@ -235,7 +236,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const { platform, shell } = this.resolveStartupAgentLaunchRuntime(repo)
+    const { platform, shell } = this.resolveStartupAgentLaunchRuntime(newWorktreeLaunchScope(repo))
     return resolveAutomationRunLaunchSettings({
       automation,
       settings: this.store.getSettings(),

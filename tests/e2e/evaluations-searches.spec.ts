@@ -1,16 +1,18 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ElectronApplication, Locator } from '@stablyai/playwright-test'
+import type { Locator } from '@stablyai/playwright-test'
 import {
   draftFile,
   searchFile,
   setup
 } from '../../plugins/evaluations/src/search/manual-search.fixture'
-import { profileDataDirectory } from '../../src/main/plugins/plugin-project-scopes'
-import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
-import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
-import { EVALUATIONS, openEvaluationsPanel, stateAttempt } from './helpers/evaluations-panel'
+import {
+  EVALUATIONS,
+  evaluationsDirectory,
+  openEvaluationsPanel,
+  stateAttempt
+} from './helpers/evaluations-panel'
 import {
   addDevelopmentCases,
   draftChange,
@@ -29,14 +31,6 @@ test.use({
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({ [EVALUATIONS]: [PROJECT] })
   }
 })
-
-async function pluginDirectory(electronApp: ElectronApplication): Promise<string> {
-  const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
-  return profileDataDirectory(
-    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userData),
-    EVALUATIONS
-  )
-}
 
 test('looks for a better setup by hand, from a search file to a frozen shortlist', async ({
   quirkyPage: page,
@@ -68,7 +62,7 @@ test('looks for a better setup by hand, from a search file to a frozen shortlist
   }
 
   try {
-    await withStoredEvaluations(await pluginDirectory(electronApp), PROJECT, (store, admit) =>
+    await withStoredEvaluations(await evaluationsDirectory(electronApp), PROJECT, (store, admit) =>
       addDevelopmentCases(store, admit, FAMILIES)
     )
     await press('Experiments')
@@ -152,7 +146,7 @@ test('shows what was found in finished work, and the change that someone tries',
     await captureThemes('improvements-empty', region('Improvements'), ['Improvements'])
 
     await withStoredEvaluations(
-      await pluginDirectory(electronApp),
+      await evaluationsDirectory(electronApp),
       PROJECT,
       async (store, admit) => {
         const families = Array.from({ length: 20 }, (_, index) => `family${index}`)
@@ -179,7 +173,11 @@ test('shows what was found in finished work, and the change that someone tries',
     await press('Approve up to $40.00')
     await expect(frame.getByText('Approved up to $40.00')).toBeVisible()
 
-    await withStoredEvaluations(await pluginDirectory(electronApp), PROJECT, startApprovedChange)
+    await withStoredEvaluations(
+      await evaluationsDirectory(electronApp),
+      PROJECT,
+      startApprovedChange
+    )
     await press('Improvements')
     await press(pattern)
     await expect(region('The draft')).toContainText('Searching for a better setup')

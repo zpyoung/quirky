@@ -1693,6 +1693,18 @@
         "tests/e2e/packaged-evaluations.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-loops",
+      "sourceSha": "72f846840a141f4163750c24404355a001013c1b",
+      "runId": 51839492105,
+      "specs": [
+        "tests/e2e/evaluations-loops.spec.ts",
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
