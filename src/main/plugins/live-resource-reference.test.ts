@@ -95,7 +95,9 @@ const run = (command: string, input: object) =>
       profile: { directory: async () => ({ path: directory, generation: 'one' }) },
       fileReferences: { pick: notNeeded, inspect: notNeeded, open: notNeeded },
       captures: { read: notNeeded, confirm: notNeeded, open: notNeeded },
-      requests: { verify: notNeeded, send: notNeeded }
+      requests: { verify: notNeeded, send: notNeeded },
+      liveResources: { open: notNeeded },
+      projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded }
     },
     { projectKey: PROJECT, ...input },
     () => {}

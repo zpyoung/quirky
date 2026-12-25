@@ -57,13 +57,21 @@ export function prepareResourceCommands() {
       verify: Mock<ResourceContext['requests']['verify']>
       send: Mock<ResourceContext['requests']['send']>
     }
+    liveResources: { open: Mock<ResourceContext['liveResources']['open']> }
+    projectActivity: {
+      sessions: Mock<ResourceContext['projectActivity']['sessions']>
+      decisions: Mock<ResourceContext['projectActivity']['decisions']>
+      open: Mock<ResourceContext['projectActivity']['open']>
+    }
   } = {
     directory: '',
     approved: [],
     worktrees: [],
     files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
     captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
-    requests: { verify: vi.fn(), send: vi.fn() }
+    requests: { verify: vi.fn(), send: vi.fn() },
+    liveResources: { open: vi.fn() },
+    projectActivity: { sessions: vi.fn(), decisions: vi.fn(), open: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
@@ -78,6 +86,10 @@ export function prepareResourceCommands() {
     host.captures.confirm.mockReset().mockResolvedValue({ status: 'gone' })
     host.captures.open.mockReset().mockResolvedValue({ result: 'opened' })
     host.requests.send.mockReset()
+    host.liveResources.open.mockReset()
+    host.projectActivity.sessions.mockReset().mockResolvedValue({ sessions: [], total: 0 })
+    host.projectActivity.decisions.mockReset().mockResolvedValue({ decisions: [], total: 0 })
+    host.projectActivity.open.mockReset().mockResolvedValue({ result: 'opened' })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -108,6 +120,8 @@ export function prepareResourceCommands() {
       fileReferences: host.files,
       captures: host.captures,
       requests: host.requests,
+      liveResources: host.liveResources,
+      projectActivity: host.projectActivity,
       projects: { catalog: async () => catalog },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) }
     }
