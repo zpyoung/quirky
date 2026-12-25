@@ -239,6 +239,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     pickInteractionMode,
     submit,
     submitting,
+    removeAcceptedDraft,
     waiting,
     cancelWaiting
   } = useComposerSend({
@@ -514,6 +515,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 : {})}
               onPaste={attachments.takePaste}
               onCompositionSettled={() => {
+                removeAcceptedDraft()
                 attachments.flushPendingAttachments()
                 syncFromStore()
               }}

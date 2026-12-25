@@ -598,6 +598,55 @@ describe('Composer sending', () => {
     expect(readNativeChatComposerDraft(SCOPE).text).toBe('hello')
   })
 
+  it('keeps only the text and images added while the send was settling', async () => {
+    const delivery = Promise.withResolvers<boolean>()
+    const sent = { id: 'sent', path: '/tmp/sent.png' }
+    const added = { id: 'added', path: '/tmp/added.png' }
+    updateNativeChatComposerDraft(SCOPE, { images: [sent] }, 'immediate')
+    mocks.attachments.images = [sent]
+    const { onSubmit, content } = setup({ mode: 'terminal' })
+    onSubmit.mockReturnValue(delivery.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith('hello', [
+      { path: sent.path, previewUri: sent.path }
+    ])
+
+    const editor = editorView(content)
+    replaceAsTyped(editor, 'hello then lint')
+    act(() => updateNativeChatComposerDraft(SCOPE, { images: [sent, added] }, 'immediate'))
+    await act(async () => delivery.resolve(true))
+
+    expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({
+      text: ' then lint',
+      images: [added]
+    })
+    expect(editor.state.doc.toString()).toBe(' then lint')
+  })
+
+  it('removes the sent text only after a composition live at delivery has ended', async () => {
+    const delivery = Promise.withResolvers<boolean>()
+    const { onSubmit, content } = setup({ mode: 'terminal' })
+    onSubmit.mockReturnValue(delivery.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    expect(onSubmit).toHaveBeenCalledOnce()
+
+    const editor = editorView(content)
+    act(() => {
+      content.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    })
+    replaceAsTyped(editor, 'hello ㅎ')
+    await act(async () => delivery.resolve(true))
+    expect(editor.state.doc.toString()).toBe('hello ㅎ')
+
+    replaceAsTyped(editor, 'hello 하')
+    act(() => {
+      content.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    })
+    await settle()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe(' 하')
+    expect(editor.state.doc.toString()).toBe(' 하')
+  })
+
   it('passes a steer intent when the steer chord sends a draft in chat', async () => {
     const { onSubmit, content } = setup({ queue, working: true })
     press(content, { key: 'Enter', keyCode: 13, metaKey: true })
