@@ -62,32 +62,6 @@
         }
       }
     },
-    "10f528114aef": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
     "1858779f58e9": {
       "name": "git.status#1",
       "ordinal": 1,
@@ -197,41 +171,6 @@
       "ordinal": 15,
       "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
-    "22cb4850c7e9": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "message": "feat: recorded",
-            "success": true
-          }
-        }
-      }
-    },
     "2310ebfe1c9b": {
       "name": "hostedReview.getCreationEligibility#1",
       "ordinal": 16,
@@ -280,6 +219,32 @@
           "id": "frame-7",
           "ok": false
         }
+      }
+    },
+    "276ef9faba18": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
       }
     },
     "28b17a5324cf": {
@@ -466,6 +431,41 @@
           "category": "Error",
           "message": "transport failure",
           "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "493e7df2a339": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "message": "feat: recorded",
+            "success": true
+          }
         }
       }
     },
@@ -1488,7 +1488,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.prelude:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "81faa0ecff79", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "81faa0ecff79", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -1504,7 +1504,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "d799362a2e70"
           ],
           "payloads": [
@@ -1528,7 +1528,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "42e0a785c289"
@@ -1556,7 +1556,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1586,7 +1586,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1628,7 +1628,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1672,7 +1672,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "4ef032facb4b"
@@ -1700,7 +1700,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "4ef032facb4b"
@@ -1728,7 +1728,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "4ef032facb4b"
@@ -1756,7 +1756,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "5177d89cc19e"
@@ -1784,7 +1784,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "5177d89cc19e"
@@ -1812,7 +1812,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "5177d89cc19e"
@@ -1840,7 +1840,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bebae8afec62"
@@ -1868,7 +1868,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bebae8afec62"
@@ -1896,7 +1896,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bebae8afec62"
@@ -1924,7 +1924,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bcb53cec8038"
@@ -1952,7 +1952,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bcb53cec8038"
@@ -1980,7 +1980,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "bcb53cec8038"
@@ -2008,7 +2008,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "1b1a6ed40e8a"
@@ -2036,7 +2036,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "1b1a6ed40e8a"
@@ -2064,7 +2064,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "1b1a6ed40e8a"
@@ -2092,7 +2092,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "2310ebfe1c9b"
@@ -2120,7 +2120,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "2310ebfe1c9b"
@@ -2148,7 +2148,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "2310ebfe1c9b"
@@ -2176,7 +2176,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "9ddb8582cafa"
@@ -2204,7 +2204,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "9ddb8582cafa"
@@ -2232,7 +2232,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "9ddb8582cafa"
@@ -2260,7 +2260,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "28b17a5324cf"
@@ -2288,7 +2288,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "28b17a5324cf"
@@ -2316,7 +2316,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "28b17a5324cf"
@@ -2344,7 +2344,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "43f8eb18ca2f"
@@ -2372,7 +2372,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "43f8eb18ca2f"
@@ -2400,7 +2400,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "43f8eb18ca2f"
@@ -2428,7 +2428,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "8019fc3cd5c8"
@@ -2456,7 +2456,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "8019fc3cd5c8"
@@ -2484,7 +2484,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "a5179846f347",
             "7b98416e2b81",
             "8019fc3cd5c8"
