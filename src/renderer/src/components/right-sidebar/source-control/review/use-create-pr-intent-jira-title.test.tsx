@@ -273,4 +273,22 @@ describe('text typed in the composer before an unattended create', () => {
       expect.objectContaining({ title: 'Typed title', body: 'Generated body' })
     )
   })
+
+  it('generates the description when the editor reported an edit but it is empty', async () => {
+    runtime.generate.mockResolvedValue({
+      success: true,
+      fields: { base: 'main', title: 'Generated title', body: 'Generated body', draft: false }
+    })
+    const { create, result, rerender } = renderPanel(aiSettings)
+    act(() => result.current.composer.setPrBody(''))
+    rerender({ branch: 'add-login', eligibility: dirty, settings: aiSettings })
+    expect(result.current.composer.prFieldRevisions.body).toBeGreaterThan(0)
+
+    await expect(result.current.create()).resolves.toBe(true)
+
+    expect(create).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ title: 'Generated title', body: 'Generated body' })
+    )
+  })
 })

@@ -158,7 +158,8 @@ export function useSourceControlCreatePrIntentReview({
           }
           const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated, {
             title: composerIsForRun && prFieldRevisions.title > 0 && prTitle.trim() !== '',
-            body: composerIsForRun && prFieldRevisions.body > 0,
+            // Why: the description editor also reports an edit when it locks or unlocks.
+            body: composerIsForRun && prFieldRevisions.body > 0 && prBody.trim() !== '',
             draft: composerIsForRun && prFieldRevisions.draft > 0
           })
           if (!resolved.ok) {
