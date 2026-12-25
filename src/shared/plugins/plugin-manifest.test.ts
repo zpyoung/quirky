@@ -269,6 +269,33 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('lets a plugin review picked items only with the contract, the permission and a main panel', () => {
+  const library = {
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires: { projects: 1, invocation: 1, captures: 1 },
+    capabilities: [{ kind: 'projects:read' }, { kind: 'captures:review' }],
+    contributes: {
+      panels: [{ id: 'library', title: 'Library', entry: 'library.html', location: 'main' }],
+      captureReview: { panel: 'library', title: 'Save to Library' }
+    }
+  }
+  expect(parsePluginManifest(manifest(library))).toMatchObject({ ok: true })
+  for (const overrides of [
+    { requires: { projects: 1, invocation: 1 } },
+    { capabilities: [{ kind: 'projects:read' }] },
+    { contributes: { panels: library.contributes.panels } },
+    {
+      contributes: {
+        ...library.contributes,
+        captureReview: { panel: 'other', title: 'Save to Library' }
+      }
+    }
+  ]) {
+    expect(parsePluginManifest(manifest({ ...library, ...overrides }))).toMatchObject({ ok: false })
+  }
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(
