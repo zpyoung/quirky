@@ -1,20 +1,22 @@
 import { z } from 'zod'
+import { openEnum } from '../zod-salvage'
 import { frameOf, liveResourceUnavailableReasons } from './live-resources'
 import { projectScope } from './project-catalog'
 
 const sequence = z.number().int().positive()
 const unavailable = z.object({
   type: z.literal('unavailable'),
-  reason: z
-    .enum([
+  // A newer host may know more reasons.
+  reason: openEnum(
+    [
       ...liveResourceUnavailableReasons,
       'too_many_subscriptions',
       /** The provider declares no version that paired devices may read. */
       'no_paired_version',
       'too_large'
-    ])
-    // A newer host may know more reasons.
-    .catch('provider_failed')
+    ],
+    'provider_failed'
+  )
 })
 
 /** Loose objects: a newer host may add to a message, and `applyResourceFrame` checks each frame. */
