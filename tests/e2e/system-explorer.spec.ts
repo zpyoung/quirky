@@ -461,7 +461,7 @@ async function startWithoutExploring(testInfo: TestInfo, repository: string) {
 
     await session.close(running.app)
     running = undefined
-    await writeFile(join(repository, 'src/shared/later.ts'), 'export const later = 1\n')
+    await writeFile(join(repository, 'src', 'later.ts'), 'export const later = 1\n')
     running = await session.launch()
     page = running.page
     const calls = await recordPanelCalls(running.app)

@@ -4,8 +4,8 @@ First-party API 2 plugin that indexes the TypeScript and JavaScript of a workspa
 experiment and stays off until the owner approves it and grants a project. It needs no model, graph
 database or language service.
 
-The index runs on the host that owns the files. A paired desktop or phone runs the tools there and
-receives names and positions, never source text.
+The index runs on the host that owns the files. A paired desktop or phone runs the tools and the
+[System Explorer](#system-explorer) there and receives names and positions, never source text.
 
 ## What it reads
 
@@ -97,6 +97,9 @@ string literals it holds are names of contracts, such as `plugins:list`, taken f
 manifests above. Of a constant with the shape of such a name it holds a digest. A
 string with a space or a URL is never kept.
 
+It also holds up to 500 [contexts](#opening-it-from-a-turn-a-review-or-a-range) with the ID and label that
+the host gave each one.
+
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
 
@@ -168,6 +171,74 @@ grant before it reads and before it answers.
 
 `ownership` is always `unavailable`, because Quirky has no service that records who owns code.
 
+## System Explorer
+
+A panel that shows which parts of a system rely on a capability. Open **System Explorer** from the
+menu of a workspace, or **Open System Explorer** from the command palette. On a paired desktop it is
+in the **New tab** menu. It never builds an index on its own. Use **Build index** the first time and
+**Update index** after a change.
+
+The panel starts with a list of capabilities, grouped by subsystem or by the plugin that declares
+them. Narrow it by name, contract, where it is used from and where it is answered. A question such as
+`What relies on plugins:list?` fills in those fields, so you see how it was understood. A question the
+index can't answer is refused. No model is needed for this.
+
+Open a capability to see what answers it, then **Used by** or **Leads to**, a step at a time, down to
+the cited lines. When several places answer one name, the panel follows none of them until you choose.
+A place that is already on the path is marked and ends it.
+
+| Key                                                      | Action                                 |
+| -------------------------------------------------------- | -------------------------------------- |
+| <kbd>↓</kbd> in the search box                           | Go to the items                        |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move between items                     |
+| <kbd>→</kbd> <kbd>←</kbd>                                | Open and close, or go in and out       |
+| <kbd>Enter</kbd>                                         | Open an item, or show the cited source |
+| <kbd>Esc</kbd> or <kbd>Option</kbd>+<kbd>←</kbd>         | Go back to where you were              |
+| Letters                                                  | Go to the next item with that name     |
+
+**List** and **Diagram** are two layouts of the same items. Names, keys and what a screen reader says
+don't change between them, so nothing needs the diagram.
+
+**Open file** and **Open changes** use
+[`fileReferences.source@1`](../../docs/readme/plugin-sdk.md#cited-source-lines). The host seals the
+workspace, version, file, side and lines in a reference, and checks them again each time it is used.
+Changed or deleted source is never shown or opened. A paired device sees the path and the line, and
+opens nothing.
+
+Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
+is still loading stops its question on the host. A constant is listed by its place in the code, because
+the index only holds a digest of its text, but a search for that text finds it.
+
+### Opening it from a turn, a review or a range
+
+The plugin provides `open_context@1` to the host itself. It keeps what the panel should start with and
+answers with a `resourceId`:
+
+```json
+{
+  "kind": "review",
+  "subject": "review-7",
+  "label": "Fix the plugin list",
+  "index": { "workspaceId": "worktree:…" },
+  "starts": [{ "path": "src/main/plugins/plugin-list.ts", "symbol": "listPlugins" }]
+}
+```
+
+`kind` is `turn`, `review`, `range` or `owner`. `index` is a workspace view or a `generationId`.
+`starts` holds up to 50 places or contracts, as in `trace_flow`. Without any, `query` can hold the
+fields of the search. Then open the panel with that ID:
+
+```ts
+openPluginPanelFromHost('quirky.code-intelligence', 'explorer', {
+  slotId: 'explorer-workspace',
+  projectKey,
+  resourceId
+})
+```
+
+The panel reads the context by its ID each time it is shown. A context is removed with the grant of
+its project, and the panel then says so and shows every capability.
+
 ### Native clients
 
 The plugin provides `trace_flow@1` and `change_impact@1` to the host itself (`quirky.host`). A window,
@@ -192,6 +263,7 @@ npm test
 quirky plugin pack --json > release.json
 node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
+npm run benchmark:explorer -- explorer.json
 npm run trace:repository -- trace.json /path/to/quirky
 ```
 
@@ -199,4 +271,6 @@ The benchmark indexes a slice of the Quirky repository and records times, files 
 cached bytes and a refresh that runs out of quota. CI keeps its report as
 `code-intelligence-index.json` in the `standalone-plugin-kit` artifact. The trace follows
 `plugins:list` and what Pipelines asks of Workstreams through the real source, and is kept as
-`code-intelligence-trace.json`.
+`code-intelligence-trace.json`. The explorer benchmark pages through
+3,000 capabilities that call each other in a circle. It records the time, bytes and modules read of
+each page and of a question that is cancelled, and is kept as `code-intelligence-explorer.json`.
