@@ -146,6 +146,15 @@ export async function launchStageWorkerForRun(
     endedAt: null,
     outcome: 'running'
   })
+  const { round } = freshStage
+  if (
+    fresh.oneOff &&
+    input.role !== 'check' &&
+    [...freshStage.verdicts, ...freshStage.gateResults].some((entry) => entry.round === round)
+  ) {
+    // those judged the work this agent is about to change, so they must not decide its hand-over.
+    freshStage.round += 1
+  }
   if (input.role === 'work' || input.role === 'fix') {
     if (!fresh.authorSessionIds.includes(started.sessionId)) {
       fresh.authorSessionIds.push(started.sessionId)
