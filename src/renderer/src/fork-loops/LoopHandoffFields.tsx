@@ -5,7 +5,7 @@ import {
   type LoopHandoffConfig,
   type LoopHandoffPolicy
 } from '../../../shared/fork-loops/loop-handoff'
-import { SelectField, TextField, type SectionProps } from './LoopSetupAdvancedFields'
+import { SelectField, TextField } from './LoopLabeledFields'
 
 export type LoopHandoffDraft = {
   /** `session` leaves the choice to the loop's session setting. */
@@ -59,10 +59,15 @@ export function handoffFromDraft(
 
 export function LoopHandoffFields({
   draft,
-  errors,
+  invalidFiles,
   update,
   idPrefix
-}: SectionProps & { idPrefix: string }): React.JSX.Element {
+}: {
+  draft: LoopHandoffDraft
+  invalidFiles: boolean
+  update: (patch: Partial<LoopHandoffDraft>) => void
+  idPrefix: string
+}): React.JSX.Element {
   return (
     <>
       <SelectField
@@ -99,7 +104,7 @@ export function LoopHandoffFields({
           hint={translate('fork.loops.handoff.filesHint', 'One path in the workspace per line.')}
           value={draft.handoffFiles}
           error={
-            errors.has('handoffFiles')
+            invalidFiles
               ? translate(
                   'fork.loops.handoff.errorFiles',
                   'Enter up to 20 paths inside the workspace.'

@@ -10,13 +10,11 @@ import {
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
 import {
-  CheckboxField,
   LoopSetupAdvancedFields,
-  SelectField,
-  TextField,
   type FieldError,
   type LoopSetupDraft
 } from './LoopSetupAdvancedFields'
+import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import {
   IntervalFields,
