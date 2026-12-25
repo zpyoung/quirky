@@ -34,8 +34,8 @@ let host: Awaited<ReturnType<typeof startHost>>
 beforeEach(async () => {
   host = await startHost()
 })
+// Issues isn't disposed, because it can't be prepared again after that. The app starts a new process.
 afterEach(() => {
-  issues.dispose?.()
   projectResources.dispose?.()
   rmSync(host.directory, { recursive: true, force: true })
 })

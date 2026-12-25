@@ -425,7 +425,7 @@ it('replaces the agent after a failed check and says in the run what the new one
     '        - provider: quirky.project-resources',
     '          id: inp_1',
     '          revision: r1',
-    `          digest: ${'1'.repeat(64)}`,
+    `          digest: ${'a'.repeat(64)}`,
     '          required: false',
     '    referee:',
     '      mode: advise'
