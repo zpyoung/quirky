@@ -474,7 +474,8 @@ agent is stopped before its workspace is freed, a stop that fails keeps the work
 and an agent that started during the stop is stopped later.
 A one-off's agent names the launch id from its brief in `stage_advance` and `stage_verdict`. That
 shows which launch the call claims to come from. It doesn't prove who is calling, and runs saved by an earlier
-release aren't checked.
+release aren't checked. A verdict that names the author's launch is refused, and one that names the reviewer's
+is recorded under that session.
 
 ### Reusing the counters
 

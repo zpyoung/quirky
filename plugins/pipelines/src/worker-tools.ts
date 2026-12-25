@@ -6,6 +6,7 @@ import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
 import {
   checkStageLaunch,
+  launchedSessionId,
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
@@ -245,8 +246,9 @@ export async function dispatchPipelineTools(
   }
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
+  const actsForOwner = OWNER_CALLERS.has(context.invocation?.kind ?? '')
   const launchCheck = (projectKey: string, runId: string, stageId: string, launch?: string) => {
-    if (OWNER_CALLERS.has(context.invocation?.kind ?? '')) {
+    if (actsForOwner) {
       return 'accepted'
     }
     const run = opened.runs.getRun(projectKey, runId)
@@ -363,12 +365,19 @@ export async function dispatchPipelineTools(
           )
         }
         const { engine } = buildRuntimeCoordinators(context, opened)
+        const reviewer = actsForOwner
+          ? null
+          : launchedSessionId(
+              opened.runs.getRun(projectKey, input.runId),
+              input.stageId,
+              input.launch
+            )
         return {
           ok: true,
           value: await engine.recordReviewerVerdict(projectKey, {
             runId: input.runId,
             stageId: input.stageId,
-            bySessionId: `tool:${context.invocation?.subject ?? 'unknown'}`,
+            bySessionId: reviewer ?? `tool:${context.invocation?.subject ?? 'unknown'}`,
             status: input.status,
             summary: input.summary,
             findingKeys: input.findings,

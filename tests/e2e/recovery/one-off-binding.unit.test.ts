@@ -12,6 +12,7 @@ import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
+  advanceStage,
   answerOnlyDecision,
   boundLaunch,
   callWorkstreams,
@@ -828,6 +829,36 @@ it('takes the author and the reviewer launch on a review stage, and no other', a
   expect(check(author!.launchOperationId!)).toBe('accepted')
   expect(check('stage_reviewer')).toBe('accepted')
   expect(check('stage_other')).toBe('stale')
+})
+
+it("takes a review only from the reviewer's launch, and records which session it was", async () => {
+  const { projectKey } = LOCAL_WORKTREE
+  const host = await openHost()
+  const { runId } = await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
+  await answerOnlyDecision(host, projectKey, 'approve')
+  await runBackgroundWork(host)
+  const stage = () => onlyRun(host, projectKey).stages['tech-spec']!
+  const review = () =>
+    callPipelines(host, LOCAL_WORKTREE, 'stage_verdict', {
+      runId,
+      stageId: 'tech-spec',
+      launch: boundLaunch(host, projectKey, runId, 'tech-spec'),
+      status: 'fail',
+      summary: 'tech.md names no file.'
+    })
+
+  expect(stage().sessions.at(-1)?.role).toBe('work')
+  await expect(review()).rejects.toThrow('reviewer_is_author')
+  expect(stage().verdicts).toEqual([])
+
+  await advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  await runBackgroundWork(host)
+  const reviewer = stage().sessions.at(-1)!
+  expect(reviewer.role).toBe('check')
+  await review()
+  expect(stage().verdicts).toMatchObject([
+    { bySessionId: reviewer.sessionId, independenceUnchecked: true }
+  ])
 })
 
 it('asks for attention only once a launch has been pending for minutes', async () => {
