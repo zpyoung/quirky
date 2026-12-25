@@ -307,6 +307,19 @@ describe('a task that failed', () => {
     expect(promptsOf(host, 'dispatch-node')).toHaveLength(3)
   })
 
+  it('asks for approval once two repairs changed other tasks and started nothing', async () => {
+    const b = planTask('b', { deps: ['a'] })
+    const around = ['First', 'Second', 'Third'].map((claim) =>
+      repair(claim, [planTask('a'), { ...b, spec: claim }])
+    )
+    const host = await failingHost(1, around, { plan: [planTask('a'), b] })
+    expect((await host.run()).outcome).toMatchObject({ effect: 'not-landed' })
+    expect(await host.run()).toMatchObject({
+      held: 'awaiting-approval',
+      action: { kind: 'dispatch-planner', repairOrdinal: 3 }
+    })
+  })
+
   it('asks for approval once two repairs left the plan as it was', async () => {
     const unchanged = ['First', 'Second', 'Third'].map((claim) => repair(claim, [planTask('a')]))
     const host = await failingHost(1, unchanged)

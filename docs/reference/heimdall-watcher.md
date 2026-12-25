@@ -835,7 +835,8 @@ with one commit at landing.
   refused too, and spends the repair budget. An owner amendment that changes the plan answers the
   repairs refused before it, also those whose report could not be read: its tasks run, and the repair
   budget starts again. A repair of a task that the owner has amended since it was asked for is refused as
-  `changes-amended-task`, whether it still waits to be applied or was not read yet.
+  `changes-amended-task`, whether it still waits to be applied or was not read yet. Two repairs in a row
+  that applied without starting any work make the next one ask for approval.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.

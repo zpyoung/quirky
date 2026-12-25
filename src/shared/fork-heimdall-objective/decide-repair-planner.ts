@@ -65,6 +65,26 @@ function notLandedRepairIngestionCount(
   return count
 }
 
+const PLANNING_ACTION_KINDS: ReadonlySet<string> = new Set([
+  'dispatch-planner',
+  'ingest-plan',
+  'dispatch-plan-review',
+  'ingest-plan-review',
+  'apply-plan-patch'
+])
+
+/** Repairs that applied without any other work starting since: another one like them could go on forever. */
+function idleRepairCount(world: ObjectiveWorld, attempts: readonly ObjectiveAttempt[]): number {
+  const lastWork = attempts.findLastIndex(({ action }) => !PLANNING_ACTION_KINDS.has(action.kind))
+  return attempts
+    .slice(lastWork + 1)
+    .filter(
+      ({ action }) =>
+        action.kind === 'apply-plan-patch' &&
+        world.plan.patches?.some(({ id, status }) => id === action.patchId && status === 'applied')
+    ).length
+}
+
 /**
  * `decidePlannerAction`'s counterpart once an approved revision exists: every redispatch patches
  * that revision instead of replacing it, so this never mints a new revision number.
@@ -149,6 +169,7 @@ export function decideRepairPlannerAction(
   const repairOrdinal = nextObjectiveRepairOrdinal(snapshot.world, attempts, revisionId)
   const consumedRetryBudget =
     episode.rejectedPatchCount +
+    idleRepairCount(snapshot.world, attempts) +
     notLandedRepairIngestionCount(ledger, attempts, revisionId, episode.sinceOrdinal)
   return {
     action: {
