@@ -43,9 +43,10 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module        | What it does                                              | Access |
-| ------------- | --------------------------------------------------------- | ------ |
-| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+| Module        | What it does                                                                                                                                                                                      | Access |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `run-summary` | Counts each run's tool calls and shows the chat's totals.                                                                                                                                         | Reads  |
+| `trajectory`  | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads  |
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
