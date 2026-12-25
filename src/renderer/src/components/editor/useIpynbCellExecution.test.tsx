@@ -35,7 +35,10 @@ const { storeState, notebookApi, toastError, frameListener } = vi.hoisted(() => 
 vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/store', () => ({
-  useAppStore: { subscribe: () => () => {}, getState: () => storeState.current }
+  useAppStore: {
+    subscribe: () => () => {},
+    getState: () => ({ openFiles: [], ...storeState.current })
+  }
 }))
 
 import { useIpynbCellExecution } from './useIpynbCellExecution'
