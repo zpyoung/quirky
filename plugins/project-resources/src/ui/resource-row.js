@@ -20,6 +20,9 @@ function kindOf({ source }, t) {
   if (source.kind === 'tracker') {
     return t({ issue: 'Issue', pr: 'Pull request', mr: 'Merge request' }[source.itemType])
   }
+  if (source.kind === 'live') {
+    return t('Live resource')
+  }
   return t(
     { link: 'Link', 'project-path': 'Project path', 'workspace-path': 'Workspace path' }[
       source.kind

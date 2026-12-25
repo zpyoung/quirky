@@ -1,3 +1,4 @@
+import { readResourceAddress, type ResourceAddress } from '@quirky/plugin-sdk/live-resources'
 import { z } from 'zod'
 import { TRACKER_PROVIDERS } from './tracker-item'
 
@@ -5,6 +6,9 @@ export const ENTRY_VERSION = 1
 
 /** The owning host's own name. Records stay on the host that holds the project. */
 export const OWNING_HOST = 'local'
+
+/** Another plugin's live resource. The address grants nothing and is stored unchanged. */
+export const liveAddressSchema = z.custom<ResourceAddress>((value) => readResourceAddress(value).ok)
 
 const sourceFields = { identity: z.string().min(1), name: z.string().min(1) }
 
@@ -18,6 +22,7 @@ export const resourceSourceSchema = z.discriminatedUnion('kind', [
     provider: z.enum(TRACKER_PROVIDERS),
     itemType: z.enum(['issue', 'pr', 'mr'])
   }),
+  z.strictObject({ kind: z.literal('live'), ...sourceFields, address: liveAddressSchema }),
   z.strictObject({ kind: z.literal('project-path'), ...sourceFields, path: z.string().min(1) }),
   z.strictObject({
     kind: z.literal('workspace-path'),

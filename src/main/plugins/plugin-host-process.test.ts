@@ -831,7 +831,14 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'sourceSnapshots.unknown' },
       { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
       { invocationId: 3, method: 'sourceSnapshots.open' },
-      { eventId: 0, method: 'sourceSnapshots.open' }
+      { eventId: 0, method: 'sourceSnapshots.open' },
+      { invocationId: 0, method: 'liveResources.open' },
+      { invocationId: 3, method: 'liveResources.open' },
+      { eventId: 0, method: 'liveResources.open' },
+      { invocationId: 0, method: 'liveResources.next' },
+      { eventId: 0, method: 'liveResources.subscribe' },
+      { invocationId: 1, method: 'liveResources.changed' },
+      { method: 'liveResources.changed' }
     ]
     for (const attempt of attempts) {
       child.emit('message', {

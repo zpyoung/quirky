@@ -1,4 +1,5 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
+import { LIVE_RESOURCE_READS } from '../../shared/plugins/live-resources'
 import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
@@ -20,6 +21,7 @@ import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
@@ -298,7 +300,8 @@ export async function startPluginWorker(
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
-              message.method.startsWith('sourceSnapshots.')) &&
+              message.method.startsWith('sourceSnapshots.') ||
+              LIVE_RESOURCE_READS.includes(message.method)) &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
@@ -323,40 +326,14 @@ export async function startPluginWorker(
                     message.params.projectKey
                   )))) ||
               (invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
-              (readOnly &&
-                ![
-                  'storage.get',
-                  'storage.keys',
-                  'availability.check',
-                  'botItems.list',
-                  'repositoryReviews.inspect',
-                  'executionSnapshots.readState',
-                  'agentUsage.changes',
-                  'agentUsage.session',
-                  'sourceSnapshots.open',
-                  'sourceSnapshots.list',
-                  'sourceSnapshots.read',
-                  'sourceSnapshots.close',
-                  'workspaces.inspect',
-                  'workspaces.readFile',
-                  'sessions.inspect',
-                  'sessions.agents',
-                  'sessions.list',
-                  'executionLeases.status',
-                  'ownerApprovals.changes',
-                  'projects.catalog',
-                  'profile.directory',
-                  'records.get',
-                  'records.list',
-                  'agents.completed',
-                  'agents.inspect'
-                ].includes(message.method)) ||
+              (readOnly && !READ_ONLY_HOST_CALLS.includes(message.method)) ||
               (message.method === 'panels.publish' ||
               (message.eventId !== undefined &&
                 [
                   'records.get',
                   'records.commit',
                   'jobs.enqueue',
+                  'liveResources.changed',
                   'projects.catalog',
                   'profile.directory'
                 ].includes(message.method))
@@ -381,11 +358,13 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
+              LIVE_RESOURCE_READS.includes(message.method) ||
               message.method.startsWith('sourceSnapshots.') ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
               ? {
+                  caller: invocation.caller,
                   dependency: invocation.dependency,
                   authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   check: () => {
@@ -396,6 +375,7 @@ export async function startPluginWorker(
                       exited ||
                       !child.connected ||
                       ((message.method === 'requests.send' ||
+                        LIVE_RESOURCE_READS.includes(message.method) ||
                         message.method.startsWith('sourceSnapshots.')) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {

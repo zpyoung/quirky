@@ -1,4 +1,3 @@
-import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
@@ -20,9 +19,7 @@ import {
   pluginDataSchema,
   panelContributionSchema,
   commandContributionSchema,
-  requestContributions,
   pluginActionContributions,
-  validRequestTargets,
   pluginCommandIdSchema,
   pluginIdSchema,
   pluginRelativePathSchema
@@ -31,6 +28,8 @@ import {
   validateApi2HostContracts,
   validatePluginManifestContributions
 } from './plugin-manifest-contribution-validation'
+import { liveResourceContributions, validateLiveResources } from './live-resource-manifest'
+import { requestContributions, validateRequestDeclarations } from './plugin-request-manifest'
 import { serviceContributionSchema } from './plugin-service-manifest'
 import * as pluginAgents from './plugin-agent-manifest'
 
@@ -134,6 +133,7 @@ const pluginManifestObject = z.object({
         .max(32)
         .optional(),
       ...requestContributions,
+      ...liveResourceContributions,
       ...pluginAgents.pluginAgentContributions,
       consultExports: nativeSlot
         .pick({ title: true, translations: true, command: true })
@@ -222,6 +222,8 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.avatarStatusActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
+      manifest.contributes.liveResources ||
+      manifest.contributes.liveResourceReads ||
       pluginAgents.usesPluginAgentFamilies(manifest) ||
       manifest.profileSetup ||
       manifest.dataSchema ||
@@ -263,33 +265,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject('A chat handler cannot be a public command')
     }
   }
-  const { provides = [], requests = [] } = manifest.contributes
-  if (
-    requests.some((r) => r.dependencies) !==
-    (manifest.requires?.['requests.dependencies'] === 1)
-  ) {
-    reject('Request dependencies require requests.dependencies@1')
-  }
-  if (provides.length || requests.length) {
-    const handlers = provides.map((p) => p.handler)
-    if (
-      !manifest.main ||
-      !has('projects:read') ||
-      manifest.requires?.invocation !== 1 ||
-      manifest.requires.requests !== 1 ||
-      manifest.requires.commands !== 1 ||
-      (requests.length && !has('requests:send')) ||
-      new Set(handlers).size !== handlers.length ||
-      commands.length + routes.length + handlers.length > PLUGIN_COMMAND_LIMIT ||
-      commands.some((c) => handlers.includes(c.id)) ||
-      routes.some((r) => handlers.includes(r.handler)) ||
-      new Set(provides.map((p) => JSON.stringify([p.name, p.version]))).size !== provides.length ||
-      provides.some((p) => p.consumers.some((key) => !isQualifiedPluginKey(key))) ||
-      !validRequestTargets(requests, qualifiedPluginKey(manifest))
-    ) {
-      reject('Invalid scoped request declaration')
-    }
-  }
+  validateRequestDeclarations(manifest, has, reject, PLUGIN_COMMAND_LIMIT)
   const { tools, consultExports } = manifest.contributes
   if (has('editorLocation:read') !== commands.some((c) => c.selection === 'editor')) {
     reject('Editor locations require a dedicated panel command and explicit permission')
@@ -501,6 +477,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   validateApi2HostContracts(manifest, has, reject)
+  validateLiveResources(manifest, has, reject, PLUGIN_COMMAND_LIMIT)
 })
 
 export type PluginManifest = z.infer<typeof pluginManifestSchema>

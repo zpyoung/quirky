@@ -19,6 +19,8 @@
     },
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
+    "./live-resources": "./live-resources.js",
+    "./live-resources-fixtures": "./live-resources-fixtures.js",
     "./ownership": "./ownership.js",
     "./ownership-fixtures": "./ownership-fixtures.js",
     "./panel": "./panel.js",

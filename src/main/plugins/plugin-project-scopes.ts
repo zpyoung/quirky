@@ -38,6 +38,16 @@ export function currentProjectGrants(
   return (typeof source === 'function' ? source() : source) ?? {}
 }
 
+/** The owner can withdraw a project while a plugin still runs, so the stored grant counts too. */
+export function holdsProjectGrant(
+  plugin: { pluginKey: string; projectScopes?: string[] },
+  projectKey: string,
+  grants: ProjectGrantsSource | undefined
+): boolean {
+  const stored = grants ? currentProjectGrants(grants)[plugin.pluginKey] : plugin.projectScopes
+  return Boolean(plugin.projectScopes?.includes(projectKey) && stored?.includes(projectKey))
+}
+
 /** Stored grants with every malformed entry dropped, so one bad row cannot void the rest. */
 export function normalizeProjectGrants(value: unknown): Record<string, string[]> {
   const record = z.record(z.string(), z.unknown()).safeParse(value)

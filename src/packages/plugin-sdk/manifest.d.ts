@@ -1,3 +1,4 @@
+import type { LiveResourceDeclaration, LiveResourceRead } from './live-resources.js'
 export declare const PLUGIN_V2_CONTRACTS: ReadonlyMap<string, number>
 export declare function satisfiesQuirkyEngineRange(hostVersion: string, range: string): boolean
 export declare function parsePluginManifest(raw: unknown):
@@ -29,6 +30,8 @@ export declare function parsePluginManifest(raw: unknown):
             style?: string
             defaultFor: string[]
           }[]
+          liveResources?: LiveResourceDeclaration[]
+          liveResourceReads?: LiveResourceRead[]
         }
       }
     }

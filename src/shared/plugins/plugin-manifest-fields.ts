@@ -1,4 +1,3 @@
-import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
@@ -113,77 +112,6 @@ export const nativeSlot = z.strictObject({
   sidebar: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
 
-const remoteCommand = z.strictObject({
-  pluginKey: workflowKey,
-  name: workflowKey,
-  version: z.number().int().positive()
-})
-export const requestContributions = {
-  provides: z
-    .array(
-      z.strictObject({
-        name: workflowKey,
-        version: z.number().int().positive(),
-        handler: pluginCommandIdSchema,
-        consumers: z.array(workflowKey).min(1).max(32)
-      })
-    )
-    .min(1)
-    .max(64)
-    .optional(),
-  requests: z
-    .array(
-      remoteCommand.extend({
-        dependencies: z.array(remoteCommand).min(1).max(8).optional()
-      })
-    )
-    .min(1)
-    .max(64)
-    .optional(),
-  exports: z
-    .array(
-      z.strictObject({
-        name: workflowKey,
-        version: z.number().int().positive(),
-        command: pluginCommandIdSchema,
-        consumers: z.array(workflowKey).min(1).max(16),
-        input: z.enum(['empty', 'id']),
-        output: z.enum(['status-list', 'text', 'number'])
-      })
-    )
-    .max(32)
-    .optional(),
-  calls: z.array(remoteCommand).max(32).optional()
-}
-
-type RequestTarget = z.infer<typeof remoteCommand>
-function uniqueTargets(targets: RequestTarget[]) {
-  return (
-    new Set(targets.map((r) => JSON.stringify([r.pluginKey, r.name, r.version]))).size ===
-    targets.length
-  )
-}
-
-export function validRequestTargets(
-  requests: NonNullable<z.infer<typeof requestContributions.requests>>,
-  owner: string
-) {
-  return (
-    uniqueTargets(requests) &&
-    requests.every(
-      ({ pluginKey, dependencies = [] }) =>
-        isQualifiedPluginKey(pluginKey) &&
-        uniqueTargets(dependencies) &&
-        dependencies.every(
-          (target) =>
-            isQualifiedPluginKey(target.pluginKey) &&
-            target.pluginKey !== pluginKey &&
-            target.pluginKey !== owner
-        )
-    )
-  )
-}
-
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
@@ -198,6 +126,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['editorLocation', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['liveResources', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],

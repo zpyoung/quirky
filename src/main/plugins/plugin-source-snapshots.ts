@@ -23,7 +23,7 @@ import { readContainedSource, sourceDirectoryCheck } from './contained-source-fi
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
   approvedCatalog,
-  currentProjectGrants,
+  holdsProjectGrant,
   requireApprovedWorkspace,
   type ProjectGrantsSource,
   type ProjectIdentities
@@ -160,16 +160,11 @@ export class PluginSourceSnapshots {
     )
   }
 
-  /** The owner can withdraw a project while a plugin still runs, so the stored grant counts too. */
   private requireGrant(plugin: ValidDiscoveredPlugin, projectKey: string): string[] {
-    const { projectGrants } = this.deps
-    const granted = projectGrants
-      ? (currentProjectGrants(projectGrants)[plugin.pluginKey] ?? [])
-      : (plugin.projectScopes ?? [])
     if (
+      !plugin.projectScopes ||
       !declaresSourceAccess(plugin) ||
-      !plugin.projectScopes?.includes(projectKey) ||
-      !granted.includes(projectKey)
+      !holdsProjectGrant(plugin, projectKey, this.deps.projectGrants)
     ) {
       for (const record of this.owned(plugin).filter((open) => open.projectKey === projectKey)) {
         this.release(record)

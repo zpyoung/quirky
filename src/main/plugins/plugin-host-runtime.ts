@@ -147,6 +147,13 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          liveResources: {
+            open: method('liveResources.open'),
+            subscribe: method('liveResources.subscribe'),
+            next: method('liveResources.next'),
+            release: method('liveResources.release'),
+            changed: method('liveResources.changed')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
