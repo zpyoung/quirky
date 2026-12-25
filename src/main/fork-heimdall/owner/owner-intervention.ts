@@ -84,8 +84,8 @@ export function evaluateOwnerIntervention<TWorld, TAction extends KernelAction>(
   snapshot: Snapshot<TWorld>
   ledger: WatcherLedger
   enrollment: WatcherEnrollment
-  /** The deviation this reply answers; a message-worker move must target its stalled dispatch. */
-  deviation?: Deviation
+  /** What this reply answers, null if undecodable; message-worker must target its stalled dispatch. */
+  deviation: Deviation | null
 }): OwnerInterventionOutcome<TAction> {
   if (!args.read.ok) {
     return {
