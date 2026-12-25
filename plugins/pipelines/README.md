@@ -95,9 +95,14 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 
 A stage's launch is saved before it is sent and settled together with the session it binds. An unanswered
 launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
-A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`.
+A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
+the author's launch is refused.
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
+
+## Who Answers Next
+
+In Run History, a running stage's open question shows who answers it next and its decision ID, plus the time it passes to you while the liaison has it, as of when the run was loaded. `runs_get` returns the same as `wait`. It comes from the Workstreams `scope.decisionStatus` request and changes nothing; if that can't be read, the line is left out. Upgrading to this release asks you to approve the plugin again.
 
 ## Independent Build & Verification
 

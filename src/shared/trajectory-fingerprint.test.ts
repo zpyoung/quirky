@@ -19,6 +19,13 @@ it('prints equal inputs alike whatever the order of their keys, and others apart
   )
 })
 
+it('prints an input that leaves a field undefined like one without it, as effect receipts do', () => {
+  expect(trajectoryInputFingerprint(KEY, { path: 'a.txt', edits: undefined })).toBe(
+    trajectoryInputFingerprint(KEY, { path: 'a.txt' })
+  )
+  expect(trajectoryInputFingerprint(KEY, { run: () => {} })).toEqual({ unknown: 'input_not_json' })
+})
+
 it('can’t be matched under another key, or with another use of the same value', () => {
   const print = trajectoryFingerprint(KEY, 'call', 'value')
   expect(trajectoryFingerprint('another-key', 'call', 'value')).not.toBe(print)

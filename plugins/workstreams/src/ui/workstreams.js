@@ -29,6 +29,7 @@ const progressVersions = new Map()
 const rowProgressById = new Map()
 const pendingActions = new Map()
 const actionErrors = new Map()
+const answerNotices = new Map()
 /** What Needs you or a linked resource asked to show; kept until the project's workstreams load. */
 let target = null
 let targeted = false
@@ -827,10 +828,12 @@ function renderDetail(ws) {
       el('strong', { text: `${ws.name} (r${ws.revision} · epoch ${ws.lifecycleEpoch})` }),
       el('button', {
         type: 'button',
-        text: ws.liaisonEnabled ? t.liaisonOn : t.liaisonOff,
+        text: ws.liaisonSessionId ? t.liaisonOn : t.liaisonOff,
         ...disabled,
         onClick: () =>
-          workstreamAction(ws, 'liaison.toggle', { enabled: !ws.liaisonEnabled }, () => loadData())
+          workstreamAction(ws, 'liaison.toggle', { enabled: !ws.liaisonSessionId }, () =>
+            loadData()
+          )
       }),
       canRestartCoordinator(ws)
         ? el('button', {
@@ -943,6 +946,19 @@ function renderDetail(ws) {
   ])
 }
 
+function savedAnswer(decision) {
+  const option = decision.options.find((entry) => entry.id === decision.answerOptionId)
+  return option?.label ?? decision.answerOptionId ?? decision.answerText
+}
+
+/** Says why a click changed nothing, from the question as it was just reloaded. */
+function noteUnusedAnswer(key, decisionId, reason) {
+  const saved = state.active.flatMap((ws) => ws.decisions).find((dec) => dec.id === decisionId)
+  const why = saved?.state === 'settled' ? `${t.savedAnswer} ${savedAnswer(saved)}` : reason
+  answerNotices.set(key, `${t.answerNotUsed} ${why}`)
+  render()
+}
+
 function renderDecisionsTab() {
   const allDecisions = state.active.flatMap((ws) => ws.decisions.map((dec) => ({ ws, dec })))
   return el('div', { className: 'ws-card' }, [
@@ -958,7 +974,9 @@ function renderDecisionsTab() {
                   type: 'button',
                   text: 'Approve',
                   onClick: async () => {
-                    await invoke('panel.action', {
+                    const noticeKey = `${ws.id}:${dec.id}`
+                    answerNotices.delete(noticeKey)
+                    const result = await invoke('panel.action', {
                       projectKey: state.projectKey,
                       action: 'decision.answer',
                       payload: {
@@ -970,9 +988,19 @@ function renderDecisionsTab() {
                       }
                     })
                     await loadData()
+                    if (result.ok === false) {
+                      noteUnusedAnswer(noticeKey, dec.id, result.reason)
+                    }
                   }
                 })
-              : el('span', { text: `Settled by ${dec.answeredBy ?? 'owner'}` })
+              : el('span', {
+                  text: [`Settled by ${dec.answeredBy ?? 'owner'}`, savedAnswer(dec)]
+                    .filter(Boolean)
+                    .join(': ')
+                }),
+            answerNotices.has(`${ws.id}:${dec.id}`)
+              ? el('p', { role: 'alert', text: answerNotices.get(`${ws.id}:${dec.id}`) })
+              : null
           ])
         )
       : [el('p', { text: 'No decisions recorded.' })])

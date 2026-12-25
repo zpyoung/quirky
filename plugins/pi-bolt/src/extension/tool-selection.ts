@@ -120,7 +120,9 @@ class Selection {
     this.usable.clear()
     stillUsable.forEach((name) => this.usable.add(name))
     this.choice = plan.choice
-    this.heldBack = plan.holdBack.filter((name) => !this.broughtBack.has(name))
+    this.heldBack = plan.holdBack.filter(
+      (name) => !this.broughtBack.has(name) && this.mayHoldBack(name)
+    )
     this.loaded = this.loaded.filter((name) => this.usable.has(name))
     this.findable = plan.findable
     this.complete = plan.complete
@@ -183,11 +185,11 @@ class Selection {
   }
 
   private async pin(choice: ToolChoice, name: string): Promise<string | null> {
-    if (this.bridge.offeredTools().includes(name)) {
+    if (this.alwaysOn().includes(name)) {
       return `${name} is one of Quirky’s own tools, so tool selection never holds it back.`
     }
     // Pi still knows the tool of a Quirky module that was turned off, but the chat no longer has it.
-    if (this.isActive(name) && this.isForeign(name) && !this.isPiTool(name)) {
+    if (this.isActive(name) && this.isForeign(name) && !this.mayHoldBack(name)) {
       return `${name} belongs to another extension, so tool selection never holds it back.`
     }
     if (choice.pins.includes(name)) {
@@ -240,8 +242,19 @@ class Selection {
     )
   }
 
+  /** Never another extension's tool, even if it has the name of one of these. */
+  private mayHoldBack(name: string): boolean {
+    return this.isPiTool(name) || this.bridge.optionalTools().includes(name)
+  }
+
+  /** Quirky's own tools that no task holds back. */
+  private alwaysOn(): string[] {
+    const optional = this.bridge.optionalTools()
+    return this.bridge.offeredTools().filter((name) => !optional.includes(name))
+  }
+
   private activeTools(): { name: string; owner: 'pi' | 'extension' }[] {
-    const own = [FINDER, ...this.own.keys(), ...this.bridge.offeredTools()]
+    const own = [FINDER, ...this.own.keys(), ...this.alwaysOn()]
     return this.bridge.tools
       .getActiveTools()
       .filter((name) => !own.includes(name))

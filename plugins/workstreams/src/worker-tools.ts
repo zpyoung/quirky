@@ -10,6 +10,7 @@ import {
   settleDecisionArgs,
   setTrackerArgs
 } from './workstream-tool-inputs'
+import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import { noteUndelivered } from './domain/workstream-decision-dispatch'
@@ -21,6 +22,7 @@ import type { WorkstreamRecord } from './domain/workstream-types'
 import { workstreamAnswers } from './paired-workstreams'
 import { WORKSTREAM_TOOL_CATALOG } from './workstream-tool-catalog'
 import { sha256Hex, type WorkstreamsDb } from './store/workstreams-db'
+import type { ToolAnswer } from './worker-tool-answer'
 
 export type WorkstreamServices = {
   db: WorkstreamsDb
@@ -30,7 +32,7 @@ export type WorkstreamServices = {
   closer: WorkstreamClose
 }
 
-const NOT_FOUND = { ok: false, code: 'not_found', message: 'Workstream not found.' }
+const NOT_FOUND: ToolAnswer = { ok: false, code: 'not_found', message: 'Workstream not found.' }
 
 const toolRequestSchema = z.object({
   method: z.enum(['list', 'call']),
@@ -44,7 +46,7 @@ export async function dispatchWorkstreamTool(
   rawInput: unknown,
   services: WorkstreamServices,
   requireProject: (context: Context, projectKey: string) => Promise<void>
-): Promise<unknown> {
+): Promise<ToolAnswer | { skill: object; tools: object }> {
   const req = toolRequestSchema.parse(rawInput)
   await requireProject(context, req.projectKey)
   if (req.method === 'list') {
@@ -55,7 +57,7 @@ export async function dispatchWorkstreamTool(
   const shown = await workstreamAnswers(context)
   const toolOutcome = (
     result: { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string }
-  ) =>
+  ): ToolAnswer =>
     result.ok
       ? { ok: true, value: shown.answer(result) }
       : { ok: false, code: result.code, message: result.reason }
@@ -229,6 +231,7 @@ export async function dispatchWorkstreamTool(
         return { ok: false, code: 'scope_denied', message: 'Caller identity is required.' }
       }
       const parsed = settleDecisionArgs.parse(args)
+      await applyAcceptedOwnerAnswers(context, services.db, req.projectKey)
       return toolOutcome(
         await services.decisions.settleDecision({
           projectKey: req.projectKey,

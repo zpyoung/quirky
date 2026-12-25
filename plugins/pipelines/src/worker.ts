@@ -5,6 +5,8 @@ import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { runOutputs } from './history/captured-records'
 import { withStageCompletions } from './history/stage-completion'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -183,7 +185,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         detail && {
           ...detail,
           launch: oneOffLaunchState(runs, run),
-          ...(run ? { outputs: runOutputs(run) } : {})
+          ...(run ? { outputs: runOutputs(run) } : {}),
+          wait: await readStageWait(createRequestScopePort(context), run)
         }
       )
     }

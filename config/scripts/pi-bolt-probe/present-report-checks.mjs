@@ -298,8 +298,8 @@ export const presentReportCases = [
         [chat.sessionId, 'another-session']
       )
       assert.notEqual(receipts[0].viewId, receipts[1].viewId)
-      assert.equal(await chat.views.version(receipts[0].viewId), 1)
-      assert.equal(await other.views.version(receipts[0].viewId), null)
+      assert.equal(await chat.views().version(receipts[0].viewId), 1)
+      assert.equal(await other.views().version(receipts[0].viewId), null)
     }
   },
   {

@@ -68,7 +68,8 @@ export function decideTurnOpen(
     state: 'running',
     userItemId: pending?.userItemId ?? turn.itemId,
     startedAt: event.at,
-    ...(pending ? { requestedAt: pending.requestedAt } : {})
+    ...(pending ? { requestedAt: pending.requestedAt } : {}),
+    ...(event.commandOnly ? { commandOnly: true } : {})
   }
   const write: ProviderTimelineResolvedWrite = {
     identity: turn.identity,
@@ -121,18 +122,20 @@ export function decideTurnRevise(
   if (!open || open.itemId !== input.context.rows.turn(providerKey(event.turn)).itemId) {
     return { dropped: open ? 'turn-unknown' : 'no-turn' }
   }
+  const change: Partial<AgentJournalTurnLifecycle> =
+    'startedBy' in event ? { startedBy: event.startedBy } : { commandOnly: undefined }
   return {
     writes: [
       {
         reservedBytes: TURN_ROW_RESERVED_BYTES,
         lifecycle: true,
         options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true },
-        resolve: (at) => reviseRunningTurn(at, open, { startedBy: event.startedBy })
+        resolve: (at) => reviseRunningTurn(at, open, change)
       }
     ],
     commit: (next) => {
       if (next.open?.itemId === open.itemId) {
-        next.open = { ...next.open, running: { ...next.open.running, startedBy: event.startedBy } }
+        next.open = { ...next.open, running: { ...next.open.running, ...change } }
       }
     }
   }

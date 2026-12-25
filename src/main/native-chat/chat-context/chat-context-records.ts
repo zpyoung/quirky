@@ -96,6 +96,11 @@ export class ChatContextRecords {
   forget(sessionId: string): void {
     this.change((rows) => rows.forget(sessionId))
   }
+
+  /** Drops a removed workspace's pins: its ID is its path, so a new one there would send them. */
+  forgetWorkspace(workspaceId: string): void {
+    this.change((rows) => rows.forgetWorkspace(workspaceId))
+  }
 }
 
 /** The statements, all on one connection so a change can use several in one transaction. */
@@ -260,5 +265,11 @@ class ChatContextRows {
     this.db
       .prepare("DELETE FROM journal_context_pins WHERE scope<>'workspace' AND scope_key=?")
       .run(sessionId)
+  }
+
+  forgetWorkspace(workspaceId: string): void {
+    this.db
+      .prepare("DELETE FROM journal_context_pins WHERE scope='workspace' AND scope_key=?")
+      .run(workspaceId)
   }
 }

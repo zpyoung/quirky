@@ -9,12 +9,15 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
-import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
+import {
+  PINNED_CONTEXT_CONTRACT,
+  PRESENT_CONTRACT
+} from '../../shared/harness-bridge/harness-module-contracts'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
@@ -41,7 +44,7 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     /** What this host can let a chat read through its extension. */
     capabilities: HarnessCapabilitySources
     /** The reports of a chat, for the module that shows them; null while no host can. */
-    reportViews: (sessionId: string) => SessionReportViews | null
+    reportViews: (sessionId: string) => ChatReports | null
   }
 }
 
@@ -199,6 +202,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     return session && !session.connection.closed
       ? (session.harness?.standing(id) ?? { state: 'off', reason: 'not-running' })
       : { state: 'waiting' }
+  }
+
+  showsReports: NonNullable<StructuredAgentSessionAdapter['showsReports']> = () => {
+    const extension = this.deps.profile?.harnessExtension
+    return extension ? (extension.approved()?.modules.includes(PRESENT_CONTRACT.id) ?? false) : null
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

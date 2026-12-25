@@ -324,6 +324,25 @@ describe('calls', () => {
     await expect(extension.next('ack', 'call-2')).resolves.toBeDefined()
   })
 
+  it('lets a module go of what it holds once it is off, and again at the end', async () => {
+    const on = new Set(['run-summary', 'slow'])
+    const stopped: string[] = []
+    const { bridge } = await openBridge({
+      enabled: () => on,
+      modules: [runSummary, slowModule].map((module) => ({
+        ...module,
+        stopped: () => stopped.push(module.contract.id)
+      }))
+    })
+    bridge.modulesChanged()
+    expect(stopped).toEqual([])
+    on.delete('slow')
+    bridge.modulesChanged()
+    expect(stopped).toEqual(['slow'])
+    bridge.close()
+    expect(stopped).toEqual(['slow', 'run-summary', 'slow'])
+  })
+
   it('files an event under the turn its run belongs to, waiting for a run just ahead', async () => {
     const { bridge, extension } = await connected()
     extension.call('event', { run: 1 })

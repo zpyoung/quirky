@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { LIAISON_ROUTING_POLICY } from './domain/workstream-types'
 import {
@@ -291,6 +292,7 @@ export async function handlePanelAction(
           text: z.string().nullable().optional()
         })
         .parse(p)
+      await applyAcceptedOwnerAnswers(context, services.db, input.projectKey)
       return shown.answer(
         await services.decisions.settleDecision({
           projectKey: input.projectKey,

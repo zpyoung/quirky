@@ -67,7 +67,8 @@ test('finished workstreams in Updates lead with their name and when they reporte
           label: 'Workstream host',
           mode: 'ledger',
           items: views,
-          waitingWorktreeIds: new Set<string>()
+          waitingWorktreeIds: new Set<string>(),
+          endedRevision: 0
         }
       }
     })

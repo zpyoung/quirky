@@ -6,7 +6,11 @@ import type { InvokeAnswer } from '../../shared/harness-bridge/tool-selection-co
 import { toolResult } from '../../shared/plugins/plugin-tools'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { answerFromToolResult } from '../pi/harness-bridge/capability-answer'
-import type { HarnessCapabilitySource, HarnessChat } from '../pi/harness-bridge/chat-capabilities'
+import type {
+  HarnessCapabilitySource,
+  HarnessCapabilitySources,
+  HarnessChat
+} from '../pi/harness-bridge/chat-capabilities'
 import { listAvatarActions, runAvatarAction, type PluginActionHost } from './plugin-avatar-actions'
 import { approvedCatalog } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
@@ -60,6 +64,20 @@ function refusal(error: unknown): InvokeAnswer {
   }
   console.warn('[plugin-harness-capabilities] a plugin could not answer a chat', error)
   return { kind: 'refused', reason: 'failed' }
+}
+
+/** What a Pi chat gets from this host: the plugins' reads, and the language servers that plugins
+ *  lease too, which are there whether or not a plugin is on. */
+export function pluginHarnessSources(
+  host: Host & {
+    options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots'>
+  }
+): HarnessCapabilitySources {
+  const { languageServers: servers, sourceSnapshots: workspaces } = host.options
+  return {
+    plugins: pluginHarnessCapabilities(host),
+    ...(servers && workspaces ? { languages: { servers, workspaces } } : {})
+  }
 }
 
 export function pluginHarnessCapabilities(host: Host): HarnessCapabilitySource {

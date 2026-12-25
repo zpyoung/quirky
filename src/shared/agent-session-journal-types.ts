@@ -300,6 +300,8 @@ export type AgentJournalTurnLifecycle = {
   /** The agent opened this turn itself, with no message of the person's waiting. Absent for every
    *  other turn, and from older hosts. */
   startedBy?: 'agent'
+  /** Only an extension's command answered the message, and no agent run started. */
+  commandOnly?: true
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
   /** What the provider said about its context window during or after this turn.

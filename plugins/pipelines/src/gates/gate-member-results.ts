@@ -57,7 +57,7 @@ export function currentReviewVerdict(
 export function isAuthorVerdict(
   stageState: StageRunState,
   authorSessionIds: readonly string[],
-  verdict: StageVerdict
+  verdict: Pick<StageVerdict, 'bySessionId'>
 ): boolean {
   return (
     authorSessionIds.includes(verdict.bySessionId) ||

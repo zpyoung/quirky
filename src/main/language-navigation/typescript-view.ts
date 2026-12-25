@@ -26,6 +26,8 @@ type Project = {
   configuration: string | null
   files: string[]
   options: ts.CompilerOptions
+  /** The project files it refers to. */
+  references: string[]
   errors: boolean
 }
 
@@ -50,6 +52,8 @@ export class TypescriptView {
   readonly service: ts.LanguageService
   private readonly buffers: ReadonlyMap<string, FileVersion & { version: string }>
   private project: Project | null = null
+  /** The projects that `project` refers to, read only to find the one that covers a document. */
+  private readonly referred = new Map<string, Project | null>()
   private epoch = -1
   private hasUnusableSource = false
   private resolutionsInvalid = false
@@ -61,6 +65,8 @@ export class TypescriptView {
   /** Documents asked about that the project does not include itself. */
   private named: string[] = []
   private generation: { program: ts.Program; digest: string } | null = null
+  /** Whether it holds a program, which is what a view costs. */
+  isLoaded = false
 
   constructor(
     private readonly compiler: Compiler,
@@ -123,8 +129,42 @@ export class TypescriptView {
     return this.overlays.find((overlay) => overlay.relativePath === relativePath)
   }
 
-  /** The program for this moment's files, or null when the project cannot load the document. */
-  programFor(document: string): ts.Program | null {
+  /** The project file that covers a document: this view's own, or the first it refers to that lists
+   *  the document when its own doesn't. */
+  coveringConfiguration(document: string): string | null {
+    this.refresh()
+    const { configuration, files, references } = this.settings()
+    const fileName = this.fileName(document)
+    const waiting = new Set(files.includes(fileName) ? [] : references)
+    // A set also visits what is added on the way, each name once, so a circle ends.
+    for (const reference of waiting) {
+      const project = this.referredProject(reference)
+      if (project?.files.includes(fileName)) {
+        return reference
+      }
+      for (const further of project?.references ?? []) {
+        waiting.add(further)
+      }
+    }
+    return configuration
+  }
+
+  private referredProject(configuration: string): Project | null {
+    const known = this.referred.get(configuration)
+    if (known !== undefined) {
+      return known
+    }
+    // Names are enough to look for one; reading every file of every project is not.
+    const project =
+      this.read(configuration) === null
+        ? null
+        : this.parseProject(configuration, (...search) => this.matchingFiles(...search))
+    this.referred.set(configuration, project)
+    return project
+  }
+
+  /** Forgets what was read from settings and folders that changed since. */
+  private refresh(): void {
     const stale =
       this.epoch !== this.files.epoch ||
       [...this.inputs].some(([name, version]) => this.version(name) !== version)
@@ -132,10 +172,17 @@ export class TypescriptView {
       this.epoch = this.files.epoch
       this.inputs.clear()
       this.project = null
+      this.referred.clear()
       this.hasUnusableSource = false
       this.resolutionCache = null
       this.resolutionsInvalid = true
     }
+  }
+
+  /** The program for this moment's files, or null when the project cannot load the document. */
+  programFor(document: string): ts.Program | null {
+    this.refresh()
+    this.isLoaded = true
     this.settings()
     const fileName = this.fileName(document)
     let program = this.program()
@@ -237,12 +284,21 @@ export class TypescriptView {
           strict: true,
           target: compiler.ScriptTarget.ESNext
         },
+        references: [],
         errors: false
       }
     }
     if (this.read(configuration) === null) {
       throw new ConfigurationUnavailable()
     }
+    return this.parseProject(configuration, (...search) => this.readDirectory(...search))
+  }
+
+  private parseProject(
+    configuration: string,
+    readDirectory: ts.ParseConfigHost['readDirectory']
+  ): Project {
+    const { compiler } = this
     const fileName = this.fileName(configuration)
     const { config, error } = compiler.readConfigFile(fileName, (name) => this.readInput(name))
     const parsed = compiler.parseJsonConfigFileContent(
@@ -253,7 +309,7 @@ export class TypescriptView {
         readFile: (name) => this.readInput(name),
         directoryExists: (name) => this.isFolder(name),
         realpath: (name) => this.realpath(name),
-        readDirectory: (...search) => this.readDirectory(...search)
+        readDirectory
       },
       posix.dirname(fileName),
       // The project may target an older compiler; its settings still mean the same here.
@@ -264,6 +320,9 @@ export class TypescriptView {
       configuration,
       files: parsed.fileNames,
       options: parsed.options,
+      references: (parsed.projectReferences ?? []).flatMap(
+        (reference) => workspacePath(compiler.resolveProjectReferencePath(reference)) ?? []
+      ),
       errors: !!error || parsed.errors.some(({ code }) => code !== NO_INPUTS_DIAGNOSTIC)
     }
   }
@@ -377,7 +436,18 @@ export class TypescriptView {
     return real === null ? fileName : `${WORKSPACE}/${real}`
   }
 
-  private readDirectory(
+  private readDirectory(...search: Parameters<TypescriptView['matchingFiles']>): string[] {
+    return this.matchingFiles(...search).filter((name) => {
+      const path = workspacePath(name)
+      if (path === null || this.read(path)) {
+        return path !== null
+      }
+      this.hasUnusableSource ||= this.files.isUnusable(path)
+      return false
+    })
+  }
+
+  private matchingFiles(
     folder: string,
     extensions: readonly string[],
     excludes?: readonly string[],
@@ -400,14 +470,6 @@ export class TypescriptView {
       (name: string) => this.entries(name),
       (name: string) => this.realpath(name)
     )
-    const names = Array.isArray(matched) ? matched.filter((name) => typeof name === 'string') : []
-    return names.filter((name) => {
-      const path = workspacePath(name)
-      if (path === null || this.read(path)) {
-        return path !== null
-      }
-      this.hasUnusableSource ||= this.files.isUnusable(path)
-      return false
-    })
+    return Array.isArray(matched) ? matched.filter((name) => typeof name === 'string') : []
   }
 }
