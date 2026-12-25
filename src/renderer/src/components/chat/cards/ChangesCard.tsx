@@ -20,14 +20,14 @@ import { turnCommentKey } from './turn-comment-store'
 export function ChangesCard({ item }: { item: RenderItemOf<'turn-changes'> }): React.JSX.Element {
   const review = useMemo(() => readTurnChangesReview(item.body.review), [item.body.review])
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <>
       {review ? (
         <TurnChangesReviewCard item={item} review={review} />
       ) : (
         <UnreviewedChangesCard item={item} />
       )}
-      <OlderHostChecksNote />
-    </div>
+      {item.body.files.length > 0 ? <OlderHostChecksNote /> : null}
+    </>
   )
 }
 
@@ -39,7 +39,7 @@ function OlderHostChecksNote(): React.JSX.Element | null {
     AGENT_SESSION_CHECKLIST_CAPABILITY
   )
   return capability === 'unsupported' ? (
-    <p className="px-1 text-xs text-chat-foreground-faint">
+    <p className="mt-1 px-1 text-xs text-chat-foreground-faint">
       {translate(
         'components.chat.checks.olderHost',
         'This host’s Quirky is older and can’t check these changes.'
