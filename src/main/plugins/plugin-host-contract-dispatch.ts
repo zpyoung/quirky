@@ -32,6 +32,11 @@ import {
   type ReviewNotesPort
 } from './plugin-review-notes'
 import {
+  dispatchReviewedStart,
+  type LoopStartsPort,
+  type ReviewedStartMethod
+} from './plugin-reviewed-starts'
+import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
   type SessionsPort
@@ -72,6 +77,17 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.agents':
     case 'sessions.list':
     case 'sessions.send':
+      return method
+    default:
+      return null
+  }
+}
+
+function asReviewedStartMethod(method: string): ReviewedStartMethod | null {
+  switch (method) {
+    case 'sessions.receipt':
+    case 'sessions.draftLoop':
+    case 'sessions.loopStart':
       return method
     default:
       return null
@@ -175,6 +191,7 @@ function asReviewNoteMethod(method: string): ReviewNoteMethod | null {
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -193,6 +210,8 @@ export type GenericHostContractDeps = {
   catalog?: () => Promise<ProjectIdentities>
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
+  projectGrants?: ProjectGrantsSource
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -228,7 +247,8 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'captures.read',
   'captures.confirm',
   'captures.open',
-  'projectActivity.open'
+  'projectActivity.open',
+  'sessions.draftLoop'
 ])
 
 /** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
@@ -238,6 +258,7 @@ export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
+    asReviewedStartMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
@@ -278,8 +299,13 @@ export function dispatchGenericHostContractMethod(
       deps.sessions,
       deps.leases,
       check,
-      deps.authorizeSessionLaunch
+      deps.authorizeSessionLaunch,
+      deps.projectGrants
     )
+  }
+  const startMethod = asReviewedStartMethod(method)
+  if (startMethod) {
+    return dispatchReviewedStart(plugin, startMethod, input, deps, check)
   }
   const leaseMethod = asLeaseMethod(method)
   if (leaseMethod) {

@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import type {
   PluginChatSession,
+  PluginLaunchOutcome,
   PluginSessionCallResult,
   PluginSessionRuntime
 } from '../../../src/main/plugins/plugin-session-runtime'
+import type { AgentLaunchResult } from '../../../src/shared/agent-launch-intent'
 import type { ExitBoundaries } from './exit-boundaries'
 
 const launch = z.object({
@@ -14,6 +16,14 @@ const launch = z.object({
 const send = z.object({ id: z.string(), text: z.string() })
 
 type LaunchRow = { settled: boolean; sessionId: string }
+
+function launchResult(sessionId: string, worktreeId: string): AgentLaunchResult {
+  return {
+    outcome: { kind: 'structured', sessionId, handle: sessionId },
+    worktreeId,
+    receipt: { mode: 'structured', preferred: 'structured', reason: 'requested', detail: '.' }
+  }
+}
 
 /**
  * The one external boundary the fixtures replace. It starts no agent: it counts what a provider
@@ -86,19 +96,15 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
   }
 
   private started(sessionId: string, worktree: string): PluginSessionCallResult {
-    return {
-      ok: true,
-      result: {
-        outcome: { kind: 'structured', sessionId, handle: sessionId },
-        worktreeId: worktree.replace(/^id:/, ''),
-        receipt: {
-          mode: 'structured',
-          preferred: 'structured',
-          reason: 'requested',
-          detail: '.'
-        }
-      }
-    }
+    return { ok: true, result: launchResult(sessionId, worktree.replace(/^id:/, '')) }
+  }
+
+  launchOutcome = async (launchId: string): Promise<PluginLaunchOutcome> => {
+    const row = this.launches.get(launchId)
+    const workspaceId = row && this.sessions.get(row.sessionId)?.workspaceId
+    return row?.settled && workspaceId
+      ? { status: 'started', launch: launchResult(row.sessionId, workspaceId), recordedAt: 0 }
+      : { status: 'unknown' }
   }
 
   private async send(

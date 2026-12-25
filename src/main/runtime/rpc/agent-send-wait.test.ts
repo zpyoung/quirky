@@ -126,7 +126,8 @@ describe('session-addressed terminal agent receipts', () => {
         unservedReason: async () => null,
         paneHandle: () => row.handle,
         renameChat: async () => {},
-        stopChat: async () => {}
+        stopChat: async () => {},
+        launchOutcome: async () => ({ status: 'unknown' })
       }
       // SAFETY: the inventory reads only workspace display metadata from this store.
       const store = { getFolderWorkspaces: () => [], getAllWorktreeMeta: () => ({}) } as never

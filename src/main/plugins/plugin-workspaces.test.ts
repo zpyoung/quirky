@@ -167,7 +167,8 @@ function fakeSessions(profileDirectory: string) {
     unservedReason: async () => null,
     paneHandle: () => null,
     renameChat: async () => {},
-    stopChat: async () => {}
+    stopChat: async () => {},
+    launchOutcome: async () => ({ status: 'unknown' })
   })
 }
 

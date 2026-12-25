@@ -314,6 +314,7 @@ export function validateApi2HostContracts(
     ['fileReferences.source', 'fileReferences'],
     ['sourceSnapshots.pinned', 'sourceSnapshots'],
     ['sessions.directory', 'sessions'],
+    ['sessions.reviewedStart', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],
     ['jobs.waits', 'jobs']

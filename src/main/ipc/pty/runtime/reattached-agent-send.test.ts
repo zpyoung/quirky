@@ -82,7 +82,8 @@ describe('background reattachment of terminal agents', () => {
       unservedReason: async () => null,
       paneHandle: () => null,
       renameChat: async () => {},
-      stopChat: async () => {}
+      stopChat: async () => {},
+      launchOutcome: async () => ({ status: 'unknown' })
     }
     try {
       await harness.adapter.spawn({ cols: 80, rows: 24, sessionId: PTY, launchAgent: 'codex' })

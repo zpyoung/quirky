@@ -63,6 +63,9 @@ async function fixture() {
     })),
     list: vi.fn(async () => ({ sessions: [] })),
     setTitle: vi.fn(),
+    receipt: vi.fn(),
+    draftLoop: vi.fn(),
+    loopStart: vi.fn(),
     agents: vi.fn(),
     send: vi.fn()
   }

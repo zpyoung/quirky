@@ -473,6 +473,56 @@ With `sessions.directory@1`:
 - `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
   same `operationId` sends once.
 
+With `sessions.reviewedStart@1`, a plugin can show a person how an agent will start, then start it
+that way or not at all:
+
+- `agents` adds `starts` to each agent. Each entry has the `surface` (`chat` or `terminal`) and the
+  `permissionMode`: `plan`, `ask`, `accept-edits`, `auto`, `full-access`, or `own-settings` when the
+  agent's own setup decides and the host can't tell.
+- `launch` takes one of those entries as `reviewed`. If the agent would now start with other
+  permissions, it answers `refused` with `agent_unavailable` and starts nothing. A chat that can't
+  open is refused, not started in a terminal. Any plugin with `sessions@1` may send `reviewed`.
+- `ctx.sessions.receipt({ projectKey, operationId })` says what became of a launch whose reply you
+  lost, and never starts one.
+
+  | `state`   | Meaning                                                                         |
+  | --------- | ------------------------------------------------------------------------------- |
+  | `missing` | Nothing started. You can launch again with the same `operationId`.              |
+  | `pending` | The launch is still in progress.                                                |
+  | `started` | An agent started. `prompt` is `sent`, `missed` or `unconfirmed`.                |
+  | `stopped` | An agent started, then the host stopped it because your plugin lost access.     |
+  | `unknown` | The host can't tell. An agent may be running, so ask the person before a retry. |
+
+  `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
+
+- `ctx.sessions.draftLoop({ operationId, projectKey, workspaceId, name, prompt })` fills in New loop
+  in the app. `opened` means it was sent to a window, not that anyone saw it or started a loop. Only
+  a desktop command can call it, and the command must still be running.
+- `ctx.sessions.loopStart({ operationId, projectKey })` says what became of the draft: `draft`,
+  `pending`, `started` with the `loopId` and `name`, `missing` or `unknown`. Add `withdraw: true` to
+  end a draft that nobody started. A draft lasts 30 minutes and ends when the app quits.
+
+`draftLoop` needs a provider that lists `quirky.host` as a consumer. The host asks it again when the
+person presses Start loop, because what the draft was made from can change while New loop is open:
+
+```json
+{
+  "contributes": {
+    "provides": [
+      {
+        "name": "loops.verifyDraft",
+        "version": 1,
+        "handler": "loop-draft.verify",
+        "consumers": ["quirky.host"]
+      }
+    ]
+  }
+}
+```
+
+It gets `{ operationId }` and answers `{ ready: true }`, or `{ ready: false }` to end the draft. If
+it fails, nothing starts and the person can try again.
+
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
 
@@ -1790,6 +1840,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.reviewedStart@1` (`sessions:manage`, needs `sessions@1`): see how each agent would
+  start, find out what became of a launch, and fill in New loop for a person to start.
 - `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
   host-enforced workspace boundary and worker-limit leases. The host enforces
   exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if

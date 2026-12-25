@@ -152,7 +152,8 @@ it.each([
       unservedReason: async () => null,
       paneHandle: () => null,
       renameChat: async () => {},
-      stopChat: async () => {}
+      stopChat: async () => {},
+      launchOutcome: async () => ({ status: 'unknown' })
     }
     // SAFETY: sessionsOwner reads only these store members with the injected session runtime.
     const store = {

@@ -5,7 +5,6 @@ import type {
   ExecutionLeasesContext,
   LanguageNavigationContext,
   OwnerApprovalsContext,
-  SessionsContext,
   SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
@@ -14,6 +13,7 @@ import type { ProjectActivityContext } from './project-activity.js'
 import type { ResourceCatalogContext } from './resource-catalog.js'
 import type { ResourceViewsContext } from './resource-views.js'
 import type { ReviewNotesContext } from './review-notes.js'
+import type { SessionsContext } from './sessions.js'
 export type * from './captures.js'
 export type * from './project-activity.js'
 export type * from './chat.js'
@@ -23,6 +23,7 @@ export type * from './live-resources.js'
 export type * from './resource-catalog.js'
 export type * from './resource-views.js'
 export type * from './review-notes.js'
+export type * from './sessions.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string

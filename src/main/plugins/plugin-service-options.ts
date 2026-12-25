@@ -10,6 +10,7 @@ import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { ReviewNotesPort } from './plugin-review-notes'
+import type { LoopStartsPort } from './plugin-reviewed-starts'
 import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from './plugin-language-navigation'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
@@ -60,6 +61,7 @@ export type PluginServiceOptions = {
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
   publishResourceViewCard?: PublishResourceViewCard
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker

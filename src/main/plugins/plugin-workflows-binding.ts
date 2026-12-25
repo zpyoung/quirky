@@ -48,6 +48,7 @@ export function bindWorkflows(
     {
       workspaces: options.workspaces,
       sessions: options.sessions,
+      loopStarts: options.loopStarts,
       executionLeases: options.executionLeases,
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
