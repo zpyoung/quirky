@@ -1437,6 +1437,25 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "evaluations-loop-outcomes-aligned",
+      "sourceSha": "fa3e6f9502d6792b5908100e878da7c99bb219d1",
+      "runId": 51846862576,
+      "specs": ["tests/e2e/evaluations-loops.spec.ts", "tests/e2e/packaged-evaluations.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-search-withdrawals",
+      "sourceSha": "e130cf836623a25c242efacd91d4992c51822087",
+      "runId": 51837583390,
+      "specs": [
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "evaluations-lost-key-experiments",
       "sourceSha": "5b19754063ba68679b5c1952e3693b06c456c505",
       "runId": 51831801701,

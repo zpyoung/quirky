@@ -2,8 +2,14 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readContainedSource } from '../../plugins/contained-source-file'
 import { ownersOf } from './workspace-ownership'
+
+vi.mock(import('../../plugins/contained-source-file'), async (importOriginal) => {
+  const original = await importOriginal()
+  return { ...original, readContainedSource: vi.fn(original.readContainedSource) }
+})
 
 const OWNER = 'export const open = () => 1\n'
 const { signal } = new AbortController()
@@ -78,3 +84,12 @@ it.each(['not json', '{}', JSON.stringify({ ...map(), mechanisms: 'none' })])(
     })
   }
 )
+
+it('reads no file outside the workspace that a map names', async () => {
+  vi.mocked(readContainedSource).mockClear()
+  await writeMap(JSON.stringify(map('../outside.ts')))
+  await expect(ownersOf(root, ['src/store.ts'], signal)).resolves.toEqual({ status: 'unreadable' })
+  expect(vi.mocked(readContainedSource).mock.calls.map(([, path]) => path)).toEqual([
+    'config/ownership-map.json'
+  ])
+})

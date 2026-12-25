@@ -29,9 +29,10 @@ import type {
 /** Long enough for the refresh the plugin does in one command, short enough to answer in time. */
 const REFRESH_MS = 12_000
 const RETRY_MS = 250
-/** Another chat's refresh of the same workspace, or an edit in the middle of this one. */
+/** Another chat's refresh of the same workspace, too many open ones, or an edit in the middle. */
 const PASSING = new Set([
   'refresh_in_progress',
+  'too_many_handles',
   'superseded',
   'source_changed',
   'snapshot_expired',

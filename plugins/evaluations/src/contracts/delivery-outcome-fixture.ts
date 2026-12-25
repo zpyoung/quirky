@@ -1,4 +1,5 @@
 import type { PullRequestObservation } from '@quirky/plugin-sdk'
+import { StoredLoops } from '../loops/loop-store'
 import { DAY_MS } from '../overview/run-overview'
 import { reconcileOutcomes, type CheckpointSources } from '../outcomes/outcome-checkpoints'
 import { OutcomeCollector } from '../outcomes/outcome-collection'
@@ -251,7 +252,8 @@ export class DeliveryOutcomeFixture {
       this.observations.runs(this.project),
       current.rule,
       { from: null, to: null, ...cohort },
-      this.clock
+      this.clock,
+      new StoredLoops(this.db, this.project).loopsByIssue()
     )
   }
 

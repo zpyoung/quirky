@@ -10,6 +10,7 @@ import {
 } from './output-shortening'
 import { member, text } from './pi-event-values'
 import { recallTool } from './recall-tool'
+import { outputOperation } from './request-fingerprints'
 import { hasProviderCompaction, toolResults, withToolResults } from './request-tool-results'
 import { sha256 } from './text-digest'
 
@@ -79,7 +80,7 @@ async function inRequest(payload: unknown, outputs: readonly PiOutput[]): Promis
     const shortened = planned.get(output.toolCallId)
     if (shortened) {
       const revision = await sha256(output.text)
-      const operation = (await sha256(`${output.toolCallId}\n${revision}`)).slice(0, 16)
+      const operation = outputOperation(output.toolCallId, revision)
       found.push({ ...shortened, operation, revision, at, message: result.message })
     }
   }

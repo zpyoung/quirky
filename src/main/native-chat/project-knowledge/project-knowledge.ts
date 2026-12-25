@@ -39,8 +39,6 @@ export type KnowledgeChat = {
   project: KnowledgeProject
   sessionId: string
   workspaceId: string
-  /** The folder its agent works in. */
-  root: string
   files: KnowledgeWorkspaceFiles
   /** The person's pins and goal. */
   pinned: readonly string[]
@@ -214,6 +212,11 @@ export class ProjectKnowledge {
       verified,
       waiting: this.waiting(chat.project)
     }
+  }
+
+  /** Drops all that a removed project's chats learned. */
+  forget(key: string): void {
+    this.records.forget(key)
   }
 
   /** How many proposals wait for a person. */
