@@ -67,6 +67,7 @@ import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
+import { piDurableHome, sweepPiDurableChatFolders } from '../pi-durable/durable-session-storage'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
 import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
@@ -116,6 +117,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     onUnsharedSkillPathsChange: (listener: () => void) => () => void
     registry: SharedSkillSessionRegistry
   }
+  /** Starts an agent whose own saved work is due with no client and no message. Wired by the real
+   *  hosts only, so a test runtime starts nothing it did not ask for. */
+  goesOnWithSavedWork?: true
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
@@ -480,6 +484,8 @@ async function installOnJournal(
           stateDirectory: deps.stateDirectory,
           listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
           logger: deps.logger,
+          sweepSavedSessions: (listHeld) =>
+            sweepPiDurableChatFolders(piDurableHome(deps.stateDirectory), listHeld),
           ...(deps.nativeChatSharedSkills
             ? {
                 sweepSharedSkillBundles: (liveSessionIds: ReadonlySet<string>) =>
