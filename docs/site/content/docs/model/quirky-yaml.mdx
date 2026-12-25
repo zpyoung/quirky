@@ -144,7 +144,7 @@ checks:
 | `id`, `title`, `kind` | Required. `kind` is `diagnostics`, `tests`, `ui`, `mobile`, `migration` or `performance`.                                                        |
 | `paths`               | Required. Globs of the files whose changes need this check.                                                                                      |
 | `run`                 | One plain command the agent may run in the workspace. `{files}` stands for the changed files. Pipes, redirects and a second command are refused. |
-| `ci`                  | Names of the GitHub checks that run it instead. `*` matches any text.                                                                            |
+| `ci`                  | Names of the GitHub checks or GitLab jobs that run it instead, as the Checks panel shows them (`test: unit` for GitLab). `*` matches any text.   |
 | `skip`                | Why the repository doesn't run it. Use only one of `run`, `ci` and `skip`.                                                                       |
 | `config`              | Globs of the files that define the check. If the chat changes one, its result doesn't count.                                                     |
 | `busyExit`            | The exit code `run` ends with when another check holds its lock. It shows as unavailable instead of failed.                                      |

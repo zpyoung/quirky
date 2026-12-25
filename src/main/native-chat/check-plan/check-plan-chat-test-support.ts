@@ -21,7 +21,6 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/structu
 import type { ApprovedRequirements } from './check-plan-inputs'
 import { CheckPlanRecords } from './check-plan-records'
 import { CheckPlanService } from './check-plan-service'
-import type { GitHubReview } from './ci-check-evidence'
 
 export const CHAT = 'chat-1'
 export const LOGGER: StructuredAgentSessionLogger = { warn: () => {}, error: () => {} }
@@ -51,7 +50,7 @@ export const POLICY = `checks:
     run: pnpm migrate
 `
 
-export function review(): GitHubReview {
+export function review() {
   const link = chatReviewLink('https://github.com/acme/app/pull/7')
   if (link?.provider !== 'github') {
     throw new Error('not a GitHub link')

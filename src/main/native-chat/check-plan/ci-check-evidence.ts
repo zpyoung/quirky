@@ -2,19 +2,26 @@
 
 import type { CheckStatus } from '../../../packages/plugin-sdk/check-results'
 import type { PRCheckDetail } from '../../../shared/github/check-types'
+import { gitLabPipelineJobsToPRChecks } from '../../../shared/gitlab-pipeline-checks'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
+import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import { classifyCheckOutcome } from '../../../shared/provider-check-summary'
 import { getPRChecksViaRestFallback } from '../../github/client/check/get-pr-checks'
 import { resolveGitHubRepoExecution } from '../../github/github-api-repository'
+import { getCommitPipelineJobs } from '../../gitlab/commit-pipeline-jobs'
 
-export type GitHubReview = Extract<ChatReviewLink, { provider: 'github' }>
 export type ReadCiChecks = (
   directory: string,
-  review: GitHubReview,
+  review: ChatReviewLink,
   head: string
 ) => Promise<readonly PRCheckDetail[] | null>
 
-export const readGitHubChecks: ReadCiChecks = async (directory, review, head) => {
+export const readProviderChecks: ReadCiChecks = async (directory, review, head) => {
+  if (review.provider === 'gitlab') {
+    const link = parseGitLabIssueOrMRLink(review.url)
+    const jobs = link && (await getCommitPipelineJobs(directory, link.slug, link.number, head))
+    return jobs && gitLabPipelineJobsToPRChecks(jobs)
+  }
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(directory, review.slug)
   // Read by commit, since the generic lookup can answer for the pull request's newer head.
   return ownerRepo ? getPRChecksViaRestFallback(ownerRepo, head, ghOptions) : null
