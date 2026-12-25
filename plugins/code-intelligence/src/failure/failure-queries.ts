@@ -150,7 +150,12 @@ async function answer(
   ]
   const steps = all.slice(0, limit)
   const omittedFrames = analysis.frames.length - kept + analysis.unfollowed
-  if (all.length > steps.length || analysis.frames.length > kept || sites.length > MAX_FLOWS) {
+  const cut =
+    all.length > steps.length ||
+    analysis.frames.length > kept ||
+    sites.length > MAX_FLOWS ||
+    analysis.effects.skipped > 0
+  if (cut) {
     budget.limits.add('nodes')
   }
   const searched = [...budget.limits]
