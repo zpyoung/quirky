@@ -3,15 +3,17 @@ import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
 import type {
   CheckOutcome,
   EvaluatorVerdict,
+  IterationEndReason,
   IterationPhase,
   IterationRecord,
-  LoopRuntimeState
+  LoopRuntimeState,
+  TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
 import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverRuntime, LoopEvidenceTools } from './loop-driver-types'
 import type { IterationSettlement } from './iteration-observer'
-import type { LoopWorkspaceTarget } from './loop-notes-file'
+import { appendLoopLogLine, type LoopWorkspaceTarget } from './loop-notes-file'
 import { usageDelta } from './loop-usage'
 
 export const MS_PER_MINUTE = 60_000
@@ -57,7 +59,8 @@ export function toRecord(row: StoredIteration): IterationRecord | null {
     costUsd: row.costUsd,
     markers: row.markers,
     protectedPathHits: row.protectedPathHits,
-    checkpointCommit: row.checkpointCommit
+    checkpointCommit: row.checkpointCommit,
+    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim })
   }
 }
 
@@ -109,7 +112,7 @@ export function buildRuntimeState(
   }
 }
 
-function isLoopFile(path: string): boolean {
+export function isLoopFile(path: string): boolean {
   return path === LOOP_FILES_DIRECTORY || path.startsWith(`${LOOP_FILES_DIRECTORY}/`)
 }
 
@@ -157,6 +160,37 @@ export function iterationEvidenceOf(gathered: GatheredEvidence | null, ctx: Iter
   }
 }
 
+/** Adds the attempt's line to the loop's log file; a workspace that is gone has no log to write. */
+export async function logIteration(
+  ctx: IterationContext,
+  evidence: ReturnType<typeof iterationEvidenceOf>,
+  endReason: IterationEndReason,
+  skippedTicks: number
+): Promise<void> {
+  if (ctx.targets) {
+    await appendLoopLogLine(ctx.targets.workspace, ctx.loop.slug, {
+      n: ctx.n,
+      endReason,
+      checkPass: evidence.check ? evidence.check.pass : null,
+      added: evidence.diff?.added ?? null,
+      removed: evidence.diff?.removed ?? null,
+      costUsd: evidence.costUsd,
+      skippedTicks
+    })
+  }
+}
+
+/**
+ * The workspace before the first prompt since the last settled iteration. A crashed or interrupted
+ * attempt is never diffed, so the retry that settles answers for what both of them touched.
+ */
+export function uncheckedSince(rows: readonly StoredIteration[]): TreeSnapshot | null {
+  const treeId = rows
+    .slice(rows.findLastIndex((row) => row.endReason === 'settled') + 1)
+    .find((row) => row.promptSent !== '')?.treeBefore
+  return treeId ? { treeId, headSha: null } : null
+}
+
 export type GatherArgs = {
   ctx: IterationContext
   tools: LoopEvidenceTools
@@ -194,11 +228,18 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
   const after = ws ? await tools.snapshotTree(ws) : null
   const diff = ctx.before && after && ws ? await tools.diffTrees(ctx.before, after, ws) : null
   const protectedPaths = config.protectedPaths ?? []
+  const since = ctx.uncheckedSince
+  let guarded = diff
+  if (protectedPaths.length > 0 && since !== undefined && since?.treeId !== ctx.before?.treeId) {
+    guarded = since && after && ws ? await tools.diffTrees(since, after, ws) : null
+  }
   // keyed off the loop row so a failed target resolution cannot read as "nothing protected was touched"
+  // an adaptive result is accepted by the host, so a folder it cannot diff is unverified too
+  const mustVerify = ctx.loop.workspaceKind === 'git' || config.adaptive !== undefined
   const hits =
-    ctx.loop.workspaceKind === 'git' && protectedPaths.length > 0 && diff === null
+    mustVerify && protectedPaths.length > 0 && guarded === null
       ? [PROTECTED_PATHS_UNVERIFIED]
-      : protectedPathHits(diff?.files ?? [], protectedPaths)
+      : protectedPathHits(guarded?.files ?? [], protectedPaths)
   const check = config.done.check
   const claimed = markers.some((marker) => marker.kind === 'done')
   let checkOutcome: CheckOutcome | null = null

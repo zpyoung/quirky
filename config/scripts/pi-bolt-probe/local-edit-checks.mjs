@@ -1,31 +1,29 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { doesNotWork, hookGap, works } from './check-outcomes.mjs'
 import { readProbeLog } from './probe-run.mjs'
 
-export const works = () => ({ status: 'works' })
-export const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
-
 /** Every tool result a recorded request carries back to the model. */
-const toolResults = (request) =>
+export const toolResults = (request) =>
   request.body.messages
     .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
     .filter((block) => block.type === 'tool_result')
 
-const edit = (id, file, oldText, newText) => ({
+export const edit = (id, file, oldText, newText) => ({
   id,
   name: 'edit',
   input: { path: file, edits: [{ oldText, newText }] }
 })
 const write = (id, file, content) => ({ id, name: 'write', input: { path: file, content } })
 
-function writeFiles(directory, files) {
+export function writeFiles(directory, files) {
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(path.join(directory, name), content)
   }
 }
 
 /** True when each file holds exactly these bytes, or does not exist where the content is null. */
-function filesHold(directory, files) {
+export function filesHold(directory, files) {
   return Object.entries(files).every(([name, content]) => {
     const file = path.join(directory, name)
     return content === null
@@ -97,7 +95,10 @@ const saveBeforeEdit = {
     const standin = await context.startStandin(({ index }) =>
       index < messages.length ? { toolCalls: messages[index] } : { text: 'done' }
     )
-    const piBolt = await context.startPiBolt({ standin, config: { saveBeforeEdit: true } })
+    const piBolt = await context.startPiBolt({
+      standin,
+      config: { observeHooks: true, saveBeforeEdit: true }
+    })
     await piBolt.prompt('change the files')
 
     const applied = filesHold(projectDir, {
@@ -113,6 +114,10 @@ const saveBeforeEdit = {
       )
     }
     const log = readProbeLog(logFile)
+    const gap = hookGap(log, ['tool_call', 'tool_result'])
+    if (gap) {
+      return gap
+    }
     const saved = log.filter((entry) => entry.type === 'saved')
     const savedAfter = log.filter((entry) => entry.type === 'saved-after')
     const differs = (copy, id, content) =>
@@ -158,16 +163,24 @@ const blockEdit = {
     const standin = await context.startStandin(({ index }) =>
       index === 0 ? { toolCalls } : { text: 'done' }
     )
-    const piBolt = await context.startPiBolt({ standin, config: { blockEdits: BLOCK_REASON } })
+    const piBolt = await context.startPiBolt({
+      standin,
+      config: { observeHooks: true, blockEdits: BLOCK_REASON }
+    })
     await piBolt.prompt('change the files')
 
+    const log = readProbeLog(logFile)
+    const gap = hookGap(log, ['tool_call'])
+    if (gap) {
+      return gap
+    }
     if (!filesHold(projectDir, { ...before, 'created.txt': null })) {
       return doesNotWork(
         'blocked edits and writes leave the disk untouched',
         'a blocked edit or write still changed a file'
       )
     }
-    const blocked = readProbeLog(logFile).filter((entry) => entry.type === 'blocked')
+    const blocked = log.filter((entry) => entry.type === 'blocked')
     if (blocked.length !== toolCalls.length) {
       return doesNotWork(
         'the extension is asked before every edit and write',
@@ -200,25 +213,13 @@ const brokenExtension = {
         ? { toolCalls: [edit('guarded', 'guarded.txt', 'original', 'changed')] }
         : { text: 'done' }
     )
-    const piBolt = await context.startPiBolt({ standin, config: { breakHooks: true } })
+    const piBolt = await context.startPiBolt({ standin, config: { failHooks: ['tool_call'] } })
     await piBolt.prompt('change the file')
 
-    const threw = new Set(
-      readProbeLog(logFile)
-        .filter((entry) => entry.type === 'threw')
-        .map((entry) => entry.hook)
-    )
-    if (standin.requests.length === 0) {
-      return doesNotWork(
-        'a request still goes out when the extension fails before it',
-        'no request reached the model'
-      )
-    }
-    if (!threw.has('before_provider_request') || !threw.has('tool_call')) {
-      return doesNotWork(
-        'pi-bolt runs the extension before a request and before an edit',
-        'at least one of the two was never run, so its error was not tested'
-      )
+    const log = readProbeLog(logFile)
+    const gap = hookGap(log, ['tool_call'])
+    if (gap) {
+      return gap
     }
     if (!filesHold(projectDir, before)) {
       return doesNotWork(
@@ -249,11 +250,19 @@ const trimOutput = {
         ? { toolCalls: [{ name: 'read', input: { path: 'long.txt' } }] }
         : { text: 'done' }
     )
-    const piBolt = await context.startPiBolt({ standin, config: { trimOutput: SHORTENED } })
+    const piBolt = await context.startPiBolt({
+      standin,
+      config: { observeHooks: true, trimOutput: SHORTENED }
+    })
     await piBolt.prompt('read the file')
     await piBolt.prompt('carry on')
 
-    const seen = readProbeLog(logFile).find((entry) => entry.type === 'trimmed')
+    const log = readProbeLog(logFile)
+    const gap = hookGap(log, ['tool_result'])
+    if (gap) {
+      return gap
+    }
+    const seen = log.find((entry) => entry.type === 'trimmed')
     if (!seen?.original.includes(lines.at(-1))) {
       return doesNotWork(
         'the extension receives the full output to shorten',

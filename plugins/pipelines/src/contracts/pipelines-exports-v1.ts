@@ -301,5 +301,6 @@ export const runsChangesResult = z.strictObject({
 export type PinnedDefinitionRef = z.infer<typeof pinnedDefinitionRefSchema>
 export type ExportedRunSummary = z.infer<typeof exportedRunSummarySchema>
 export type ExportedStageDetail = z.infer<typeof exportedStageDetailSchema>
+export type RunsGetResult = z.infer<typeof runsGetResult>
 export type OperationOutcome = z.infer<typeof operationOutcomeResult>
 export type RunCost = z.infer<typeof runCostSchema>

@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS run_history_stages (
   PRIMARY KEY (project_key, run_id, stage_id)
 ) STRICT;
 
+-- run_id and stage_id are unused; they stay so an older plugin version can still write here.
 CREATE TABLE IF NOT EXISTS usage_samples (
   project_key TEXT NOT NULL,
   sample_id TEXT NOT NULL,

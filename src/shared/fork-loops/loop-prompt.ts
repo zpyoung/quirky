@@ -1,6 +1,6 @@
 import type { CheckOutcome, LoopConfig } from './loop-types'
 
-const PREVIOUS_CHECK_TAIL_LINES = 40
+export const PREVIOUS_CHECK_TAIL_LINES = 40
 
 // No line may start with a marker name: the agent's echo of this text must never parse as a marker.
 export const LOOP_PREAMBLE = [
@@ -17,13 +17,15 @@ export type ComposeIterationPromptArgs = {
   iteration: number
   maxIterations: number | null
   previousCheck: CheckOutcome | null
+  /** What the host last verified about an adaptive loop's objective, for the worker to act on. */
+  objectiveStatus?: string[]
   steerNotes: string[]
   body: string
   notesPath: string
   includePreamble: boolean
 }
 
-function lastLines(text: string, count: number): string {
+export function lastLines(text: string, count: number): string {
   return text.trimEnd().split('\n').slice(-count).join('\n')
 }
 
@@ -52,6 +54,7 @@ export function composeIterationPrompt(args: ComposeIterationPromptArgs): string
     )
     headerLines.push('The previous check failed. Its last output:', output)
   }
+  headerLines.push(...(args.objectiveStatus ?? []))
   sections.push(headerLines.join('\n'))
 
   if (args.steerNotes.length > 0) {

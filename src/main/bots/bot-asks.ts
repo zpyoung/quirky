@@ -218,7 +218,8 @@ export class BotAsks implements BotAskPort {
   /**
    * Applies an answer while the bot exists and the item is open, whatever its status: other
    * questions may be open too, or the item may have moved on. A late answer to a closed or deleted
-   * item does nothing. An answer to a capped item is held for the wake that resumes it.
+   * item does nothing. An answer to a capped item is held for the wake that resumes it. A question
+   * that ends unanswered still wakes the bot, which ended its turn to wait for it.
    */
   private async answered(askId: string, pending: PendingAsk): Promise<void> {
     const envelope = await this.registry().waitChunk(askId, 0, new AbortController().signal)
@@ -240,10 +241,9 @@ export class BotAsks implements BotAskPort {
         : null
     if (answer === null) {
       store.addActivity(item.id, 'note', `Question ${envelope.status.replace('_', ' ')}`)
-      return
     }
     if (pending.reason === 'cap') {
-      if (item.cappedAt === null) {
+      if (answer === null || item.cappedAt === null) {
         return
       }
       // read before this answer is recorded, so the bot isn't told "Resume" as an answer
@@ -254,7 +254,9 @@ export class BotAsks implements BotAskPort {
         : this.runtime.cancelItem(item.id, 'Canceled at its cap'))
       return
     }
-    store.addActivity(item.id, 'answered', answer)
+    if (answer !== null) {
+      store.addActivity(item.id, 'answered', answer)
+    }
     if (item.cappedAt !== null) {
       return
     }
@@ -280,7 +282,10 @@ export class BotAsks implements BotAskPort {
         askedBy: 'owner',
         itemId: item.id,
         ...(item.chatId === null ? {} : { chatId: item.chatId }),
-        text: `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
+        text:
+          answer === null
+            ? `[Quirky: the question on item ${item.id} (#${item.number}) ended and no answer reached you. That is not approval. Carry on without it, ask differently, or close the item.]`
+            : `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
       }
     })
   }

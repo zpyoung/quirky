@@ -64,7 +64,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
@@ -104,7 +104,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-14T00:00:00Z').getTime()
@@ -652,7 +652,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
@@ -663,7 +663,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
@@ -699,6 +699,34 @@ describe('AutomationService', () => {
     expect(logged).toHaveBeenCalled()
   })
 
+  it('still resumes a paused automation whose stored schedule is unreadable', async () => {
+    vi.setSystemTime(new Date('2026-05-13T08:59:00'))
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'Poison schedule',
+      prompt: 'Check the repo',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'wt1',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: new Date('2026-05-12T00:00:00').getTime(),
+      enabled: false
+    })
+    mutateDataFile((state) => {
+      state.automations[0]!.rrule = 'FREQ=WEEKLY;BYHOUR=9;BYMINUTE=0'
+    })
+    const reloaded = await createStore()
+
+    vi.setSystemTime(new Date('2026-05-13T15:00:00'))
+    expect(reloaded.updateAutomation(automation.id, { enabled: true })).toMatchObject({
+      enabled: true,
+      nextRunAt: automation.nextRunAt
+    })
+  })
+
   // Same isolation, reached through the cron parser rather than the RRULE one, because that
   // is the path all four cron repairs run on.
   it('keeps evaluating later due automations after an unreadable cron schedule throws', async () => {
@@ -711,7 +739,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
@@ -722,7 +750,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()
@@ -768,7 +796,7 @@ describe('AutomationService', () => {
       agentId: 'claude',
       projectId: 'r1',
       workspaceMode: 'existing',
-      workspaceId: 'wt1',
+      workspaceId: 'r1::/repo',
       timezone: 'UTC',
       rrule: '0 9 * * *',
       dtstart: new Date('2026-05-12T00:00:00').getTime()

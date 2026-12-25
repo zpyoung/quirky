@@ -1,0 +1,10 @@
+{
+  "canary": "5f3b0c0e-9d5e-4a53-8a0e-1b7c1f0d2a41",
+  "solve": [
+    {
+      "path": "src/shared/raster-image-dimensions.ts",
+      "oldText": "  while (offset < scanEnd) {\n    while (offset < scanEnd && bytes[offset] === 0xff) {",
+      "newText": "  while (offset < scanEnd) {\n    while (offset < scanEnd && bytes[offset] !== 0xff) {\n      offset += 1\n    }\n    while (offset < scanEnd && bytes[offset] === 0xff) {"
+    }
+  ]
+}

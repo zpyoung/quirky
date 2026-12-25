@@ -8,6 +8,7 @@ import {
   type EditorSaveAndCloseDetail
 } from './editor-autosave'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
+import { registerPendingEditorFlush } from './editor-pending-flush'
 import { __clearSelfWriteRegistryForTests } from './editor-self-write-registry'
 import { createEditorStore } from './editor-autosave-controller-test-fixture'
 import { keepTabEditsOverExternalChange } from './ExternalFileChangeBanner'
@@ -349,6 +350,43 @@ describe('guarded editor saves under races', () => {
       expect(store.getState().openFiles).toHaveLength(1)
       expect(store.getState().openFiles[0]?.externalMutation).toBe('changed')
     } finally {
+      cleanup()
+    }
+  })
+
+  it.each([
+    ['in the draft', false],
+    ['still held by its view', true]
+  ])('save-and-close keeps the tab over newer typing %s', async (_where, heldByView) => {
+    const write = deferred()
+    const disk = stubGuardedDisk({ [GUARDED_PATH]: 'original' }, () => write.promise)
+    const store = createEditorStore()
+    openGuardedFile(store, { baseline: 'original', draft: 'mine' })
+    const type = (): void => {
+      store.getState().setEditorDraft(GUARDED_PATH, 'mine, and more')
+      store.getState().markFileDirty(GUARDED_PATH, true)
+    }
+    const onNotClosed = vi.fn()
+
+    const cleanup = attachEditorAutosaveController(store)
+    let unregister = (): void => undefined
+    try {
+      const detail: EditorSaveAndCloseDetail = { fileId: GUARDED_PATH, onNotClosed }
+      window.dispatchEvent(new CustomEvent(QUIRKY_EDITOR_SAVE_AND_CLOSE_EVENT, { detail }))
+      await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalledTimes(1))
+      if (heldByView) {
+        unregister = registerPendingEditorFlush(GUARDED_PATH, type)
+      } else {
+        type()
+      }
+      write.resolve()
+
+      await vi.waitFor(() => expect(onNotClosed).toHaveBeenCalledWith('edited-during-save'))
+      expect(disk.files.get(GUARDED_PATH)).toBe('mine')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(true)
+      expect(store.getState().editorDrafts[GUARDED_PATH]).toBe('mine, and more')
+    } finally {
+      unregister()
       cleanup()
     }
   })

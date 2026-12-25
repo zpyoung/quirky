@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "ad169b554770fb2139da759e041cc5739be50ae7",
+  "sourceRevision": "676631940905a7fa814fefd7bef7a7b9b5b78760",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,17 +68,17 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "7af784fa6d77972a24cd29bfea4f032ed378bd1b9630c7cc185a1c31ff2cfa67"
+            "digest": "d28b09d244d86e2302e9df511eabcb5526a1808c4de18a498e610d3e45ea90fe"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "bba1f410549e34ab2b8f6739590964cf895937561531b609ee773a069b9852de"
+            "digest": "e6f9de53828e02f765ed4ae823de094966ea5e8e847d0de677bb2793db9953ee"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
             "declares": ["operationOutcomeResult"],
-            "digest": "08ada36a64db6fbd4ce465059d827997efd96cbb4fae373f05ae20572fc27be3"
+            "digest": "2cf461e18463e3218a688084ffb18548d475627e499728779110c50f613dfb56"
           }
         ],
         "provider": {

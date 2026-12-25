@@ -1,6 +1,8 @@
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
+import { usesMemberTestCommands } from '../gates/gate-member-results'
+import { resolveMemberTestCommands } from '../gates/member-test-commands'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
@@ -337,6 +339,22 @@ export class PipelineEngine {
     }
 
     const preRevision = initial.revision
+    if (usesMemberTestCommands(stage.gate)) {
+      initialStage.testCommands = await resolveMemberTestCommands(
+        {
+          scope: this.deps.scope,
+          overrides: this.deps.library.testCommands,
+          readWorkspaceState: scopeGateExecution(initial, this.deps.gates).readWorkspaceState
+        },
+        projectKey,
+        fetched.snapshot.members,
+        (member) => ({ kind: 'member', scopeId: initial.scopeId, memberKey: member.memberKey })
+      )
+      const current = this.deps.runs.getRun(projectKey, initial.runId)
+      if (current?.revision !== preRevision) {
+        return { outcome: 'stale-discarded', run: current }
+      }
+    }
     initial.membershipRevision = fetched.snapshot.membershipRevision
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest

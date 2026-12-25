@@ -23,6 +23,7 @@ import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline
 import { writeEditorSave } from '../../editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../editor-file-write-lock'
 import { editorPathHoldKey } from '../../editor-autosave-holds'
+import { withByteOrderMarkOf } from '../../../../../../shared/text/byte-order-mark'
 
 export type CombinedDiffSectionActions = {
   handleSectionSaveRef: DiffSectionItemProps['handleSectionSaveRef']
@@ -172,7 +173,9 @@ export function useCombinedDiffSectionActions({
         return
       }
 
-      const content = modifiedEditor?.getValue() ?? section.modifiedContent
+      const content = modifiedEditor
+        ? withByteOrderMarkOf(section.modifiedContent, modifiedEditor.getValue())
+        : section.modifiedContent
       const absolutePath = joinPath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.

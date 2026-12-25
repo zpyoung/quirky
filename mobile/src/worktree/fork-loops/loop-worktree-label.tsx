@@ -18,7 +18,8 @@ const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
   'interrupted-by-restart': 'interrupted by restart',
   unverifiable: 'lost contact with host',
   'ask-before-next': 'waiting for your OK',
-  'queue-exhausted': 'queue is empty'
+  'queue-exhausted': 'queue is empty',
+  'measurement-unavailable': 'goal could not be measured'
 }
 
 const PAUSE_REASON_LOOKUP = new Map<string, string>(Object.entries(PAUSE_REASON_TEXT))

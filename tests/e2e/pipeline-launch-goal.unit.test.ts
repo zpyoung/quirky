@@ -1,26 +1,13 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { openPipelinesPanel } from './helpers/pipelines-panel-document'
 
-const source = readFileSync('plugins/pipelines/src/ui/pipelines.js', 'utf8').replace(
-  /^import .*\n/gm,
-  ''
-)
-const html = readFileSync('plugins/pipelines/src/ui/pipelines.html', 'utf8')
 const wrk230 = 'WRK2-30: "Save this day" button on the day page keeps that day as a text file'
 const invoke = vi.fn()
-let navigate: (target: Record<string, string>) => Promise<void>
+let navigate: ReturnType<typeof openPipelinesPanel>['navigate']
 
 async function open() {
-  document.body.innerHTML = html
-  new Function('invoke', 'onPanelSlot', 'registerView', 'pickLocale', source)(
-    invoke,
-    (handler: typeof navigate) => {
-      navigate = handler
-    },
-    () => {},
-    () => ({ noRuns: 'No pipeline runs recorded for this project yet.' })
-  )
+  ;({ navigate } = openPipelinesPanel(invoke))
   await vi.waitFor(() => expect(document.querySelectorAll('.list-item')).toHaveLength(2))
 }
 

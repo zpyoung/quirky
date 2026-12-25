@@ -1,0 +1,30 @@
+{
+  "repository": "https://github.com/opensec-git/Pi-Bolt",
+  "signingKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAoLboJqtKaoISPqffk03vHZr+1sRBG3uIRIWeKOew+aY=\n-----END PUBLIC KEY-----\n",
+  "releases": [
+    {
+      "version": "1.5.0",
+      "tag": "bolt-v1.5.0",
+      "archives": {
+        "linux-x64": "ff86cd240f910b32056127d0a105c04edd340a0569360aac9ffcb0762e0131b7",
+        "darwin-arm64": "004d464f847a26521722ed3262071a0c23e23258ac82e9de73256e757a8adad8"
+      }
+    },
+    {
+      "version": "1.6.0",
+      "tag": "pi-bolt-v1.6.0",
+      "archives": {
+        "linux-x64": "04d6f9b286ebef98944b4ea66c4d0de2336e6a14d47c43a6da5406fd49962421",
+        "darwin-arm64": "7c8eede27b9900aaac7c4ce394a5717286d550fa9e185dfa13c61196ef8e94b6"
+      }
+    },
+    {
+      "version": "1.7.2",
+      "tag": "pi-bolt-v1.7.2",
+      "archives": {
+        "linux-x64": "b6d2dbbd8b603676dfc42cb33c0e9e0b2390abefd7506d4dab6fe4a363b0b432",
+        "darwin-arm64": "886a0659e608e8b2cabeafe4757fbf8e1af00099b48f82db54ad9f6ee5e3e075"
+      }
+    }
+  ]
+}
