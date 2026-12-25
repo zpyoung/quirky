@@ -378,10 +378,7 @@ it.each(['worker', 'host'] as const)(
 
 it('starts one Workstream from a saved Issues workflow', async () => {
   const host = await openHost()
-  const { offerId } = await offerIssueWork(host, projectKey, {
-    action: 'new_workstream',
-    base: 'main'
-  })
+  const { offerId } = await offerIssueWork(host, projectKey, { action: 'new_workstream' })
   await approveIssueWork(host, offerId)
   await runIssuesJob(host)
   await orchestratorSaved(host)

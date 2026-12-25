@@ -156,9 +156,13 @@ async function resolveRepoWork(
     return failure('repo_unavailable', `Repo ${repoId} isn't available on this host`)
   }
   const baseRef = step.base ?? (await deps.planning.baseRefFor({ repoId, worktreeId: null }))
-  return baseRef
-    ? { repoId, baseRef, workspaceKey: null, label: `${label}/${baseRef}` }
-    : failure('repo_unavailable', `No base branch could be found for ${label}`)
+  if (baseRef) {
+    return { repoId, baseRef, workspaceKey: null, label: `${label}/${baseRef}` }
+  }
+  // Pipelines needs a workspace this plan can't name yet, so a base alone would not make it run.
+  return step.action === 'worktree_run'
+    ? failure('repo_unavailable', "Worktree runs aren't supported for Git projects yet")
+    : { repoId, baseRef: null, workspaceKey: null, label: `${label} (default branch)` }
 }
 
 /**

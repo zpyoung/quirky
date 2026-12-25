@@ -38,7 +38,8 @@ a different payload. No cross-plugin call runs inside an Issues write transactio
 - `workflows.launch` receives `{operationId, origin, plan, intent, brief, tracker}`. The
   provider's schema is strict. The plan has `action` and, when they are set,
   `workstreamId`, `orchestratorAgent`, `orchestratorModel`, `repoId` and `baseRef`,
-  never null. The intent is `{title}`, at most 180 characters. A Workstream can't run a
+  never null. Without a `baseRef`, start from the repository's default branch. The
+  intent is `{title}`, at most 180 characters. A Workstream can't run a
   pipeline, so Issues refuses a new Workstream that selects one. The origin contains
   `{stepKey, attempt, lineage}`. The step key is the run ID and step ID separated by
   a slash. Attempts start at one. The operation ID is stable for the project, step

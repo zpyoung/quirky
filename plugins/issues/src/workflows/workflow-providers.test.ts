@@ -254,9 +254,13 @@ it('hands an approved bug to one bot outside the transaction, then reconciles in
   expect(launches).toBe(1)
 })
 
-it.each(['new_workstream', 'feed_workstream'] as const)(
-  'binds %s recovery to the approved attempt and resource with Pipelines disabled',
-  async (action) => {
+it.each([
+  ['new_workstream', 'main'],
+  ['new_workstream', null],
+  ['feed_workstream', null]
+] as const)(
+  'binds %s recovery, with default branch %s, to the approved attempt and resource',
+  async (action, baseRef) => {
     const h = workflowHarness({ bind: false })
     installExchange(h.store.connection())
     const feed = action === 'feed_workstream'
@@ -297,7 +301,7 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
                   available: true,
                   result: {
                     workstreams: [{ id: 'ws-tests', name: 'Tests', archived: false }],
-                    repos: [{ id: 'repo-quirky', label: 'quirky', baseRef: 'main' }],
+                    repos: [{ id: 'repo-quirky', label: 'quirky', baseRef }],
                     agent: 'claude',
                     model: null,
                     branchPrefix: 'quirky'
@@ -388,7 +392,12 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
     // Installed Workstreams releases reject nulls, unknown keys and longer titles.
     const plan = feed
       ? { action, workstreamId: 'ws-tests' }
-      : { action, orchestratorAgent: 'claude', repoId: 'repo-quirky', baseRef: 'main' }
+      : {
+          action,
+          orchestratorAgent: 'claude',
+          repoId: 'repo-quirky',
+          ...(baseRef ? { baseRef } : {})
+        }
     expect(launches[0].plan).toEqual(plan)
     expect(launches[0].intent).toEqual({ title: `${issue.id} ${issue.title}`.slice(0, 180) })
     expect(launches[0]).not.toHaveProperty('definition')
