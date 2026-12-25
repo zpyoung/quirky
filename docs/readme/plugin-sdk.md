@@ -962,7 +962,7 @@ approval.
 
 `comparisonBasisKey(basis)` groups candidates that may be compared. It is `null` when a basis value is
 unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
-selection cases. Run them in each consumer.
+selection cases. Run them in each consumer. No Quirky host or plugin uses this comparison yet.
 
 ## Shared budget reservations
 
@@ -1022,6 +1022,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
 the rules that decide whether an attempt is worth funding in
 `src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+
+Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
+`mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses
+this contract must not record that spend a second time.
 
 ## Agent trajectories
 
