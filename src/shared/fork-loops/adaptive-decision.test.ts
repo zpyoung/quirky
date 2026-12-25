@@ -304,6 +304,81 @@ describe('Complete objectives', () => {
   })
 })
 
+describe('a constraint that cannot be measured', () => {
+  const inputs = ['tree:1', 'tree:2', 'tree:3']
+  const unavailable = {
+    action: { kind: 'pause', reason: 'measurement-unavailable' },
+    explanation: { outcome: 'paused', unmet: [{ id: 'smoke', status: 'unavailable' }] }
+  }
+
+  it.each([true, false])(
+    'pauses a Complete loop whose signals pass, with noProgress %s',
+    (noProgress) => {
+      const w = world(complete, { constraints: [smoke], loop: { noProgress } })
+      for (const input of inputs) {
+        expect(w.decide().action).toMatchObject(START_ITERATION)
+        w.iterate(input)
+          .observe({ ...allPass, smoke: UNKNOWN })
+          .observe({ smoke: UNKNOWN })
+      }
+      expect(w.decide()).toMatchObject(unavailable)
+    }
+  )
+
+  it('pauses a Complete loop that still waits for the worker to claim', () => {
+    const w = world(
+      {
+        kind: 'complete',
+        signals: [{ id: 'e2e', required: true, runWhen: 'on-claim', probe: command('e2e') }]
+      },
+      { constraints: [smoke] }
+    )
+    for (const input of inputs) {
+      w.iterate(input).observe({ smoke: UNKNOWN }).observe({ smoke: UNKNOWN })
+    }
+    expect(w.decide()).toMatchObject({
+      action: { kind: 'pause', reason: 'measurement-unavailable' },
+      explanation: { progress: null }
+    })
+  })
+
+  it('pauses an Improve loop although its metric keeps improving', () => {
+    const w = world(
+      { kind: 'improve', metric: latency, direction: 'decrease', minimumChange: 10 },
+      { constraints: [smoke] }
+    )
+      .observe({ metric: ms(100), smoke: PASS })
+      .observe({ metric: ms(100) })
+    inputs.forEach((input, index) => {
+      expect(w.decide().action).toMatchObject(START_ITERATION)
+      const value = ms(80 - index * 20)
+      w.iterate(input)
+        .observe({ metric: value, smoke: UNKNOWN })
+        .observe({ metric: value, smoke: UNKNOWN })
+    })
+    expect(w.decide()).toMatchObject({
+      ...unavailable,
+      explanation: { ...unavailable.explanation, progress: 'progress' }
+    })
+  })
+
+  it.each([
+    ['a signal', complete, { ...allPass, docs: FAIL }],
+    ['another constraint', complete, { ...allPass, lint: FAIL }],
+    ['another constraint of an unreadable metric', improve, { metric: UNKNOWN, lint: FAIL }]
+  ])('stays work for the agent while %s fails', (_, objective, seen) => {
+    const lint: HardConstraint = { id: 'lint', probe: command('lint') }
+    const w = world(objective, { constraints: [smoke, lint], loop: { noProgress: false } })
+      .observe({ metric: ms(100), smoke: PASS, lint: PASS })
+      .observe({ metric: ms(100) })
+    for (const input of inputs) {
+      const values = { lint: PASS, ...seen, smoke: UNKNOWN }
+      w.iterate(input).observe(values).observe(values)
+    }
+    expect(w.decide().action).toMatchObject(START_ITERATION)
+  })
+})
+
 describe('approved requirements', () => {
   // the shape a requirement store hands over; no plugin or watcher is involved
   const snapshot = {
