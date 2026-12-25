@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { EvaluationWorkspaces } from '../../plugins/evaluations/src/dataset/evaluation-workspaces'
 import evaluations from '../../plugins/evaluations/src/worker'
 import {
   freezeStaleCompletions,
@@ -158,7 +159,12 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
     ['reply_cut', (chat) => reply(chat, { isComplete: false })],
     ['reply_too_long', (chat) => reply(chat, { text: 'x'.repeat(256 * 1024 + 1) })],
     ['unusable_report', (chat) => reply(chat, { text: `Here it is:\n${CLEAN}` })],
-    ['time_unknown', (chat) => ({ ...reply(chat, { finishedAt: null }), limits: null })]
+    ['time_unknown', (chat) => ({ ...reply(chat, { finishedAt: null }), limits: null })],
+    ['prompt_not_delivered', (chat) => answered(chat, CLEAN)],
+    ['model_differs', (chat) => ({ ...answered(chat, CLEAN), model: null })],
+    ['unusable_report', (chat) => reply(chat, { text: `\`\`\`\n${CLEAN}\n\`\`\`` })],
+    // Last, because its cost is unknown and nothing more would start.
+    ['session_lost', () => ({ found: false })]
   ]
   // A clean report that is there before the reply must never count.
   const planted = new Set<FakeChat>()
@@ -169,10 +175,12 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
     }
     return answers[chatHost.chats.indexOf(chat)]?.[1](chat) ?? answered(chat, CLEAN)
   })
+  chatHost.promptDelivered = (chat) =>
+    answers[chatHost.chats.indexOf(chat)]?.[0] !== 'prompt_not_delivered'
   const reviewId = await begin(livePlan({ repeats: answers.length / 4 }))
   await goOn(reviewId)
 
-  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 12 })
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 16 })
   const ended = await reviews(reviewId)
   expect(ended.map(({ reason }) => reason).toSorted()).toEqual(
     answers.map(([reason]) => reason).toSorted()
@@ -190,6 +198,12 @@ it('keeps an unknown time and an unknown cost unknown, and stops when the limit 
     }
   })
   const reviewId = await begin()
+  await goOn(reviewId)
+  later(35_000)
+  await goOn(reviewId)
+  // The charge can still arrive, as it can for a reply with a time.
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  later(30_000)
   await goOn(reviewId)
 
   const { experiment, unknownTimes } = await read(reviewId)
@@ -303,6 +317,140 @@ it('ends a stopped comparison only once its reviewer has stopped, and tests wait
   expect(await hiddenTestsProblem(ask)).toBeNull()
 })
 
+it('starts no chat after a stop, also when it can’t tell whether one started', async () => {
+  const { chatHost, act, begin, goOn, read, reviews } = await open((chat) => answered(chat, CLEAN))
+  const { startChat } = chatHost.sessions
+  chatHost.sessions.startChat = async () => {
+    throw new Error('Launch outcome unknown')
+  }
+  const reviewId = await begin()
+  await goOn(reviewId)
+  chatHost.sessions.startChat = startChat
+  await act({ action: 'stop', reviewId })
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'approved', done: 0 })
+
+  later(26 * MINUTE)
+  await goOn(reviewId)
+  expect(chatHost.chats).toEqual([])
+  expect((await read(reviewId)).experiment).toMatchObject({
+    state: 'stopped',
+    stopReason: 'by_owner'
+  })
+  expect(await reviews(reviewId)).toContainEqual({
+    outcome: 'incomplete',
+    reason: 'launch_unknown',
+    durationMs: null,
+    spend: null
+  })
+})
+
+it('saves a stop at once, and starts no chat in a folder that was being made', async () => {
+  const { chatHost, act, begin, goOn, read } = await open((chat) => answered(chat, CLEAN))
+  const { createFolder } = chatHost.workspaces
+  const [asked, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  chatHost.workspaces.createFolder = async (input) => {
+    asked.resolve()
+    await held.promise
+    return createFolder(input)
+  }
+  const reviewId = await begin()
+  const pass = goOn(reviewId)
+  await asked.promise
+  const stop = act({ action: 'stop', reviewId })
+  await vi.waitFor(async () =>
+    expect((await read(reviewId)).experiment.stopReason).toBe('by_owner')
+  )
+  held.resolve()
+  await pass
+  expect(await stop).toEqual({ ok: true })
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'stopped', done: 0 })
+  expect(chatHost.chats).toEqual([])
+})
+
+it.each(['readChat', 'startChat', 'stop', 'createFolder'] as const)(
+  'goes on after one %s that the host never answers',
+  async (method) => {
+    const { chatHost, begin, goOn, read } = await open((chat) => answered(chat, CLEAN))
+    const port: Record<string, unknown> =
+      method === 'createFolder' ? chatHost.workspaces : chatHost.sessions
+    const answers = port[method]
+    const asked = Promise.withResolvers<void>()
+    port[method] = () => {
+      port[method] = answers
+      asked.resolve()
+      return new Promise(() => {})
+    }
+    const reviewId = await begin()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: Date.now() })
+    const pass = goOn(reviewId)
+    await asked.promise
+    await vi.advanceTimersByTimeAsync(10_000)
+    await pass
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+    await vi.waitFor(async () => {
+      await goOn(reviewId)
+      expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 4 })
+    })
+    expect(chatHost.chats).toHaveLength(4)
+  }
+)
+
+it('ends the comparison when Quirky refuses a start, so no reviewer gets other cases', async () => {
+  const { chatHost, begin, goOn, read, reviews } = await open((chat) => answered(chat, CLEAN))
+  chatHost.sessions.startChat = async () => ({
+    status: 'refused',
+    code: 'access_unsupported',
+    reason: 'Claude is too old.'
+  })
+  const reviewId = await begin()
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment).toMatchObject({
+    state: 'stopped',
+    stopReason: 'launch_refused',
+    done: 1
+  })
+  expect((await reviews(reviewId)).map(({ reason }) => reason)).toContain('launch_refused')
+})
+
+it('doesn’t run a review whose material differs from the one before it', async () => {
+  const { writeChange } = EvaluationWorkspaces.prototype
+  let written = 0
+  vi.spyOn(EvaluationWorkspaces.prototype, 'writeChange').mockImplementation(async function (
+    this: EvaluationWorkspaces,
+    id,
+    name
+  ) {
+    written += 1
+    return `${await writeChange.call(this, id, name)}${written === 2 ? '\n' : ''}`
+  })
+  const { chatHost, begin, goOn, read, reviews } = await open((chat) => answered(chat, CLEAN))
+  const reviewId = await begin()
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 4 })
+  expect((await reviews(reviewId)).map(({ reason }) => reason).toSorted()).toEqual([
+    'input_differs',
+    null,
+    null,
+    null
+  ])
+  expect(chatHost.chats).toHaveLength(3)
+})
+
+it('waits for a chat whose state is unknown, and only gives up when its time is over', async () => {
+  const { begin, goOn, read, reviews } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    state: 'unverifiable'
+  }))
+  const reviewId = await begin()
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  later(11 * MINUTE)
+  await goOn(reviewId)
+  expect(await reviews(reviewId)).toContainEqual(
+    expect.objectContaining({ outcome: 'incomplete', reason: 'unverifiable' })
+  )
+})
+
 it('gives up on a host that no longer answers, well after the reviewer’s time', async () => {
   const { chatHost, begin, goOn, read, reviews } = await open(() => {
     throw new Error('No answer')
@@ -353,9 +501,23 @@ it('refuses a plan that Quirky can’t run as written, and asks about access aga
   expect(await approve()).toEqual(refused)
   expect(await added(livePlan())).toEqual(refused)
 
+  chatHost.access = {
+    ...chatHost.access,
+    isolated: true,
+    readOnlyTools: ['Read', 'Grep', 'Glob', 'Bash'],
+    reason: null
+  }
+  expect(await approve()).toEqual({ problem: 'access_not_limited', detail: null })
+
   chatHost.sessions.accessSupport = async () => {
     throw new Error('unsupported_contract')
   }
   expect(await added(livePlan())).toEqual({ problem: 'access_not_limited', detail: null })
+
+  evaluations.dispose?.()
+  const older = comparison(await startEvaluations({ profile, chatHost }))
+  expect(await older.act({ action: 'approve', reviewId, planDigest })).toMatchObject({
+    problem: 'reviewers_not_held'
+  })
   expect(chatHost.chats).toEqual([])
 })

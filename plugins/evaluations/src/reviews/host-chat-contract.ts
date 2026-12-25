@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { hostAnswer } from './host-answer-limit'
 
 /**
  * Stands in for the SDK types of `sessions.chats@1`, `sessions.readOnly@1` and `sessions.limits@1`.
@@ -79,7 +80,7 @@ export function hostChats(sessions: object) {
     if (typeof call !== 'function') {
       throw new Error(`unsupported_contract: sessions.${method}`)
     }
-    return answer.parse(await call.call(sessions, input))
+    return answer.parse(await hostAnswer(Promise.resolve(call.call(sessions, input))))
   }
   return {
     startChat: (input: ChatStart) => ask('startChat', input, startAnswer),

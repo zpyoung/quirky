@@ -253,7 +253,8 @@ Code enforces this, not convention:
 - **Workspace.** A participant gets a new Git repository in a temporary folder, with one commit for
   the base and one for the change. It has no remotes, shared objects or other history. The base of a
   real repository is copied as files, so upstream history and the path of the checkout stay behind.
-  Links that lead out of it are refused.
+  Links that lead out of it are refused. For a [real reviewer](#real-reviewers) the folder is in the
+  Quirky profile instead, where agents can start.
 - **Disk.** Hidden tests are written out only while they run. That is refused while any participant
   workspace is open, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace, and must save the
@@ -262,7 +263,8 @@ Code enforces this, not convention:
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
   passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
-  hosts, private cases are refused. They are never stored in the clear.
+  hosts, private cases are refused. The database never holds them in the clear, but the chats of
+  [real reviewers](#real-reviewers) do hold what they were told and read.
 - **Submissions.** A new repository reads the changed files, so nothing in the participant's own Git
   data runs.
 - **Results.** `DatasetExperiments.searchFeedback` is the only result a search can read. It answers
@@ -347,7 +349,7 @@ finds. It never changes a pipeline or which reviewer one uses.
 3. **Wait.** Cases and reviewers run in random order, one review at a time, each in a new workspace.
    Both reviewers take a case before the next one starts. A crash never starts a review twice, and a
    recorded one that it interrupted is replayed. **Stop reviews** starts nothing more, and the
-   comparison ends once the last reviewer has stopped.
+   comparison ends once the last reviewer has stopped or can no longer be at work.
 4. **Decide about findings** that no rule could place. The page doesn't say who reported them, and
    the results hide counts that would until all are decided. A decision is final.
 
@@ -361,7 +363,8 @@ it. Every review of a case must read the same commit, or it doesn't run.
 
 A real reviewer can't run Git, so the change is also in `change.diff` beside the repository. That file
 and everything in its brief except its own prompt and skills must be the same for every reviewer of a case,
-or the review doesn't run. Its whole final reply must be the report, bare or in one `json` code block.
+or the review doesn't run. `change.diff` shows every text file and only names the binary ones. The whole
+final reply must be the report, bare or in one `json` code block.
 
 ### Budget
 
@@ -392,18 +395,22 @@ What this holds a reviewer to, and what it doesn't:
 
 - It reads none of your settings, instructions, skills or plugins, and it can't run or write anything. So it
   can't run checks either.
-- **Files outside its folder are not blocked.** It is told to stay there, but it could read another
-  checkout with the fix, saved chats of earlier reviews, or anything else you can read. Results on cases
-  whose source is on the same computer are weaker evidence.
+- **Files outside its folder are not blocked.** It is told to stay there, but it could read the database of
+  Evaluations close by, another checkout with the fix, saved chats of earlier reviews, or anything else you
+  can read. The database holds the answers to public cases as plain text and those to private ones encrypted.
+  Results on cases whose source is on the same computer are weaker evidence.
+- It can tell that this is an evaluation. Its folder is
+  `plugin-workspaces/quirky.evaluations/workspace-<id>` in the Quirky profile.
 - The effort is asked for. Nothing reports which effort was used.
 - Anyone can open the chats and see which reviewer wrote what. Decide about findings without looking, and
   don't write in the chats: a review that someone else wrote in doesn't count.
 
 Keep Quirky open while reviews run. If it closes, the running one is incomplete and the comparison goes on
 or stops as described under [Budget](#budget). When Quirky can't tell whether a chat started, Evaluations
-asks again with the same operation ID and never records the review as not run. Its folder, and with it
-every hidden test, waits until a chat that did start must have ended: at most twice the time limit and 5
-minutes.
+asks again with the same operation ID and never records the review as not run. After a stop it doesn't ask
+again, because that could start a chat. The folder, and with it every hidden test, waits until a chat that
+did start must have ended: at most twice the time limit and 5 minutes. The same goes for a Quirky that no
+longer answers. Each call to it is given up after 10 seconds and made again.
 
 ### Recorded reviewers
 
@@ -430,7 +437,7 @@ the same result, so CI uses it.
   state is unknown.
 - A cost that Claude only estimated is shown as estimated. One that isn't complete is unknown, never zero.
 - A review whose duration nobody knows counts only if Quirky kept its time limit. Totals of time leave it
-  out, and the page says how many there are.
+  out, and the page and `developmentScore` say how many there are.
 - `eligible` names the issue families a specialist is meant for. Both reviewers are also scored on
   only those, and the comparison shows what the second one adds: new defects, false alarms, time and
   cost, with the same objection counted once.
@@ -450,9 +457,9 @@ offline evaluation and never part of a delivery cost.
 
 `developmentScore` in [`src/reviews/development-score.ts`](src/reviews/development-score.ts) is the
 only thing a search over reviewers should read. It answers for one candidate on development cases,
-with totals and digests. It holds no case, task, finding or answer, refuses validation and holdout
-comparisons, and has no totals until every finding is settled. Changing a holdout case can't change
-it.
+with totals, digests and the number of reviews whose time is unknown. It holds no case, task, finding or
+answer, refuses validation and holdout comparisons, and has no totals until every finding is settled.
+Changing a holdout case can't change it.
 
 ### Sample comparison: exploratory only
 
@@ -492,7 +499,11 @@ run only on the computer that runs the project, never in a workspace on another 
 
 ## Stored data
 
-Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
+The chats of [real reviewers](#real-reviewers) are saved with your other chats and aren't encrypted by
+Evaluations. They hold the requirements of their case, the code that was read and the findings, also for
+private cases. A review that runs also has a folder with the code until it ends.
+
+Everything else is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
 [datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
 also holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
@@ -510,7 +521,8 @@ source or lose the system's key store, private cases can't be read again. Keep t
 - **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
   what people recorded, and leaves it paused. Do this before you revoke
   a project's access, because the panel can't reach its data afterwards.
-- To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
+- To remove everything, stop any comparison, delete the chats named "Reviewer comparison", uninstall the
+  plugin, then delete `plugin-data/quirky.evaluations/`.
 
 Experiments aren't stored yet. `src/records/records-schema.ts` has their tables, but it isn't in
 `MIGRATIONS`, so only tests create them.

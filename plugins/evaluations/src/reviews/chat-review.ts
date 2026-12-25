@@ -39,7 +39,18 @@ const reportIn = (text: string) => FENCED.exec(text.trim())?.[1] ?? text.trim()
 /** Reads one look at a chat. Whatever isn't a whole reply in time is incomplete, never a pass. */
 export function reviewFromChat(
   chat: ChatReading,
-  { model, now, isLastLook }: { model: string; now: number; isLastLook: boolean }
+  {
+    model,
+    now,
+    repliedAt,
+    isLastLook
+  }: {
+    model: string
+    now: number
+    /** When its reply was first seen, if the host doesn't say when it finished. */
+    repliedAt: number | null
+    isLastLook: boolean
+  }
 ): ChatReview {
   if (!chat.found) {
     return { state: 'incomplete', reason: 'session_lost', durationMs: null }
@@ -83,7 +94,7 @@ export function reviewFromChat(
     return incomplete('time_unknown')
   }
   const mayStillCost =
-    !cost.isComplete && reply.finishedAt !== null && now - reply.finishedAt < LATE_COST_MS
+    !cost.isComplete && now - (reply.finishedAt ?? repliedAt ?? now) < LATE_COST_MS
   return mayStillCost && !isLastLook
     ? { state: 'running' }
     : { state: 'ended', durationMs, report: reportIn(reply.text) }

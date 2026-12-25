@@ -11,7 +11,8 @@ import {
 } from '../contracts/reviewer-comparison-fixture'
 import { newWorkspaceId } from '../dataset/evaluation-workspaces'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
-import type { ReviewPlan } from './review-plan'
+import { developmentScore } from './development-score'
+import { armSubject, type ReviewPlan } from './review-plan'
 import type { Reviewer, ReviewRequest } from './reviewer'
 import { REPORT_FILE } from './reviewer-brief'
 import { sessionRefusals, sessionReviewer } from './session-reviewer'
@@ -128,6 +129,21 @@ it('stops at the spending limit, and when a charge is unknown', async () => {
       .arms.map(({ all }) => all.notRun)
       .sort()
   ).toEqual([1, 2])
+})
+
+it('tells a search how many of the candidate’s times are unknown, because its total leaves them out', async () => {
+  const untimed = answering({ poll: async () => ({ state: 'ended', durationMs: null }) })
+  const fixture = await open([[DEFECT, 'development']], { reviewer: untimed.reviewer })
+  const plan = comparisonPlan()
+  const reviewId = fixture.approve(plan)
+  await fixture.runs.advance(reviewId, () => true)
+  const [arm] = plan.arms
+  const candidate = arm ? armSubject(arm) : ''
+  expect(developmentScore(fixture.experiments, fixture.store, reviewId, candidate)).toMatchObject({
+    state: 'settled',
+    metrics: { all: { time: { totalMs: 0 } } },
+    evidence: { unknownTimes: 1 }
+  })
 })
 
 it('ends a review whose time is up, and never reads it as a clean pass', async () => {

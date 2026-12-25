@@ -2,7 +2,7 @@ import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
 import { armSubject, REVIEW_SCORING_VERSION } from './review-plan'
 import { judgeExperiment } from './review-judgement'
-import { reviewResults } from './review-results'
+import { reviewResults, unknownTimes } from './review-results'
 import type { ReviewStore } from './review-store'
 import type { ArmMetrics } from './review-scoring'
 
@@ -25,6 +25,8 @@ export type DevelopmentScoreV1 = {
     datasetDigest: string
     runner: 'sessions' | 'recorded'
     exploratory: boolean
+    /** Reviews that the time in the metrics leaves out. With any, it isn't a whole total. */
+    unknownTimes: number
     stopReason: string | null
   }
 }
@@ -47,10 +49,8 @@ export function developmentScore(
   if (!experimentId) {
     throw new DatasetProblem('not_approved')
   }
-  const { arms, exploratory, ended, undecided } = reviewResults(
-    experiment,
-    judgeExperiment(experiments, store, experiment)
-  )
+  const judged = judgeExperiment(experiments, store, experiment)
+  const { arms, exploratory, ended, undecided } = reviewResults(experiment, judged)
   const scored = arms.find(({ armId }) => armId === arm.id)
   const state = ended ? (undecided > 0 ? 'unsettled' : 'settled') : 'running'
   return {
@@ -64,6 +64,7 @@ export function developmentScore(
       datasetDigest: experiments.searchDatasetDigest(experimentId),
       runner: plan.runner.kind,
       exploratory,
+      unknownTimes: unknownTimes(judged.reviews.filter(({ armId }) => armId === arm.id)),
       stopReason
     }
   }

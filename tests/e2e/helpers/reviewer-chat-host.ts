@@ -63,6 +63,7 @@ export function reviewerChatHost(root: string, read: (chat: FakeChat) => object)
     },
     /** Runs once a chat exists and before anyone hears of it. */
     beforeAnswer: () => {},
+    promptDelivered: (_chat: FakeChat) => true,
     stop: (_chat: FakeChat) => {},
     workspaces: {
       createFolder: async ({ name }: { name: string }) => {
@@ -105,7 +106,8 @@ export function reviewerChatHost(root: string, read: (chat: FakeChat) => object)
           sessionId: chat.sessionId,
           agent: request.agent,
           model: request.model,
-          startedAt: iso(chat.startedAt)
+          startedAt: iso(chat.startedAt),
+          ...(!host.promptDelivered(chat) && { promptDelivered: false })
         }
       },
       readChat: async ({ sessionId }: { sessionId: string }) => host.read(find(sessionId)),

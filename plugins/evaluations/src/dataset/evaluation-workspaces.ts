@@ -71,13 +71,25 @@ export class EvaluationWorkspaces {
       throw new DatasetProblem('workspace_closed')
     }
     const plain = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-prefix']
-    const diff = (...options: string[]) =>
-      isolatedGit(['diff', ...plain, ...options, 'HEAD~1', 'HEAD'], {
+    const git = ['-c', 'core.quotePath=false', '--literal-pathspecs', 'diff', ...plain]
+    const diff = (options: string[], paths: string[] = []) =>
+      isolatedGit([...git, ...options, 'HEAD~1', 'HEAD', '--', ...paths], {
         cwd: join(directory, 'repository')
       })
     // The case's own attributes could hide a text file as binary.
-    const asText = await diff('--text')
-    const change = asText.includes('\0') ? await diff() : asText
+    const withoutBinary = async (paths?: string[]) => {
+      const text = await diff(['--text'], paths)
+      return text.includes('\0') ? null : text
+    }
+    let change = await withoutBinary()
+    if (change === null) {
+      const paths = (await diff(['--name-only', '-z'])).split('\0').filter(Boolean)
+      const parts: string[] = []
+      for (const path of paths) {
+        parts.push((await withoutBinary([path])) ?? (await diff([], [path])))
+      }
+      change = parts.join('')
+    }
     if (!change) {
       return null
     }

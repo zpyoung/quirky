@@ -4,6 +4,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { DatasetProblem } from '../dataset/case-store'
 import type { HostFolders } from '../dataset/evaluation-workspaces'
 import { reviewFromChat, spendFromChat } from './chat-review'
+import { hostAnswer } from './host-answer-limit'
 import { hostChats } from './host-chat-contract'
 import { reviewSpendLimit, type ReviewPlan } from './review-plan'
 import type { Reviewer } from './reviewer'
@@ -70,13 +71,24 @@ export async function assertReadOnlyAccess(
 export function sessionFolders({ workspaces }: SessionPorts, projectKey: string): HostFolders {
   return {
     async create(name) {
-      const made = await workspaces.createFolder({ operationId: name, projectKey, name })
+      const made = await hostAnswer(
+        workspaces.createFolder({ operationId: name, projectKey, name })
+      )
       if (made.status === 'refused') {
         throw new DatasetProblem('workspace_refused', made.reason)
       }
       return { path: made.path, hostWorkspaceId: made.workspaceId }
     }
   }
+}
+
+/** When each reply without a time was first seen, so its charge can still arrive. */
+const untimedReplies = new Map<string, number>()
+
+function untimedSince(sessionId: string, now: number): number {
+  const since = untimedReplies.get(sessionId) ?? now
+  untimedReplies.set(sessionId, since)
+  return since
 }
 
 /** One fresh read-only chat for each review. The caller holds it to the budget and stops it. */
@@ -130,7 +142,14 @@ export function sessionReviewer(
     },
     async poll(sessionId, { arm, directory, isLastLook }) {
       const chat = await chats.readChat({ projectKey, sessionId })
-      const review = reviewFromChat(chat, { model: arm.model, now: now(), isLastLook })
+      const at = now()
+      const isUntimed = chat.found && chat.reply?.isComplete && chat.reply.finishedAt === null
+      const review = reviewFromChat(chat, {
+        model: arm.model,
+        now: at,
+        repliedAt: isUntimed ? untimedSince(sessionId, at) : null,
+        isLastLook
+      })
       if (review.state !== 'ended') {
         return review
       }
@@ -144,9 +163,10 @@ export function sessionReviewer(
       return { state: 'ended', durationMs }
     },
     async stop(sessionId, operationId) {
+      untimedReplies.delete(sessionId)
       // Stopping can cut off a charge that is known now.
       const spend = await spendOf(sessionId)
-      await sessions.stop({ operationId: `${operationId}:stop`, projectKey, sessionId })
+      await hostAnswer(sessions.stop({ operationId: `${operationId}:stop`, projectKey, sessionId }))
       return spend ?? spendOf(sessionId)
     }
   }

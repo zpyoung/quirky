@@ -16,7 +16,7 @@ export type ReviewResults = {
   /** On the eligible cases, where every reviewer had the same chance. */
   combinations: Combination[]
   /** With three reviewers or more: what each later one adds to all of those before it. */
-  panels: PanelComparison[]
+  panels: (PanelComparison & { added: { perCatch: { isEstimated: boolean } } })[]
   counts: { families: number; defects: number; controls: number }
   /** Too few cases for a claim. Good for trying things out. */
   exploratory: boolean
@@ -36,6 +36,10 @@ export function withEstimates(
   )
   return total.quality === 'reported' && isEstimated ? { ...total, quality: 'estimated' } : total
 }
+
+/** Reviews whose time nobody knows. Totals of time leave them out. */
+export const unknownTimes = (reviews: readonly ScoredReview[]) =>
+  reviews.filter(({ ran, durationMs }) => ran && durationMs === null).length
 
 /** The same scoring for every partition, so results can be compared. */
 export function reviewResults(
@@ -84,13 +88,15 @@ export function reviewResults(
         eligibleReviews,
         { ended, undecided }
       )
+      const addedSpend = withEstimates(added.addedSpend, eligibleReviews, [id])
+      const isEstimated = addedSpend.quality === 'estimated'
       const spendOf = (total: SpendTotal, armIds: string[]) =>
         withEstimates(total, eligibleReviews, armIds)
       return {
         ...panel,
         smaller: { ...smaller, spend: spendOf(smaller.spend, smallerIds) },
         larger: { ...larger, spend: spendOf(larger.spend, [...smallerIds, id]) },
-        added: { ...added, addedSpend: spendOf(added.addedSpend, [id]) }
+        added: { ...added, addedSpend, perCatch: { ...added.perCatch, isEstimated } }
       }
     }),
     counts,

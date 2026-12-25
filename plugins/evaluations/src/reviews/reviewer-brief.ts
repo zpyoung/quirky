@@ -27,7 +27,7 @@ export function sharedBrief({ requirements, environment }: BriefedTask): string 
   return [
     `# The change
 
-The file "${CHANGE_FILE}" holds the whole change. The folder "repository" holds the code after it. Paths in "${CHANGE_FILE}" are relative to "repository".
+The file "${CHANGE_FILE}" holds the whole change, but only names the binary files in it. The folder "repository" holds the code after it. Paths in "${CHANGE_FILE}" are relative to "repository".
 
 You can read and search these files. You can't run anything or write files. Use only what is in this folder.`,
     `# Requirements\n\n${requirements}`,

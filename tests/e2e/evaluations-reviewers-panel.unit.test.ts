@@ -302,3 +302,59 @@ it('compares two real reviewers from adding the plan to scored results', async (
   expect(new Set(changes).size).toBe(2)
   expect(new Set(chats.map(({ request }) => request.title)).size).toBe(1)
 })
+
+it('says that a cost per defect is an estimate, and how many times are unknown', async () => {
+  const profile = folder()
+  const chatHost = reviewerChatHost(profile, (chat) => {
+    const isCatch =
+      chat.request.prompt.includes('asynchronous') &&
+      chat.change.includes('latest.stages[latest.position] !== stage')
+    const whole = answered(chat, JSON.stringify({ version: 1, findings: isCatch ? [STALE] : [] }))
+    return { ...whole, reply: { ...whole.reply, finishedAt: null } }
+  })
+  await start('desktop', profile, {
+    contracts: hostContracts({ readOnlyChats: true }),
+    chatHost
+  })
+  await freezeStaleCompletions(host.invoke)
+  await openReviewers()
+  const { arms } = livePlan()
+  const [first, added] = arms
+  await addComparison(
+    livePlan({ arms: [first, { ...first, id: 'again', prompt: 'Look again.' }, added] })
+  )
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 6 reviews'))
+  await click('Approve and start')
+  await vi.waitFor(() => expect(text()).toContain('Reviews ended: 6/6'), { timeout: 20_000 })
+  expect(region('Results')).toContain('Reviews without a known time: 6.')
+  expect(region('2 or 3 reviewers')).toContain(
+    'Extra cost$0.50 (Estimated)Extra cost per extra defect$0.50 (Estimated)'
+  )
+})
+
+it('says that a stopped comparison waits for its last reviewer', async () => {
+  const profile = folder()
+  const chatHost = reviewerChatHost(profile, (chat) => ({
+    ...answered(chat, ''),
+    state: 'working',
+    reply: null
+  }))
+  chatHost.stop = () => {
+    throw new Error('The chat could not be stopped.')
+  }
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  cleanups.push(() => vi.restoreAllMocks())
+  await start('desktop', profile, {
+    contracts: hostContracts({ readOnlyChats: true }),
+    chatHost
+  })
+  await freezeStaleCompletions(host.invoke)
+  await openReviewers()
+  await addComparison(livePlan())
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 4 reviews'))
+  await click('Approve and start')
+  await vi.waitFor(() => expect(chatHost.chats).toHaveLength(1))
+  await click('Stop reviews')
+  await vi.waitFor(() => expect(region('Progress')).toContain('No more reviews start.'))
+  expect(text()).not.toContain('Stop reviews')
+})

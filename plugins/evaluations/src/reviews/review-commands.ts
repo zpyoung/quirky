@@ -17,7 +17,7 @@ import type { ReportedFinding } from './finding-groups'
 import { recordedReviewer } from './recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from './review-judgement'
 import { parseReviewPlan, type ReviewPlan } from './review-plan'
-import { reviewResults, withEstimates, type ReviewResults } from './review-results'
+import { reviewResults, unknownTimes, withEstimates, type ReviewResults } from './review-results'
 import { ReviewRuns } from './review-runs'
 import { scoreArm, type ArmMetrics } from './review-scoring'
 import { ReviewStore, type ReviewExperiment } from './review-store'
@@ -269,7 +269,7 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
     plan: describePlan(plan),
     results: experiment.experimentId ? shownResults(reviewResults(experiment, judged)) : null,
     // Totals of time leave these out.
-    unknownTimes: judged.reviews.filter(({ ran, durationMs }) => ran && durationMs === null).length,
+    unknownTimes: unknownTimes(judged.reviews),
     offset: from,
     pageSize: CASE_PAGE,
     caseCount: judged.cases.length,
@@ -424,6 +424,20 @@ export function readReviews(
   )
 }
 
+/** Reviews may outlast a command. They go on, and the panel asks again. */
+function answerSoon(work: Promise<unknown>, first: Promise<unknown> = Promise.resolve()) {
+  work.catch(() => {})
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return answer(async () => {
+    await first
+    const waited = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PANEL_WAIT_MS)
+    })
+    await Promise.race([work, waited])
+    return { ok: true }
+  }).finally(() => clearTimeout(timer))
+}
+
 export async function changeReviews(
   context: DatasetContext,
   rawInput: unknown,
@@ -433,28 +447,24 @@ export async function changeReviews(
   const by = requireEvaluator(context)
   const { projectKey: project } = input
   if (input.action === 'continue') {
-    const work = advance(context, project, input.reviewId, withProjectDb)
-    // Reviews may outlast this call. They go on, and the panel asks again.
-    work.catch(() => {})
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const waited = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, PANEL_WAIT_MS)
-    })
-    return answer(async () => {
-      await Promise.race([work, waited])
-      return { ok: true }
-    }).finally(() => clearTimeout(timer))
+    return answerSoon(advance(context, project, input.reviewId, withProjectDb))
   }
   if (input.action === 'stop') {
     const { reviewId: wanted } = input
     stopping.add(wanted)
-    return withProjectDb(project, (db) =>
-      answer(async () => {
-        await advancing.get(wanted)?.catch(() => {})
-        await (await openRuns(context, db, project, wanted)).stop(wanted)
-        return { ok: true }
-      })
-    ).finally(() => stopping.delete(wanted))
+    // Before the wait, so a restart can't lose it.
+    const saved = withProjectDb(project, async (db) =>
+      storeOf(await openDatasets(context, db, project), db).requestStop(wanted, 'by_owner')
+    )
+    const work = saved
+      .then(() =>
+        withProjectDb(project, async (db) => {
+          await advancing.get(wanted)?.catch(() => {})
+          await (await openRuns(context, db, project, wanted)).stop(wanted)
+        })
+      )
+      .finally(() => stopping.delete(wanted))
+    return answerSoon(work, saved)
   }
   return withProjectDb(project, (db) =>
     answer(async () => {

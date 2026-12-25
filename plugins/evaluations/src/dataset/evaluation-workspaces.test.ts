@@ -116,12 +116,23 @@ it('writes the whole change beside the repository, also when the case marks its 
         { path: '.gitattributes', text: '*.js -diff\n' },
         { path: 'answer.js', text: 'export const sum = () => 0\n' }
       ]
+    },
+    change: {
+      kind: 'files',
+      files: [
+        { path: 'answer.js', text: 'export const sum = () => 2\n' },
+        { path: 'data.bin', text: 'a\0b' },
+        { path: 'naïve.js', text: 'export {}\n' }
+      ]
     }
   })
   await workspaces.writeChange(id, 'change.diff')
   const change = readFileSync(join(path, '..', 'change.diff'), 'utf8')
   expect(change).toContain('--- answer.js\n+++ answer.js\n')
   expect(change).toContain('-export const sum = () => 0\n+export const sum = () => 2\n')
+  expect(change).toContain('+++ naïve.js\n@@ -0,0 +1 @@\n+export {}\n')
+  expect(change).toContain('Binary files /dev/null and data.bin differ')
+  expect(change).not.toContain('\0')
   await workspaces.close(id)
   expect(existsSync(join(path, '..'))).toBe(false)
 })

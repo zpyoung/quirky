@@ -198,6 +198,11 @@ export class ReviewRuns {
       if (earlier && INPUT_PARTS.some((part) => earlier[part] !== input[part])) {
         throw new DatasetProblem('input_differs')
       }
+      if (this.store.get(reviewId).stopReason) {
+        await workspaces.close(workspaceId)
+        this.store.unopened(reviewId, position)
+        return 'working'
+      }
       this.store.running(reviewId, position, {
         input,
         isPublic: task.isPublic,
@@ -322,13 +327,10 @@ export class ReviewRuns {
       this.store.unopened(reviewId, position)
       return 'working'
     }
-    // A later repeat could start an agent that outlives its folder.
-    const mayLaunch = !isLive || now < startedAt + timeLimit(plan)
+    // A late repeat could start an agent that outlives its folder. One after a stop could start a new one.
+    const mayLaunch = cutShort === null && (!isLive || now < startedAt + timeLimit(plan))
     if (!sessionId && directory && body && mayLaunch) {
       const launched = await this.launch(experiment, experimentId, review, true)
-      if (launched === 'started' && cutShort) {
-        return this.settle(experiment, experimentId, this.review(reviewId, position), cutShort)
-      }
       return launched === 'unknown' ? 'waiting' : 'working'
     }
     const mustRelease = !directory || now >= deadlineAt + RELEASE_GRACE_MS
@@ -336,8 +338,8 @@ export class ReviewRuns {
       if (!mustRelease && isLive) {
         return 'waiting'
       }
-      const reason = cutShort ?? 'launch_unknown'
-      this.store.finish(reviewId, position, { ...notRun(reason), ran: true }, isPublic)
+      const reason = isLive ? 'launch_unknown' : cutShort
+      this.store.finish(reviewId, position, { ...notRun(reason), ran: isLive }, isPublic)
       await workspaces.close(review.workspaceId ?? '')
       return 'working'
     }
@@ -481,14 +483,6 @@ export class ReviewRuns {
       throw new DatasetProblem('case_withdrawn')
     }
     return body.participant
-  }
-
-  private review(reviewId: string, position: number): StoredReview {
-    const found = this.store.reviews(reviewId).find((item) => item.position === position)
-    if (!found) {
-      throw new DatasetProblem('review_not_found')
-    }
-    return found
   }
 }
 
