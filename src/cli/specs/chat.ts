@@ -78,6 +78,23 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky chat clear claude_0b1c2d3e_4f5a --yes']
   },
   {
+    path: ['chat', 'fresh-start'],
+    summary: 'Go on with a stalled chat’s request in a new chat, without the approach that stalled',
+    usage: 'quirky chat fresh-start <session> [--note <text>] [--preview <id>] [--yes] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'note', 'preview', 'yes'],
+    positionalArgs: ['session'],
+    destructive: true,
+    notes: [
+      'Without --yes it prints what the new chat would be given and what stays behind, and changes nothing.',
+      '--preview <id> starts only if the chat still is as that preview showed it.',
+      'Files and the old chat stay as they are. Running it again names the chat already started. Only a person can run it.'
+    ],
+    examples: [
+      'quirky chat fresh-start pi_0b1c2d3e_4f5a',
+      'quirky chat fresh-start pi_0b1c2d3e_4f5a --note "leave the retries alone" --yes'
+    ]
+  },
+  {
     path: ['chat', 'history'],
     summary: 'Read a chat session transcript, newest page first',
     usage: 'quirky chat history <session> [--limit <n>] [--before <cursor>] [--json]',
@@ -303,6 +320,24 @@ export const CHAT_COMMAND_SURFACES: ReadonlyMap<string, CommandSurface> = new Ma
     {
       params: z.object({ ...SESSION_PARAM, yes: z.boolean().optional() }),
       result: z.object({ sessionId: z.string(), cleared: z.literal(true) })
+    }
+  ],
+  [
+    'chat fresh-start',
+    {
+      params: z.object({
+        ...SESSION_PARAM,
+        note: z.string().optional().describe('first words for the new agent'),
+        preview: z.string().optional().describe('previewId of an earlier run without --yes'),
+        yes: z.boolean().optional().describe('start the new chat')
+      }),
+      result: z.object({
+        sessionId: z.string(),
+        started: z.boolean().describe('false for a preview'),
+        startedAs: z.string().optional().describe('the new chat session id'),
+        alreadyStarted: z.boolean().optional(),
+        previewId: z.string().optional()
+      })
     }
   ],
   [
