@@ -72,6 +72,14 @@ it('asks nothing of a lost host when a loop has no tab to show', async () => {
   expect(row).toBeDisabled()
 })
 
+it('names the folder workspace a loop runs in', async () => {
+  hostLoops.push(makePairedLoop())
+  await act(async () => {
+    render(<LoopsPanel visible />)
+  })
+  expect(screen.getByRole('button', { name: /Fix the flaky tests/ })).toHaveTextContent('Notes')
+})
+
 it('stops calling a goal healthy once its next sample is overdue', async () => {
   vi.useFakeTimers({ now: 10_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   try {
