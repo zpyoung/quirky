@@ -177,82 +177,6 @@ describe('bot scheduling', () => {
   })
 })
 
-describe('bot item limits', () => {
-  it('escalates at the turn limit and does not raise again for another completion', async () => {
-    const item = openItem()
-    const chat = await runtime.deliver({
-      botId: definition.id,
-      kind: 'avatar',
-      title: item.title,
-      askedBy: 'avatar',
-      itemId: item.id,
-      text: 'Track the release'
-    })
-    if (!chat?.sessionId) {
-      throw new Error('Expected a running bot chat')
-    }
-    for (let turn = 0; turn < BOT_ITEM_TURN_CAP + 1; turn++) {
-      runtime.onTurnCompleted(chat.sessionId)
-    }
-    await runtime.flushSome(definition.id, 1)
-    expect(raises).toEqual([
-      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
-    ])
-    expect(store.getItem(item.id)).toMatchObject({
-      turns: BOT_ITEM_TURN_CAP,
-      status: 'needs-you',
-      cappedAt: now
-    })
-  })
-
-  it('stops timer delivery after the re-wake limit and escalates once', async () => {
-    const item = openItem()
-    const trigger = {
-      botId: definition.id,
-      kind: 'timer',
-      title: item.title,
-      askedBy: 'timer',
-      itemId: item.id,
-      rewake: true,
-      text: 'Check the release'
-    } as const
-    const chat = await runtime.deliver(trigger)
-    if (!chat) {
-      throw new Error('Expected a running bot chat')
-    }
-    for (let wake = 1; wake < BOT_ITEM_REWAKE_CAP; wake++) {
-      await runtime.deliver({ ...trigger, chatId: chat.id })
-    }
-    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
-    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
-    expect(sends).toEqual(Array.from({ length: BOT_ITEM_REWAKE_CAP - 1 }, () => trigger.text))
-    expect(raises).toEqual([
-      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
-    ])
-    expect(store.getItem(item.id)).toMatchObject({ status: 'needs-you', cappedAt: now })
-  })
-
-  it('does not reopen a closed item when a late wake finds it at the re-wake limit', async () => {
-    const item = openItem()
-    const trigger = {
-      botId: definition.id,
-      kind: 'timer',
-      title: item.title,
-      askedBy: 'timer',
-      itemId: item.id,
-      rewake: true,
-      text: 'Check the release'
-    } as const
-    for (let wake = 0; wake < BOT_ITEM_REWAKE_CAP; wake++) {
-      await runtime.deliver(trigger)
-    }
-    await runtime.closeItem(item.id, 'done', 'Released')
-    await runtime.deliver(trigger)
-    expect(store.getItem(item.id)).toMatchObject({ status: 'done', cappedAt: null })
-    expect(raises).toEqual([])
-  })
-})
-
 describe('assignments whose item closes from the item side', () => {
   /** A lead's root assignment, a fixer's child of it, and the worker the fixer launched for that. */
   async function delegatedWork() {
@@ -356,6 +280,82 @@ describe('assignments whose item closes from the item side', () => {
 
     expect(assignments.require(carried.assignmentId).state).toBe('open')
     expect(workerState()).toBe('live')
+  })
+})
+
+describe('bot item limits', () => {
+  it('escalates at the turn limit and does not raise again for another completion', async () => {
+    const item = openItem()
+    const chat = await runtime.deliver({
+      botId: definition.id,
+      kind: 'avatar',
+      title: item.title,
+      askedBy: 'avatar',
+      itemId: item.id,
+      text: 'Track the release'
+    })
+    if (!chat?.sessionId) {
+      throw new Error('Expected a running bot chat')
+    }
+    for (let turn = 0; turn < BOT_ITEM_TURN_CAP + 1; turn++) {
+      runtime.onTurnCompleted(chat.sessionId)
+    }
+    await runtime.flushSome(definition.id, 1)
+    expect(raises).toEqual([
+      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
+    ])
+    expect(store.getItem(item.id)).toMatchObject({
+      turns: BOT_ITEM_TURN_CAP,
+      status: 'needs-you',
+      cappedAt: now
+    })
+  })
+
+  it('stops timer delivery after the re-wake limit and escalates once', async () => {
+    const item = openItem()
+    const trigger = {
+      botId: definition.id,
+      kind: 'timer',
+      title: item.title,
+      askedBy: 'timer',
+      itemId: item.id,
+      rewake: true,
+      text: 'Check the release'
+    } as const
+    const chat = await runtime.deliver(trigger)
+    if (!chat) {
+      throw new Error('Expected a running bot chat')
+    }
+    for (let wake = 1; wake < BOT_ITEM_REWAKE_CAP; wake++) {
+      await runtime.deliver({ ...trigger, chatId: chat.id })
+    }
+    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
+    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
+    expect(sends).toEqual(Array.from({ length: BOT_ITEM_REWAKE_CAP - 1 }, () => trigger.text))
+    expect(raises).toEqual([
+      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
+    ])
+    expect(store.getItem(item.id)).toMatchObject({ status: 'needs-you', cappedAt: now })
+  })
+
+  it('does not reopen a closed item when a late wake finds it at the re-wake limit', async () => {
+    const item = openItem()
+    const trigger = {
+      botId: definition.id,
+      kind: 'timer',
+      title: item.title,
+      askedBy: 'timer',
+      itemId: item.id,
+      rewake: true,
+      text: 'Check the release'
+    } as const
+    for (let wake = 0; wake < BOT_ITEM_REWAKE_CAP; wake++) {
+      await runtime.deliver(trigger)
+    }
+    await runtime.closeItem(item.id, 'done', 'Released')
+    await runtime.deliver(trigger)
+    expect(store.getItem(item.id)).toMatchObject({ status: 'done', cappedAt: null })
+    expect(raises).toEqual([])
   })
 })
 
