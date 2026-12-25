@@ -75,6 +75,13 @@ function unlinkedChanges(changes: readonly BehaviorChange[], rows: readonly Link
   return { count: ids.length, ids: ids.slice(0, GAP_LIMITS.unlinked) }
 }
 
+/** A suggestion that starts or ends a check against recorded runs, beside a link that still holds. */
+const asksAboutRule = ({ links }: GapRow): boolean =>
+  links.some(
+    ({ status, expects, notices }) =>
+      status === 'proposed' && (expects !== null || notices.includes('rule_left_out'))
+  )
+
 function isShown(
   row: GapRow,
   { proofs, verification }: JoinedVerdicts,
@@ -88,7 +95,12 @@ function isShown(
   // When nothing at all could be verified, saying so once is enough for a person.
   const isTold = state !== 'read' || !hasResults || workspaceRead !== 'yes'
   const unproven = proofs.get(row.requirementId)?.verified === false
-  return row.status !== 'confirmed' || changed || (unproven && (show === 'gaps' || !isTold))
+  return (
+    row.status !== 'confirmed' ||
+    changed ||
+    (show === 'attention' && asksAboutRule(row)) ||
+    (unproven && (show === 'gaps' || !isTold))
+  )
 }
 
 function requirementCounts(

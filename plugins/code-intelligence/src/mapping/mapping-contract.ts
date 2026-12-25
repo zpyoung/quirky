@@ -286,6 +286,10 @@ export type LinkView = {
   rationale: string
   confidence: ProposalInput['confidence']
   expects: RunRule | null
+  /** Of the confirmed versions in one workspace, the one whose rule runs are held against. */
+  counts: boolean
+  /** The confirmed version that counts once this one is rejected. */
+  successor: { decidedAt: number | null; expects: RunRule | null } | null
   proposer: Proposer
   decidedOn: Exclude<Proposer, 'agent'> | null
   rejectionReason: string | null

@@ -40,7 +40,8 @@ it('compares what a review handed over, and nothing in its place', async () => {
 })
 
 it('lists for a person only what needs attention', async () => {
-  const { link, panel, host, approval } = await reviewedWorkspace({ reviews: 'missingRun' })
+  const workspace = await reviewedWorkspace({ reviews: 'missingRun' })
+  const { link, panel, host, approval, propose } = workspace
   await link(UNDO_LINES, LATER_EDIT)
   const { ask } = panel()
   const scenarios = async (show: 'all' | 'attention') => {
@@ -56,6 +57,9 @@ it('lists for a person only what needs attention', async () => {
   expect(await scenarios('attention')).toEqual(all)
   approval.state.reviews = 'met'
   expect(await scenarios('attention')).toEqual(others)
+  // Nobody else would tell a person that a rule for recorded runs waits for them.
+  await propose(UNDO_LINES, { ...LATER_EDIT, expects: { rule: 'once', environments: ['ci'] } })
+  expect(await scenarios('attention')).toEqual(all)
 })
 
 it('leaves host paths out of what a paired device reads', async () => {
