@@ -130,8 +130,9 @@ With `edit-versions` on, Quirky saves what a file held before and after each cal
   edit itself always goes ahead.
 - Versions stay in Quirky's own storage until you delete the chat, for its last 50 turns and up to 32 MB. The
   oldest turns go first. A fork starts without any.
-- If a program saves a file and Pi overwrites it in the same instant, Quirky may not notice, because
-  nothing of that save is left.
+- If a program saves a file and Pi overwrites it before Quirky could look, Quirky may not notice, because
+  nothing of that save is left. On Linux Quirky looks within moments. macOS can tell of a change in a folder
+  later than that, and this hasn't been tried with Pi-Bolt on a Mac yet.
 
 ### Ask about code
 

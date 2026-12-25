@@ -2,7 +2,8 @@
 // Pi's own edit runs. Pi overwrites such a save, so nothing is left of it afterwards.
 
 import { watch, type FSWatcher } from 'node:fs'
-import { dirname, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
 import type { ContainedSourceRead } from '../../plugins/contained-source-file'
 import { REVERT_MAX_FILE_BYTES } from '../../native-chat/turn-review/revert/turn-tree-version'
 import { sameContents, type FileContents } from './edit-explanation'
@@ -15,18 +16,17 @@ export class EditedPathWatch {
   readonly seen: FileContents[] = []
   /** Whether a change may have gone unseen. */
   hasGaps = false
-  private readonly watcher: FSWatcher | null
+  private watcher: FSWatcher | null = null
   private hasNews = false
   private looking: Promise<void> | null = null
   private bytes = 0
   private isOver = false
 
   constructor(
-    path: string,
+    private readonly path: string,
     private readonly read: () => Promise<ContainedSourceRead>
   ) {
-    this.watcher = this.start(path)
-    this.hasGaps = this.watcher === null
+    this.follow()
   }
 
   /** Stops, once whatever changed so far was looked at. */
@@ -36,25 +36,51 @@ export class EditedPathWatch {
     this.isOver = true
   }
 
-  /** Watches the file, or the nearest folder that is there when it isn't. */
-  private start(path: string): FSWatcher | null {
-    for (let at = path; ; at = dirname(at)) {
-      const next = relative(at, path).split('/')[0]
-      try {
-        const watcher = watch(at, { persistent: false }, (_event, name) => {
-          if (at === path || name === null || name === next) {
-            this.look()
-          }
-        })
-        watcher.on('error', () => {
-          this.hasGaps = true
-        })
-        return watcher
-      } catch {
-        if (at === dirname(at)) {
-          return null
-        }
+  /** Moves to the file, or to the deepest folder on the way that is there. */
+  private follow(): void {
+    const earlier = this.watcher
+    let at = this.path
+    let watcher = this.open(at)
+    while (!watcher && at !== dirname(at)) {
+      at = dirname(at)
+      watcher = this.open(at)
+    }
+    // What was missing a moment ago can have appeared before its folder was watched.
+    while (watcher && at !== this.path) {
+      const deeper = this.open(this.below(at))
+      if (!deeper) {
+        break
       }
+      watcher.close()
+      watcher = deeper
+      at = this.below(at)
+    }
+    this.watcher = watcher
+    this.hasGaps ||= watcher === null
+    // Closed last, so nothing falls between the two.
+    earlier?.close()
+  }
+
+  private below(folder: string): string {
+    return join(folder, relative(folder, this.path).split('/')[0] ?? '')
+  }
+
+  private open(at: string): FSWatcher | null {
+    const names = at === this.path ? null : [basename(this.below(at)), basename(at)]
+    try {
+      const watcher = watch(at, { persistent: false }, (_event, name) => {
+        if (names === null || name === null || names.includes(name)) {
+          this.follow()
+          this.look()
+        }
+      })
+      watcher.on('error', () => {
+        this.hasGaps = true
+      })
+      return watcher
+    } catch (error) {
+      this.hasGaps ||= !isDefinitiveAbsence(error)
+      return null
     }
   }
 
