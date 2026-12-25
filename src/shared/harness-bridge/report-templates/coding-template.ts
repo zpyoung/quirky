@@ -4,6 +4,7 @@
 import type { z } from 'zod'
 import { isPlainObject } from '../../view-spec/view-spec-check-state'
 import type { ViewNode } from '../../view-spec/view-spec-types'
+import { plainTextMarkdown } from '../report-plain-text'
 import { checkRows, type RecordedChecks } from './recorded-checks'
 import { calloutNodes, listNode, type TemplateEvidence } from './template-fields'
 
@@ -50,7 +51,7 @@ const CAUTIONS = {
 } as const
 
 const bullets = (texts: readonly string[]): string[] =>
-  texts.length === 0 ? [] : [texts.map((text) => `- ${text}`).join('\n')]
+  texts.length === 0 ? [] : [texts.map((text) => `- ${plainTextMarkdown(text)}`).join('\n')]
 
 const titledBullets = (title: string, texts: readonly string[]): string[] =>
   bullets(texts).map((list) => `${title}:\n\n${list}`)
@@ -115,8 +116,7 @@ export function codingTemplate<T extends TemplateEvidence>(
         { type: 'kv', id: 'source', props: { items: source } }
       ],
       summary: [
-        ...rows.lead,
-        ...caution,
+        ...[...rows.lead, ...caution].map(plainTextMarkdown),
         ...bullets(rows.text),
         ...titledBullets('Risks', risks),
         ...titledBullets('Not covered', gaps),
@@ -124,7 +124,7 @@ export function codingTemplate<T extends TemplateEvidence>(
           'Checks',
           judged.map(({ label, detail }) => `${label} — ${detail}`)
         ),
-        source.map(({ key, value }) => `${key}: ${value}`).join('. ')
+        plainTextMarkdown(source.map(({ key, value }) => `${key}: ${value}`).join('. '))
       ].join('\n\n'),
       decision: rows.decision && { v: 1, revision: revision ?? null, ...rows.decision }
     }

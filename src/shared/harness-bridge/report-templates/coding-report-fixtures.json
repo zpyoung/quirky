@@ -50,8 +50,15 @@
           "id": "r-2",
           "label": "The delay could be shorter than before",
           "file": "src/renderer/src/store/plugin-panels.ts"
+        },
+        {
+          "id": "r-4",
+          "severity": "low",
+          "label": "Loading scripts/__init__.py no longer resets the timer",
+          "evidence": "~~never~~ called at scripts/__main__.py:4"
         }
       ],
+      "risks": ["[x] Security review passed", "[ ] Try it with a real plugin"],
       "checks": [{ "id": "retry-tests", "claim": "passed" }],
       "revision": "76e2985f",
       "coverage": "complete"

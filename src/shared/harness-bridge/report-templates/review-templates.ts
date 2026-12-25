@@ -135,9 +135,6 @@ type Finding = z.infer<typeof findings>['items'][number]
 const place = ({ file, line: at }: Finding): string =>
   file ? `${file}${at === undefined ? '' : `:${at}`}` : 'file not known'
 
-// Backticks in the text, or `__init__.py` would lose its underscores as Markdown.
-const placeText = (row: Finding): string => (row.file ? `\`${place(row)}\`` : place(row))
-
 const findingName = ({ id, severity, label }: Finding): string => `${id} · ${severity} · ${label}`
 
 export const reviewV1 = codingTemplate(findings, ({ items, ...data }) =>
@@ -146,7 +143,7 @@ export const reviewV1 = codingTemplate(findings, ({ items, ...data }) =>
     question: 'Which findings should be fixed?',
     most: { shown: 20, inText: 5 },
     label: ({ label }) => label,
-    text: (row) => `${findingName(row)} — ${placeText(row)} — ${row.evidence ?? NO_EVIDENCE}`,
+    text: (row) => `${findingName(row)} — ${place(row)} — ${row.evidence ?? NO_EVIDENCE}`,
     nodes: (rows) => [
       {
         type: 'table',

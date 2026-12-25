@@ -567,8 +567,8 @@ The `present` module lets the model show one short report in its own chat. Its t
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
 the sections with the same nodes as `quirky view`, in the built-in view, plugin views
-and on phones. A report can't hold HTML, links, fields, buttons or anything that runs, and nothing
-is written to the workspace.
+and on phones. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
+nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
@@ -577,7 +577,8 @@ is written to the workspace.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
 - **Coding templates** take plain `data` instead of a summary and sections: `decision.v1`,
   `review.v1`, `behavior-review.v1`, `plan.v1` and `benchmark.v1`. Quirky writes the summary from
-  the same rows, so both say the same. Each row keeps the id the model gave it. Unknown values,
+  the same rows, so both say the same: a word that Markdown would draw as something else, such as
+  `__init__.py` or `[x]`, goes in backticks. Each row keeps the id the model gave it. Unknown values,
   partial or stale evidence and rows left out are said in words, and a comparison with a zero
   baseline or different units gets no percentage.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
