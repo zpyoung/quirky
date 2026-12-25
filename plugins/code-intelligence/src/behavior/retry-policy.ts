@@ -1,13 +1,18 @@
 import type { Condition, Reference, SourceRange, Term } from '../extraction/module-facts'
-import { handedOver } from '../flow/flow-edge'
+import { DownstreamEdges, calledAs, runningOwners } from '../flow/downstream-edges'
+import type { FlowBudget } from '../flow/flow-budget'
+import type { FlowLimit } from '../flow/flow-contract'
+import { handedOver, type FlowEdge } from '../flow/flow-edge'
+import { HandoffRoutes } from '../flow/handoff-routes'
 import {
   nodeKey,
   type FlowNode,
   type IndexedModule,
   type IndexedModules
 } from '../flow/indexed-modules'
-import type { ObservedSide } from './behavior-contract'
-import type { Cited } from './found-change'
+import { PluginRoutes } from '../flow/plugin-routes'
+import type { ObservedSide, Unknown } from './behavior-contract'
+import { openCall, type Cited } from './found-change'
 import { encloses } from './source-ranges'
 import { asWritten, type StepCondition } from './function-steps'
 import type { SourceReader } from './function-diff'
@@ -35,6 +40,12 @@ type Asked = {
 
 export type AskedCondition = { module: IndexedModule; condition: StepCondition }
 
+/** A call on the way back that may not run what the way goes on with. */
+export type RetryDoubt = {
+  reason: Extract<Unknown['reason'], 'ambiguous_call' | 'callback_may_not_run' | 'dynamic_call'>
+  call: { module: IndexedModule; at: number }
+}
+
 /** A function that sets a timer which can lead back to it. */
 export type RetryPolicy = {
   node: FlowNode
@@ -46,9 +57,29 @@ export type RetryPolicy = {
   terms: RetryTerm[]
   /** Set when a call on the way back was matched by the name of a method alone. */
   byName: boolean
+  doubts: RetryDoubt[]
 }
 
-type Way = { node: FlowNode; up: Way | null; byName: boolean; through: number | null }
+/** One function that another one runs, and the call that does. */
+type Hop = {
+  node: FlowNode
+  call: RetryDoubt['call']
+  queued: boolean
+  byName: boolean
+  doubt: RetryDoubt['reason'] | null
+}
+type Way = Hop & { up: Way | null }
+
+function doubtOf({ kind, status, via }: FlowEdge, { module, at }: Hop['call']): Hop['doubt'] {
+  if (kind === 'callback') {
+    return openCall(module, at) ? 'callback_may_not_run' : null
+  }
+  return status === 'ambiguous'
+    ? 'ambiguous_call'
+    : via && status !== 'resolved'
+      ? 'dynamic_call'
+      : null
+}
 
 /** A way from where it starts to where it ends. */
 function waysTo(last: Way): Way[] {
@@ -59,16 +90,27 @@ function waysTo(last: Way): Way[] {
   return ways
 }
 
+function doubtsOf(ways: readonly Way[]): RetryDoubt[] {
+  return ways.flatMap(({ call, doubt }) => (doubt ? [{ reason: doubt, call }] : []))
+}
+
 function lastName(label: string): string {
   return label.split('.').at(-1)!
 }
 
 /** Finds the timers that make a function run again, and what bounds them. */
 export class RetryPolicies {
+  private readonly downstream: DownstreamEdges
+  private readonly known = new Map<string, readonly Hop[]>()
+
   constructor(
-    private readonly modules: IndexedModules,
-    private readonly reader: SourceReader
-  ) {}
+    modules: IndexedModules,
+    private readonly reader: SourceReader,
+    private readonly budget: FlowBudget
+  ) {
+    const handoffs = new HandoffRoutes(modules)
+    this.downstream = new DownstreamEdges(modules, handoffs, new PluginRoutes(modules, handoffs))
+  }
 
   in(module: IndexedModule): RetryPolicy[] {
     return module.facts.calls.flatMap((call, at) => {
@@ -81,19 +123,11 @@ export class RetryPolicies {
   /** What a timer repeats when its callback leads to a function, or null when it doesn't. */
   leadingTo(node: FlowNode, at: number, goal: FlowNode): RetryPolicy | null {
     const { module } = node
-    const links = module.links.calls[at]!
-    if (handedOver(module.target(links.target)) !== 'queued') {
+    if (handedOver(module.target(module.links.calls[at]!.target)) !== 'queued') {
       return null
     }
-    const starts = [
-      ...module.facts.calls[at]!.callbacks.map((symbol): FlowNode => ({ module, symbol })),
-      ...links.passes.flatMap((pass) => {
-        const target = module.target(pass)
-        const passed = target.to === 'symbol' ? this.modules.node(target) : null
-        return passed ? [passed] : []
-      })
-    ]
-    const way = this.wayBack(starts, goal)
+    const starts = this.hops(node).filter(({ call, queued }) => queued && call.at === at)
+    const way = this.wayBack(starts, goal, { byName: true })
     return way && this.policy(node, at, way)
   }
 
@@ -102,55 +136,88 @@ export class RetryPolicies {
     { module }: FlowNode,
     at: number,
     goal: FlowNode
-  ): { nodes: FlowNode[]; conditions: AskedCondition[] } | null {
-    const target = module.target(module.links.calls[at]!.target)
-    const start = target.to === 'symbol' ? this.modules.node(target) : null
+  ): { nodes: FlowNode[]; conditions: AskedCondition[]; doubts: RetryDoubt[] } | null {
+    const { owner } = module.facts.calls[at]!
+    const starts = this.hops({ module, symbol: owner }).filter(
+      ({ call, queued, byName }) => call.at === at && !queued && !byName
+    )
     // A name alone doesn't show that a call gets back, and here nothing else would say so.
-    const way = start && this.wayBack([start], goal, { byName: false })
+    const way = this.wayBack(starts, goal, { byName: false })
     const ways = way ? waysTo(way) : []
-    return way && { nodes: ways.map(({ node }) => node), conditions: this.along(ways) }
+    return (
+      way && {
+        nodes: ways.map(({ node }) => node),
+        conditions: this.along(ways),
+        doubts: doubtsOf(ways)
+      }
+    )
   }
 
-  /** The calls that lead from a callback to a function, or null when none were found. */
+  /** The calls that lead back to a function, or null when none were found. */
   private wayBack(
-    starts: readonly FlowNode[],
+    starts: readonly Hop[],
     goal: FlowNode,
-    { byName: named }: { byName: boolean } = { byName: true }
+    { byName: named }: { byName: boolean }
   ): Way | null {
-    const queue: { way: Way; depth: number }[] = starts.map((node) => ({
-      way: { node, up: null, byName: false, through: null },
+    const queue: { way: Way; depth: number }[] = starts.map((hop) => ({
+      way: { ...hop, up: null },
       depth: 0
     }))
-    const seen = new Set(starts.map(nodeKey))
+    const seen = new Set(starts.map(({ node }) => nodeKey(node)))
+    const wanted = nodeKey(calledAs(goal))
+    const cut = new Set<FlowLimit>()
     for (const { way, depth } of queue) {
-      if (nodeKey(way.node) === nodeKey(goal)) {
+      if (nodeKey(calledAs(way.node)) === wanted) {
         return way
       }
-      for (const { node, byName, through } of depth < MAX_DEPTH ? this.next(way.node) : []) {
-        const key = nodeKey(node)
-        if (!seen.has(key) && queue.length < MAX_VISITS && (named || !byName)) {
-          seen.add(key)
-          queue.push({ way: { node, up: way, byName, through }, depth: depth + 1 })
+      for (const hop of this.hops(way.node)) {
+        const key = nodeKey(hop.node)
+        // Another timer adds a pause of its own, which `delay` doesn't count.
+        if (hop.queued || (hop.byName && !named) || seen.has(key)) {
+          continue
         }
+        if (depth === MAX_DEPTH || queue.length >= MAX_VISITS) {
+          cut.add(depth === MAX_DEPTH ? 'depth' : 'nodes')
+          continue
+        }
+        seen.add(key)
+        queue.push({ way: { ...hop, up: way }, depth: depth + 1 })
       }
     }
+    cut.forEach((limit) => this.budget.limits.add(limit))
     return null
   }
 
-  private *next({ module, symbol }: FlowNode): Generator<Omit<Way, 'up'>> {
-    for (const [at, call] of module.facts.calls.entries()) {
-      if (call.owner !== symbol) {
-        continue
+  private hops(node: FlowNode): readonly Hop[] {
+    const key = nodeKey(node)
+    const found = this.known.get(key) ?? [...this.called(node), ...this.namesakes(node)]
+    this.known.set(key, found)
+    return found
+  }
+
+  private *called({ module, symbol }: FlowNode): Generator<Hop> {
+    for (const edge of this.downstream.from({ module, symbol })) {
+      const { call, kind, next, via } = edge
+      // Registering a handler doesn't run it, and a test's own handler answers only that test.
+      if (call && next && !(kind === 'callback' && via) && (module.test || !next.module.test)) {
+        const doubt = doubtOf(edge, call)
+        yield { node: next, call, queued: kind === 'queued', byName: false, doubt }
       }
+    }
+  }
+
+  /** The methods of the same file that a call on a value nobody can place could mean. */
+  private *namesakes(node: FlowNode): Generator<Hop> {
+    const { module } = node
+    const owners = runningOwners(node)
+    for (const [at, { owner }] of module.facts.calls.entries()) {
       const target = module.target(module.links.calls[at]!.target)
-      const node = target.to === 'symbol' ? this.modules.node(target) : null
-      if (node) {
-        yield { node, byName: false, through: at }
-      }
-      const member = target.to === 'dynamic' ? target.members.at(-1) : undefined
-      for (const [index, one] of module.facts.symbols.entries()) {
+      const member =
+        owners.has(owner) && target.to === 'dynamic' ? target.members.at(-1) : undefined
+      for (const [symbol, one] of module.facts.symbols.entries()) {
         if (member !== undefined && one.member === member && one.code !== undefined) {
-          yield { node: { module, symbol: index }, byName: true, through: at }
+          const call = { module, at }
+          yield { node: { module, symbol }, call, queued: false, byName: true, doubt: null }
         }
       }
     }
@@ -173,22 +240,19 @@ export class RetryPolicies {
       limit,
       delay: this.delay(node, at),
       terms: this.terms(asked.filter(({ term }) => term !== limit?.term)),
-      byName: ways.some((way) => way.byName)
+      byName: ways.some((way) => way.byName),
+      doubts: doubtsOf(ways)
     }
   }
 
-  /** What has to hold for each call on a way to run. */
+  /** What has to hold for each call on a way to run, after the one it starts with. */
   private along(ways: readonly Way[]): AskedCondition[] {
-    return ways.flatMap(({ up, through }) => {
-      const from = up?.node
-      const step =
-        from &&
-        this.reader.steps
-          .of(from, asWritten)
-          .find((one) => one.kind === 'call' && one.at === through)
-      return from && step
-        ? step.conditions.map((condition) => ({ module: from.module, condition }))
-        : []
+    return ways.slice(1).flatMap(({ call: { module, at } }) => {
+      const { owner } = module.facts.calls[at]!
+      const step = this.reader.steps
+        .of({ module, symbol: owner }, asWritten)
+        .find((one) => one.kind === 'call' && one.at === at)
+      return (step?.conditions ?? []).map((condition) => ({ module, condition }))
     })
   }
 

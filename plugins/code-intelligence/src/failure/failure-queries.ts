@@ -128,7 +128,7 @@ async function answer(
   const values = new NamedValues(modules)
   const nature = new CallNature(modules)
   const reading = { steps: new RememberedSteps(values), values, nature }
-  const policies = new RetryPolicies(modules, reading)
+  const policies = new RetryPolicies(modules, reading, budget)
   const question = { generationId: record.id, fault, depth }
   const analysis = new FailureAnalysis(reach, reading, policies, budget, question)
   const { sites, reason } = new FailureTargets(modules, parts, reach, nature).of(target)

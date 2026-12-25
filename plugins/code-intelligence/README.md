@@ -244,7 +244,9 @@ nothing was found, not that the two behave the same. `gaps`, `limits`, `omitted`
 `unknowns` say what wasn't seen: a file one index didn't capture is a gap and never a removed file.
 Changed test files, plugin manifests and other languages aren't compared, and the answer counts or
 names them. The delay of a retry is only followed inside one file, and a limit that is compared with a
-parameter is marked `limit_source_unproven`.
+parameter is marked `limit_source_unproven`. The way from a timer back to the function that set it is
+followed for up to 6 calls and 80 functions, and not through another timer. `limits` says when that
+wasn't enough.
 
 Changes are sorted by `materiality`, with retries, failures, inverted guards and writes first. A change
 ID covers the comparer and extractor version, the claim and the cited files, not the index. Equal
@@ -315,8 +317,9 @@ Methods on values the index can't place count as effects unless they are named l
 
 `limits`, `omitted` and `unknowns` say what wasn't followed, such as a call that could lead anywhere, a
 function without known callers or a promise kept in a variable. An answer covers up to 8 places where the
-step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions and
-shares the time and size limits above. Equal questions about one index give equal answers and IDs.
+step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions,
+follows a retry as far as `compare_behavior` does and shares the time and size limits above. Equal
+questions about one index give equal answers and IDs.
 
 ### Checks for a failure
 

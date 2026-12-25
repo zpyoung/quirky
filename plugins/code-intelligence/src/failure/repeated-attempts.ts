@@ -1,5 +1,10 @@
 import type { FunctionSteps, Step } from '../behavior/function-steps'
-import type { AskedCondition, RetryPolicies, RetryPolicy } from '../behavior/retry-policy'
+import type {
+  AskedCondition,
+  RetryDoubt,
+  RetryPolicies,
+  RetryPolicy
+} from '../behavior/retry-policy'
 import { encloses } from '../behavior/source-ranges'
 import { siteAt } from '../flow/flow-edge'
 import type { SourceRange } from '../extraction/module-facts'
@@ -9,7 +14,7 @@ import { BlockEndings } from './block-endings'
 import type { FrameOutcome } from './frame-outcome'
 import type { FailureRetry, FailureUnknown } from './failure-contract'
 import type { FrameStep } from './frame-steps'
-import { isTimer, makesPromise } from './listed-steps'
+import { isTimer, makesPromise, runsCallbacks } from './listed-steps'
 import type { FailureCite } from './step-ledger'
 
 const WAITS = /^(?:sleep|delay|wait|pause|backoff)/i
@@ -45,6 +50,16 @@ function unproven(
   found: { proven: boolean; cites: Limit['cites'] } | null
 ): FoundRetry['unknowns'] {
   return found && !found.proven ? [{ reason, cite: asCite(found.cites.at(-1)!) }] : []
+}
+
+function doubted(doubts: readonly RetryDoubt[]): FoundRetry['unknowns'] {
+  return doubts.flatMap(({ reason, call: { module, at } }): FoundRetry['unknowns'] => {
+    const cite: FailureCite = { module, range: module.facts.calls[at]!.range, role: 'step' }
+    if (reason !== 'callback_may_not_run') {
+      return [{ reason: 'dispatch_not_resolved', cite }]
+    }
+    return runsCallbacks(module, at) ? [] : [{ reason: 'callback_receiver_unknown', cite }]
+  })
 }
 
 /** Finds what runs the failed step again: a loop, a timer or its own handler. One round of each. */
@@ -159,7 +174,8 @@ export class RepeatedAttempts {
           unknowns: [
             ...unproven('limit_source_unproven', limit),
             ...unproven('delay_source_unproven', delay),
-            ...(policy.byName ? [{ reason: 'dispatch_not_resolved' as const, cite }] : [])
+            ...(policy.byName ? [{ reason: 'dispatch_not_resolved' as const, cite }] : []),
+            ...doubted(policy.doubts)
           ]
         }
       ]
@@ -170,17 +186,21 @@ export class RepeatedAttempts {
   private handlers(failed: Failed): FoundRetry[] {
     const { node, outcome } = failed
     const first = this.failedStep(failed)
+    const counted = new Set<FrameStep['root']>()
     return failed.steps.flatMap((found): FoundRetry[] => {
-      const { node: around, step, root, through, category, conditions } = found
+      const { root, category } = found
       const runs = category === 'recovered' || category === 'affected'
-      if (!first || step.kind !== 'call' || !runs) {
+      if (!first || root.step.kind !== 'call' || !runs) {
         return []
       }
       const back = this.policies.wayFrom(root.node, root.step.at, node)
+      const { node: around, step, conditions } = back ? root : found
       // What a call that gets back does on its way is part of the same retry.
-      if (back ? through.length > 0 : step.key !== first.key || step.name !== first.name) {
+      const same = step.kind === 'call' && step.key === first.key && step.name === first.name
+      if (back ? counted.has(root) : !same) {
         return []
       }
+      counted.add(root)
       const handlers = outcome.recoveries.flatMap(({ kind, cites }) =>
         kind === 'catch' ? cites.filter(({ role }) => role === 'handler') : []
       )
@@ -207,7 +227,8 @@ export class RepeatedAttempts {
           again: () => back !== null,
           unknowns: [
             ...unproven('limit_source_unproven', limit),
-            ...unproven('delay_source_unproven', wait ?? null)
+            ...unproven('delay_source_unproven', wait ?? null),
+            ...doubted(back?.doubts ?? [])
           ]
         }
       ]
