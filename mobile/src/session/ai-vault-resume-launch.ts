@@ -81,10 +81,11 @@ export function buildMobileAiVaultResumeLaunch(args: {
   )
   const commandOverride = cmdOverrides[args.session.agent] ?? null
   const resumeFilePath = args.session.filePath
-  if (isResumableTuiAgent(args.session.agent)) {
+  const providerSession = getAiVaultAgentProviderSession(args.session)
+  if (providerSession && isResumableTuiAgent(args.session.agent)) {
     const startupPlan = buildAgentResumeStartupPlan({
       agent: args.session.agent,
-      providerSession: { key: 'session_id', id: args.session.sessionId },
+      providerSession,
       cmdOverrides,
       platform: args.hostPlatform,
       agentArgs: resolveTuiAgentLaunchArgs(args.session.agent, args.settings?.agentDefaultArgs),
@@ -97,7 +98,6 @@ export function buildMobileAiVaultResumeLaunch(args: {
         : {})
     })
     if (startupPlan) {
-      const resumeProviderSession = getAiVaultAgentProviderSession(args.session)
       return {
         command:
           args.session.agent === 'omp'
@@ -118,7 +118,7 @@ export function buildMobileAiVaultResumeLaunch(args: {
         ...realHomeCodexResumeEnvDeletion(args.session),
         launchConfig: startupPlan.launchConfig,
         launchAgent: startupPlan.agent,
-        ...(resumeProviderSession ? { resumeProviderSession } : {})
+        resumeProviderSession: providerSession
       }
     }
   }
