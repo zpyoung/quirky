@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { hotBugs } from '../../../plugins/issues/src/workflows/workflow-engine-fixtures'
 import { serializeWorkflow } from '../../../plugins/issues/src/workflows/workflow-yaml'
+import { decisionCorrelationId } from '../../../plugins/workstreams/src/domain/workstream-decision-dispatch'
 import {
   FOLDER_PROJECT,
   GIT_PROJECT,
@@ -9,7 +10,7 @@ import {
   type PluginRecoveryHost
 } from './plugin-recovery-host'
 import { PLUGINS } from './plugin-worker-bundles'
-import { readWorkstreams } from './work-counters'
+import { readRuns, readWorkstreams } from './work-counters'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 
 export const PIPELINE = 'recovery-check'
@@ -32,12 +33,16 @@ const issueRunDetail = z.object({
 })
 const accepted = z.object({ ok: z.literal(true) })
 
-/** A one-stage pipeline with an owner gate, so nothing ends or advances on its own. */
-export async function createPipeline(host: PluginRecoveryHost, projectKey: string): Promise<void> {
+/** Both starters open on an owner gate; `blank` has no other stage, `feature` moves to Tech spec. */
+export async function createPipeline(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  starter: 'blank' | 'feature' = 'blank'
+): Promise<void> {
   await host.invoke('pipelines', 'panel.action', {
     projectKey,
     action: 'definition.create',
-    payload: { id: PIPELINE, name: 'Recovery check', starter: 'blank' }
+    payload: { id: PIPELINE, name: 'Recovery check', starter }
   })
 }
 
@@ -219,4 +224,86 @@ export async function orchestratorSaved(
     }
     await new Promise((resolve) => setImmediate(resolve))
   }
+}
+
+export function onlyRun(host: PluginRecoveryHost, projectKey: string) {
+  const [run, extra] = readRuns(host, projectKey)
+  if (!run || extra) {
+    throw new Error('Expected one Pipeline run')
+  }
+  return run
+}
+
+/** Calls `stage_advance` as the stage's agent does. */
+export function advanceStage(
+  host: PluginRecoveryHost,
+  target: WorkTarget,
+  runId: string,
+  stageId: string
+): Promise<unknown> {
+  return host.invoke(
+    'pipelines',
+    'tools.dispatch',
+    {
+      method: 'call',
+      projectKey: target.projectKey,
+      name: 'stage_advance',
+      input: { runId, stageId }
+    },
+    target.caller
+  )
+}
+
+/** A one-off run waiting on its first stage's owner card. */
+export async function gatedOneOff(
+  host: PluginRecoveryHost,
+  target: WorkTarget = LOCAL_WORKTREE,
+  starter: 'blank' | 'feature' = 'blank'
+) {
+  const stageId = starter === 'blank' ? 'work' : 'discovery'
+  await createPipeline(host, target.projectKey, starter)
+  await startOneOff(host, target, `start-${target.name}`)
+  await advanceStage(host, target, onlyRun(host, target.projectKey).runId, stageId)
+  const run = onlyRun(host, target.projectKey)
+  if (run.stages[stageId]?.status !== 'waiting-on-you') {
+    throw new Error(`Expected the gate to wait, got ${JSON.stringify(run.stages[stageId])}`)
+  }
+  return run
+}
+
+/** The named Workstream, or the project's only one. */
+export function onlyWorkstream(host: PluginRecoveryHost, projectKey: string, scopeId?: string) {
+  const [workstream, extra] = readWorkstreams(host, projectKey).filter(
+    (entry) => scopeId === undefined || entry.id === scopeId
+  )
+  if (!workstream || extra) {
+    throw new Error('Expected one Workstream')
+  }
+  return workstream
+}
+
+export function onlyDecision(host: PluginRecoveryHost, projectKey: string, scopeId?: string) {
+  const [decision, extra] = onlyWorkstream(host, projectKey, scopeId).decisions
+  if (!decision || extra) {
+    throw new Error('Expected one decision')
+  }
+  return decision
+}
+
+/** The Needs you card that currently shows the only question. */
+export function onlyCard(host: PluginRecoveryHost, projectKey: string, scopeId?: string): string {
+  return host.questionCard(
+    projectKey,
+    decisionCorrelationId(onlyDecision(host, projectKey, scopeId))
+  )
+}
+
+/** Answers the only question on its current card, through `needsYou.answer`. */
+export function answerOnlyDecision(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  optionId: string,
+  scopeId?: string
+): Promise<unknown> {
+  return host.answer(onlyCard(host, projectKey, scopeId), optionId)
 }

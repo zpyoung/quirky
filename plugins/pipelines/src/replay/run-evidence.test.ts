@@ -352,10 +352,10 @@ describe('replay evidence of a two-repository run', () => {
 
   it('records the pull request a check found', async () => {
     const f = launchable()
-    f.gates.inspectRepository = async () => ({
+    f.gates.inspectRepository = async (query) => ({
       state: 'draft',
       identity: { provider: 'github', repo: 'shop/service', number: 7 },
-      headSha: f.head('service')
+      headSha: query.kind === 'review' ? query.headCommit : null
     })
     await f.start([
       {

@@ -1,4 +1,5 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
+import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
 import type { HandoffManifest, HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
@@ -75,12 +76,14 @@ export type StageVerdict = {
   at: string
   /** Set when Quirky couldn't tell whether the reviewer is a different agent from the author. */
   independenceUnchecked?: boolean
+  /** Why a Git workspace's verdict has no reviewed commit. */
+  unpinnedReason?: 'dirty' | 'unreadable'
   /** Absent on verdicts recorded before Pipelines kept them. */
   attempt?: number
   findings?: VerdictFinding[]
   /** The handoff whose session recorded it, when that session said so. */
   handoffId?: string
-  /** The launch the reviewer named, or why what it named is none. Gates never read it. */
+  /** The launch the reviewer named, or why what it named is none. A gate only refuses an author's. */
   reporter?: { sessionId: string } | { unresolved: string }
 }
 
@@ -122,6 +125,8 @@ export type MemberGateCheckResult = {
   /** The workspace around the check, read only while the project keeps replay content. */
   observed?: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult }
   at: string
+  /** What the result was bound to when accepted; absent on older runs, which read as unknown. */
+  checkResult?: CheckResult
 }
 
 /** What a member held when the stage was handed over. */
@@ -135,8 +140,6 @@ export type StageOutputSnapshot = {
   changes: 'clean' | 'uncommitted' | null
   at: string
 }
-
-export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
 
 export type LockedTest = {
   memberKey: string
@@ -173,12 +176,24 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  /** The commit of each Git workspace the card was asked about. */
+  inputs?: Record<string, string>
+  /** Earlier stages whose changed proof the card named, so approving it answers for them. */
+  covers?: string[]
+  /** Workspaces the card said had left the workstream while holding required proof. */
+  gone?: string[]
+  /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
+  staleMembers?: string[]
+  /** The answer was refused because the work had changed; it covers nothing. */
+  notApplied?: boolean
   settledAt?: string
   /** What was written with the answer; absent when nothing was, and on older records. */
   reply?: string
   settledBy?: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>['settledBy']
   /** How many sessions the stage had when this was answered; absent on older records. */
   sessionsWhenSettled?: number
+  /** The start that wasn't confirmed yet when this was answered, so it is about that agent's work. */
+  startWhenSettled?: string
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -192,7 +207,20 @@ export type StageDecisionFiling = {
     round: number | null
     at: string
     degradedReasons: string[]
+    inputs?: Record<string, string>
+    covers?: string[]
+    gone?: string[]
   }
+}
+
+/** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
+export type StageApplicability = CheckApplicability & { at: string }
+
+export type DeclaredTest = {
+  memberKey: string
+  command: string
+  testFilePath: string
+  contents?: string
 }
 
 export type CastOverride = {
@@ -237,6 +265,7 @@ export type StageRunState = {
   handoffNote: string | null
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
+  applicability?: Record<string, StageApplicability>
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
   skipReason: string | null
@@ -254,11 +283,17 @@ export type StageRunState = {
     reportKey?: string
     /** Its author handed the work over before the start was confirmed. */
     awaitsReview?: true
-    /** Kept while the reply is unknown, to repeat it as it was. */
-    unanswered?: StageStartRequest
-    /** Sessions that ended while the reply is unknown; one of them may be this start's. */
-    unmatchedEnds?: Pick<StageSessionBinding, 'sessionId' | 'endedAt' | 'outcome'>[]
+    /** Set while the reply is unknown. What was asked for is kept apart, because tools answer with the run. */
+    unanswered?: true
+    asks: number
+    askedAt: string
+    /** Its agent named this start in a report, so one is at work. */
+    reported?: true
+    /** Sessions that ended while this was unanswered; one of them can be its own. */
+    ended?: { sessionId: string; at: string; outcome: string }[]
   }
+  /** Starts given up without an answer. */
+  abandonedStarts?: number
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
@@ -304,6 +339,9 @@ export type PipelineRunRecord = {
   finishedAt: string | null
   archivedAt: string | null
 }
+
+/** Why the stages before the one a run started at were skipped. */
+export const STARTED_LATER_SKIP_REASON = 'Started at later stage'
 
 export function createInitialStageState(stage: PipelineStage): StageRunState {
   return {

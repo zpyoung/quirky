@@ -29,6 +29,7 @@ import type { PluginService } from '../../plugins/plugin-service'
 import type { RuntimeConstructionServices } from '../../runtime/construction/runtime-construction-services'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { getNeedsYouLedger, type NeedsYouLedger } from '../needs-you-ledger'
+import { keepingOnFailedWrite, restoreOwnerAnswers } from '../owner-answer-delivery'
 import { bindPluginApprovalBroker } from '../plugin-approval-brokers'
 
 type PluginApprovalKey = Extract<ParsedHoldKey, { kind: 'plugin-approval' }>
@@ -77,6 +78,7 @@ export function bindNeedsYouPluginApprovals(
   const ledger = getNeedsYouLedger()
   if (ledger) {
     endUnreadableItems(ledger)
+    restoreOwnerAnswers(ledger, broker)
   }
 }
 
@@ -115,6 +117,46 @@ function revokeIfWithdrawn(broker: PluginOwnerApprovalBroker, pluginKey: string)
 }
 
 /**
+ * Whether the owner explicitly took away what an accepted answer was for: disabled or uninstalled
+ * the plugin, or removed its project. Narrower than `isWithdrawnByOwner`, which also covers a
+ * pending re-consent and the plugin system being off, when the answer must wait.
+ */
+function isAnswerRevoked(
+  plugins: PluginApprovalOwners,
+  pluginKey: string,
+  projectKey: string
+): boolean {
+  if (plugins.options.getDisabledPlugins().includes(pluginKey)) {
+    return true
+  }
+  const plugin = plugins.findValidPlugin(pluginKey)
+  if (!plugin) {
+    const discovered = plugins.getDiscovered()
+    const own = discovered.filter((found) => found.pluginKey === pluginKey)
+    if (
+      own.some(
+        (found) => isInvalidDiscoveredPlugin(found) && found.needsProjectGrants !== undefined
+      )
+    ) {
+      return true
+    }
+    // a development build is consented under another key, and a broken one may not name itself
+    return (
+      own.length === 0 &&
+      !(pluginKey in plugins.options.getPluginConsents()) &&
+      !discovered.some((found) => found.isDev && found.pluginKey === undefined)
+    )
+  }
+  return (
+    pluginActivationState(
+      plugins.options.isPluginSystemEnabled(),
+      plugin,
+      snapshotPluginConsentLists(plugins.options)
+    ) === 'approved' && !plugin.projectScopes?.includes(projectKey)
+  )
+}
+
+/**
  * Names each item's plugin, and ends the open items of a plugin that is disabled, revoked or
  * uninstalled. Subscribe before the plugin service initializes. Returns the unsubscribe.
  */
@@ -129,6 +171,11 @@ export function followPluginApprovalOwners(
     )
     for (const pluginKey of new Set([...open, ...broker.pendingPluginKeys()])) {
       revokeIfWithdrawn(broker, pluginKey)
+    }
+    for (const { pluginKey, projectKey } of broker.unconfirmedAnswerSubjects()) {
+      if (isAnswerRevoked(plugins, pluginKey, projectKey)) {
+        keepingOnFailedWrite(null, () => broker.expireAnswers(pluginKey, projectKey))
+      }
     }
   }
   // an empty list before discovery would read as every plugin uninstalled
@@ -296,6 +343,15 @@ function itemOf(
   }
 }
 
+function sameOptions(
+  before: InboxItemInput['answerOptions'],
+  after: InboxItemInput['answerOptions']
+): boolean {
+  const labelled = (options: InboxItemInput['answerOptions']): string =>
+    JSON.stringify((options ?? []).map(({ id, label }) => [id, label]))
+  return labelled(before) === labelled(after)
+}
+
 /** Announces a new wait through the desktop's delivery service, else straight to paired phones. */
 function alert(
   runtime: Pick<PluginApprovalRuntime, 'dispatchMobileNotification'>,
@@ -367,8 +423,9 @@ export function pluginApprovalAttention(
       const same =
         open?.kind === input.kind &&
         open.source.kind === input.source.kind &&
-        open.floor === input.floor
-      // an update in place keeps the old kind and floor, so a changed question starts a new item
+        open.floor === input.floor &&
+        sameOptions(open.answerOptions, input.answerOptions)
+      // a phone still showing the old options must not answer the new ones, so they get a new item
       if (open && !same) {
         ledger.resolve(holdKey, { by: 'source', reason: 'withdrawn', at: Date.now() })
       }

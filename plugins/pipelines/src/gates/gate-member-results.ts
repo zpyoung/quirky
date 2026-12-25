@@ -53,16 +53,27 @@ export function currentReviewVerdict(
   )
 }
 
-/** A reviewer who authored or modified workspace files can't approve them. */
+/** Recorded on a verdict whose agent gave the handoff of an author of this stage. */
+export const AUTHOR_REPORTED = 'handoff_id_of_an_author'
+
+/** A reviewer who authored or modified workspace files, or says it did, can't approve them. */
 export function isAuthorVerdict(
   stageState: StageRunState,
   authorSessionIds: readonly string[],
   verdict: StageVerdict
 ): boolean {
+  const { reporter } = verdict
+  if (reporter && 'unresolved' in reporter && reporter.unresolved === AUTHOR_REPORTED) {
+    return true
+  }
+  const reviewers = [
+    verdict.bySessionId,
+    ...(reporter && 'sessionId' in reporter ? [reporter.sessionId] : [])
+  ]
   return (
-    authorSessionIds.includes(verdict.bySessionId) ||
+    reviewers.some((sessionId) => authorSessionIds.includes(sessionId)) ||
     stageState.sessions.some(
-      (session) => session.sessionId === verdict.bySessionId && session.taintedAsAuthor
+      (session) => session.taintedAsAuthor && reviewers.includes(session.sessionId)
     )
   )
 }
@@ -163,4 +174,12 @@ export function checkCouldNotRunReason(
     `Quirky could not run ${command && commands.size === 1 ? `"${command}"` : 'the check'} in these projects, so it did not see their tests ${wanted}.`,
     ...perMember
   ].join(' ')
+}
+
+/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
+export function snapshotOperationMember(memberKey: string): string {
+  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
+  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
+    ? memberKey
+    : `m${sha256Hex(memberKey).slice(0, 16)}`
 }

@@ -104,13 +104,32 @@ function decisionRow({ el }, decision) {
   })
 }
 
+function stageStatusText(t, stage) {
+  const completion = stage.completion
+  if (!completion) {
+    return stage.status
+  }
+  if (completion.kind === 'skipped') {
+    return completion.reason ? `${t.stageSkipped} · ${completion.reason}` : t.stageSkipped
+  }
+  return {
+    verified: t.stagePassedVerified,
+    'review-unchecked': t.stagePassedReviewUnchecked,
+    approved: t.stagePassedApproved,
+    'liaison-approved': t.stagePassedLiaisonApproved,
+    accepted: t.stagePassedAccepted,
+    'input-changed': t.stagePassedInputChanged,
+    'inputs-unknown': t.stagePassedInputsUnknown
+  }[completion.kind]
+}
+
 /** One stage of a run: when it ran, who worked on it, what its checks found and what it cost. */
 export function renderRunStage(view, stage) {
   const { el, t } = view
   const span = timeSpan(stage.openedAt, stage.finishedAt)
   return el('div', { className: 'stage-pill run-stage' }, [
     el('div', {
-      text: `${stage.name} · ${stage.status} · attempts: ${stage.attempts} · ${formatCost(t, stage.cost)}`
+      text: `${stage.name} · ${stageStatusText(t, stage)} · attempts: ${stage.attempts} · ${formatCost(t, stage.cost)}`
     }),
     span ? el('div', { text: span }) : null,
     ...(stage.sessions || []).map((session) => sessionRow(view, session)),

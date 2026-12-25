@@ -1,7 +1,7 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import { stageUsesHandoffs } from '../domain/stage-sides'
 import { reportKey } from './reviewer-report-id'
-import type { PipelineRunRecord, StageRunState } from './run-state'
+import type { PipelineRunRecord, StageRunState, StageSessionBinding } from './run-state'
 
 /** A session that names a start older than the newest one can't change the stage any more. */
 export function wasReplaced(state: StageRunState | undefined, handoffId?: string): boolean {
@@ -19,22 +19,20 @@ export function endedStageSession(
 ): boolean {
   const stage = run.definition.stages.find(({ id }) => id === run.currentStageId)
   const state = stage && stageUsesHandoffs(stage) ? run.stages[stage.id] : undefined
-  const session = state?.sessions.find(({ sessionId }) => sessionId === event.sessionId)
-  const end = { endedAt: event.at, outcome: event.outcome }
-  if (session) {
-    if (session.endedAt !== null) {
-      return false
-    }
-    Object.assign(session, end)
+  const { sessionId, at, outcome } = event
+  const isIt = (known: StageSessionBinding) => known.sessionId === sessionId
+  const session = state?.sessions.find(isIt)
+  if (
+    state?.startingHandoff?.unanswered &&
+    !Object.values(run.stages).some(({ sessions }) => sessions.some(isIt))
+  ) {
+    ;(state.startingHandoff.ended ??= []).push({ sessionId, at, outcome })
     return true
   }
-  const starting = state?.startingHandoff
-  if (!starting?.unanswered) {
+  if (!session || session.endedAt !== null) {
     return false
   }
-  starting.unmatchedEnds = [
-    ...(starting.unmatchedEnds ?? []),
-    { sessionId: event.sessionId, ...end }
-  ]
+  session.endedAt = at
+  session.outcome = outcome
   return true
 }

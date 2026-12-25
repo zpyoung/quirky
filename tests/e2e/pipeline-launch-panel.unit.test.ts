@@ -277,6 +277,52 @@ it.each(['git', 'folder', 'unavailable'] as const)(
   }
 )
 
+it('says on each stage line whether it was verified, approved, accepted or skipped', async () => {
+  const stage = (name: string, status: string, completion?: Record<string, unknown>) => ({
+    stageId: name,
+    name,
+    status,
+    attempts: 0,
+    checks: [],
+    completion
+  })
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation((command, input) =>
+    input?.view === 'run-detail'
+      ? Promise.resolve({
+          run: { runId: 'run-1', pipelineName: 'Feature', status: 'completed' },
+          stages: [
+            stage('Tech spec', 'passed', { kind: 'review-unchecked' }),
+            stage('Implement', 'passed', { kind: 'approved' }),
+            stage('Simplify', 'skipped', { kind: 'skipped', reason: 'Small diff' }),
+            stage('Review', 'passed', { kind: 'accepted' }),
+            stage('Draft PR', 'passed', { kind: 'verified' }),
+            // a run saved before stages said how they completed.
+            stage('Older', 'passed')
+          ]
+        })
+      : implementation(command, input)
+  )
+  activeRunId = 'run-1'
+  await open()
+  button('Run History').click()
+  document.querySelector<HTMLButtonElement>('.list-item')!.click()
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll('.stage-pill > div:first-child')].map(
+        (line) => line.textContent?.split(' · attempts')[0]
+      )
+    ).toEqual([
+      'Tech spec · passed · reviewer passed, independence not checked',
+      'Implement · passed · approved by you, not verified',
+      'Simplify · skipped · Small diff',
+      'Review · passed · accepted with findings',
+      'Draft PR · passed · verified',
+      'Older · passed'
+    ])
+  )
+})
+
 it('shows why the workspace refused a run and lets me press Run pipeline again', async () => {
   const implementation = invoke.getMockImplementation()!
   invoke.mockImplementation((command, input) =>

@@ -9,10 +9,10 @@ import { PipelineEngine } from '../../../plugins/pipelines/src/engine/pipeline-e
 import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
 import { createFakeScopePort } from '../../../plugins/pipelines/src/engine/scope-port'
 import type { StageHandoffSources } from '../../../plugins/pipelines/src/engine/stage-handoff'
+import { resumeWaitingStages } from '../../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
 import { OneOffCoordinator } from '../../../plugins/pipelines/src/one-off/one-off-coordinator'
-import { startWaitingOneOffStageAgents } from '../../../plugins/pipelines/src/one-off/one-off-stage-launch'
 import type { ReportedFinding } from '../../../plugins/pipelines/src/replay/reported-findings'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { syncScopeEvents } from '../../../plugins/pipelines/src/worker-scope-events'
@@ -166,7 +166,7 @@ export class OneOffPipelineRun {
     const deadline = Date.now() + 60_000
     const deps = { runs: this.runs, engine: this.engine, scope: this.scope }
     await syncScopeEvents(projectKey, deps, deadline)
-    await startWaitingOneOffStageAgents(projectKey, deps, deadline)
+    await resumeWaitingStages(projectKey, deps, deadline)
   }
 
   /** An agent starts, but the plugin never hears of it. */
@@ -225,10 +225,10 @@ export class OneOffPipelineRun {
     await this.tick()
   }
 
-  loseSession(summary = '', sessionId = this.stage.sessions.at(-1)?.sessionId ?? ''): void {
+  loseSession(summary = ''): void {
     this.workstreams.finishWorker({
       scopeId: this.run.scopeId,
-      sessionId,
+      sessionId: this.stage.sessions.at(-1)?.sessionId ?? '',
       outcome: 'crashed',
       summary
     })

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
+import type { NeedsYouLedger } from '../../../src/main/needs-you/needs-you-ledger'
 import { invokePluginCommand } from '../../../src/main/plugins/plugin-command-invocation'
 import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
 import { PluginExecutionLeaseRegistry } from '../../../src/main/plugins/plugin-execution-leases'
@@ -39,6 +40,7 @@ import {
   removeWorkerBundles,
   type PackedRelease
 } from './plugin-worker-bundles'
+import { RecoveryNeedsYou } from './recovery-needs-you'
 
 /** A Quirky plugin by its ID, or any other plugin by its key. */
 export type PluginName =
@@ -79,7 +81,7 @@ function pluginKeyOf(name: PluginName): string {
 
 type Processes = {
   workflows: PluginWorkflows
-  approvals: PluginOwnerApprovalBroker
+  needsYou: RecoveryNeedsYou
   jobs: PluginWorkflowStore
   plugins: Map<string, ValidDiscoveredPlugin>
   workers: Map<string, Promise<PluginWorkerHandle>>
@@ -87,8 +89,8 @@ type Processes = {
 
 /**
  * One Quirky host on a temporary profile: the packaged Issues, Pipelines and Workstreams workers in
- * real child processes, behind the real request broker, session owner, lease registry and approval
- * broker. Only the agent runtime is replaced, by a counter.
+ * real child processes, behind the real request broker, session owner, lease registry, approval
+ * broker and a headless host's Needs you ledger. Only the agent runtime is replaced, by a counter.
  *
  * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
  * host memory; `restart()` then rebuilds the host from the same files.
@@ -101,6 +103,10 @@ export class PluginRecoveryHost {
   readonly logs: string[] = []
   readonly requests: ObservedRequest[] = []
   private readonly grants = new Map<string, string[]>()
+  /** The commit the Git workspace is at; a test moves it. */
+  headOid = 'a'.repeat(40)
+  /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
+  readonly intercepts = new Map<string, () => unknown>()
   private live: Processes | null = null
 
   private constructor(
@@ -180,6 +186,7 @@ export class PluginRecoveryHost {
       listRepos: () => []
     } as never
     const approvals = new PluginOwnerApprovalBroker()
+    const needsYou = new RecoveryNeedsYou(this.profile, folders, approvals)
     const workflows = new PluginWorkflows(
       this.profile,
       undefined,
@@ -198,7 +205,7 @@ export class PluginRecoveryHost {
             ? { state: 'folder', activeSessions: 0 }
             : {
                 state: 'git',
-                headOid: 'a'.repeat(40),
+                headOid: this.headOid,
                 dirty: false,
                 dirtyPaths: [],
                 branch: 'feature',
@@ -213,12 +220,13 @@ export class PluginRecoveryHost {
         workspaces: workspacesOwner(store, runtime, this.profile),
         sessions: sessionsOwner(store, runtime, this.profile, this.agents),
         executionLeases: new PluginExecutionLeaseRegistry(),
-        ownerApprovals: approvals
+        ownerApprovals: approvals,
+        ownerApprovalsPort: needsYou.port
       }
     )
     this.live = {
       workflows,
-      approvals,
+      needsYou,
       jobs: new PluginWorkflowStore(this.profile),
       plugins,
       workers: new Map()
@@ -281,6 +289,7 @@ export class PluginRecoveryHost {
     for (const key of live.workers.keys()) {
       void this.kill(live, key)
     }
+    live.needsYou.close()
     live.workflows.close()
     live.jobs.close()
   }
@@ -315,6 +324,19 @@ export class PluginRecoveryHost {
       throw new Error(`Missing plugin ${name}`)
     }
     return plugin
+  }
+
+  /** Takes one plugin away, as disabling it does. The returned call brings it back. */
+  disable(name: PluginName): () => void {
+    const live = this.running()
+    const plugin = this.plugin(name)
+    live.plugins.delete(plugin.pluginKey)
+    void this.kill(live, plugin.pluginKey)
+    live.workflows.reconcile([...live.plugins.values()])
+    return () => {
+      live.plugins.set(plugin.pluginKey, plugin)
+      live.workflows.reconcile([...live.plugins.values()])
+    }
   }
 
   private ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
@@ -357,11 +379,14 @@ export class PluginRecoveryHost {
     const boundary = `${plugin.pluginKey} ${route}`
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
-    const value = method.startsWith('jobs.')
-      ? live.jobs.run(this.jobIdentity(plugin), method, params)
-      : await this.observed(plugin, method, params, () =>
-          live.workflows.bind(plugin, scope)(method, params)
-        )
+    const intercept = this.intercepts.get(boundary)
+    const value = intercept
+      ? intercept()
+      : method.startsWith('jobs.')
+        ? live.jobs.run(this.jobIdentity(plugin), method, params)
+        : await this.observed(plugin, method, params, () =>
+            live.workflows.bind(plugin, scope)(method, params)
+          )
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} answered`, plugin.pluginKey)
     return value
@@ -463,8 +488,17 @@ export class PluginRecoveryHost {
     return true
   }
 
-  get approvals(): PluginOwnerApprovalBroker {
-    return this.running().approvals
+  get ledger(): NeedsYouLedger {
+    return this.running().needsYou.ledger
+  }
+
+  /** The Needs you card of a Workstreams question. */
+  questionCard(projectKey: string, correlationId: string): string {
+    return this.running().needsYou.questionCard(projectKey, correlationId)
+  }
+
+  answer(itemId: string, optionId: string): Promise<unknown> {
+    return this.running().needsYou.answer(itemId, optionId)
   }
 
   /** The plugin's own durable folder, as `profile.directory` gives it. */
@@ -477,6 +511,7 @@ export class PluginRecoveryHost {
     this.live = null
     if (live) {
       await Promise.all([...live.workers.keys()].map((key) => this.kill(live, key)))
+      live.needsYou.close()
       live.workflows.close()
       live.jobs.close()
     }

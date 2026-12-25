@@ -24,6 +24,7 @@ const NOT_READ = new Set([
   'verdict_from_author',
   'workspace_dirty',
   'head_changed_since_review',
+  'reviewed_on_dirty_tree',
   'missing_declared_test',
   'missing_locked_test'
 ])

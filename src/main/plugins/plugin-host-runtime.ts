@@ -204,7 +204,8 @@ export function createPluginWorkerRuntime(
           ownerApprovals: {
             submit: method('ownerApprovals.submit'),
             withdraw: method('ownerApprovals.withdraw'),
-            changes: method('ownerApprovals.changes')
+            changes: method('ownerApprovals.changes'),
+            acknowledge: method('ownerApprovals.acknowledge')
           },
           repositoryReviews: { inspect: method('repositoryReviews.inspect') },
           profile: { directory: method('profile.directory') },

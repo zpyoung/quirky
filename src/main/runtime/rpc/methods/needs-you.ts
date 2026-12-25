@@ -1,4 +1,7 @@
-import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-types'
+import {
+  AVATAR_UNSETTLEABLE_KINDS,
+  type PendingOwnerAnswer
+} from '../../../../shared/avatar/avatar-types'
 import {
   holdKeyOf,
   parseHoldKey,
@@ -161,7 +164,7 @@ function preparePluginApprovalAnswer(
   item: NeedsYouItem,
   key: Extract<ParsedHoldKey, { kind: 'plugin-approval' }>,
   answer: AvatarItemAnswer
-): () => void {
+): { stored: PendingOwnerAnswer; carryOut: () => void } {
   if (!isLocalAvatarHost(item.hostId)) {
     throw needsYouError('item_answer_on_source', 'Answer this on the host it came from.', {
       hostId: item.hostId
@@ -199,10 +202,17 @@ function preparePluginApprovalAnswer(
     : context.clientKind === 'mobile'
       ? 'phone'
       : 'desktop'
-  return () => {
-    const resolved = broker.resolve({ ...key, ...answer, actor })
-    if (!resolved.ok) {
-      throw needsYouError('item_already_resolved', 'That approval is no longer waiting.')
+  const stored = broker.prepareAnswer({ ...key, ...answer, actor })
+  if (!stored) {
+    throw needsYouError('item_already_resolved', 'That approval is no longer waiting.')
+  }
+  return {
+    stored,
+    carryOut: () => {
+      const resolved = broker.resolve({ ...key, ...answer, actor, stored })
+      if (!resolved.ok) {
+        throw needsYouError('item_already_resolved', 'That approval is no longer waiting.')
+      }
     }
   }
 }
@@ -399,10 +409,11 @@ export const NEEDS_YOU_METHODS = [
         reason: isWatcherDismissal(item, answer) ? 'cleared' : 'answered',
         at: Date.now()
       }
-      const carryOut = pluginKey
+      const plugin = pluginKey
         ? preparePluginApprovalAnswer(context, item, pluginKey, answer)
         : null
-      const claim = ledger.claim(item.id, resolution)
+      // one write claims the item and keeps a plugin's answer: this is the acceptance
+      const claim = ledger.claim(item.id, resolution, plugin?.stored)
       if (claim.status === 'not-found') {
         throw needsYouError('item_not_found', `No item ${item.id}.`)
       }
@@ -423,8 +434,8 @@ export const NEEDS_YOU_METHODS = [
           await answerTerminalQuestion(context, claim.item, answer)
           ledger.resolve(item.holdKey)
           recordAvatarUserAnswer(context.runtime, item.id, answer)
-        } else if (carryOut !== null) {
-          carryOut()
+        } else if (plugin !== null) {
+          plugin.carryOut()
           ledger.resolve(item.holdKey)
           recordAvatarUserAnswer(context.runtime, item.id, answer)
         } else {

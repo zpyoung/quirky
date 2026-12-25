@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
 import {
   scopeChangesParams,
   scopeChangesResult,
@@ -45,6 +46,8 @@ export type ScopeProviderPorts = {
   sessions?: Context['sessions']
   executionLeases?: Context['executionLeases']
 }
+
+const savedFiling = z.object({ decision: z.object({ id: z.string() }) })
 
 /** Implements the quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
 export class WorkstreamsScopeProvider {
@@ -421,6 +424,15 @@ export class WorkstreamsScopeProvider {
     await deliverPipelineHandoffs(this.db, this.ports.sessions, projectKey, this.nowMs)
   }
 
+  /** The decision an earlier request under this id saved, unless it was since withdrawn. */
+  private savedDecision(projectKey: string, scopeId: string, operationId: string) {
+    const saved = savedFiling.safeParse(this.db.getReceipt(projectKey, operationId)?.result)
+    const decision = this.db
+      .getWorkstream(projectKey, scopeId)
+      ?.decisions.find((entry) => entry.id === saved.data?.decision.id)
+    return decision?.answeredBy === 'system' ? undefined : decision
+  }
+
   async requestDecision(
     projectKey: string,
     rawInput: unknown
@@ -438,12 +450,21 @@ export class WorkstreamsScopeProvider {
       params.expectedEpoch
     )
     if (!check.ok) {
-      return scopeRequestDecisionResult.parse({
-        status: 'refused',
-        operationId: params.operationId,
-        code: check.code,
-        reason: check.reason
-      })
+      // a card saved before the lease was lost stays filed, or its answer would match nothing.
+      const saved =
+        check.code === 'scope_inactive'
+          ? this.savedDecision(projectKey, params.scopeId, `scope-dec:${params.operationId}`)
+          : null
+      return scopeRequestDecisionResult.parse(
+        saved
+          ? { status: 'filed', operationId: params.operationId, decisionId: saved.id }
+          : {
+              status: 'refused',
+              operationId: params.operationId,
+              code: check.code,
+              reason: check.reason
+            }
+      )
     }
     const filed = await this.decisions.requestDecision({
       operationId: `scope-dec:${params.operationId}`,
