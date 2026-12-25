@@ -348,7 +348,10 @@ export const IterationRecordSchema = z
     queueClaim: z.string().nullable().optional()
   })
   .strict()
-export type IterationRecord = z.infer<typeof IterationRecordSchema>
+export type IterationRecord = z.infer<typeof IterationRecordSchema> & {
+  /** The agent was given nothing. For the host's own decisions; no client is sent this. */
+  unsent?: boolean
+}
 
 /** The observer's `IterationSettlement` kinds, plus `unconfirmed` for a send with no known outcome. */
 export type IterationSettlementKind =

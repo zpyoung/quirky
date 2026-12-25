@@ -61,7 +61,8 @@ export function toRecord(row: StoredIteration): IterationRecord | null {
     markers: row.markers,
     protectedPathHits: row.protectedPathHits,
     checkpointCommit: row.checkpointCommit,
-    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim })
+    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
+    ...(row.promptSent === '' ? { unsent: true } : {})
   }
 }
 
