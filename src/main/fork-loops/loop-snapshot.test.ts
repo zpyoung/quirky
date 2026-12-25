@@ -77,7 +77,7 @@ it('shows the model and effort chosen for an adaptive loop, and nothing else of 
 
 it('names every file that kept a worse result from being restored', () => {
   const paths = Array.from({ length: 8 }, (_, index) => `src/components/settings/panel-${index}.ts`)
-  const pauseDetail = `1 iteration(s) ended worse than checkpoint 2, but nothing was restored: ${paths
+  const pauseDetail = `1 iteration ended worse than checkpoint 2, but nothing was restored: ${paths
     .map((path) => `${path}: it was also changed outside the loop`)
     .join('; ')}`
   const h = createHarness({

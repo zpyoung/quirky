@@ -420,6 +420,24 @@
           "picturesMissed": "The judge didn't see every screenshot. Use fewer or smaller ones, then resume.",
           "other": "The rubric can't be judged until you settle this: {{words}}. Then resume."
         },
+        "reason": {
+          "evidenceAbsent": "{{source}}: the judge needs this evidence, but it isn't there yet.",
+          "evidenceUnusable": "{{source}}: the judge couldn't use this evidence.",
+          "judgeFailed": "The judge didn't answer.",
+          "judgeInterrupted": "The judge was stopped before it answered.",
+          "answerUnreadable": "The judge's answer couldn't be used.",
+          "judgeUnsure": "The judge wasn't sure.",
+          "notJudged": "The judge didn't judge this.",
+          "answerUnsupported": "The evidence doesn't show what the judge said.",
+          "taskEmpty": "There is no task to judge the work against.",
+          "versionLost": "Quirky doesn't have the earlier version to compare with.",
+          "workspaceUnreadable": "Quirky couldn't read the workspace.",
+          "judgmentNotSaved": "Quirky couldn't save the judgment.",
+          "limitReached": "A limit of this loop is reached.",
+          "noResetsLeft": "No fresh starts are left.",
+          "otherWorkFirst": "Other work of this loop has to finish first.",
+          "loopPaused": "This loop is paused."
+        },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",
           "applies": "Applies from the next iteration.",
@@ -519,6 +537,10 @@
           "omitted_other": "{{count}} older entries not shown",
           "changes": "Limit changes",
           "refused": "Refused: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "The next attempt",
+            "race": "A race of {{workers}} workers"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Allowance",
           "waiting": "Waiting, not counted",

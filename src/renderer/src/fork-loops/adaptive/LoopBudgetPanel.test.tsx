@@ -215,4 +215,39 @@ describe('LoopBudgetPanel', () => {
     expect(screen.getByText('At least $0.70')).toBeInTheDocument()
     expect(screen.getByText('1 older entry not shown')).toBeInTheDocument()
   })
+
+  it('says once and in words what was refused and why', async () => {
+    const refusals = [
+      ['refused the next attempt: cap-cost', 'The next attempt · Cost cap reached'],
+      [
+        'refused the next attempt: cap-time (deadline-passed)',
+        'The next attempt · Time cap reached'
+      ],
+      [
+        'refused the next attempt: cap-cost (final-check-reserve)',
+        'The next attempt · Cost cap reached · What is left is kept back for the final check.'
+      ],
+      [
+        'refused a race of 3 workers: resets-limit',
+        'A race of 3 workers · No fresh starts are left.'
+      ],
+      ['refused another agent: cost-limit', 'Work in another agent · Cost cap reached'],
+      ['refused a referee: limit-reached', 'Judging the result · A limit of this loop is reached.'],
+      ['refused the next attempt: moon-phase', 'The next attempt · moon phase'],
+      ['refused two things at once: moon-phase', 'two things at once: moon-phase']
+    ]
+    readBudget.mockResolvedValue({
+      version: 1,
+      summary: summary(),
+      operations: [],
+      omittedOperations: 0,
+      events: refusals.map(([detail = ''], at) => ({ at, kind: 'refused', detail, by: 'host' }))
+    })
+    renderPanel(summary())
+    fireEvent.click(screen.getByRole('button', { name: 'Spending history' }))
+    const changes = await screen.findByRole('list', { name: 'Limit changes' })
+    expect([...changes.children].map(({ textContent }) => textContent)).toEqual(
+      refusals.map(([, text]) => `Refused: ${text} (the host)`)
+    )
+  })
 })

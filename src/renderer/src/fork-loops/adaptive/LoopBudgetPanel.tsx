@@ -12,9 +12,11 @@ import type {
 } from '../../../../shared/fork-loops/loop-budget-report'
 import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
 import type { LoopCaps, LoopState } from '../../../../shared/fork-loops/loop-types'
+import { refusedWorkText, type RefusedWork } from '../../../../shared/fork-loops/refused-work'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { loopReasonLabel } from './loop-reason-label'
 import { operationCostText } from './loop-money-text'
 import { LoopBudgetScope, nestedAgentText } from './LoopNestedWork'
 import { LoopReadSection } from './LoopReadSection'
@@ -73,6 +75,23 @@ function kindLabel(kind: string): string {
       return translate('fork.loops.adaptive.budget.kind.nested', 'Work in another agent')
     default:
       return translate('fork.loops.adaptive.budget.kind.other', 'Other work')
+  }
+}
+
+function refusedWorkLabel(work: RefusedWork): string {
+  switch (work.kind) {
+    case 'next-attempt':
+      return translate('fork.loops.adaptive.budget.refusedWork.nextAttempt', 'The next attempt')
+    case 'race':
+      return translate(
+        'fork.loops.adaptive.budget.refusedWork.race',
+        'A race of {{workers}} workers',
+        { workers: work.workers }
+      )
+    case 'another-agent':
+      return kindLabel('nested-run')
+    case 'call':
+      return kindLabel(work.call)
   }
 }
 
@@ -271,7 +290,10 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
             <li key={`${at}:${detail}`} className="break-words">
               {kind === 'refused'
                 ? translate('fork.loops.adaptive.budget.refused', 'Refused: {{detail}} ({{by}})', {
-                    detail,
+                    detail: refusedWorkText(detail, {
+                      workOf: refusedWorkLabel,
+                      reasonOf: loopReasonLabel
+                    }),
                     by: callerLabel(by)
                   })
                 : translate('fork.loops.adaptive.budget.granted', '{{detail}} ({{by}})', {

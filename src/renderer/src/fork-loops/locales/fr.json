@@ -420,6 +420,24 @@
           "picturesMissed": "L’évaluateur n’a pas vu toutes les captures d’écran. Utilisez-en moins ou de plus petites, puis reprenez.",
           "other": "La grille d’évaluation ne peut pas être utilisée tant que vous n’avez pas réglé ceci : {{words}}. Reprenez ensuite."
         },
+        "reason": {
+          "evidenceAbsent": "{{source}} : l’évaluateur a besoin de cet élément, mais il n’existe pas encore.",
+          "evidenceUnusable": "{{source}} : l’évaluateur n’a pas pu utiliser cet élément.",
+          "judgeFailed": "L’évaluateur n’a pas répondu.",
+          "judgeInterrupted": "L’évaluateur a été arrêté avant de répondre.",
+          "answerUnreadable": "La réponse de l’évaluateur n’a pas pu être utilisée.",
+          "judgeUnsure": "L’évaluateur n’était pas sûr.",
+          "notJudged": "L’évaluateur ne s’est pas prononcé.",
+          "answerUnsupported": "Les éléments ne montrent pas ce que dit l’évaluateur.",
+          "taskEmpty": "Il n’y a aucune tâche par rapport à laquelle évaluer le travail.",
+          "versionLost": "Quirky n’a pas la version précédente à comparer.",
+          "workspaceUnreadable": "Quirky n’a pas pu lire l’espace de travail.",
+          "judgmentNotSaved": "Quirky n’a pas pu enregistrer l’évaluation.",
+          "limitReached": "Une limite de cette boucle est atteinte.",
+          "noResetsLeft": "Il ne reste aucun redémarrage à neuf.",
+          "otherWorkFirst": "Un autre travail de cette boucle doit d’abord se terminer.",
+          "loopPaused": "Cette boucle est en pause."
+        },
         "edit": {
           "unreadable": "L’objectif de cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Modifiez-le dans une version plus récente de Quirky. Enregistrer ici le laisse tel quel.",
           "applies": "S’applique à partir de la prochaine itération.",
@@ -519,6 +537,10 @@
           "omitted_other": "{{count}} entrées plus anciennes non affichées",
           "changes": "Modifications des limites",
           "refused": "Refusé : {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "La tentative suivante",
+            "race": "Une mise en concurrence de {{workers}} participants"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Budget",
           "waiting": "Attente, non comptée",

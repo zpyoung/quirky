@@ -34,6 +34,18 @@ describe('avatarCheckFacts', () => {
     ).toEqual({ label: 'flaky', state: 'paused', detail: 'cap-iterations · 12 iterations' })
   })
 
+  it('loops:get: names the pause of a loop with a goal in words', () => {
+    const paused = {
+      name: 'flaky',
+      state: 'paused',
+      pauseReason: 'cap-cost',
+      iterationsCompleted: 2
+    }
+    const detail = (config: object) => avatarCheckFacts('loops:get', { ...paused, config })?.detail
+    expect(detail({ adaptive: { version: 1 } })).toBe('cost cap reached · 2 iterations')
+    expect(detail({})).toBe('cap-cost · 2 iterations')
+  })
+
   it('heimdall:detail: an unverifiable watcher is never reported in its last healthy state', () => {
     const detail = (contact: string) => ({
       watcher: { entry: { name: 'PR sitter', status: { state: 'watching' } }, contact }

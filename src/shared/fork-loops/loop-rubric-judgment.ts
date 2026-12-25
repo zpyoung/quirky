@@ -1,5 +1,6 @@
 import type { AdaptiveLoopConfig } from './adaptive-objective'
-import { signalName } from './adaptive-signal-name'
+import { rubricNames } from './adaptive-signal-name'
+import { withReasonText, type ReasonTextOf } from './loop-reason-text'
 import type { CriterionResult, CriterionStatus, RubricAssessment } from './rubric-assessment'
 import type { PairwisePreference, PairwiseResult } from './rubric-pairwise'
 
@@ -66,30 +67,25 @@ export type LoopRubricJudgmentView = {
   calls: { count: number; costUsd: number | null; unmeasured: number }
 }
 
-const REASON_CODES = [
-  'mandatory_failed',
-  'mandatory_unknown',
-  'constraint_failed',
-  'constraint_unknown',
-  'scored_below_minimum',
-  'scored_minimum_unknown'
-] as const
-export type RubricReasonCode = (typeof REASON_CODES)[number] | 'other'
-
-/** Why a rubric judged as it did: a code to word, and the criterion or constraint it is about. */
-export function rubricReason(
+/** Why a rubric judged as it did, naming the criterion or constraint it is about. */
+export function judgmentReasonText(
   reason: string,
-  { criteria }: Pick<LoopRubricJudgmentView, 'criteria'>,
-  adaptive: AdaptiveLoopConfig | undefined
-): { code: RubricReasonCode; name: string } {
-  const [prefix, ...rest] = reason.split(':')
-  const id = rest.join(':')
-  const code = REASON_CODES.find((candidate) => candidate === prefix) ?? 'other'
-  const constraint = adaptive?.constraints?.find((candidate) => candidate.id === id)
-  const name =
-    criteria.find((criterion) => criterion.id === id)?.name ??
-    (constraint ? signalName(constraint) : id)
-  return { code, name }
+  judgment: Pick<LoopRubricJudgmentView, 'signalId' | 'criteria'>,
+  adaptive: AdaptiveLoopConfig | undefined,
+  textOf: ReasonTextOf
+): string {
+  const { signalId } = judgment
+  return withReasonText(reason, textOf, rubricNames(adaptive, { signalId, judgments: [judgment] }))
+}
+
+/** Why one version won, when the criteria themselves don't say it. */
+export function comparisonReasonText(
+  reason: LoopVersionComparisonView['reason'],
+  textOf: ReasonTextOf
+): string | null {
+  return reason === 'requirements' || reason === 'optional_preferences'
+    ? null
+    : withReasonText(reason, textOf)
 }
 
 type MissingArtifact = Pick<LoopRubricArtifactView, 'kind' | 'path' | 'unavailable'>

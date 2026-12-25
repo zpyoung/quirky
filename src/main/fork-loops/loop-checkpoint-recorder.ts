@@ -209,7 +209,7 @@ export class LoopCheckpointRecorder {
       return { kind: 'proceed' }
     }
     return this.goBackTo(loop, best, {
-      worse: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
+      worse: `${verdict.worseIterations === 1 ? '1 iteration' : `${verdict.worseIterations} iterations`} ended worse than ${nameOf(best)}`,
       // going back by itself could undo the result the owner chose
       askAfter:
         policy.recovery === 'ask' || checkpoints.hasChoice(this.loopId) ? { iteration } : null,

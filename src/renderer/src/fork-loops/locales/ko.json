@@ -420,6 +420,24 @@
           "picturesMissed": "평가자가 보지 못한 스크린샷이 있습니다. 수를 줄이거나 크기를 줄인 뒤 재개하세요.",
           "other": "다음을 해결해야 루브릭으로 판단할 수 있습니다: {{words}}. 해결한 뒤 재개하세요."
         },
+        "reason": {
+          "evidenceAbsent": "{{source}}: 평가자에게 필요한 근거이지만 아직 없습니다.",
+          "evidenceUnusable": "{{source}}: 평가자가 이 근거를 사용할 수 없었습니다.",
+          "judgeFailed": "평가자가 답하지 않았습니다.",
+          "judgeInterrupted": "평가자가 답하기 전에 중지되었습니다.",
+          "answerUnreadable": "평가자의 답을 사용할 수 없었습니다.",
+          "judgeUnsure": "평가자가 확신하지 못했습니다.",
+          "notJudged": "평가자가 이 항목을 판단하지 않았습니다.",
+          "answerUnsupported": "근거가 평가자의 답을 뒷받침하지 않습니다.",
+          "taskEmpty": "작업을 판단할 기준이 되는 과제가 없습니다.",
+          "versionLost": "비교할 이전 버전이 Quirky에 없습니다.",
+          "workspaceUnreadable": "Quirky가 작업 공간을 읽을 수 없었습니다.",
+          "judgmentNotSaved": "Quirky가 판단 결과를 저장할 수 없었습니다.",
+          "limitReached": "이 루프의 한도에 도달했습니다.",
+          "noResetsLeft": "남은 새로 시작 횟수가 없습니다.",
+          "otherWorkFirst": "이 루프의 다른 작업이 먼저 끝나야 합니다.",
+          "loopPaused": "이 루프는 일시 중지되었습니다."
+        },
         "edit": {
           "unreadable": "이 루프의 목표에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. 최신 버전의 Quirky에서 목표를 편집하세요. 여기서 저장해도 목표는 그대로 유지됩니다.",
           "applies": "다음 반복부터 적용됩니다.",
@@ -519,6 +537,10 @@
           "omitted_other": "이전 항목 {{count}}개는 표시되지 않음",
           "changes": "한도 변경",
           "refused": "거부됨: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "다음 시도",
+            "race": "작업자 {{workers}}명의 경쟁"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "예산",
           "waiting": "대기 시간, 계산하지 않음",

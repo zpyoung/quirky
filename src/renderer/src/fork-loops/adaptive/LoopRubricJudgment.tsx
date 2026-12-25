@@ -4,13 +4,14 @@ import { cn } from '@/lib/utils'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
 import {
+  judgmentReasonText,
   missingArtifacts,
-  rubricReason,
   type LoopRubricArtifactView,
   type LoopRubricJudgmentView
 } from '../../../../shared/fork-loops/loop-rubric-judgment'
 import type { CriterionStatus } from '../../../../shared/fork-loops/rubric-assessment'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { loopReasonLabel } from './loop-reason-label'
 import { LoopVersionComparison } from './LoopVersionComparison'
 
 const GLYPH: Record<CriterionStatus, { icon: LucideIcon; tone: string }> = {
@@ -62,50 +63,6 @@ function callsText({ count, costUsd, unmeasured }: LoopRubricJudgmentView['calls
         ? translate('fork.loops.adaptive.judgment.costAtLeast', 'at least {{amount}}', { amount })
         : amount
   return `${calls} · ${cost}`
-}
-
-function reasonText(
-  reason: string,
-  judgment: LoopRubricJudgmentView,
-  adaptive: AdaptiveLoopConfig
-): string {
-  const { code, name } = rubricReason(reason, judgment, adaptive)
-  switch (code) {
-    case 'mandatory_failed':
-      return translate('fork.loops.adaptive.judgment.reason.mandatoryFailed', '{{name}} failed.', {
-        name
-      })
-    case 'mandatory_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.mandatoryUnknown',
-        "{{name}} couldn't be judged.",
-        { name }
-      )
-    case 'constraint_failed':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.constraintFailed',
-        'The constraint {{name}} failed.',
-        { name }
-      )
-    case 'constraint_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.constraintUnknown',
-        "The constraint {{name}} wasn't measured.",
-        { name }
-      )
-    case 'scored_below_minimum':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.scoredBelowMinimum',
-        'Too few scored criteria passed.'
-      )
-    case 'scored_minimum_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.scoredMinimumUnknown',
-        'Too few scored criteria could be judged.'
-      )
-    case 'other':
-      return translate('fork.loops.adaptive.judgment.reason.other', "The rubric couldn't be used.")
-  }
 }
 
 function artifactName({ kind, path }: Pick<LoopRubricArtifactView, 'kind' | 'path'>): string {
@@ -229,7 +186,9 @@ export function LoopRubricJudgment({
       </div>
       {reasons.length > 0 ? (
         <p className="text-xs break-words">
-          {reasons.map((reason) => reasonText(reason, judgment, adaptive)).join(' ')}
+          {reasons
+            .map((reason) => judgmentReasonText(reason, judgment, adaptive, loopReasonLabel))
+            .join(' ')}
         </p>
       ) : null}
       {missedPictures ? (

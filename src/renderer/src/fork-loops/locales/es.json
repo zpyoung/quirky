@@ -420,6 +420,24 @@
           "picturesMissed": "El evaluador no vio todas las capturas de pantalla. Usa menos o más pequeñas y luego reanuda.",
           "other": "No se puede juzgar la rúbrica hasta que resuelvas esto: {{words}}. Luego reanuda."
         },
+        "reason": {
+          "evidenceAbsent": "{{source}}: el evaluador necesita esta evidencia, pero aún no está.",
+          "evidenceUnusable": "{{source}}: el evaluador no pudo usar esta evidencia.",
+          "judgeFailed": "El evaluador no respondió.",
+          "judgeInterrupted": "El evaluador se detuvo antes de responder.",
+          "answerUnreadable": "No se pudo usar la respuesta del evaluador.",
+          "judgeUnsure": "El evaluador no estaba seguro.",
+          "notJudged": "El evaluador no juzgó esto.",
+          "answerUnsupported": "La evidencia no muestra lo que dijo el evaluador.",
+          "taskEmpty": "No hay ninguna tarea con la que juzgar el trabajo.",
+          "versionLost": "Quirky no tiene la versión anterior con la que comparar.",
+          "workspaceUnreadable": "Quirky no pudo leer el espacio de trabajo.",
+          "judgmentNotSaved": "Quirky no pudo guardar la evaluación.",
+          "limitReached": "Se alcanzó un límite de este bucle.",
+          "noResetsLeft": "No quedan reinicios desde cero.",
+          "otherWorkFirst": "Antes debe terminar otro trabajo de este bucle.",
+          "loopPaused": "Este bucle está en pausa."
+        },
         "edit": {
           "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",
           "applies": "Se aplica a partir de la siguiente iteración.",
@@ -519,6 +537,10 @@
           "omitted_other": "{{count}} entradas anteriores no mostradas",
           "changes": "Cambios de límites",
           "refused": "Rechazado: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "El siguiente intento",
+            "race": "Una competencia entre {{workers}} participantes"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Presupuesto",
           "waiting": "Espera, no se cuenta",

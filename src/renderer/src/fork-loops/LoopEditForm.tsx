@@ -29,10 +29,10 @@ import { agentPlanProblemText } from './adaptive/agent-plan-text'
 import {
   adaptiveHostSupport,
   budgetSetupProblemText,
-  rubricSetupProblemText,
   tradeoffSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
+import { rubricSetupProblemText } from './adaptive/rubric-setup-problem-label'
 import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
 import { AdaptiveGoalSection } from './adaptive/AdaptiveGoalSection'
 import { LoopModeField } from './adaptive/LoopModeField'

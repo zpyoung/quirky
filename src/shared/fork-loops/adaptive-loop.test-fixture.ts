@@ -25,6 +25,56 @@ export const completeObjective: CompleteObjective = {
   ]
 }
 
+/** One rubric that a judge fails or passes on whether the text greets the reader. */
+export const rubricObjective: CompleteObjective = {
+  kind: 'complete',
+  signals: [
+    {
+      id: 'rubric-1',
+      required: true,
+      runWhen: 'every-iteration',
+      probe: {
+        kind: 'rubric',
+        rubric: {
+          rubric: {
+            version: 1,
+            id: 'loop-rubric',
+            revision: 1,
+            criteria: [
+              {
+                id: 'criterion-1',
+                name: 'Greeting',
+                role: 'mandatory',
+                anchors: [
+                  { score: 0, observable: 'No greeting' },
+                  { score: 1, observable: 'A greeting' }
+                ],
+                passAt: 1,
+                evidence: ['text']
+              }
+            ],
+            minimumScored: 0
+          },
+          artifacts: [{ id: 'greeting', kind: 'text', path: 'greeting.txt' }],
+          maxSamples: 1,
+          pairwise: false
+        }
+      }
+    }
+  ]
+}
+
+/** The reason a host stores when the judge failed that rubric, or gave it `status` and `detail`. */
+export function rubricExplanation(
+  status: 'failed' | 'unavailable' = 'failed',
+  detail = 'mandatory_failed:criterion-1'
+): ObjectiveExplanation {
+  return makeExplanation({
+    detail: `0 of 1 required signals pass; missing rubric-1 ${status} (${detail})`,
+    unmet: [{ kind: 'signal', id: 'rubric-1', status, detail }]
+  })
+}
+
 export const improveObjective: ImproveObjective = {
   kind: 'improve',
   metric: { command: 'node bench.mjs', timeoutSeconds: 60, unit: 'ms' },

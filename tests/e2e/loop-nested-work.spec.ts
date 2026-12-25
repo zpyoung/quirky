@@ -263,7 +263,9 @@ test("a pipeline and a chat that a loop's agent starts count in the loop's allow
       if (!(await changes.isVisible())) {
         await press(allowance.getByRole('button', { name: 'Spending history' }), 'Enter')
       }
-      const refusal = changes.getByText(/^Refused: refused another agent: cost-limit/).first()
+      const refusal = changes
+        .getByText(/^Refused: Work in another agent · Cost cap reached \(/)
+        .first()
       await expect(refusal).toBeVisible({ timeout: 30_000 })
       await refusal.scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-nested-work-refused')

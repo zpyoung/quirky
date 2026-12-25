@@ -420,6 +420,24 @@
           "picturesMissed": "评判者没有看到全部屏幕截图。请您减少数量或缩小图片，然后继续。",
           "other": "在您解决以下问题之前，无法按评分标准评判：{{words}}。解决后请继续。"
         },
+        "reason": {
+          "evidenceAbsent": "{{source}}：评判者需要此依据，但目前还没有。",
+          "evidenceUnusable": "{{source}}：评判者无法使用此依据。",
+          "judgeFailed": "评判者没有给出回答。",
+          "judgeInterrupted": "评判者在回答之前被停止。",
+          "answerUnreadable": "无法使用评判者的回答。",
+          "judgeUnsure": "评判者无法确定。",
+          "notJudged": "评判者没有对此作出评判。",
+          "answerUnsupported": "依据不能证明评判者的说法。",
+          "taskEmpty": "没有可用来评判工作的任务说明。",
+          "versionLost": "Quirky 没有可供比较的先前版本。",
+          "workspaceUnreadable": "Quirky 无法读取工作区。",
+          "judgmentNotSaved": "Quirky 无法保存评判结果。",
+          "limitReached": "已达到此循环的一项上限。",
+          "noResetsLeft": "重新开始的次数已用完。",
+          "otherWorkFirst": "此循环的其他工作必须先完成。",
+          "loopPaused": "此循环已暂停。"
+        },
         "edit": {
           "unreadable": "此循环的目标包含此版本 Quirky 无法显示的设置。请在更新版本的 Quirky 中编辑。在此保存会保持目标不变。",
           "applies": "从下一次迭代开始生效。",
@@ -519,6 +537,10 @@
           "omitted_other": "未显示 {{count}} 条较早的记录",
           "changes": "上限更改",
           "refused": "已拒绝：{{detail}}（{{by}}）",
+          "refusedWork": {
+            "nextAttempt": "下一次尝试",
+            "race": "{{workers}} 个参与者的竞争"
+          },
           "granted": "{{detail}}（{{by}}）",
           "title": "预算",
           "waiting": "等待时间，不计入",

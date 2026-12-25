@@ -21,6 +21,7 @@ import type {
   RaceModeDoubt,
   RaceModeVerdict
 } from '../../shared/fork-loops/loop-race-comparison'
+import { loopReasonText, withReasonText } from '../../shared/fork-loops/loop-reason-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatValue } from './adaptive-format'
 import { formatMinutes, plural } from './budget-format'
@@ -96,7 +97,7 @@ const DOUBT_TEXT = {
 /** A reason can hold what a failed launch or command printed. */
 function reasonLines(reason: string | null, indent: string): string[] {
   const text = redactLoopAttemptText(reason)
-  return text === null ? [] : [`${indent}${text}`]
+  return text === null ? [] : [`${indent}${withReasonText(text, loopReasonText)}`]
 }
 
 type Measured = Pick<LoopObservation, 'signalId' | 'source' | 'value'>

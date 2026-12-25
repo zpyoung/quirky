@@ -24,7 +24,8 @@ import type {
 import {
   currentReason,
   iterationReason,
-  observedSignalName
+  observedSignalName,
+  rubricNames
 } from '../../shared/fork-loops/adaptive-signal-name'
 import { VERSION_COMPARISON_TEXT } from '../../shared/fork-loops/adaptive-version-comparison'
 import type { IterationDetail } from '../../shared/fork-loops/api'
@@ -36,7 +37,11 @@ import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-re
 import type { PendingLoopDecision } from '../../shared/fork-loops/loop-owner-decision'
 import { resultQuestionText } from '../../shared/fork-loops/loop-result-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import { personNeededText, withPersonNeededText } from '../../shared/fork-loops/person-needed-text'
+import {
+  checkReasonText,
+  loopReasonText,
+  type ReasonNameOf
+} from '../../shared/fork-loops/loop-reason-text'
 import { formatAttemptAgent } from './attempt-agents'
 import { formatRubricJudgment } from './rubric-format'
 
@@ -126,10 +131,7 @@ export function formatAdaptiveLines(
   const { adaptive } = loop.config
   const why =
     adaptive && explanation
-      ? withPersonNeededText(
-          currentReason(adaptive, redactObjectiveExplanation(explanation)),
-          personNeededText
-        )
+      ? currentReason(adaptive, redactObjectiveExplanation(explanation), loopReasonText)
       : ''
   const { next } = view
   return [
@@ -156,19 +158,30 @@ export function formatAdaptiveLines(
   ]
 }
 
-export function formatValue(value: ObservationValue): string {
+/** `names` say what a rubric's ids and the check itself are called, where that is known. */
+export function formatValue(
+  value: ObservationValue,
+  names: { nameOf: ReasonNameOf; checkName: string | null } = {
+    nameOf: () => null,
+    checkName: null
+  }
+): string {
   const shown = redactObservationValue(value)
+  const withReason = (result: 'fail' | 'unknown', text: string | undefined): string => {
+    const reason = text === undefined ? null : checkReasonText(text, loopReasonText, names)
+    return `${ADAPTIVE_CHECK_TEXT[result]}${reason === null ? '' : `: ${reason}`}`
+  }
   switch (shown.kind) {
     case 'pass':
       return ADAPTIVE_CHECK_TEXT.pass
     case 'fail':
-      return `${ADAPTIVE_CHECK_TEXT.fail}${shown.detail === undefined ? '' : `: ${shown.detail}`}`
+      return withReason('fail', shown.detail)
     case 'reading':
       return `${shown.value} ${shown.unit}`
     case 'comparison':
       return VERSION_COMPARISON_TEXT[shown.result]
     case 'unknown':
-      return `${ADAPTIVE_CHECK_TEXT.unknown}: ${withPersonNeededText(shown.reason, personNeededText)}`
+      return withReason('unknown', shown.reason)
   }
 }
 
@@ -189,20 +202,22 @@ function formatIteration(
   const { observations, decision } = adaptive
   const explanation = decision && redactObjectiveExplanation(decision.explanation)
   const reason = explanation
-    ? withPersonNeededText(
-        iterationReason(goal, explanation, observations, goalRevision),
-        personNeededText
-      )
+    ? iterationReason(goal, explanation, adaptive, goalRevision, loopReasonText)
     : ''
   return [
     head,
     ...formatAttemptAgent(endedAt, sessions),
     ...(observations.length === 0
       ? [`  Measured: ${NOT_RECORDED}`]
-      : observations.map(
-          (observation) =>
-            `  Measured: ${observedSignalName(goal, observation) ?? UNNAMED_CHECK}  ${formatValue(observation.value)}`
-        )),
+      : observations.map((observation) => {
+          const { signalId, objectiveRevision, value } = observation
+          const checkName = observedSignalName(goal, observation)
+          const nameOf = rubricNames(objectiveRevision === goalRevision ? goal : undefined, {
+            signalId,
+            judgments: adaptive.judgments
+          })
+          return `  Measured: ${checkName ?? UNNAMED_CHECK}  ${formatValue(value, { nameOf, checkName })}`
+        })),
     ...(adaptive.judgments ?? []).flatMap((judgment) => formatRubricJudgment(judgment, goal)),
     `  Recommended: ${adaptive.recommendation ? recommendationText(adaptive.recommendation) : NOT_RECORDED}`,
     `  Did: ${explanation ? explanation.outcome : NOT_RECORDED}`,

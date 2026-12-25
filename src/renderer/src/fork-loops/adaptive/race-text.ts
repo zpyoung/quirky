@@ -14,7 +14,9 @@ import {
   raceReasonCode,
   raceWorkerReasonCode
 } from '../../../../shared/fork-loops/loop-race-reasons'
+import { withReasonText } from '../../../../shared/fork-loops/loop-reason-text'
 import { hostIneligibleText } from './loop-agents-text'
+import { loopReasonLabel } from './loop-reason-label'
 import { raceRefusalMessage } from './race-refusal-text'
 
 export function workerName(lane: number): string {
@@ -118,7 +120,7 @@ export function raceReasonText({ reason }: Pick<LoopRaceView, 'reason'>): string
   }
   switch (raceReasonCode(reason)) {
     case null:
-      return reason
+      return withReasonText(reason, loopReasonLabel)
     case 'restarted':
       return translate(
         'fork.loops.adaptive.races.reason.restarted',
@@ -314,7 +316,9 @@ export function workerReasonText(reason: string): string {
       return workerStateText({ state: 'unknown-end', duplicateOf: null })
     case null: {
       const refusal = raceRefusalFrom(reason)
-      return refusal ? raceRefusalMessage(refusal) : (hostIneligibleText(reason) ?? reason)
+      return refusal
+        ? raceRefusalMessage(refusal)
+        : (hostIneligibleText(reason) ?? withReasonText(reason, loopReasonLabel))
     }
   }
 }

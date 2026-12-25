@@ -61,7 +61,8 @@ const BUDGET: LoopBudgetReport = {
   ],
   omittedOperations: 0,
   events: [
-    { at: 0, kind: 'granted', detail: 'raised the cost limit from $1.00 to $5.00', by: 'desktop' }
+    { at: 0, kind: 'granted', detail: 'raised the cost limit from $1.00 to $5.00', by: 'desktop' },
+    { at: 1, kind: 'refused', detail: 'refused the next attempt: cap-cost', by: 'host' }
   ]
 }
 
@@ -154,6 +155,7 @@ describe('quirky loop budget', () => {
     expect(text).toContain('  Resets: 0  Running now')
     expect(text).toContain('worker  uncertain  cost unknown  time unknown')
     expect(text).toContain('raised the cost limit from $1.00 to $5.00  (desktop)')
+    expect(text).toContain('refused  the next attempt · Cost cap reached  (host)')
     expect(text).not.toContain('$0.00')
 
     expect(

@@ -7,6 +7,8 @@ import {
   olderHostExpectation,
   olderHostWithResult,
   pendingRestore,
+  rubricExplanation,
+  rubricObjective,
   unlabelledObjective
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
@@ -157,6 +159,19 @@ describe('loop show for a loop with a goal', () => {
     expect(text).not.toContain('person_needed')
   })
 
+  it('names the pause of a goal in words, and leaves that of a Standard loop as it is', () => {
+    const loop = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'cap-time',
+      pauseDetail: 'deadline-passed'
+    })
+    expect(formatLoopStatus(loop)).toContain('paused: time cap reached')
+    expect(formatLoopDetail(loop)).not.toContain('deadline-passed')
+    delete loop.config.adaptive
+    expect(formatLoopStatus(loop)).toBe('paused: cap-time')
+    expect(formatLoopDetail(loop)).toContain('Detail: deadline-passed')
+  })
+
   it('lists every protected path that paused a loop', () => {
     const pauseDetail = Array.from({ length: 30 }, (_, n) => `secrets/file-${n}.pem`).join(', ')
     const loop = makeAdaptiveLoop(completeObjective, null, {
@@ -224,6 +239,22 @@ describe('loop iterations', () => {
     expect(text).toContain('Did: iterating')
     expect(text).toContain('Why: The parser tests still fail.')
     expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz')
+  })
+
+  it('says why a rubric failed without its code', () => {
+    const value = { kind: 'fail' as const, detail: 'mandatory_failed:criterion-1' }
+    const detail = {
+      observations: [{ ...observed, signalId: 'rubric-1', value }],
+      decision: { at: 2, explanation: rubricExplanation() }
+    }
+    const text = formatLoopIterations(
+      [iterationWith(detail)],
+      { ...completeConfig, objective: rubricObjective },
+      1
+    )
+    expect(text).toMatch(/Measured: Greeting {2}Fail$/m)
+    expect(text).toContain('Why: 0 of 1 required signals pass; missing Greeting: failed')
+    expect(text).not.toContain('mandatory_failed')
   })
 
   it('prints what the budget rules advised apart from what the loop did', () => {
@@ -316,7 +347,7 @@ describe('loop iterations', () => {
       [iterationWith({ observations: [], decision: null, judgments: [judgment] })],
       completeConfig
     )
-    expect(text).toContain('Because: Covers the empty file did not pass')
+    expect(text).toContain('Because: Covers the empty file failed.')
     expect(text).toContain('fail  Covers the empty file\n')
     expect(text).toContain('pass  Reads well  score 3')
     expect(text).toContain('Nothing calls the parser with an empty file.')

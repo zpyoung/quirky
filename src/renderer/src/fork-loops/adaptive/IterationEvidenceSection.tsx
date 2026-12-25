@@ -7,17 +7,18 @@ import {
 } from '../../../../shared/fork-loops/adaptive-objective'
 import {
   iterationReason,
-  observedSignalName
+  observedSignalName,
+  rubricNames
 } from '../../../../shared/fork-loops/adaptive-signal-name'
 import { CRITIC_SIGNAL_ID } from '../../../../shared/fork-loops/loop-critic-hold'
 import type {
   ObjectiveExplanation,
   ObservationValue
 } from '../../../../shared/fork-loops/adaptive-observation'
-import { withPersonNeededText } from '../../../../shared/fork-loops/person-needed-text'
+import { checkReasonText } from '../../../../shared/fork-loops/loop-reason-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
 import { checkResultLabel, recommendationLabel } from './adaptive-status-labels'
-import { personNeededLabel } from './person-needed-label'
+import { loopReasonLabel } from './loop-reason-label'
 import { versionComparisonLabel } from './version-comparison-label'
 
 function notRecorded(): string {
@@ -49,20 +50,22 @@ export function observedCheckLabel(
   )
 }
 
-function valueText(value: ObservationValue): string {
+function valueText(value: ObservationValue, reasonOf: (text: string) => string | null): string {
+  const labelled = (result: 'fail' | 'unknown', text: string | undefined): string => {
+    const reason = text === undefined ? null : reasonOf(text)
+    return `${checkResultLabel(result)}${reason === null ? '' : ` · ${reason}`}`
+  }
   switch (value.kind) {
     case 'pass':
       return checkResultLabel('pass')
     case 'fail':
-      return value.detail === undefined
-        ? checkResultLabel('fail')
-        : `${checkResultLabel('fail')} · ${value.detail}`
+      return labelled('fail', value.detail)
     case 'reading':
       return `${value.value} ${value.unit}`
     case 'comparison':
       return versionComparisonLabel(value.result)
     case 'unknown':
-      return `${checkResultLabel('unknown')} · ${withPersonNeededText(value.reason, personNeededLabel)}`
+      return labelled('unknown', value.reason)
   }
 }
 
@@ -121,13 +124,22 @@ export function IterationEvidenceSection({
   goalRevision: number | undefined
   detail: AdaptiveIterationDetail
 }): React.JSX.Element {
-  const { observations } = detail
+  const { observations, judgments } = detail
+  const reasonOf = (
+    { signalId, objectiveRevision }: (typeof observations)[number],
+    checkName: string,
+    text: string
+  ): string | null =>
+    checkReasonText(text, loopReasonLabel, {
+      nameOf: rubricNames(objectiveRevision === goalRevision ? adaptive : undefined, {
+        signalId,
+        judgments
+      }),
+      checkName
+    })
   const explanation = detail.decision && redactObjectiveExplanation(detail.decision.explanation)
   const reason = explanation
-    ? withPersonNeededText(
-        iterationReason(adaptive, explanation, observations, goalRevision),
-        personNeededLabel
-      )
+    ? iterationReason(adaptive, explanation, detail, goalRevision, loopReasonLabel)
     : ''
   const title = translate('fork.loops.adaptive.evidence.title', 'Evidence')
   return (
@@ -139,11 +151,14 @@ export function IterationEvidenceSection({
             notRecorded()
           ) : (
             <ul className="space-y-0.5">
-              {observations.map((observation) => (
-                <li key={observation.seq}>
-                  {`${observedCheckLabel(adaptive, observation)}: ${valueText(observation.value)}`}
-                </li>
-              ))}
+              {observations.map((observation) => {
+                const name = observedCheckLabel(adaptive, observation)
+                return (
+                  <li key={observation.seq}>
+                    {`${name}: ${valueText(observation.value, (text) => reasonOf(observation, name, text))}`}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </Part>

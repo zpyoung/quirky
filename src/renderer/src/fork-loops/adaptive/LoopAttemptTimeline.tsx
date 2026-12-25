@@ -17,16 +17,16 @@ import type {
   LoopSignalConfidence
 } from '../../../../shared/fork-loops/loop-attempt-signals'
 import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
-import { withPersonNeededText } from '../../../../shared/fork-loops/person-needed-text'
-import { PauseReasonSchema, type IterationSummary } from '../../../../shared/fork-loops/loop-types'
+import { rubricNames } from '../../../../shared/fork-loops/adaptive-signal-name'
+import { checkReasonText, refusalOf } from '../../../../shared/fork-loops/loop-reason-text'
+import type { IterationSummary } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
-import { pauseReasonLabel } from '../loop-rail-parts'
 import { checkResultLabel } from './adaptive-status-labels'
 import { agentAndModelText } from './loop-agents-text'
 import { observedCheckLabel } from './IterationEvidenceSection'
+import { loopReasonLabel } from './loop-reason-label'
 import { LoopReadSection } from './LoopReadSection'
-import { personNeededLabel } from './person-needed-label'
 
 const SHOWN_ATTEMPTS = 20
 
@@ -168,12 +168,10 @@ function actionText(action: string | null): string {
       return translate('fork.loops.adaptive.attempts.action.raced', 'Tried competing approaches')
   }
   const { pausedPrefix } = LOOP_ATTEMPT_ACTION
-  const reason = action.startsWith(pausedPrefix)
-    ? PauseReasonSchema.safeParse(action.slice(pausedPrefix.length)).data
-    : undefined
+  const reason = action.startsWith(pausedPrefix) ? action.slice(pausedPrefix.length) : ''
   return reason
     ? translate('fork.loops.adaptive.attempts.action.paused', 'Paused. {{reason}}', {
-        reason: pauseReasonLabel(reason)
+        reason: loopReasonLabel(refusalOf(reason))
       })
     : action
 }
@@ -201,24 +199,19 @@ function verifiedText(
   adaptive: AdaptiveLoopConfig,
   revision: number
 ): string | null {
-  const nameOf = ({ id }: LoopAttemptObservation): string =>
-    observedCheckLabel(
-      adaptive,
-      scope.objectiveRevision === String(revision) ? { signalId: id } : null
-    )
+  const isCurrentGoal = scope.objectiveRevision === String(revision)
+  const resultText = ({ id, outcome, summary }: LoopAttemptObservation): string => {
+    const checkName = observedCheckLabel(adaptive, isCurrentGoal ? { signalId: id } : null)
+    const nameOf = rubricNames(isCurrentGoal ? adaptive : undefined, { signalId: id })
+    const reason = summary && checkReasonText(summary, loopReasonLabel, { nameOf, checkName })
+    return `${checkName}: ${checkResultLabel(OUTCOME[outcome])}${reason ? ` · ${reason}` : ''}`
+  }
   const { measurement } = verified
   const results = [
     ...(measurement ? [`${measurement.value} ${measurement.unit}`] : []),
     ...verified.observations
       .filter(({ source }) => source !== 'measure' || measurement === null)
-      .map((observation) =>
-        [
-          `${nameOf(observation)}: ${checkResultLabel(OUTCOME[observation.outcome])}`,
-          ...(observation.summary
-            ? [withPersonNeededText(observation.summary, personNeededLabel)]
-            : [])
-        ].join(' · ')
-      )
+      .map(resultText)
   ]
   return results.length > 0 ? results.join(', ') : null
 }

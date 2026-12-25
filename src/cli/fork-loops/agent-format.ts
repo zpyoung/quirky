@@ -16,6 +16,7 @@ import type {
 } from '../../shared/fork-loops/loop-agent-report'
 import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
 import type { LoopFinding } from '../../shared/fork-loops/loop-finding'
+import { loopReasonText, withReasonText } from '../../shared/fork-loops/loop-reason-text'
 import type { LoopStrategySkip } from '../../shared/fork-loops/loop-strategy-decision'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { memberName, requestedModel } from './agent-name'
@@ -245,7 +246,7 @@ function formatReview({
 }: LoopCriticReviewView): string {
   const because = redactLoopAttemptText(reason)
   return [
-    `  Review ${review} after iteration ${n}: ${textOfCode(REVIEW_TEXT, result)}${because === null ? '' : ` (${because})`}`,
+    `  Review ${review} after iteration ${n}: ${textOfCode(REVIEW_TEXT, result)}${because === null ? '' : ` (${withReasonText(because, loopReasonText)})`}`,
     `by ${critic.agent}, ${critic.model}${critic.reportedModel === null ? ' requested' : ` requested, ${critic.reportedModel} used`}`,
     ...(unsupported.length > 0
       ? [`${plural(unsupported.length, 'objection')} without a real quote, not counted`]

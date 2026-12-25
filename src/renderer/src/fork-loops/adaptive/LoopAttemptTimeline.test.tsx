@@ -150,6 +150,11 @@ describe('LoopAttemptTimeline', () => {
     expect(onOpenIteration.mock.calls).toEqual([[{ n: 2, attempt: 0 }]])
   })
 
+  it('spells out a pause that only a newer host knows', async () => {
+    await openTimeline({ attempts: [attempt({ actionTaken: 'paused: moon-phase' })] })
+    expect(screen.getByText('Then: Paused. moon phase')).toBeInTheDocument()
+  })
+
   it('words every step the loop can take next, and shows an unknown one as it is', async () => {
     const steps = [...Object.values(LOOP_ATTEMPT_ACTION), 'did something new']
     await openTimeline({

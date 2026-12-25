@@ -420,6 +420,24 @@
           "picturesMissed": "判定役に届かなかったスクリーンショットがあります。数を減らすか小さくしてから再開してください。",
           "other": "次の点を解決するまでルーブリックで判定できません: {{words}}。解決してから再開してください。"
         },
+        "reason": {
+          "evidenceAbsent": "{{source}}: 判定役に必要な材料ですが、まだありません。",
+          "evidenceUnusable": "{{source}}: 判定役はこの材料を使用できませんでした。",
+          "judgeFailed": "判定役が回答しませんでした。",
+          "judgeInterrupted": "判定役は回答する前に停止されました。",
+          "answerUnreadable": "判定役の回答を使用できませんでした。",
+          "judgeUnsure": "判定役は確信を持てませんでした。",
+          "notJudged": "判定役はこれを判定しませんでした。",
+          "answerUnsupported": "判定役の回答を裏付ける材料がありません。",
+          "taskEmpty": "作業を判定するためのタスクがありません。",
+          "versionLost": "比較対象となる以前のバージョンが Quirky にありません。",
+          "workspaceUnreadable": "Quirky がワークスペースを読み取れませんでした。",
+          "judgmentNotSaved": "Quirky が判定を保存できませんでした。",
+          "limitReached": "このループの上限に達しました。",
+          "noResetsLeft": "新規やり直しが残っていません。",
+          "otherWorkFirst": "このループの他の作業が先に終わる必要があります。",
+          "loopPaused": "このループは一時停止中です。"
+        },
         "edit": {
           "unreadable": "このループの目標には、このバージョンの Quirky では表示できない設定があります。新しいバージョンの Quirky で編集してください。ここで保存しても目標はそのまま残ります。",
           "applies": "次のイテレーションから適用されます。",
@@ -519,6 +537,10 @@
           "omitted_other": "古い項目 {{count}} 件は表示されていません",
           "changes": "上限の変更",
           "refused": "拒否: {{detail}}（{{by}}）",
+          "refusedWork": {
+            "nextAttempt": "次の試行",
+            "race": "{{workers}} ワーカーの競争"
+          },
           "granted": "{{detail}}（{{by}}）",
           "title": "予算",
           "waiting": "待機時間（計上なし）",

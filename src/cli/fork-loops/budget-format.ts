@@ -1,6 +1,6 @@
 import { hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
-import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
+import { observedSignalName, rubricNames } from '../../shared/fork-loops/adaptive-signal-name'
 import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
@@ -15,7 +15,10 @@ import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plugin-agent-id'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import { personNeededText, withPersonNeededText } from '../../shared/fork-loops/person-needed-text'
+import { LOOP_ATTEMPT_ACTION } from '../../shared/fork-loops/loop-attempt-action'
+import { checkReasonText, loopReasonText } from '../../shared/fork-loops/loop-reason-text'
+import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
+import { formatRefusedWork } from '../../shared/fork-loops/refused-work'
 import { formatAttemptAgent } from './attempt-agents'
 
 const MS_PER_MINUTE = 60_000
@@ -167,9 +170,17 @@ export function formatLoopBudgetReport(report: LoopBudgetReport): string {
       : []),
     ...(report.events.length > 0 ? ['Changes and refusals:'] : []),
     ...report.events.map(
-      ({ at, kind, detail, by }) => `  ${new Date(at).toISOString()}  ${kind}  ${detail}  (${by})`
+      ({ at, kind, detail, by }) =>
+        `  ${new Date(at).toISOString()}  ${kind}  ${kind === 'refused' ? formatRefusedWork(detail, nameOfWork) : detail}  (${by})`
     )
   ].join('\n')
+}
+
+function actionWords(action: string): string {
+  const { pausedPrefix } = LOOP_ATTEMPT_ACTION
+  return action.startsWith(pausedPrefix)
+    ? `${pausedPrefix}${pauseReasonText(action.slice(pausedPrefix.length))}`
+    : action
 }
 
 function formatAttempt(
@@ -179,15 +190,14 @@ function formatAttempt(
 ): string[] {
   const { n, claimed, verified, cost, evidence, disposition, actionTaken } = attempt
   const { measurement } = verified
-  const nameOf = (signalId: string): string =>
-    (goal?.revision === attempt.scope.objectiveRevision
-      ? observedSignalName(goal.adaptive, { signalId })
-      : null) ?? signalId
+  const adaptive = goal?.revision === attempt.scope.objectiveRevision ? goal.adaptive : undefined
   const seen = verified.observations
     .filter(({ source }) => source !== 'measure' || measurement === null)
     .map(({ id, outcome, summary }) => {
-      const detail = summary && withPersonNeededText(summary, personNeededText)
-      return `${nameOf(id)} ${outcome}${detail ? ` (${detail})` : ''}`
+      const checkName = adaptive ? observedSignalName(adaptive, { signalId: id }) : null
+      const nameOf = rubricNames(adaptive, { signalId: id })
+      const detail = summary && checkReasonText(summary, loopReasonText, { nameOf, checkName })
+      return `${checkName ?? id} ${outcome}${detail ? ` (${detail})` : ''}`
     })
   return [
     `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatMicros(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
@@ -199,7 +209,7 @@ function formatAttempt(
     ...(evidence.length > 0
       ? [`  Evidence: ${evidence.map(({ kind, ref }) => `${kind} ${ref}`).join(', ')}`]
       : []),
-    `  Then: ${actionTaken ?? 'nothing yet'}`
+    `  Then: ${actionTaken === null ? 'nothing yet' : actionWords(actionTaken)}`
   ]
 }
 

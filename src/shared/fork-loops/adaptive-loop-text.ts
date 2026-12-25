@@ -1,5 +1,3 @@
-import { shownPauseDetail } from './adaptive-iteration-detail'
-import { personNeededIn, personNeededText } from './person-needed-text'
 import type { ProgressVerdict } from './adaptive-observation'
 import type { AdaptiveLoopStatus } from './adaptive-loop-status'
 import type {
@@ -137,31 +135,20 @@ export const ADAPTIVE_PAUSE_DETAIL_TEXT = {
   'low-value-retries': 'Recent retries used the allowance without improving the result.',
   ...AGENT_PAUSE_DETAIL_TEXT
 } as const
-type AdaptivePauseDetailCode = keyof typeof ADAPTIVE_PAUSE_DETAIL_TEXT
+export type AdaptivePauseDetailCode = keyof typeof ADAPTIVE_PAUSE_DETAIL_TEXT
 
-function isPauseDetailCode(detail: string): detail is AdaptivePauseDetailCode {
+export function isPauseDetailCode(detail: string): detail is AdaptivePauseDetailCode {
   return Object.hasOwn(ADAPTIVE_PAUSE_DETAIL_TEXT, detail)
 }
-
-type PausedLoop = Pick<LoopSnapshot, 'config' | 'pauseReason' | 'pauseDetail'>
 
 export function adaptivePauseDetailCode({
   config,
   pauseDetail
-}: Pick<PausedLoop, 'config'> & {
+}: Pick<LoopSnapshot, 'config'> & {
   pauseDetail?: string | null
 }): AdaptivePauseDetailCode | null {
   // a loop can lose its goal while another agent still works on it
   const isKnown =
     Boolean(config.adaptive) || Object.hasOwn(AGENT_PAUSE_DETAIL_TEXT, pauseDetail ?? '')
   return pauseDetail && isKnown && isPauseDetailCode(pauseDetail) ? pauseDetail : null
-}
-
-export function pauseDetailText(loop: PausedLoop): string | undefined {
-  const code = adaptivePauseDetailCode(loop)
-  if (code !== null) {
-    return ADAPTIVE_PAUSE_DETAIL_TEXT[code]
-  }
-  const shown = shownPauseDetail(loop)
-  return loop.config.adaptive ? (personNeededIn(shown, personNeededText) ?? shown) : shown
 }

@@ -39,10 +39,10 @@ import { agentPlanProblemText } from './adaptive/agent-plan-text'
 import {
   adaptiveHostSupport,
   budgetSetupProblemText,
-  rubricSetupProblemText,
   tradeoffSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
+import { rubricSetupProblemText } from './adaptive/rubric-setup-problem-label'
 import { LoopSetupGoal } from './adaptive/LoopSetupGoal'
 import { useRaceUnavailableReason } from './adaptive/use-race-unavailable-reason'
 import { useIsFolderWorkspace } from './loop-config-fields'
