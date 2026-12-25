@@ -13,6 +13,7 @@ import type { LoopDriverDeps } from './loop-driver-types'
 import type { HandoffHeld, LoopSessionUse } from './loop-iteration-handoff'
 import { runIteration, type IterationRequest } from './loop-iteration-run'
 import { LoopObjectiveRunner } from './loop-objective-runner'
+import { LoopPromptHold } from './loop-prompt-hold'
 
 export type {
   LoopDriverDeps,
@@ -44,6 +45,10 @@ export class LoopDriver {
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
+  private readonly promptHold = new LoopPromptHold(
+    () => this.enterNeedsYou('interactive-prompt'),
+    () => this.leaveNeedsYou('sending')
+  )
   private abort = new AbortController()
   private wake = new AbortController()
   private finished: Promise<void> = Promise.resolve()
@@ -169,6 +174,7 @@ export class LoopDriver {
       if (this.disposed) {
         return
       }
+      this.promptHold.sync(action)
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
@@ -214,6 +220,7 @@ export class LoopDriver {
     return readDecisionInput({
       deps: this.deps,
       loop: this.row(),
+      promptHold: this.promptHold,
       latest: this.latest,
       latestDone: this.latestDone,
       requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },

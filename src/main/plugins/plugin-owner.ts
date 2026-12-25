@@ -8,6 +8,7 @@ import {
 import { checkRunsOwner } from './plugin-check-runs-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
+import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
 import { dirname } from 'node:path'
 import {
@@ -61,6 +62,7 @@ export function pluginOwnerOptions(
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots,
     checkRuns: checkRunsOwner(store, runtime, executionSnapshots),
+    sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered

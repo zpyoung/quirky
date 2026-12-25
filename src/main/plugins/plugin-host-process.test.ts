@@ -889,7 +889,11 @@ describe('startPluginWorker', () => {
         invocationId: 0,
         method: 'executionSnapshots.readState',
         params: { projectKey: 'folder:other' }
-      }
+      },
+      { invocationId: 0, method: 'sourceSnapshots.unknown' },
+      { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
+      { invocationId: 3, method: 'sourceSnapshots.open' },
+      { eventId: 0, method: 'sourceSnapshots.open' }
     ]
     for (const attempt of attempts) {
       child.emit('message', {

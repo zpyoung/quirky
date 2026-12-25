@@ -2,8 +2,14 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
+import type { RpcClient } from '../transport/rpc-client'
+import { dispatchMobileStructuredCommand } from './mobile-structured-composer-command'
 import type { MobileNativeChatSendOrigin } from './use-mobile-native-chat-drafts'
 import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured-native-chat-send-bridge'
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
+}))
 
 const ORIGIN: MobileNativeChatSendOrigin = {
   draftKey: 'draft',
@@ -73,6 +79,51 @@ describe('useMobileStructuredNativeChatSendBridge', () => {
     await expect(sendWithOutcome('/review')).resolves.toBe('unknown')
 
     expect(restoreRejectedDraft).toHaveBeenCalledWith(ORIGIN, '/review')
+  })
+
+  it('puts back a prompt that starts with a command Codex chats cannot run', async () => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>()
+    sendStructured.mockImplementation((text: string) =>
+      dispatchMobileStructuredCommand({
+        text,
+        hasAttachments: false,
+        client: {
+          sendRequest,
+          subscribe: () => () => {},
+          updateTerminalSubscriptionViewport: () => {},
+          getState: () => 'connected',
+          getReconnectAttempt: () => 0,
+          getLastConnectedAt: () => null,
+          onStateChange: () => () => {},
+          notifyForeground: () => {},
+          close: () => {}
+        },
+        sessionId: 'session',
+        fence: 1,
+        pending: { current: false },
+        controller: {
+          agent: 'codex',
+          snapshot: [],
+          invokeAction: async () => true,
+          setOption: async () => true
+        },
+        busy: () => null,
+        waitsInLine: () => false,
+        onError: onSendError,
+        timeoutMs: 15000
+      })
+    )
+    mount('codex')
+    const text = '/review check the error handling in the upload path'
+
+    await expect(sendWithOutcome(text)).resolves.toBe('rejected')
+
+    expect(restoreRejectedDraft).toHaveBeenCalledWith(ORIGIN, text)
+    expect(onSendError).toHaveBeenCalledWith(
+      expect.stringContaining('/review is not available in chat sessions'),
+      undefined
+    )
+    expect(sendRequest).not.toHaveBeenCalled()
   })
 
   it("reads another agent's sends by that agent's commands, never Codex's", async () => {

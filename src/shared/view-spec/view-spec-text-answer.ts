@@ -1,6 +1,5 @@
-import { isPlainObject } from './view-spec-check-state'
 import { MAX_PATTERN_TEST_LENGTH } from './view-spec-regex-safety'
-import { FORMAT_PATTERNS, type ViewNode } from './view-spec-types'
+import { FORMAT_PATTERNS } from './view-spec-types'
 
 /** The reason `raw` breaks the text question's pattern or format, else undefined. */
 export function textAnswerError(
@@ -26,28 +25,6 @@ export function textAnswerError(
     !FORMAT_PATTERNS[question.format].test(raw)
   ) {
     return `is not a valid ${question.format}`
-  }
-  return undefined
-}
-
-/** The text field question with id `name` in the spec, if there is one. */
-export function findTextQuestion(
-  node: ViewNode,
-  name: string
-): Record<string, unknown> | undefined {
-  const question = node.type === 'field' ? node.props?.question : undefined
-  if (
-    isPlainObject(question) &&
-    question.id === name &&
-    (question.type === 'text' || question.type === undefined)
-  ) {
-    return question
-  }
-  for (const child of node.children ?? []) {
-    const hit = findTextQuestion(child, name)
-    if (hit) {
-      return hit
-    }
   }
   return undefined
 }

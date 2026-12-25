@@ -412,17 +412,27 @@ describe('one replacement at a time', () => {
 })
 
 describe('user notes', () => {
-  it('passes a note once and keeps it when typing interrupts the write', async () => {
-    const harness = createHandoffHarness({ policy: 'clean' }, { checks: [FAIL] })
-    harness.store.addSteerNote('loop-1', 'MARKER-STEERING')
-    harness.userInputSince.mockReturnValueOnce(true)
+  it.each(['typing interrupts', 'an open dialog refuses'])(
+    'passes a note once and keeps it when %s the write',
+    async (reason) => {
+      const harness = createHandoffHarness({ policy: 'clean' }, { checks: [FAIL] })
+      harness.store.addSteerNote('loop-1', 'MARKER-STEERING')
+      if (reason === 'typing interrupts') {
+        harness.userInputSince.mockReturnValueOnce(true)
+      } else {
+        harness.runtime.sendTerminalAgentPrompt.mockRejectedValueOnce(
+          new Error('agent_prompt_blocked')
+        )
+      }
 
-    await harness.run()
+      await harness.run()
 
-    const received = harness.prompts.map(({ prompt }) => prompt.includes('MARKER-STEERING'))
-    expect(received).toEqual([true, false])
-    expect(harness.store.takePendingSteerNotes('loop-1', 9)).toEqual([])
-  })
+      expect(manifests(harness)).toHaveLength(2)
+      const received = harness.prompts.map(({ prompt }) => prompt.includes('MARKER-STEERING'))
+      expect(received).toEqual([true, false])
+      expect(harness.store.takePendingSteerNotes('loop-1', 9)).toEqual([])
+    }
+  )
 })
 
 describe('a conversation that goes on after a restart', () => {

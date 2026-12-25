@@ -20,7 +20,7 @@ import {
 } from '../../worktree-launch-host-repo'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
-import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
+import { withoutWorktreeLineage, type ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
 import type { TerminalWorkspaceLaunchScope } from '../../runtime-legacy-worker-terminal-recovery-types'
@@ -41,23 +41,6 @@ import { triggerTerminalSpawnPushTargetMaterialization } from '../../runtime-ter
 import { resolveCreatedWorktreeTerminalTarget } from '../../runtime-created-worktree-terminal-target'
 import { PORT_BLOCK_ENV_KEYS, portBlockEnv } from '../../../ports/worktree-port-blocks'
 import { ensurePortBlockForWorkspaceId } from '../../../ports/workspace-port-block-assignment'
-
-// Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
-function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
-  return {
-    ...worktree,
-    parentWorktreeId: null,
-    childWorktreeIds: [],
-    lineage: null,
-    git: {
-      path: worktree.path,
-      head: worktree.head,
-      branch: worktree.branch,
-      isBare: worktree.isBare,
-      isMainWorktree: worktree.isMainWorktree
-    }
-  }
-}
 
 export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree extends QuirkyRuntimeWithTransitionGraphReloadToTerminalState {
   protected resolveBrowserNetworkExecutionHostForWorktree(worktree?: {

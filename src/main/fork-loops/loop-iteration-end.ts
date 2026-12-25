@@ -1,20 +1,57 @@
+import { isQueueItemScoped } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
+  IterationEndReason,
   IterationEvidence,
   IterationPhase,
   LoopConfig
 } from '../../shared/fork-loops/loop-types'
 import { interruptForStop } from './loop-agent-session'
-import type { LoopPatch, StoredLoop } from './loop-database'
+import type { LoopPatch, QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
   gatherIterationEvidence,
   iterationEndReason,
   iterationEvidenceOf,
   logIteration,
-  skippedWallClockTicks
+  skippedWallClockTicks,
+  type GatheredEvidence
 } from './loop-iteration-evidence'
 import type { IterationOutcome } from './loop-iteration-prompt'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
+import type { LoopStore } from './loop-store'
+
+/**
+ * Saves how an attempt ended and, when its turn settled, that its queue item is done. Synchronous,
+ * so a quit cannot leave one recorded without the other.
+ */
+export function recordIterationEnd(args: {
+  store: LoopStore
+  ctx: IterationContext
+  item: QueueItem | null
+  /** The loop's config now, which an edit may have changed since the attempt started. */
+  config: LoopConfig
+  settlement: IterationOutcome
+  gathered: GatheredEvidence | null
+  stopped: boolean
+  endedAt: number
+  errors: readonly (string | null | undefined)[]
+}): { evidence: ReturnType<typeof iterationEvidenceOf>; endReason: IterationEndReason } {
+  const { store, ctx, item, settlement, gathered } = args
+  const evidence = iterationEvidenceOf(gathered, ctx)
+  const endReason = iterationEndReason(settlement, args.stopped)
+  store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, {
+    endedAt: args.endedAt,
+    endReason,
+    ...evidence,
+    ...(gathered ? { outputTail: gathered.outputTail } : {}),
+    error: args.errors.filter(Boolean).join('; ') || null
+  })
+  // an item whose evidence is its own stays in flight until that evidence passes
+  if (item && settlement.kind === 'settled' && !isQueueItemScoped(args.config)) {
+    store.setQueueItemState(ctx.loop.id, item.id, 'done')
+  }
+  return { evidence, endReason }
+}
 
 /** What ending an iteration needs from the driver that ran it. */
 export type IterationEndHost = {
@@ -43,9 +80,10 @@ export async function endIteration(
     settlement: IterationOutcome
     failure: string | undefined
     paneHandle: string | undefined
+    item: QueueItem | null
   }
 ): Promise<void> {
-  const { ctx, settlement, failure, paneHandle } = attempt
+  const { ctx, settlement, failure, paneHandle, item } = attempt
   const { deps, signal } = host
   const { store, tools } = deps
   if (host.disposed() || settlement.kind === 'unverifiable') {
@@ -53,7 +91,7 @@ export async function endIteration(
   }
   const interruptError =
     settlement.kind === 'aborted' && host.stopsNow() && paneHandle
-      ? await interruptForStop(deps.runtime, deps.inputAttribution, paneHandle, host.now)
+      ? await interruptForStop(deps, paneHandle, host.now)
       : null
   if (host.disposed()) {
     return
@@ -75,16 +113,16 @@ export async function endIteration(
   }
   const stopped = settlement.kind === 'aborted' || (gathered !== null && signal.aborted)
   const endedAt = host.now()
-  const evidence = iterationEvidenceOf(gathered, ctx)
-  const endReason = iterationEndReason(settlement, stopped)
-  const error =
-    [failure ?? gathered?.error ?? ctx.error, interruptError].filter(Boolean).join('; ') || null
-  store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, {
+  const { evidence, endReason } = recordIterationEnd({
+    store,
+    ctx,
+    item,
+    config: host.row().config,
+    settlement,
+    gathered,
+    stopped,
     endedAt,
-    endReason,
-    ...evidence,
-    ...(gathered ? { outputTail: gathered.outputTail } : {}),
-    error
+    errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
   })
   const pending = host.objective.iterationEnded(
     ctx,

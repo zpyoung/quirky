@@ -49,11 +49,16 @@ export class MercuryAvatarConnections {
   ) {}
 
   private saved(record: MercuryProfileRecord) {
-    const saved = record.saved ?? []
-    if (record.active || !this.deps.credentials.summary(record.credentialRef)) {
-      return saved
-    }
-    return [...saved, { connection: active(record), credentialRef: record.credentialRef }]
+    const current = { connection: active(record), credentialRef: record.credentialRef }
+    const entries = [...(record.saved ?? []), ...(record.active ? [] : [current])]
+    // Older versions could store Anthropic twice; the last entry is the current one.
+    const latest = entries.filter(
+      (item) =>
+        item === entries.findLast((other) => sameDestination(other.connection, item.connection))
+    )
+    return this.deps.credentials.summary(record.credentialRef)
+      ? latest
+      : latest.filter((item) => item !== current)
   }
 
   settings(slot: MercuryProfileSlot, local: boolean): MercuryConnectionSettings {
@@ -225,12 +230,16 @@ export class MercuryAvatarConnections {
       connection.provider === 'anthropic'
         ? MERCURY_MODEL_VALUES.find((model) => model === connection.model)
         : undefined
-    let replaced: string | undefined
+    let dropped: string[] = []
     await this.replace(slot, input.revision, apply, (current) => {
       const saved = this.saved(current)
       const old = saved.find((item) => sameDestination(item.connection, connection))
       const credentialRef =
         old && !input.apiKey ? old.credentialRef : randomBytes(16).toString('hex')
+      const kept = [
+        ...saved.filter((item) => item !== old),
+        ...(legacy ? [] : [{ connection, credentialRef }])
+      ]
       if (input.apiKey) {
         this.deps.credentials.save(credentialRef, input.apiKey)
       }
@@ -239,10 +248,7 @@ export class MercuryAvatarConnections {
           credentialRef,
           model: legacy ?? current.model,
           active: legacy ? undefined : connection,
-          saved: [
-            ...saved.filter((item) => item !== old),
-            ...(legacy ? [] : [{ connection, credentialRef }])
-          ],
+          saved: kept,
           providerFault: null,
           consent: {
             acceptedAt: this.deps.now?.() ?? Date.now(),
@@ -255,12 +261,13 @@ export class MercuryAvatarConnections {
         }
         throw error
       }
-      if (old && old.credentialRef !== credentialRef) {
-        replaced = old.credentialRef
-      }
+      const inUse = new Set([credentialRef, ...kept.map((item) => item.credentialRef)])
+      dropped = [...saved, ...(current.saved ?? [])]
+        .map((item) => item.credentialRef)
+        .filter((ref) => !inUse.has(ref))
     })
-    if (replaced) {
-      this.deps.credentials.remove(replaced)
+    for (const ref of dropped) {
+      this.deps.credentials.remove(ref)
     }
   }
 
@@ -271,16 +278,16 @@ export class MercuryAvatarConnections {
     apply: Apply
   ): Promise<void> {
     const current = this.requireCurrent(slot, revision)
-    const saved = this.saved(current)
-    const entry = saved.find((item) => sameDestination(item.connection, destination))
+    const entry = this.saved(current).find((item) => sameDestination(item.connection, destination))
     if (!entry) {
       throw new Error('This connection is no longer saved.')
     }
     const selected = entry.credentialRef === current.credentialRef
+    const stored = current.saved ?? []
     const forget = () => {
       this.requireCurrent(slot, revision)
       this.deps.registry.update(slot, () => ({
-        saved: saved.filter((item) => item !== entry),
+        saved: stored.filter((item) => !sameDestination(item.connection, destination)),
         ...(selected ? { active: current.active, consent: null, providerFault: null } : {})
       }))
     }
@@ -289,7 +296,11 @@ export class MercuryAvatarConnections {
     } else {
       forget()
     }
-    this.deps.credentials.remove(entry.credentialRef)
+    for (const item of [entry, ...stored]) {
+      if (sameDestination(item.connection, destination)) {
+        this.deps.credentials.remove(item.credentialRef)
+      }
+    }
     if (destination.accountId) {
       await this.accounts.disconnect(destination.provider, destination.accountId)
     }

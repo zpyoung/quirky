@@ -13,6 +13,7 @@ import type { SetupRunPolicy } from './new-worktree-modal-types'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
 import { NewWorkspaceSetupScriptField } from './NewWorkspaceSetupScriptField'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
+import { NewWorkspaceTagsField } from './NewWorkspaceTagsField'
 import { SmartWorkspaceAdvancedFields } from './SmartWorkspaceAdvancedFields'
 import { SmartWorkspaceSourceField } from './SmartWorkspaceSourceField'
 
@@ -35,6 +36,9 @@ export function NewWorktreeFormSheet(props: {
   selectedAgent: NewWorktreeAgentOption
   showAdvanced: boolean
   note: string
+  /** The host's tag names, or null when it can't tag. */
+  hostTagNames: readonly string[] | null
+  tags: readonly string[]
   setupCommand: string | null
   setupSource: string | null
   setupRunPolicy: SetupRunPolicy
@@ -55,6 +59,7 @@ export function NewWorktreeFormSheet(props: {
   onOpenAgent: () => void
   onShowAdvancedChange: (show: boolean) => void
   onNoteChange: (note: string) => void
+  onTagsChange: (tags: string[]) => void
   onSetupDecisionChange: (decision: Exclude<WorkspaceCreateSetupDecision, 'inherit'>) => void
   onRunSetupChange: (run: boolean) => void
   onCreate: () => void
@@ -162,6 +167,14 @@ export function NewWorktreeFormSheet(props: {
                   autoCorrect={false}
                 />
               </View>
+              {props.hostTagNames ? (
+                <NewWorkspaceTagsField
+                  hostTagNames={props.hostTagNames}
+                  value={props.tags}
+                  onChange={props.onTagsChange}
+                  disabled={props.creating}
+                />
+              ) : null}
               {props.setupCommand ? (
                 <NewWorkspaceSetupScriptField
                   command={props.setupCommand}

@@ -12,6 +12,7 @@ import SqliteDatabase from '../sqlite/sync-database'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { dispatchGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { PluginSourceSnapshots } from './plugin-source-snapshots'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { PluginSessionEvidence } from './plugin-session-evidence'
 import type { PluginChatSession, PluginSessionRuntime } from './plugin-session-runtime'
@@ -217,6 +218,7 @@ function startHost() {
           sessions,
           leases,
           approvals,
+          sources: new PluginSourceSnapshots(undefined),
           hasChildWork: () => true,
           callStore: async (name, data) => saved.run(identity, name, data)
         },

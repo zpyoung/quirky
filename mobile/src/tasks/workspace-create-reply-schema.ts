@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { salvagedFlag, salvagedText } from '../transport/salvaged-reply-fields'
+import { salvagedFlag, salvagedText, salvagedTextList } from '../transport/salvaged-reply-fields'
 
 // Creating a workspace from a task. Checked against src/main/runtime/rpc/methods/worktree.ts:76-208
 // (RuntimeWorktreeCreateResult, and the `GitHubPrStartPoint | { error }` pair the two base
@@ -23,7 +23,11 @@ import { salvagedFlag, salvagedText } from '../transport/salvaged-reply-fields'
  * `"  startup terminal failed  "` — normalising it here would move that golden.
  */
 export const worktreeCreateReceiptSchema = z.looseObject({
-  worktree: z.looseObject({ id: z.string(), displayName: salvagedText('displayName') }),
+  worktree: z.looseObject({
+    id: z.string(),
+    displayName: salvagedText('displayName'),
+    tags: salvagedTextList('tags')
+  }),
   warning: salvagedText('warning')
 })
 

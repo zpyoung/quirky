@@ -54,3 +54,15 @@ export async function stopMercuryProfile(
   )
   return { failed, ownerStopped }
 }
+
+/** Ends billing at once, then the owner, since a running one never gets another route. Its chats
+ *  stay open and resume on the next owner. */
+export async function revokeAndRetireOwner(
+  deps: Pick<MercuryProfileServiceDeps, 'relay' | 'retireOwner'>,
+  ref: MercuryProfileRef
+): Promise<void> {
+  deps.relay.revokeProfile(mercuryProfileKey(ref))
+  await deps.retireOwner(ref).catch((error: unknown) => {
+    throw new MercuryStopIncompleteError([{ step: 'owner', error }], false)
+  })
+}

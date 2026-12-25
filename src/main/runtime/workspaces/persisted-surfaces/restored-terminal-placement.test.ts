@@ -192,6 +192,42 @@ describe('main’s startup pass over the host census', () => {
     ])
   })
 
+  it('keeps a pane bound to a terminal minted before its worktree was re-keyed from NFD to NFC', async () => {
+    const worktreeId = 'repo-1::/fixture/프로젝트/café'.normalize('NFC')
+    const minted = `${worktreeId.normalize('NFD')}@@own`
+    const session = {
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: {
+        [worktreeId]: [
+          {
+            id: 'tab-1',
+            ptyId: minted,
+            worktreeId,
+            title: 'Terminal 1',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ]
+      },
+      terminalLayoutsByTabId: {
+        'tab-1': {
+          root: { type: 'leaf' as const, leafId: GONE_LEAF },
+          activeLeafId: GONE_LEAF,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [GONE_LEAF]: minted }
+        }
+      }
+    }
+    const { runtime, applyLayoutCommand } = runtimeWithLiveTerminal(FOLDER_KEY, [], session)
+
+    await runtime.placeUnshownLiveTerminals()
+
+    expect(applyLayoutCommand).not.toHaveBeenCalled()
+    expect(runtime.statusOf(`tab-1:${GONE_LEAF}`)).toEqual({ status: 'sleeping' })
+  })
+
   it('shows a pane whose local terminal is gone as sleeping, and a live one as nothing', async () => {
     const row = (id: string, ptyId: string) => ({
       id,

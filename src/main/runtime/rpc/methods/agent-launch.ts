@@ -201,7 +201,7 @@ async function runAgentLaunch(
 /**
  * The pre-ledger path, unchanged and kept for every caller that names no operation.
  *
- * `dedupeWorktreeCreate` is an in-memory 60-second window over the create half of a launch, keyed
+ * `dedupeWorktreeCreate` is a short in-memory window over the create half of a launch, keyed
  * on repo plus mutation id with no caller partition, and it dies with the process. That was the
  * only idempotency `agent.launch` ever had, and an existing-workspace launch never got even that.
  * It is deliberately NOT a second correctness authority now: once a caller supplies `operationId`,

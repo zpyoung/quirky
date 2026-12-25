@@ -74,6 +74,16 @@ describe('a folder workspace create with a startup agent', () => {
     expect(order).toEqual([`register:${result.worktree.id}`, 'notify'])
   })
 
+  it('stores resolved tags in the first metadata write and returns them', async () => {
+    const { deps } = createDeps()
+    const setWorktreeMeta = vi.spyOn(deps.store, 'setWorktreeMeta')
+    deps.store.assignWorktreeTags = (_current, change) => [...(change.add ?? [])].sort()
+    const request = { repoSelector: `id:${repo.id}`, name: 'tagged', tags: ['urgent', 'api'] }
+    const result = await createRuntimeFolderWorktree({ request, repo, deps })
+    expect(setWorktreeMeta.mock.calls[0]?.[1]).toMatchObject({ tags: ['api', 'urgent'] })
+    expect(result.worktree.tags).toEqual(['api', 'urgent'])
+  })
+
   it('only promises a chat when the caller explicitly plans one', async () => {
     const { deps } = createDeps()
     await createRuntimeFolderWorktree({

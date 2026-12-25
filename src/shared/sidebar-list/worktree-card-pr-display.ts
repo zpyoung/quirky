@@ -1,8 +1,8 @@
-import type { HostedReviewInfo } from '../../../../shared/hosted-review'
-import type { PRInfo } from '../../../../shared/github/pull-request-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../shared/worktree/github-pr-suppression'
-import { getProviderChecksOutcome } from '../../../../shared/provider-check-summary'
+import type { HostedReviewInfo } from '../hosted-review'
+import type { PRInfo } from '../github/pull-request-types'
+import type { Worktree } from '../worktree/types'
+import { isGitHubPRSuppressed } from '../worktree/github-pr-suppression'
+import { getProviderChecksOutcome } from '../provider-check-summary'
 
 type LinkedReviewMetadataProvider = Exclude<HostedReviewInfo['provider'], 'unsupported'>
 

@@ -1,8 +1,8 @@
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
-import { workflowKey, workflowCapabilities } from './plugin-workflows'
+import { workflowKey } from './plugin-workflows'
 import { z } from 'zod'
-import { pluginCapabilitySchema } from './plugin-capabilities'
+import { pluginCapabilitySchema, workflowCapabilities } from './plugin-capabilities'
 import {
   PLUGIN_AGENT_PROFILE_LIMIT,
   PLUGIN_KEYBINDING_LIMIT,

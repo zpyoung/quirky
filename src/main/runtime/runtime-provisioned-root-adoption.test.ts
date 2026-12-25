@@ -87,6 +87,18 @@ describe('adoptRuntimeProvisionedRoot', () => {
     expect(setWorktreeMeta).not.toHaveBeenCalled()
   })
 
+  it('assigns tags to the adopted root, and refuses a bad name before reading the checkout', async () => {
+    const { value, setWorktreeMeta } = ports([checkout()])
+    value.store.assignWorktreeTags = (_current, change) => [...(change.add ?? [])]
+    const request = { name: 'fix-login', expectedPath: root, expectedRefHead: 'abc123' }
+    await expect(
+      adoptRuntimeProvisionedRoot('repo-vm', { ...request, tags: [' '] }, value)
+    ).rejects.toThrow('invalid_tag_name')
+    expect(setWorktreeMeta).not.toHaveBeenCalled()
+    await adoptRuntimeProvisionedRoot('repo-vm', { ...request, tags: ['urgent'] }, value)
+    expect(setWorktreeMeta.mock.calls[0][1]).toMatchObject({ tags: ['urgent'] })
+  })
+
   it('refuses a project whose root is not the recipe root', async () => {
     const { value } = ports([checkout()])
     await expect(

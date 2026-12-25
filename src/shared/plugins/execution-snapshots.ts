@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { projectScope } from './project-catalog'
 
-const commitHash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-const snapshotKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export const commitHash = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+export const snapshotKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 
 export const snapshotWorkspaceId = z
   .string()

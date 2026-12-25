@@ -141,6 +141,17 @@ export function projectWorkspace(
     : null
 }
 
+/** Throws unless the approved catalog says this workspace belongs to this project. */
+export function requireApprovedWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): void {
+  if (!projectWorkspace(approved, projectKey, workspaceId)) {
+    throw new Error('scope_denied')
+  }
+}
+
 export function profileDataDirectory(profileDirectory: string, pluginKey: string): string {
   if (!isQualifiedPluginKey(pluginKey)) {
     throw new Error('scope_denied')

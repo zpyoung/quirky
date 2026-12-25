@@ -9,7 +9,11 @@ import {
   type ExecutionSnapshotStateResult
 } from '../../shared/plugins/execution-snapshots'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { approvedCatalog, projectWorkspace, type ProjectIdentities } from './plugin-project-scopes'
+import {
+  approvedCatalog,
+  requireApprovedWorkspace,
+  type ProjectIdentities
+} from './plugin-project-scopes'
 
 export type ExecutionSnapshotsPort = {
   readState(query: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
@@ -43,9 +47,7 @@ async function verifyWorkspaceScope(
   }
   const approved = approvedCatalog(await catalog(), plugin.projectScopes!)
   check()
-  if (!projectWorkspace(approved, projectKey, workspaceId)) {
-    throw new Error('scope_denied')
-  }
+  requireApprovedWorkspace(approved, projectKey, workspaceId)
 }
 
 export type AuthorizeWorkstreamRead = (

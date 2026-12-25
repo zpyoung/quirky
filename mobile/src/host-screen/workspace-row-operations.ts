@@ -8,6 +8,7 @@ import {
 } from '../transport/execution-host-scoped-rpc-client'
 import { rpcResultOrThrow } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
+import { salvagedTextList } from '../transport/salvaged-reply-fields'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import type { Worktree } from '../worktree/workspace-list-types'
 
@@ -42,7 +43,8 @@ export const folderWorkspaceCreate = rpcResultOrThrow({
           id: z.string(),
           name: z.string(),
           executionHostId: z.string().nullish(),
-          connectionId: z.string().nullish()
+          connectionId: z.string().nullish(),
+          tags: salvagedTextList('tags')
         })
         .transform((row) => ({ ...row, hostId: getRepoExecutionHostId(row) }))
     })

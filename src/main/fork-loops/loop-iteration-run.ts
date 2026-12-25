@@ -1,4 +1,4 @@
-import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
+import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { IterationPhase, NeedsYouReason } from '../../shared/fork-loops/loop-types'
 import {
   awaitLaunchedAgent,
@@ -8,6 +8,7 @@ import {
   relaunchLoopAgent,
   resolvePane
 } from './loop-agent-session'
+import type { QueueItem } from './loop-database'
 import { readHistory } from './loop-decision-input'
 import type { IterationContext } from './loop-driver-types'
 import { endIteration, type IterationEndHost } from './loop-iteration-end'
@@ -102,8 +103,10 @@ export async function runIteration(
   const end = (
     settlement: IterationOutcome,
     failure?: string,
-    paneHandle?: string
-  ): Promise<void> => endIteration({ ...host, signal }, { ctx, settlement, failure, paneHandle })
+    paneHandle?: string,
+    finished: QueueItem | null = null
+  ): Promise<void> =>
+    endIteration({ ...host, signal }, { ctx, settlement, failure, paneHandle, item: finished })
 
   const hold = (held: HandoffHeld): HandoffHeld => {
     store.updateIteration(loopId, n, attempt, {
@@ -173,7 +176,9 @@ export async function runIteration(
     stopped: () => host.disposed(),
     onSending: () => host.objective.iterationSending(ctx),
     handoff,
-    ...paneWatch
+    ...paneWatch,
+    onNeedsYou: () => host.enterNeedsYou('interactive-prompt'),
+    onResumed: () => host.leaveNeedsYou('sending')
   })
   if (delivery.kind === 'held') {
     return hold({ held: delivery.detail })
@@ -204,12 +209,8 @@ export async function runIteration(
   if (freshForUsage && !ctx.usageBefore) {
     ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
   }
-  await end(settlement, undefined, pane.handle)
+  await end(settlement, undefined, pane.handle, item)
   if (settlement.kind === 'settled') {
     session.settledHere = `${n}.${attempt}`
-  }
-  // an item whose evidence is its own stays in flight until that evidence passes
-  if (item && settlement.kind === 'settled' && !isQueueItemScoped(host.row().config)) {
-    store.setQueueItemState(loopId, item.id, 'done')
   }
 }

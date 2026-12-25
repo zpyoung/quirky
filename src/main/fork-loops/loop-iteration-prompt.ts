@@ -1,13 +1,12 @@
 import { composeIterationPrompt } from '../../shared/fork-loops/loop-prompt'
 import type { IterationPhase, IterationRecord } from '../../shared/fork-loops/loop-types'
 import {
+  abortableSleep,
   errorMessage,
-  isAgentBusy,
-  isUserTyping,
+  LoopAgentAwaitingUserError,
   LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
-  sendAgentPrompt,
-  waitForInputIdle
+  sendAgentPrompt
 } from './loop-agent-session'
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
@@ -15,6 +14,10 @@ import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-ty
 import { uncheckedSince } from './loop-iteration-evidence'
 import type { LoopIterationHandoff } from './loop-iteration-handoff'
 import { loopNotesPath } from './loop-notes-file'
+import { isUserTyping, readAgentActivity, waitForInputIdle } from './loop-pane-activity'
+
+// each retry snapshots the working tree again, so an open dialog is not polled every second
+const OPEN_DIALOG_RETRY_MS = 5_000
 
 /** The prompt for one iteration: the queue item or repeated body plus the carried-over evidence. */
 export function composeLoopPrompt(args: {
@@ -69,9 +72,10 @@ export function unsentOutcome(
 }
 
 /**
- * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
- * vetoed because the user typed after the idle check returns its steer notes and waits again;
- * any other send failure also returns them so the next send carries them.
+ * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
+ * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
+ * steer notes and waits again; any other send failure also returns them so the next send carries them.
+ * The loop needs the user for as long as such a dialog holds the prompt back.
  */
 export async function deliverIterationPrompt(args: {
   deps: LoopDriverDeps
@@ -87,18 +91,32 @@ export async function deliverIterationPrompt(args: {
   onSending?(): Promise<void>
   /** Composes the prompt instead, when the loop has a handoff policy. */
   handoff: LoopIterationHandoff | null
+  onNeedsYou(): void
+  onResumed(): void
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal, handoff } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
+  let needsYou = false
+  const setNeedsYou = (next: boolean): void => {
+    if (next !== needsYou) {
+      needsYou = next
+      if (next) {
+        args.onNeedsYou()
+      } else {
+        args.onResumed()
+      }
+    }
+  }
   for (;;) {
+    let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
     await handoff?.refresh()
     const idleAt = now()
-    if (!isUserTyping(deps, loop.paneKey) && !isAgentBusy(deps.runtime, loop.paneKey)) {
+    if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {
       const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n)
       const composed = handoff?.compose(notes)
       if (composed && 'held' in composed) {
@@ -133,18 +151,21 @@ export async function deliverIterationPrompt(args: {
         handoff?.sending()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         handoff?.sent()
+        setNeedsYou(false)
         return { kind: 'sent', sentAt }
       } catch (error) {
-        const vetoed = error instanceof LoopUserInputDuringSendError
+        const typedOver = error instanceof LoopUserInputDuringSendError
+        dialogOpen = error instanceof LoopAgentAwaitingUserError
         if (!handoff) {
           restoreNotes(deps, loop.id, notes)
-        } else if (vetoed) {
+        } else if (typedOver || dialogOpen) {
           handoff.notSent()
         }
-        if (error instanceof LoopPromptOutcomeUnknownError) {
-          return { kind: 'unconfirmed', message: error.message }
-        }
-        if (!vetoed) {
+        if (!dialogOpen && !typedOver) {
+          setNeedsYou(false)
+          if (error instanceof LoopPromptOutcomeUnknownError) {
+            return { kind: 'unconfirmed', message: error.message }
+          }
           return { kind: 'failed', message: errorMessage(error) }
         }
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
@@ -153,10 +174,23 @@ export async function deliverIterationPrompt(args: {
         return { kind: 'aborted' }
       }
     }
-    args.onPhase('waiting')
-    if (!(await waitForInputIdle(deps, loop.paneKey, signal, args.stopped))) {
+    if (dialogOpen) {
+      setNeedsYou(true)
+      await (deps.sleep ?? abortableSleep)(OPEN_DIALOG_RETRY_MS, signal)
+    } else if (!needsYou) {
+      args.onPhase('waiting')
+    }
+    const idle = await waitForInputIdle(deps, loop.paneKey, signal, args.stopped, (activity) => {
+      // an idle reading does not clear a refused write; only the next write tells
+      if (activity !== 'idle') {
+        setNeedsYou(activity === 'awaiting-user')
+      }
+    })
+    if (!idle) {
       return { kind: 'aborted' }
     }
-    args.onPhase('sending')
+    if (!needsYou) {
+      args.onPhase('sending')
+    }
   }
 }

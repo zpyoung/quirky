@@ -26,6 +26,7 @@ import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agent-launch-recovery'
+import { confirmCreatedWorktreeTags } from '../worktree-create-tags'
 
 type WorktreeAgentLaunchResult = Pick<
   RuntimeWorktreeCreateResult,
@@ -41,10 +42,11 @@ export async function createWorktreeWithAgent(args: {
   flags: Map<string, string | boolean>
   create: Record<string, unknown>
   launch: CliAgentLaunch
+  tags: string[]
   json: boolean
   rawArgs?: readonly string[]
 }): Promise<void> {
-  const { client, flags, create, launch, json, rawArgs } = args
+  const { client, flags, create, launch, tags, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
   if (
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
@@ -83,6 +85,14 @@ export async function createWorktreeWithAgent(args: {
         }
       )
     )
+    if (tags.length > 0) {
+      const { worktree } = created.result
+      created.result.worktree = await confirmCreatedWorktreeTags(
+        client,
+        { worktreeId: worktree.id, worktree },
+        tags
+      )
+    }
     printHookWarning(created.result, json)
     printLineageSummary(created.result, json)
     printResult(created, json, formatWorktreeShow)
@@ -101,7 +111,16 @@ export async function createWorktreeWithAgent(args: {
     ),
     launch.operationId !== undefined
   )
-  const worktree = await showLaunchedWorktree(client, launched.result.worktreeId)
+  const { worktreeId } = launched.result
+  const shown = await showLaunchedWorktree(client, worktreeId)
+  const worktree =
+    tags.length > 0
+      ? await confirmCreatedWorktreeTags(
+          client,
+          { worktreeId, worktree: shown, launch: launched.result },
+          tags
+        )
+      : shown
   const result: WorktreeAgentLaunchResult = {
     ...(worktree
       ? {

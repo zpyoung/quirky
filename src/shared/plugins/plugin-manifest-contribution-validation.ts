@@ -288,6 +288,7 @@ export function validateApi2HostContracts(
   }
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
+    ['sourceSnapshots', 'sourceSnapshots:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],

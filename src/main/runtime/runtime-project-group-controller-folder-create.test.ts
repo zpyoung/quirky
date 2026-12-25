@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
 import type { RuntimeStore } from './runtime-store-contract'
 import { FolderWorkspaceCreateRefusedError } from '../project-groups/folder-workspace-create-refusal'
+import { WorkspaceCreateTagsRefusedError } from '../workspace-create-tags'
 
 const MISSING_PATH = join(tmpdir(), 'quirky-folder-create-missing-9c1f')
 
@@ -54,7 +55,7 @@ function createController() {
     cleanupRemovedFolderWorkspaceState: () => undefined,
     sleepFolderWorkspace: async () => undefined
   })
-  return { controller, createFolderWorkspace, notifyReposChanged }
+  return { controller, store, createFolderWorkspace, notifyReposChanged }
 }
 
 // A launch reads these as "nothing was created", so each must come before the store write and keep
@@ -72,5 +73,51 @@ describe('RuntimeProjectGroupController.createFolderWorkspace refusals', () => {
     await expect(refused).rejects.toMatchObject({ message: code })
     expect(deps.createFolderWorkspace).not.toHaveBeenCalled()
     expect(deps.notifyReposChanged).not.toHaveBeenCalled()
+  })
+})
+
+describe('RuntimeProjectGroupController.createFolderWorkspace tags', () => {
+  it('refuses a bad tag name before storing anything', async () => {
+    const deps = createController()
+    deps.store.assignWorktreeTags = vi.fn(() => [])
+
+    const refused = deps.controller.createFolderWorkspace({
+      projectGroupId: 'group-1',
+      folderPath: tmpdir(),
+      tags: ['x'.repeat(41)]
+    })
+
+    await expect(refused).rejects.toBeInstanceOf(WorkspaceCreateTagsRefusedError)
+    expect(deps.store.assignWorktreeTags).not.toHaveBeenCalled()
+    expect(deps.createFolderWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('stores the names the host catalog resolved', async () => {
+    const deps = createController()
+    deps.store.assignWorktreeTags = () => ['Urgent']
+    deps.createFolderWorkspace.mockImplementation((input) => ({
+      id: 'folder-1',
+      projectGroupId: input.projectGroupId,
+      name: 'Notes',
+      folderPath: tmpdir(),
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      createdAt: 0,
+      updatedAt: 0,
+      tags: input.tags
+    }))
+
+    const created = await deps.controller.createFolderWorkspace({
+      projectGroupId: 'group-1',
+      folderPath: tmpdir(),
+      tags: ['urgent']
+    })
+
+    expect(created.tags).toEqual(['Urgent'])
   })
 })
