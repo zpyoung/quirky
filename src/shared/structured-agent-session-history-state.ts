@@ -15,6 +15,7 @@ import {
   ownItemCount
 } from './structured-agent-session-item-retention'
 import { foldStructuredAgentSubagentRosterPage } from './structured-agent-session-subagent-roster'
+import { foldStructuredAgentLatestWorkflow } from './structured-agent-session-latest-workflow'
 import { admitAgentSessionBackgroundTaskState } from './agent-session-background-task-state-admission'
 import { agentSessionHasOlderTranscript } from './agent-session-context-clear'
 
@@ -48,6 +49,7 @@ export function replacePage(
       : agentSessionHasOlderTranscript(page.items, page.hasOlder),
     status: 'ready',
     subagentRoster: foldStructuredAgentSubagentRosterPage(undefined, page),
+    latestWorkflow: foldStructuredAgentLatestWorkflow({ item: null }, page.items),
     activity: activity ?? null,
     ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
     ...(page.actionablePromptIds !== undefined
