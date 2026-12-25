@@ -361,7 +361,10 @@ describe('driveOwnerDeviation: rejected reply is re-raised once then escalated',
   })
 })
 
-async function submitOwnerReport(capabilities: Record<string, 'off' | 'gated' | 'on'>) {
+async function submitOwnerReport(
+  capabilities: Record<string, 'off' | 'gated' | 'on'>,
+  arrange?: (runner: WatcherRunner, deps: DeviationRoutingDependencies) => void
+) {
   const ledgerStore = memoryLedgerStore()
   recordDeviation({ ledgerStore, now: () => 1, createId: () => 'e1' }, 'watcher-1', deviation)
   const runner = buildRunner({
@@ -371,6 +374,7 @@ async function submitOwnerReport(capabilities: Record<string, 'off' | 'gated' | 
   })
   runner.kind = kindWithOwner(fakeOwner(null, 'plan'))
   const deps = baseDeps(ledgerStore)
+  arrange?.(runner, deps)
   await driveOwnerDeviation(deps, runner, snapshot)
   appendAcceptedOwnerReady(ledgerStore, requireOpenOwnerDeviation(ledgerStore))
   readOwnerReport.mockResolvedValue({
@@ -487,6 +491,39 @@ describe('driveOwnerDeviation: capability approval holds', () => {
     expect(findOldestOpenOwnerDeviation(ledgerStore.read('watcher-1'))?.foldCount).toBe(2)
     expect(sendOwnerTurn).toHaveBeenCalledTimes(2)
     expect(deps.park).not.toHaveBeenCalled()
+  })
+})
+
+describe('driveOwnerDeviation: an action that never started', () => {
+  const capabilities = { plan: 'on', 'owner-intervention': 'on' } as const
+
+  it('re-raises a refused dispatch once, then escalates instead of resolving the deviation', async () => {
+    const { ledgerStore, runner, deps } = await submitOwnerReport(capabilities, (_runner, deps) =>
+      vi
+        .mocked(deps.actions.execute)
+        .mockResolvedValue({ refused: 'capability-invalid: unresolved-attempt' })
+    )
+    const rewoken = requireOpenOwnerDeviation(ledgerStore)
+    expect(rewoken.foldCount).toBe(2)
+    expect(sentOwnerTurnText(1)).toContain('capability-invalid: unresolved-attempt')
+
+    appendAcceptedOwnerReady(ledgerStore, rewoken)
+    await driveOwnerDeviation(deps, runner, snapshot)
+    expect(sendOwnerTurn).toHaveBeenCalledTimes(2)
+    expect(deps.park).toHaveBeenCalledTimes(1)
+    expect(findOldestOpenOwnerDeviation(ledgerStore.read('watcher-1'))).toBeNull()
+  })
+
+  it('holds the owner action on a preflight its adapter opted into', async () => {
+    const { ledgerStore, deps } = await submitOwnerReport(capabilities, (runner) => {
+      runner.kind = {
+        ...kindWithOwner({ ...fakeOwner(null, 'plan'), preflightsActions: true }),
+        preflight: async () => ({ verdict: 'hold', reason: 'local-changes' })
+      }
+    })
+    expect(deps.actions.execute).not.toHaveBeenCalled()
+    expect(requireOpenOwnerDeviation(ledgerStore).foldCount).toBe(2)
+    expect(sentOwnerTurnText(1)).toContain('local-changes')
   })
 })
 

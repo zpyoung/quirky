@@ -102,6 +102,11 @@ const CURRENT_SERVER = [
 ]
 /** A server from before #30605: it advertises no disk check and serves no `files.writeIfUnchanged`. */
 const PRE_DISK_CHECK_SERVER = [FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY]
+/** Its disk check ignores `requireLosslessUtf8`. */
+const V1_DISK_CHECK_SERVER = [
+  FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY,
+  FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY
+]
 const PAIRING_REVISION = 7
 
 /** A desktop whose workspace runs on `env-a`, wired to that server's runtime the way the transport is. */
@@ -294,18 +299,20 @@ describe("a phone's Markdown tab on a paired server's workspace", () => {
     expect(serverCalls).toEqual(['files.read', 'status.get', 'files.read'])
   })
 
-  it('sends a phone save straight to a v1 server guard, without reading first', async () => {
-    const { desktop, serverCalls } = await desktopOnServer('local', [
-      FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY,
-      FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY
-    ])
+  it('reads before a save on a v1 server, whose guard cannot check the encoding', async () => {
+    const { desktop, serverCalls } = await desktopOnServer('local', V1_DISK_CHECK_SERVER)
     await desktop.saveMobileMarkdownTab(
       `id:${TEST_WORKTREE_ID}`,
       readme,
       hashMarkdownContent('# Notes\n'),
       '# Phone\n'
     )
-    expect(serverCalls).toEqual(['files.read', 'status.get', 'files.writeIfUnchanged'])
+    expect(serverCalls).toEqual([
+      'files.read',
+      'status.get',
+      'files.read',
+      FILE_WRITE_IF_UNCHANGED_METHOD
+    ])
     expect(await readFile(readme, 'utf8')).toBe('# Phone\n')
   })
 
@@ -348,6 +355,62 @@ describe("a phone's Markdown tab on a paired server's workspace", () => {
       )
     ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
     expect(await readFile(readme, 'utf8')).toBe('# Notes\n')
+  })
+})
+
+describe("a phone's Markdown tab on a file that is not UTF-8", () => {
+  const latin1 = Buffer.from('caf\u00e9 one\n', 'latin1')
+
+  it('reads it read-only on this machine and refuses a save, keeping its bytes', async () => {
+    await writeFile(readme, latin1)
+    const runtime = await runtimeOnHost('local')
+
+    const read = await runtime.readMobileMarkdownTab(`id:${TEST_WORKTREE_ID}`, readme)
+    expect(read).toMatchObject({ editable: false, readOnlyReason: 'unsupported_encoding' })
+    await expect(
+      runtime.saveMobileMarkdownTab(
+        `id:${TEST_WORKTREE_ID}`,
+        readme,
+        read.version,
+        read.content.replace('one', 'two')
+      )
+    ).rejects.toThrow("This file isn't UTF-8")
+    expect(await readFile(readme)).toEqual(latin1)
+  })
+
+  it.each([
+    ['current', CURRENT_SERVER],
+    ['v1 disk check', V1_DISK_CHECK_SERVER],
+    ['pre-disk-check', PRE_DISK_CHECK_SERVER]
+  ])('refuses a save on a %s paired server, keeping its bytes', async (_name, capabilities) => {
+    await writeFile(readme, latin1)
+    const { desktop } = await desktopOnServer('local', capabilities)
+
+    const read = await desktop.readMobileMarkdownTab(`id:${TEST_WORKTREE_ID}`, readme)
+    await expect(
+      desktop.saveMobileMarkdownTab(
+        `id:${TEST_WORKTREE_ID}`,
+        readme,
+        read.version,
+        read.content.replace('one', 'two')
+      )
+    ).rejects.toThrow("This file isn't UTF-8")
+    expect(await readFile(readme)).toEqual(latin1)
+  })
+
+  it('still saves a UTF-8 file that really contains U+FFFD', async () => {
+    await writeFile(readme, 'a \uFFFD one\n')
+    const runtime = await runtimeOnHost('local')
+
+    const read = await runtime.readMobileMarkdownTab(`id:${TEST_WORKTREE_ID}`, readme)
+    expect(read.editable).toBe(true)
+    await runtime.saveMobileMarkdownTab(
+      `id:${TEST_WORKTREE_ID}`,
+      readme,
+      read.version,
+      'a \uFFFD two\n'
+    )
+    expect(await readFile(readme, 'utf8')).toBe('a \uFFFD two\n')
   })
 })
 

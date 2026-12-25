@@ -233,6 +233,50 @@ describe('Heimdall dispatch write-ahead lifecycle', () => {
     expect(world.budgetClock.open).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { label: 'an unresolved start that may still have a live worker', dispatchId: undefined },
+    {
+      label: 'any unresolved attempt once the concurrency policy declines',
+      dispatchId: 'dispatch-1',
+      allowConcurrent: false
+    }
+  ])('refuses an action dispatch behind $label', async ({ dispatchId, allowConcurrent }) => {
+    const adapter = { dispatchWorker: vi.fn(), recoverDispatch: vi.fn() }
+    const world = harness(adapter)
+    const attempted = {
+      eventId: 'attempt-event',
+      watcherId: ENROLLMENT.watcherId,
+      atMs: 1,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'attempt',
+      attemptId: 'attempt-next',
+      fingerprint: 'next-fingerprint',
+      action: ACTION,
+      state: 'attempted'
+    } as const satisfies LedgerEntry
+    world.entries.push(
+      {
+        ...attempted,
+        eventId: 'unresolved-event',
+        attemptId: 'attempt-unresolved',
+        fingerprint: 'unresolved-fingerprint',
+        state: 'settled',
+        effect: 'indeterminate',
+        ...(dispatchId === undefined ? {} : { dispatchId })
+      },
+      attempted
+    )
+
+    await expect(
+      world.lifecycle.dispatchAttempt(attempted, {
+        ...input('next-fingerprint'),
+        ...(allowConcurrent === undefined ? {} : { allowConcurrent })
+      })
+    ).resolves.toMatchObject({ status: 'refused', detail: 'unresolved-attempt' })
+    expect(adapter.dispatchWorker).not.toHaveBeenCalled()
+  })
+
   it('settles a pre-dispatch refusal without blocking later work', async () => {
     const adapter = {
       dispatchWorker: vi

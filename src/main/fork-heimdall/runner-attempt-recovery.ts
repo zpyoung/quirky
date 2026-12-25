@@ -24,7 +24,7 @@ export type WatcherAttemptRecoveryDependencies = {
     runner: WatcherRunner,
     snapshot: Snapshot<unknown>,
     attempt: AttemptEntry
-  ): Promise<boolean>
+  ): Promise<unknown>
 }
 
 /** Resolves write-ahead gaps without guessing whether an unmarked side effect is safe to repeat. */

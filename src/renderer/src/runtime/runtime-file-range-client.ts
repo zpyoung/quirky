@@ -38,6 +38,13 @@ function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAddress | 
 
 export type RuntimeFileSnapshot = PathStat & { ctime?: number }
 
+export function isSameFileVersion(
+  before: RuntimeFileSnapshot,
+  after: RuntimeFileSnapshot
+): boolean {
+  return after.size === before.size && after.mtime === before.mtime && after.ctime === before.ctime
+}
+
 export function statRemoteRuntimeFile(
   remote: RuntimeRemoteFileAddress
 ): Promise<RuntimeFileSnapshot> {

@@ -26,7 +26,12 @@ import type {
 } from '../../shared/workspace-session-state-types'
 import { findListedEditorFile } from './mobile-session-editor-projection'
 
-export type MarkdownDiskFile = { content: string; byteLength: number }
+export type MarkdownDiskFile = {
+  content: string
+  byteLength: number
+  /** Set only by a reader that saw the raw bytes; decoded text cannot tell. */
+  notUtf8?: boolean
+}
 
 type MarkdownFileAddress = Pick<
   PersistedOpenFile,
@@ -132,7 +137,9 @@ export async function readMarkdownTabFromDisk(
     MOBILE_MARKDOWN_READ_MAX_BYTES + READ_SLACK_BYTES
   )
   const preview = truncateMobileMarkdownRead(disk.content)
-  const reason = readOnlyReason(tab, file, disk.byteLength)
+  const reason =
+    readOnlyReason(tab, file, disk.byteLength) ??
+    (disk.notUtf8 ? 'unsupported_encoding' : undefined)
   return {
     tabId: tab.id,
     filePath: file.filePath,
@@ -202,10 +209,16 @@ async function saveOnce(
     throw new Error('conflict')
   }
   const written = await io.writeFileIfUnchanged(worktreeId, file, content, {
-    expectedSignature: getDiskBaselineSignature(disk.content)
+    expectedSignature: getDiskBaselineSignature(disk.content),
+    requireLosslessUtf8: true
   })
   if (!written.ok) {
-    throw new Error('conflict')
+    // Why a sentence: phones show the message as is.
+    throw new Error(
+      written.diskConflict === 'not-utf8'
+        ? "This file isn't UTF-8, so it can't be saved from the phone."
+        : 'conflict'
+    )
   }
   return { ...saved, content }
 }

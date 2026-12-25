@@ -249,38 +249,41 @@ export async function driveOwnerDeviation(
 
   // An owner intervention needs both the adapter action's native permission and owner authority.
   // Gate the untouched adapter action first so owner-intervention:on cannot bypass e.g. plan:off.
-  const nativeVerdict = gateRunnerAction(runner, outcome.action, snapshot, ledger)
-  if (nativeVerdict.verdict !== 'allow') {
-    return handleActionGate(
-      deps,
-      runner,
-      snapshot,
-      ledger,
-      deviation,
-      pending,
-      location,
-      outcome.action,
-      nativeVerdict
-    )
-  }
-
   const ownerAction = { ...outcome.action, capability: OWNER_INTERVENTION_CAPABILITY }
-  const ownerVerdict = gateRunnerAction(runner, ownerAction, snapshot, ledger)
-  if (ownerVerdict.verdict !== 'allow') {
-    return handleActionGate(
-      deps,
-      runner,
-      snapshot,
-      ledger,
-      deviation,
-      pending,
-      location,
-      ownerAction,
-      ownerVerdict
-    )
+  for (const action of [outcome.action, ownerAction]) {
+    let verdict = gateRunnerAction(runner, action, snapshot, ledger)
+    if (verdict.verdict === 'allow' && action === ownerAction && owner.preflightsActions) {
+      verdict = (await runner.kind.preflight?.(action, snapshot, ledger, { enrollment })) ?? verdict
+    }
+    if (verdict.verdict !== 'allow') {
+      return handleActionGate(
+        deps,
+        runner,
+        snapshot,
+        ledger,
+        deviation,
+        pending,
+        location,
+        action,
+        verdict
+      )
+    }
   }
 
   const applied = await deps.actions.execute(runner, snapshot, ownerAction)
+  if (typeof applied === 'object') {
+    openOwnerInterval(deps.budgetClock, runner)
+    return handleRejection(
+      deps,
+      runner,
+      snapshot,
+      deps.ledgerRecord.ledgerStore.read(enrollment.watcherId),
+      deviation,
+      pending,
+      location,
+      applied.refused
+    )
+  }
   if (applied) {
     resolveDeviation(deps.ledgerRecord, enrollment.watcherId, pending)
   }
