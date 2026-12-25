@@ -284,6 +284,9 @@ export class NeedsYouLedger {
       }
       return 'direct'
     }
+    if (input.kind === 'permission' && this.youWithdrew(input)) {
+      return 'direct'
+    }
     const at = this.now()
     const saved = this.deps.persistence.save({
       ...input,
@@ -300,6 +303,18 @@ export class NeedsYouLedger {
     })
     this.emit(saved)
     return 'direct'
+  }
+
+  /** Stopping an idle agent leaves its row waiting, so its source keeps reporting the wait you ended. */
+  private youWithdrew({ holdKey, originalText }: InboxItemInput): boolean {
+    const ended = this.deps.persistence.findByHoldKey(holdKey, ['resolved'])
+    return (
+      ended?.hostId === this.deps.hostId &&
+      ended.resolution?.by === 'you' &&
+      ended.resolution.reason === 'withdrawn' &&
+      // one waiting episode can move on to another request under the same key
+      ended.originalText === originalText
+    )
   }
 
   /**
