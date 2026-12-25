@@ -262,7 +262,7 @@ it('ties two reviewers of a folder to their own launches, also after a restart, 
   }
 })
 
-it('records what names no reviewer of the stage without giving it to one, and the gate reads it as before', async () => {
+it('takes a reviewer from its launch, but gives a verdict with an ID of no reviewer here to nobody', async () => {
   const f = new FolderRuns()
   const other = await f.start('other', [stageOf('sort')])
   const elsewhere = handoffIdIn(await f.review(other, 'sort'))
@@ -280,6 +280,7 @@ it('records what names no reviewer of the stage without giving it to one, and th
   })
   await (await f.tools()).tick()
   await f.review(runId, 'check')
+  const reviewer = f.stage(runId, 'check').sessions.at(-1)?.sessionId
 
   await f.verdict(runId, 'check', undefined)
   await f.verdict(runId, 'check', 'made-up')
@@ -291,7 +292,7 @@ it('records what names no reviewer of the stage without giving it to one, and th
   })
   const reviews = f.reviews(runId).filter(({ stageId }) => stageId === 'check')
   expect(reviews).toMatchObject([
-    { sessionId: 'tool:trusted-local:runtime', ...unknown('session_unknown') },
+    { sessionId: reviewer, chargeIds: [expect.any(String)] },
     { sessionId: 'unresolved:handoff_id_unknown', ...unknown('handoff_id_unknown') },
     { sessionId: 'unresolved:handoff_id_unknown', ...unknown('handoff_id_unknown') },
     {
@@ -308,9 +309,8 @@ it('gives a reviewer with a handoff one ID, and refuses the one it replaced', as
   const f = new FolderRuns()
   const runId = await f.start('tidy', [stageOf('sort', { handoff: { policy: 'clean' } })])
   const author = handoffIdIn(f.newest('work'))
-  // The author may still report, and is on record as the author.
-  await f.verdict(runId, 'sort', author)
-  expect(f.reviews(runId).at(-1)?.chargeIds).toEqual({ unknown: 'handoff_id_of_an_author' })
+  await expect(f.verdict(runId, 'sort', author)).rejects.toThrow('reviewer_is_author')
+  expect(f.reviews(runId)).toEqual([])
 
   const lostStart = await f.review(runId, 'sort')
   const lost = handoffIdIn(lostStart)
