@@ -1,4 +1,3 @@
-import { createInterface } from 'node:readline'
 import { readInjectedAgentSessionId } from '../../shared/agent-session-caller-env'
 import {
   pluginCommandText as commandText,
@@ -13,30 +12,14 @@ import type {
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getRepeatedStringFlag, getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
+import {
+  confirmAtTerminal,
+  processTerminal,
+  type ApprovalTerminal
+} from './plugin-approval-terminal'
 import { readPluginSystem } from './plugin-system'
 
 const OPENED_IN_APP = 'Finish approving this in Quirky, Settings, Plugins.'
-
-type ApprovalTerminal = {
-  /** True when both stdin and stdout are a person's terminal. */
-  interactive: () => boolean
-  ask: (question: string) => Promise<string>
-}
-
-const processTerminal: ApprovalTerminal = {
-  interactive: () => Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  ask: (question) =>
-    new Promise((resolve) => {
-      const rl = createInterface({ input: process.stdin, output: process.stdout })
-      // Without a SIGINT listener readline only pauses on Ctrl-C, leaving the prompt hanging.
-      rl.on('SIGINT', () => rl.close())
-      rl.on('close', () => resolve(''))
-      rl.question(question, (answer) => {
-        resolve(answer)
-        rl.close()
-      })
-    })
-}
 
 type BaseReview = {
   pluginKey: string
@@ -147,17 +130,6 @@ async function openedInApp(
   }
 }
 
-async function confirm(terminal: ApprovalTerminal, what: string): Promise<boolean> {
-  if (!terminal.interactive()) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Approving needs an interactive terminal on stdin and stdout.'
-    )
-  }
-  const answer = await terminal.ask(`Type yes to allow ${what}: `)
-  return answer.trim().toLowerCase() === 'yes'
-}
-
 async function pendingBaseReview(
   ctx: HandlerContext,
   pluginKey: string
@@ -186,7 +158,7 @@ async function reviewBaseConsent(
         : [])
     ].join('\n')
   )
-  if (!entry.consentFingerprint || !(await confirm(terminal, 'the plugin'))) {
+  if (!entry.consentFingerprint || !(await confirmAtTerminal(terminal, 'the plugin'))) {
     return false
   }
   await ctx.client.call('plugins.consent', {
@@ -256,7 +228,7 @@ async function reviewExtension(
     throw new RuntimeClientError('not_found', `No such module: ${unknown.map(visible).join(', ')}.`)
   }
   const what = `its code to run with ${modules.join(', ')} on${allowUntested ? ', untested versions included' : ''}`
-  if (!off && !(await confirm(terminal, what))) {
+  if (!off && !(await confirmAtTerminal(terminal, what))) {
     console.log('Not approved. Nothing changed.')
     return
   }
@@ -373,7 +345,7 @@ export function pluginApprove(terminal: ApprovalTerminal = processTerminal): Com
         console.log(`Can't be approved: ${row.problem ?? 'unavailable'}.`)
       } else if (row.state === 'approved') {
         console.log('Already approved.')
-      } else if (await confirm(terminal, 'this agent')) {
+      } else if (await confirmAtTerminal(terminal, 'this agent')) {
         const outcome = await decide(ctx, {
           pluginKey,
           subject: row.subject,
