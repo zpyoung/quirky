@@ -1,0 +1,171 @@
+import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
+import type {
+  LoopBudgetAmount,
+  LoopBudgetOperationView,
+  LoopBudgetReport,
+  LoopBudgetSummary
+} from '../../shared/fork-loops/loop-budget-report'
+
+const MICROS_PER_DOLLAR = 1_000_000
+const MS_PER_MINUTE = 60_000
+const SMALLEST_SHOWN_CENT = 0.01
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
+function formatDollars(micros: number): string {
+  const dollars = micros / MICROS_PER_DOLLAR
+  return dollars > 0 && dollars < SMALLEST_SHOWN_CENT
+    ? `$${dollars.toFixed(6).replace(/0+$/, '')}`
+    : `$${dollars.toFixed(2)}`
+}
+
+function formatMinutes(ms: number): string {
+  const minutes = ms / MS_PER_MINUTE
+  return minutes > 0 && minutes < 1 ? `${Math.ceil(ms / 1000)}s` : `${Math.round(minutes)}m`
+}
+
+function formatSpent(
+  amount: LoopBudgetAmount,
+  format: (value: number) => string,
+  empty: string
+): string {
+  if (amount.spent === null) {
+    return amount.remainingIsUpperBound ? 'unknown' : empty
+  }
+  return `${amount.remainingIsUpperBound ? 'at least ' : ''}${format(amount.spent)}`
+}
+
+function formatAmount(
+  label: string,
+  amount: LoopBudgetAmount,
+  format: (value: number) => string
+): string {
+  const parts = [
+    `${label}: ${formatSpent(amount, format, 'nothing yet')}${amount.limit === null ? '' : ` of ${format(amount.limit)}`}`
+  ]
+  if (amount.held === null) {
+    parts.push('held: unknown')
+  } else if (amount.held > 0) {
+    parts.push(`held: ${format(amount.held)}`)
+  }
+  if (amount.limit !== null) {
+    parts.push(
+      amount.remaining === null
+        ? 'remaining: unknown'
+        : `remaining: ${amount.remainingIsUpperBound ? 'at most ' : ''}${format(amount.remaining)}`
+    )
+  }
+  return parts.join('  ')
+}
+
+function formatCount({ used, limit }: { used: number; limit: number | null }): string {
+  return limit === null ? `${used}` : `${used}/${limit}`
+}
+
+const ENFORCED_WHEN: Record<LoopBudgetSummary['enforcement'][number]['when'], string> = {
+  'before-dispatch': 'before work starts',
+  'between-turns': 'between turns',
+  'in-flight': 'while work runs'
+}
+
+export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
+  const { counts } = budget
+  const unknown = counts.unavailable
+  return [
+    formatAmount('Cost', budget.costMicros, formatDollars),
+    ...(unknown > 0 ? [`Cost unknown for ${plural(unknown, 'operation')}`] : []),
+    ...(counts.partial > 0
+      ? [`Cost only partly measured for ${plural(counts.partial, 'operation')}`]
+      : []),
+    ...(budget.assumedMicros > 0
+      ? [`Entered by hand: ${formatDollars(budget.assumedMicros)}`]
+      : []),
+    formatAmount('Active time', budget.activeMs, formatMinutes),
+    ...(budget.externalWaitMs > 0
+      ? [`Waiting, not counted: ${formatMinutes(budget.externalWaitMs)}`]
+      : []),
+    `Iterations started: ${formatCount(budget.iterations)}  Resets: ${formatCount(budget.resets)}  Running now: ${formatCount(budget.concurrency)}`,
+    ...(budget.enforcement.length > 0
+      ? [
+          `Limits checked: ${budget.enforcement
+            .map(({ limit, when }) => `${limit} ${ENFORCED_WHEN[when]}`)
+            .join(', ')}`
+        ]
+      : []),
+    ...budget.unmeasured.map(
+      ({ operationId, kind, n }) =>
+        `Needs an answer: usage of ${kind}${n === null ? '' : ` in iteration ${n}`} was not measured (${operationId})`
+    )
+  ]
+}
+
+function formatOperation(operation: LoopBudgetOperationView): string {
+  const { n, attempt, costMicros, quality, activeMs, heldMicros, explanation } = operation
+  const at = n === null ? '-' : attempt ? `#${n}.${attempt}` : `#${n}`
+  const cost =
+    operation.kind === 'check' || operation.kind === 'tool'
+      ? 'no model cost'
+      : costMicros === null
+        ? quality === 'unavailable'
+          ? 'cost unknown'
+          : 'no cost'
+        : `${quality === 'partial' ? 'at least ' : ''}${formatDollars(costMicros)} ${quality}`
+  return [
+    `  ${at}  ${operation.kind}  ${operation.state}  ${cost}`,
+    ...(heldMicros ? [`held ${formatDollars(heldMicros)}`] : []),
+    activeMs === null ? 'time unknown' : formatMinutes(activeMs),
+    ...(explanation ? [explanation] : [])
+  ].join('  ')
+}
+
+export function formatLoopBudgetReport(report: LoopBudgetReport): string {
+  return [
+    ...formatLoopBudgetLines(report.summary),
+    ...(report.operations.length > 0 ? ['Work, newest first:'] : []),
+    ...report.operations.map(formatOperation),
+    ...(report.omittedOperations > 0
+      ? [`  ${plural(report.omittedOperations, 'older operation')} not shown`]
+      : []),
+    ...(report.events.length > 0 ? ['Changes and refusals:'] : []),
+    ...report.events.map(
+      ({ at, kind, detail, by }) => `  ${new Date(at).toISOString()}  ${kind}  ${detail}  (${by})`
+    )
+  ].join('\n')
+}
+
+function formatAttempt(attempt: LoopAttempt): string[] {
+  const { n, claimed, verified, cost, evidence, disposition, actionTaken } = attempt
+  const { measurement } = verified
+  const seen = verified.observations
+    .filter(({ source }) => source !== 'measure' || measurement === null)
+    .map(({ id, outcome, summary }) => `${id} ${outcome}${summary ? ` (${summary})` : ''}`)
+  return [
+    `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatDollars(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
+    ...(measurement ? [`  Measured: ${measurement.value} ${measurement.unit}`] : []),
+    ...(seen.length > 0 ? [`  Verified: ${seen.join(', ')}`] : []),
+    ...(claimed.approach ? [`  Agent says it tried: ${claimed.approach}`] : []),
+    ...(claimed.hypothesis ? [`  Agent's reason: ${claimed.hypothesis}`] : []),
+    ...(evidence.length > 0
+      ? [`  Evidence: ${evidence.map(({ kind, ref }) => `${kind} ${ref}`).join(', ')}`]
+      : []),
+    `  Then: ${actionTaken ?? 'nothing yet'}`
+  ]
+}
+
+export function formatLoopAttempts({ attempts, omitted, findings }: LoopAttemptReport): string {
+  if (attempts.length === 0 && omitted === 0) {
+    return 'No attempts recorded.'
+  }
+  return [
+    ...(omitted > 0 ? [`${plural(omitted, 'older attempt')} not shown`] : []),
+    ...attempts.flatMap(formatAttempt),
+    ...(findings.length > 0 ? ['Signs to look at (the loop does not act on these):'] : []),
+    ...findings.map(
+      ({ signal, confidence, evidence }) =>
+        `  ${signal}  ${confidence} confidence  attempts ${evidence.attempts.map(({ n, attempt }) => `${n}.${attempt}`).join(', ')}`
+    )
+  ].join('\n')
+}

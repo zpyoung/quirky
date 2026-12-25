@@ -1,0 +1,41 @@
+import type { ObservationReason } from '../../shared/fork-loops/loop-decision-rules'
+import type { LoopBudgetRefusal } from '../../shared/fork-loops/loop-budget-allocation'
+import type { BudgetQuality } from '../../packages/plugin-sdk/budget-reservations'
+
+/** What one model call cost. Null is unknown, never zero. */
+export type LoopCallUsage = { costUsd: number | null; quality: BudgetQuality }
+
+export type LoopMeteredCall = {
+  /** A `check` is a shell command, which costs time and no money. */
+  kind: 'check' | 'evaluator'
+  signalId: string
+  timeoutMs: number
+}
+
+export type LoopCallGrant = {
+  /** The most this call may spend, to pass on to a provider that can enforce it; null is no bound. */
+  maxCostUsd: number | null
+  /** Call it before settling, also after a failure. A model call that never does is unmeasured. */
+  report(usage: LoopCallUsage): void
+}
+
+export type LoopCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: LoopBudgetRefusal }
+
+/** Runs a call the worker didn't make under the loop's budget, or refuses it before it starts. */
+export type LoopCallMeter = {
+  run<T>(
+    call: LoopMeteredCall,
+    execute: (grant: LoopCallGrant) => Promise<T>
+  ): Promise<LoopCallOutcome<T>>
+}
+
+/** One measuring round. `verify` and `confirm` may use what was kept back for final checks. */
+export type LoopCallRound = { loopId: string; reason: ObservationReason }
+
+/** For loops without a budget ledger. */
+export const UNMETERED_CALLS: LoopCallMeter = {
+  run: async (_call, execute) => ({
+    ok: true,
+    value: await execute({ maxCostUsd: null, report: () => undefined })
+  })
+}

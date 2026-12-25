@@ -1,5 +1,16 @@
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_DECISIONS_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
+import {
+  missingLoopSettingCapability,
+  type LoopSettingCapability
+} from '../../shared/fork-loops/loop-config-capabilities'
+import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
 import {
   defaultSessionPolicyForPreset,
   type LoopConfig,
@@ -21,8 +32,12 @@ import {
 } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
-import { resolveHeimdallWorkspaceSelector } from '../fork-heimdall/watcher-row'
+import { readAdaptiveOptions, withoutDoneFlags, type LoopGoalSource } from './adaptive-options'
+import { LOOP_BUDGET_HANDLERS } from './budget-commands'
+import { readBudgetOptions } from './budget-options'
+import { LOOP_DECISION_HANDLERS } from './decision-commands'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
+import { resolveLoopWorktreeId } from './loop-worktree-argument'
 
 type Flags = Map<string, string | boolean>
 
@@ -32,7 +47,7 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-async function requireLoopsCapability(context: HandlerContext): Promise<void> {
+async function requireLoopsCapability(context: HandlerContext): Promise<readonly string[]> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   if (!status.result.capabilities?.includes(LOOPS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -40,6 +55,42 @@ async function requireLoopsCapability(context: HandlerContext): Promise<void> {
       'The running Quirky runtime does not support loops. Update or restart Quirky and try again.'
     )
   }
+  return status.result.capabilities
+}
+
+const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
+  [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
+  [LOOPS_BUDGET_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
+  [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file."
+}
+
+type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget'>
+
+/** The goal and budget the flags ask for, refused here when the host would reject or drop them. */
+async function readGoalSettings(
+  flags: Flags,
+  capabilities: readonly string[],
+  source: LoopGoalSource & { currentBudget?: LoopConfig['budget'] }
+): Promise<GoalSettings> {
+  const adaptive = await readAdaptiveOptions(flags, source)
+  const requestedBudget = readBudgetOptions(flags, source.currentBudget)
+  const budget = adaptive === null && source.currentBudget ? null : requestedBudget
+  const staysAdaptive = adaptive ?? (adaptive === undefined && source.current?.adaptive)
+  if (requestedBudget && !staysAdaptive) {
+    throw invalid(BUDGET_NEEDS_ADAPTIVE)
+  }
+  const settings: GoalSettings = {
+    ...(adaptive === undefined ? {} : { adaptive }),
+    ...(budget === undefined ? {} : { budget })
+  }
+  const missing = missingLoopSettingCapability(settings, capabilities)
+  if (missing) {
+    throw new RuntimeClientError('incompatible_runtime', MISSING_SETTING_TEXT[missing])
+  }
+  return settings
 }
 
 function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
@@ -211,14 +262,6 @@ function buildCreateDraft(flags: Flags): CreateDraft {
   }
 }
 
-async function resolveWorktreeId(context: HandlerContext, requested: string): Promise<string> {
-  const selector = await resolveHeimdallWorkspaceSelector(requested, context.cwd, context.client)
-  const response = await context.client.call<{ worktree: { id: string } }>('worktree.show', {
-    worktree: selector
-  })
-  return response.result.worktree.id
-}
-
 function requireLoopId(flags: Flags): string {
   return getRequiredStringFlag(flags, 'loop-id')
 }
@@ -227,8 +270,12 @@ function requireLoopId(flags: Flags): string {
  * Builds a partial config patch from the edit flags, merging each touched section with the
  * loop's current config because the runtime replaces whole sections rather than fields.
  */
-function buildEditPatch(flags: Flags, current: LoopConfig): LoopEditPatch {
-  const patch: LoopEditPatch = {}
+function buildEditPatch(flags: Flags, current: LoopConfig, goal: GoalSettings): LoopEditPatch {
+  const patch: LoopEditPatch = { ...goal }
+  if (goal.adaptive && (current.done.check || current.done.evaluator)) {
+    // the goal took these over as its signals
+    patch.done = {}
+  }
   const name = getOptionalStringFlag(flags, 'name')
   if (name !== undefined) {
     patch.name = name
@@ -373,15 +420,20 @@ async function callLoopMutation(
 
 export const LOOP_HANDLERS: Record<string, CommandHandler> = {
   'loop create': async (context) => {
-    await requireLoopsCapability(context)
-    const draft = buildCreateDraft(context.flags)
-    const worktreeId = await resolveWorktreeId(
+    const capabilities = await requireLoopsCapability(context)
+    const goal = await readGoalSettings(context.flags, capabilities, {
+      cwd: context.cwd,
+      isQueue: context.flags.get('preset') === 'queue'
+    })
+    const draft = buildCreateDraft(goal.adaptive ? withoutDoneFlags(context.flags) : context.flags)
+    const worktreeId = await resolveLoopWorktreeId(
       context,
       getOptionalStringFlag(context.flags, 'worktree') ?? 'current'
     )
     const created = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.create, {
       worktreeId,
       ...draft.input,
+      config: { ...draft.input.config, ...goal },
       ...(draft.queueItems.length === 0 ? {} : { queueItems: draft.queueItems })
     })
     printResult(created, context.json, (loop) => formatLoopChange('Started', loop))
@@ -390,7 +442,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     await requireLoopsCapability(context)
     const requested = getOptionalStringFlag(context.flags, 'worktree')
     const worktreeId =
-      requested === undefined ? undefined : await resolveWorktreeId(context, requested)
+      requested === undefined ? undefined : await resolveLoopWorktreeId(context, requested)
     const response = await context.client.call<LoopSnapshot[]>(
       LOOPS_CHANNELS.list,
       worktreeId === undefined ? {} : { worktreeId }
@@ -398,11 +450,11 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, formatLoopList)
   },
   'loop show': async (context) => {
-    await requireLoopsCapability(context)
+    const capabilities = await requireLoopsCapability(context)
     const response = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.get, {
       loopId: requireLoopId(context.flags)
     })
-    printResult(response, context.json, formatLoopDetail)
+    printResult(response, context.json, (loop) => formatLoopDetail(loop, capabilities))
   },
   'loop pause': async (context) => {
     await requireLoopsCapability(context)
@@ -448,10 +500,32 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'loop edit': async (context) => {
-    await requireLoopsCapability(context)
+    const capabilities = await requireLoopsCapability(context)
     const loopId = requireLoopId(context.flags)
-    const current = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })
-    const patch = buildEditPatch(context.flags, current.result.config)
-    await callLoopMutation(context, LOOPS_CHANNELS.edit, { loopId, patch }, 'Edited')
-  }
+    const { flags, cwd } = context
+    const { result: current } = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.get, {
+      loopId
+    })
+    const { config, revisions } = current
+    const goal = await readGoalSettings(flags, capabilities, {
+      cwd,
+      isQueue: config.promptSource.kind === 'queue',
+      current: config,
+      currentBudget: config.budget
+    })
+    const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
+    const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)
+    const expectedRevision =
+      capabilities.includes(LOOPS_DECISIONS_RUNTIME_CAPABILITY) && revisions
+        ? { expectedRevision: revisions.config }
+        : {}
+    await callLoopMutation(
+      context,
+      LOOPS_CHANNELS.edit,
+      { loopId, patch, ...expectedRevision },
+      'Edited'
+    )
+  },
+  ...LOOP_BUDGET_HANDLERS,
+  ...LOOP_DECISION_HANDLERS
 }

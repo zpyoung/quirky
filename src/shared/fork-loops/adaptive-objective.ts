@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { structuralValuesEqualIgnoringUndefined } from '../structural-value-equality'
+import { LoopRubricSchema } from './loop-rubric'
 
 export const ADAPTIVE_LOOP_VERSION = 1
 /** The id observations of an Improve or Maintain metric are filed under; no signal may take it. */
@@ -51,7 +52,8 @@ export const AcceptanceSignalSchema = z
     runWhen: z.enum(['every-iteration', 'on-claim']),
     probe: z.discriminatedUnion('kind', [
       CommandProbeSchema,
-      z.object({ kind: z.literal('evaluator'), condition: z.string().min(1) }).strict()
+      z.object({ kind: z.literal('evaluator'), condition: z.string().min(1) }).strict(),
+      z.object({ kind: z.literal('rubric'), rubric: LoopRubricSchema }).strict()
     ]),
     requirementIds: z.array(z.string().min(1)).optional()
   })
@@ -178,6 +180,26 @@ function requirementIssues(objective: CompleteObjective): SchemaIssue[] {
   return issues
 }
 
+/** A test report is what the host saw when it ran a command, so there has to be one. */
+function checkOutputIssues(
+  { signals }: CompleteObjective,
+  constraints: readonly HardConstraint[] | undefined
+): SchemaIssue[] {
+  if (constraints?.length || signals.some(({ probe }) => probe.kind === 'command')) {
+    return []
+  }
+  return signals.flatMap(({ probe }, index) =>
+    probe.kind === 'rubric' && probe.rubric.artifacts.some(({ kind }) => kind === 'test-report')
+      ? [
+          {
+            path: ['objective', 'signals', index, 'probe', 'rubric', 'artifacts'],
+            message: 'A test report needs a command signal or a constraint to take its output from'
+          }
+        ]
+      : []
+  )
+}
+
 /**
  * Opts a loop into an objective the host verifies. `evidenceScope` says what evidence proves: the
  * whole loop, or only the queue item in flight, which then stays in flight until it is proven.
@@ -220,6 +242,7 @@ export const AdaptiveLoopConfigSchema = z
         })
       }
       requirementIssues(objective).forEach(report)
+      checkOutputIssues(objective, config.constraints).forEach(report)
     }
   })
 export type AdaptiveLoopConfig = z.infer<typeof AdaptiveLoopConfigSchema>
@@ -243,10 +266,19 @@ function evidenceDefinitions(config: AdaptiveLoopConfig): Map<string, unknown> {
     constraints.map((rule) => [rule.id, { evidenceScope, rule }])
   )
   if (objective.kind === 'complete') {
+    const commands = objective.signals.flatMap(({ id, probe }) =>
+      probe.kind === 'command' ? [{ id, probe }] : []
+    )
     const digests = new Map(objective.requirements?.required.map(({ id, digest }) => [id, digest]))
     for (const { label: _label, ...signal } of objective.signals) {
       const requirements = (signal.requirementIds ?? []).map((id) => digests.get(id))
-      definitions.set(signal.id, { evidenceScope, signal, requirements })
+      definitions.set(signal.id, {
+        evidenceScope,
+        signal,
+        requirements,
+        // a judgment respects the constraints and reads what the commands printed
+        ...(signal.probe.kind === 'rubric' ? { constraints, commands } : {})
+      })
     }
     return definitions
   }
@@ -260,13 +292,30 @@ function evidenceDefinitions(config: AdaptiveLoopConfig): Map<string, unknown> {
   return definitions
 }
 
-/** The revision after `next` replaces `current`; an unchanged objective keeps its revision. */
+function judgesPrompt({ probe }: AcceptanceSignal): boolean {
+  return probe.kind === 'rubric' && probe.rubric.requirements === undefined
+}
+
+/**
+ * The revision after `next` replaces `current`; an unchanged objective keeps its revision. A new
+ * prompt voids the evidence of a rubric that takes its requirements from it.
+ */
 export function reviseObjective(
   current: { adaptive: AdaptiveLoopConfig; objective: ObjectiveRevision } | null,
   next: AdaptiveLoopConfig,
-  lastRevision: number
+  lastRevision: number,
+  promptChanged = false
 ): ObjectiveRevision {
-  if (current && structuralValuesEqualIgnoringUndefined(current.adaptive, next)) {
+  const voided = new Set(
+    promptChanged && next.objective.kind === 'complete'
+      ? next.objective.signals.filter(judgesPrompt).map(({ id }) => id)
+      : []
+  )
+  if (
+    current &&
+    voided.size === 0 &&
+    structuralValuesEqualIgnoringUndefined(current.adaptive, next)
+  ) {
     return current.objective
   }
   const revision = lastRevision + 1
@@ -274,7 +323,9 @@ export function reviseObjective(
   const since: Record<string, number> = {}
   for (const [id, definition] of evidenceDefinitions(next)) {
     const unchanged =
-      previous.has(id) && structuralValuesEqualIgnoringUndefined(previous.get(id), definition)
+      !voided.has(id) &&
+      previous.has(id) &&
+      structuralValuesEqualIgnoringUndefined(previous.get(id), definition)
     since[id] = unchanged ? (current?.objective.since[id] ?? revision) : revision
   }
   return { revision, since }

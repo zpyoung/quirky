@@ -1,5 +1,6 @@
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import {
@@ -62,10 +63,14 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.resume,
     permission: 'workspace',
     params: LoopResumeParamsSchema,
-    handler: ({ loopId, addIterations }, { runtime }) =>
-      requireLoopService(runtime).resume(
+    handler: ({ loopId, addIterations, expectedRevision }, context) =>
+      requireLoopService(context.runtime).resume(
         loopId,
-        addIterations === undefined ? {} : { addIterations }
+        {
+          ...(addIterations === undefined ? {} : { addIterations }),
+          ...(expectedRevision === undefined ? {} : { expectedRevision })
+        },
+        loopCallerOf(context)
       )
   }),
   defineMethod({
@@ -84,7 +89,13 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.edit,
     permission: 'workspace',
     params: LoopEditParamsSchema,
-    handler: ({ loopId, patch }, { runtime }) => requireLoopService(runtime).edit(loopId, patch)
+    handler: ({ loopId, patch, expectedRevision }, context) =>
+      requireLoopService(context.runtime).edit(
+        loopId,
+        patch,
+        expectedRevision === undefined ? {} : { expectedRevision },
+        loopCallerOf(context)
+      )
   }),
   defineMethod({
     name: LOOPS_CHANNELS.queue,
@@ -115,7 +126,11 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.iterations,
     permission: 'workspace',
     params: LoopIterationsParamsSchema,
-    handler: ({ loopId, limit }, { runtime }) =>
-      requireLoopService(runtime).listIterations(loopId, limit === undefined ? {} : { limit })
+    handler: ({ loopId, limit }, context) =>
+      requireLoopService(context.runtime).listIterations(
+        loopId,
+        limit === undefined ? {} : { limit },
+        loopCallerOf(context)
+      )
   })
 ]

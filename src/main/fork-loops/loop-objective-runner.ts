@@ -126,6 +126,7 @@ export class LoopObjectiveRunner {
       input: before.id,
       targets,
       tools,
+      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),
       signal,
       now: this.now
     })

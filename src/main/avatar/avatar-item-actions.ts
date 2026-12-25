@@ -62,8 +62,11 @@ const WATCHER_DETAIL = z.looseObject({
     )
   })
 })
+/** Cap pauses that a higher cap doesn't end. */
+const NOT_FIXED_BY_RAISING = new Set(['usage-unavailable', 'deadline-passed'])
 const LOOP_SNAPSHOT = z.looseObject({
   pauseReason: z.string().optional(),
+  pauseDetail: z.string().optional(),
   config: z.looseObject({
     caps: z.looseObject({
       maxIterations: z.number().optional(),
@@ -377,6 +380,9 @@ async function extendLoop(
       : null
   if (capField === null) {
     fail('cap-unknown', `Loop ${loopId} isn't stopped at a cap.`)
+  }
+  if (NOT_FIXED_BY_RAISING.has(loop.data.pauseDetail ?? '')) {
+    fail('cap-not-reached', `Raising a cap won't continue loop ${loopId}. Check it in the app.`)
   }
   const capSize = caps[capField]
   const amount = positiveNumber(answer.text)

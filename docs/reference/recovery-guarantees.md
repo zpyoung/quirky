@@ -177,6 +177,32 @@ after a restart" in
 [loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running, a crashed
 iteration is retried once, and a send that fails after writing counts as a crash.
 
+An adaptive loop also keeps a [budget ledger](../../src/main/fork-loops/loop-budget-ledger.ts) and its
+[attempts](../../src/main/fork-loops/loop-attempt-recording.ts) in the same database. A Standard loop writes
+neither.
+
+- **Order**: budget reserved → prompt built → budget checked again and marked sent → prompt written →
+  iteration, cost and attempt saved in one transaction. The budget is reserved before an agent is launched.
+- **Two connections**: each step loads and saves the ledger in one immediate transaction, so only one of
+  them can take the last allowance.
+- **After a restart**: `start` gives back what was only reserved. What was sent becomes `uncertain`. It keeps
+  its iteration, frees its slot and is never sent again. Its cost and time stay unknown until a later
+  reading or a person's answer. An unknown amount is never counted as zero, and a cap on it pauses the loop.
+- **After a failed write**: the loop pauses as crashed. If what it held couldn't be let go either, resuming
+  the loop does what `start` does after a restart.
+- **Late usage**: every reading is a session's running total, so reading one twice charges it once, also
+  after the loop has stopped. The newest turn is read again even when it was already measured.
+- **Limits**: iterations are checked before a prompt is sent. Cost is checked between turns, so one turn can
+  pass the cap. Time is too, unless it's required: the turn is then interrupted before the limit.
+- **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
+  decision, or resume past a pause that waits for a person. This is not a security boundary. A process
+  that hides which terminal it runs in, and calls between iterations, isn't detected.
+
+**Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
+"charges usage read after a stop once, and starts nothing" in
+[loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), and "gives the last allowance to one of two connections" in
+[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts).
+
 ## What providers can do
 
 Keep provider differences in the adapters. `Demonstrated` means a test with recorded or fake provider

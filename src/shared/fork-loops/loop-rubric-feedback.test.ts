@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parseLoopMarkers } from './loop-markers'
-import { loopRubricFeedback } from './loop-rubric-feedback'
+import {
+  LOOP_RUBRIC_FEEDBACK_MAX_CHARS,
+  loopRubricFeedback,
+  withoutMetCriteria
+} from './loop-rubric-feedback'
 import { assessRubric, type RubricArtifact, type RubricDefinition } from './rubric-assessment'
 
 const anchors = [
@@ -85,5 +89,46 @@ describe('loopRubricFeedback', () => {
 
   it('says nothing after a pass, even with an unmet preference', () => {
     expect(feedback(2, null)).toBeNull()
+  })
+
+  it('drops whole criteria, met ones first, when the text would not fit', () => {
+    const text = 'x'.repeat(900)
+    const criteria = Array.from({ length: 8 }, (_, index) => ({
+      ...RUBRIC.criteria[0]!,
+      id: `c${index}`,
+      name: `Criterion ${index}`,
+      anchors: [
+        { score: 0, observable: 'Nothing' },
+        { score: 2, observable: `${index}${text}` }
+      ]
+    }))
+    const rubric = { ...RUBRIC, criteria }
+    const answer = (score: number) => ({ score, evidence: [{ artifactId: 'brief', quote: BRIEF }] })
+    const shown =
+      loopRubricFeedback(
+        rubric,
+        assessRubric({
+          rubric,
+          artifacts: [{ id: 'brief', kind: 'text', text: BRIEF, unavailable: null }],
+          samples: [
+            Object.fromEntries(criteria.map(({ id }, index) => [id, answer(index === 0 ? 2 : 0)]))
+          ],
+          constraints: []
+        })
+      ) ?? ''
+
+    expect(shown.length).toBeLessThanOrEqual(LOOP_RUBRIC_FEEDBACK_MAX_CHARS)
+    expect(shown).not.toContain('Criterion 0')
+    expect(shown).toContain(`Met when: 1${text}\n`)
+    const listed = shown.split('- Not met: ').length - 1
+    expect(shown.split('\n').at(-1)).toBe(`- Not shown here: ${8 - listed} more criteria`)
+  })
+
+  it('leaves out what was met when the judgment does not count', () => {
+    const text = feedback(2, 'not_found') ?? ''
+
+    expect(text).toContain('- Met: Sources')
+    expect(withoutMetCriteria(text)).not.toContain('Sources')
+    expect(withoutMetCriteria(text)).toContain('- Not judged: LOOP_BLOCKED')
   })
 })

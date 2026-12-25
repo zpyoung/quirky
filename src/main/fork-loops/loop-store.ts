@@ -9,7 +9,7 @@ import type {
   ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
-import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
+import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
 import {
   boundCheck,
@@ -56,6 +56,19 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
+/** Which counters a patch moves; see `LoopRevisions`. */
+function movedRevisions(current: StoredLoop, patch: LoopPatch): { action: 0 | 1; config: 0 | 1 } {
+  const config =
+    patch.config !== undefined &&
+    !structuralValuesEqualIgnoringUndefined(current.config, patch.config)
+  const settles = (state: LoopState): boolean => state !== 'running' && state !== 'needs-you'
+  const acted =
+    patch.state !== undefined &&
+    patch.state !== current.state &&
+    (settles(patch.state) || settles(current.state))
+  return { action: config || acted ? 1 : 0, config: config ? 1 : 0 }
+}
+
 function isEnded(state: LoopState): boolean {
   return state === 'completed' || state === 'stopped'
 }
@@ -76,7 +89,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -103,9 +116,10 @@ export class LoopStore {
         timestamp,
         timestamp,
         isEnded(input.state) ? timestamp : null,
-        encodeAdaptivePauseReason(input.pauseReason ?? null)
+        encodeAdaptivePauseReason(input.pauseReason ?? null),
+        nullableJson(input.config.budget)
       )
-      writeObjective(db, input.id, null, input.config.adaptive, timestamp)
+      writeObjective(db, input.id, null, input.config, timestamp)
       return this.requireLoop(db, input.id)
     })
   }
@@ -127,11 +141,16 @@ export class LoopStore {
         assignments.push(['ended_at', this.now()])
       }
       assignments.push(['updated_at', this.now()])
+      const moved = movedRevisions(current, patch)
+      assignments.push(
+        ['action_revision', current.revisions.action + moved.action],
+        ['config_revision', current.revisions.config + moved.config]
+      )
       db.prepare(
         `UPDATE loops SET ${assignments.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`
       ).run(...assignments.map(([, value]) => value), id)
       if (patch.config) {
-        writeObjective(db, id, current, patch.config.adaptive, this.now())
+        writeObjective(db, id, current, patch.config, this.now())
       }
       return this.requireLoop(db, id)
     })
@@ -436,14 +455,7 @@ export class LoopStore {
   }
 
   private write<T>(operation: (db: Database.Database) => T): T {
-    if (this.database.isReadOnly()) {
-      throw new LoopStoreError(
-        'loop_store_read_only',
-        'Loop database is read-only; its schema is newer than this build'
-      )
-    }
-    const db = this.database.connection()
-    return withImmediateTransaction(db, () => operation(db))
+    return this.database.write(operation)
   }
 
   private readLoop(db: Database.Database, id: string): StoredLoop | null {

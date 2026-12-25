@@ -19,6 +19,10 @@ import {
   type LoopPreset
 } from '../../../shared/fork-loops/loop-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
+import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive/adaptive-draft-state'
+import type { AdaptiveHostSupport } from './adaptive/adaptive-host-support'
+import { LoopModeField } from './adaptive/LoopModeField'
 import { IntervalFields } from './loop-config-fields'
 import {
   LoopSetupAdvancedFields,
@@ -157,6 +161,10 @@ export function LoopSetupSettingsSidebar({
   defaultAgent,
   showCost,
   showCheckpointCommits,
+  goal,
+  goalErrors,
+  support,
+  onModeChange,
   onAgentChange,
   ...section
 }: SectionProps & {
@@ -165,6 +173,10 @@ export function LoopSetupSettingsSidebar({
   defaultAgent: React.ComponentProps<typeof AgentLaunchPicker>['defaultAgent']
   showCost: boolean
   showCheckpointCommits: boolean
+  goal: AdaptiveDraft
+  goalErrors: ReadonlySet<AdaptiveFieldError>
+  support: AdaptiveHostSupport
+  onModeChange: (adaptive: boolean) => void
   onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
   return (
@@ -187,6 +199,11 @@ export function LoopSetupSettingsSidebar({
           triggerClassName={`h-9 w-full min-w-0 ${AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}`}
         />
       </Field>
+      <LoopModeField
+        adaptive={goal.enabled}
+        blockedReason={support.blockedReason}
+        onChange={onModeChange}
+      />
       <RunField {...section} />
       <SessionField {...section} />
       <MaxIterationsSection {...section} />
@@ -200,7 +217,18 @@ export function LoopSetupSettingsSidebar({
             {...section}
             showCost={showCost}
             showCheckpointCommits={showCheckpointCommits}
+            showDoneSignals={!goal.enabled}
           />
+          {goal.enabled ? (
+            <AdaptiveAdvancedFields
+              draft={goal}
+              errors={goalErrors}
+              update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
+              idPrefix="loop-setup"
+              hostHasBudget={support.budget}
+              showCost={showCost}
+            />
+          ) : null}
         </CollapsibleContent>
       </Collapsible>
     </aside>

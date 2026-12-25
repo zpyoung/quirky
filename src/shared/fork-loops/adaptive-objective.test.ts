@@ -14,6 +14,38 @@ const signal = {
   runWhen: 'every-iteration' as const,
   probe: { kind: 'command' as const, command: 'pnpm test', timeoutSeconds: 60 }
 }
+const judgedReport = {
+  id: 'quality',
+  required: true,
+  runWhen: 'every-iteration' as const,
+  probe: {
+    kind: 'rubric' as const,
+    rubric: {
+      rubric: {
+        version: 1 as const,
+        id: 'brief',
+        revision: 1,
+        criteria: [
+          {
+            id: 'covered',
+            name: 'The new code is covered',
+            role: 'mandatory' as const,
+            anchors: [
+              { score: 0, observable: 'No test runs it' },
+              { score: 1, observable: 'A test runs it' }
+            ],
+            passAt: 1,
+            evidence: ['test-report' as const]
+          }
+        ],
+        minimumScored: 0
+      },
+      artifacts: [{ id: 'checks', kind: 'test-report' as const }],
+      maxSamples: 1 as const,
+      pairwise: false
+    }
+  }
+}
 const adaptive = (
   objective: LoopObjective,
   overrides: Partial<AdaptiveLoopConfig> = {}
@@ -60,9 +92,23 @@ describe('AdaptiveLoopConfigSchema', () => {
         recovery: { consecutiveSamples: 1 }
       })
     ],
-    ['a queue item that could never finish', adaptive(improve, { evidenceScope: 'queue-item' })]
+    ['a queue item that could never finish', adaptive(improve, { evidenceScope: 'queue-item' })],
+    ['a test report no command writes', adaptive({ kind: 'complete', signals: [judgedReport] })]
   ])('rejects %s', (_, config) => {
     expect(AdaptiveLoopConfigSchema.safeParse(config).success).toBe(false)
+  })
+
+  it.each([
+    ['a command signal', adaptive({ kind: 'complete', signals: [judgedReport, signal] })],
+    [
+      'a constraint',
+      adaptive(
+        { kind: 'complete', signals: [judgedReport] },
+        { constraints: [{ id: 'lint', probe: signal.probe }] }
+      )
+    ]
+  ])('accepts a test report written by %s', (_, config) => {
+    expect(AdaptiveLoopConfigSchema.safeParse(config).success).toBe(true)
   })
 })
 
@@ -89,6 +135,38 @@ describe('reviseObjective', () => {
         1
       )
     ).toEqual({ revision: 2, since: { tests: 2 } })
+  })
+
+  it('judges a rubric again when a command, a constraint or the prompt it rests on changes', () => {
+    const current = adaptive({ kind: 'complete', signals: [judgedReport, signal] })
+    const previous = { adaptive: current, objective: reviseObjective(null, current, 0) }
+    const stricter = { ...signal, probe: { ...signal.probe, command: 'pnpm test --coverage' } }
+    const own = {
+      ...judgedReport,
+      probe: {
+        ...judgedReport.probe,
+        rubric: { ...judgedReport.probe.rubric, requirements: 'Cover the new code' }
+      }
+    }
+    const independent = adaptive({ kind: 'complete', signals: [own, signal] })
+    const settled = { adaptive: independent, objective: reviseObjective(null, independent, 0) }
+
+    expect(
+      reviseObjective(
+        previous,
+        adaptive({ kind: 'complete', signals: [judgedReport, stricter] }),
+        1
+      ).since
+    ).toEqual({ quality: 2, tests: 2 })
+    expect(
+      reviseObjective(
+        previous,
+        { ...current, constraints: [{ id: 'lint', probe: signal.probe }] },
+        1
+      ).since
+    ).toEqual({ quality: 2, tests: 1, lint: 2 })
+    expect(reviseObjective(previous, current, 1, true).since).toEqual({ quality: 2, tests: 1 })
+    expect(reviseObjective(settled, independent, 1, true)).toBe(settled.objective)
   })
 })
 

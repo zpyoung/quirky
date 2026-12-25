@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+import type { AdaptiveLoopStatus } from './adaptive-loop-status'
+import {
+  adaptiveLoopStatus,
+  adaptiveLoopView,
+  adaptiveTrend,
+  hasUnknownGoal
+} from './adaptive-loop-view'
+import {
+  completeObjective,
+  improveObjective,
+  maintainObjective,
+  makeAdaptiveLoop,
+  makeExplanation,
+  makeReading,
+  pendingRestore
+} from './adaptive-loop.test-fixture'
+import type { LoopSnapshot } from './loop-types'
+
+const NOW = 10_000
+const complete = (
+  overrides: Partial<LoopSnapshot>,
+  explanation: Parameters<typeof makeExplanation>[0] | null = {}
+): LoopSnapshot =>
+  makeAdaptiveLoop(completeObjective, explanation && makeExplanation(explanation), overrides)
+const maintain = (
+  explanation: Parameters<typeof makeExplanation>[0],
+  overrides: Partial<LoopSnapshot> = {}
+): LoopSnapshot => makeAdaptiveLoop(maintainObjective, makeExplanation(explanation), overrides)
+const iteration = (phase: NonNullable<LoopSnapshot['currentIteration']>['phase']) => ({
+  currentIteration: { n: 5, phase, startedAt: 9000 }
+})
+const failedCheck = { kind: 'signal' as const, id: 'check-1', status: 'failed' as const }
+const inBounds = { progress: 'no-material-change' as const, current: makeReading(120) }
+
+describe('adaptiveLoopStatus', () => {
+  it.each<[string, LoopSnapshot, AdaptiveLoopStatus]>([
+    ['the agent is working', complete(iteration('working')), 'working'],
+    ['the host is checking', complete(iteration('checking')), 'checking'],
+    ['more readings are needed', complete({}, { outcome: 'observing' }), 'checking'],
+    ['nothing has run yet', complete({ iterationsCompleted: 0 }, null), 'waiting'],
+    ['the next iteration is due', complete({}), 'waiting'],
+    [
+      'its first check failed',
+      complete({}, { progress: 'unknown', unmet: [failedCheck] }),
+      'waiting'
+    ],
+    ['a number is in bounds', maintain({ ...inBounds, nextObservationAt: NOW + 1 }), 'healthy'],
+    [
+      'its next sample is overdue',
+      maintain({ ...inBounds, nextObservationAt: 1 }),
+      'result-unknown'
+    ],
+    ['a number has no reading', maintain({ nextObservationAt: NOW + 1 }), 'result-unknown'],
+    [
+      'a person must decide',
+      complete({ state: 'paused', ownerDecisions: { pending: pendingRestore } }),
+      'decision'
+    ],
+    ['the agent needs a person', complete({ state: 'needs-you' }), 'blocked'],
+    ['the agent crashed', complete({ state: 'paused', pauseReason: 'crashed' }), 'blocked'],
+    ['the user paused it', complete({ state: 'paused', pauseReason: 'user' }), 'paused'],
+    ['a cap ended it', complete({ state: 'paused', pauseReason: 'cap-cost' }), 'best-effort'],
+    [
+      'a cap ended a healthy loop',
+      maintain(inBounds, { state: 'paused', pauseReason: 'cap-time' }),
+      'paused'
+    ],
+    [
+      'the host proved the goal',
+      complete({ state: 'completed' }, { outcome: 'succeeded' }),
+      'verified'
+    ],
+    ['it completed without proof', complete({ state: 'completed' }), 'result-unknown'],
+    [
+      'the proof is about an earlier goal',
+      complete({ state: 'completed' }, { outcome: 'succeeded', objectiveRevision: 0 }),
+      'result-unknown'
+    ],
+    [
+      'protected paths could not be diffed',
+      makeAdaptiveLoop(
+        completeObjective,
+        makeExplanation({ outcome: 'succeeded' }),
+        { state: 'completed' },
+        { config: { protectedPaths: ['secrets/**'] } }
+      ),
+      'result-unknown'
+    ],
+    [
+      'nobody saw an approved change finish',
+      complete({
+        state: 'paused',
+        ownerDecisions: { last: { id: 'd', kind: 'restore', state: 'unknown', at: 9999 } }
+      }),
+      'result-unknown'
+    ],
+    [
+      'it samples again after a change nobody saw finish',
+      maintain(
+        { ...inBounds, nextObservationAt: NOW + 1 },
+        { ownerDecisions: { last: { id: 'd', kind: 'restore', state: 'unknown', at: 999 } } }
+      ),
+      'healthy'
+    ],
+    ['the user stopped it', complete({ state: 'stopped' }, { outcome: 'succeeded' }), 'stopped']
+  ])('when %s', (_name, loop, status) => {
+    expect(adaptiveLoopStatus(loop, NOW)).toBe(status)
+  })
+
+  it('says nothing about a Standard loop', () => {
+    const loop = complete({})
+    delete loop.config.adaptive
+    expect(adaptiveLoopStatus(loop, NOW)).toBeUndefined()
+    expect(hasUnknownGoal(loop)).toBe(false)
+  })
+
+  it('marks a goal from a newer host as unknown instead of describing it', () => {
+    const loop = complete({})
+    loop.config.adaptive = JSON.parse(
+      '{"version":2,"evidenceScope":"loop","objective":{"kind":"explore"}}'
+    )
+    expect(hasUnknownGoal(loop)).toBe(true)
+    expect(adaptiveLoopView(loop, NOW)).toBeNull()
+  })
+})
+
+describe('adaptiveLoopView', () => {
+  it('names why a capped loop is only a best effort', () => {
+    const paused = { state: 'paused' as const, pauseReason: 'cap-iterations' as const }
+    const reading = { baseline: makeReading(180), current: makeReading(140) }
+    const reasonOf = (loop: LoopSnapshot) => adaptiveLoopView(loop, NOW)?.bestEffort
+    expect(reasonOf(makeAdaptiveLoop(improveObjective, makeExplanation(reading), paused))).toBe(
+      'target-not-met'
+    )
+    expect(reasonOf(makeAdaptiveLoop(improveObjective, makeExplanation(), paused))).toBe(
+      'result-unknown'
+    )
+    const noTarget = { ...improveObjective, target: undefined }
+    expect(reasonOf(makeAdaptiveLoop(noTarget, makeExplanation(reading), paused))).toBe('no-target')
+    expect(reasonOf(complete(paused, { progress: 'unknown', unmet: [failedCheck] }))).toBe(
+      'target-not-met'
+    )
+  })
+
+  it('keeps an unmeasured check apart from a passing one', () => {
+    const view = adaptiveLoopView(
+      complete({}, { unmet: [{ kind: 'signal', id: 'check-1', status: 'unavailable' }] }),
+      NOW
+    )
+    expect(view?.checks).toMatchObject([{ id: 'check-1', result: 'unknown' }])
+    expect(adaptiveLoopView(complete({}), NOW)?.checks[0].result).toBe('pass')
+    expect(adaptiveLoopView(complete({}, null), NOW)?.checks[0].result).toBe('unknown')
+  })
+
+  it('shows the checks of a queue as passed once every item is proven', () => {
+    const queue = makeAdaptiveLoop(
+      completeObjective,
+      makeExplanation({ outcome: 'succeeded', scope: null }),
+      {
+        state: 'completed',
+        queue: [{ id: 'item-1', position: 0, body: 'Add the endpoint', state: 'done' }]
+      },
+      {
+        config: { promptSource: { kind: 'queue', repeatQueue: false } },
+        goal: { evidenceScope: 'queue-item' }
+      }
+    )
+    expect(adaptiveLoopView(queue, NOW)).toMatchObject({
+      status: 'verified',
+      checks: [{ id: 'check-1', result: 'pass' }]
+    })
+  })
+})
+
+describe('adaptiveTrend', () => {
+  it('keeps a gap for a failed reading and drops readings of an earlier goal', () => {
+    const observation = (at: number, objectiveRevision: number, value: number | null) => ({
+      at,
+      objectiveRevision,
+      signalId: 'metric',
+      value:
+        value === null
+          ? { kind: 'unknown' as const, reason: 'timed out' }
+          : { kind: 'reading' as const, value, unit: 'ms' }
+    })
+    expect(
+      adaptiveTrend(
+        [
+          { n: 3, attempt: 0, observations: [observation(30, 2, null)] },
+          { n: 2, attempt: 0, observations: [observation(20, 2, 140), observation(21, 2, 139)] },
+          { n: 1, attempt: 0, observations: [observation(10, 1, 180)] }
+        ],
+        2
+      )
+    ).toEqual([
+      { iteration: { n: 2, attempt: 0 }, at: 21, value: 139 },
+      { iteration: { n: 3, attempt: 0 }, at: 30, value: null }
+    ])
+  })
+})

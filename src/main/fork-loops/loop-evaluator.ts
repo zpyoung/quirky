@@ -7,6 +7,9 @@ import {
   withCliRuntimeOnPath
 } from '../../shared/node-cli-command-resolution'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { LoopCallGrant, LoopCallUsage } from './loop-call-meter'
+import { parseClaudeResult, type ClaudeResult } from './loop-claude-result'
+import { evidenceBlock } from './loop-evidence-block'
 
 export type LoopEvaluatorBinary = 'claude' | 'codex'
 
@@ -17,12 +20,18 @@ export type LoopEvaluatorRequest = {
   input: string
   timeoutMs: number
   signal?: AbortSignal
+  /** Reads stdout as the CLI's JSON result, so `stdout` is only the reply and usage is known. */
+  jsonResult?: boolean
+}
+
+/** `usage` is absent when the CLI reported none, which is unknown and never free. */
+export type LoopEvaluatorReply = ({ ok: true; stdout: string } | { ok: false; error: string }) & {
+  usage?: LoopCallUsage
+  model?: string
 }
 
 export type LoopEvaluatorCli = {
-  run(
-    request: LoopEvaluatorRequest
-  ): Promise<{ ok: true; stdout: string } | { ok: false; error: string }>
+  run(request: LoopEvaluatorRequest): Promise<LoopEvaluatorReply>
 }
 
 export type LoopEvaluationArgs = {
@@ -32,9 +41,11 @@ export type LoopEvaluationArgs = {
   outputTail: string
   lastAssistantMessage?: string
   signal?: AbortSignal
+  /** Set when the call is paid for from a budget; its usage must be reported. */
+  grant?: LoopCallGrant
 }
 
-const EVALUATOR_TIMEOUT_MS = 120_000
+export const EVALUATOR_TIMEOUT_MS = 120_000
 const EVALUATOR_MAX_OUTPUT_BYTES = 256 * 1024
 const EVIDENCE_TAIL_CHARS = 4000
 const REASON_MAX_CHARS = 300
@@ -54,7 +65,14 @@ export function isLoopEvaluatorAvailable(
   return resolveBinary(evaluatorCliForAgent(agent)) !== null
 }
 
-function evaluatorArgs(binary: LoopEvaluatorBinary): string[] {
+/**
+ * How to ask one question without tools. Only Claude reports its cost and accepts a spending
+ * bound; `outputFormat: 'json'` goes with `jsonResult` on the request.
+ */
+export function evaluatorArgs(
+  binary: LoopEvaluatorBinary,
+  options: { outputFormat?: 'text' | 'json'; maxCostUsd?: number | null } = {}
+): string[] {
   return binary === 'codex'
     ? ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-']
     : [
@@ -62,20 +80,15 @@ function evaluatorArgs(binary: LoopEvaluatorBinary): string[] {
         '--model',
         'haiku',
         '--output-format',
-        'text',
+        options.outputFormat ?? 'text',
         '--permission-mode',
         'plan',
         '--tools',
         '',
         '--strict-mcp-config',
-        '--disable-slash-commands'
+        '--disable-slash-commands',
+        ...(options.maxCostUsd == null ? [] : ['--max-budget-usd', String(options.maxCostUsd)])
       ]
-}
-
-// the nonce is unguessable, so evidence cannot forge a closing tag; stripping evidence-like tags is belt and braces
-function evidenceBlock(nonce: string, name: string, body: string): string {
-  const safe = body.replace(/<\/?\s*evidence-[^>]*>?/gi, '[removed]')
-  return `<evidence-${nonce} name="${name}">\n${safe}\n</evidence-${nonce}>`
 }
 
 function buildPrompt(args: LoopEvaluationArgs, nonce = randomBytes(12).toString('hex')): string {
@@ -140,8 +153,14 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
     async run(request) {
       const program = resolveExecutableCommand(request.binary)
       if (!program) {
-        return { ok: false, error: `${request.binary} CLI not found` }
+        return {
+          ok: false,
+          error: `${request.binary} CLI not found`,
+          usage: { costUsd: 0, quality: 'reported' }
+        }
       }
+      const jsonOf = (stdout: string): ClaudeResult | null =>
+        request.jsonResult && request.binary === 'claude' ? parseClaudeResult(stdout) : null
       const result = await runProcess({
         program,
         args: request.args,
@@ -152,14 +171,29 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
         maxOutputBytes: EVALUATOR_MAX_OUTPUT_BYTES,
         ...(request.signal ? { signal: request.signal } : {})
       })
+      // a call that failed was still paid for, so what it reported is kept either way
+      const reported = jsonOf(result.stdout)
+      const known = {
+        ...(reported?.usage ? { usage: reported.usage } : {}),
+        ...(reported?.model ? { model: reported.model } : {})
+      }
       if (request.signal?.aborted) {
-        return { ok: false, error: `${request.binary} aborted` }
+        return { ok: false, error: `${request.binary} aborted`, ...known }
       }
       if (result.timedOut) {
-        return { ok: false, error: `${request.binary} timed out` }
+        return { ok: false, error: `${request.binary} timed out`, ...known }
       }
       if (result.code !== 0) {
-        return { ok: false, error: `${request.binary} exited with code ${result.code ?? 'none'}` }
+        return {
+          ok: false,
+          error: `${request.binary} exited with code ${result.code ?? 'none'}`,
+          ...known
+        }
+      }
+      if (request.jsonResult && request.binary === 'claude') {
+        return reported?.reply == null
+          ? { ok: false, error: `${request.binary} returned no result`, ...known }
+          : { ok: true, stdout: reported.reply, ...known }
       }
       return { ok: true, stdout: result.stdout }
     }
@@ -175,17 +209,24 @@ export async function evaluateIteration(
   cli: LoopEvaluatorCli = createLocalEvaluatorCli()
 ): Promise<EvaluatorVerdict> {
   const binary = evaluatorCliForAgent(args.agent)
+  const { grant } = args
   if (args.signal?.aborted) {
+    grant?.report({ costUsd: 0, quality: 'reported' })
     return { verdict: 'not-met', reason: EVALUATOR_ABORTED }
   }
   try {
     const result = await cli.run({
       binary,
-      args: evaluatorArgs(binary),
+      args: evaluatorArgs(
+        binary,
+        grant ? { outputFormat: 'json', maxCostUsd: grant.maxCostUsd } : {}
+      ),
       input: buildPrompt(args),
       timeoutMs: EVALUATOR_TIMEOUT_MS,
+      ...(grant ? { jsonResult: true } : {}),
       ...(args.signal ? { signal: args.signal } : {})
     })
+    grant?.report(result.usage ?? { costUsd: null, quality: 'unavailable' })
     if (args.signal?.aborted) {
       return { verdict: 'not-met', reason: EVALUATOR_ABORTED }
     }

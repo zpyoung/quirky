@@ -154,7 +154,8 @@ function isUsable({ kind, text, unavailable }: RubricArtifact): boolean {
   return unavailable === null && (kind === 'screenshot' || text !== null)
 }
 
-function quoteIsReal(quote: string, text: string): boolean {
+/** Whether `quote` is long enough to mean something and really occurs in `text`. */
+export function rubricQuoteIsReal(quote: string, text: string): boolean {
   const wanted = collapseWhitespace(quote)
   const actual = collapseWhitespace(text)
   return (
@@ -216,7 +217,7 @@ function judgeAnswer(
     // absence can't be quoted, so only a passing claim must quote text that is really there
     const isUnsupported = cited.some(
       ({ artifact, quote }) =>
-        artifact.kind !== 'screenshot' && !quoteIsReal(quote, artifact.text ?? '')
+        artifact.kind !== 'screenshot' && !rubricQuoteIsReal(quote, artifact.text ?? '')
     )
     if (isUnsupported) {
       return unknownJudgment('quote_not_found')

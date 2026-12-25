@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ObjectiveRevisionSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema, type LoopObservation } from './adaptive-observation'
+import { LoopBudgetGateSchema } from './loop-budget-gate'
 import type { DecideNextInput } from './loop-decision-rules'
 import {
   HoldSignalsSchema,
@@ -40,6 +41,7 @@ export const LoopDecisionBasisSchema = z
     attemptsSince: z.number(),
     reviewedHitsThrough: z.number(),
     observationsThrough: z.number().int().nonnegative(),
+    budget: LoopBudgetGateSchema.optional(),
     iterationsThrough: AttemptSchema.nullable(),
     latest: AttemptSchema.extend({
       settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted']),
@@ -87,6 +89,7 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
     attemptsSince: adaptive.attemptsSince,
     reviewedHitsThrough: adaptive.reviewedHitsThrough,
     observationsThrough: adaptive.observations.at(-1)?.seq ?? 0,
+    ...(input.budget ? { budget: input.budget } : {}),
     iterationsThrough: last ? { n: last.n, attempt: last.attempt } : null,
     latest: latest && {
       n: latest.n,
@@ -118,6 +121,7 @@ export function decisionInputFromBasis(
     now: basis.now,
     hold: basis.hold,
     ...(basis.queue ? { queue: basis.queue } : {}),
+    ...(basis.budget ? { budget: basis.budget } : {}),
     history: seen,
     latest:
       latest && latestRecord

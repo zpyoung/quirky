@@ -26,7 +26,7 @@ export const LoopObservationSchema = z
     objectiveRevision: z.number().int().min(1),
     signalId: z.string().min(1),
     source: z
-      .object({ kind: z.enum(['command', 'metric', 'evaluator']), subject: z.string() })
+      .object({ kind: z.enum(['command', 'metric', 'evaluator', 'rubric']), subject: z.string() })
       .strict(),
     /** Identity of the workspace state observed; null when the host could not establish one. */
     input: z.string().nullable(),

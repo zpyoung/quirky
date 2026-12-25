@@ -10,7 +10,16 @@ import type {
   LoopState,
   PauseReason
 } from '../../../shared/fork-loops/loop-types'
-import { formatLoopDuration } from './LoopIterationDetail'
+import {
+  adaptiveLoopView,
+  costIsPartial,
+  hasUnknownGoal
+} from '../../../shared/fork-loops/adaptive-loop-view'
+import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-detail'
+import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
+import { adaptiveStatusLabel } from './adaptive/adaptive-status-labels'
+import { partialCostText } from './adaptive/loop-money-text'
+import { formatLoopDuration } from './loop-duration-text'
 
 export const PILL_BASE =
   'inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap'
@@ -22,6 +31,22 @@ export const PILL_TONE: Record<LoopState, string> = {
     'border-status-warning-border bg-status-warning-background text-status-warning-foreground',
   completed: 'border-status-success-border bg-status-success-background text-status-success',
   stopped: 'border-border bg-muted text-muted-foreground'
+}
+
+const INFO_TONE = 'border-status-info-border bg-status-info-background text-status-info'
+// only a verified goal gets the success tone
+const ADAPTIVE_TONE: Record<AdaptiveLoopStatus, string> = {
+  working: INFO_TONE,
+  checking: INFO_TONE,
+  waiting: INFO_TONE,
+  healthy: INFO_TONE,
+  decision: PILL_TONE.paused,
+  blocked: PILL_TONE.paused,
+  paused: PILL_TONE.paused,
+  'best-effort': PILL_TONE.paused,
+  'result-unknown': PILL_TONE.paused,
+  verified: PILL_TONE.completed,
+  stopped: PILL_TONE.stopped
 }
 
 export const SECTION_HEADING =
@@ -43,10 +68,23 @@ export function stateLabel(state: LoopState): string {
 }
 
 /** Pill text and tone; an unreachable host outranks the stored state because nothing is advancing. */
-export function loopPill(loop: LoopSnapshot): { label: string; tone: string } {
+export function loopPill(
+  loop: LoopSnapshot,
+  now: number = Date.now()
+): { label: string; tone: string } {
   if (loop.unverifiableSince !== undefined) {
     return {
       label: translate('fork.loops.rail.state.unverifiable', 'Unverifiable'),
+      tone: PILL_TONE.paused
+    }
+  }
+  const view = adaptiveLoopView(loop, now)
+  if (view) {
+    return { label: adaptiveStatusLabel(view), tone: ADAPTIVE_TONE[view.status] }
+  }
+  if (loop.state === 'completed' && hasUnknownGoal(loop)) {
+    return {
+      label: translate('fork.loops.adaptive.status.resultUnknown', 'Result unknown'),
       tone: PILL_TONE.paused
     }
   }
@@ -206,6 +244,16 @@ function CostMeter({
 }): React.JSX.Element | null {
   const { maxCostUsd } = loop.config.caps
   const label = translate('fork.loops.rail.meter.cost', 'Cost')
+  if (costIsPartial(loop)) {
+    const spent = loop.budget?.costMicros.spent ?? null
+    return (
+      <Meter
+        label={label}
+        text={partialCostText(spent === null ? null : spent / 1_000_000)}
+        percent={null}
+      />
+    )
+  }
   if (maxCostUsd === undefined) {
     return loop.costUsd === undefined ? null : (
       <Meter label={label} text={formatUsd(loop.costUsd)} percent={null} />
@@ -283,9 +331,12 @@ function CheckBadge({ checkPass }: { checkPass: boolean | null }): React.JSX.Ele
 
 export function IterationRow({
   iteration,
+  showCheck = true,
   onOpen
 }: {
   iteration: IterationSummary
+  /** Off on an adaptive loop, whose checks belong to its goal. */
+  showCheck?: boolean
   onOpen: () => void
 }): React.JSX.Element {
   return (
@@ -296,7 +347,7 @@ export function IterationRow({
       className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <span className="w-7 shrink-0 text-muted-foreground">#{iteration.n}</span>
-      <CheckBadge checkPass={iteration.checkPass} />
+      {showCheck ? <CheckBadge checkPass={iteration.checkPass} /> : null}
       <span className="ml-auto shrink-0 font-mono">
         {iteration.added === null || iteration.removed === null
           ? ''
@@ -311,16 +362,50 @@ export function IterationRow({
   )
 }
 
+/** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
+function pauseDetailText(loop: LoopSnapshot): string | undefined {
+  switch (loop.config.adaptive && loop.pauseDetail) {
+    case 'usage-unmeasured':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.usageUnmeasured',
+        "Some usage wasn't measured. Say what to count, then resume."
+      )
+    case 'bound-unavailable':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.boundUnavailable',
+        "Quirky can't tell how much the next step could use."
+      )
+    case 'final-check-reserve':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.finalCheckReserve',
+        'What is left is kept back for the final check.'
+      )
+    case 'low-value-retries':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.lowValueRetries',
+        'Recent retries used the allowance without improving the result.'
+      )
+    default:
+      return shownPauseDetail(loop)
+  }
+}
+
 export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element | null {
-  const last = loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
+  // a done check from before the loop had a goal says nothing about why it paused
+  const last = loop.config.adaptive
+    ? undefined
+    : loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
   const reason = loop.pauseReason ? pauseReasonLabel(loop.pauseReason) : null
-  if (!last && !reason && !loop.pauseDetail) {
+  const detail = pauseDetailText(loop)
+  if (!last && !reason && !detail) {
     return null
   }
   return (
     <section className="space-y-1 rounded-md border border-border bg-card p-2 text-xs text-card-foreground">
       <h3 className={SECTION_HEADING}>
-        {translate('fork.loops.rail.lastCheck.title', 'Last check')}
+        {loop.config.adaptive
+          ? translate('fork.loops.adaptive.pauseDetail.title', 'Why it paused')
+          : translate('fork.loops.rail.lastCheck.title', 'Last check')}
       </h3>
       {last ? (
         <p>
@@ -334,7 +419,7 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
         </p>
       ) : null}
       {reason ? <p className="text-muted-foreground">{reason}</p> : null}
-      {loop.pauseDetail ? <p className="break-words">{loop.pauseDetail}</p> : null}
+      {detail ? <p className="break-words">{detail}</p> : null}
     </section>
   )
 }

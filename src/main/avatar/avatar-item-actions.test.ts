@@ -68,6 +68,35 @@ describe('runItemAction for a choice question', () => {
   })
 })
 
+describe('runItemAction for a loop at a cap', () => {
+  const answer = async (pauseDetail?: string) => {
+    const run = vi.fn<AvatarItemActionRunner>(async () => ({
+      pauseReason: 'cap-cost',
+      ...(pauseDetail ? { pauseDetail } : {}),
+      config: { caps: { maxCostUsd: 5 } }
+    }))
+    const item = inboxItem({ kind: 'loop-cap', holdKey: 'loop:loop-1:cap-cost' })
+    const failure = await runItemAction(run, item, { text: '2' }, 'user').then(
+      () => null,
+      (error: unknown) => error
+    )
+    return { failure, methods: run.mock.calls.map(([, method]) => method) }
+  }
+
+  it('does not raise a cost cap for unmeasured usage', async () => {
+    const { failure, methods } = await answer('usage-unavailable')
+    expect(failure).toMatchObject({ reason: 'cap-not-reached' })
+    expect(methods).toEqual(['loops:get'])
+  })
+
+  it('raises a cost cap the loop has reached', async () => {
+    expect(await answer()).toEqual({
+      failure: null,
+      methods: ['loops:get', 'loops:edit', 'loops:resume']
+    })
+  })
+})
+
 describe('runItemAction for a watcher escalation on a host with guarded answers', () => {
   const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
   const host = () =>

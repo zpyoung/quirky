@@ -1,0 +1,66 @@
+import { stripUnsafeDisplayCharacters } from '../skill-display-text'
+import type { LoopObservation, ObjectiveExplanation } from './adaptive-observation'
+import { redactLoopAttemptText } from './loop-attempt'
+import type { LoopRubricJudgmentView } from './loop-rubric-judgment'
+import type { LoopSnapshot, PauseReason } from './loop-types'
+
+/** What the host measured after one iteration and what it then did about it. */
+export type AdaptiveIterationDetail = {
+  observations: Pick<
+    LoopObservation,
+    'seq' | 'at' | 'signalId' | 'objectiveRevision' | 'value' | 'reliability'
+  >[]
+  /** The last decision made from this iteration's evidence; null when none was recorded. */
+  decision: { at: number; explanation: ObjectiveExplanation } | null
+  /** Absent when the loop has no rubric. */
+  judgments?: LoopRubricJudgmentView[]
+}
+
+/** Check output and an evaluator's reason can both quote the worker, so neither is shown raw. */
+export function redactObservationValue(value: LoopObservation['value']): LoopObservation['value'] {
+  switch (value.kind) {
+    case 'pass':
+    case 'reading':
+      return value
+    case 'fail': {
+      const detail = redactLoopAttemptText(value.detail ?? null)
+      return { kind: 'fail', ...(detail === null ? {} : { detail }) }
+    }
+    case 'unknown':
+      return {
+        kind: 'unknown',
+        reason: redactLoopAttemptText(value.reason) ?? 'no reason recorded'
+      }
+  }
+}
+
+export function redactObjectiveExplanation(
+  explanation: ObjectiveExplanation
+): ObjectiveExplanation {
+  return {
+    ...explanation,
+    detail: redactLoopAttemptText(explanation.detail) ?? '',
+    unmet: explanation.unmet.map(({ detail, ...item }) => {
+      const shown = redactLoopAttemptText(detail ?? null)
+      return { ...item, ...(shown === null ? {} : { detail: shown }) }
+    })
+  }
+}
+
+/** An adaptive loop's pause can quote an evaluator; a Standard loop's detail is shown as it is. */
+export function shownPauseDetail({
+  config,
+  pauseReason,
+  pauseDetail
+}: Pick<LoopSnapshot, 'config'> & {
+  pauseReason?: PauseReason | null
+  pauseDetail?: string | null
+}): string | undefined {
+  if (!config.adaptive || !pauseDetail) {
+    return pauseDetail ?? undefined
+  }
+  // a person has to review every path, so that list is never cut short
+  return pauseReason === 'protected-path'
+    ? stripUnsafeDisplayCharacters(pauseDetail)
+    : (redactLoopAttemptText(pauseDetail) ?? undefined)
+}

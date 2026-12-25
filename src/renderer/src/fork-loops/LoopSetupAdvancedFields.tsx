@@ -17,6 +17,7 @@ import { createBrowserUuid } from '@/lib/browser-uuid'
 import type { LoopPreset, LoopSessionPolicy } from '../../../shared/fork-loops/loop-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import type { AdaptiveDraft } from './adaptive/adaptive-draft-state'
 
 export type QueueDraftItem = { key: string; body: string }
 
@@ -43,6 +44,7 @@ export type LoopSetupDraft = {
   checkpointCommits: boolean
   askBeforeNext: boolean
   resumeAtLimitReset: boolean
+  adaptive?: AdaptiveDraft
 }
 
 export type FieldError =
@@ -289,10 +291,13 @@ export function LoopSetupAdvancedFields({
   update,
   showCost,
   showCheckpointCommits,
+  showDoneSignals = true,
   idPrefix = 'loop-setup'
 }: SectionProps & {
   showCost: boolean
   showCheckpointCommits: boolean
+  /** Off when a goal says what done means. */
+  showDoneSignals?: boolean
   idPrefix?: string
 }): React.JSX.Element {
   const flags = [
@@ -322,60 +327,67 @@ export function LoopSetupAdvancedFields({
   ] as const
   return (
     <div className="space-y-4 pt-2">
-      <TextField
-        id={`${idPrefix}-check-command`}
-        label={translate('fork.loops.setup.checkCommand', 'Done check command')}
-        hint={translate(
-          'fork.loops.setup.checkHint',
-          'Runs in the workspace. Exit code 0 means the work is done.'
-        )}
-        value={draft.checkCommand}
-        onChange={(checkCommand) => update({ checkCommand })}
-      />
-      {draft.checkCommand.trim() !== '' ? (
-        <div className="grid grid-cols-2 gap-3">
+      {showDoneSignals ? (
+        <>
           <TextField
-            inputMode="numeric"
-            id={`${idPrefix}-check-timeout`}
-            label={translate('fork.loops.setup.checkTimeout', 'Check timeout (seconds)')}
-            value={draft.checkTimeoutSeconds}
-            error={
-              errors.has('checkTimeout')
-                ? translate('fork.loops.setup.errorCheckTimeout', 'Enter 1 to 600 seconds.')
-                : undefined
-            }
-            onChange={(checkTimeoutSeconds) => update({ checkTimeoutSeconds })}
+            id={`${idPrefix}-check-command`}
+            label={translate('fork.loops.setup.checkCommand', 'Done check command')}
+            hint={translate(
+              'fork.loops.setup.checkHint',
+              'Runs in the workspace. Exit code 0 means the work is done.'
+            )}
+            value={draft.checkCommand}
+            onChange={(checkCommand) => update({ checkCommand })}
           />
-          <SelectField
-            label={translate('fork.loops.setup.checkRunWhen', 'Run the check')}
-            value={draft.checkRunWhen}
-            options={[
-              {
-                value: 'every-iteration',
-                label: translate('fork.loops.setup.runEveryIteration', 'After every iteration')
-              },
-              {
-                value: 'on-claim',
-                label: translate('fork.loops.setup.runOnClaim', 'When the agent says it is done')
-              }
-            ]}
-            onChange={(value) =>
-              update({ checkRunWhen: value === 'on-claim' ? 'on-claim' : 'every-iteration' })
-            }
+          {draft.checkCommand.trim() !== '' ? (
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                inputMode="numeric"
+                id={`${idPrefix}-check-timeout`}
+                label={translate('fork.loops.setup.checkTimeout', 'Check timeout (seconds)')}
+                value={draft.checkTimeoutSeconds}
+                error={
+                  errors.has('checkTimeout')
+                    ? translate('fork.loops.setup.errorCheckTimeout', 'Enter 1 to 600 seconds.')
+                    : undefined
+                }
+                onChange={(checkTimeoutSeconds) => update({ checkTimeoutSeconds })}
+              />
+              <SelectField
+                label={translate('fork.loops.setup.checkRunWhen', 'Run the check')}
+                value={draft.checkRunWhen}
+                options={[
+                  {
+                    value: 'every-iteration',
+                    label: translate('fork.loops.setup.runEveryIteration', 'After every iteration')
+                  },
+                  {
+                    value: 'on-claim',
+                    label: translate(
+                      'fork.loops.setup.runOnClaim',
+                      'When the agent says it is done'
+                    )
+                  }
+                ]}
+                onChange={(value) =>
+                  update({ checkRunWhen: value === 'on-claim' ? 'on-claim' : 'every-iteration' })
+                }
+              />
+            </div>
+          ) : null}
+          <TextField
+            id={`${idPrefix}-evaluator`}
+            rows={2}
+            label={translate('fork.loops.setup.evaluator', 'Done condition')}
+            hint={translate(
+              'fork.loops.setup.evaluatorHint',
+              'A second agent reads the changes and judges whether this is true.'
+            )}
+            value={draft.evaluatorCondition}
+            onChange={(evaluatorCondition) => update({ evaluatorCondition })}
           />
-        </div>
+        </>
       ) : null}
-      <TextField
-        id={`${idPrefix}-evaluator`}
-        rows={2}
-        label={translate('fork.loops.setup.evaluator', 'Done condition')}
-        hint={translate(
-          'fork.loops.setup.evaluatorHint',
-          'A second agent reads the changes and judges whether this is true.'
-        )}
-        value={draft.evaluatorCondition}
-        onChange={(evaluatorCondition) => update({ evaluatorCondition })}
-      />
       <TextField
         inputMode="numeric"
         id={`${idPrefix}-max-active`}

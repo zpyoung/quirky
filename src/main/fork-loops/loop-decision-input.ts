@@ -1,3 +1,4 @@
+import type { LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
 import type { DecideNextInput } from '../../shared/fork-loops/loop-decision'
 import type {
   HoldSignals,
@@ -29,6 +30,7 @@ export function readDecisionInput(args: {
   latestDone: LoopConfig['done'] | null
   requested: Pick<HoldSignals, 'userPaused' | 'stopRequested'>
   now: number
+  budget?: LoopBudgetGate
 }): DecideNextInput {
   const { deps, loop, latest, latestDone } = args
   const history = readHistory(deps, loop.id)
@@ -40,6 +42,7 @@ export function readDecisionInput(args: {
     latest,
     ...(latest && latestDone ? { latestDone } : {}),
     now: args.now,
+    ...(args.budget ? { budget: args.budget } : {}),
     hold: {
       ...args.requested,
       awaitingApproval: isAgentBusy(deps.runtime, loop.paneKey),

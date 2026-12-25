@@ -1,4 +1,9 @@
+import { shownPauseDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
+import { adaptiveStatusText } from '../../shared/fork-loops/adaptive-loop-text'
+import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { formatAdaptiveLines } from './adaptive-format'
+import { formatLoopBudgetLines } from './budget-format'
 
 function formatDuration(ms: number): string {
   const totalMinutes = Math.floor(ms / 60_000)
@@ -12,9 +17,16 @@ export function formatLoopStatus(loop: LoopSnapshot): string {
   if (loop.unverifiableSince !== undefined) {
     return 'unverifiable'
   }
-  return loop.state === 'paused' && loop.pauseReason !== undefined
-    ? `paused: ${loop.pauseReason}`
-    : loop.state
+  const state =
+    loop.state === 'paused' && loop.pauseReason !== undefined
+      ? `paused: ${loop.pauseReason}`
+      : loop.state
+  if (state === 'completed' && hasUnknownGoal(loop)) {
+    return 'ended, result unknown'
+  }
+  // `completed` alone would claim that the goal is proven
+  const view = adaptiveLoopView(loop, Date.now())
+  return view ? `${state} (${adaptiveStatusText(view)})` : state
 }
 
 function formatIterations(loop: LoopSnapshot): string {
@@ -38,13 +50,14 @@ export function formatLoopList(loops: LoopSnapshot[]): string {
     .join('\n')
 }
 
-export function formatLoopDetail(loop: LoopSnapshot): string {
+export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly string[] = []): string {
   const lines = [
     `${loop.name} (${loop.id})`,
     `Status: ${formatLoopStatus(loop)}`,
     `Preset: ${loop.preset}  Agent: ${loop.agent}  Session: ${loop.config.sessionPolicy}`,
     `Worktree: ${loop.worktreeId}`,
-    `Iterations: ${formatIterations(loop)}  Active: ${formatDuration(loop.activeMs)}`
+    `Iterations: ${formatIterations(loop)}  Active: ${formatDuration(loop.activeMs)}`,
+    ...formatAdaptiveLines(loop, capabilities)
   ]
   if (loop.unverifiableSince !== undefined) {
     lines.push(
@@ -54,11 +67,14 @@ export function formatLoopDetail(loop: LoopSnapshot): string {
   if (loop.skippedTicks > 0) {
     lines.push(`Ticks skipped: ${loop.skippedTicks}`)
   }
-  if (loop.costUsd !== undefined) {
+  if (loop.budget) {
+    lines.push(...formatLoopBudgetLines(loop.budget))
+  } else if (loop.costUsd !== undefined) {
     lines.push(`Cost: $${loop.costUsd.toFixed(2)}`)
   }
-  if (loop.pauseDetail !== undefined) {
-    lines.push(`Detail: ${loop.pauseDetail}`)
+  const pauseDetail = shownPauseDetail(loop)
+  if (pauseDetail !== undefined) {
+    lines.push(`Detail: ${pauseDetail}`)
   }
   if (loop.currentIteration !== undefined) {
     lines.push(`Now: iteration ${loop.currentIteration.n} ${loop.currentIteration.phase}`)
@@ -76,6 +92,10 @@ export function formatLoopDetail(loop: LoopSnapshot): string {
     lines.push(`Warning: ${describeLoopWarning(warning)}`)
   }
   for (const iteration of loop.recentIterations.slice(-5)) {
+    if (loop.config.adaptive) {
+      lines.push(`  #${iteration.n}  ${iteration.endReason ?? 'in progress'}`)
+      continue
+    }
     const check =
       iteration.checkPass === null
         ? 'no check'

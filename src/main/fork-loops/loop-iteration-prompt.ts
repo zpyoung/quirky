@@ -1,3 +1,4 @@
+import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
 import { composeIterationPrompt } from '../../shared/fork-loops/loop-prompt'
 import type { IterationPhase, IterationRecord } from '../../shared/fork-loops/loop-types'
 import {
@@ -44,6 +45,14 @@ export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  /** The budget refused at the last moment, so nothing was written. */
+  | { kind: 'refused'; pause: BudgetPause }
+
+/** An adaptive loop's hold on its budget, taken right before the prompt is written. */
+export type PromptPayment = {
+  dispatch(): BudgetPause | null
+  notSent(): void
+}
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
@@ -60,6 +69,7 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  payment?: PromptPayment
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
@@ -71,6 +81,10 @@ export async function deliverIterationPrompt(args: {
       : null
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && !isAgentBusy(deps.runtime, loop.paneKey)) {
+      const refused = args.payment?.dispatch()
+      if (refused) {
+        return { kind: 'refused', pause: refused }
+      }
       const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
       const prompt = composeLoopPrompt({
         loop,
@@ -99,6 +113,7 @@ export async function deliverIterationPrompt(args: {
         if (!(error instanceof LoopUserInputDuringSendError)) {
           return { kind: 'failed', message: errorMessage(error) }
         }
+        args.payment?.notSent()
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
       }
       if (signal.aborted || args.stopped()) {

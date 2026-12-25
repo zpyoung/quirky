@@ -6,7 +6,8 @@ import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-object
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
-import { LOOP_SCHEMA_V1_SQL, LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopStore } from './loop-store'
 
@@ -460,6 +461,28 @@ describe('adaptive objectives', () => {
     expect(readRow()).toMatchObject({ pause_reason: 'unverifiable' })
     expect(store.updateLoop('a', { pauseReason: 'cap-time' }).pauseReason).toBe('cap-time')
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
+  })
+
+  it('keeps a budget out of the config an older build reads', () => {
+    const budget = { required: ['time' as const], maxResets: 2 }
+    store.insertLoop(loopInput('a', { config: { ...config, budget } }))
+    expect(store.getLoop('a')?.config.budget).toEqual(budget)
+    const readRow = () => database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(readRow())).not.toContain('maxResets')
+    expect(store.updateLoop('a', { config }).config.budget).toBeUndefined()
+  })
+
+  it('moves a revision only for a change that makes what a person saw out of date', () => {
+    store.insertLoop(loopInput('a', { config }))
+    const moves = (patch: Parameters<LoopStore['updateLoop']>[1]) =>
+      store.updateLoop('a', patch).revisions
+    expect(moves({ activeMs: 5, state: 'needs-you' })).toEqual({ action: 0, config: 0 })
+    expect(moves({ config })).toEqual({ action: 0, config: 0 })
+    expect(moves({ state: 'paused' })).toEqual({ action: 1, config: 0 })
+    expect(moves({ config: { ...config, budget: { maxResets: 1 } } })).toEqual({
+      action: 2,
+      config: 1
+    })
   })
 
   it('numbers each new objective, never reuses a number, and keeps earlier observations', () => {

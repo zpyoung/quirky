@@ -166,6 +166,15 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
                     </span>
                     <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
                   </button>
+                  {loop.ownerDecisions?.pending ? (
+                    <p className="px-3 pb-2 text-xs break-words text-status-warning-foreground">
+                      {translate(
+                        'fork.loops.adaptive.panel.decision',
+                        'Decision needed: {{title}}',
+                        { title: loop.ownerDecisions.pending.title }
+                      )}
+                    </p>
+                  ) : null}
                   {revealError === key ? (
                     <p className="px-3 pb-2 text-xs text-destructive" role="alert">
                       {translate(

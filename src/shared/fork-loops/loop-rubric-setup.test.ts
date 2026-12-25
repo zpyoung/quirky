@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import type { LoopRubric } from './loop-rubric'
+import { rubricSetupProblem, type RubricSetup } from './loop-rubric-setup'
+
+const RUBRIC: LoopRubric = {
+  rubric: {
+    version: 1,
+    id: 'brief',
+    revision: 1,
+    criteria: [
+      {
+        id: 'sources',
+        name: 'Every claim names a source',
+        role: 'mandatory',
+        anchors: [
+          { score: 0, observable: 'No sources' },
+          { score: 1, observable: 'A source for every claim' }
+        ],
+        passAt: 1,
+        evidence: ['text']
+      }
+    ],
+    minimumScored: 0
+  },
+  artifacts: [{ id: 'brief', kind: 'text', path: 'brief.md' }],
+  maxSamples: 1,
+  pairwise: false
+}
+
+type Change = {
+  rubric?: Partial<LoopRubric>
+  config?: Partial<RubricSetup['config']>
+  setup?: Partial<Omit<RubricSetup, 'config'>>
+}
+
+function problem({ rubric, config, setup }: Change) {
+  return rubricSetupProblem({
+    workspaceKind: 'git',
+    agent: 'claude',
+    callsAreMetered: true,
+    ...setup,
+    config: {
+      caps: {},
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'complete',
+          signals: [
+            {
+              id: 'quality',
+              required: true,
+              runWhen: 'every-iteration',
+              probe: { kind: 'rubric', rubric: { ...RUBRIC, ...rubric } }
+            }
+          ]
+        }
+      },
+      ...config
+    }
+  })
+}
+
+const artifacts = (kind: 'diff' | 'screenshot') =>
+  kind === 'diff'
+    ? [...RUBRIC.artifacts, { id: 'changes', kind }]
+    : [...RUBRIC.artifacts, { id: 'shot', kind, path: 'shot.png' }]
+const FOLDER = { workspaceKind: 'folder' as const }
+
+describe('rubricSetupProblem', () => {
+  it.each<[string, Change, ReturnType<typeof rubricSetupProblem>]>([
+    ['a Codex loop', { setup: { agent: 'codex' } }, 'assessor-agent'],
+    [
+      'a cost cap the host would not charge',
+      { config: { caps: { maxCostUsd: 1 } }, setup: { callsAreMetered: false } },
+      'cost-cap-unmetered'
+    ],
+    [
+      'a diff in a folder',
+      { rubric: { artifacts: artifacts('diff') }, setup: FOLDER },
+      'folder-diff'
+    ],
+    [
+      'protected paths in a folder',
+      { config: { protectedPaths: ['.env'] }, setup: FOLDER },
+      'folder-protected-paths'
+    ],
+    ['pairwise comparison', { rubric: { pairwise: true } }, 'pairwise-needs-snapshots'],
+    ['a screenshot', { rubric: { artifacts: artifacts('screenshot') } }, 'screenshots'],
+    ['a charged cost cap', { config: { caps: { maxCostUsd: 1 } } }, null],
+    ['a diff in a git workspace', { rubric: { artifacts: artifacts('diff') } }, null],
+    ['a text file in a folder', { setup: FOLDER }, null],
+    ['no rubric at all', { config: { adaptive: undefined }, setup: { agent: 'codex' } }, null]
+  ])('answers for %s', (_name, change, expected) => {
+    expect(problem(change)).toBe(expected)
+  })
+})

@@ -118,6 +118,8 @@ export const LoopAttemptSchema = z.object({
     startedAt: CountSchema,
     endedAt: CountSchema,
     activeMs: CountSchema,
+    /** `activeMs` is 0 only because the process died before anyone could measure it. */
+    activeMsUnknown: z.literal(true).optional(),
     externalWaitMs: CountSchema
   }),
   cost: z
@@ -196,10 +198,8 @@ function optionalIdentifier(value: string | null): string | null {
 export function createLoopAttempt(draft: LoopAttemptDraft): LoopAttempt {
   const { scope, input, claimed, verified, cost } = draft
   // Failures first, so the limit can't hide one.
-  const observations = verified.observations
-    .toSorted(
-      (left, right) => Number(right.outcome === 'failed') - Number(left.outcome === 'failed')
-    )
+  const observations = [...verified.observations]
+    .sort((left, right) => Number(right.outcome === 'failed') - Number(left.outcome === 'failed'))
     .slice(0, LOOP_ATTEMPT_OBSERVATION_LIMIT)
   const evidence = draft.evidence
     .filter(({ ref }) => isPlainIdentifier(ref))
@@ -248,6 +248,16 @@ export function createLoopAttempt(draft: LoopAttemptDraft): LoopAttempt {
       operationIds: cost.operationIds.length - operationIds.length
     }
   })
+}
+
+/** A filed attempt with its later cost or follow-up. It still says what filing it left out. */
+export function amendLoopAttempt(
+  attempt: LoopAttempt,
+  change: Partial<Pick<LoopAttempt, 'cost' | 'actionTaken'>>
+): LoopAttempt {
+  const { dropped, ...amended } = createLoopAttempt({ ...attempt, ...change })
+  const { operationIds } = change.cost ? dropped : attempt.dropped
+  return { ...amended, dropped: { ...attempt.dropped, operationIds } }
 }
 
 function signatureLines(tail: string): string {

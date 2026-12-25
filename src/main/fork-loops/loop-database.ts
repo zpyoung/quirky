@@ -4,6 +4,8 @@ import {
   ObjectiveRevisionSchema,
   type ObjectiveRevision
 } from '../../shared/fork-loops/adaptive-objective'
+import { LoopBudgetConfigSchema } from '../../shared/fork-loops/loop-budget-config'
+import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
 import {
   CheckOutcomeSchema,
   DiffStatsSchema,
@@ -33,6 +35,9 @@ import {
   ScopedSqliteDatabase,
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { ADAPTIVE_READ_COLUMNS, LOOP_SCHEMA_V3_SQL } from './loop-adaptive-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
@@ -40,79 +45,8 @@ import {
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
 
-export const LOOP_DATABASE_SCHEMA_VERSION = 2
+export const LOOP_DATABASE_SCHEMA_VERSION = 3
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
-
-export const LOOP_SCHEMA_V1_SQL = `
-CREATE TABLE loops (
-  id TEXT PRIMARY KEY,
-  worktree_id TEXT NOT NULL,
-  workspace_kind TEXT NOT NULL CHECK (workspace_kind IN ('git', 'folder')),
-  execution_host_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  slug TEXT NOT NULL,
-  agent TEXT NOT NULL,
-  launch_overrides_json TEXT,
-  preset TEXT NOT NULL CHECK (preset IN ('until-done', 'interval', 'queue')),
-  config_json TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('running', 'needs-you', 'paused', 'completed', 'stopped')),
-  pause_reason TEXT,
-  pause_detail TEXT,
-  tab_id TEXT,
-  pane_key TEXT,
-  pty_id TEXT,
-  detached INTEGER NOT NULL DEFAULT 0 CHECK (detached IN (0, 1)),
-  iterations_completed INTEGER NOT NULL DEFAULT 0,
-  active_ms INTEGER NOT NULL DEFAULT 0,
-  cost_usd REAL,
-  skipped_ticks INTEGER NOT NULL DEFAULT 0,
-  next_iteration_at INTEGER,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  ended_at INTEGER
-);
-CREATE INDEX loops_worktree ON loops (worktree_id, updated_at);
-
-CREATE TABLE iterations (
-  loop_id TEXT NOT NULL REFERENCES loops(id),
-  n INTEGER NOT NULL,
-  attempt INTEGER NOT NULL,
-  prompt_sent TEXT NOT NULL,
-  started_at INTEGER NOT NULL,
-  ended_at INTEGER,
-  end_reason TEXT,
-  check_json TEXT,
-  evaluator_json TEXT,
-  diff_json TEXT,
-  cost_usd REAL,
-  markers_json TEXT,
-  output_tail TEXT,
-  tree_before TEXT,
-  tree_after TEXT,
-  protected_path_hits_json TEXT,
-  checkpoint_commit TEXT,
-  error TEXT,
-  PRIMARY KEY (loop_id, n, attempt)
-);
-
-CREATE TABLE queue_items (
-  loop_id TEXT NOT NULL REFERENCES loops(id),
-  id TEXT NOT NULL,
-  position INTEGER NOT NULL,
-  body TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('pending', 'in-flight', 'done')),
-  PRIMARY KEY (loop_id, id)
-);
-
-CREATE TABLE steer_notes (
-  loop_id TEXT NOT NULL REFERENCES loops(id),
-  id TEXT NOT NULL,
-  body TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  consumed_by_iteration INTEGER,
-  PRIMARY KEY (loop_id, id)
-);
-`
 
 /** Lazily owns the profile-scoped loop persistence database. */
 export class LoopDatabase {
@@ -125,7 +59,7 @@ export class LoopDatabase {
       subdirectory: 'fork-loops',
       filename: 'loops.db',
       schemaVersion: LOOP_DATABASE_SCHEMA_VERSION,
-      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL],
+      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL, LOOP_SCHEMA_V3_SQL],
       busyTimeoutMs: LOOP_DATABASE_BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Loop persistence requires a profile storage directory',
       readOnlyMessage: 'Loop database schema is newer than this build; database is read-only'
@@ -142,6 +76,21 @@ export class LoopDatabase {
 
   databasePath(): string {
     return this.scoped.databasePath()
+  }
+
+  /**
+   * Runs `operation` in one immediate transaction. A call made inside another joins it, so several
+   * stores can write together or not at all.
+   */
+  write<T>(operation: (db: Database.Database) => T): T {
+    if (this.isReadOnly()) {
+      throw new LoopStoreError(
+        'loop_store_read_only',
+        'Loop database is read-only; its schema is newer than this build'
+      )
+    }
+    const db = this.connection()
+    return withReentrantImmediateTransaction(db, () => operation(db))
   }
 
   assertWritable(): void {
@@ -191,6 +140,9 @@ export type StoredLoop = {
   objective: ObjectiveRevision | null
   /** The last iteration whose protected-path hits a person resumed past. */
   reviewedHitsThrough: number
+  /** Adaptive loops only: time spent waiting on pacing, limit resets or people. */
+  externalWaitMs: number
+  revisions: LoopRevisions
 }
 
 export type LoopInsert = Pick<
@@ -207,10 +159,21 @@ export type LoopInsert = Pick<
   | 'state'
 > &
   Partial<
-    Omit<StoredLoop, 'createdAt' | 'updatedAt' | 'endedAt' | 'objective' | 'reviewedHitsThrough'>
+    Omit<
+      StoredLoop,
+      | 'createdAt'
+      | 'updatedAt'
+      | 'endedAt'
+      | 'objective'
+      | 'reviewedHitsThrough'
+      | 'externalWaitMs'
+      | 'revisions'
+    >
   >
 
-export type LoopPatch = Partial<Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective'>>
+export type LoopPatch = Partial<
+  Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective' | 'revisions'>
+>
 
 export type StoredIteration = {
   loopId: string
@@ -299,7 +262,11 @@ const LoopRowSchema = z.object({
   objective_revision: z.number().nullable(),
   reviewed_hits_through: z.number(),
   adaptive_json: z.string().nullable(),
-  since_json: z.string().nullable()
+  since_json: z.string().nullable(),
+  budget_json: z.string().nullable(),
+  external_wait_ms: z.number(),
+  config_revision: z.number(),
+  action_revision: z.number()
 })
 
 const IterationRowSchema = z.object({
@@ -344,8 +311,9 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason`
-export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}`
+  created_at, updated_at, ended_at, adaptive_pause_reason, budget_json`
+export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${OBJECTIVE_READ_COLUMNS},
+  ${ADAPTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
@@ -377,8 +345,12 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without its objective, which `objective_revisions` owns. */
-export function encodeConfig({ adaptive: _adaptive, ...config }: LoopConfig): string {
+/** The config without its objective, which `objective_revisions` owns, and without its budget. */
+export function encodeConfig({
+  adaptive: _adaptive,
+  budget: _budget,
+  ...config
+}: LoopConfig): string {
   return JSON.stringify(config)
 }
 
@@ -393,6 +365,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
+  assign(out, 'budget_json', patch.config, ({ budget }) => nullableJson(budget))
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
@@ -408,6 +381,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'next_iteration_at', patch.nextIterationAt, identity)
   assign(out, 'ended_at', patch.endedAt, identity)
   assign(out, 'reviewed_hits_through', patch.reviewedHitsThrough, identity)
+  assign(out, 'external_wait_ms', patch.externalWaitMs, identity)
   return out
 }
 
@@ -435,6 +409,8 @@ export function toStoredLoop(raw: unknown): StoredLoop {
   const config = parseJson(LoopConfigSchema, row.config_json)
   const adaptive =
     row.adaptive_json === null ? null : parseJson(AdaptiveLoopConfigSchema, row.adaptive_json)
+  const budget =
+    row.budget_json === null ? null : parseJson(LoopBudgetConfigSchema, row.budget_json)
   return {
     id: row.id,
     worktreeId: row.worktree_id,
@@ -448,7 +424,11 @@ export function toStoredLoop(raw: unknown): StoredLoop {
         ? null
         : parseJson(LoopLaunchOverridesSchema, row.launch_overrides_json),
     preset: row.preset,
-    config: adaptive ? { ...config, adaptive } : config,
+    config: {
+      ...config,
+      ...(adaptive ? { adaptive } : {}),
+      ...(budget ? { budget } : {})
+    },
     state: row.state,
     pauseReason: row.adaptive_pause_reason ?? row.pause_reason,
     pauseDetail: row.pause_detail,
@@ -471,7 +451,9 @@ export function toStoredLoop(raw: unknown): StoredLoop {
             revision: row.objective_revision,
             since: JSON.parse(row.since_json)
           }),
-    reviewedHitsThrough: row.reviewed_hits_through
+    reviewedHitsThrough: row.reviewed_hits_through,
+    externalWaitMs: row.external_wait_ms,
+    revisions: { action: row.action_revision, config: row.config_revision }
   }
 }
 

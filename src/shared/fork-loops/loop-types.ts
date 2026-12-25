@@ -3,7 +3,11 @@ import { isTuiAgent } from '../tui-agent-config'
 import type { RuntimeTerminalWait } from '../runtime-terminal-contracts'
 import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
+import { AdaptiveLoopStatusSchema } from './adaptive-loop-status'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
+import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
+import { LoopBudgetSummarySchema } from './loop-budget-report'
+import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -75,7 +79,9 @@ export const LoopConfigSchema = z
     askBeforeNext: z.boolean(),
     resumeAtLimitReset: z.boolean(),
     /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
-    adaptive: AdaptiveLoopConfigSchema.optional()
+    adaptive: AdaptiveLoopConfigSchema.optional(),
+    /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
+    budget: LoopBudgetConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -198,7 +204,11 @@ export const LoopSnapshotSchema = z
           .optional()
       })
       .strict()
-      .optional()
+      .optional(),
+    /** What an adaptive loop has spent, holds and has left; absent on Standard loops. */
+    budget: LoopBudgetSummarySchema.optional(),
+    ownerDecisions: LoopOwnerDecisionsSchema.optional(),
+    revisions: LoopRevisionsSchema.optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }
@@ -213,7 +223,9 @@ export const LoopWorktreeSummarySchema = z
         state: LoopStateSchema,
         pauseReason: PauseReasonSchema.optional(),
         iterationsCompleted: z.number().int().nonnegative(),
-        maxIterations: z.number().int().min(1).optional()
+        maxIterations: z.number().int().min(1).optional(),
+        /** Absent on Standard loops. */
+        goalStatus: AdaptiveLoopStatusSchema.optional()
       })
       .strict()
   })
@@ -247,6 +259,10 @@ export const LoopCreateInputSchema = z
     message: COMPETING_DONE_SIGNALS,
     path: ['config', 'done']
   })
+  .refine((input) => !input.config.budget || input.config.adaptive !== undefined, {
+    message: BUDGET_NEEDS_ADAPTIVE,
+    path: ['config', 'budget']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -257,7 +273,14 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_runtime_unavailable',
   'loop_check_unsupported_host',
   'loop_evaluator_unavailable',
-  'loop_store_read_only'
+  'loop_store_read_only',
+  /** The request was made against an older version of the loop. */
+  'loop_changed',
+  'loop_decision_required',
+  'loop_decision_stale',
+  'loop_config_unsupported',
+  /** A loop's own agent asked to change its limits or goal. */
+  'loop_limit_refused'
 ])
 export type LoopErrorCode = z.infer<typeof LoopErrorCodeSchema>
 
@@ -383,7 +406,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
   .extend({
     name: z.string().min(1).optional(),
     /** Null returns the loop to Standard. */
-    adaptive: AdaptiveLoopConfigSchema.nullable().optional()
+    adaptive: AdaptiveLoopConfigSchema.nullable().optional(),
+    /** Null removes the budget. */
+    budget: LoopBudgetConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

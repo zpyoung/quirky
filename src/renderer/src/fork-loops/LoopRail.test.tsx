@@ -4,6 +4,10 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { getAgentLabel } from '@/lib/agent-catalog'
@@ -134,6 +138,25 @@ describe('LoopRail', () => {
     const { container } = render(<LoopRail paneKey="tab-9:leaf-9" />)
 
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it('explains the pause of a loop with a goal without an old done check or raw evaluator text', () => {
+    installApi()
+    seed(
+      makeAdaptiveLoop(completeObjective, null, {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'measurement-unavailable',
+        pauseDetail: 'The judge saw GITHUB_TOKEN=abc123xyz',
+        recentIterations: [iteration({ n: 4, checkPass: true })]
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText('Why it paused')).toBeInTheDocument()
+    expect(screen.getByText(/^The judge saw/)).toBeInTheDocument()
+    expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
   })
 
   it('shows the loop name, status, and iteration progress against the cap', () => {

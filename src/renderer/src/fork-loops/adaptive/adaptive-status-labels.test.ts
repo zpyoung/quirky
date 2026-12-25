@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ADAPTIVE_BEST_EFFORT_TEXT,
+  ADAPTIVE_CHECK_TEXT,
+  ADAPTIVE_NEXT_STEP_TEXT,
+  ADAPTIVE_PROGRESS_TEXT,
+  ADAPTIVE_STATUS_TEXT,
+  ADAPTIVE_UNKNOWN_GOAL_TEXT
+} from '../../../../shared/fork-loops/adaptive-loop-text'
+import { LOOP_UNAVAILABLE_ACTION_TEXT } from '../../../../shared/fork-loops/loop-action-availability'
+import en from '../locales/en.json'
+
+function strings(value: unknown): string[] {
+  return typeof value === 'string'
+    ? [value]
+    : typeof value === 'object' && value !== null
+      ? Object.values(value).flatMap(strings)
+      : []
+}
+
+describe('adaptive loop strings', () => {
+  const desktop = new Set(strings(en.fork.loops))
+
+  it.each([
+    ['status', ADAPTIVE_STATUS_TEXT],
+    ['best effort', ADAPTIVE_BEST_EFFORT_TEXT],
+    ['progress', ADAPTIVE_PROGRESS_TEXT],
+    ['check result', ADAPTIVE_CHECK_TEXT],
+    ['next step', ADAPTIVE_NEXT_STEP_TEXT],
+    ['unavailable action', LOOP_UNAVAILABLE_ACTION_TEXT],
+    ['unknown goal', { text: ADAPTIVE_UNKNOWN_GOAL_TEXT }]
+  ])('says the same %s on the desktop as in the CLI', (_name, texts) => {
+    expect(strings(texts).filter((text) => !desktop.has(text))).toEqual([])
+  })
+})

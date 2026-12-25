@@ -1,0 +1,349 @@
+import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
+import type { LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
+import type {
+  IterationEvidence,
+  PauseReason,
+  UsageTotals
+} from '../../shared/fork-loops/loop-types'
+import { isAgentBusy, nextIterationSlot } from './loop-agent-session'
+import type { AttemptSlot } from './loop-budget-requests'
+import type { LoopBudgetLedger, LoopSessionReader, LoopWorkRequest } from './loop-budget-ledger'
+import type { StoredLoop } from './loop-database'
+import type { LoopDriverDeps } from './loop-driver-types'
+
+const SESSION_POLL_MS = 1000
+
+/** Where a stretch of time goes. `call` is dropped, because the meter charges each call itself. */
+export type SpentOn = 'attempt' | 'shared' | 'external' | 'call'
+
+type OpenAttempt = {
+  request: LoopWorkRequest
+  opId: string
+  state: 'held' | 'sent' | 'released'
+  activeLimitMs: number | null
+  activeMs: number
+  externalWaitMs: number
+  isFreshPane: boolean
+  usageBefore: UsageTotals | null
+  /** Baseline of each session this turn has used, by source key. */
+  sessions: Map<string, number | null>
+  sessionTimer: ReturnType<typeof setInterval> | null
+}
+
+export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
+
+function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
+  return `${loop.agent}:${sessionId}`
+}
+
+/** Reads a session's total by its source key, also once the loop has stopped using it. */
+export function sessionReaderOf(
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime'>
+): LoopSessionReader {
+  return async ({ sourceKey, loop }) => {
+    const prefix = sourceKeyOf(loop, '')
+    if (!sourceKey.startsWith(prefix) || !deps.tools.readSessionUsage) {
+      return null
+    }
+    const totals = await deps.tools.readSessionUsage(
+      sourceKey.slice(prefix.length),
+      loop.worktreeId,
+      loop.agent
+    )
+    return totals && { costUsd: totals.costUsd, isFinal: !isAgentBusy(deps.runtime, loop.paneKey) }
+  }
+}
+
+/**
+ * One driver's side of the budget ledger: holds the running attempt's reservation, sorts elapsed
+ * time into what is charged and what only passes, and ties the agent's session to its attempt.
+ */
+export class LoopAttemptSpending {
+  private current: OpenAttempt | null = null
+  private since = 0
+  private isUsageDue = false
+  private lastGate: LoopBudgetGate | null = null
+
+  constructor(
+    private readonly loopId: string,
+    private readonly deps: LoopDriverDeps,
+    private readonly ledger: LoopBudgetLedger,
+    private readonly now: () => number
+  ) {}
+
+  /** Call on start and resume. */
+  begin(): void {
+    this.forget()
+    this.since = this.now()
+    this.isUsageDue = true
+  }
+
+  isPaying(): boolean {
+    return this.current !== null
+  }
+
+  /** What the next decision may start. */
+  gate(loop: StoredLoop, latest: IterationEvidence | null): LoopBudgetGate {
+    const isRetry = latest?.endReason === 'crashed'
+    const { objective } = loop.config.adaptive ?? {}
+    this.lastGate = this.ledger.gate(
+      loop,
+      this.request(
+        loop,
+        nextIterationSlot(this.deps.store, this.loopId, loop, isRetry),
+        isRetry,
+        latest !== null
+      ),
+      objective?.kind === 'maintain'
+        ? {
+            kind: 'check',
+            signalId: 'metric',
+            timeoutMs: objective.metric.timeoutSeconds * 1000
+          }
+        : null
+    )
+    return this.lastGate
+  }
+
+  /** Files a refusal once it pauses the loop; the same answer is asked for many times before. */
+  recordPause(reason: PauseReason): void {
+    const { work, sampling } = this.lastGate ?? {}
+    const refused = [work, sampling].find((pause) => pause?.reason === reason)
+    if (refused) {
+      this.ledger.recordRefusal(this.loopId, refused)
+    }
+  }
+
+  /** Reads usage that wasn't there when its turn ended, once after each change. */
+  async readLateUsage(): Promise<void> {
+    if (!this.isUsageDue) {
+      return
+    }
+    this.isUsageDue = false
+    const loop = this.deps.store.getLoop(this.loopId)
+    if (loop) {
+      await this.ledger.readLateUsage(loop, sessionReaderOf(this.deps))
+    }
+  }
+
+  /** Holds the budget for an attempt before anything about it starts. */
+  reserve(
+    loop: StoredLoop,
+    slot: AttemptSlot,
+    isRetry: boolean,
+    hasLatest: boolean
+  ): BudgetPause | null {
+    const request = this.request(loop, slot, isRetry, hasLatest)
+    const reserved = this.ledger.reserveWorker(this.loopId, request)
+    if (!reserved.ok) {
+      return reserved.pause
+    }
+    this.current = {
+      request,
+      opId: reserved.opId,
+      state: 'held',
+      activeLimitMs: reserved.activeLimitMs,
+      activeMs: 0,
+      externalWaitMs: 0,
+      isFreshPane: false,
+      usageBefore: null,
+      sessions: new Map(),
+      sessionTimer: null
+    }
+    return null
+  }
+
+  /** The last check before the prompt is written; a refusal means nothing may be sent. */
+  dispatch(usageBefore: UsageTotals | null, isFreshPane: boolean): BudgetPause | null {
+    const attempt = this.open()
+    attempt.usageBefore = usageBefore
+    attempt.isFreshPane = isFreshPane
+    if (attempt.state === 'released') {
+      const again = this.ledger.reserveWorker(this.loopId, attempt.request)
+      if (!again.ok) {
+        return again.pause
+      }
+      attempt.opId = again.opId
+      attempt.activeLimitMs = again.activeLimitMs
+      attempt.state = 'held'
+    }
+    const refused = this.ledger.dispatch(this.loopId, attempt.opId)
+    attempt.state = refused ? 'released' : 'sent'
+    return refused
+  }
+
+  /** The user typed first, so the write provably never happened. */
+  notSent(): void {
+    const attempt = this.open()
+    this.ledger.release(this.loopId, attempt.opId, 0)
+    attempt.state = 'released'
+  }
+
+  /** The running turn's required time limit, or null when none has to hold while it runs. */
+  activeLimitMs(): number | null {
+    return this.current?.activeLimitMs ?? null
+  }
+
+  activeMs(): number {
+    return this.current?.activeMs ?? 0
+  }
+
+  /**
+   * Ties the turn to its session as soon as the session is known, so usage can be charged even if
+   * the pane or this process is gone before the turn ends.
+   */
+  followSession(): void {
+    const attempt = this.open()
+    const { readSession } = this.deps.tools
+    if (!readSession) {
+      return
+    }
+    const bind = (): void => {
+      const loop = this.deps.store.getLoop(this.loopId)
+      const sessionId = loop?.paneKey && readSession(loop.paneKey, loop.worktreeId, loop.agent)
+      if (loop && sessionId && this.current === attempt) {
+        this.bindSession(loop, attempt, sessionId)
+      }
+    }
+    bind()
+    attempt.sessionTimer = setInterval(() => {
+      try {
+        bind()
+      } catch (error) {
+        console.warn('[loops] could not tie a session to its attempt:', error)
+      }
+    }, SESSION_POLL_MS)
+    attempt.sessionTimer.unref()
+  }
+
+  tick(on: SpentOn): void {
+    const at = this.now()
+    const elapsed = Math.max(0, at - this.since)
+    this.since = at
+    if (elapsed === 0) {
+      return
+    }
+    if (on === 'external') {
+      if (this.current) {
+        this.current.externalWaitMs += elapsed
+      }
+      this.ledger.addExternalWait(this.loopId, elapsed)
+    } else if (on === 'attempt' && this.current) {
+      this.current.activeMs += elapsed
+    } else if (on === 'shared') {
+      this.ledger.chargeSharedTime(this.loopId, elapsed)
+    }
+  }
+
+  /**
+   * Ends the attempt with what its session has used, in one transaction with `file`. `isTurnOver`
+   * false means the agent may still be spending, and a turn that wouldn't end has no known time
+   * either.
+   */
+  end<T>(
+    loop: StoredLoop,
+    ended: { usage: UsageTotals | null; isTurnOver: boolean; isTimeKnown: boolean },
+    file: (time: AttemptTime) => T
+  ): T {
+    const { usage, isTurnOver, isTimeKnown } = ended
+    const attempt = this.open()
+    const isSent = attempt.state === 'sent'
+    // tied before the transaction, so a rollback still knows which session to read later
+    const total = isSent && usage ? this.riseOf(loop, attempt, usage) : null
+    const filed = this.close(
+      attempt,
+      { total, isFinal: isTurnOver, activeMs: isTimeKnown ? attempt.activeMs : null },
+      file
+    )
+    this.isUsageDue = isSent
+    return filed
+  }
+
+  /** The driver is going away mid-attempt: what was sent stays open to a later reading. */
+  abandon(file: (time: AttemptTime) => void = () => undefined): void {
+    const attempt = this.current
+    if (attempt) {
+      this.close(attempt, { total: null, isFinal: false, activeMs: attempt.activeMs }, file)
+    }
+  }
+
+  /** Keeps the attempt until its ending is stored, so a failed write can be tried again. */
+  private close<T>(
+    attempt: OpenAttempt,
+    ended: Parameters<LoopBudgetLedger['settleWorker']>[2],
+    file: (time: AttemptTime) => T
+  ): T {
+    const { opId, state, activeMs, externalWaitMs } = attempt
+    const filed = this.ledger.atomically(() => {
+      if (state === 'sent') {
+        this.ledger.settleWorker(this.loopId, opId, ended)
+      } else if (state === 'held') {
+        this.ledger.release(this.loopId, opId, activeMs)
+      } else {
+        this.ledger.chargeSharedTime(this.loopId, activeMs)
+      }
+      return file({ activeMs: state === 'sent' ? ended.activeMs : activeMs, externalWaitMs })
+    })
+    this.forget()
+    return filed
+  }
+
+  private forget(): void {
+    if (this.current?.sessionTimer) {
+      clearInterval(this.current.sessionTimer)
+    }
+    this.current = null
+  }
+
+  private open(): OpenAttempt {
+    if (!this.current) {
+      throw new Error('No attempt holds the loop budget')
+    }
+    return this.current
+  }
+
+  private request(
+    loop: StoredLoop,
+    slot: AttemptSlot,
+    isRetry: boolean,
+    hasLatest: boolean
+  ): LoopWorkRequest {
+    return {
+      n: slot.n,
+      attempt: slot.attempt,
+      isRetry,
+      attempts: this.deps.attempts?.allocationAttempts(loop) ?? [],
+      noProgress: loop.config.noProgress && hasLatest
+    }
+  }
+
+  private bindSession(loop: StoredLoop, attempt: OpenAttempt, sessionId: string): void {
+    const sourceKey = sourceKeyOf(loop, sessionId)
+    if (attempt.sessions.has(sourceKey)) {
+      return
+    }
+    const { usageBefore, isFreshPane } = attempt
+    const baselineUsd =
+      isFreshPane && attempt.sessions.size === 0
+        ? 0
+        : usageBefore?.providerSessionId === sessionId
+          ? usageBefore.costUsd
+          : null
+    this.ledger.bindSession(this.loopId, attempt.opId, { sourceKey, baselineUsd })
+    attempt.sessions.set(sourceKey, baselineUsd)
+  }
+
+  /** The session's new total, or null when it shows no rise: a turn is never free. */
+  private riseOf(
+    loop: StoredLoop,
+    attempt: OpenAttempt,
+    { providerSessionId, costUsd }: UsageTotals
+  ): { sourceKey: string; costUsd: number } | null {
+    this.bindSession(loop, attempt, providerSessionId)
+    const sourceKey = sourceKeyOf(loop, providerSessionId)
+    const baseline = attempt.sessions.get(sourceKey) ?? null
+    return costUsd === null || (baseline !== null && costUsd <= baseline)
+      ? null
+      : { sourceKey, costUsd }
+  }
+}
