@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
+      - 'plugins/code-intelligence/**'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
@@ -24,14 +25,17 @@ on:
       - 'src/main/plugins/plugin-avatar-actions.ts'
       - 'src/main/plugins/plugin-command-invocation.ts'
       - 'src/main/plugins/plugin-discovery.ts'
-      - 'src/main/plugins/plugin-harness-capabilities.ts'
+      - 'src/main/plugins/plugin-harness-*.ts'
+      - 'src/main/plugins/plugin-impact-provider.ts'
       - 'src/main/plugins/plugin-language-navigation.ts'
       - 'src/main/plugins/plugin-project-scopes.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
       - 'src/main/trajectory-capture/**'
+      - 'src/packages/plugin-sdk/change-impact.d.ts'
       - 'src/packages/plugin-sdk/check-results.*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/language-tools.d.ts'
+      - 'src/packages/plugin-sdk/ownership.*'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
@@ -143,6 +147,19 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-shorter-output.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/shorter-output" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Follow changes and calls with the Code Intelligence plugin, and without it
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-change-impact-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Measure what an impact answer takes beside a scan of the source
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-change-impact.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/change-impact" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

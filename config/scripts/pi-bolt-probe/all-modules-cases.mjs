@@ -16,7 +16,8 @@ const ALL_MODULES = [
   'pinned-context',
   'tool-selection',
   'present',
-  'language-tools'
+  'language-tools',
+  'change-impact'
 ]
 const RECALL = 'quirky_recall_output'
 const FINDER = 'quirky_find_tools'
@@ -107,7 +108,9 @@ const repair = (body) => {
 const LINES = {
   'check-plan': 'Checks: ',
   trajectory: 'Activity trace: Quirky isn’t collecting',
-  'tool-selection': 'Tools for: explore'
+  'tool-selection': 'Tools for: explore',
+  // This host has no plugin that could answer, so its tools are never there.
+  'change-impact': 'Change impact is off: it needs the Code Intelligence plugin'
 }
 
 /** Plays along, but refuses the next shorter request with a correction once `once` is called. */
@@ -306,7 +309,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await stripShows('only the modules that are on', summary())
   await sends([...PI_TOOLS, 'present'], 1)
 
-  await turnOn(['check-plan', 'trajectory', 'tool-selection'])
+  await turnOn(['check-plan', 'trajectory', 'tool-selection', 'change-impact'])
   await edit('three')
   await stripShows('the modules that came back', LINES)
   await sends(NARROWED, 0)
