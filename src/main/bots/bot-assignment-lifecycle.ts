@@ -229,8 +229,9 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   }
 
   /**
-   * Gives an open assignment a fresh attempt: the old attempt's workers are stopped, its result
-   * no longer counts, and a late report from it is refused, so two workers never both finish.
+   * Gives an open assignment a fresh attempt: the old attempt's workers are stopped, its unsent
+   * opening wake is withdrawn, its result no longer counts, and a late report from it is refused,
+   * so two workers never both finish.
    */
   async retry(caller: BotAssignmentCaller, assignmentId: string): Promise<BotAssignmentRow> {
     const row = this.require(assignmentId)
@@ -256,6 +257,13 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
         at,
         row.attempt + 1
       )
+      const retired = openingWake(row)
+      this.rows.settleWake(retired, 'dropped')
+      this.deps.deliveries.cancelWaiting(
+        row.botId,
+        'assignment-retried',
+        ({ occurrenceKey }) => occurrenceKey === retired.occurrenceKey
+      )
       const updated = this.require(row.assignmentId)
       this.rows.owe(openingWake(updated), at)
       this.deps.bots.addActivity(row.itemId, 'note', `Attempt ${updated.attempt} started`)
@@ -268,7 +276,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   /**
    * Cancels an assignment and every open one below it in one write. Their waiting wakes and
    * deliveries are withdrawn, their workers are stopped by later passes until that succeeds, and
-   * no new child can open under them.
+   * no new child can open under them. A deleted bot's own workers are left running.
    */
   async cancelAssignment(
     caller: BotAssignmentCaller,
@@ -301,7 +309,10 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     const canceled: BotAssignmentRow[] = []
     for (const open of subtree) {
       if (this.rows.update(open, { state: 'canceled', cancelReason: reason }, at)) {
-        this.rows.moveWorkers(open.assignmentId, ['live', 'unverifiable'], 'stopping', at)
+        // the delete dialog promises that a deleted bot's workers keep running
+        if ((this.deps.bots.getBot(open.botId)?.deletedAt ?? null) === null) {
+          this.rows.moveWorkers(open.assignmentId, ['live', 'unverifiable'], 'stopping', at)
+        }
         canceled.push(this.require(open.assignmentId))
       }
     }
@@ -398,10 +409,16 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
   }
 
   /**
-   * One upkeep pass: cancels what ran past its deadline, sends owed wakes, stops retired
-   * workers, and closes items a crash left open after their assignment settled.
+   * One upkeep pass: cancels what lost its item or ran past its deadline, sends owed wakes, stops
+   * retired workers, and closes items a crash left open after their assignment settled.
    */
   async reconcile(): Promise<void> {
+    for (const { assignmentId, itemId } of this.rows.openWithCanceledItems()) {
+      if (this.rows.get(assignmentId)?.state === 'open') {
+        const reason = this.deps.bots.getItem(itemId)?.closeNote ?? 'Item canceled'
+        await this.cancelAssignment({ kind: 'owner' }, assignmentId, reason)
+      }
+    }
     for (const late of this.rows.openPastDeadline(this.now())) {
       const current = this.rows.get(late.assignmentId)
       if (current?.state === 'open') {

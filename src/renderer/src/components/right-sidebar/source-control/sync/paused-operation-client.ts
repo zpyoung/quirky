@@ -6,6 +6,7 @@ import {
   type GitPausedOperationKind
 } from '../../../../../../shared/git-paused-operation'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../../../../shared/git-write-rpc-timeout'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -30,7 +31,7 @@ export async function updatePausedOperation(
     target,
     'git.updatePausedOperation',
     { worktree: toRuntimeWorktreeSelector(worktreeId), ...request },
-    { timeoutMs: 120_000 }
+    { timeoutMs: GIT_WRITE_RPC_TIMEOUT_MS }
   )
 }
 
