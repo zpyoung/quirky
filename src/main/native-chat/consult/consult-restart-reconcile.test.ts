@@ -32,7 +32,7 @@ const PEER: AgentSessionPeerOf['peer'] = {
 const THREAD = { fence: 1, turnScope: { kind: 'thread' as const } }
 
 // what a process that ended mid-consult left in the lead's journal
-async function journalFromBeforeTheRestart(): Promise<void> {
+async function journalFromBeforeTheRestart(peerKey = 'saved:neon-id'): Promise<void> {
   rig.addRecord('old-peer', {
     peerOf: {
       leadSessionId: LEAD,
@@ -43,12 +43,12 @@ async function journalFromBeforeTheRestart(): Promise<void> {
     }
   })
   await rig.leadJournal.appendItem(
-    peerCardIdentity('old-consult', 'saved:neon-id'),
+    peerCardIdentity('old-consult', peerKey),
     {
       kind: 'peer-card',
       consultId: 'old-consult',
       peerSessionId: 'old-peer',
-      peerKey: 'saved:neon-id',
+      peerKey,
       peer: PEER,
       askedBy: 'lead',
       brief: 'is it safe?',
@@ -118,6 +118,20 @@ describe('settleConsultsAfterRestart', () => {
     expect(byConsult.get(live.ok ? live.consultId : '')?.state).toBe('running')
     const question = rig.leadJournal.items().find((item) => item.body.kind === 'question')?.body
     expect(question).toMatchObject({ resolution: { state: 'cancelled', selectedOptionId: null } })
+  })
+  it.each([
+    ['a saved peer', 'saved:neon-id', 'saved:neon-id'],
+    ['a delegated task', 'task:edit-1', undefined]
+  ])('leaves the card of %s to retry only if it can run again', async (_who, peerKey, retried) => {
+    rig = createConsultRig()
+    const service = createConsultService(rig.ports)
+    await journalFromBeforeTheRestart(peerKey)
+
+    await settleConsultsAfterRestart(service.engine)
+
+    const [card] = rig.cards()
+    expect(card?.state).toBe('failed')
+    expect(card?.peerKey).toBe(retried)
   })
   it('stops a debate no process drives and clears it from the lead record', async () => {
     rig = createConsultRig()

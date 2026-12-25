@@ -95,6 +95,13 @@ export { createStructuredAgentSessionLifecycleDelivery } from './src/main/runtim
 export { createStructuredAgentSessionOwnerProbe } from './src/main/runtime/structured-agent-session-owner-probe'
 export { createStructuredAgentSessionRosterHost } from './src/main/runtime/structured-agent-session-roster-host'
 export { hostTestAttachParams } from './src/main/native-chat/agent-session-wire/structured-agent-session-host-test-data'
+export { LIFECYCLE_STORIES, playLifecycleStory } from './src/shared/delegation/delegation-lifecycle-stories'
+export { ledgerLifecycle } from './src/main/native-chat/delegation/delegation-ledger.test-support'
+export { DelegationLedger } from './src/main/native-chat/delegation/delegation-ledger'
+export { installHostConsults } from './src/main/native-chat/consult/consult-runtime-wiring'
+export { initQuirkyProfilePaths } from './src/main/quirky-profiles/profile-storage-paths'
+export { setAppEnvironment } from './src/shared/app-environment'
+export { setStructuredAgentSessionHost } from './src/main/native-chat/agent-session-wire/structured-agent-session-registry'
 export { readAgentJournalTurn } from './src/shared/agent-session-turn-record'
 export { createStructuredAgentSessionOperationId, structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 `
@@ -290,6 +297,7 @@ export async function branchBack(chat, reply = 0) {
  * chat then talks to that provider, and nothing here writes to the folder.
  * `openWith` opens the chat instead, over the same program, plugin, store and records.
  * `chatTurnTrace` is what the host's Observe says of a turn.
+ * `earlierRoot` is the `root` of a host whose process died, to start again over what it stored.
  */
 export async function openHost(
   host,
@@ -317,10 +325,11 @@ export async function openHost(
     contextWindow = 200_000,
     model: modelTraits,
     signIn,
-    openWith
+    openWith,
+    earlierRoot
   }
 ) {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
+  const root = earlierRoot ?? realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
     return path.join(root, name)
@@ -470,8 +479,8 @@ export async function openHost(
   harnessRecords.unconfirmedCommands('')
   // Notes each command as the host stores it, which is before it is sent.
   journalDatabase.db.exec(`
-    CREATE TABLE proof_commands (params TEXT NOT NULL);
-    CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
+    CREATE TABLE IF NOT EXISTS proof_commands (params TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const chats = []
   let workspace = project
@@ -822,6 +831,7 @@ export async function openHost(
         log,
         decide,
         requests: () => standin.requests.map(({ body }) => body),
+        root,
         async release() {
           installed.dispose()
           await standin.stop()

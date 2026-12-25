@@ -18,6 +18,7 @@ import {
   PINNED_CONTEXT_CONTRACT,
   PRESENT_CONTRACT
 } from '../../shared/harness-bridge/harness-module-contracts'
+import type { ChatDelegation } from '../native-chat/delegation/host-delegations'
 import type { ChatKnowledge } from '../native-chat/project-knowledge/host-project-knowledge'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
@@ -48,6 +49,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     capabilities: HarnessCapabilitySources
     /** The reports of a chat, for the module that shows them; null while no host can. */
     reportViews: (sessionId: string) => ChatReports | null
+    /** What a chat may hand to specialists; null while no host can. */
+    delegation: (sessionId: string) => ChatDelegation | null
   }
 }
 
@@ -190,6 +193,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       knowledge: () => harness.projectKnowledge(session),
       capabilities: harness.capabilities,
       views: () => harness.reportViews(session),
+      delegation: () => harness.delegation(session),
       logger
     })
   }

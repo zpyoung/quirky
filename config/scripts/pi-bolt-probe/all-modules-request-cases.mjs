@@ -7,6 +7,7 @@ import {
   CHECK,
   correctionsIn,
   FINDER,
+  DELEGATE,
   KNOWLEDGE,
   LOGGED_FILES,
   PI_TOOLS,
@@ -146,7 +147,7 @@ export const allModulesRequestCases = [
         // The task chosen before the reload still holds back what it did.
         assert.deepEqual(
           lastTools(chat),
-          ['read', 'grep', 'find', RECALL, FINDER, KNOWLEDGE].toSorted()
+          ['read', 'grep', 'find', RECALL, FINDER, DELEGATE, KNOWLEDGE].toSorted()
         )
         await helperIs(chat, 'another', 'working')
         const third = await cardSays(chat, 'Third', '1 running')

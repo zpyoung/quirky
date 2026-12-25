@@ -982,6 +982,22 @@ lists only what this module needs for chats, so it offers no other. A tool
 that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
 too; `coveringTool(name)` says which tool that is.
 
+#### Work for other sessions
+
+`delegation` passes on what its tool is asked. Quirky checks each task, runs it in a session of its own with a grant
+that the session can't change, and keeps the parent and its children in the
+[child task record](../../src/packages/plugin-sdk/child-tasks.d.ts).
+
+- **`start`** takes one to four tasks and `leadTools`, the tools the agent may use at that moment. No task gets a tool those
+  don't cover. The same `callId` starts once.
+- **`results`** waits up to 20 seconds and answers `running` until every task is over. Results count as delivered when
+  Pi reports that the tool call with this `callId` ended well; otherwise they come with the next message.
+- **`stop`** ends one task or all of them.
+
+An engine that runs children by other means shows that it behaves the same with the
+[lifecycle stories](../../src/shared/delegation/delegation-lifecycle-stories.ts): a required reviewer, a detached monitor, a
+wait for permission and a cancelled parent. Give `playLifecycleStory` a mapping that acts the steps out and reads the record back.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the

@@ -1,0 +1,86 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  LIFECYCLE_STORIES,
+  playLifecycleStory
+} from '../../../shared/delegation/delegation-lifecycle-stories'
+import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import { DelegationLedger, type LedgerTask } from './delegation-ledger'
+import { ledgerLifecycle } from './delegation-ledger.test-support'
+
+const ROOT = { id: 'delegation-1', projectKey: 'project:worktree-1' }
+const LEAD = { sessionId: 'lead', hostId: 'local' }
+const READER: LedgerTask = {
+  id: 'reader',
+  role: 'required',
+  reviews: false,
+  workspaceId: 'worktree-1',
+  writes: false,
+  budgetMicros: 1_000_000
+}
+
+let folder: string
+let database: JournalHostDatabase
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'quirky-delegation-ledger-'))
+  database = openTestJournalHostDatabase(folder)
+})
+
+afterEach(() => {
+  database.close()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+const ledger = (): DelegationLedger => new DelegationLedger(() => database, Date.now)
+
+describe('the shared delegation lifecycle on the host’s record', () => {
+  it.each(LIFECYCLE_STORIES)('$title', async (story) => {
+    const { seen, expected } = await playLifecycleStory(story, ledgerLifecycle(database))
+    expect(seen).toEqual(expected)
+  })
+})
+
+describe('DelegationLedger', () => {
+  it('owes a delegation across a restart until it is delivered, and never again', () => {
+    const before = ledger()
+    before.open(ROOT, LEAD, [READER])
+    before.dispatch(ROOT, READER.id)
+    before.working(ROOT, READER.id, 'session-1')
+
+    const after = ledger()
+    expect(after.owed()).toEqual([{ ...ROOT, leadSessionId: 'lead' }])
+    after.resume(ROOT)
+    expect(after.delivered(ROOT)).toBe(false)
+    after.ended(ROOT, READER.id, { outcome: 'failed', proof: 'exited', costMicros: null })
+    expect(after.delivered(ROOT)).toBe(true)
+    expect(after.delivered(ROOT)).toBe(false)
+    expect(ledger().owed()).toEqual([])
+  })
+
+  it('keeps a delegation open while nobody can say that a program is gone', () => {
+    const one = ledger()
+    one.open(ROOT, LEAD, [READER])
+    one.dispatch(ROOT, READER.id)
+    one.working(ROOT, READER.id, 'session-1')
+    one.ended(ROOT, READER.id, { outcome: 'failed', proof: null, costMicros: null })
+    expect(one.delivered(ROOT)).toBe(false)
+    one.ended(ROOT, READER.id, { outcome: 'failed', proof: 'exited', costMicros: null })
+    expect(one.delivered(ROOT)).toBe(true)
+  })
+
+  it('records nothing of a delegation that it refuses in part', () => {
+    const writer = { ...READER, writes: true }
+    expect(() =>
+      ledger().open(ROOT, LEAD, [
+        { ...writer, id: 'first' },
+        { ...writer, id: 'second' }
+      ])
+    ).toThrow('workspace-busy')
+    expect(ledger().view(ROOT)).toBeNull()
+    expect(ledger().owed()).toEqual([])
+  })
+})

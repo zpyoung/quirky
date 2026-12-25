@@ -45,9 +45,10 @@ function silentAgent(host, received) {
   }
 }
 
-/** For the `openWith` of a case. `takesAnswers` is the setting "Answers from cards". */
+/** For the `openWith` of a case. `takesAnswers` is the setting "Answers from cards". `prepare` gets
+ *  the whole host before the chat starts, and what it answers is added to the chat. */
 export const onRealHost =
-  ({ takesAnswers = true } = {}) =>
+  ({ takesAnswers = true, prepare } = {}) =>
   async ({
     host,
     roster,
@@ -63,6 +64,7 @@ export const onRealHost =
     log,
     decide,
     requests,
+    root,
     release
   }) => {
     const receivedElsewhere = []
@@ -144,9 +146,24 @@ export const onRealHost =
       (await rows()).flatMap(({ body }) => host.readAgentJournalTurn(body) ?? [])
     const ended = async () => (await turns()).filter(({ state }) => state !== 'running')
 
+    const prepared = await prepare?.({
+      host,
+      sessions,
+      store,
+      agent,
+      agentDir,
+      project,
+      workspace,
+      stateDirectory,
+      journalDatabase,
+      lead: SESSION
+    })
+
     const chat = {
+      ...prepared,
       log,
       project,
+      root,
       decide,
       requests,
       rows,
@@ -204,12 +221,25 @@ export const onRealHost =
         assert.throws(() => process.kill(pid, 0), /ESRCH/)
         return pid
       },
+      /** Stops the turn at work, as a person's Stop does. */
+      async cancel() {
+        const { turnId } = (await turns()).findLast(({ state }) => state === 'running')
+        await sessions.cancel(DESKTOP, mutation('agentSession.cancel', { turnId }))
+      },
       programPid: () => store.getRecord(SESSION).lease.ownerProcess?.pid,
       async answerApproval({ itemId, revision }, optionId) {
         const fields = { itemId, expectedRevision: revision, optionId }
         const answered = await sessions.respondToPrompt(DESKTOP, {
           kind: 'approval',
           ...mutation('agentSession.respondTo:approval', fields)
+        })
+        assert.equal(answered.ok, true, JSON.stringify(answered))
+      },
+      async answerQuestion({ itemId, revision }, optionId) {
+        const fields = { itemId, expectedRevision: revision, optionId }
+        const answered = await sessions.respondToPrompt(DESKTOP, {
+          kind: 'question',
+          ...mutation('agentSession.respondTo:question', fields)
         })
         assert.equal(answered.ok, true, JSON.stringify(answered))
       },

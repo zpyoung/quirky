@@ -228,6 +228,12 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
       if (!run || run.stop || run.card?.state === 'running' || run.card?.state === 'replied') {
         return refusal('conflict', 'That peer has nothing to retry.')
       }
+      if (run.task) {
+        return refusal(
+          'conflict',
+          'A delegated task runs once. Ask the agent to delegate it again.'
+        )
+      }
       owned.consult.status = 'running'
       owned.consult.settledAt = null
       // A Retry is free: it is never charged.

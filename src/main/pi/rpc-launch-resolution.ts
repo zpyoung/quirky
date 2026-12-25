@@ -21,6 +21,7 @@ import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-del
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
+import { delegatedTaskLaunch } from '../native-chat/delegation/delegated-task-guard'
 import {
   planHarnessExtension,
   type HarnessExtensionPlan
@@ -183,7 +184,8 @@ export function piRpcLaunchPart(
   return async (basis) => {
     const { record } = basis
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const cwd = await basis.launchDirectory()
+    const task = delegatedTaskLaunch(record.peerOf, deps.stateDirectory)
+    const cwd = task?.directory ?? (await basis.launchDirectory())
     const profile =
       deps.profile ?? builtInPiRpcProfile(basis.commandSettings(), deps.resolveCommand)
     const { env, command } = await resolvePiRpcInvocation({
@@ -243,11 +245,14 @@ export function piRpcLaunchPart(
           ...(quirkySkills ? [quirkySkills.skillsRoot] : [])
         ]
       : []
-    const extraArgs = [...profile.extraArgs, ...skillRoots.flatMap((root) => ['--skill', root])]
+    const extraArgs = [
+      ...profile.extraArgs,
+      ...(task?.args ?? skillRoots.flatMap((root) => ['--skill', root]))
+    ]
     const start = profile.pinStart?.()
     const { stateDirectory } = deps
     const plan =
-      profile.harnessExtension && stateDirectory && release.output !== undefined
+      !task && profile.harnessExtension && stateDirectory && release.output !== undefined
         ? await planHarnessExtension({
             source: profile.harnessExtension,
             versionOutput: release.output,

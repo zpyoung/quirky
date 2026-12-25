@@ -12,6 +12,7 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatDelegation } from '../../native-chat/delegation/host-delegations'
 import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
@@ -55,6 +56,7 @@ type HarnessSessionInput = {
   folder: string
   capabilities: HarnessCapabilitySources
   views: () => ChatReports | null
+  delegation: () => ChatDelegation | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -122,7 +124,7 @@ export class HarnessSession {
         input.records,
         plan.qualifies,
         input.capabilities,
-        { ...chat, folder: input.folder }
+        { ...chat, folder: input.folder, delegation: input.delegation }
       ),
       records: input.records,
       checks: input.checks,
