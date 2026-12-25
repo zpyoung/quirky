@@ -510,15 +510,23 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                         |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                      |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
+| Call         | Delivery                                                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                          |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                       |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.  |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it. |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                           |
 
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
+
+`pinned-context` is the module that changes requests. Quirky keeps the pins, picks what fits and hands
+over one block of text for each request; the module adds it through `context` and reports what it
+finds in `before_provider_request`: entry ids, counts, a SHA-256 of the block and estimated sizes, never
+the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A host can give it
+[resources](../../src/shared/chat-context/chat-context.ts) through `contextResources`; Quirky doesn't
+yet, and a `human-only` one is shown to people and never reaches an agent.
 
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
