@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { redactLoopAttemptText } from './loop-attempt'
+import { withoutCredentials } from './loop-credential-redaction'
 
 /** What a worker is sent at once; the critic always gets every open one. */
 const FINDINGS_PER_PROMPT = 10
@@ -82,7 +83,7 @@ export function openFindingsText(open: readonly LoopFinding[]): string | null {
       .slice(0, FINDINGS_PER_PROMPT)
       .map(
         ({ claim, artifact, quote }, index) =>
-          `${index + 1}. ${claim} In ${artifact}: ${JSON.stringify(quote)}`
+          `${index + 1}. ${claim} In ${artifact}: ${JSON.stringify(withoutCredentials(quote))}`
       ),
     ...(more > 0 ? [`and ${more} more`] : [])
   ].join('\n')

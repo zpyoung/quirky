@@ -121,7 +121,8 @@ export function diffArtifacts(before: JsonValue, after: JsonValue): ArtifactChan
   return compareValues('', before, after)
 }
 
-function covers(pattern: string, path: string): boolean {
+/** Whether a pattern names the path or something above it. */
+export function covers(pattern: string, path: string): boolean {
   const wanted = pattern.split('/')
   const actual = path.split('/')
   return (

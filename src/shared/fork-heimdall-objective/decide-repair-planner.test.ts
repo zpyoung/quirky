@@ -325,6 +325,75 @@ describe('decideRepairPlannerAction', () => {
     })
   })
 
+  it('starts the budget over after an owner amendment when an interrupted ingestion was refused later', () => {
+    const digest = 'amendment-digest'
+    const interrupted = [1, 2].flatMap((ordinal) =>
+      unreadableRepairRound(ordinal).flatMap((entry): LedgerEntry[] =>
+        entry.kind === 'attempt' && entry.effect === 'not-landed'
+          ? [
+              { ...entry, effect: 'indeterminate', reason: 'lease-lost' },
+              {
+                kind: 'attempt-resolved',
+                eventId: `event-resolution-${ordinal}`,
+                watcherId: 'watcher-1',
+                atMs: 45,
+                origin: 'owner',
+                class: 'fact',
+                attemptId: entry.attemptId,
+                effect: 'not-landed',
+                evidence: {}
+              }
+            ]
+          : [entry]
+      )
+    )
+    const amended = attempt(
+      {
+        kind: 'amend-plan',
+        capability: 'plan',
+        visibility: 'local',
+        recovery: 'replay-safe',
+        contentIdentity: 'content-current',
+        evidenceKey: 'owner-amendment',
+        revisionId: 'revision-1',
+        patch: {
+          digest,
+          attestation: 'The plan was wrong',
+          upsertTasks: [],
+          dropTaskKeys: ['obsolete']
+        },
+        attestation: 'The plan was wrong'
+      },
+      { state: 'settled', effect: 'landed' }
+    )
+    expect(decide(projection(), ledger(interrupted)).action).toMatchObject({
+      repairOrdinal: 3,
+      approvalRequired: true
+    })
+
+    const { action } = decide(
+      {
+        ...projection(),
+        revisions: [
+          revision({
+            amendments: [
+              {
+                ordinal: 1,
+                digest,
+                amendedAtMs: 60,
+                attestation: 'The plan was wrong',
+                touchedTaskKeys: ['obsolete']
+              }
+            ]
+          })
+        ]
+      },
+      ledger([...interrupted, amended])
+    )
+    expect(action).toMatchObject({ kind: 'dispatch-planner', repairOrdinal: 3 })
+    expect(action).not.toHaveProperty('approvalRequired')
+  })
+
   it('does not escalate after a single unreadable repair report', () => {
     const rawLedger = ledger([...unreadableRepairRound(1)])
     const decision = decide(projection(), rawLedger)

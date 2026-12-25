@@ -2,6 +2,7 @@ import type { HandoffChoice } from '../../packages/plugin-sdk/handoff'
 import {
   decideReferee,
   REFEREE_ATTEMPT_LIMIT,
+  refereeHandoffChoice,
   settleRefereeOutcome,
   type RefereeAction,
   type RefereeHold,
@@ -347,13 +348,11 @@ export function refereeHandoffAdvice(
   return (loopId) => {
     const loop = store.getLoop(loopId)
     const advice = records.list(loopId, 1).at(-1)
-    const { recommendation, effective, basis } = advice?.record ?? {}
+    const choice = advice && refereeHandoffChoice(advice.record)
     if (
-      !advice ||
-      !recommendation ||
-      !effective ||
+      !choice ||
       loop?.config.referee?.mode !== 'act' ||
-      basis?.objective !== `objective:${loop.objective?.revision}`
+      advice.record.basis.objective !== `objective:${loop.objective?.revision}`
     ) {
       return null
     }
@@ -364,10 +363,6 @@ export function refereeHandoffAdvice(
     if (advised === -1 || later.length > 0 || next?.queueClaim !== rows[advised]?.queueClaim) {
       return null
     }
-    const { reason } = recommendation
-    if (effective.action === 'reset') {
-      return { policy: 'evidence-only', reason }
-    }
-    return effective.action === 'continue' ? { policy: 'continue', reason } : null
+    return choice
   }
 }

@@ -189,7 +189,7 @@ export function loopList(data, context) {
       'div',
       { class: 'actions' },
       button('back', t('outcomes.back'), back),
-      data.isObserving ? button('read-now', t('refresh'), readNow) : null
+      data.isObserving ? button('read-now', t('loops.readNow'), readNow) : null
     ),
     el(
       'section',
@@ -313,7 +313,7 @@ function detailFacts({ details, answers }, context) {
   ]
 }
 
-function linkSection({ issueKey, links }, { t, values, link }) {
+function linkSection({ issueKey, issueId, links }, { t, values, link }) {
   const save = (unlinks) => () => {
     const ids = unlinks ? ['loop-note'] : ['loop-issue', 'loop-note']
     if (areValid(...ids)) {
@@ -331,7 +331,7 @@ function linkSection({ issueKey, links }, { t, values, link }) {
       field(
         'loop-issue',
         t('loops.issue'),
-        el('input', { required: true, pattern: '.*\\S.*', maxlength: 256, value: issueKey })
+        el('input', { required: true, pattern: '.*\\S.*', maxlength: 256, value: issueId })
       ),
       field(
         'loop-note',
@@ -349,10 +349,10 @@ function linkSection({ issueKey, links }, { t, values, link }) {
       ? table(
           t('history'),
           [t('time'), t('source.issue'), t('by'), t('note')],
-          links.map(({ at, issueKey: linked, by, note }) => [
+          links.map(({ at, issueId: linked, by, note }) => [
             values.time(at),
             linked ?? t('none'),
-            by,
+            values.person(by),
             note
           ])
         )

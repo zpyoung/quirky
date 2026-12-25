@@ -57,6 +57,7 @@ it('refuses contradictions and goals nothing could settle', () => {
   expect(codes({ cohort: { ...objective.cohort, risk: null } })).toEqual(['cohort_unknown'])
   expect(codes({}, 100)).toEqual(['deadline_passed'])
   expect(codes({ protectedPaths: ['/stages/id=review'] })).toEqual(['allowed_change_is_protected'])
+  expect(codes({ protectedPaths: ['/stages/*/prompt'] })).toEqual(['allowed_change_is_protected'])
   expect(
     codes({
       metrics: objective.metrics.map((metric) => ({ ...metric, category: 'cost' as const }))

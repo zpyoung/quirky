@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import {
   boundHandoffSummary,
   handoffResourceItem,
+  handoffTextItem,
   type HandoffItem,
   type HandoffResourceFound,
   type HandoffResourceRef
@@ -11,6 +12,7 @@ import {
   iterationHeader,
   loopPreamble
 } from '../../shared/fork-loops/loop-prompt'
+import { withoutCredentials } from '../../shared/fork-loops/loop-credential-redaction'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import type { CheckOutcome } from '../../shared/fork-loops/loop-types'
 import { sha256Of } from './loop-artifact-store'
@@ -34,21 +36,12 @@ function textItem(
   text: string,
   evidence: Partial<Pick<HandoffItem, 'appliesTo' | 'verifiedBy'>> = {}
 ): HandoffItem {
-  const digest = sha256Of(text)
-  return {
-    id,
-    kind,
-    label,
-    audience: 'worker',
-    required: false,
-    digest,
-    appliesTo: null,
-    verifiedBy: null,
-    source: null,
-    grant: 'not-needed',
-    held: { digest, text, reference: null, problem: null },
-    ...evidence
-  }
+  return handoffTextItem({ id, kind, label, text, digest: sha256Of(text), ...evidence })
+}
+
+/** Redacted before it is cut, so a token can't lose the part that gives it away. */
+function notesItem(notes: string): HandoffItem {
+  return textItem('notes', 'summary', 'Notes', boundHandoffSummary(withoutCredentials(notes)))
 }
 
 async function artifactItem(
@@ -165,7 +158,7 @@ export async function gatherLoopHandoffItems(args: {
         )
       )
     )),
-    ...(notes ? [textItem('notes', 'summary', 'Notes', boundHandoffSummary(notes))] : [])
+    ...(notes ? [notesItem(notes)] : [])
   ]
 }
 

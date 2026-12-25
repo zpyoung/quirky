@@ -8,7 +8,12 @@ import type { CitedPassages } from '../cards/cited-patch-lines'
 import { useCitedLine } from '../cards/use-cited-line'
 import type { TurnChangesTabSource } from './open-turn-changes-tab'
 import { TurnChangesHunk, TurnChangesLines } from './TurnChangesHunk'
-import { isWholeFileReverted, wholeFileTarget, type TurnFilePatch } from './turn-changes-files'
+import {
+  isHunkReverted,
+  isWholeFileReverted,
+  wholeFileTarget,
+  type TurnFilePatch
+} from './turn-changes-files'
 import {
   loadTurnFilePatch,
   toggleTurnHunk,
@@ -151,7 +156,7 @@ function PatchBody({
           hunk={hunk}
           selectable={hunksSelectable}
           selected={view.selected.get(path)?.includes(hunk.id) === true}
-          reverted={reverted.has(hunk.id)}
+          reverted={isHunkReverted(path, hunk.id, reverted)}
           cited={cited}
           target={target}
           onToggle={onToggle}

@@ -11,13 +11,14 @@ import {
   prose,
   reasonLine,
   reasonList,
-  subjectText
+  subjectText,
+  withdrawnText
 } from './experiment-view.js'
 import { pageButtons } from './reviewer-results-view.js'
 
 const MINIMUM_UNITS = 'search:minimum-units'
 
-const UNITS = { 'hidden-tests-passed': 'share', cost: 'money', time: 'ms' }
+const UNITS = { 'hidden-tests-passed': 'share', cost: 'usd-micros', time: 'ms' }
 
 function stateText({ t }, { state, check }) {
   if (state === 'attempts' && check.done < check.attempts) {
@@ -252,7 +253,7 @@ function bestSection({ search, file, progress }, context) {
         t('searches.spent'),
         spentMicros === null
           ? t('unavailable')
-          : t('atLeast', { count: amountText(context, 'money', spentMicros) })
+          : t('atLeast', { count: amountText(context, 'usd-micros', spentMicros) })
       ],
       [t('searches.drafting'), t('searches.notMeasured')]
     ])
@@ -318,7 +319,10 @@ function draftsSection({ file, progress }, context) {
           'div',
           {},
           listOf(
-            draft.reasons.map((reason) => reasonLine(reason, context)),
+            [
+              ...(draft.withdrawal ? [withdrawnText(context, draft.withdrawal)] : []),
+              ...draft.reasons.map((reason) => reasonLine(reason, context))
+            ],
             draft.moreReasons
           )
         ),
@@ -332,7 +336,7 @@ function draftsSection({ file, progress }, context) {
 
 function shortlistSection({ progress: { shortlist }, proposalId }, context) {
   const { t, values, freeze, copyShortlist, openChange } = context
-  const { digest, names, frozenAt } = shortlist
+  const { digest, names, withdrawals, frozenAt } = shortlist
   return el(
     'section',
     { 'aria-label': t('searches.shortlist') },
@@ -340,7 +344,13 @@ function shortlistSection({ progress: { shortlist }, proposalId }, context) {
     el(
       'ol',
       { 'aria-label': t('searches.shortlist') },
-      names.map((name) => el('li', {}, name))
+      names.map((name, index) =>
+        el(
+          'li',
+          {},
+          withdrawals[index] ? `${name} (${withdrawnText(context, withdrawals[index])})` : name
+        )
+      )
     ),
     frozenAt === null
       ? [
@@ -395,10 +405,10 @@ function goalSection({ file, start }, context) {
       [t('searches.mayChange'), paths(file.mayChange)],
       file.mayNotChange.length > 0 && [t('searches.mayNotChange'), paths(file.mayNotChange)],
       [t('experiments.minimum'), `${t('experiments.families')}: ${file.minimumUnits}`],
-      [t('searches.budget'), amountText(context, 'money', limits.costMicros)],
+      [t('searches.budget'), amountText(context, 'usd-micros', limits.costMicros)],
       [
         t('experiments.limits'),
-        `${amountText(context, 'money', limits.attemptCostMicros)}, ${amountText(context, 'ms', file.trialTimeoutMs)}`
+        `${amountText(context, 'usd-micros', limits.attemptCostMicros)}, ${amountText(context, 'ms', file.trialTimeoutMs)}`
       ],
       start && [t('searches.deadline'), values.time(start.deadlineAt)],
       [t('experiments.environment'), file.environment],

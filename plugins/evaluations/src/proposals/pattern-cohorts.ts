@@ -1,6 +1,7 @@
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { MIXED_COHORT_VALUE, type TaskCohort } from '../evidence/evidence-records'
 import { descriptiveMeanInterval, type DescriptiveInterval } from '../evidence/mean-interval'
+import { familyUnits, UNKNOWN_RANGE } from '../evidence/unit-range'
 import {
   dimensionValue,
   GROUP_DIMENSIONS,
@@ -20,7 +21,6 @@ import {
 } from './run-observation'
 import {
   afterFirstSignal,
-  averageByFamily,
   toTaskUnit,
   type AttemptReading,
   type ExposureState,
@@ -149,9 +149,11 @@ function toGroup(basis: PatternBasis, members: readonly TaskAttempts[]): Pattern
   const after = new Map(present.map((unit) => [unit.taskKey, afterFirstSignal(unit)]))
   const interval = (amount: 'costMicros' | 'timeMs'): DescriptiveInterval =>
     descriptiveMeanInterval(
-      averageByFamily(
-        present,
-        ({ taskKey }) => after.get(taskKey)?.[amount] ?? { low: null, high: null }
+      familyUnits(
+        present.map(({ taskKey, familyKey }) => ({
+          familyId: familyKey,
+          range: after.get(taskKey)?.[amount] ?? UNKNOWN_RANGE
+        }))
       ),
       DESCRIPTIVE_TAIL
     )

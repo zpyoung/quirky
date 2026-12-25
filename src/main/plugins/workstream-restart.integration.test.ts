@@ -200,13 +200,6 @@ it.each([
           bundle: true,
           platform: 'node',
           format: 'esm',
-          alias: {
-            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
-            '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
-            '@quirky/plugin-sdk/effect-receipts': resolve(
-              'src/packages/plugin-sdk/effect-receipts.js'
-            )
-          },
           logLevel: 'silent'
         })
       ])

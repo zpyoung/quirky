@@ -1,15 +1,9 @@
 import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
+import { INVESTIGATOR } from './investigation-agent'
 import { ReferenceRefusal } from './reference-refusal'
 import { projectKey, steppedCommand, type InStore } from './scoped-command'
-import {
-  agentsIn,
-  answerOf,
-  INVESTIGATOR,
-  placesToStart,
-  startOf,
-  workstreamsRefusal
-} from './start-checks'
+import { agentsIn, answerOf, placesToStart, startOf, workstreamsRefusal } from './start-checks'
 
 /** The host inspects this many references at once. */
 const INSPECTED_TOGETHER = 50

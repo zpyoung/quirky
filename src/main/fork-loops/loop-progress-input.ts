@@ -6,7 +6,11 @@ import {
   type RefereeAttempt,
   type RefereeProgress
 } from '../../packages/plugin-sdk/referee'
-import { groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
+import {
+  countedProgress,
+  groupOutcomes,
+  withClosedFinding
+} from '../../shared/fork-loops/adaptive-assessment'
 import {
   collectScopeEvidence,
   constraintEvidence,
@@ -106,7 +110,9 @@ function progressAttempts(
   adaptive: AdaptiveLoopConfig,
   scope: string,
   checkpoints: readonly StoredCheckpoint[],
-  compared: ComparedProgress | null
+  compared: ComparedProgress | null,
+  /** Iterations after which a critic's review closed a finding. */
+  closing: ReadonlySet<number> | undefined
 ): RefereeAttempt[] {
   const evidence = collectScopeEvidence(input.adaptive, input.history, scope)
   const outcomes = groupOutcomes(adaptive, evidence)
@@ -114,8 +120,10 @@ function progressAttempts(
   return evidence.settled.slice(-REFEREE_ATTEMPT_LIMIT).map((record, index) => {
     const group = groups[index] ?? null
     const outcome = group && outcomes.get(group)
-    const ranked = compared?.after(record)
-    const verdict = (group && (ranked ?? outcome?.known)) ?? 'unknown'
+    const verdict = withClosedFinding(
+      (group && (compared?.after(record) ?? (outcome && countedProgress(outcome)))) ?? 'unknown',
+      closing?.has(record.n) === true
+    )
     const isKnown = group !== null && verdict !== 'unknown'
     const kept = checkpoints.findLast(
       ({ iteration }) => iteration?.n === record.n && iteration.attempt === record.attempt
@@ -127,9 +135,7 @@ function progressAttempts(
       progress:
         verdict === 'no-material-change' && outcome?.nudged
           ? 'small-gain'
-          : verdict === 'progress' && !ranked && !outcome?.advanced
-            ? 'none'
-            : REFEREE_PROGRESS[verdict],
+          : REFEREE_PROGRESS[verdict],
       failure: isKnown ? failureOf(adaptive, group) : null,
       checks: isKnown ? checksOf(adaptive, group) : null,
       checkpoint: kept ? String(kept.seq) : null
@@ -166,7 +172,11 @@ async function restorableCheckpoint(
 export async function loopProgressInput(
   decided: Decided,
   earlier: readonly LoopRefereeAdvice[],
-  { checkpoints: recording, attempts: recorder }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts'>
+  {
+    checkpoints: recording,
+    attempts: recorder,
+    agentServices
+  }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts' | 'agentServices'>
 ): Promise<ProgressInput | null> {
   const { loop, input, action, explanation } = decided
   const { adaptive } = loop.config
@@ -176,7 +186,8 @@ export async function loopProgressInput(
   }
   const peers = recording ? recording.checkpoints.peers(loop, scope) : []
   const compared = recording?.checkpoints.comparedProgress(loop) ?? null
-  const attempts = progressAttempts(decided, adaptive, scope, peers, compared)
+  const closing = agentServices?.standings.closingIterations(loop)
+  const attempts = progressAttempts(decided, adaptive, scope, peers, compared, closing)
   if (attempts.length === 0) {
     return null
   }

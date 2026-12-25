@@ -36,7 +36,12 @@ function decideObjectivePlanPatchApplication(
 ): ObjectiveDecisionOutcome | null {
   // scoped to the open episode: an older episode's rejected patch never blocked a later one from
   // being created, so an unbounded search could resurface it after the repair has moved on
-  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(snapshot.world, attempts, revision.id)
+  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(
+    snapshot.world,
+    ledger,
+    attempts,
+    revision.id
+  )
   const unresolvedPatches = (snapshot.world.plan.patches ?? [])
     .filter(
       (patch) =>

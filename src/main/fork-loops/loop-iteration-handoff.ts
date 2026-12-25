@@ -11,10 +11,8 @@ import {
   staleReferenceReason,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-checkpoint'
-import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
-import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import { errorMessage, resolvePane } from './loop-agent-session'
 import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
 import { loopAllowance } from './loop-allowance'
@@ -90,7 +88,7 @@ export class LoopIterationHandoff {
     private readonly config: LoopHandoffConfig,
     private readonly item: QueueItem | null,
     private readonly session: LoopSessionUse,
-    private readonly objective: Pick<LoopObjectiveRunner, 'objectiveStatus'>
+    private readonly objective: Pick<LoopObjectiveRunner, 'objectiveStatus' | 'lastProgress'>
   ) {
     this.records = deps.handoffs.records.list(ctx.loop.id)
     this.earlier = deps.store.listIterations(ctx.loop.id).filter((row) => !isSameAttempt(row, ctx))
@@ -130,7 +128,7 @@ export class LoopIterationHandoff {
         queueClaim:
           deps.store.listIterations(ctx.loop.id).find((row) => isSameAttempt(row, ctx))
             ?.queueClaim ?? null,
-        progress: last ? this.progressAfter(last) : null,
+        progress: last ? this.objective.lastProgress() : null,
         asksBeforeReset: ctx.loop.config.resetApproval === 'ask'
       }),
       recommendation: deps.handoffs.advice?.(ctx.loop.id) ?? null
@@ -250,21 +248,6 @@ export class LoopIterationHandoff {
       throw new Error('This handoff was not prepared')
     }
     this.save({ ...this.record, ...patch })
-  }
-
-  private progressAfter(last: StoredIteration): ProgressVerdict | null {
-    const { loop } = this.ctx
-    const { adaptive } = loop.config
-    if (adaptive === undefined) {
-      return null
-    }
-    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(loop)
-    if (compared) {
-      return compared.after(last)
-    }
-    const { progress = null, unmet = [] } =
-      this.deps.store.listDecisions(loop.id, 1).at(-1)?.explanation ?? {}
-    return progress && knownProgress(adaptive.objective.kind, progress, unmet)
   }
 
   /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */

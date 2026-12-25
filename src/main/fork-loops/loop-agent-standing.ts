@@ -241,6 +241,12 @@ export class LoopAgentStandings {
     ]
   }
 
+  /** The iterations at the current work and goal after which a review closed a finding. */
+  closingIterations(loop: StoredLoop): ReadonlySet<number> {
+    const { scope, objectiveRevision } = this.basisOf(loop)
+    return new Set(this.closingAt(loop.id, scope, objectiveRevision))
+  }
+
   private settledIn(loop: StoredLoop, scope: string): StoredIteration[] {
     return settledIterationsOf(this.sources.loops.listIterations(loop.id), scope)
   }
@@ -283,16 +289,20 @@ export class LoopAgentStandings {
     objectiveRevision: number,
     attempts: readonly LoopAttempt[]
   ): number | null {
+    const gains = [
+      ...attempts.flatMap(({ disposition, n }) => (disposition === 'advanced' ? [n] : [])),
+      ...this.closingAt(loopId, scope, objectiveRevision)
+    ]
+    return gains.length > 0 ? Math.max(...gains) : null
+  }
+
+  private closingAt(loopId: string, scope: string, objectiveRevision: number): number[] {
     const { reviews } = this.sources
     const findings = reviews
       .findings(loopId)
       .filter(
         (finding) => finding.scope === scope && finding.objectiveRevision === objectiveRevision
       )
-    const gains = [
-      ...attempts.filter(({ disposition }) => disposition === 'advanced'),
-      ...closingReviews(reviews.reviews(loopId), findings)
-    ].map(({ n }) => n)
-    return gains.length > 0 ? Math.max(...gains) : null
+    return closingReviews(reviews.reviews(loopId), findings).map(({ n }) => n)
   }
 }

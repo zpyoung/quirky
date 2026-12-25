@@ -430,6 +430,19 @@ export function groupOutcomes(
   }
 }
 
+/** What an outcome counts for: a state that looks better but is no new best adds nothing. */
+export function countedProgress({ known, advanced }: GroupOutcome): ProgressVerdict {
+  return known === 'progress' && !advanced ? 'no-material-change' : known
+}
+
+/** A critic only reads work that passes every check, so nothing else shows that a finding is fixed. */
+export function withClosedFinding(
+  progress: ProgressVerdict,
+  closedFinding: boolean
+): ProgressVerdict {
+  return closedFinding && progress === 'no-material-change' ? 'progress' : progress
+}
+
 export function assessImprove(
   objective: ImproveObjective,
   constraints: readonly HardConstraint[],

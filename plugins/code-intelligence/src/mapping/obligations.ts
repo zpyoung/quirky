@@ -1,12 +1,8 @@
-import { scenariosAcross, type Scenario } from '@quirky/plugin-sdk/scenario-text'
+import { lineKindsIn, scenariosAcross, type Scenario } from '@quirky/plugin-sdk/scenario-text'
 import { digestOf } from '../content-digest'
 import type { StaleReason } from './mapping-contract'
 import type { StoredMapping } from './mapping-store'
 import type { ApprovedScope } from './requirement-provider'
-
-const FENCE = /^\s*(?:```|~~~)/
-const HEADING = /^ {0,3}#{1,6}\s/
-const THEMATIC_BREAK = /^ {0,3}([-*_])\1{2,}\s*$/
 
 type Requirement = ApprovedScope['requirements'][number]
 type LineRange = { startLine: number; endLine: number }
@@ -44,12 +40,10 @@ function restOf(text: string, scenarios: readonly Scenario[]): Obligation['rest'
   const complete = scenarios.filter((one) => one.complete)
   const covered = (line: number) =>
     complete.some(({ range }) => line >= range.startLine && line <= range.endLine)
-  let fenced = false
+  const kinds = lineKindsIn(text)
   const lines = text.split(/\r?\n/).map((words, at) => {
-    const fence = FENCE.test(words)
-    const blank = words.trim() === '' || (!fenced && THEMATIC_BREAK.test(words))
-    const bare = blank || (!fenced && !fence && HEADING.test(words))
-    fenced = fence ? !fenced : fenced
+    const blank = kinds[at] === 'blank' || kinds[at] === 'break'
+    const bare = blank || kinds[at] === 'heading'
     return { words, line: at + 1, blank, bare, covered: covered(at + 1) }
   })
   const left = lines.filter((one) => !one.covered)

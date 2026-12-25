@@ -1,4 +1,4 @@
-import { assessImprove } from './adaptive-assessment'
+import { assessImprove, groupOutcomes } from './adaptive-assessment'
 import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_METRIC_ID,
@@ -214,10 +214,12 @@ function improveDisposition({
 }
 
 function outcomeDisposition(
-  { objective }: AdaptiveLoopConfig,
+  adaptive: AdaptiveLoopConfig,
+  evidence: ScopeEvidence,
   seen: readonly LoopAttemptObservation[],
   startedFrom: LoopAttempt | null
 ): LoopAttemptVerification['disposition'] {
+  const { objective } = adaptive
   // an optional signal never decides whether the loop is done
   const optional = new Set(
     objective.kind === 'complete'
@@ -236,7 +238,12 @@ function outcomeDisposition(
     return passed === observations.length ? 'advanced' : 'unchanged'
   }
   const before = passes(judged(startedFrom.verified.observations))
-  return passed > before ? 'advanced' : passed < before ? 'regressed' : 'unchanged'
+  if (passed > before) {
+    // checks that come and go would otherwise count as a gain each time they come back
+    const outcome = groupOutcomes(adaptive, evidence).get(evidence.current)
+    return outcome?.advanced === false ? 'unchanged' : 'advanced'
+  }
+  return passed < before ? 'regressed' : 'unchanged'
 }
 
 /**
@@ -275,6 +282,11 @@ export function verifyLoopAttempt(args: {
     disposition: improved
       ? improveDisposition(improved)
       : // a repair answers new drift, so an earlier repair is nothing to compare it with
-        outcomeDisposition(adaptive, seen, objective.kind === 'maintain' ? null : startedFrom)
+        outcomeDisposition(
+          adaptive,
+          evidence,
+          seen,
+          objective.kind === 'maintain' ? null : startedFrom
+        )
   }
 }

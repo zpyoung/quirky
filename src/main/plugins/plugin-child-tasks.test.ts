@@ -18,7 +18,11 @@ import {
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { PluginSessionEvidence } from './plugin-session-evidence'
-import type { PluginChatSession, PluginSessionRuntime } from './plugin-session-runtime'
+import type {
+  PluginChatSession,
+  PluginLaunchOutcome,
+  PluginSessionRuntime
+} from './plugin-session-runtime'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { authorizeSource } from './plugin-source-identity'
 import { workflowIdentity } from './plugin-workflow-identity'
@@ -107,6 +111,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   readonly exitedTerminals = new Set<string>()
   losesReply = false
   asleep = false
+  launchSettled: PluginLaunchOutcome = { status: 'unknown' }
   private readonly ledger = new Map<string, string>()
 
   call: PluginSessionRuntime['call'] = async (method, params) => {
@@ -183,7 +188,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   unservedReason = async () => null
   paneHandle = () => null
   isAsleep = () => this.asleep
-  launchOutcome = async () => ({ status: 'unknown' as const })
+  launchOutcome = async () => this.launchSettled
   renameChat = async () => {}
   stopChat = async (sessionId: string) => {
     this.stopped.push(sessionId)
@@ -429,6 +434,51 @@ describe('sessions.children@1', () => {
     expect((await run.read()).children).toMatchObject([{ state: 'working', sessionId: 'agent-1' }])
   })
 
+  it('sees and stops a child whose launch reply was lost, once the ledger says it started', async () => {
+    const before = startHost()()
+    await before.record(open)
+    agents.losesReply = true
+    await expect(before.start('writer', { writes: true })).rejects.toThrow('outcome unknown')
+
+    const run = startHost()()
+    agents.launchSettled = {
+      status: 'started',
+      launch: {
+        outcome: { kind: 'structured', sessionId: 'agent-1', handle: 'agent-1' },
+        worktreeId: WORKTREE,
+        receipt: {
+          mode: 'structured',
+          preferred: 'structured',
+          reason: 'requested',
+          detail: '.'
+        }
+      },
+      recordedAt: 0
+    }
+    expect((await run.read()).children).toMatchObject([{ state: 'working', sessionId: 'agent-1' }])
+
+    const { children } = await run.record(cancel)
+    expect(agents.stopped).toEqual(['agent-1'])
+    expect(children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
+  })
+
+  it('takes a child for unsent once the ledger says its lost launch failed', async () => {
+    const before = startHost()()
+    await before.record(open)
+    agents.losesReply = true
+    await expect(before.start('writer', { writes: true })).rejects.toThrow('outcome unknown')
+
+    agents.launchSettled = { status: 'failed' }
+    const { outcome } = await startHost()().record({
+      type: 'end',
+      childId: 'writer',
+      attempt: 1,
+      outcome: 'failed',
+      proof: 'not-sent'
+    })
+    expect(outcome).toMatchObject({ ok: true })
+  })
+
   it('hands a workspace to another lease only after the lost one has no writer left', async () => {
     const before = startHost()()
     await before.acquire('lease-1')
@@ -450,6 +500,38 @@ describe('sessions.children@1', () => {
     agents.chat('agent-1').open = false
     expect(await other.acquire('lease-2')).toMatchObject({ status: 'acquired' })
     expect((await run.read()).completion.blockers).toEqual([blocker('writer', 'outcome-unknown')])
+  })
+
+  it('reserves no workspace for a writer that a lease it does not name already holds', async () => {
+    const host = startHost()
+    const run = host()
+    const other = host(plugin('other', false))
+    const renew = () =>
+      other.call('executionLeases.update', {
+        leaseId: 'lease-2',
+        allowedWorkspaceIds: [`worktree:${WORKTREE}`],
+        maxConcurrentWorkers: 4,
+        ttlMs: 60_000
+      })
+    await other.acquire('lease-2', `worktree:${WORKTREE}`)
+    await run.acquire('lease-1', OTHER_WORKTREE)
+    await run.record(open)
+
+    const unleased = await run.record(attach('writer', { writes: true }))
+    expect(await renew()).toMatchObject({ status: 'updated' })
+    expect(unleased).toMatchObject(refused('workspace-busy'))
+    const ownWorkspace = { writes: true, workspaceId: OTHER_WORKTREE }
+    expect(await run.record(attach('writer', ownWorkspace))).toMatchObject(
+      refused('workspace-busy')
+    )
+    expect(await run.record(attach('reader'))).toMatchObject({ outcome: { ok: true } })
+    expect(
+      await run.record(attach('writer', { ...ownWorkspace, leaseId: 'lease-1' }))
+    ).toMatchObject({ outcome: { ok: true } })
+
+    await other.release('lease-2')
+    const later = attach('later', { writes: true })
+    expect(await run.record(later)).toMatchObject({ outcome: { ok: true } })
   })
 
   it('gives a worker slot back whether its child exits or is stopped before anyone looks', async () => {

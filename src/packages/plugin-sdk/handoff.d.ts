@@ -173,6 +173,13 @@ export type Handoff = { status: 'ready'; manifest: HandoffManifest; text: string
 
 export function resolveHandoffPolicy(request: HandoffPolicyRequest): HandoffResolution
 export function createHandoff(request: HandoffRequest): Handoff
+export function handoffTextItem(
+  item: Pick<HandoffItem, 'id' | 'kind' | 'label'> &
+    Partial<Pick<HandoffItem, 'required' | 'appliesTo' | 'verifiedBy'>> & {
+      text: string
+      digest: string
+    }
+): HandoffItem
 export function handoffResourceItem(
   id: string,
   ref: HandoffResourceRef,

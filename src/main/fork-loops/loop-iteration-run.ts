@@ -36,7 +36,12 @@ export type IterationRunHost = Omit<IterationEndHost, 'objective' | 'signal' | '
   hasLatest(): boolean
   objective: Pick<
     LoopObjectiveRunner,
-    'workerStatus' | 'objectiveStatus' | 'iterationSending' | 'promptNotSent' | 'iterationEnded'
+    | 'workerStatus'
+    | 'objectiveStatus'
+    | 'lastProgress'
+    | 'iterationSending'
+    | 'promptNotSent'
+    | 'iterationEnded'
   >
   session: LoopSessionUse
   /** Settles when no pane is being reopened for the loop. */

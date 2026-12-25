@@ -81,6 +81,39 @@ describe('a loop with a critic', () => {
     expect(loop.tools.runCheck).toHaveBeenCalledTimes(2)
   })
 
+  it('counts a finding it closed as progress in the advice and the handoff alike', async () => {
+    const second = { ...OBJECTION, claim: 'It skips the last entry.', quote: 'run 2 passed' }
+    const { loop } = reviewedLoop([
+      { objections: [OBJECTION] },
+      { ...FIXED, objections: [second] },
+      { objections: [], earlier: [{ ...FIXED.earlier[0], finding: 'r2-1', quote: 'run 3 passed' }] }
+    ])
+    const { config } = loop.row()
+    loop.store.updateLoop('loop-1', {
+      config: {
+        ...config,
+        agents: { ...PLAN, critic: { ...CRITIC, maxRounds: 3 } },
+        sessionPolicy: 'continue',
+        handoff: { version: 1, policy: 'adaptive' },
+        referee: { version: 1, mode: 'advise' }
+      }
+    })
+    const seen: string[][] = []
+    if (loop.deps.referee) {
+      loop.deps.referee.provider = async ({ input }) => {
+        seen.push(input.attempts.map(({ progress }) => progress))
+        return { recommendation: null, costUsd: 0 }
+      }
+    }
+    await loop.run()
+
+    expect(loop.row().state).toBe('completed')
+    expect(seen.at(-1)).toEqual(['none', 'gain'])
+    expect(
+      loop.deps.handoffs.records.list('loop-1').map(({ manifest }) => manifest.policy.reason)
+    ).toEqual(['first_attempt', 'making_progress', 'making_progress'])
+  })
+
   it('ends only after the files it objected to were really corrected', async () => {
     const { root, read, write } = createWorkspace('git', { 'mean.ts': 'return 0\n' })
     const inDiff = { artifact: 'diff', quote: 'return total / count' }

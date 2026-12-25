@@ -135,6 +135,43 @@ it('calls a result worse once it breaks a constraint, as the attempt history doe
   expect(referee).toEqual(['none', 'worse'])
 })
 
+it.each<[string, AdaptiveLoopConfig['objective'], Round[], [string, string, string]]>([
+  [
+    'does not count a better number that breaks a constraint',
+    lowerScore,
+    [reads(100), reads(90), reads(80), reads(70)].map((score, n) => ({
+      score,
+      smoke: n === 0 ? PASS : FAIL
+    })),
+    ['unchanged', 'none', 'no_progress']
+  ],
+  [
+    'does not count a check that starts to pass once a constraint breaks',
+    checksPass('a', 'b'),
+    [{}, { a: FAIL, b: FAIL }, { a: PASS, b: FAIL, smoke: FAIL }, {}],
+    ['unchanged', 'none', 'no_progress']
+  ],
+  [
+    'counts a constraint that holds again',
+    checksPass('a'),
+    [{}, { a: FAIL, smoke: FAIL }, { a: FAIL }, {}],
+    ['advanced', 'gain', 'making_progress']
+  ],
+  [
+    'does not count a check that only comes back',
+    checksPass('a', 'b'),
+    [{}, { b: FAIL }, { a: FAIL, b: FAIL }, { b: FAIL }, {}],
+    ['unchanged', 'none', 'no_progress']
+  ]
+])(
+  '%s, in the history, the advice and the handoff alike',
+  async (_name, objective, rounds, expected) => {
+    const { history, referee, handoffs } = await runLoop(objective, rounds)
+    const judged = rounds.length - 3
+    expect([history[judged], referee?.[judged], handoffs[judged + 1]]).toEqual(expected)
+  }
+)
+
 it.each([
   ['a constraint fails and another is unread', lowerScore, { smoke: FAIL, lint: UNREAD }],
   ['a check fails and a constraint is unread', checksPass('a'), { a: FAIL, smoke: UNREAD }],

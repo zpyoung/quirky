@@ -9,7 +9,7 @@ import {
   readTerminalAgent,
   readTerminals
 } from './plugin-session-inventory'
-import type { LaunchRow, StartedSession } from './plugin-session-launches'
+import type { FoundLaunch, SessionAddress } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 import { stopTerminal } from './plugin-session-terminal-stop'
 
@@ -32,7 +32,7 @@ function bounded(work: DelegatedWork[]): DelegatedWork[] {
 export function childSessions(
   host: PluginSessionRuntime,
   evidence: PluginSessionEvidence,
-  find: (key: string) => Promise<{ starting: boolean; launch: LaunchRow | undefined }>
+  find: (key: string) => Promise<{ starting: boolean; launch: FoundLaunch | undefined }>
 ): ChildSessionsPort {
   /** Reads each list once, however many children one look covers. */
   const listings = () => {
@@ -60,7 +60,7 @@ export function childSessions(
   }
 
   const observeTerminal = async (
-    session: StartedSession,
+    session: SessionAddress,
     workspaceId: string,
     read = listings()
   ): Promise<Observed> => {
