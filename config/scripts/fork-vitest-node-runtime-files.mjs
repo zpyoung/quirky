@@ -1,6 +1,7 @@
-// Fork tests that open real SQLite databases, so they run in the Node runtime project.
+// Fork tests that open real SQLite databases or start Node, so they run in the Node runtime project.
 export const FORK_NODE_RUNTIME_INCLUDE = [
   'config/scripts/trace-storage-trial/store-conformance.test.mjs',
+  'config/scripts/trace-storage-trial/trial-process.test.mjs',
   'src/main/fork-automation-launch-settings/persistence-automations.test.ts',
   'src/main/fork-heimdall-objective/objective-database.test.ts',
   'src/main/fork-heimdall/database.test.ts',

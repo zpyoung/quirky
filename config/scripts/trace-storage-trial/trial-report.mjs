@@ -38,8 +38,10 @@ const MEASURES = [
 ]
 const percentiles = ({ p50, p95, p99 }) => [p50, p95, p99].map(milliseconds).join(' / ')
 
-const statusText = ({ status, failedGates = [], overBudget = [], reason }) =>
-  [status, ...failedGates, ...overBudget, reason].filter(Boolean).join(': ')
+function statusText({ status, failedGates = [], overBudget = [], reason }) {
+  const details = [...failedGates, ...overBudget, reason].filter(Boolean).join(', ')
+  return details ? `${status} (${details})` : status
+}
 
 export function renderTrialReport(
   { environment, product, corpus, conformance, teardown, decision, withoutErasedTextGate, seconds },
