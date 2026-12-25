@@ -37,8 +37,11 @@ export async function analyzedWorkspace(
   const isMember = (workspaceId: string): boolean =>
     'repoId' in member
       ? repoOf.get(workspaceId) === member.repoId
-      : [member.workspaceId, `worktree:${member.workspaceId}`, `folder:${member.workspaceId}`]
-          .includes(workspaceId)
+      : [
+          member.workspaceId,
+          `worktree:${member.workspaceId}`,
+          `folder:${member.workspaceId}`
+        ].includes(workspaceId)
   const found = scopes.flatMap((projectKey) =>
     projectWorkspaceIds(catalog, projectKey)
       .filter(isMember)
