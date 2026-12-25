@@ -73,6 +73,9 @@ describe('v1 chat items on the phone projection', () => {
     expect(textOf(visual)).toBe('Visual. Open on desktop.')
     const interaction = { version: 1, mode: 'action', text: 'Ship it or wait?' } as const
     expect(textOf({ ...visual, interaction })).toBe('Visual. Open on desktop.\nShip it or wait?')
+    // a newer way of asking, which this build can only repeat
+    const newer = JSON.parse('{"version":2,"mode":"vote","text":"Which one?"}')
+    expect(textOf({ ...visual, interaction: newer })).toBe('Visual. Open on desktop.\nWhich one?')
   })
 
   it('names the mode switched to', () => {

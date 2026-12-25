@@ -23,6 +23,10 @@ import {
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
@@ -92,5 +96,15 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])
     ).toEqual(none)
+    // A host that only shows decisions takes no answer to one.
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY])
+    ).toEqual(none)
+    expect(
+      structuredAgentSessionHostSupport([
+        AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+        AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+      ])
+    ).toEqual({ ...none, viewReplies: true })
   })
 })

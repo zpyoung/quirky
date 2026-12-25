@@ -6,6 +6,7 @@ import {
   readStoredViewInteraction,
   viewInteractionState
 } from '../../../../src/shared/view-spec/view-interaction-record'
+import { readOnlyViewSummary } from '../../../../src/shared/view-spec/read-only-view-summary'
 import { viewReplyKey } from '../../../../src/shared/view-spec/view-reply-progress'
 import type { ViewSpec } from '../../../../src/shared/view-spec/view-spec-types'
 import type { VisualRenderItem } from '../../../../src/shared/view-spec/visual-item-spec'
@@ -45,14 +46,15 @@ function Card({
   )
 }
 
-/** A decision whose card is not all here: the question, and its answer or how to give one. */
+/** A decision whose content is not here yet, or never will be: the question, and its answer or how
+ *  to give one. */
 function DecisionInWords({
   item,
-  loading,
+  missing,
   fontScale
 }: {
   item: VisualRenderItem
-  loading: boolean
+  missing: 'loading' | 'disconnected' | 'incomplete'
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -63,12 +65,17 @@ function DecisionInWords({
     ? t('session.decision.answered', 'Answered: {{answer}}', { answer: reply.actionLabel })
     : item.body.closed
       ? t('session.decision.closed', 'The agent closed this card without an answer.')
-      : loading
+      : missing === 'loading'
         ? t('session.decision.loading', 'Loading the whole card…')
-        : t(
-            'session.decision.incomplete',
-            "This card isn't all here, so it can't take an answer. Reply in a message."
-          )
+        : missing === 'disconnected'
+          ? t(
+              'session.decision.disconnected',
+              "Not connected to this chat. You can answer once it's back."
+            )
+          : t(
+              'session.decision.incomplete',
+              "This card isn't all here, so it can't take an answer. Reply in a message."
+            )
   return (
     <Card title={item.body.title ?? t('session.decision.title', 'Decision')} fontScale={fontScale}>
       <Text style={body}>{interaction?.text}</Text>
@@ -146,6 +153,27 @@ function DrawnDecision({
   )
 }
 
+/** A whole spec this build cannot check, as text: its question and choices, and never a control. */
+function readableSpec(item: VisualRenderItem, source: string): ViewSpec | null {
+  const { interaction: asked, title, closed } = item.body
+  const interaction = readStoredViewInteraction(asked)
+  if (!interaction) {
+    return null
+  }
+  let content: unknown
+  try {
+    content = JSON.parse(source)
+  } catch {
+    content = undefined
+  }
+  return readOnlyViewSummary({
+    content,
+    interaction,
+    ...(title ? { title } : {}),
+    ...(closed ? { closed: true } : {})
+  })
+}
+
 /** One decision an agent asked for, answered here or read as text. Controls are drawn only from a
  *  whole spec this build has checked. */
 export function MobileDecisionCard({
@@ -159,12 +187,19 @@ export function MobileDecisionCard({
   const host = useContext(MobileDecisionHostContext)
   const online = host !== null && host.surface.answer !== null
   const state = useMobileDecisionSpec(item, online)
-  return state.kind === 'ready' ? (
-    <DrawnDecision spec={state.spec} body={state.body} fontScale={fontScale} />
+  const drawn = useMemo(() => {
+    if (state.kind === 'ready') {
+      return state
+    }
+    const spec = state.kind === 'invalid' ? readableSpec(item, state.source) : null
+    return spec && { spec, body: item.body }
+  }, [item, state])
+  return drawn ? (
+    <DrawnDecision spec={drawn.spec} body={drawn.body} fontScale={fontScale} />
   ) : (
     <DecisionInWords
       item={item}
-      loading={state.kind === 'loading' && online}
+      missing={state.kind !== 'loading' ? 'incomplete' : online ? 'loading' : 'disconnected'}
       fontScale={fontScale}
     />
   )

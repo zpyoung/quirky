@@ -17,6 +17,10 @@ import {
 } from '../../../src/shared/agent-launch-runtime-capability'
 import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-agent-data'
+import {
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
+  AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
@@ -85,6 +89,16 @@ describe('mobile runtime client capabilities', () => {
 
   it('reads agent data, so the host sends it', () => {
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY)
+  })
+
+  it('draws a decision card with its controls, and claims no host capability', () => {
+    // Why: without it the host sends every decision as a read-only summary.
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(
+      AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+    )
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+    )
   })
 
   it('reads an options report with no model', () => {

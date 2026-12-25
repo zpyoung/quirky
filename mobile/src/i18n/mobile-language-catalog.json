@@ -908,5 +908,537 @@
     "ja": "この変更内容はもう利用できません。Quirky が保持するのは一定期間のみです。",
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
+  },
+  "session.decision.answered": {
+    "es": "Respondida: {{answer}}",
+    "fr": "Réponse donnée : {{answer}}",
+    "ja": "回答済み: {{answer}}",
+    "ko": "답변함: {{answer}}",
+    "zh": "已回答：{{answer}}"
+  },
+  "session.decision.closed": {
+    "es": "El agente cerró esta tarjeta sin recibir respuesta.",
+    "fr": "L’agent a fermé cette carte sans réponse.",
+    "ja": "エージェントは回答を待たずにこのカードを閉じました。",
+    "ko": "에이전트가 답변 없이 이 카드를 닫았습니다.",
+    "zh": "智能体已关闭此卡片，未收到回答。"
+  },
+  "session.decision.loading": {
+    "es": "Cargando la tarjeta completa…",
+    "fr": "Chargement de la carte complète…",
+    "ja": "カード全体を読み込んでいます…",
+    "ko": "카드 전체를 불러오는 중…",
+    "zh": "正在加载完整卡片…"
+  },
+  "session.decision.incomplete": {
+    "es": "Esta tarjeta no está completa, así que no admite respuestas. Responde con un mensaje.",
+    "fr": "Cette carte est incomplète et ne peut pas recevoir de réponse. Répondez par un message.",
+    "ja": "このカードは一部しか届いていないため、回答できません。メッセージで返信してください。",
+    "ko": "이 카드는 일부만 받아서 답변할 수 없습니다. 메시지로 답장하세요.",
+    "zh": "此卡片内容不完整，无法作答。请用消息回复。"
+  },
+  "session.decision.title": {
+    "es": "Decisión",
+    "fr": "Décision",
+    "ja": "決定事項",
+    "ko": "결정 사항",
+    "zh": "待定事项"
+  },
+  "session.decision.showAll": {
+    "es": "Mostrar los {{count}}",
+    "fr": "Tout afficher ({{count}})",
+    "ja": "{{count}} 件すべて表示",
+    "ko": "{{count}}개 모두 보기",
+    "zh": "显示全部 {{count}} 项"
+  },
+  "session.decision.seeOnDesktop": {
+    "es": "Abre este chat en tu Mac para verlo.",
+    "fr": "Ouvrez ce chat sur votre Mac pour le voir.",
+    "ja": "表示するには、Mac でこのチャットを開いてください。",
+    "ko": "보려면 Mac에서 이 채팅을 여세요.",
+    "zh": "请在 Mac 上打开此聊天查看。"
+  },
+  "session.decision.clearAnswer": {
+    "es": "Borrar {{question}}",
+    "fr": "Effacer {{question}}",
+    "ja": "{{question}} の回答を消去",
+    "ko": "{{question}} 답변 지우기",
+    "zh": "清除“{{question}}”的回答"
+  },
+  "session.decision.clear": {
+    "es": "Borrar",
+    "fr": "Effacer",
+    "ja": "消去",
+    "ko": "지우기",
+    "zh": "清除"
+  },
+  "session.decision.optional": {
+    "es": "(opcional)",
+    "fr": "(facultatif)",
+    "ja": "（任意）",
+    "ko": "(선택 사항)",
+    "zh": "（可选）"
+  },
+  "session.decision.noAnswer": {
+    "es": "Sin respuesta",
+    "fr": "Sans réponse",
+    "ja": "回答なし",
+    "ko": "답변 없음",
+    "zh": "未回答"
+  },
+  "session.decision.outgoing": {
+    "es": "Tu respuesta",
+    "fr": "Votre réponse",
+    "ja": "あなたの回答",
+    "ko": "내 답변",
+    "zh": "你的回答"
+  },
+  "session.decision.chosenChoice": {
+    "es": "{{choice}}, elegida",
+    "fr": "{{choice}}, choix retenu",
+    "ja": "{{choice}}、選択済み",
+    "ko": "{{choice}}, 선택함",
+    "zh": "{{choice}}，已选"
+  },
+  "session.decision.keepAnswers": {
+    "es": "Continuar con mis respuestas",
+    "fr": "Continuer avec mes réponses",
+    "ja": "この回答のまま続ける",
+    "ko": "내 답변으로 계속",
+    "zh": "保留我的回答并继续"
+  },
+  "session.decision.continue": {
+    "es": "Continuar",
+    "fr": "Continuer",
+    "ja": "続ける",
+    "ko": "계속",
+    "zh": "继续"
+  },
+  "session.decision.startOver": {
+    "es": "Empezar de nuevo",
+    "fr": "Recommencer",
+    "ja": "最初からやり直す",
+    "ko": "처음부터 다시",
+    "zh": "重新开始"
+  },
+  "session.decision.tryAgain": {
+    "es": "Intentar de nuevo",
+    "fr": "Réessayer",
+    "ja": "もう一度試す",
+    "ko": "다시 시도",
+    "zh": "重试"
+  },
+  "session.decision.state.ok": {
+    "es": "Correcto",
+    "fr": "OK",
+    "ja": "正常",
+    "ko": "정상",
+    "zh": "正常"
+  },
+  "session.decision.state.done": {
+    "es": "Hecho",
+    "fr": "Terminé",
+    "ja": "完了",
+    "ko": "완료",
+    "zh": "已完成"
+  },
+  "session.decision.state.warn": {
+    "es": "Advertencia",
+    "fr": "Avertissement",
+    "ja": "警告",
+    "ko": "경고",
+    "zh": "警告"
+  },
+  "session.decision.state.failed": {
+    "es": "Error",
+    "fr": "Échec",
+    "ja": "失敗",
+    "ko": "실패",
+    "zh": "失败"
+  },
+  "session.decision.state.active": {
+    "es": "En curso",
+    "fr": "En cours",
+    "ja": "進行中",
+    "ko": "진행 중",
+    "zh": "进行中"
+  },
+  "session.decision.state.pending": {
+    "es": "Pendiente",
+    "fr": "En attente",
+    "ja": "未着手",
+    "ko": "대기 중",
+    "zh": "待处理"
+  },
+  "session.decision.file.added": {
+    "es": "Añadido",
+    "fr": "Ajouté",
+    "ja": "追加",
+    "ko": "추가됨",
+    "zh": "已添加"
+  },
+  "session.decision.file.modified": {
+    "es": "Modificado",
+    "fr": "Modifié",
+    "ja": "変更",
+    "ko": "수정됨",
+    "zh": "已修改"
+  },
+  "session.decision.file.deleted": {
+    "es": "Eliminado",
+    "fr": "Supprimé",
+    "ja": "削除",
+    "ko": "삭제됨",
+    "zh": "已删除"
+  },
+  "session.decision.file.renamed": {
+    "es": "Renombrado",
+    "fr": "Renommé",
+    "ja": "名前変更",
+    "ko": "이름 변경됨",
+    "zh": "已重命名"
+  },
+  "session.decision.file.touched": {
+    "es": "Afectado",
+    "fr": "Concerné",
+    "ja": "関連",
+    "ko": "관련됨",
+    "zh": "涉及"
+  },
+  "session.decision.plotRange": {
+    "es": "{{count}} puntos, de {{low}} a {{high}} {{unit}}",
+    "fr": "{{count}} points, de {{low}} à {{high}} {{unit}}",
+    "ja": "{{count}} 点、{{low}} から {{high}} {{unit}}",
+    "ko": "점 {{count}}개, {{low}}~{{high}} {{unit}}",
+    "zh": "{{count}} 个点，从 {{low}} 到 {{high}} {{unit}}"
+  },
+  "session.decision.codeLines": {
+    "es": "Líneas {{lines}}",
+    "fr": "Lignes {{lines}}",
+    "ja": "{{lines}} 行目",
+    "ko": "{{lines}}행",
+    "zh": "第 {{lines}} 行"
+  },
+  "session.decision.kind.diagram": {
+    "es": "Diagrama",
+    "fr": "Diagramme",
+    "ja": "図",
+    "ko": "다이어그램",
+    "zh": "图表"
+  },
+  "session.decision.kind.image": {
+    "es": "Imagen",
+    "fr": "Image",
+    "ja": "画像",
+    "ko": "이미지",
+    "zh": "图片"
+  },
+  "session.decision.kind.sketch": {
+    "es": "Boceto",
+    "fr": "Croquis",
+    "ja": "スケッチ",
+    "ko": "스케치",
+    "zh": "草图"
+  },
+  "session.decision.kind.preview": {
+    "es": "Vista previa",
+    "fr": "Aperçu",
+    "ja": "プレビュー",
+    "ko": "미리보기",
+    "zh": "预览"
+  },
+  "session.decision.confirmYes": {
+    "es": "Sí",
+    "fr": "Oui",
+    "ja": "はい",
+    "ko": "예",
+    "zh": "是"
+  },
+  "session.decision.confirmNo": {
+    "es": "No",
+    "fr": "Non",
+    "ja": "いいえ",
+    "ko": "아니요",
+    "zh": "否"
+  },
+  "session.decision.longAnswer": {
+    "es": "{{start}}… ({{count}} caracteres)",
+    "fr": "{{start}}… ({{count}} caractères)",
+    "ja": "{{start}}…（{{count}} 文字）",
+    "ko": "{{start}}… ({{count}}자)",
+    "zh": "{{start}}…（{{count}} 个字符）"
+  },
+  "session.decision.wholeBetween": {
+    "es": "Introduce un número entero de {{min}} a {{max}}.",
+    "fr": "Saisissez un nombre entier de {{min}} à {{max}}.",
+    "ja": "{{min}} から {{max}} までの整数を入力してください。",
+    "ko": "{{min}}~{{max}} 사이의 정수를 입력하세요.",
+    "zh": "请输入 {{min}} 到 {{max}} 之间的整数。"
+  },
+  "session.decision.numberBetween": {
+    "es": "Introduce un número de {{min}} a {{max}}.",
+    "fr": "Saisissez un nombre de {{min}} à {{max}}.",
+    "ja": "{{min}} から {{max}} までの数値を入力してください。",
+    "ko": "{{min}}~{{max}} 사이의 숫자를 입력하세요.",
+    "zh": "请输入 {{min}} 到 {{max}} 之间的数字。"
+  },
+  "session.decision.wholeFrom": {
+    "es": "Introduce un número entero igual o mayor que {{min}}.",
+    "fr": "Saisissez un nombre entier supérieur ou égal à {{min}}.",
+    "ja": "{{min}} 以上の整数を入力してください。",
+    "ko": "{{min}} 이상의 정수를 입력하세요.",
+    "zh": "请输入不小于 {{min}} 的整数。"
+  },
+  "session.decision.numberFrom": {
+    "es": "Introduce un número igual o mayor que {{min}}.",
+    "fr": "Saisissez un nombre supérieur ou égal à {{min}}.",
+    "ja": "{{min}} 以上の数値を入力してください。",
+    "ko": "{{min}} 이상의 숫자를 입력하세요.",
+    "zh": "请输入不小于 {{min}} 的数字。"
+  },
+  "session.decision.wholeUpTo": {
+    "es": "Introduce un número entero igual o menor que {{max}}.",
+    "fr": "Saisissez un nombre entier inférieur ou égal à {{max}}.",
+    "ja": "{{max}} 以下の整数を入力してください。",
+    "ko": "{{max}} 이하의 정수를 입력하세요.",
+    "zh": "请输入不大于 {{max}} 的整数。"
+  },
+  "session.decision.numberUpTo": {
+    "es": "Introduce un número igual o menor que {{max}}.",
+    "fr": "Saisissez un nombre inférieur ou égal à {{max}}.",
+    "ja": "{{max}} 以下の数値を入力してください。",
+    "ko": "{{max}} 이하의 숫자를 입력하세요.",
+    "zh": "请输入不大于 {{max}} 的数字。"
+  },
+  "session.decision.wholeNumber": {
+    "es": "Introduce un número entero.",
+    "fr": "Saisissez un nombre entier.",
+    "ja": "整数を入力してください。",
+    "ko": "정수를 입력하세요.",
+    "zh": "请输入整数。"
+  },
+  "session.decision.number": {
+    "es": "Introduce un número.",
+    "fr": "Saisissez un nombre.",
+    "ja": "数値を入力してください。",
+    "ko": "숫자를 입력하세요.",
+    "zh": "请输入数字。"
+  },
+  "session.decision.chooseOne": {
+    "es": "Elige una respuesta.",
+    "fr": "Choisissez une réponse.",
+    "ja": "回答を選んでください。",
+    "ko": "답변을 선택하세요.",
+    "zh": "请选择一个回答。"
+  },
+  "session.decision.chooseSome": {
+    "es": "Elige al menos una opción.",
+    "fr": "Choisissez au moins une option.",
+    "ja": "1 つ以上選んでください。",
+    "ko": "하나 이상 선택하세요.",
+    "zh": "请至少选择一项。"
+  },
+  "session.decision.email": {
+    "es": "Introduce una dirección de correo electrónico.",
+    "fr": "Saisissez une adresse e-mail.",
+    "ja": "メールアドレスを入力してください。",
+    "ko": "이메일 주소를 입력하세요.",
+    "zh": "请输入电子邮件地址。"
+  },
+  "session.decision.url": {
+    "es": "Introduce una dirección completa, como https://example.com.",
+    "fr": "Saisissez une adresse complète, comme https://example.com.",
+    "ja": "https://example.com のような完全なアドレスを入力してください。",
+    "ko": "https://example.com처럼 전체 주소를 입력하세요.",
+    "zh": "请输入完整网址，例如 https://example.com。"
+  },
+  "session.decision.enterAnswer": {
+    "es": "Escribe una respuesta.",
+    "fr": "Saisissez une réponse.",
+    "ja": "回答を入力してください。",
+    "ko": "답변을 입력하세요.",
+    "zh": "请输入回答。"
+  },
+  "session.decision.pattern": {
+    "es": "Escribe la respuesta en el formato que pide la pregunta.",
+    "fr": "Saisissez la réponse au format demandé par la question.",
+    "ja": "質問で求められている形式で入力してください。",
+    "ko": "질문에서 요구하는 형식으로 입력하세요.",
+    "zh": "请按问题要求的格式输入回答。"
+  },
+  "session.decision.refusedStale": {
+    "es": "Esta tarjeta cambió antes de que llegara tu respuesta, así que no se envió.",
+    "fr": "Cette carte a changé avant l’arrivée de votre réponse, qui n’a donc pas été envoyée.",
+    "ja": "回答が届く前にこのカードが変更されたため、送信されませんでした。",
+    "ko": "답변이 도착하기 전에 카드가 바뀌어 전송되지 않았습니다.",
+    "zh": "你的回答送达前此卡片已更改，因此未发送。"
+  },
+  "session.decision.refusedClosed": {
+    "es": "El agente cerró esta tarjeta antes de que llegara tu respuesta, así que no se envió.",
+    "fr": "L’agent a fermé cette carte avant l’arrivée de votre réponse, qui n’a donc pas été envoyée.",
+    "ja": "回答が届く前にエージェントがこのカードを閉じたため、送信されませんでした。",
+    "ko": "답변이 도착하기 전에 에이전트가 카드를 닫아 전송되지 않았습니다.",
+    "zh": "你的回答送达前智能体已关闭此卡片，因此未发送。"
+  },
+  "session.decision.refusedSuperseded": {
+    "es": "El chat ya no usa el agente que preguntó, así que tu respuesta no se envió. Responde con un mensaje.",
+    "fr": "Le chat est passé à un autre agent que celui qui posait la question. Votre réponse n’a pas été envoyée. Répondez par un message.",
+    "ja": "質問したエージェントからチャットが切り替わったため、回答は送信されませんでした。メッセージで返信してください。",
+    "ko": "채팅이 질문한 에이전트에서 다른 에이전트로 넘어가 답변이 전송되지 않았습니다. 메시지로 답장하세요.",
+    "zh": "聊天已不再使用提问的智能体，因此你的回答未发送。请用消息回复。"
+  },
+  "session.decision.refusedNotFound": {
+    "es": "Esta tarjeta ya no está en el chat, así que tu respuesta no se envió.",
+    "fr": "Cette carte n’est plus dans le chat. Votre réponse n’a pas été envoyée.",
+    "ja": "このカードはもうチャットにないため、回答は送信されませんでした。",
+    "ko": "이 카드가 더 이상 채팅에 없어 답변이 전송되지 않았습니다.",
+    "zh": "此卡片已不在聊天中，因此你的回答未发送。"
+  },
+  "session.decision.refusedUnanswerable": {
+    "es": "El host no puede aceptar respuestas de esta tarjeta, así que la tuya no se envió. Responde con un mensaje.",
+    "fr": "L’hôte ne peut pas recevoir de réponse depuis cette carte. La vôtre n’a pas été envoyée. Répondez par un message.",
+    "ja": "ホストはこのカードからの回答を受け付けられないため、送信されませんでした。メッセージで返信してください。",
+    "ko": "호스트가 이 카드의 답변을 받을 수 없어 전송되지 않았습니다. 메시지로 답장하세요.",
+    "zh": "主机无法接收此卡片的回答，因此未发送。请用消息回复。"
+  },
+  "session.decision.refusedValues": {
+    "es": "El host no aceptó estas respuestas. Revisa los campos marcados.",
+    "fr": "L’hôte n’a pas accepté ces réponses. Vérifiez les champs signalés.",
+    "ja": "ホストがこの回答を受け付けませんでした。印の付いた項目を確認してください。",
+    "ko": "호스트가 이 답변을 받아들이지 않았습니다. 표시된 항목을 확인하세요.",
+    "zh": "主机未接受这些回答。请检查标出的字段。"
+  },
+  "session.decision.refusedTooLong": {
+    "es": "Estas respuestas son demasiado largas para enviarlas. Acórtalas y vuelve a enviarlas.",
+    "fr": "Ces réponses sont trop longues pour être envoyées. Raccourcissez-les, puis renvoyez-les.",
+    "ja": "回答が長すぎて送信できません。短くしてから、もう一度送信してください。",
+    "ko": "답변이 너무 길어 보낼 수 없습니다. 줄인 다음 다시 제출하세요.",
+    "zh": "回答过长，无法发送。请缩短后重新提交。"
+  },
+  "session.decision.refused": {
+    "es": "El host no aceptó tu respuesta. Inténtalo de nuevo.",
+    "fr": "L’hôte n’a pas accepté votre réponse. Réessayez.",
+    "ja": "ホストが回答を受け付けませんでした。もう一度お試しください。",
+    "ko": "호스트가 답변을 받아들이지 않았습니다. 다시 시도하세요.",
+    "zh": "主机未接受你的回答。请重试。"
+  },
+  "session.decision.passive": {
+    "es": "Esta tarjeta no admite respuestas. Responde con un mensaje.",
+    "fr": "Cette carte ne peut pas recevoir de réponse. Répondez par un message.",
+    "ja": "このカードでは回答できません。メッセージで返信してください。",
+    "ko": "이 카드에서는 답변할 수 없습니다. 메시지로 답장하세요.",
+    "zh": "此卡片无法作答。请用消息回复。"
+  },
+  "session.decision.unsupported": {
+    "es": "El host de este chat no admite respuestas desde una tarjeta. Actualiza Quirky allí o responde con un mensaje.",
+    "fr": "L’hôte de ce chat ne peut pas recevoir de réponse depuis une carte. Mettez-y Quirky à jour ou répondez par un message.",
+    "ja": "このチャットのホストは、カードからの回答に対応していません。ホストの Quirky を更新するか、メッセージで返信してください。",
+    "ko": "이 채팅의 호스트는 카드 답변을 받을 수 없습니다. 호스트의 Quirky를 업데이트하거나 메시지로 답장하세요.",
+    "zh": "此聊天的主机无法接收卡片回答。请在主机上更新 Quirky，或用消息回复。"
+  },
+  "session.decision.checking": {
+    "es": "Comprobando si este chat admite respuestas…",
+    "fr": "Vérification de la prise en charge des réponses…",
+    "ja": "このチャットで回答できるか確認しています…",
+    "ko": "이 채팅에서 답변할 수 있는지 확인하는 중…",
+    "zh": "正在检查此聊天是否接受回答…"
+  },
+  "session.decision.disconnected": {
+    "es": "Sin conexión con este chat. Podrás responder cuando vuelva.",
+    "fr": "Ce chat n’est pas connecté. Vous pourrez répondre à son retour.",
+    "ja": "このチャットに接続されていません。再接続すると回答できます。",
+    "ko": "이 채팅에 연결되어 있지 않습니다. 다시 연결되면 답변할 수 있습니다.",
+    "zh": "未连接到此聊天。恢复连接后即可回答。"
+  },
+  "session.decision.reviewUnsent": {
+    "es": "Esta tarjeta cambió antes de que llegara tu respuesta, así que no se envió. Revísala antes de responder de nuevo.",
+    "fr": "Cette carte a changé avant l’arrivée de votre réponse, qui n’a pas été envoyée. Vérifiez-la avant de répondre à nouveau.",
+    "ja": "回答が届く前にこのカードが変更されたため、送信されませんでした。確認してからもう一度回答してください。",
+    "ko": "답변이 도착하기 전에 카드가 바뀌어 전송되지 않았습니다. 확인한 후 다시 답변하세요.",
+    "zh": "你的回答送达前此卡片已更改，因此未发送。请查看后再次作答。"
+  },
+  "session.decision.review": {
+    "es": "Esta tarjeta cambió desde que empezaste. Revísala antes de responder.",
+    "fr": "Cette carte a changé depuis que vous avez commencé. Vérifiez-la avant de répondre.",
+    "ja": "回答を始めてからこのカードが変更されました。確認してから回答してください。",
+    "ko": "답변을 시작한 후 이 카드가 바뀌었습니다. 확인한 후 답변하세요.",
+    "zh": "你开始作答后此卡片已更改。请查看后再作答。"
+  },
+  "session.decision.sending": {
+    "es": "Enviando tu respuesta…",
+    "fr": "Envoi de votre réponse…",
+    "ja": "回答を送信しています…",
+    "ko": "답변을 보내는 중…",
+    "zh": "正在发送你的回答…"
+  },
+  "session.decision.unconfirmed": {
+    "es": "Quirky no pudo confirmar que el chat recibió tu respuesta. Aunque lo intentes de nuevo, no se enviará dos veces.",
+    "fr": "Quirky n’a pas pu confirmer que le chat a reçu votre réponse. Réessayer ne peut pas l’envoyer deux fois.",
+    "ja": "チャットに回答が届いたか確認できませんでした。もう一度試しても、二重に送信されることはありません。",
+    "ko": "채팅이 답변을 받았는지 확인할 수 없습니다. 다시 시도해도 두 번 전송되지 않습니다.",
+    "zh": "Quirky 无法确认聊天是否收到你的回答。重试不会重复发送。"
+  },
+  "session.decision.deliveryQueued": {
+    "es": "En cola hasta que el agente pueda recibirla.",
+    "fr": "En attente que l’agent puisse la recevoir.",
+    "ja": "エージェントが受け取れるまで待機しています。",
+    "ko": "에이전트가 받을 수 있을 때까지 대기 중입니다.",
+    "zh": "已排队，等待智能体接收。"
+  },
+  "session.decision.deliverySending": {
+    "es": "En camino al agente.",
+    "fr": "En route vers l’agent.",
+    "ja": "エージェントに送信しています。",
+    "ko": "에이전트에게 보내는 중입니다.",
+    "zh": "正在发送给智能体。"
+  },
+  "session.decision.deliverySent": {
+    "es": "El agente ya la tiene.",
+    "fr": "L’agent l’a reçue.",
+    "ja": "エージェントが受け取りました。",
+    "ko": "에이전트가 받았습니다.",
+    "zh": "智能体已收到。"
+  },
+  "session.decision.deliveryFailed": {
+    "es": "No llegó al agente. Vuelve a enviarla desde su mensaje en este chat.",
+    "fr": "Elle n’est pas parvenue à l’agent. Renvoyez-la depuis son message dans ce chat.",
+    "ja": "エージェントに届きませんでした。このチャットの該当メッセージから送り直してください。",
+    "ko": "에이전트에게 전달되지 않았습니다. 이 채팅의 해당 메시지에서 다시 보내세요.",
+    "zh": "未送达智能体。请在此聊天中从对应消息重新发送。"
+  },
+  "session.decision.deliveryCanceled": {
+    "es": "Se eliminó su mensaje, así que el agente no la recibirá.",
+    "fr": "Son message a été supprimé. L’agent ne la recevra pas.",
+    "ja": "メッセージが削除されたため、エージェントには届きません。",
+    "ko": "메시지가 삭제되어 에이전트에게 전달되지 않습니다.",
+    "zh": "对应消息已删除，智能体不会收到。"
+  },
+  "session.decision.deliveryUnconfirmed": {
+    "es": "Quirky no pudo confirmar que el agente la recibió.",
+    "fr": "Quirky n’a pas pu confirmer que l’agent l’a reçue.",
+    "ja": "エージェントが受け取ったか確認できませんでした。",
+    "ko": "에이전트가 받았는지 확인할 수 없습니다.",
+    "zh": "Quirky 无法确认智能体是否收到。"
+  },
+  "session.decision.answeredForm": {
+    "es": "Respondida",
+    "fr": "Réponse donnée",
+    "ja": "回答済み",
+    "ko": "답변함",
+    "zh": "已回答"
+  },
+  "session.decision.notSent": {
+    "es": "Esta respuesta se aceptó primero, así que lo que tenías aquí no se envió.",
+    "fr": "Cette réponse a été acceptée en premier. Ce que vous aviez saisi ici n’a pas été envoyé.",
+    "ja": "この回答が先に受け付けられたため、ここで入力した内容は送信されませんでした。",
+    "ko": "이 답변이 먼저 접수되어 여기서 작성한 내용은 전송되지 않았습니다.",
+    "zh": "此回答先被接受，因此你在这里填写的内容未发送。"
+  },
+  "session.decision.checkMarked": {
+    "es": "No se envió nada. Revisa las respuestas marcadas.",
+    "fr": "Rien n’a été envoyé. Vérifiez les réponses signalées.",
+    "ja": "何も送信されていません。印の付いた回答を確認してください。",
+    "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
+    "zh": "尚未发送任何内容。请检查标出的回答。"
   }
 }
