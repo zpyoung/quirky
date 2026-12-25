@@ -433,6 +433,13 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return this.sessions.has(sessionId)
   }
 
+  /** Whether a chat may still run: a closed attachment stays listed, so it alone doesn't count. */
+  chatInUse(sessionId: string): boolean {
+    return (
+      this.deps.resolveSession(sessionId) !== null || this.sessions.get(sessionId)?.closed === false
+    )
+  }
+
   /** Detaches this chat only: the owner and every other chat on it keep running. */
   async closeSession(sessionId: string): Promise<boolean> {
     const live = this.sessions.get(sessionId)
