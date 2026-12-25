@@ -259,13 +259,11 @@ describe('local module build host', () => {
 
     await rename(selected.root, join(directory, 'old-root'))
     await put(selected.root, ID, 'different checkout')
-    // A tick is skipped while the check that started with the watch still waits for the disk.
-    while (!watcher.closed) {
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
+    await vi.advanceTimersByTimeAsync(1_000)
+    // That tick is skipped if the first check still reads the disk; this moves the clock to the next.
+    await vi.waitFor(() => expect(watcher.closed).toBe(true), { timeout: 10_000 })
     await expect(lost.promise).resolves.toBeInstanceOf(LocalModuleRootLostError)
     await rejected
-    expect(watcher.closed).toBe(true)
     expect(compiler.terminated).toBe(true)
     compiler.reply(pending, [javascript('pending', 'obsolete output')])
     await expect(host.build(input('a', 'different checkout', 2), selected.root)).rejects.toThrow(
