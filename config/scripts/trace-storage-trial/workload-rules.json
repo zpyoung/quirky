@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "question": "For which history workloads is a store beside Quirky's own SQLite worth maintaining?",
+  "agreed": "Written before the measured run. Queries, indexes and table layouts were chosen on FAB-177's synthetic corpus and on the tuning part of the observed traces. The held-out part, which decides, had been captured and checked against its scripts, but no store had been given it. One dry run on the tuning part changed one rule: the disk ratio counts only at the size limit, because DuckDB's and TrajectDB's fixed files are larger than a small corpus.",
+  "fallback": "sqlite",
+  "candidates": ["sqlite", "duckdb", "trajectdb"],
+  "failureRule": "A wrong match, a lost event, something of another project, or an unsupported question that wasn't declared fails the whole comparison, whichever store gave it. This also holds for a search that runs during a write, which may give the answer from before the write or after it, and for the content of every event that is read back.",
+  "sets": {
+    "synthetic": "FAB-177's generated corpus. Reported, never decisive.",
+    "observed": "The held-out chats as they were captured. Decides.",
+    "observedAtLimit": "The same chats repeated under new identifiers up to Observe's default size limit, with a second project and a twin of it that reuses every identifier. Decides."
+  },
+  "exportedTo": "trajectdb",
+  "exportRule": "Quirky already exports to this store as spans. A workload that those spans can't answer is deferred, whatever custom tables could do.",
+  "declaredUnsupported": {
+    "trajectdb": {
+      "bashSuccessNext": "At Observe's default size limit it needs more than the 256 MiB that TrajectDB allows a query by default, so the server refuses it. SQLite and DuckDB answer it within the same limit."
+    }
+  },
+  "declaredRule": "Declared after the first measured run, which failed for it and stays in results/workloads-first-run. A store that refuses a declared question in a deciding set is deferred for that workload. Its declared questions are asked after all others, because a server keeps the memory that they took. No budget changed.",
+  "decidingSets": ["observed", "observedAtLimit"],
+  "workloads": {
+    "liveWrites": {
+      "title": "Writes during a running chat",
+      "budgetP95Ms": 100
+    },
+    "reconstruction": { "title": "Session reconstruction", "budgetP95Ms": 500 },
+    "search": { "title": "Repeated-failure and recovery searches", "budgetP95Ms": 100 },
+    "diff": { "title": "Trajectory diffs", "budgetP95Ms": 500 },
+    "costs": { "title": "Cost rollups", "budgetP95Ms": 250 },
+    "erasure": { "title": "Scoped erasure", "budgetP95Ms": 2000 }
+  },
+  "sharedBudgets": {
+    "openMs": 2000,
+    "reopenMs": 2000,
+    "maintenanceMs": 2000,
+    "retentionMs": 1000,
+    "storeRssMiB": 512,
+    "diskToCorpusRatio": 3
+  },
+  "sharedBudgetRule": "Medians over rounds, on both deciding sets, except the disk ratio, which counts on the set at the size limit. They count for every workload, because a store that can't run beside Quirky can't serve one. storeRssMiB is the peak of a round, whichever part of it took the most. A reason names that part and what the workload itself took. For a store that is a process of its own, only that process counts. One that runs inside the trial's process is charged with all that this process grew.",
+  "changedAfterTheSecondRun": "Before the third run, storeRssMiB was the peak of the whole process tree, so TrajectDB was also charged with the trial's own memory. The answers of the searches during writes and the content of events read back were not checked. No budget and no verdict rule changed. The second run stays in results/workloads-second-run.",
+  "erasureRule": "Besides its budget, no file may hold an erased identifier as plain text after the store's documented reclaim step.",
+  "replacement": {
+    "minimumSpeedup": 2,
+    "minimumSavingMs": 20,
+    "rule": "The p95 of a round is compared with SQLite's in the same round. The median ratio must be at least minimumSpeedup, the median saving at least minimumSavingMs, and every round's ratio above the largest control ratio, on the set at the size limit."
+  },
+  "noise": {
+    "ignoredDifferenceMs": 5,
+    "maximumMedianControlRatio": 1.5,
+    "rule": "Two identical SQLite arms run in every round. Differences up to ignoredDifferenceMs count as none. A workload whose median control ratio is larger than maximumMedianControlRatio is inconclusive."
+  },
+  "verdicts": {
+    "adopt": "Within every budget, enough faster than SQLite, and shown on traces of a real model.",
+    "restrict": "Within every budget but not enough faster. It may stay an export that a person turns on. SQLite answers.",
+    "defer": "Over a budget, inconclusive, incomplete, or enough faster but only on stand-in traces. SQLite answers.",
+    "keep": "The fallback, which stays wherever nothing is adopted."
+  },
+  "evidence": {
+    "liveModelTraces": false,
+    "why": "FAB-41's live baseline hasn't run, so a stand-in answered in every observed chat. Set this to true only together with a held-out part from those runs."
+  },
+  "schedule": {
+    "arms": ["sqlite", "sqlite-control", "duckdb", "trajectdb"],
+    "rounds": 8,
+    "warmupPasses": 1,
+    "measuredPasses": 2,
+    "readEvery": 5
+  },
+  "sampling": { "liveDeliveries": 100, "sessions": 8, "attemptPairs": 8, "expiredShare": 0.1 },
+  "product": { "defaultLimitBytes": 33554432 },
+  "limits": {
+    "cpus": 2,
+    "treeRssMiB": 2048,
+    "engineMemoryMiB": 256,
+    "trialSeconds": 240
+  },
+  "observe": {
+    "arms": ["disabled", "disabled-control", "local-only", "exporting"],
+    "rounds": 8,
+    "warmupRounds": 1,
+    "addedTurnMs": 50,
+    "lostEvents": 0,
+    "rule": "The median of a round's turns is compared with the disabled arm's in the same round. The median difference must stay within addedTurnMs, and no event may be lost, refused or left unsent. A lost event or a missing round fails the run. A slower turn is over budget, which defers live writes to the exported store."
+  }
+}

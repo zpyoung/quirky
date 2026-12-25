@@ -609,6 +609,24 @@ describe('commands nobody confirmed', () => {
     expect(records.unconfirmedCommands('chat-1')).toEqual([])
   })
 
+  it('are not all confirmed while one is still open', async () => {
+    const { socket, extension, unconfirmed } = await connected()
+    extension.call('event')
+    extension.call('event', { id: 'event-2' })
+    const first = await extension.next('command')
+    const second = await extension.next('command')
+    extension.disconnect()
+    await vi.waitFor(() => expect(unconfirmed.at(-1)).toEqual(['run-summary', 2]))
+
+    const again = await reconnected(socket)
+    again.send({ ...SHOWN, id: first.id })
+    await vi.waitFor(() => expect(records.unconfirmedCommands('chat-1')).toHaveLength(1))
+    expect(unconfirmed).not.toContainEqual(['run-summary', 0])
+
+    again.send({ ...SHOWN, id: second.id })
+    await vi.waitFor(() => expect(unconfirmed.at(-1)).toEqual(['run-summary', 0]))
+  })
+
   it('outlive the process that owed the answer', async () => {
     const first = await connected()
     first.extension.call('event')

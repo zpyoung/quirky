@@ -21,6 +21,19 @@ export function hasSessionGrant(
   )
 }
 
+/** Ask before and after a read: the owner can withdraw the project while it runs. */
+export function requireSessionGrant(
+  plugin: ValidDiscoveredPlugin,
+  projectKey: string,
+  check: () => void,
+  grants: ProjectGrantsSource | undefined
+): void {
+  check()
+  if (!hasSessionGrant(plugin, projectKey, grants)) {
+    throw new Error('scope_denied')
+  }
+}
+
 /** The workspaces of one granted project, never of the plugin's other grants. */
 export async function projectWorkspaces(
   plugin: ValidDiscoveredPlugin,
@@ -33,11 +46,7 @@ export async function projectWorkspaces(
     throw new Error('scope_denied')
   }
   const approved = approvedCatalog(await catalog(), [projectKey])
-  check()
-  // The owner can withdraw the project while the catalog is read.
-  if (!hasSessionGrant(plugin, projectKey, grants)) {
-    throw new Error('scope_denied')
-  }
+  requireSessionGrant(plugin, projectKey, check, grants)
   return {
     worktreeIds: approved.worktrees.map((worktree) => worktree.id),
     folderIds: approved.folders.map((folder) => folder.id)

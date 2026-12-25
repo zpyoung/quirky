@@ -30,6 +30,7 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'inbox-starts-work',
   'no-rule',
   'approved-action',
+  'reads-credentials',
   'user-talking',
   'settings',
   'unsolicited',
@@ -50,6 +51,7 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   'inbox-starts-work': "It starts work you didn't ask for, from a prompt the avatar wrote.",
   'no-rule': 'No rule of yours covers this answer.',
   'approved-action': 'What it approves would itself need your approval.',
+  'reads-credentials': 'It may read passwords or keys, which always needs your approval.',
   'user-talking': 'You are talking to that agent right now.',
   settings: 'It changes your settings.',
   unsolicited:

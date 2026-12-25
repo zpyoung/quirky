@@ -8,7 +8,7 @@ import {
   parseReviewPlan,
   planDigest,
   recordingSchema,
-  spendSchema,
+  reviewSpendSchema,
   tokensSchema,
   type PlannedReview,
   type Recording,
@@ -58,6 +58,8 @@ const reviewRow = z.object({
 const inputSchema = z.strictObject({
   digest: z.string(),
   commit: z.string(),
+  /** Of the change file and the shared part of the brief. Only a started agent gets those. */
+  material: z.string().optional(),
   /** The digest of the whole instructions, where reviewers get different ones by design. */
   brief: z.string().optional()
 })
@@ -245,6 +247,18 @@ export class ReviewStore {
     })
   }
 
+  /** Saved first, so a comparison that can't end yet starts nothing more after a restart. */
+  requestStop(reviewId: string, reason: string): void {
+    this.store.transaction(() =>
+      this.store.db
+        .prepare(
+          `UPDATE reviewer_experiments SET stop_reason = COALESCE(stop_reason, ?)
+           WHERE project_key = ? AND review_id = ? AND state = 'approved'`
+        )
+        .run(reason, this.projectKey, reviewId)
+    )
+  }
+
   end(reviewId: string, state: 'stopped' | 'finished', reason: string | null = null): void {
     this.store.transaction(() =>
       this.store.db
@@ -288,7 +302,8 @@ export class ReviewStore {
           startedAt: row.started_at,
           deadlineAt: row.deadline_at,
           durationMs: row.duration_ms,
-          spend: row.spend_json === null ? null : spendSchema.parse(JSON.parse(row.spend_json)),
+          spend:
+            row.spend_json === null ? null : reviewSpendSchema.parse(JSON.parse(row.spend_json)),
           tokens: row.tokens_json === null ? null : tokensSchema.parse(JSON.parse(row.tokens_json))
         }
       })
@@ -327,8 +342,20 @@ export class ReviewStore {
     })
   }
 
-  started(reviewId: string, position: number, sessionId: string): void {
-    this.update(reviewId, position, { session_id: sessionId })
+  started(
+    reviewId: string,
+    position: number,
+    {
+      sessionId,
+      startedAt,
+      deadlineAt
+    }: { sessionId: string; startedAt: number; deadlineAt: number }
+  ): void {
+    this.update(reviewId, position, {
+      session_id: sessionId,
+      started_at: startedAt,
+      deadline_at: deadlineAt
+    })
   }
 
   /** Back in the queue, because nothing was started that can't be repeated. */

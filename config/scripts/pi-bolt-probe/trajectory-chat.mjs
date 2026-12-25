@@ -23,6 +23,8 @@ const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
 const { connect, on, write } = Socket.prototype
 let bridge
 let answerLost = false
+// Sent once more after the answer, for until then Quirky takes a repeat for the call it works on.
+const unanswered = new Map()
 const until = async (name) => {
   while (!existsSync(file(name))) await new Promise((resolve) => setTimeout(resolve, 20))
 }
@@ -40,7 +42,9 @@ Socket.prototype.write = function (chunk, ...rest) {
     appendFileSync(file('frames'), chunk)
     if (existsSync(file('send-again'))) {
       write.call(this, chunk)
-      setTimeout(() => this.writable && write.call(this, chunk), 100)
+      for (const line of String(chunk).trim().split('\\n')) {
+        unanswered.set(JSON.parse(line).id, line)
+      }
     }
   }
   return write.call(this, chunk, ...rest)
@@ -55,6 +59,12 @@ Socket.prototype.on = function (name, listener) {
       this.destroy()
     } else {
       listener(chunk)
+      for (const [id, line] of unanswered) {
+        if (String(chunk).includes('"id":"' + id + '"')) {
+          unanswered.delete(id)
+          write.call(this, line + '\\n')
+        }
+      }
     }
   })
 }

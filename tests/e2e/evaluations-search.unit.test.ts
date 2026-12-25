@@ -44,8 +44,8 @@ function region(name: string) {
   return found.textContent ?? ''
 }
 
-/** The worker's clock moves faster, because it leaves time between two looks at an attempt. */
-async function until(check: () => void) {
+/** `speed` moves the worker's clock faster, because it leaves time between two looks at an attempt. */
+async function until(check: () => void, speed = 10) {
   const end = performance.now() + 60_000
   for (;;) {
     try {
@@ -57,7 +57,7 @@ async function until(check: () => void) {
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
-    vi.setSystemTime(Date.now() + 500)
+    vi.setSystemTime(Date.now() + 50 * speed)
   }
 }
 
@@ -106,7 +106,8 @@ function fill(section: Element, field: string, value: string | boolean) {
 async function workInFolders(dollars: string) {
   await click('Open folders')
   const shown = () => [...document.querySelectorAll('section.stage[aria-label^="Attempt"]')]
-  await until(() => expect(shown()).toHaveLength(FAMILIES.length))
+  // One press opens folders for 12 seconds and leaves the rest for another.
+  await until(() => expect(shown()).toHaveLength(FAMILIES.length), 0)
   const solution = FAMILIES.map((family) => `export const ${family} = () => 1\n`).join('')
   for (const section of shown()) {
     const path = section.querySelector('.identifier')?.textContent ?? ''

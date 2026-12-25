@@ -92,7 +92,7 @@ export function totalSpend(reviews: readonly Pick<ScoredReview, 'ran' | 'spend'>
       .map(({ spend }) => ({
         currency: spend?.currency ?? null,
         micros: spend?.micros ?? null,
-        quality: spend ? 'reported' : 'unavailable'
+        quality: spend ? (spend.quality ?? 'reported') : 'unavailable'
       }))
   )
   return { totals, quality }

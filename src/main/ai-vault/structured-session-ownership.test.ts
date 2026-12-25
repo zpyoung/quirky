@@ -206,6 +206,26 @@ describe('structured AI Vault ownership', () => {
     expect(() => assertLegacyAiVaultResumeAllowed({ ...args, fork: true })).not.toThrow()
     expect(() => assertLegacyAiVaultResumeAllowed(args)).toThrow('agent_session_conflict')
   })
+
+  it("marks a read-only chat's row and refuses a terminal fork of it", () => {
+    installOwnership({ isReadOnly: true })
+
+    const [row] = projectStructuredAiVaultSessions(
+      listResult(),
+      OPENS_EVERY_STRUCTURED_CHAT
+    ).sessions
+    expect(row?.structuredSession?.isReadOnly).toBe(true)
+    expect(() =>
+      assertLegacyAiVaultResumeAllowed({
+        agent: 'codex',
+        sessionId: PROVIDER_SESSION,
+        filePath: '',
+        codexHome: null,
+        executionHostId: 'local',
+        fork: true
+      })
+    ).toThrow('read-only')
+  })
 })
 
 describe('Session History ownership read from the agent registration', () => {

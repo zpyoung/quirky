@@ -1,0 +1,596 @@
+{
+  "tuning": {
+    "piBolt": "1.6.0",
+    "taskCorpusDigest": "eadbdf4fd3b30d914b2d8e5e8bddbde47f4bdde88ab0aaa96b02540e6714aea7",
+    "projects": [
+      {
+        "workspaceKind": "folder",
+        "chats": [
+          {
+            "name": "bug-fix",
+            "attempts": 1,
+            "events": 18,
+            "kinds": {
+              "edit": 1,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended edit success": 1,
+              "tool ended read success": 2,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started edit": 1,
+              "tool started read": 2,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "regression",
+            "attempts": 1,
+            "events": 24,
+            "kinds": {
+              "edit": 1,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended edit success": 1,
+              "tool ended read success": 5,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started edit": 1,
+              "tool started read": 5,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 5,
+              "read revision": 5,
+              "read source": 5,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "long",
+            "attempts": 2,
+            "events": 450,
+            "kinds": {
+              "edit": 26,
+              "launch": 1,
+              "launch fork": 1,
+              "settlement success turn": 10,
+              "tool ended bash failure": 17,
+              "tool ended bash success": 31,
+              "tool ended edit failure": 6,
+              "tool ended edit success": 13,
+              "tool ended read success": 72,
+              "tool ended write success": 13,
+              "tool started bash": 37,
+              "tool started bash retry": 11,
+              "tool started edit": 19,
+              "tool started read": 72,
+              "tool started write": 13,
+              "usage": 108
+            },
+            "fingerprints": {
+              "conversation": 108,
+              "loose system": 108,
+              "loose tools": 108,
+              "read output": 72,
+              "read revision": 72,
+              "read source": 72,
+              "shared conversation": 106,
+              "system": 108,
+              "tools": 108
+            }
+          },
+          {
+            "name": "troubled",
+            "attempts": 1,
+            "events": 27,
+            "kinds": {
+              "child ended success": 1,
+              "child started": 1,
+              "compaction success": 1,
+              "intervention deny": 1,
+              "launch": 1,
+              "settlement cancellation turn": 1,
+              "settlement success turn": 2,
+              "tool ended bash failure": 1,
+              "tool ended bash interruption": 1,
+              "tool ended bash success": 1,
+              "tool ended private success": 1,
+              "tool ended read success": 1,
+              "tool started bash": 3,
+              "tool started private": 1,
+              "tool started read": 1,
+              "usage": 8,
+              "usage retry": 1
+            },
+            "fingerprints": {
+              "compaction": 3,
+              "conversation": 7,
+              "loose system": 7,
+              "loose tools": 7,
+              "read output": 1,
+              "read revision": 1,
+              "read source": 1,
+              "shared conversation": 6,
+              "system": 7,
+              "tools": 7
+            }
+          }
+        ],
+        "answers": {
+          "failedCall": 20,
+          "absentCall": 0,
+          "retriedToSuccess": 6,
+          "repeatedFailure": 5,
+          "bashSuccessNext": 9,
+          "recoveredEdit": 23,
+          "forks": 1,
+          "same": 68,
+          "onlyFirst": 125,
+          "onlySecond": 124,
+          "outcomeChanged": 14,
+          "costRows": 6,
+          "requests": 127,
+          "inputTokens": 3546201,
+          "outputTokens": 26110,
+          "cacheReadTokens": 3455364,
+          "cacheWriteTokens": 20495,
+          "costMicros": 1716141,
+          "withoutTokens": 2,
+          "withoutCost": 2
+        },
+        "bytes": {
+          "events": 638672,
+          "held": 1167353
+        }
+      },
+      {
+        "workspaceKind": "git-worktree",
+        "chats": [
+          {
+            "name": "bug-fix",
+            "attempts": 1,
+            "events": 18,
+            "kinds": {
+              "edit": 1,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended edit success": 1,
+              "tool ended read success": 2,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started edit": 1,
+              "tool started read": 2,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "short",
+            "attempts": 1,
+            "events": 60,
+            "kinds": {
+              "launch": 1,
+              "settlement success turn": 3,
+              "tool ended bash failure": 3,
+              "tool ended bash success": 5,
+              "tool ended read success": 13,
+              "tool started bash": 6,
+              "tool started bash retry": 2,
+              "tool started read": 13,
+              "usage": 14
+            },
+            "fingerprints": {
+              "conversation": 14,
+              "loose system": 14,
+              "loose tools": 14,
+              "read output": 13,
+              "read revision": 13,
+              "read source": 13,
+              "shared conversation": 13,
+              "system": 14,
+              "tools": 14
+            }
+          }
+        ],
+        "answers": {
+          "failedCall": 4,
+          "absentCall": 0,
+          "retriedToSuccess": 2,
+          "repeatedFailure": 0,
+          "bashSuccessNext": 3,
+          "recoveredEdit": 0,
+          "forks": 0,
+          "same": 4,
+          "onlyFirst": 2,
+          "onlySecond": 17,
+          "outcomeChanged": 0,
+          "costRows": 2,
+          "requests": 19,
+          "inputTokens": 103773,
+          "outputTokens": 4194,
+          "cacheReadTokens": 89728,
+          "cacheWriteTokens": 2882,
+          "costMicros": 134126,
+          "withoutTokens": 0,
+          "withoutCost": 0
+        },
+        "bytes": {
+          "events": 96039,
+          "held": 175458
+        }
+      }
+    ]
+  },
+  "heldOut": {
+    "piBolt": "1.7.2",
+    "taskCorpusDigest": "eadbdf4fd3b30d914b2d8e5e8bddbde47f4bdde88ab0aaa96b02540e6714aea7",
+    "projects": [
+      {
+        "workspaceKind": "folder",
+        "chats": [
+          {
+            "name": "shared-interface",
+            "attempts": 1,
+            "events": 32,
+            "kinds": {
+              "edit": 3,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended edit success": 3,
+              "tool ended read success": 6,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started edit": 3,
+              "tool started read": 6,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "long-context",
+            "attempts": 1,
+            "events": 26,
+            "kinds": {
+              "edit": 1,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended read success": 6,
+              "tool ended write success": 1,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started read": 6,
+              "tool started write": 1,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "clean-control",
+            "attempts": 1,
+            "events": 14,
+            "kinds": {
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash success": 2,
+              "tool ended read success": 2,
+              "tool started bash": 2,
+              "tool started read": 2,
+              "usage": 4
+            },
+            "fingerprints": {
+              "conversation": 4,
+              "loose system": 4,
+              "loose tools": 4,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 3,
+              "system": 4,
+              "tools": 4
+            }
+          },
+          {
+            "name": "long",
+            "attempts": 3,
+            "events": 1392,
+            "kinds": {
+              "edit": 88,
+              "launch": 1,
+              "launch fork": 2,
+              "settlement success turn": 24,
+              "tool ended bash failure": 57,
+              "tool ended bash success": 159,
+              "tool ended edit failure": 15,
+              "tool ended edit success": 44,
+              "tool ended read success": 151,
+              "tool ended write success": 44,
+              "tool started bash": 185,
+              "tool started bash retry": 31,
+              "tool started edit": 59,
+              "tool started read": 151,
+              "tool started write": 44,
+              "usage": 337
+            },
+            "fingerprints": {
+              "conversation": 337,
+              "loose system": 337,
+              "loose tools": 337,
+              "read output": 151,
+              "read revision": 151,
+              "read source": 151,
+              "shared conversation": 334,
+              "system": 337,
+              "tools": 337
+            }
+          },
+          {
+            "name": "short",
+            "attempts": 1,
+            "events": 82,
+            "kinds": {
+              "launch": 1,
+              "settlement success turn": 4,
+              "tool ended bash failure": 6,
+              "tool ended bash success": 12,
+              "tool ended read success": 9,
+              "tool started bash": 14,
+              "tool started bash retry": 4,
+              "tool started read": 9,
+              "usage": 23
+            },
+            "fingerprints": {
+              "conversation": 23,
+              "loose system": 23,
+              "loose tools": 23,
+              "read output": 9,
+              "read revision": 9,
+              "read source": 9,
+              "shared conversation": 22,
+              "system": 23,
+              "tools": 23
+            }
+          },
+          {
+            "name": "troubled",
+            "attempts": 1,
+            "events": 27,
+            "kinds": {
+              "child ended success": 1,
+              "child started": 1,
+              "compaction success": 1,
+              "intervention deny": 1,
+              "launch": 1,
+              "settlement cancellation turn": 1,
+              "settlement success turn": 2,
+              "tool ended bash failure": 1,
+              "tool ended bash interruption": 1,
+              "tool ended bash success": 1,
+              "tool ended private success": 1,
+              "tool ended read success": 1,
+              "tool started bash": 3,
+              "tool started private": 1,
+              "tool started read": 1,
+              "usage": 8,
+              "usage retry": 1
+            },
+            "fingerprints": {
+              "compaction": 3,
+              "conversation": 7,
+              "loose system": 7,
+              "loose tools": 7,
+              "read output": 1,
+              "read revision": 1,
+              "read source": 1,
+              "shared conversation": 6,
+              "system": 7,
+              "tools": 7
+            }
+          }
+        ],
+        "answers": {
+          "failedCall": 66,
+          "absentCall": 0,
+          "retriedToSuccess": 14,
+          "repeatedFailure": 21,
+          "bashSuccessNext": 31,
+          "recoveredEdit": 125,
+          "forks": 1,
+          "same": 264,
+          "onlyFirst": 349,
+          "onlySecond": 340,
+          "outcomeChanged": 56,
+          "costRows": 8,
+          "requests": 383,
+          "inputTokens": 17700473,
+          "outputTokens": 83441,
+          "cacheReadTokens": 17405187,
+          "cacheWriteTokens": 70624,
+          "costMicros": 7412014,
+          "withoutTokens": 2,
+          "withoutCost": 2
+        },
+        "bytes": {
+          "events": 1925081,
+          "held": 3528143
+        }
+      },
+      {
+        "workspaceKind": "git-worktree",
+        "chats": [
+          {
+            "name": "shared-interface",
+            "attempts": 1,
+            "events": 32,
+            "kinds": {
+              "edit": 3,
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash failure": 1,
+              "tool ended bash success": 1,
+              "tool ended edit success": 3,
+              "tool ended read success": 6,
+              "tool started bash": 1,
+              "tool started bash unproven retry": 1,
+              "tool started edit": 3,
+              "tool started read": 6,
+              "usage": 5
+            },
+            "fingerprints": {
+              "conversation": 5,
+              "loose system": 5,
+              "loose tools": 5,
+              "read output": 6,
+              "read revision": 6,
+              "read source": 6,
+              "shared conversation": 4,
+              "system": 5,
+              "tools": 5
+            }
+          },
+          {
+            "name": "clean-control",
+            "attempts": 1,
+            "events": 14,
+            "kinds": {
+              "launch": 1,
+              "settlement success turn": 1,
+              "tool ended bash success": 2,
+              "tool ended read success": 2,
+              "tool started bash": 2,
+              "tool started read": 2,
+              "usage": 4
+            },
+            "fingerprints": {
+              "conversation": 4,
+              "loose system": 4,
+              "loose tools": 4,
+              "read output": 2,
+              "read revision": 2,
+              "read source": 2,
+              "shared conversation": 3,
+              "system": 4,
+              "tools": 4
+            }
+          },
+          {
+            "name": "middle",
+            "attempts": 2,
+            "events": 318,
+            "kinds": {
+              "edit": 14,
+              "launch": 1,
+              "launch fork": 1,
+              "settlement success turn": 8,
+              "tool ended bash failure": 16,
+              "tool ended bash success": 31,
+              "tool ended edit failure": 2,
+              "tool ended edit success": 7,
+              "tool ended read success": 45,
+              "tool ended write success": 7,
+              "tool started bash": 40,
+              "tool started bash retry": 7,
+              "tool started edit": 9,
+              "tool started read": 45,
+              "tool started write": 7,
+              "usage": 78
+            },
+            "fingerprints": {
+              "conversation": 78,
+              "loose system": 78,
+              "loose tools": 78,
+              "read output": 45,
+              "read revision": 45,
+              "read source": 45,
+              "shared conversation": 76,
+              "system": 78,
+              "tools": 78
+            }
+          }
+        ],
+        "answers": {
+          "failedCall": 17,
+          "absentCall": 0,
+          "retriedToSuccess": 4,
+          "repeatedFailure": 3,
+          "bashSuccessNext": 11,
+          "recoveredEdit": 3,
+          "forks": 1,
+          "same": 39,
+          "onlyFirst": 46,
+          "onlySecond": 87,
+          "outcomeChanged": 6,
+          "costRows": 3,
+          "requests": 87,
+          "inputTokens": 1963696,
+          "outputTokens": 19498,
+          "cacheReadTokens": 1896637,
+          "cacheWriteTokens": 16455,
+          "costMicros": 1074985,
+          "withoutTokens": 0,
+          "withoutCost": 0
+        },
+        "bytes": {
+          "events": 446066,
+          "held": 816897
+        }
+      }
+    ]
+  }
+}

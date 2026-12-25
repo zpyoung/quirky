@@ -52,6 +52,7 @@ export function historyActionAvailability(
     fork:
       eligible &&
       agentForksConversations(session.agent) &&
+      !session.structuredSession?.isReadOnly &&
       (!agentForksThroughChat(session.agent) || Boolean(session.structuredSession)),
     supported,
     handoffSupported: supported && supportsMobileExistingAgentLaunch(capabilities)

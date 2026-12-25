@@ -43,7 +43,10 @@ export function detectorValues({ t, values, language }) {
       if (result.state === 'no-cost') {
         return t('outcomes.noCost')
       }
-      const amount = values.total({ totals: result.amounts })
+      const totals = result.amounts
+      const amount = result.isEstimated
+        ? values.totalWithQuality({ totals, quality: 'estimated' })
+        : values.total({ totals })
       return result.state === 'final' ? amount : t('outcomes.notFinal', { amount })
     }
   }

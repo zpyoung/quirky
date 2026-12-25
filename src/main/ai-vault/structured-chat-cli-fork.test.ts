@@ -257,6 +257,17 @@ it('uses the Pi file handle and refuses a mismatched saved header or missing han
   )
 })
 
+it('refuses a read-only chat, whose copy in a terminal would have every tool', async () => {
+  root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
+  const record = openCodeRecord()
+  record.launchBounds = { v: 1, isIsolated: true, access: 'read-only' }
+  const copy = vi.fn()
+  install(record, copy)
+
+  await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow('read-only')
+  expect(copy).not.toHaveBeenCalled()
+})
+
 it('refuses a chat switched back to an agent that has not been sent what it missed', async () => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
   const record = openCodeRecord()

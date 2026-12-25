@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { currentRow, FILES } from './check-plan-cases.mjs'
-import { commitAll, eventually } from './harness-bridge-host.mjs'
+import { commitAll, eventually, LASTS_AS_A_CHECK } from './harness-bridge-host.mjs'
 import { openUndoHost } from './turn-undo-host.mjs'
 
 const UNIT = 'check:retry-tests'
@@ -141,7 +141,7 @@ const withCi = (host, chat) => {
 export const completionClaimCases = [
   {
     title: 'a command that wasn’t found leaves the claim without a check, or against one',
-    files: { ...LOCAL_ONLY, 'check.sh': 'sleep 0.5\nretry-test-runner "$1"\n' },
+    files: { ...LOCAL_ONLY, 'check.sh': `${LASTS_AS_A_CHECK}retry-test-runner "$1"\n` },
     async run(chat) {
       await ask(chat, write('fixed\n'), bash('vitest run src/retry.js'))
       const other = await lastCall(chat)

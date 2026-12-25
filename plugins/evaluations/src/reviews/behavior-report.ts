@@ -102,7 +102,13 @@ export type BehaviorReport = {
     /** Means for one review. */
     addedMs: { review: RoundMean; withPreparation: RoundMean }
     addedTokens: { input: RoundMean; output: RoundMean }
-    addedCost: { currency: string | null; micros: RoundMean; percent: RoundMean }
+    addedCost: {
+      currency: string | null
+      micros: RoundMean
+      percent: RoundMean
+      /** Set when at least one of the charges is an estimate. */
+      quality?: 'estimated'
+    }
   }
   promotion: Promotion
 }
@@ -328,13 +334,15 @@ function addedCost(rounds: readonly Round[]): BehaviorReport['paired']['addedCos
   const total = (side: 'first' | 'second') => sum(usable.map((pair) => Number(pair[side].micros)))
   const [before, after] = [total('first'), total('second')]
   const measured = { count: usable.length, of: rounds.length }
+  const isEstimated = usable.some(({ first, second }) => first.quality ?? second.quality)
   return {
     currency: usable.length > 0 ? currency : null,
     micros: {
       value: usable.length > 0 ? Math.round((after - before) / usable.length) : null,
       measured
     },
-    percent: { value: before > 0 ? ((after - before) / before) * 100 : null, measured }
+    percent: { value: before > 0 ? ((after - before) / before) * 100 : null, measured },
+    ...(isEstimated && { quality: 'estimated' })
   }
 }
 

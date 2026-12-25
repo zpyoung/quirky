@@ -1,3 +1,4 @@
+import { isReadOnlyChat } from '../../../shared/agent-session-launch-bounds'
 import type { AgentSessionLease, AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { structuredAgentSessionHistory } from '../../runtime/structured-agent-roster'
@@ -8,6 +9,7 @@ export type StructuredProviderSessionOwnership = {
   provider: StructuredAgentId
   providerSessionId: string
   conversationName?: string
+  isReadOnly?: true
   lease: AgentSessionLease
 }
 
@@ -25,6 +27,7 @@ export function listStructuredProviderSessionOwnership(
           provider: record.provider,
           providerSessionId: history.rowSessionId(link),
           conversationName: record.conversationName,
+          ...(isReadOnlyChat(record) ? { isReadOnly: true as const } : {}),
           lease: record.lease
         }))
       : []

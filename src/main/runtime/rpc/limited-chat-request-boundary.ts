@@ -1,4 +1,5 @@
 import { isLimitedChatSession } from '../../native-chat/limited-chat-session-gate'
+import { claimedCallerSessions } from './claimed-caller-sessions'
 import type { RpcRequest } from './core'
 import { recordField } from './public-call-resolvers'
 
@@ -24,11 +25,7 @@ function isStageCall({ method, params }: RpcRequest): boolean {
  * start other agents, which that chat's limit doesn't count, so only the calls named here pass.
  */
 export function refuseLimitedChatRequest(request: RpcRequest): string | null {
-  const isLimited = [
-    recordField(request.orchestrationCompatibilityEvidence, 'agentSessionId'),
-    recordField(request.caller, 'agentSessionId')
-  ].some((sessionId) => typeof sessionId === 'string' && isLimitedChatSession(sessionId))
-  return isLimited && !isStageCall(request)
+  return claimedCallerSessions(request).some(isLimitedChatSession) && !isStageCall(request)
     ? "This chat was started with limits or without the person's own settings, so its agent can't use this Quirky command. Nothing was done."
     : null
 }

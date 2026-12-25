@@ -62,6 +62,15 @@ describe('Switch to Terminal eligibility', () => {
     ).toBeNull()
   })
 
+  it("withholds it from a read-only chat's row", () => {
+    expect(
+      aiVaultSessionCliForkWorktreeId(
+        { agent: 'claude', ...ROW, structuredSession: { ...OWNED, isReadOnly: true } },
+        RESUMABLE
+      )
+    ).toBeNull()
+  })
+
   it('leaves rows no chat owns to plain Resume', () => {
     expect(aiVaultSessionCliForkWorktreeId({ agent: 'claude', ...ROW }, RESUMABLE)).toBeNull()
   })

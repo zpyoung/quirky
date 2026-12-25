@@ -7,8 +7,8 @@ comparison on synthetic data, made before any live history is collected.
 this corpus. DuckDB also passed, but was slower. TrajectDB 1.13.2 is rejected as tested, because its
 audit log still holds an erased project's identifier.
 
-This isn't an adoption decision and doesn't show that any option is fit for production. FAB-70 decides
-on workload, retention and adoption.
+This isn't an adoption decision and doesn't show that any option is fit for production. The
+[workload comparison](#workload-comparison) decides that for each workload, also on observed traces.
 
 ## How it was decided
 
@@ -112,4 +112,65 @@ behind. With `--require-candidates` it also fails unless every candidate finishe
 [Trace storage trial](../../.github/workflows/trace-storage-trial.yml) workflow uses that flag on a
 disposable runner and uploads the report. An inconclusive run doesn't fail, so read the outcome.
 
-FAB-70 can reuse the corpus, gates and runner with its own workload and budgets.
+## Workload comparison
+
+FAB-70 compares the same three stores on six workloads: writes during a chat, session reconstruction,
+searches, trajectory diffs, cost rollups and scoped erasure.
+
+**Result: SQLite answers all of them. Nothing is adopted.** TrajectDB is deferred for every workload,
+and DuckDB is restricted to offline use. It was measured on commit `0df803d1d5`, with the traces that
+Observe stores since it keeps fingerprints of each request's context. The
+[decision](../../config/scripts/trace-storage-trial/results/workloads/decision.md) gives the reason and
+rollback path for each, and stands next to its
+[report](../../config/scripts/trace-storage-trial/results/workloads/workload-report.md).
+
+- **Traces.** Besides the corpus above, it uses chats that a real Pi-Bolt ran on FAB-41's tasks and on
+  seeded long sessions, stored exactly as [Observe](trace-observation.md) sanitized them. A stand-in
+  model answered, so they say nothing about how often real agents fail. Each request and file read has its
+  context fingerprints, which Observe keeps apart. The
+  [held-out part](../../config/scripts/trace-storage-trial/observed-traces/) decides, and its match IDs are
+  pinned.
+- **Rules.** Budgets and verdicts are in
+  [`workload-rules.json`](../../config/scripts/trace-storage-trial/workload-rules.json), committed before
+  the first measured run. That run failed on a search that TrajectDB refuses. The rules then declared it
+  and changed no budget. A third run replaced the second, whose memory figure held the trial's own process
+  and whose searches during writes weren't checked. The fourth and fifth use the traces that Observe stores
+  now. The fourth ran on a busy machine and was inconclusive for one workload, so it was repeated once. The
+  report of each run is kept, and the raw samples of the first, the third and the last.
+- **Failures.** A wrong match, a lost event, something of another project, or an unsupported question
+  that wasn't declared fails the run. This includes searches that run during a write, and the content of
+  every event that is read back. Each run also injects six faults into SQLite, at least one of each class,
+  and fails if one passes.
+- **Cost of Observe.** The same chat runs with tracing off, local-only and exporting.
+
+The adapter now also stores sessions, files and usage, and SQLite got indexes for them. The timings above
+are from before that. The gates give the same results since.
+
+It takes about 30 minutes and needs no account. `<pi-bolt 1.7.2>` is the program that
+`config/scripts/pi-bolt-probe/download-pi-bolt-release.mjs` checks and unpacks. The workflow above runs
+these steps as its second job:
+
+```sh
+cd config/scripts/trace-storage-trial
+node observed-traces/capture-observed-traces.mjs --part heldOut --check --pi-bolt <pi-bolt 1.7.2>
+node measure-observe-cost.mjs --pi-bolt <pi-bolt 1.7.2> --candidates /tmp/trace-candidates /tmp/observe-cost.json
+node run-workload-comparison.mjs --observe /tmp/observe-cost.json /tmp/trace-candidates /tmp/workload-report
+```
+
+`--part tuning --rounds 1` is a dry run on other chats, about 3 minutes. Use it, not the held-out part, to
+change a query or an index. It needs no `--observe` and exits with 0 unless the comparison fails. With
+`--inject wrongMatch` it breaks SQLite on purpose and must exit with 1 and name that failure. The other
+faults are in [`injected-faults.mjs`](../../config/scripts/trace-storage-trial/injected-faults.mjs).
+
+`--check` captures a part again and fails when the pinned one no longer stands for what Observe records:
+
+- a chat has more or fewer events or attempts of a kind, or another outcome or retry
+- a request, a file read or a recall has more or fewer fingerprints of a kind
+- a search, a diff or a cost rollup gives other counts
+- the events, or all that Observe counts toward its size limit, take over 5% more or less space
+
+Other words for an unknown value, or a small new field, don't fail it. It names what changed and prints the
+commands that pin the part again. After a new held-out part, measure again too, because that part decides.
+
+To replace the observed chats, for example with FAB-41's live runs, capture with `--save`, commit the new
+part with its pins, and set `evidence.liveModelTraces` before measuring.

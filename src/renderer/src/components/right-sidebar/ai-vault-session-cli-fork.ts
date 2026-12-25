@@ -10,13 +10,18 @@ import { getAiVaultAgentProviderSession } from '@/lib/ai-vault-resume-command'
  * Where the terminal opens its copy of a conversation native chat owns, or null when the row
  * does not offer it. A row no chat owns already resumes in the CLI through plain Resume. A row offers
  * it when its chat makes the copy (OpenCode, OMP), or when its CLI's copy command can be built (Pi's
- * needs the session file, which a remote search hit doesn't carry).
+ * needs the session file, which a remote search hit doesn't carry). A read-only chat's row never does.
  */
 export function aiVaultSessionCliForkWorktreeId(
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
+  if (
+    !session.structuredSession ||
+    session.structuredSession.isReadOnly ||
+    resume.disabled ||
+    !resume.worktreeId
+  ) {
     return null
   }
   if (session.agent === 'antigravity' && !session.structuredSession.antigravityTerminalCopy) {

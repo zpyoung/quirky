@@ -1539,6 +1539,26 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "exact-copies-and-hosted-review-requirements",
+      "sourceSha": "a304c9d0046823d843375831839508c0564e1997",
+      "runId": 51855603733,
+      "specs": [
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/project-resources-frozen-inputs.spec.ts",
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/system-explorer-proof.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "read-only-chat-without-terminal-copy",
+      "sourceSha": "b1a3eb6ec1aa1205d48bada8edead68f935f26d8",
+      "runId": 51860274260,
+      "specs": ["tests/e2e/native-chat-plugin-limits.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
@@ -1795,6 +1815,17 @@
       "sourceSha": "bfdb17c6752995cc96be7ea72fc5b61a838ddd72",
       "runId": 51851883814,
       "specs": ["tests/e2e/native-chat-plugin-limits.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-real-reviewers",
+      "sourceSha": "081b2dc43a9725daa7d09e6b91b7adb353944b3c",
+      "runId": 51857767741,
+      "specs": [
+        "tests/e2e/evaluations-live-reviews.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations-behavior.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     }
   ]

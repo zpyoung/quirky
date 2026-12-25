@@ -20,7 +20,7 @@ export function recordedReviewer(recordings: ReadonlyMap<number, Recording>): Re
         const text = typeof report === 'string' ? report : JSON.stringify(report)
         await writeFile(join(directory, REPORT_FILE), text)
       }
-      return { sessionId: `recording-${ordinal}`, problem: null }
+      return { sessionId: `recording-${ordinal}`, problem: null, startedAt: null }
     },
     async poll(sessionId) {
       const found = find(sessionId)

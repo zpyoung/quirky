@@ -16,6 +16,7 @@ describe('parseApprovedCommand', () => {
     expect(parseApprovedCommand(`git commit -m "fix it"`)).toEqual({
       argv: ['git', 'commit', '-m', 'fix it']
     })
+    expect(parseApprovedCommand(`rg 'run(' src`)).toEqual({ argv: ['rg', 'run(', 'src'] })
   })
 
   it.each([
@@ -29,6 +30,8 @@ describe('parseApprovedCommand', () => {
     'cat < y',
     'ls\nrm x',
     'sleep 1 &',
+    'cat =(rm x)',
+    "ls *(e:'rm x':)",
     'echo "unterminated'
   ])('treats %j as compound', (input) => {
     expect(parseApprovedCommand(input)).toEqual({ compound: true })

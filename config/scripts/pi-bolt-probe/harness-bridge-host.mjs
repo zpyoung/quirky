@@ -193,11 +193,22 @@ export async function buildExtension(source) {
   return outputFiles[0].text
 }
 
-export async function eventually(what, read, limitMs = WAIT_LIMIT_MS) {
-  const until = Date.now() + limitMs
+const CHECK_READ = 'check-read'
+
+/** How a stand-in check starts: like a real one it lasts until Quirky has read the files, which on
+ *  a slow disk takes longer than any fixed time. A run that Quirky doesn't follow goes on after 5 s. */
+export const LASTS_AS_A_CHECK = `sleep 0.5
+tries=0
+until [ -e "$HOME/${CHECK_READ}" ] || [ $tries -ge 90 ]; do sleep 0.05; tries=$((tries + 1)); done
+rm -f "$HOME/${CHECK_READ}"
+`
+
+/** Gives up `limitMs` after the start or, where `movedAt` tells of any, the last sign of progress. */
+export async function eventually(what, read, limitMs = WAIT_LIMIT_MS, movedAt = () => 0) {
+  const from = Date.now()
   let value = await read()
   while (!value) {
-    if (Date.now() > until) {
+    if (Date.now() - Math.max(from, movedAt()) > limitMs) {
       throw new Error(`waited too long for ${what}`)
     }
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -509,6 +520,25 @@ export async function openHost(
     chats.forEach(({ observe }) => observe())
   }
   startObservers()
+  // Makes the table, which is the first sign of a run whose files Quirky has read.
+  checks.forget('')
+  let runsRead = 0
+  const noteReadRuns = setInterval(() => {
+    if (journalDatabase.isClosed) {
+      clearInterval(noteReadRuns)
+      return
+    }
+    const { latest } = journalDatabase.db
+      .prepare(
+        "SELECT MAX(rowid) AS latest FROM journal_check_results WHERE record_id NOT LIKE 'ci:%'"
+      )
+      .get()
+    if (latest > runsRead) {
+      runsRead = latest
+      writeFileSync(path.join(root, CHECK_READ), '')
+    }
+  }, 20)
+  noteReadRuns.unref()
 
   const openChat = async (sessionId, workspaceId = WORKSPACE_IDS[workspaceKind]) => {
     await store.reserveOwner({
@@ -566,7 +596,9 @@ export async function openHost(
     // As the real host does: told of every commit, whether or not a module is on.
     const moreObservers = []
     let readyToSend = async () => {}
+    let committedAt = 0
     const observe = () => {
+      committedAt = Date.now()
       moreObservers.forEach((tell) => tell())
       checks.observe(sessionId, rig.journal)
       views.observe(sessionId, rig.journal)
@@ -701,8 +733,14 @@ export async function openHost(
         })
         const turn = await eventually(
           `the end of "${text}"`,
-          until ?? (async () => (await endedTurns())[already])
-        )
+          until ?? (async () => (await endedTurns())[already]),
+          // A slow disk stretches a long turn past any limit on the whole of it.
+          WAIT_LIMIT_MS,
+          () => committedAt
+        ).catch(async (error) => {
+          const state = { turn: (await rig.turns()).at(-1), requests: standin.requests.length, log }
+          throw new Error(`${error.message}: ${JSON.stringify(state)}`, { cause: error })
+        })
         if (!until) {
           assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
         }

@@ -44,7 +44,7 @@ function tool(name, operation, outcome) {
   return { type: 'tool', name, ...(operation && { operation }), ...(outcome && { outcome }) }
 }
 
-function randomFrom(seed) {
+export function randomFrom(seed) {
   let state = seed >>> 0
   const next = () => {
     state = (state + 0x6d2b79f5) >>> 0

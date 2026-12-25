@@ -87,6 +87,15 @@ function conversationCost({ usd }) {
   return total
 }
 
+/** A `replies.json` beside the launch log answers with the first text whose words are all in the
+ *  prompt or in the change it is about, and with the model that the spec asked for. */
+function savedReply(prompt) {
+  const read = `${prompt}\n${fs.existsSync('change.diff') ? fs.readFileSync('change.diff', 'utf8') : ''}`
+  return besideLaunchLog('replies.json')?.replies.find(({ words }) =>
+    words.every((word) => read.includes(word))
+  )?.text
+}
+
 function finishTurn(reply) {
   writeAssistant(reply)
   writeResult(reply)
@@ -103,7 +112,7 @@ function writeAssistant(text, recordedEvent) {
       message: {
         id: randomUUID(),
         role: 'assistant',
-        model: 'claude-fake',
+        model: besideLaunchLog('replies.json')?.model ?? 'claude-fake',
         content: [{ type: 'text', text }],
         ...(cost && {
           usage: { input_tokens: cost.inputTokens, output_tokens: cost.outputTokens }
@@ -473,7 +482,7 @@ async function startTurn(frame) {
           compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
         })
       }
-      finishTurn('Stub reply.')
+      finishTurn(savedReply(prompt) ?? 'Stub reply.')
       if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
         write({
           type: 'prompt_suggestion',

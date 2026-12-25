@@ -574,7 +574,7 @@ With `sessions.chats@1`:
   crash or a restart, after its cost limit was lowered, and after it was stopped, even when it was
   stopped because your plugin lost access. A repeat never stops that chat. If it asks for something else,
   it is refused with `operation_reused`. If you get `operation_reused`, your plugin used one
-  operation ID for two different starts.
+  operation ID for two different starts. Another `title` or `effort` is ignored.
 - Repeating a start tells you in `promptDelivered: false` that the agent never received its
   prompt, as when Quirky quit before handing it over. Quirky doesn't send it again.
 - `ctx.sessions.readChat({ projectKey, sessionId })` reads a chat that your plugin started in
@@ -692,7 +692,8 @@ matter: it never reads them. Beyond that:
   `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
   chat. A Claude without `Grep` or `Glob` goes on with what it has.
 - A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
-  also after a restart. A fork of it is read-only too, but has none of its limits.
+  also after a restart. A fork of it is read-only too, but has none of its limits. It can't be
+  opened in a terminal, where its agent would have every tool.
 - It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
 - It runs on this Mac only. In a workspace on a remote host the start is refused with
   `peer_offline`. An older Quirky doesn't have `sessions.readOnly` in `context.contracts`: don't
