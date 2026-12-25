@@ -813,7 +813,9 @@ anything left uncommitted, or records the enrolled head when the agent already c
   specs and reports. The kernel then re-validates the report and runs the shell-checkable criteria
   of the resolver and every node it conflicted with before the commit rejoins the train. Each
   attempt spends the node's normal retry budget. Exhaustion becomes a node-failure deviation that
-  names the paths and dispatches.
+  names the paths and dispatches. When no applied node made the conflicting change, for example
+  because you committed to the same lines yourself, the node ends `failed` with the conflicting
+  paths and takes the normal node-failure path, and the train moves on.
 - **Lanes.** A lane is a one-to-one dependency chain. One session runs up to 5 of its nodes in
   order, and each node is validated and applied before the next starts. When a lane session dies, a
   fresh one resumes at the next unfinished node. Turn lanes off with the enrollment switch.
