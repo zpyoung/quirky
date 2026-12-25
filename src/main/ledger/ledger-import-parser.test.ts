@@ -42,6 +42,75 @@ describe('legacy ledger import parser', () => {
     }
   )
 
+  it.each([
+    ['a list item', '- ', '  '],
+    ['plain labels', '', '']
+  ])('keeps colons inside a fenced block in the description of %s', (_, bullet, indent) => {
+    const fence = [
+      '````yaml',
+      'title: My app',
+      '```',
+      'severity: none',
+      '```',
+      'port: 80',
+      '````'
+    ].map((line) => `${indent}${line}`)
+    const result = parseLedgerImportSources(
+      [
+        {
+          path: 'BUGS.md',
+          content: [
+            '## BUG-4: Bad config',
+            `${bullet}File: src/config.ts:4`,
+            `${bullet}Severity: high`,
+            `${bullet}Description: Fails with`,
+            ...fence,
+            `${bullet}Found by: Sam`
+          ].join('\n')
+        }
+      ],
+      base
+    )
+    expect(result.skipped).toEqual([])
+    expect(result.records[0].content).toEqual({
+      title: 'Bad config',
+      file: { path: 'src/config.ts', line: 4, base },
+      severity: 'high',
+      description: expect.stringMatching(/^Fails with\n/),
+      found_by: 'Sam'
+    })
+    expect(result.records[0].content.description).toContain(fence.join('\n'))
+  })
+
+  it('reads labels after an unclosed fence even when a later field has a closed one', () => {
+    const result = parseLedgerImportSources(
+      [
+        {
+          path: 'BUGS.md',
+          content: [
+            '## BUG-5: Unclosed snippet',
+            '- **File**: src/config.ts:5',
+            '- **Description**: Fails with',
+            '  ```',
+            '  crash',
+            '- **Severity**: high',
+            '- **Fix**: Restart',
+            '  ```',
+            '  retry: 1',
+            '  ```'
+          ].join('\n')
+        }
+      ],
+      base
+    )
+    expect(result.skipped).toEqual([])
+    expect(result.records[0].content).toMatchObject({
+      description: 'Fails with\n```\ncrash',
+      severity: 'high',
+      fix: 'Restart\n  ```\n  retry: 1\n  ```'
+    })
+  })
+
   it('preserves escaped pipes and code spans in tables', () => {
     const result = parseLedgerImportSources(
       [

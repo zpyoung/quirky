@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamsConsultationProvider } from '../providers/consultation-provider'
 import { WorkstreamsDb } from '../store/workstreams-db'
+import { OwnerApprovalBrokerFake } from './owner-approval-broker-fake'
 
 const PROJECT = 'project:p1'
 const OWNERSHIP = 'quirky.ownership'
@@ -89,6 +90,28 @@ it('files one question for a retried call and lets only its domain answer', asyn
     settledBy: 'domain-owner',
     actor: 'domain-owner:issues'
   })
+})
+
+it('asks neither a running liaison nor you while a domain owner has not answered', async () => {
+  const send = vi.fn(async () => ({ status: 'sent' as const }))
+  const broker = new OwnerApprovalBrokerFake()
+  let now = Date.now()
+  decisions = new WorkstreamDecisions(db, { ownerApprovals: broker, sessions: { send } }, () => now)
+  provider = new WorkstreamsConsultationProvider(db, decisions)
+  const [ws] = db.listWorkstreams(PROJECT, { includeRestricted: true })
+  if (!ws) {
+    throw new Error('no workstream')
+  }
+  ws.liaisonSessionId = 'liaison'
+  db.updateWorkstreamCas(ws, ws.revision)
+
+  const { decisionId } = await file()
+  await decisions.dispatchOpenQuestions(PROJECT)
+  now += 24 * 60 * 60_000
+  await decisions.dispatchOpenQuestions(PROJECT)
+  expect(send).not.toHaveBeenCalled()
+  expect(broker.shown).toEqual([])
+  expect(stateOf(decisionId)).toMatchObject({ state: 'awaiting-domain-owner' })
 })
 
 it('settles an answer sent twice before its first reply', async () => {

@@ -376,9 +376,10 @@ the avatar is told only which option you chose.
 
 #### Who answers a question next
 
-A question goes to you at once when the liaison is off, has no session or has no standing rule to cite, and
-always for irreversible and scope-change questions. Otherwise the liaison has 10 minutes; the next
-`job.tick` after that moves the question to Needs you, once. A question already waiting on the liaison moves
+A question goes to you at once when the liaison is off, has no session or its session has ended, and always
+for irreversible and scope-change questions. Otherwise the liaison is sent the question once and can settle
+it by citing a standing rule or pass it to you. It has 3 minutes; the next `job.tick` after that moves the
+question to Needs you, once. A question already waiting on the liaison moves
 on the next tick if one of those becomes true. Nothing answers it for you, and an advisory question can still
 be settled by an agent citing a standing rule. The same holds in a stopped workstream and after a closed one
 is reopened, with one exception: after a partly failed close, its questions wait until the workstream is
