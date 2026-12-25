@@ -68,7 +68,9 @@ function storeEntries(storageKey: string, updates: readonly (readonly [string, s
 // and kept: a reload must not offer a mode the driver can't honor while the host has yet to answer.
 function noteDrivers(executionHostId: string, rows: readonly AgentSessionRegisteredAgent[]): void {
   const drivers = rows.flatMap((row) => {
-    const driver = row.fullAccessOnly ? 'pi-rpc' : row.driver
+    // A driver newer than this build is dropped from the row; Full access only is what is left of it.
+    const driver =
+      row.driver === 'pi-durable' || !row.fullAccessOnly ? row.driver : ('pi-rpc' as const)
     return driver ? [[row.agent, driver] as const] : []
   })
   drivers.forEach(([agent, driver]) =>

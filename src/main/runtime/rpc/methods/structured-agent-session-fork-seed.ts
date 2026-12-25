@@ -28,7 +28,7 @@ import {
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
 import { settledForFork } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 
-const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
+export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
 
 export function forkOpeningItem(
   record: AgentSessionRecord,

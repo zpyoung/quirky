@@ -1,0 +1,352 @@
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic,
+  providerDiagnosticOf,
+  withProviderDiagnostic
+} from '../../shared/agent-session-failure'
+import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { JsonlRpcAgentConnection } from '../jsonl-rpc/agent-connection'
+import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
+import {
+  providerTimelineSink,
+  type ProviderTimelineSink
+} from '../native-chat/agent-session-timeline/provider-timeline-plan'
+import {
+  AgentSessionAcquisitionRefusal,
+  type AgentSessionDispatchOutcome,
+  type StructuredAgentSessionAcquireInput,
+  type StructuredAgentSessionLifecycleEvent
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
+import { PiDurableChatTimeline } from './durable-chat-timeline'
+import { PiDurableEditCards } from './durable-edit-cards'
+import { discardPiDurableSessionFolder, savePiDurableStop } from './durable-session-storage'
+import {
+  PI_DURABLE_TRANSPORT,
+  piDurableProcessLaunch,
+  type PiDurableAgentProfile,
+  type PiDurableResolvedLaunch
+} from './durable-worker-launch'
+import { piDurableSubmitReplySchema, readPiDurableFrame } from './durable-worker-protocol'
+
+const EXIT_DRAIN_MS = 2_000
+const STOP_TIMEOUT_MS = 5_000
+
+export type PiDurableSessionDeps = {
+  profile: PiDurableAgentProfile
+  logger: StructuredAgentSessionLogger
+  onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
+  /** A send this child first answered as unknown turned out to be saved. */
+  onSettledLate: (settlement: {
+    sessionId: string
+    clientMessageId: string
+    providerIdentity: { provider: 'quirky'; clientMessageId: string }
+  }) => void
+}
+
+export type PiDurableDispatch = {
+  clientMessageId: string
+  text: string
+  requestedAt: number
+  beforeWrite?: () => Promise<void>
+}
+
+/** One worker process: its connection, what it writes to the journal, and what it still owes. */
+export class PiDurableSession {
+  readonly generation = randomUUID()
+  readonly connection: JsonlRpcAgentConnection
+  readonly lane: JsonlRpcTimelineLane
+  readonly cards: PiDurableEditCards
+  /** The sends this child was handed and has not answered. */
+  readonly heldSends = new Set<string>()
+  openedLink: AgentSessionProviderHandleLink | null = null
+  private readonly sink: ProviderTimelineSink
+  private readonly timeline: PiDurableChatTimeline
+  private readonly requestedAt = new Map<string, number>()
+  private readonly unknownSends = new Set<string>()
+  private readonly ready = Promise.withResolvers<void>()
+  private readonly exited = Promise.withResolvers<void>()
+  private cursor = { reached: 0, saved: 0, isSaving: false }
+  private wasClosed = false
+  private failure?: Error
+
+  constructor(
+    readonly input: StructuredAgentSessionAcquireInput,
+    private readonly launch: PiDurableResolvedLaunch,
+    private readonly deps: PiDurableSessionDeps
+  ) {
+    const { sessionId } = input.identity
+    const { agent, displayName } = deps.profile
+    const sink = input.events && providerTimelineSink(input.events)
+    if (!sink) {
+      throw new Error(`${displayName} structured chat requires the shared timeline sink`)
+    }
+    this.sink = sink
+    // Read by `open`, which a failed start never reaches.
+    this.ready.promise.catch(() => {})
+    this.lane = new JsonlRpcTimelineLane({
+      sink,
+      sessionId,
+      agent,
+      generation: this.generation,
+      namespace: sessionId,
+      pauseReading: () => this.connection.pauseReading(),
+      resumeReading: () => this.connection.resumeReading(),
+      onFailed: (reason) => this.fail(new Error(reason)),
+      onInputAccepted: (clientMessageId) => this.confirmSend(clientMessageId)
+    })
+    this.cards = new PiDurableEditCards(this.lane, (edit) =>
+      this.connection.request('settle-edit', edit)
+    )
+    this.timeline = new PiDurableChatTimeline({
+      lane: this.lane,
+      journal: sink.journalItems,
+      agent,
+      agentName: () => deps.profile.displayName,
+      sessionId,
+      conversation: basename(launch.storage.directory),
+      generation: this.generation,
+      requestedAt: (request) => this.requestedAt.get(request),
+      onRunEnded: () => this.cards.ask()
+    })
+    this.connection = new JsonlRpcAgentConnection(piDurableProcessLaunch(launch), {
+      onRecord: (frame) => this.receive(frame),
+      onClose: (error) => this.fail(error),
+      onDiagnostic: (message) => this.warn(message),
+      onExit: (error) => {
+        this.exit(error)
+          .catch((cause: unknown) => this.warn('Worker exit could not be published', cause))
+          .finally(() => this.exited.resolve())
+      }
+    })
+  }
+
+  /** Nothing the worker saved runs again until the chat it reports to is ready for it. */
+  async open(signal: AbortSignal): Promise<StructuredAgentSessionProviderOpenResult> {
+    await waitForPromiseWithSignal(this.ready.promise, signal)
+    const link = this.providerLink()
+    this.openedLink = link
+    if (link.origin === 'created') {
+      this.timeline.announceConversation()
+    }
+    this.resume().catch((error: unknown) => this.fail(asError(error)))
+    return { link, reportedOptions: { model: '', confirmed: [] } }
+  }
+
+  async submit(send: PiDurableDispatch): Promise<AgentSessionDispatchOutcome> {
+    const { clientMessageId, text, requestedAt } = send
+    await send.beforeWrite?.()
+    this.requestedAt.set(clientMessageId, requestedAt)
+    this.heldSends.add(clientMessageId)
+    try {
+      const reply = await this.connection.request('submit', {
+        requestId: clientMessageId,
+        text,
+        whenBusy: this.lane.openTurnId ? 'steer' : 'followUp'
+      })
+      if (piDurableSubmitReplySchema.parse(reply).outcome === 'conflict') {
+        this.requestedAt.delete(clientMessageId)
+        return this.rejection(
+          'This message id was already used for a different message, so it was not sent.'
+        )
+      }
+      return { state: 'accepted', providerIdentity: { provider: 'quirky', clientMessageId } }
+    } catch (error) {
+      // It may have been saved before the answer was lost. The next open asks what was.
+      this.unknownSends.add(clientMessageId)
+      return { state: 'unknown', reason: asError(error).message }
+    } finally {
+      this.heldSends.delete(clientMessageId)
+    }
+  }
+
+  /** The Stop outlives this child: a worker that dies on it leaves it for the next one. */
+  async stop(): Promise<void> {
+    const stopId = randomUUID()
+    savePiDurableStop(this.launch.storage, stopId)
+    await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
+  }
+
+  close(requested = true): ReturnType<JsonlRpcAgentConnection['close']> {
+    this.wasClosed ||= requested
+    return this.connection.close()
+  }
+
+  fail(error: Error): void {
+    this.failure ??= error
+    this.ready.reject(this.failure)
+    if (!this.openedLink || this.wasClosed) {
+      return
+    }
+    this.deps.logger.error(`${this.deps.profile.displayName} session failed`, {
+      scope: 'pi-durable',
+      sessionId: this.input.identity.sessionId,
+      error
+    })
+    this.close(false).catch((cause: unknown) => this.warn('Worker cleanup failed', cause))
+  }
+
+  /** Resolves once this child's exit is in the journal and with the host. */
+  whenExited(): Promise<void> {
+    return this.exited.promise
+  }
+
+  async retire(): Promise<void> {
+    await this.exited.promise
+    await this.lane.drained()
+    this.lane.dispose()
+  }
+
+  private receive(record: Parameters<typeof readPiDurableFrame>[0]): void {
+    const frame = readPiDurableFrame(record)
+    if (!frame) {
+      return
+    }
+    switch (frame.type) {
+      case 'ready':
+        this.ready.resolve()
+        return
+      case 'refused':
+      case 'failed': {
+        const { message } = frame.error
+        this.fail(
+          withProviderDiagnostic(
+            new AgentSessionAcquisitionRefusal(message),
+            providerDiagnostic(message, 'person')
+          )
+        )
+        return
+      }
+      case 'chat':
+        this.timeline.apply(frame)
+        this.cursor.reached = Math.max(this.cursor.reached, frame.cursor)
+        this.saveCursor().catch((error: unknown) => {
+          // A chat closed first repeats what was not acknowledged when it opens again.
+          if (!this.connection.closed) {
+            this.warn('Chat cursor was not saved', error)
+          }
+        })
+        return
+      case 'unproven-edits':
+        this.cards.receive(frame.edits)
+    }
+  }
+
+  private async resume(): Promise<void> {
+    // What a row already holds decides what a replay writes, so the journal has to be bound first.
+    this.input.events?.publish()
+    await this.sink.written?.()
+    if (!this.failure && !this.connection.closed) {
+      await this.connection.request('resume')
+    }
+  }
+
+  /** The worker repeats everything after the cursor, so it moves only past rows already written. */
+  private async saveCursor(): Promise<void> {
+    if (this.cursor.isSaving) {
+      return
+    }
+    this.cursor.isSaving = true
+    try {
+      while (this.cursor.reached > this.cursor.saved && !this.connection.closed) {
+        const { reached } = this.cursor
+        await this.lane.drained()
+        const written = await this.sink.written?.()
+        if (this.failure || !written?.ok) {
+          return
+        }
+        await this.connection.request('acknowledge', { cursor: reached })
+        this.cursor.saved = reached
+      }
+    } finally {
+      this.cursor.isSaving = false
+    }
+  }
+
+  private confirmSend(clientMessageId: string): void {
+    this.requestedAt.delete(clientMessageId)
+    if (this.unknownSends.delete(clientMessageId)) {
+      this.deps.onSettledLate({
+        sessionId: this.input.identity.sessionId,
+        clientMessageId,
+        providerIdentity: { provider: 'quirky', clientMessageId }
+      })
+    }
+  }
+
+  private providerLink(): AgentSessionProviderHandleLink {
+    const { previous, storage } = this.launch
+    return {
+      linkId: randomUUID(),
+      handle: {
+        transport: PI_DURABLE_TRANSPORT,
+        agent: this.deps.profile.agent,
+        nativeId: storage.database
+      },
+      origin: previous ? 'resumed' : 'created',
+      mintedAtFence: this.input.fence,
+      observedAt: Date.now()
+    }
+  }
+
+  private rejection(message: string): AgentSessionDispatchOutcome {
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(message, 'person')
+        }),
+        { agentName: this.deps.profile.displayName, surface: 'rejection' }
+      )
+    }
+  }
+
+  private async exit(error: Error): Promise<void> {
+    const observedAt = Date.now()
+    this.failure ??= error
+    this.ready.reject(this.failure)
+    this.input.events?.observeExit?.(this.heldSends, observedAt)
+    this.lane.finalize({
+      type: 'session.ended',
+      verdict: { state: 'interrupted', completedAt: observedAt }
+    })
+    const drained = this.lane.drained().then(() => true)
+    const timedOut = new Promise<false>((resolve) => {
+      setTimeout(() => resolve(false), EXIT_DRAIN_MS).unref()
+    })
+    if (!(await Promise.race([drained, timedOut]))) {
+      this.warn('Final timeline did not drain before the exit was published')
+    }
+    if (!this.openedLink && !this.launch.previous) {
+      discardPiDurableSessionFolder(this.launch.storage)
+    }
+    this.deps.onLifecycle({
+      type: 'ended',
+      sessionId: this.input.identity.sessionId,
+      fence: this.input.fence,
+      acquisitionGeneration: this.generation,
+      observedAt,
+      cause: this.wasClosed ? 'requested-close' : 'unexpected-exit',
+      reason: this.failure.message,
+      failure: agentSessionFailureFact('providerExited', {
+        detail: providerDiagnosticOf(this.failure) ?? providerDiagnosticOf(error)
+      })
+    })
+  }
+
+  private warn(message: string, error?: unknown): void {
+    this.deps.logger.warn(`${this.deps.profile.displayName}: ${message}`, {
+      scope: 'pi-durable',
+      sessionId: this.input.identity.sessionId,
+      ...(error === undefined ? {} : { error })
+    })
+  }
+}
+
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error))
