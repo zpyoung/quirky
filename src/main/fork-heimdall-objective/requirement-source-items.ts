@@ -27,6 +27,7 @@ type DraftItem = {
 
 const LIST_ITEM = /^(\s*)(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/u
 const HEADING = /^\s{0,3}#{1,6}\s/u
+const THEMATIC_BREAK = /^ {0,3}([-*_])\1{2,}\s*$/u
 const FENCE = /^\s*(?:```|~~~)/u
 const EXPLICIT_ID = /^[[(]?([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+)[\])]?(?:[:.)]|\s|$)/u
 const TITLE = /^\*{0,2}([^:*]{1,120}?)\*{0,2}:\s+\S/u
@@ -65,6 +66,27 @@ function draftIdentity({ scenario }: DraftItem, text: string): string {
     : wordingIdentity(text)
 }
 
+/** Lines of neighbours, kept apart where a scenario would take the next item for a part of itself. */
+function joinedLines(group: readonly DraftItem[]): string[] {
+  const apart = new Set<number>()
+  for (;;) {
+    const lines: string[] = []
+    const starts = group.map((item, at) => {
+      lines.push(...(apart.has(at) ? ['', '---'] : []), ...item.lines)
+      return lines.length - item.lines.length + 1
+    })
+    const taken = scenariosIn(lines.join('\n'))
+      .map(({ range }) =>
+        starts.findIndex((line) => line > range.startLine && line <= range.endLine)
+      )
+      .filter((at) => at !== -1 && !apart.has(at))
+    if (taken.length === 0) {
+      return lines
+    }
+    taken.forEach((at) => apart.add(at))
+  }
+}
+
 /** Consecutive items share a requirement once there are too many, so none is ever left out. */
 function groupWithinLimit(items: readonly DraftItem[], limit: number): DraftItem[] {
   if (items.length <= limit) {
@@ -76,7 +98,7 @@ function groupWithinLimit(items: readonly DraftItem[], limit: number): DraftItem
     const group = items.slice(start, start + size)
     groups.push({
       ...group[0],
-      lines: group.flatMap((item) => item.lines),
+      lines: joinedLines(group),
       range: {
         startLine: group[0].range.startLine,
         endLine: group.at(-1)!.range.endLine
@@ -175,7 +197,7 @@ export function readRequirementSourceItems(
       current.range.endLine = lineNumber
     } else {
       current = null
-      if (!HEADING.test(line) || fenced) {
+      if (fenced || !(HEADING.test(line) || THEMATIC_BREAK.test(line))) {
         const last = uncaptured.at(-1)
         if (last && last.endLine === lineNumber - 1) {
           last.endLine = lineNumber

@@ -113,7 +113,9 @@ it('takes a decision only from a panel that the host vouches for', async () => {
 })
 
 it('keeps a rejected link closed to agents and open to a person', async () => {
-  const { index, propose, proposal, reject, panel, changedLink, linksOf, standing } = setup()
+  const workspace = setup()
+  const { index, link, propose, proposal, reject, panel, changedLink, linksOf, standing } =
+    workspace
   await index()
   await reject(changedLink(await propose(UNDO_LINES, ONE_FILE)), 'It only covers one file.')
   expect(await standing()).toMatchObject({ 'SC-2': 'unmapped' })
@@ -121,6 +123,10 @@ it('keeps a rejected link closed to agents and open to a person', async () => {
     { status: 'rejected', rejectionReason: 'It only covers one file.' }
   ])
   expect(await propose(UNDO_LINES, ONE_FILE)).toMatchObject({ reason: 'rejected_before' })
+  const { linkId: replaces } = await link({ kind: 'missing' }, ONE_FILE)
+  expect(await propose(UNDO_LINES, { ...ONE_FILE, replaces })).toMatchObject({
+    reason: 'rejected_before'
+  })
   const again = { change: { action: 'propose', link: proposal(UNDO_LINES, ONE_FILE) } }
   expect(await panel().ask('explorer.mapping', again)).toMatchObject({
     created: true,

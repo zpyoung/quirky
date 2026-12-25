@@ -1007,11 +1007,11 @@ approval event. The event is the actor: Heimdall's approval command carries no p
 | `source`       | kind, source ID, item ID, revision, line range and digests as they were at review; a link only navigates |
 
 **Splitting a source.** Each top-level list entry is one requirement, nested lines included. A heading that
-starts a complete scenario (`### SC-2: …` or `### Scenario: …` with Given, When and Then) is one
-requirement too, with its heading and every line up to the next scenario or heading of that level. It is
-named by its ID or title, so it keeps its requirement ID when it moves. Text outside both is reported as not
-captured. When a source has more entries than an objective can track, neighbours
-share a requirement.
+starts a complete scenario (`### SC-2: …` or `### Scenario: …` with Given, When and Then) is one requirement
+too, with its heading and every line up to the next scenario, `---` or heading of that level. It is named by
+its ID or title, so it keeps its requirement ID when it moves. Text outside both is reported as not captured.
+When a source has more entries than an objective can track, neighbours share a requirement. A `---` goes
+between them where a scenario would otherwise read the next entry as part of itself.
 
 **Changing scope.** `heimdall propose-requirements <watcherId> --file change.json` takes one request:
 

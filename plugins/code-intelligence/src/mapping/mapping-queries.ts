@@ -24,7 +24,7 @@ import {
   type LinkView,
   type TraceInput
 } from './mapping-contract'
-import { closedGaps, linkView, type Approved, type EvaluatedLink } from './mapping-currency'
+import { closersIn, linkView, type Approved, type EvaluatedLink } from './mapping-currency'
 import { MappingsUnavailable, type StoredMapping } from './mapping-store'
 import { findStep, type StepPlace } from './mapping-targets'
 import { ApprovedObligations } from './obligations'
@@ -234,6 +234,21 @@ function eventsOf(question: MappingQuestion, { mappingId }: LinkView) {
   }
 }
 
+/** The links that close one of these gaps now. Only the code can tell, so they are compared too. */
+async function closersFor(
+  question: MappingQuestion,
+  objectiveId: string,
+  links: readonly EvaluatedLink[],
+  approved: Approved,
+  code: IndexedCode | null
+): Promise<StoredMapping[]> {
+  const asked = new Set(links.map(({ mapping }) => mapping.linkId))
+  const naming = mappingsOf(question)
+    .ofObjective(question.projectKey, objectiveId)
+    .filter(({ replaces }) => replaces !== null && asked.has(replaces))
+  return closersIn(await evaluateLinks(naming, approved, code))
+}
+
 async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<MappingAnswer> {
   const { question, code } = asked
   const named = await namedObjectives(question)
@@ -247,15 +262,8 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
   }
   const { objectiveId } = first
   const { scope, approved } = await approvedNow(question, objectiveId)
-  // Another link can have closed this one, so the whole objective is compared.
-  const closed = closedGaps(
-    await evaluateLinks(
-      mappingsOf(question).ofObjective(question.projectKey, objectiveId),
-      approved,
-      null
-    )
-  )
   const links = await evaluateLinks(versions, approved, code)
+  const closers = await closersFor(question, objectiveId, links, approved, code)
   const { requirementId, scenarioId } = first
   const obligation = approved.obligations?.find(first)
   return {
@@ -266,7 +274,7 @@ async function traceLink(asked: Asked, { linkId }: Named<'linkId'>): Promise<Map
     title: obligation?.scenario?.title ?? null,
     ...(scope ? approvalOfScope(scope) : {}),
     versions: links
-      .map((link) => linkView(link, closed))
+      .map((link) => linkView(link, closers))
       .map((view) => ({ ...view, ...eventsOf(question, view) })),
     ...ADVISORY
   }
@@ -375,10 +383,10 @@ async function tracePlace(
   const rows: ReverseRow[] = []
   for (const [objectiveId, mappings] of [...byObjective].slice(0, MAX_OBJECTIVES)) {
     const { scope, approved } = await approvedNow(question, objectiveId)
-    const links = await evaluateLinks(mappings, approved, code)
-    const all = mappingsOf(question).ofObjective(projectKey, objectiveId)
-    const closed = closedGaps(await evaluateLinks(all, approved, null))
-    for (const link of links.filter((one) => leadsHere(one, wanted))) {
+    const compared = await evaluateLinks(mappings, approved, code)
+    const links = compared.filter((one) => leadsHere(one, wanted))
+    const closers = await closersFor(question, objectiveId, links, approved, code)
+    for (const link of links) {
       const { mapping } = link
       const obligation = approved.obligations?.find(mapping)
       rows.push({
@@ -388,7 +396,7 @@ async function tracePlace(
         scenarioId: mapping.scenarioId,
         title: obligation?.scenario?.title ?? null,
         approvalRevision: scope?.revision ?? null,
-        link: linkView(link, closed)
+        link: linkView(link, closers)
       })
     }
   }

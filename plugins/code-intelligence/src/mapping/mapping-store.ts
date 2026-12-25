@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { inTransaction } from '../store/index-db'
 import {
@@ -11,6 +12,7 @@ import {
   type Proposer
 } from './mapping-contract'
 import { openMappingDb } from './mapping-db'
+import { evidenceKey } from './mapping-targets'
 
 const text = z.string()
 const number = z.number()
@@ -143,6 +145,15 @@ function placesOf(one: Alternative): { path: string; symbol: string; code: strin
   return [one.at, ...led].map(({ path, symbol, code }) => ({ path, symbol, code }))
 }
 
+/** Whether two versions of a link rest on the same words and code, whatever gap they would close. */
+function saysTheSame(one: StoredMapping, other: NewMapping): boolean {
+  return (
+    one.obligationDigest === other.obligationDigest &&
+    one.workspaceId === other.workspaceId &&
+    isDeepStrictEqual(one.alternatives.map(evidenceKey), other.alternatives.map(evidenceKey))
+  )
+}
+
 /** Keeps who linked what to an approved scenario, and what a person decided. No text of a brief. */
 export class MappingStore {
   constructor(
@@ -189,8 +200,9 @@ export class MappingStore {
   }
 
   /**
-   * Keeps a proposal, or gives back the one that says the same. `outdated` are undecided versions of
-   * this link that no longer hold, which make way. Only a person may bring back what was rejected.
+   * Keeps a proposal, or gives back the one that says the same. `outdated` are open versions of this
+   * link that no longer hold, which make way unless somebody ever decided about them. Only a person
+   * may bring back what was rejected.
    */
   propose(
     mapping: NewMapping,
@@ -200,15 +212,22 @@ export class MappingStore {
       let removed = 0
       const outcome = inTransaction(this.db, () => {
         const { id, projectKey, linkId } = mapping
-        const known = this.get(projectKey, id)
+        const versions = this.ofLink(projectKey, linkId)
+        const known = versions.find((one) => one.id === id)
         if (known && known.decision !== 'rejected') {
           return { mapping: known, created: false }
         }
+        const isRefused = (one: StoredMapping) =>
+          one.decision === 'rejected' && saysTheSame(one, mapping)
+        if (mapping.proposer === 'agent' && versions.some(isRefused)) {
+          return 'rejected_before'
+        }
         if (known) {
-          return mapping.proposer === 'agent' ? 'rejected_before' : this.reopen(known, mapping)
+          return this.reopen(known, mapping)
         }
         for (const old of outdated) {
-          removed += this.remove(`id = ? AND link_id = ? AND decision = 'proposed'`, old, linkId)
+          // Every decision raises the revision, so the first one holds no history.
+          removed += this.remove('id = ? AND link_id = ? AND revision = 1', old, linkId)
         }
         const kept = this.count('project_key = ?', projectKey)
         const decided = this.count(

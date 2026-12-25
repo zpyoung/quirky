@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 const FENCE = /^\s*(?:```|~~~)/
 const HEADING = /^ {0,3}(#{1,6})\s+/
+const THEMATIC_BREAK = /^ {0,3}([-*_])\1{2,}\s*$/
 const LIST_MARK = /^(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?/
 const BOLD = /^(?:\*\*|__)/
 const SCENARIO = /^scenario(?: outline)?\s*(?:\*\*|__)?\s*:/i
@@ -104,6 +105,9 @@ function readLines(text) {
 
 /** Text that may or may not belong to a scenario stays outside it, where it still counts. */
 function endsBlock(line, first, seen) {
+  if (THEMATIC_BREAK.test(line.text)) {
+    return true
+  }
   if (line.level !== null) {
     // a level 1 heading titles the whole document, which is not one scenario
     return first.level === null || first.level === 1 || line.level <= first.level

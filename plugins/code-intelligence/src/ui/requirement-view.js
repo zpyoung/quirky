@@ -23,11 +23,17 @@ const canConfirm = ({ status, reason, alternatives, choice }) =>
   status === 'rejected' ||
   (reason === 'several_candidates' && alternatives.length > 1 && choice === null)
 
-/** Confirmed gaps of an obligation that nothing closed yet. */
-const openGaps = (links) =>
-  links.filter(
-    ({ kind, reason, closedBy }) => kind === 'missing' && reason === 'missing_code' && !closedBy
-  )
+/** Confirmed gaps of an obligation that nothing closed yet, each once, also when they are out of date. */
+const openGaps = (links) => [
+  ...new Map(
+    links
+      .filter(
+        ({ kind, status, decidedOn, closedBy }) =>
+          kind === 'missing' && decidedOn && status !== 'rejected' && !closedBy
+      )
+      .map((gap) => [gap.linkId, gap])
+  ).values()
+]
 
 /**
  * The approved requirements as one list that opens in place, so it reads the same on a phone. What

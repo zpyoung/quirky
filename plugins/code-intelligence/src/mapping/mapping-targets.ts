@@ -268,6 +268,15 @@ export function placeKey(one: Alternative): string {
   return one.is === 'call' ? `${place} ${one.call}` : place
 }
 
+/** The evidence without what changes when only something next to it does. */
+export function evidenceKey(one: Alternative): unknown {
+  if (one.is === 'nowhere') {
+    return one.is
+  }
+  const { content: _content, parts: _parts, ...at } = one.at
+  return { ...one, at }
+}
+
 /** Turns what a caller points at into evidence that can be checked against any later index. */
 export async function resolveTargets(
   targets: readonly TargetInput[],

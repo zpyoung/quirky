@@ -547,7 +547,7 @@ The status of a link is worked out on every read, against the approval and the i
 | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `confirmed`   | A person confirmed it, and the scenario and the code are both the same                               |
 | `proposed`    | It holds, and nobody decided yet                                                                     |
-| `rejected`    | A person said no. An agent can't suggest the same again                                              |
+| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces`                  |
 | `stale`       | The scenario, the function, the test or what the function calls changed or is gone                   |
 | `unresolved`  | Nobody can tell: several candidates, no code yet, a limit, an incomplete index, or another workspace |
 | `unavailable` | There is no index, approval or file of links to compare                                              |
@@ -559,14 +559,17 @@ deleted, so both look like a move. `source_advanced` says that the brief changed
 
 An obligation is `confirmed` when a step or a range is. A test alone leaves it `unmapped` with the reason
 `tests_only`. A confirmed gap keeps it `unresolved` until a person confirms a link that names the gap in
-`replaces`, or rejects the gap.
+`replaces`, or rejects the gap. An edit to the scenario or to the function that the gap is near doesn't fill
+it: the obligation is then `stale`, also when another link holds. A link closes a gap only for as long as it
+is `confirmed` itself, and only a gap that was there before it.
 
-`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected
-a link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
+`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected a
+link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
 project, 20 decided versions of one link and 100 events for each. Past a limit, a new one is refused with
-`too_many_mappings`, and no decision makes way. Links are deleted when the project's grant ends. A project
-that is detached keeps them, but nobody can read them until it is back. A file that is damaged or comes from
-a newer version stays as it is, and the answers then say `mappings_unavailable`.
+`too_many_mappings`, and no link that somebody ever decided about makes way. Links are deleted when the
+project's grant ends. A project that is detached keeps them, but nobody can read them until it is back. A
+file that is damaged or comes from a newer version stays as it is, and the answers then say
+`mappings_unavailable`.
 
 ### Cited answers for a prompt
 

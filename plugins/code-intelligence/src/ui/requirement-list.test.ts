@@ -15,7 +15,13 @@ import {
   settled
 } from '../fixtures/explorer-panel'
 import { TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
-import { LATER_EDIT, mappedWorkspace, ONE_FILE, UNDO_LINES } from '../fixtures/mapped-workspace'
+import {
+  LATER_EDIT,
+  mappedWorkspace,
+  ONE_FILE,
+  UNDO_FILE,
+  UNDO_LINES
+} from '../fixtures/mapped-workspace'
 import { UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
 
 const TWINS = { transport: 'electron-ipc', name: 'items:save' }
@@ -204,6 +210,26 @@ it('links the selected step and closes a gap, and keeps what is written meanwhil
   expect(kept()).toBe('Confirm')
   await click('Confirm')
   expect(await workspace.standing()).toMatchObject({ 'SC-3': 'confirmed' })
+})
+
+it('still offers to close a gap after the code next to it changed', async () => {
+  const workspace = mappedWorkspace()
+  await workspace.index()
+  const gap = await workspace.link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  const edited = UNDO_WORKSPACE[UNDO_FILE.path].replace("return 'undone'", "return 'done'")
+  workspace.host.state.disk.set(UNDO_FILE.path, edited)
+  await workspace.index()
+  await openPanelOver(workspace)
+  await click('Requirements')
+  await openRow('SC-3')
+  expect(detailOf('SC-3')).toContain('The code changed')
+  await search('undo:file')
+  await clickItem('undo:file')
+  await clickItem('Leads to')
+  await clickItem('undoFile')
+  button('Link the selected step').click()
+  const selects = [...document.querySelectorAll<HTMLSelectElement>('#requirements form select')]
+  expect([...selects.at(-1)!.options].map(({ value }) => value)).toEqual(['', gap.linkId])
 })
 
 it('rejects with a reason, and takes no decision about a link that changed meanwhile', async () => {

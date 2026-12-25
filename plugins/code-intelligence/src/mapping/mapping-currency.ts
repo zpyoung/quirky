@@ -238,7 +238,9 @@ export function evaluate(
 ): EvaluatedLink {
   const { alternatives, choice } = mapping
   const readable = code && code.workspaceId === mapping.workspaceId ? code : null
-  const isAsked = (at: number) => choice === null || choice === at
+  // After a rejection a person can choose again, so every place counts.
+  const isAsked = (at: number) =>
+    choice === null || choice === at || mapping.decision === 'rejected'
   const states = alternatives.map((one, at) =>
     readable && isAsked(at) ? stateOf(one, readable) : null
   )
@@ -252,18 +254,26 @@ export function evaluate(
   }
 }
 
-/** The confirmed link that closed each gap, by the link of the gap. */
-export function closedGaps(links: readonly EvaluatedLink[]): Map<string, string> {
-  return new Map(
-    links.flatMap(({ mapping: { replaces, decision, linkId } }) =>
-      replaces !== null && decision === 'confirmed' ? [[replaces, linkId] as const] : []
-    )
+/** The links that can close a gap: they name one, and what a person confirmed still holds. */
+export function closersIn(links: readonly EvaluatedLink[]): StoredMapping[] {
+  return links.flatMap(({ mapping, status }) =>
+    mapping.replaces !== null && status.status === 'confirmed' ? [mapping] : []
   )
+}
+
+/** The link that closed a gap, unless somebody said later that the code is still missing. */
+function closerOf(
+  { linkId, createdAt, decidedAt }: StoredMapping,
+  closers: readonly StoredMapping[]
+): string | null {
+  const since = decidedAt ?? createdAt
+  const closer = closers.find((one) => one.replaces === linkId && (one.decidedAt ?? 0) >= since)
+  return closer?.linkId ?? null
 }
 
 export function linkView(
   { mapping, status, notices, alternatives }: EvaluatedLink,
-  closed: ReadonlyMap<string, string>
+  closers: readonly StoredMapping[]
 ): LinkView {
   return {
     linkId: mapping.linkId,
@@ -280,7 +290,7 @@ export function linkView(
     decidedOn: mapping.decidedOn,
     rejectionReason: mapping.decision === 'rejected' ? mapping.rejectionReason : null,
     replaces: mapping.replaces,
-    closedBy: closed.get(mapping.linkId) ?? null,
+    closedBy: closerOf(mapping, closers),
     approvalRevision: mapping.requirementRevision,
     generationId: mapping.generationId,
     createdAt: mapping.createdAt,
@@ -290,15 +300,19 @@ export function linkView(
 
 /** Links that still say something: a newer version that holds makes older ones of its link history. */
 function standingLinks(links: readonly EvaluatedLink[]): EvaluatedLink[] {
-  const closed = closedGaps(links)
+  const closers = closersIn(links)
   const held = new Map(
     links
       .filter(({ mapping, status }) => mapping.decision === 'confirmed' && isHeld(status))
       .map(({ mapping }) => [mapping.linkId, mapping.id])
   )
-  return links.filter(({ mapping: { linkId, id, decision } }) => {
-    const holder = held.get(linkId)
-    return decision !== 'rejected' && !closed.has(linkId) && (holder === undefined || holder === id)
+  return links.filter(({ mapping }) => {
+    const holder = held.get(mapping.linkId)
+    return (
+      mapping.decision !== 'rejected' &&
+      closerOf(mapping, closers) === null &&
+      (holder === undefined || holder === mapping.id)
+    )
   })
 }
 
@@ -307,6 +321,10 @@ function isHeld(status: LinkStatus): boolean {
     status.status === 'confirmed' ||
     (status.status === 'unresolved' && status.reason === 'missing_code')
   )
+}
+
+function outdated(links: readonly EvaluatedLink[]): ObligationStatus | undefined {
+  return links.flatMap(({ status }) => (status.status === 'stale' ? [status] : []))[0]
 }
 
 /** One word for an obligation. The first rule that fits wins, and doubt comes before a link that holds. */
@@ -335,12 +353,17 @@ export function obligationStatus(
   if (doubt) {
     return { status: 'unresolved', reason: doubt }
   }
+  // An edit doesn't write the missing code, so a gap counts until it is closed or rejected.
+  const gap = outdated(decided.filter(({ mapping }) => mapping.kind === 'missing'))
+  if (gap) {
+    return gap
+  }
   if (confirmed) {
     return { status: 'confirmed' }
   }
-  const outdated = decided.find(({ status }) => status.status === 'stale')?.status
-  if (outdated?.status === 'stale') {
-    return outdated
+  const changed = outdated(decided)
+  if (changed) {
+    return changed
   }
   const open = links.filter(
     ({ mapping, status }) =>

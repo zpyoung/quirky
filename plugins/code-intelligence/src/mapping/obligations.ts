@@ -6,6 +6,7 @@ import type { ApprovedScope } from './requirement-provider'
 
 const FENCE = /^\s*(?:```|~~~)/
 const HEADING = /^ {0,3}#{1,6}\s/
+const THEMATIC_BREAK = /^ {0,3}([-*_])\1{2,}\s*$/
 
 type Requirement = ApprovedScope['requirements'][number]
 type LineRange = { startLine: number; endLine: number }
@@ -46,9 +47,10 @@ function restOf(text: string, scenarios: readonly Scenario[]): Obligation['rest'
   let fenced = false
   const lines = text.split(/\r?\n/).map((words, at) => {
     const fence = FENCE.test(words)
-    const bare = words.trim() === '' || (!fenced && !fence && HEADING.test(words))
+    const blank = words.trim() === '' || (!fenced && THEMATIC_BREAK.test(words))
+    const bare = blank || (!fenced && !fence && HEADING.test(words))
     fenced = fence ? !fenced : fenced
-    return { words, line: at + 1, bare, covered: covered(at + 1) }
+    return { words, line: at + 1, blank, bare, covered: covered(at + 1) }
   })
   const left = lines.filter((one) => !one.covered)
   // A title on its own asks for nothing, unless it is all that the owner approved.
@@ -56,7 +58,7 @@ function restOf(text: string, scenarios: readonly Scenario[]): Obligation['rest'
     return null
   }
   const ranges: LineRange[] = []
-  for (const { line } of left.filter(({ words }) => words.trim() !== '')) {
+  for (const { line } of left.filter(({ blank }) => !blank)) {
     const last = ranges.at(-1)
     const joined = last && lines.slice(last.endLine, line - 1).every((one) => !one.covered)
     if (last && joined) {

@@ -113,6 +113,20 @@ it('replaces an open suggestion that no longer holds and never a decision', () =
   expect(ids()).toEqual(['mapping-2', 'mapping-3'])
 })
 
+it('keeps what people decided about a link that was suggested again', () => {
+  const { store } = opened(folder().directory)
+  store.propose(MAPPING, [])
+  store.decide({ ...CONFIRM, decision: 'rejected', reason: 'Wrong place' })
+  store.propose({ ...MAPPING, proposer: 'desktop' }, [])
+  store.propose({ ...MAPPING, id: 'mapping-2' }, [MAPPING.id])
+  expect(store.ofLink(MAPPING.projectKey, MAPPING.linkId)).toHaveLength(2)
+  expect(store.events(MAPPING.id)).toMatchObject([
+    { kind: 'proposed', actor: 'agent' },
+    { kind: 'rejected', actor: 'desktop', reason: 'Wrong place' },
+    { kind: 'proposed', actor: 'desktop' }
+  ])
+})
+
 it('keeps the links of two projects apart, also when one of them ends', () => {
   const { store } = opened(folder().directory)
   const other = { ...MAPPING, id: 'mapping-2', projectKey: 'project:p2' }

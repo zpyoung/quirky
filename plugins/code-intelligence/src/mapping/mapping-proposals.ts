@@ -20,15 +20,15 @@ import {
 import {
   ADVISORY,
   EVIDENCE_VERSION,
-  type Alternative,
   type DecisionInput,
+  type LinkView,
   type ProposalInput,
   type Proposer,
   type StoredTargets
 } from './mapping-contract'
-import { closedGaps, evaluate, linkView, type Approved } from './mapping-currency'
+import { closersIn, evaluate, linkView, type Approved } from './mapping-currency'
 import type { NewMapping, StoredMapping } from './mapping-store'
-import { placeKey, resolveTargets } from './mapping-targets'
+import { evidenceKey, placeKey, resolveTargets } from './mapping-targets'
 import { ApprovedObligations, type Obligation } from './obligations'
 import {
   approvalGap,
@@ -69,15 +69,6 @@ function obligationOf(
     return 'limit_reached'
   }
   return obligations.knowsRequirement(requirementId) ? 'scenario_unknown' : 'requirement_unknown'
-}
-
-/** The evidence without what changes when only something next to it does. */
-function evidenceKey(one: Alternative): unknown {
-  if (one.is === 'nowhere') {
-    return one.is
-  }
-  const { content: _content, parts: _parts, ...at } = one.at
-  return { ...one, at }
 }
 
 function mappingFrom(
@@ -131,13 +122,13 @@ function mappingFrom(
 }
 
 function linkOf(
-  { projectKey }: MappingQuestion,
   mapping: StoredMapping,
   approved: Approved,
-  { code, all }: { code: IndexedCode | null; all: readonly StoredMapping[] }
-) {
-  const closed = closedGaps(all.map((one) => evaluate(one, approved, null)))
-  return { projectKey, link: linkView(evaluate(mapping, approved, code), closed) }
+  { code, all }: { code: IndexedCode; all: readonly StoredMapping[] }
+): LinkView {
+  const link = evaluate(mapping, approved, code)
+  const naming = all.filter(({ replaces }) => replaces === mapping.linkId)
+  return linkView(link, closersIn(naming.map((one) => evaluate(one, approved, code))))
 }
 
 /** Checks again, right before a write, what the answer to a question can have outlived. */
@@ -216,7 +207,7 @@ export function proposeMapping(
       created: kept.created,
       objectiveId,
       approvalRevision: scope.revision,
-      link: linkOf(question, kept.mapping, approved, { code, all }).link,
+      link: linkOf(kept.mapping, approved, { code, all }),
       ...ADVISORY
     }
   })
@@ -302,10 +293,10 @@ async function confirmMapping(
         status: 'ok',
         objectiveId,
         approvalRevision: scope.revision,
-        link: linkOf(question, decided, approved, {
+        link: linkOf(decided, approved, {
           code,
           all: mappingsOf(question).ofObjective(projectKey, objectiveId)
-        }).link,
+        }),
         ...ADVISORY
       }
 }

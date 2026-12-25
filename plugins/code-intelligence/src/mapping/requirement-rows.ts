@@ -2,7 +2,7 @@ import { digestOf } from '../content-digest'
 import type { IndexedCode } from './indexed-code'
 import { MAPPING_LIMITS, type LinkView, type ObligationStatus } from './mapping-contract'
 import {
-  closedGaps,
+  closersIn,
   evaluate,
   linkView,
   obligationStatus,
@@ -43,12 +43,12 @@ export async function evaluateLinks(
 }
 
 function shownLinks(links: readonly EvaluatedLink[]): ShownLinks {
-  const closed = closedGaps(links)
+  const closers = closersIn(links)
   const sorted = links.toSorted(
     (a, b) => ORDER.indexOf(a.status.status) - ORDER.indexOf(b.status.status)
   )
   return {
-    links: sorted.slice(0, MAPPING_LIMITS.shownLinks).map((link) => linkView(link, closed)),
+    links: sorted.slice(0, MAPPING_LIMITS.shownLinks).map((link) => linkView(link, closers)),
     linksOmitted: Math.max(0, links.length - MAPPING_LIMITS.shownLinks)
   }
 }

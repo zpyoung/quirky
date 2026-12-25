@@ -20,6 +20,11 @@ const UNMAPPED = {
   'SC-13': 'unmapped'
 }
 const UNDO = UNDO_WORKSPACE[UNDO_FILE.path]
+const UNDO_EDITED = UNDO.replace("return 'undone'", "return 'done'")
+const HANDLERS = 'src/main/undo/undo-handlers.ts'
+/** All of `keepLaterEdit`, and one of the two handlers. */
+const LATER_LINES = { ...UNDO_LINES, path: 'src/main/undo/later-edit.ts' }
+const HANDLER = { kind: 'range', path: HANDLERS, lines: { start: 5, end: 5 } }
 const [HEAD = '', REST = ''] = UNDO.split('export async function undoFile')
 const [BODY = '', TURN = ''] = REST.split('export async function undoTurn')
 
@@ -63,7 +68,7 @@ it('lists everything that was approved before anything is linked', async () => {
   // Words around a scenario ask for something too, and a half scenario must not get lost.
   approval.approve((text, id) =>
     id === 'R3'
-      ? `${text}\n\nIt never needs a Git repository.`
+      ? `${text}\n\n---\nIt never needs a Git repository.`
       : id === 'R4'
         ? '**SC-3: Later**\n**Given** an edit'
         : text
@@ -131,6 +136,29 @@ it('lets a person choose between handlers and functions that look the same', asy
   expect((await linksOf('SC-3')).map(says)).toEqual(['unresolved: several_candidates'])
 })
 
+it('offers every place again after a person rejected the one they chose', async () => {
+  const { index, propose, confirm, reject, changedLink, linksOf } = mappedWorkspace()
+  await index()
+  const lines = { start: 2, end: 2 }
+  const both = changedLink(
+    await propose({ kind: 'range', path: 'src/main/notes/note-drafts.ts', lines }, ONE_FILE)
+  )
+  const chosen = changedLink(await confirm(both, { choice: 1 }))
+  expect(chosen.alternatives.map(({ now }) => now !== null)).toEqual([false, true])
+  await reject(chosen, 'Wrong place')
+  const [rejected] = await linksOf('SC-2')
+  expect(rejected).toMatchObject({
+    status: 'rejected',
+    alternatives: [
+      { now: { path: 'src/main/notes/note-drafts.ts' } },
+      { now: { path: 'src/main/tasks/task-drafts.ts' } }
+    ]
+  })
+  expect(await confirm(rejected!, { choice: 0 })).toMatchObject({
+    link: { status: 'confirmed', choice: 0 }
+  })
+})
+
 it('says that two suggestions for different places are open', async () => {
   const { index, propose, standing } = mappedWorkspace()
   await index()
@@ -175,8 +203,7 @@ export async function undoTurn${TURN}`
       [path]: UNDO.replace('./later-edit', './other-edit')
     })
   ).toEqual(['stale: code_changed', 'stale: step_gone'])
-  const rewritten = UNDO.replace("return 'undone'", "return 'done'")
-  expect(await edit({ [other]: null, [path]: rewritten })).toEqual([
+  expect(await edit({ [other]: null, [path]: UNDO_EDITED })).toEqual([
     'stale: code_changed',
     'stale: code_changed'
   ])
@@ -187,8 +214,8 @@ export async function undoTurn${TURN}`
 it('finds a handler again after another one was written above it', async () => {
   const { index, link, propose, linksOf, standing, host } = mappedWorkspace()
   await index()
-  const path = 'src/main/undo/undo-handlers.ts'
-  await link({ kind: 'range', path, lines: { start: 5, end: 5 } }, ONE_FILE)
+  const path = HANDLERS
+  await link(HANDLER, ONE_FILE)
   const symbol = (await linksOf('SC-2'))[0]?.alternatives[0]?.symbol
   // System Explorer names the function that somebody selected, and that is the same link.
   expect(await propose({ kind: 'range', path, symbol }, ONE_FILE)).toMatchObject({
@@ -202,7 +229,7 @@ it('finds a handler again after another one was written above it', async () => {
 
 it('keeps the older link as history once a person confirmed a new one', async () => {
   const { edit, link, standing, linksOf } = await linked()
-  await edit({ [UNDO_FILE.path]: UNDO.replace("return 'undone'", "return 'done'") })
+  await edit({ [UNDO_FILE.path]: UNDO_EDITED })
   await link(UNDO_LINES, ONE_FILE)
   expect(await standing()).toMatchObject({ 'SC-2': 'confirmed', 'SC-3': 'stale: code_changed' })
   expect((await linksOf('SC-2')).map(says)).toEqual(['confirmed', 'stale: code_changed'])
@@ -237,18 +264,95 @@ it('needs both the scenario and the code to stay, and never takes a test for a l
     'stale: scenario_changed'
   ])
   approval.state.revision = 1
-  expect(
-    await edit({ [UNDO_FILE.path]: UNDO.replace("return 'undone'", "return 'done'") })
-  ).toEqual(['stale: code_changed', 'stale: code_changed'])
+  expect(await edit({ [UNDO_FILE.path]: UNDO_EDITED })).toEqual([
+    'stale: code_changed',
+    'stale: code_changed'
+  ])
   expect((await linksOf('SC-3')).map(says)).toEqual(['stale: code_changed', 'stale: code_changed'])
 
   await edit({ [UNDO_FILE.path]: UNDO })
   await propose(UNDO_TEST, { requirementId: 'R2', scenarioId: 'SC-1' })
   expect(await standing()).toMatchObject({ 'SC-1': 'unmapped: tests_only' })
 
-  const range = { ...UNDO_LINES, path: 'src/main/undo/later-edit.ts' }
-  await link(range, { ...LATER_EDIT, replaces: gap.linkId })
+  await link(LATER_LINES, { ...LATER_EDIT, replaces: gap.linkId })
   expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+})
+
+it('keeps a missing branch in sight after an edit next to it or in the scenario', async () => {
+  const { index, link, standing, linksOf, approval, host, trace, reject } = mappedWorkspace()
+  await index()
+  await link(LATER_LINES, LATER_EDIT)
+  const gap = await link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  expect(await standing()).toMatchObject({ 'SC-3': 'unresolved: missing_code' })
+
+  host.state.disk.set(UNDO_FILE.path, UNDO_EDITED)
+  await index()
+  expect((await linksOf('SC-3')).map(says)).toEqual(['confirmed', 'stale: code_changed'])
+  expect(await standing()).toMatchObject({ 'SC-3': 'stale: code_changed' })
+  expect(await trace({ objectiveId: 'watcher-1' })).toMatchObject({
+    counts: { confirmed: 0, stale: 1 }
+  })
+
+  host.state.disk.set(UNDO_FILE.path, UNDO)
+  await index()
+  approval.state.revision = 3
+  await link(LATER_LINES, LATER_EDIT)
+  expect(await standing()).toMatchObject({ 'SC-3': 'stale: scenario_changed' })
+  // The gap can still be closed without saying again that it is there.
+  await link(HANDLER, { ...LATER_EDIT, replaces: gap.linkId })
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+
+  approval.state.revision = 1
+  expect(await standing()).toMatchObject({ 'SC-3': 'unresolved: missing_code' })
+  await reject(gap, 'It is there after all.')
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+})
+
+it('opens a gap again when the link that closed it no longer holds', async () => {
+  const { index, link, standing, linksOf, approval, host, trace } = mappedWorkspace()
+  await index()
+  await link(LATER_LINES, LATER_EDIT)
+  const gap = await link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  const closer = await link(HANDLER, { ...LATER_EDIT, replaces: gap.linkId })
+  /** What closed the gap, in the list, by itself and from the code it is near. */
+  const expectClosedBy = async (closedBy: string | null) => {
+    const listed = (await linksOf('SC-3')).filter(({ linkId }) => linkId === gap.linkId)
+    expect(listed).toMatchObject([{ closedBy }])
+    expect(await trace({ linkId: gap.linkId })).toMatchObject({ versions: [{ closedBy }] })
+    expect(await trace(UNDO_FILE)).toMatchObject({
+      links: [{ link: { linkId: gap.linkId, closedBy } }]
+    })
+  }
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+  await expectClosedBy(closer.linkId)
+
+  host.state.disk.delete(HANDLERS)
+  await index()
+  expect(await standing()).toMatchObject({ 'SC-3': 'unresolved: missing_code' })
+  await expectClosedBy(null)
+  host.state.disk.set(HANDLERS, UNDO_WORKSPACE[HANDLERS])
+  await index()
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+
+  // The new wording needs the branch as well, and nobody has linked it for that yet.
+  approval.state.revision = 3
+  await link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  await link(LATER_LINES, LATER_EDIT)
+  expect(await standing()).toMatchObject({ 'SC-3': 'unresolved: missing_code' })
+  approval.state.revision = 1
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+})
+
+it('takes a gap that a person confirms after another one was closed for a new one', async () => {
+  const { index, link, standing, host } = mappedWorkspace()
+  await index()
+  const gap = await link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  await link(HANDLER, { ...LATER_EDIT, replaces: gap.linkId })
+  host.state.disk.set(UNDO_FILE.path, UNDO_EDITED)
+  await index()
+  expect(await standing()).toMatchObject({ 'SC-3': 'confirmed' })
+  await link({ kind: 'missing', near: UNDO_FILE }, LATER_EDIT)
+  expect(await standing()).toMatchObject({ 'SC-3': 'unresolved: missing_code' })
 })
 
 it('leads from code back to what it was linked to', async () => {
