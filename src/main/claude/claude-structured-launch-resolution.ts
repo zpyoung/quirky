@@ -47,16 +47,17 @@ import {
   type AgentSessionRewindFork
 } from '../../shared/agent-session-rewind'
 import { resolveAvatarToolProfile } from '../avatar/avatar-launch-binding'
-import {
-  consultPeerLaunchBasis,
-  isConsultPeerRecord
-} from '../native-chat/consult-peer-session-gate'
+import { readOnlyLaunchBasis, readOnlyHoldOf } from '../native-chat/read-only-session-gate'
 import {
   CLAUDE_ISOLATION,
   claudeIsolatedLaunch,
   claudeIsolationRefused,
   isolatedLaunchBasis
 } from './claude-isolated-launch'
+import {
+  CLAUDE_READ_ONLY_TOOLS,
+  type ClaudeReadOnlyCallRefusal
+} from './claude-isolated-tool-access'
 import { claudeMcpServers, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
 export { claudeSessionIdForQuirkySession, CLAUDE_SESSION_STATE_EVENTS_ENV }
@@ -116,15 +117,16 @@ const CLAUDE_PERMISSION_MODES = {
 
 /** Full access is the owned CLI flag: the SDK's typed bypass emits a flag older binaries reject. */
 /**
- * A consult peer reads and searches, and nothing else: no shell, edits, MCP servers, plugins or
- * the owner's settings. Applied last over the launch options, so no configured argument re-adds one.
+ * A consult peer or a read-only chat reads and searches, and nothing else: no shell, edits, MCP
+ * servers, plugins or settings of the owner or the project. Applied last over the launch options, so
+ * no configured argument re-adds one.
  */
-export function claudePeerReadOnlyOptions(): Pick<
+function claudeReadOnlyOptions(): Pick<
   ClaudeStructuredSdkOptions,
   'tools' | 'settingSources' | 'strictMcpConfig' | 'mcpServers'
 > {
   return {
-    tools: ['Read', 'Grep', 'Glob'],
+    tools: [...CLAUDE_READ_ONLY_TOOLS],
     settingSources: [],
     strictMcpConfig: true,
     mcpServers: {}
@@ -150,6 +152,8 @@ export type ClaudeStructuredLaunch = {
   envToDelete?: readonly string[]
   /** The child gets `env` alone, nothing of Quirky's own. */
   inheritsNoEnv?: true
+  /** Set for a chat that only reads: judges a call its permission callback is asked about. */
+  readOnlyCallRefusal?: ClaudeReadOnlyCallRefusal
   claudeConfigDir: string
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
@@ -223,11 +227,9 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (launchBasis, identity) => {
     const isIsolated = isIsolatedAgentSession(launchBasis.record)
-    const basis = isIsolated
-      ? isolatedLaunchBasis(launchBasis)
-      : consultPeerLaunchBasis(launchBasis)
+    const basis = readOnlyLaunchBasis(isIsolated ? isolatedLaunchBasis(launchBasis) : launchBasis)
     const { record } = basis
-    const peer = isConsultPeerRecord(record.peerOf)
+    const hold = readOnlyHoldOf(record)
     const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
     // A Claude record's chain holds only Claude handles; the launch admission refuses anything else.
@@ -280,7 +282,7 @@ export function claudeStructuredLaunchPart(
     }
     const configured = avatar
       ? { extraArgs: {}, additionalDirectories: [] }
-      : peer || isIsolated
+      : hold || isIsolated
         ? claudeStructuredLaunchArgs([])
         : claudeStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const { thinkingDisplayArgs, visuals, supportsPluginDir } = await launchFlags
@@ -357,7 +359,7 @@ export function claudeStructuredLaunchPart(
       ...(shared?.bundle?.claudePluginDirs ?? [])
     ]
     const hostServers =
-      peer || avatar || isIsolated
+      hold || avatar || isIsolated
         ? []
         : await readDeliveredMcpServers({
             agent: 'claude',
@@ -371,14 +373,15 @@ export function claudeStructuredLaunchPart(
           env,
           claudeConfigDir: launchHome,
           providerSessionId,
-          dataDirectory: deps.dataDirectory
+          dataDirectory: deps.dataDirectory,
+          isReadOnly: hold === 'read-only-chat'
         })
       : null
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
         account,
-        ...(!avatar && !peer && cliFlags
+        ...(!avatar && !hold && cliFlags
           ? {
               supportsPromptSuggestions: () =>
                 cliFlags.supports(
@@ -393,8 +396,8 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...(hostServers.length > 0 ? { mcpServers: claudeMcpServers(hostServers) } : {}),
-          ...(additionalDirectories.length && !peer ? { additionalDirectories } : {}),
-          ...(pluginDirs.length && !peer
+          ...(additionalDirectories.length && !hold ? { additionalDirectories } : {}),
+          ...(pluginDirs.length && !hold
             ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }
             : {}),
           extraArgs: {
@@ -407,12 +410,15 @@ export function claudeStructuredLaunchPart(
           ...(resumesTranscript
             ? { resume: providerSessionId }
             : { sessionId: providerSessionId, ...(fork ? claudeRewindForkOptions(fork) : {}) }),
-          ...(peer ? claudePeerReadOnlyOptions() : {}),
           ...isolated?.options,
+          ...(hold ? claudeReadOnlyOptions() : {}),
           // last, so the avatar's empty setting sources replace the base's user, project and local
           ...avatar
         },
         ...(isolated ? { inheritsNoEnv: true as const } : {}),
+        ...(isolated?.readOnlyCallRefusal
+          ? { readOnlyCallRefusal: isolated.readOnlyCallRefusal }
+          : {}),
         claudeConfigDir: launchHome,
         providerSessionId,
         resumeLeafUuid: resumesTranscript ? leafUuid : null,

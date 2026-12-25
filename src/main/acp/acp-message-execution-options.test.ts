@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
-import { installConsultPeerSource } from '../native-chat/consult-peer-session-gate'
+import { installReadOnlySessionSource } from '../native-chat/read-only-session-gate'
 import { applyAcpMessageOptions } from './acp-message-execution-options'
 import { AcpStructuredOptions } from './acp-structured-options'
 
@@ -56,11 +56,13 @@ function ompSession(): Parameters<typeof applyAcpMessageOptions>[0] {
   return { sessionId: SESSION, options, spec: { dialect: {} } }
 }
 
-afterEach(() => installConsultPeerSource(null))
+afterEach(() => installReadOnlySessionSource(null))
 
 describe('applyAcpMessageOptions on a model whose default effort is unknown', () => {
   it('runs a peer that named no effort at the effort its harness resolves', async () => {
-    installConsultPeerSource((sessionId) => (sessionId === SESSION ? PEER_OF : undefined))
+    installReadOnlySessionSource((sessionId) =>
+      sessionId === SESSION ? { peerOf: PEER_OF } : undefined
+    )
     const writes: [string, string][] = []
 
     await expect(

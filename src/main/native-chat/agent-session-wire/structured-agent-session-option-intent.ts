@@ -19,7 +19,7 @@ import {
 import { pickAgentSessionOption } from '../../runtime/agent-session-record-options'
 import { isAgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
 import { limitedAgentSessionRefusal } from './structured-agent-session-limits'
-import { isConsultPeerRecord } from '../consult-peer-session-gate'
+import { readOnlyHoldOf } from '../read-only-session-gate'
 
 /** Whether the agent takes this pick: a permission mode it offers, or an option key it names. */
 function acceptsOptionPick(
@@ -83,17 +83,20 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
+  const hold = readOnlyHoldOf(record)
   if (
+    hold &&
     (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
-      input.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) &&
-    isConsultPeerRecord(record.peerOf)
+      input.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
   ) {
     return {
       ok: false,
       refusal: refuse(
         'agent_session_operation_invalid',
         { reason: 'optionRejected' },
-        'A consulted peer is always read-only'
+        hold === 'consult-peer'
+          ? 'A consulted peer is always read-only'
+          : 'This chat is always read-only'
       )
     }
   }

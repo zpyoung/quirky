@@ -4,11 +4,16 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isPathInsideOrEqual, relativePathInsideRoot } from '../../shared/cross-platform-path'
+import { READ_ONLY_CHAT_REASON } from '../native-chat/read-only-session-gate'
 import { realPathOfTarget } from '../native-chat/workflows/workflow-tool-mapping'
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-resolution'
 
 const OUTSIDE = 'This chat is isolated: it can only open files in its own workspace.'
+const OUTSIDE_READ_ONLY = `${READ_ONLY_CHAT_REASON} It can only open files in its own folder.`
 const CONTROLS = "This chat is isolated: it can't change the settings of Git or Claude."
+
+/** All that a chat started to only read may use, and all that a consult peer may. */
+export const CLAUDE_READ_ONLY_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
 
 /** Named by what may run, so a tool of a newer Claude is refused. The left-out ones open
  *  connections of their own, reach other chats or devices, or go on after this chat. */
@@ -36,6 +41,10 @@ const WORK_TOOLS: ReadonlySet<string> = new Set([
   'ToolSearch',
   'Write'
 ])
+/** Not shown to a chat that only reads. */
+export const CLAUDE_TOOLS_BEYOND_READING: readonly string[] = [...WORK_TOOLS].filter(
+  (tool) => !CLAUDE_READ_ONLY_TOOLS.includes(tool)
+)
 const READING_TOOLS: ReadonlySet<string> = new Set(['Glob', 'Grep', 'LSP', 'Read'])
 /** What they name runs outside the sandbox: Git's hooks, and Claude's hooks and sandbox rules. */
 const CONTROL_FILE = /(^|\/)\.git(\/|$)|^\.claude\/settings(\.local)?\.json$/i
@@ -57,6 +66,8 @@ export type ClaudeIsolatedRoots = {
   ownFolder: string
   claudeConfigDir: string
   providerSessionId: string
+  /** Held to `CLAUDE_READ_ONLY_TOOLS`, and to the workspace alone. */
+  isReadOnly: boolean
 }
 
 /** As Claude reads it: trimmed, `~` for the home folder, else from the current folder. */
@@ -99,11 +110,16 @@ function isOwnToolResult(roots: ClaudeIsolatedRoots, path: string): boolean {
 
 /** Why an isolated Claude may not make this call, or null when its permission mode decides. */
 function isolatedCallRefusal(roots: ClaudeIsolatedRoots, call: unknown): string | null {
+  const { isReadOnly } = roots
+  const outside = isReadOnly ? OUTSIDE_READ_ONLY : OUTSIDE
   const parsed = toolCall.safeParse(call).data
   if (!parsed) {
-    return OUTSIDE
+    return outside
   }
-  const { tool_name: tool, tool_input: input } = parsed
+  const { tool_name: tool, tool_input: input, cwd } = parsed
+  if (isReadOnly && !CLAUDE_READ_ONLY_TOOLS.includes(tool)) {
+    return READ_ONLY_CHAT_REASON
+  }
   // An agent with an `isolation` works in the cloud or in a worktree elsewhere.
   const isAgentElsewhere =
     (tool === 'Agent' || tool === 'Task') && !agentInput.safeParse(input).success
@@ -112,19 +128,19 @@ function isolatedCallRefusal(roots: ClaudeIsolatedRoots, call: unknown): string 
   }
   const paths = namedPaths(parsed)
   if (!paths) {
-    return OUTSIDE
+    return outside
   }
   try {
     const workspace = realPathOfTarget(roots.workspace)
     const ownFolder = realPathOfTarget(roots.ownFolder)
-    for (const path of paths.map(realPathOfTarget)) {
+    // A search that names no folder runs in the current one.
+    for (const path of (isReadOnly ? [cwd, ...paths] : paths).map(realPathOfTarget)) {
       const inWorkspace = relativePathInsideRoot(workspace, path)
       if (
         inWorkspace === null &&
-        !isPathInsideOrEqual(ownFolder, path) &&
-        !isOwnToolResult(roots, path)
+        (isReadOnly || (!isPathInsideOrEqual(ownFolder, path) && !isOwnToolResult(roots, path)))
       ) {
-        return OUTSIDE
+        return outside
       }
       if (inWorkspace && !READING_TOOLS.has(tool) && CONTROL_FILE.test(inWorkspace)) {
         return CONTROLS
@@ -132,8 +148,16 @@ function isolatedCallRefusal(roots: ClaudeIsolatedRoots, call: unknown): string 
     }
     return null
   } catch {
-    return OUTSIDE
+    return outside
   }
+}
+
+/** Why a chat that only reads may not make a call that Claude asks about, or null when it may. */
+export type ClaudeReadOnlyCallRefusal = (tool: string, input: unknown) => string | null
+
+export function claudeReadOnlyCallRefusal(roots: ClaudeIsolatedRoots): ClaudeReadOnlyCallRefusal {
+  return (tool, input) =>
+    isolatedCallRefusal(roots, { tool_name: tool, tool_input: input, cwd: roots.workspace })
 }
 
 /** Asked before every tool call, whatever the permission mode allows. */

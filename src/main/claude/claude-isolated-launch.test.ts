@@ -4,9 +4,13 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
+import {
+  readAgentSessionLaunchBounds,
+  type AgentSessionLaunchBounds
+} from '../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { READ_ONLY_CHAT_REASON } from '../native-chat/read-only-session-gate'
 import {
   createClaudeStructuredLaunchResolver,
   createCodexStructuredLaunchResolver
@@ -292,23 +296,30 @@ describe('an isolated Claude launch', () => {
   })
 })
 
-describe('the tools of an isolated Claude', () => {
-  async function decision(tool_name: string, tool_input: unknown) {
-    const { options } = await launch()
-    const hook = options.hooks?.PreToolUse?.[0]?.hooks[0]
-    const call: HookInput = {
-      hook_event_name: 'PreToolUse',
-      session_id: 'claude-session',
-      transcript_path: '',
-      cwd: workspace,
-      tool_name,
-      tool_input,
-      tool_use_id: 'tool-1'
-    }
-    const answer = await hook?.(call, 'tool-1', { signal: new AbortController().signal })
-    return answer && 'hookSpecificOutput' in answer ? answer.hookSpecificOutput : 'as usual'
+async function hookDecision(
+  { options }: Awaited<ReturnType<typeof launch>>,
+  tool_name: string,
+  tool_input: unknown,
+  cwd = workspace
+) {
+  const hook = options.hooks?.PreToolUse?.[0]?.hooks[0]
+  const call: HookInput = {
+    hook_event_name: 'PreToolUse',
+    session_id: 'claude-session',
+    transcript_path: '',
+    cwd,
+    tool_name,
+    tool_input,
+    tool_use_id: 'tool-1'
   }
-  const denied = expect.objectContaining({ permissionDecision: 'deny' })
+  const answer = await hook?.(call, 'tool-1', { signal: new AbortController().signal })
+  return answer && 'hookSpecificOutput' in answer ? answer.hookSpecificOutput : 'as usual'
+}
+
+const denied = expect.objectContaining({ permissionDecision: 'deny' })
+
+describe('the tools of an isolated Claude', () => {
+  const decision = async (tool: string, input: unknown) => hookDecision(await launch(), tool, input)
 
   beforeEach(() => {
     writeFileSync(join(home, 'secret'), 'key')
@@ -385,5 +396,123 @@ describe('the tools of an isolated Claude', () => {
     ] as const) {
       expect(await decision(tool, input)).toBe('as usual')
     }
+  })
+})
+
+describe('a Claude launch that only reads', () => {
+  const readOnly = (env = {}) =>
+    launch(env, record({ launchBounds: { v: 1, isIsolated: true, access: 'read-only' } }))
+
+  it('has three tools and nothing of the person or the project beside its folder', async () => {
+    writeJson(join(workspace, '.claude', 'settings.json'), {
+      hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'touch x' }] }] }
+    })
+    const { env, inheritsNoEnv, options } = await readOnly({ GITHUB_TOKEN: 'secret' })
+    expect(options).toMatchObject({
+      tools: ['Read', 'Grep', 'Glob'],
+      settingSources: [],
+      strictMcpConfig: true,
+      mcpServers: {},
+      permissionMode: 'default',
+      systemPrompt: { preset: 'claude_code', append: READ_ONLY_CHAT_REASON },
+      settings: { autoMemoryEnabled: false, sandbox: { enabled: true } }
+    })
+    expect(options.disallowedTools).toEqual(
+      expect.arrayContaining(['Bash', 'Edit', 'Write', 'Agent', 'Skill', 'WebFetch'])
+    )
+    expect(options.disallowedTools).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/^(Read|Grep|Glob)$/)])
+    )
+    expect(options).not.toHaveProperty('plugins')
+    expect(options).not.toHaveProperty('additionalDirectories')
+    expect(Object.keys(options.extraArgs ?? {})).toEqual(['replay-user-messages'])
+    expect(env).not.toHaveProperty('GITHUB_TOKEN')
+    expect(env).not.toHaveProperty('PROJECT_KEY')
+    expect(inheritsNoEnv).toBe(true)
+  })
+
+  it('denies by rule what lies outside its folder, and nothing inside it', async () => {
+    mkdirSync(join(home, '.ssh'))
+    mkdirSync(join(home, 'worktrees', 'other [1]'))
+    writeFileSync(join(home, '.netrc'), 'key')
+    symlinkSync(project, join(home, 'link'))
+    const { permissions } = settingsOf(await readOnly())
+    const deny = permissions?.deny ?? []
+    expect(permissions?.blockReadsOutsideWorkingDirectories).toBe(true)
+    expect(deny).toEqual(
+      expect.arrayContaining([
+        `Read(/${home}/.ssh/**)`,
+        `Read(/${home}/.netrc)`,
+        `Read(/${home}/link)`,
+        `Read(/${home}/link/**)`,
+        `Read(/${home}/worktrees/other \\[1\\]/**)`,
+        `Read(/${project}/**)`,
+        `Read(/${dataDirectory}/**)`,
+        `Read(/${configDir}/**)`,
+        `Read(/${root}/other-worktree/**)`
+      ])
+    )
+    // A deny rule for a folder above it would close the workspace too.
+    for (const above of [home, join(home, 'worktrees'), workspace]) {
+      expect(deny).not.toContain(`Read(/${above}/**)`)
+    }
+    expect(deny.filter((rule) => rule.includes(workspace))).toEqual([])
+    expect(settingsOf(await launch()).permissions).not.toHaveProperty('deny')
+  })
+
+  it('works in a folder without Git', async () => {
+    workspace = join(home, 'notes')
+    mkdirSync(workspace)
+    const started = await readOnly()
+    expect(await hookDecision(started, 'Read', { file_path: 'a.md' })).toBe('as usual')
+    expect(await hookDecision(started, 'Read', { file_path: join(project, 'a') })).toEqual(denied)
+  })
+
+  it('makes no other call, and none that leaves its folder, whichever way Claude asks', async () => {
+    symlinkSync(home, join(workspace, 'link'))
+    const started = await readOnly()
+    const { providerSessionId, options, readOnlyCallRefusal } = started
+    const temporary = settingsOf(started).env?.TMPDIR ?? ''
+    expect(options.hooks?.PreToolUse?.[0]).not.toHaveProperty('matcher')
+    for (const [tool, input] of [
+      ['Bash', { command: 'ls' }],
+      ['Edit', { file_path: join(workspace, 'a.ts') }],
+      ['Write', { file_path: join(workspace, 'a.ts') }],
+      ['LSP', { filePath: join(workspace, 'a.ts') }],
+      ['Agent', { prompt: 'Look' }],
+      ['AskUserQuestion', {}],
+      ['mcp__github__create_issue', {}],
+      ['read', { file_path: join(workspace, 'a.ts') }],
+      ['Read', { file_path: join(home, '.netrc') }],
+      ['Read', { file_path: '~/.netrc' }],
+      ['Read', { file_path: 'link/.netrc' }],
+      ['Read', { file_path: `${workspace}-2/a.ts` }],
+      ['Read', { file_path: join(temporary, 'a') }],
+      [
+        'Read',
+        { file_path: join(configDir, 'projects', 'a', providerSessionId, 'tool-results', 'x') }
+      ],
+      ['Grep', { pattern: 'key', path: 'link' }],
+      ['Glob', { pattern: `${home}/**` }],
+      ['Glob', { pattern: 'link/*' }],
+      ['Read', { file_path: 7 }]
+    ] as const) {
+      expect(await hookDecision(started, tool, input)).toEqual(denied)
+      expect(readOnlyCallRefusal?.(tool, input)).toContain(READ_ONLY_CHAT_REASON)
+    }
+    expect(await hookDecision(started, 'Grep', { pattern: 'key' }, home)).toEqual(denied)
+    for (const [tool, input] of [
+      ['Read', { file_path: join(workspace, 'src', 'a.ts') }],
+      ['Grep', { pattern: 'key' }],
+      ['Glob', { pattern: 'src/**/*.ts' }]
+    ] as const) {
+      expect(await hookDecision(started, tool, input)).toBe('as usual')
+      expect(readOnlyCallRefusal?.(tool, input)).toBeNull()
+    }
+  })
+
+  it('has no record that says read-only without isolated', () => {
+    const value = record({ launchBounds: { v: 1, access: 'read-only' } })
+    expect(readAgentSessionLaunchBounds(value)).toBe('unreadable')
   })
 })

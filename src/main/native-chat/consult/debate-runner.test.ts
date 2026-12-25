@@ -3,7 +3,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session-jour
 import type { SavedPeer } from '../../../shared/consult/consult-saved-peer'
 import { peerToolDecision } from '../../../shared/plugins/workflow-read-only-policy'
 import { createStructuredAgentSessionId } from '../../../shared/structured-agent-session-create'
-import { installConsultPeerSource, isConsultPeerSession } from '../consult-peer-session-gate'
+import { installReadOnlySessionSource, isReadOnlySession } from '../read-only-session-gate'
 import { newestOwnerMessageId } from './consult-budget'
 import { leadMessageSource } from './consult-context-builder'
 import { attachConsultContext, forgetConsultLeadDelivery } from './consult-lead-delivery'
@@ -248,9 +248,9 @@ describe('DebateRunner', () => {
     expect(checkBrief).toContain('DISPUTE:')
     expect(checkBrief).not.toContain('quirky consult')
 
-    installConsultPeerSource((sessionId) => rig.records.get(sessionId)?.peerOf)
+    installReadOnlySessionSource((sessionId) => rig.records.get(sessionId))
     try {
-      expect(isConsultPeerSession('peer-1')).toBe(true)
+      expect(isReadOnlySession('peer-1')).toBe(true)
       for (const command of [
         'quirky consult fable "is the summary fair?"',
         'quirky consult open-point neon "the watcher is per repo"'
@@ -258,7 +258,7 @@ describe('DebateRunner', () => {
         expect(peerToolDecision({ tool: 'bash', command })).toBe('deny')
       }
     } finally {
-      installConsultPeerSource(null)
+      installReadOnlySessionSource(null)
     }
 
     const peer = { kind: 'agent' as const, sessionId: 'peer-1' }

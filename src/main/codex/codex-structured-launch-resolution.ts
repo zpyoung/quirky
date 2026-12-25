@@ -15,10 +15,7 @@ import {
   CODEX_PEER_READ_ONLY_POLICY,
   codexStructuredPermissionPolicy
 } from './codex-structured-permission-policy'
-import {
-  consultPeerLaunchBasis,
-  isConsultPeerRecord
-} from '../native-chat/consult-peer-session-gate'
+import { readOnlyLaunchBasis, readOnlyHoldOf } from '../native-chat/read-only-session-gate'
 import { codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import {
@@ -86,7 +83,7 @@ export function codexStructuredLaunchPart(
   deps: CodexStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<CodexStructuredLaunch> {
   return async (launchBasis) => {
-    const basis = consultPeerLaunchBasis(launchBasis)
+    const basis = readOnlyLaunchBasis(launchBasis)
     const { record } = basis
     const previous =
       selectedChatAccountHome(record) ?? requireLegacyAgentSessionAccountHome(record.accountHome)
@@ -99,8 +96,8 @@ export function codexStructuredLaunchPart(
     })
     const environment = await basis.environment()
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
-    const peer = isConsultPeerRecord(record.peerOf)
-    if (!peer) {
+    const isReadOnly = readOnlyHoldOf(record) !== null
+    if (!isReadOnly) {
       const servers = await readDeliveredMcpServers({
         agent: 'codex',
         worktreeId: record.location.workspaceId,
@@ -139,7 +136,7 @@ export function codexStructuredLaunchPart(
           ? { supersedeIfUnsaved: true }
           : {}),
         // States every posture outright: a resume inherits the last one for any field left absent.
-        permissionPolicy: peer
+        permissionPolicy: isReadOnly
           ? CODEX_PEER_READ_ONLY_POLICY
           : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),

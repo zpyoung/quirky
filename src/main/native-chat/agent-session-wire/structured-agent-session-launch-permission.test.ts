@@ -90,6 +90,16 @@ describe('the permission mode a chat starts with', () => {
     }
   )
 
+  it('launches a chat that only reads asking, whatever mode was saved', async () => {
+    const reader: AgentSessionRecord = {
+      ...record('claude', { permissionMode: 'full-access' }),
+      launchBounds: { v: 1, isIsolated: true, access: 'read-only' }
+    }
+    await expect(
+      structuredAgentSessionLaunchPermission({ agents: claudeAndCodexDeclared() }, reader)
+    ).resolves.toBe('ask')
+  })
+
   it('asks for a chat saved before modes existed', async () => {
     await expect(launchPermission('claude', undefined).result).resolves.toBe('ask')
   })

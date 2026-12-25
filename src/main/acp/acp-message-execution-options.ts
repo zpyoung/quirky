@@ -2,7 +2,7 @@ import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-s
 import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import type { AgentSessionExecutionOptions } from '../../shared/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/structured-agent-session-option-error'
-import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
+import { isReadOnlySession } from '../native-chat/read-only-session-gate'
 import { AcpAgentError } from './acp-errors'
 import type { AcpStructuredSession } from './acp-structured-session'
 import { acpPromptErrorDetail } from './acp-turn-failures'
@@ -78,7 +78,7 @@ export async function applyAcpMessageOptions(
       // a peer named no effort: it runs at whatever its harness resolves for the model
       const harnessResolves =
         key === 'effort' &&
-        (isConsultPeerSession(session.sessionId) ||
+        (isReadOnlySession(session.sessionId) ||
           (dialect.newSessionModel !== undefined && model !== initial.model))
       if (
         !harnessResolves &&

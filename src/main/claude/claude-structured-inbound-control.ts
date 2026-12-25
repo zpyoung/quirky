@@ -15,14 +15,17 @@ import {
 import {
   CONSULT_PEER_QUESTION_REPLY,
   CONSULT_PEER_READ_ONLY_REASON,
-  isConsultPeerSession
-} from '../native-chat/consult-peer-session-gate'
+  isReadOnlySession,
+  READ_ONLY_CHAT_REASON,
+  readOnlySessionHold
+} from '../native-chat/read-only-session-gate'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import {
   AVATAR_TOOL_DENY_REASON,
   AVATAR_TOOL_FULL_NAME,
   isAvatarSession
 } from '../avatar/avatar-launch-binding'
+import type { ClaudeReadOnlyCallRefusal } from './claude-isolated-tool-access'
 import type { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-state'
 import {
@@ -34,6 +37,8 @@ export type ClaudePermissionCallbackDeps = {
   sessionId: string
   prompts: ClaudePromptRegistry
   emit: (event: ClaudeStructuredSessionEvent) => void
+  /** The launch's own judge of a read-only chat's calls. Absent, such a chat may make none. */
+  readOnlyCallRefusal?: ClaudeReadOnlyCallRefusal
 }
 
 function denySafeResult(toolUseId: string | undefined): PermissionResult {
@@ -91,15 +96,31 @@ function gateWorkflowReadOnly(sessionId: string, inner: CanUseTool): CanUseTool 
 const CLAUDE_QUESTION_TOOL = 'AskUserQuestion'
 
 /**
- * A consult peer runs unattended: it may read and search, and everything else is refused at once
- * without a prompt. Backs up the peer's launch-time tool allowlist, which managed settings can widen.
+ * A consult peer or a read-only chat runs unattended: it may read and search, the chat only in its
+ * own folder, and everything else is refused at once without a prompt. Backs up the launch-time
+ * tool allowlist, which managed settings can widen.
  */
-function gatePeerReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
+function gateReadOnly(
+  { sessionId, readOnlyCallRefusal = () => READ_ONLY_CHAT_REASON }: ClaudePermissionCallbackDeps,
+  inner: CanUseTool
+): CanUseTool {
   return (toolName, input, options) => {
-    if (!isConsultPeerSession(sessionId)) {
+    const hold = readOnlySessionHold(sessionId)
+    if (!hold) {
       return inner(toolName, input, options)
     }
-    if (peerToolDecision(peerInputFromClaudeTool(toolName)) === 'allow') {
+    const peerReason =
+      toolName === CLAUDE_QUESTION_TOOL
+        ? CONSULT_PEER_QUESTION_REPLY
+        : CONSULT_PEER_READ_ONLY_REASON
+    const isReading = peerToolDecision(peerInputFromClaudeTool(toolName)) === 'allow'
+    const refusal =
+      hold === 'read-only-chat'
+        ? readOnlyCallRefusal(toolName, input)
+        : isReading
+          ? null
+          : peerReason
+    if (refusal === null) {
       return Promise.resolve({
         behavior: 'allow',
         updatedInput: input,
@@ -108,10 +129,7 @@ function gatePeerReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
     }
     return Promise.resolve({
       behavior: 'deny',
-      message:
-        toolName === CLAUDE_QUESTION_TOOL
-          ? CONSULT_PEER_QUESTION_REPLY
-          : CONSULT_PEER_READ_ONLY_REASON,
+      message: refusal,
       toolUseID: options.toolUseID
     } satisfies PermissionResult)
   }
@@ -125,7 +143,7 @@ function approveLeadConsult(sessionId: string, inner: CanUseTool): CanUseTool {
     if (
       command !== undefined &&
       isStandaloneQuirkyConsult(command) &&
-      !isConsultPeerSession(sessionId) &&
+      !isReadOnlySession(sessionId) &&
       !isLimitedChatSession(sessionId)
     ) {
       return Promise.resolve({
@@ -237,8 +255,8 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   return {
     canUseTool: gateAvatarTools(
       deps.sessionId,
-      gatePeerReadOnly(
-        deps.sessionId,
+      gateReadOnly(
+        deps,
         gateWorkflowReadOnly(
           deps.sessionId,
           approveLeadConsult(deps.sessionId, bridgeClaudeAsk(deps.sessionId, canUseTool))

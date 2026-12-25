@@ -1,7 +1,8 @@
 import { configuredClaudePermissionMode } from './claude-plan-approval-mode'
-import type {
-  AgentSessionAcquisition,
-  StructuredAgentSessionAcquireInput
+import {
+  AgentSessionAcquisitionRefusal,
+  type AgentSessionAcquisition,
+  type StructuredAgentSessionAcquireInput
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { openClaudeStreamJsonConnection } from './claude-stream-json-connection'
 import { botReviewHandoverFence } from '../avatar/avatar-launch-binding'
@@ -41,7 +42,13 @@ import { withObservedProviderExit } from '../native-chat/agent-session-wire/stru
 import { readClaudeTranscriptEntryUuid } from './claude-transcript-entry-uuid'
 import { persistClaudeTurnResumePoint } from './claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../observability/agent-session-instrumentation'
-import { resolveClaudeAcquisitionLaunch } from './claude-structured-acquisition-launch'
+import {
+  resolveClaudeAcquisitionLaunch,
+  type ClaudeAcquisitionLaunch
+} from './claude-structured-acquisition-launch'
+import { CLAUDE_READ_ONLY_TOOLS } from './claude-isolated-tool-access'
+import { reportedToolsProblem } from './claude-reported-tools'
+import { READ_ONLY_CHAT_REASON } from '../native-chat/read-only-session-gate'
 import { observeAvatarInitFrame } from '../avatar/avatar-launch-binding'
 import {
   bindClaudeConnectionJournalControls,
@@ -69,7 +76,10 @@ export async function acquireClaudeSession({
   let unbindReadingControl: (() => void) | undefined
   let liveSession: ClaudeSession | null = null
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    launched: Pick<
+      ClaudeAcquisitionLaunch,
+      'providerSessionId' | 'resumesTranscript' | 'readOnlyCallRefusal'
+    > | null = null
   // The CLI's own account of why it ended (stderr included): the only reason a user can act on.
   let childEnded: Error | null = null
   let conversationReset = false
@@ -104,6 +114,19 @@ export async function acquireClaudeSession({
       return
     }
     conversationReset ||= claudeContextResetKind(message) === 'conversation'
+    const toolsProblem = launched?.readOnlyCallRefusal
+      ? reportedToolsProblem(CLAUDE_READ_ONLY_TOOLS, message)
+      : null
+    if (toolsProblem) {
+      callbacks.deliver(attempt, sessionId, () =>
+        callbacks.handleExit(
+          sessionId,
+          attempt,
+          new AgentSessionAcquisitionRefusal(toolsProblem, 'isolationUnavailable')
+        )
+      )
+      return
+    }
     observeAvatarInitFrame(sessionId, message)
     const modelChanged =
       liveSession && init?.model ? observeClaudeExecutionModel(liveSession, init.model) : false
@@ -184,7 +207,15 @@ export async function acquireClaudeSession({
   }
   const emit = (event: Parameters<typeof callbacks.emit>[2]): void =>
     callbacks.deliver(attempt, sessionId, () => callbacks.emit(liveSession, input.events, event))
-  const { canUseTool, onUserDialog } = buildClaudePermissionCallbacks({ sessionId, prompts, emit })
+  const { canUseTool, onUserDialog } = buildClaudePermissionCallbacks({
+    sessionId,
+    prompts,
+    emit,
+    readOnlyCallRefusal: (tool, input) =>
+      launched?.readOnlyCallRefusal
+        ? launched.readOnlyCallRefusal(tool, input)
+        : READ_ONLY_CHAT_REASON
+  })
 
   try {
     const launch = await resolveClaudeAcquisitionLaunch({
