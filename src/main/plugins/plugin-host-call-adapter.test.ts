@@ -9,7 +9,7 @@ const manifest = pluginManifestSchema.parse(
     readFileSync(
       join(import.meta.dirname, '../../../plugins/project-resources/quirky-plugin.json'),
       'utf8'
-    )
+    ).replace('__FIRST_V2_HOST__', '2.0.0')
   )
 )
 const opens = (url: string, kind: 'desktop' | 'paired-device' = 'desktop') =>
