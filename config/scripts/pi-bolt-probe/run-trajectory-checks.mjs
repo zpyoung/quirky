@@ -22,6 +22,7 @@ import {
   WATCHED_EXTENSION
 } from './trajectory-chat.mjs'
 import { editAndRepeatCases } from './trajectory-edit-cases.mjs'
+import { signalsLeftPartial, signalsWith } from './trajectory-signals.mjs'
 
 const GAPS_DIR = path.join(import.meta.dirname, 'trajectory-gaps')
 /** A call that drops the extension's connection, at once or `after` a signal. */
@@ -191,13 +192,13 @@ const cases = [
     }
   },
   {
-    title: 'keeps a resumed session one attempt and starts another for its fork',
-    replies: Array.from({ length: 3 }, () => [
+    title: 'keeps a resumed session one attempt, starts another for its fork and resumes that',
+    replies: Array.from({ length: 4 }, () => [
       { toolCalls: [bash('true')] },
       { text: MARKER }
     ]).flat(),
     async run(chat) {
-      for (const [index, move] of [false, false, true].entries()) {
+      for (const [index, move] of [false, false, true, false].entries()) {
         if (move) {
           chat.moveTo('elsewhere')
         }
@@ -213,12 +214,12 @@ const cases = [
       assert.equal(fork.origin.parent.attempt, original.attempt)
       assert.equal(fork.gaps.filter(({ reason }) => reason === 'missing_parent_attempt').length, 0)
       const count = (attempt, type) => attempt.nodes.filter((node) => node.type === type).length
-      assert.deepEqual([count(original, 'tool'), count(fork, 'tool')], [2, 1])
-      assert.deepEqual([count(original, 'usage'), count(fork, 'usage')], [4, 2])
+      assert.deepEqual([count(original, 'tool'), count(fork, 'tool')], [2, 2])
+      assert.deepEqual([count(original, 'usage'), count(fork, 'usage')], [4, 4])
       const launches = (await chat.events()).filter(({ type }) => type === 'launch')
       assert.deepEqual(
         launches.map(({ origin }) => origin.kind),
-        ['new', 'resume', 'fork']
+        ['new', 'resume', 'fork', 'resume']
       )
       await assertSanitized(chat)
     }
@@ -731,13 +732,17 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
     if (!only) {
       const { piBoltVersion, platform } = await readVersions(command)
       const file = path.join(GAPS_DIR, `${piBoltVersion}-${platform}.json`)
-      const gaps = `${JSON.stringify({ piBoltVersion, platform, unknown: unknownFields(captured) }, null, 2)}\n`
+      const unknown = unknownFields(captured)
+      const gaps = `${JSON.stringify({ piBoltVersion, platform, unknown }, null, 2)}\n`
       if (write) {
         mkdirSync(GAPS_DIR, { recursive: true })
         writeFileSync(file, gaps)
       }
       await check(`leaves unknown on ${piBoltVersion} only what its record says`, async () => {
         assert.equal(gaps, readFileSync(file, 'utf8'))
+      })
+      await check(`lists as partial on ${piBoltVersion} exactly what it leaves unknown`, () => {
+        assert.deepEqual(signalsWith(piBoltVersion, 'partial'), signalsLeftPartial(unknown))
       })
     }
   } finally {
