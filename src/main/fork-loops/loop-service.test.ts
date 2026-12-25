@@ -9,7 +9,10 @@ import {
   type TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
-import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalCreate,
+  RuntimeTerminalWait
+} from '../../shared/runtime-terminal-contracts'
 import { LoopDatabase, type LoopInsert } from './loop-database'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
@@ -109,6 +112,9 @@ function createHarness(options: Options = {}) {
       prompts.push({ handle, prompt })
       return {}
     }),
+    waitForFreshWorkerComposer: async () => {
+      throw new Error('timeout')
+    },
     getTerminalHandleForPaneKey: (paneKey: string) => panes.get(paneKey)?.handle ?? null,
     getTerminalPtyIdForHandle: (handle: string) =>
       [...panes.values()].find((pane) => pane.handle === handle)?.ptyId ?? null,
@@ -468,6 +474,90 @@ describe('LoopService.create', () => {
   })
 })
 
+describe('LoopService first prompt to a just-launched agent', () => {
+  const waitOf = (answer: Partial<RuntimeTerminalWait>): RuntimeTerminalWait => ({
+    handle: 'term-1',
+    condition: 'tui-idle',
+    satisfied: false,
+    status: 'running',
+    exitCode: null,
+    ...answer
+  })
+  const TRUST_DIALOG = waitOf({ blockedReason: 'agent-trust-workspace' })
+  const COMPOSER = waitOf({ satisfied: true })
+
+  /** Answers each readiness poll in turn, recording the loop's state and prompt count before it. */
+  function scriptReadiness(
+    h: ReturnType<typeof createHarness>,
+    answers: (RuntimeTerminalWait | Error)[]
+  ) {
+    const polls: [string | undefined, number][] = []
+    const runtime: LoopServiceRuntime = h.runtime
+    runtime.waitForTerminal = async () => {
+      polls.push([h.store.listLoops()[0]?.state, h.prompts.length])
+      const answer = answers.shift() ?? COMPOSER
+      if (answer instanceof Error) {
+        throw answer
+      }
+      return answer
+    }
+    return polls
+  }
+
+  it.each([
+    ['created', async (h: ReturnType<typeof createHarness>) => (await h.service.create(INPUT)).id],
+    [
+      'reopened',
+      async (h: ReturnType<typeof createHarness>) => {
+        h.seed({ detached: true })
+        await h.service.openTab('loop-seed')
+        return (await h.service.resume('loop-seed')).id
+      }
+    ]
+  ])('waits for the composer of a %s agent, asking the user about a dialog', async (_how, open) => {
+    const h = createHarness()
+    const polls = scriptReadiness(h, [new Error('timeout'), TRUST_DIALOG, COMPOSER])
+
+    const id = await open(h)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(polls).toEqual([
+      ['running', 0],
+      ['running', 0],
+      ['needs-you', 0]
+    ])
+    expect(h.prompts.map((sent) => sent.handle)).toEqual(['term-1'])
+    expect(h.notifications).toEqual(['needs-you', 'completed'])
+    expect(h.runtime.launchAgentTerminal).toHaveBeenCalledTimes(1)
+  })
+
+  it('prompts a live agent that never signals it is ready, without relaunching it', async () => {
+    const h = createHarness()
+    const runtime: LoopServiceRuntime = h.runtime
+    runtime.waitForTerminal = async (_handle, options) => {
+      h.state.clock += options?.timeoutMs ?? 0
+      throw new Error('timeout')
+    }
+
+    const { id } = await h.service.create(INPUT)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(h.prompts.map((sent) => sent.handle)).toEqual(['term-1'])
+    expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
+  })
+
+  it('stops needing the user once the agent showing the dialog exits', async () => {
+    const h = createHarness()
+    const polls = scriptReadiness(h, [TRUST_DIALOG, waitOf({ status: 'exited' }), COMPOSER])
+
+    const { id } = await h.service.create(INPUT)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(polls.map(([state]) => state)).toEqual(['running', 'needs-you', 'running'])
+    expect(h.prompts.map((sent) => sent.handle)).toEqual(['term-2'])
+  })
+})
+
 describe('LoopService lazy database', () => {
   it('does not open the database until the first call', () => {
     const h = createHarness()
@@ -523,6 +613,11 @@ describe('LoopService.start reconcile', () => {
   it('reruns the interrupted iteration in the existing pane when it is still live', async () => {
     const h = createHarness()
     h.addPane('tab-0:leaf-0', 'term-0', 'pty-0')
+    const runtime: LoopServiceRuntime = h.runtime
+    // a long-running agent owes no launch readiness, so a wait for it must not cost the pane
+    runtime.waitForTerminal = async () => {
+      throw new Error('never became ready')
+    }
     h.seed({ state: 'running', pauseReason: undefined })
     h.store.insertIteration('loop-seed', { n: 1, attempt: 0, promptSent: 'p', startedAt: 1 })
     h.service.start()

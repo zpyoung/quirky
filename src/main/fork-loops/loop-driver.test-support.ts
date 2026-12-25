@@ -171,6 +171,9 @@ export function createHarness(options: {
         return {}
       }
     ),
+    waitForFreshWorkerComposer: async () => {
+      throw new Error('timeout')
+    },
     waitForTerminal: async (handle: string) => ({
       handle,
       condition: 'tui-idle' as const,

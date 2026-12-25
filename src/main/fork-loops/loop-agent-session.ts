@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type { IterationPhase, NeedsYouReason } from '../../shared/fork-loops/loop-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { RuntimeTerminalWait } from '../../shared/runtime-terminal-contracts'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { isAgentPromptStalledError } from '../runtime/agent-prompt-submission-verification'
+import {
+  waitForWorkerStartComposer,
+  type LaunchedAgentReadinessRuntime
+} from '../runtime/launched-agent-composer-readiness'
 import {
   LoopRuntimeUnavailableError,
   relaunchAgentInNewTab,
@@ -194,10 +199,13 @@ export async function relaunchLoopAgent(
 
 export type AgentReadyArgs = {
   runtime: LoopDriverRuntime
+  agent: TuiAgent
   handle: string
   ptyId?: string
   signal: AbortSignal
+  /** How often an open dialog is checked again. */
   pollMs?: number
+  sleep?(ms: number, signal: AbortSignal): Promise<void>
   now(): number
   onBlocked(reason: NeedsYouReason): void
   onUnblocked(): void
@@ -207,11 +215,26 @@ export type AgentReadiness = 'ready' | 'crashed' | 'aborted' | 'unverifiable'
 
 /** `crashed` only when the host positively reports the PTY exited; lost contact stays `unverifiable`. */
 function readinessFailure(args: AgentReadyArgs): 'crashed' | 'unverifiable' {
-  const read = args.runtime.getPtyLivenessVerdict
-  if (!args.ptyId || typeof read !== 'function') {
-    return 'crashed'
+  return ptyStatus(args) === 'unverifiable' ? 'unverifiable' : 'crashed'
+}
+
+function ptyStatus(args: AgentReadyArgs): PtyLivenessVerdict['status'] | undefined {
+  return args.ptyId ? args.runtime.getPtyLivenessVerdict?.(args.ptyId)?.status : undefined
+}
+
+/**
+ * The verdict on an agent that gave no ready signal and shows no dialog. Some agents never signal,
+ * so a live one is sent its prompt, unless a shell is in front and would run that prompt.
+ */
+async function silentAgentReadiness(args: AgentReadyArgs): Promise<AgentReadiness> {
+  if (!args.ptyId || ptyStatus(args) !== 'live') {
+    return readinessFailure(args)
   }
-  return read.call(args.runtime, args.ptyId)?.status === 'unverifiable' ? 'unverifiable' : 'crashed'
+  const foreground = await args.runtime.readLaunchedAgentForeground?.(args.ptyId, args.agent)
+  if (args.signal.aborted) {
+    return 'aborted'
+  }
+  return foreground === 'shell' ? 'crashed' : 'ready'
 }
 
 /**
@@ -219,50 +242,82 @@ function readinessFailure(args: AgentReadyArgs): 'crashed' | 'unverifiable' {
  * failure is `unverifiable` when the PTY's host cannot confirm the agent is gone.
  */
 export async function awaitAgentReady(args: AgentReadyArgs): Promise<AgentReadiness> {
-  const { runtime, signal } = args
-  if (typeof runtime.waitForTerminal !== 'function') {
+  const { runtime, handle, signal } = args
+  if (
+    typeof runtime.waitForTerminal !== 'function' ||
+    typeof runtime.waitForFreshWorkerComposer !== 'function'
+  ) {
     return 'ready'
   }
+  const composer: LaunchedAgentReadinessRuntime = {
+    waitForTerminal: runtime.waitForTerminal.bind(runtime),
+    waitForFreshWorkerComposer: runtime.waitForFreshWorkerComposer.bind(runtime)
+  }
+  const sleep = args.sleep ?? abortableSleep
   const deadline = args.now() + AGENT_READY_TIMEOUT_MS
   let blocked = false
-  while (args.now() < deadline || blocked) {
+  const leaveBlocked = (): void => {
+    if (blocked) {
+      args.onUnblocked()
+    }
+  }
+  while (!signal.aborted) {
+    let wait: RuntimeTerminalWait | null
+    try {
+      // not sliced: some agents and dialogs are read only by a sweep that restarts with each wait
+      const timeoutMs = blocked ? AGENT_READY_TIMEOUT_MS : Math.max(1, deadline - args.now())
+      wait = await waitForWorkerStartComposer(composer, handle, args.agent, timeoutMs, signal)
+    } catch (error) {
+      if (signal.aborted) {
+        return 'aborted'
+      }
+      const timedOut = errorMessage(error) === 'timeout'
+      if (args.now() < deadline) {
+        if (!timedOut) {
+          leaveBlocked()
+          return readinessFailure(args)
+        }
+        if (!blocked) {
+          continue
+        }
+      }
+      // a wait on the composer marker alone does not report a dialog, so look for one
+      wait = await composer
+        .waitForTerminal(handle, {
+          condition: 'tui-idle',
+          timeoutMs: 1,
+          signal,
+          launchReadiness: true
+        })
+        .catch(() => null)
+    }
     if (signal.aborted) {
       return 'aborted'
     }
-    let wait: RuntimeTerminalWait
-    try {
-      wait = await runtime.waitForTerminal(args.handle, {
-        condition: 'tui-idle',
-        timeoutMs: args.pollMs ?? DEFAULT_POLL_MS,
-        signal,
-        launchReadiness: true
-      })
-    } catch (error) {
-      if (errorMessage(error) !== 'timeout') {
-        return signal.aborted ? 'aborted' : readinessFailure(args)
-      }
-      continue
+    if (wait === null) {
+      leaveBlocked()
+      return silentAgentReadiness(args)
     }
     if (wait.status === 'exited') {
+      leaveBlocked()
       return 'crashed'
     }
     if (wait.satisfied) {
-      if (blocked) {
-        args.onUnblocked()
-      }
+      leaveBlocked()
       return 'ready'
     }
     if (wait.blockedReason && !blocked) {
       blocked = true
       args.onBlocked(wait.blockedReason)
     }
+    // the runtime answers at once while a dialog is up, so without a pause this would never yield
+    await sleep(args.pollMs ?? DEFAULT_POLL_MS, signal)
   }
-  return readinessFailure(args)
+  return 'aborted'
 }
 
 export type LaunchedAgentArgs = Omit<AgentReadyArgs, 'handle' | 'ptyId'> & {
   pane: PaneRef
-  sleep?(ms: number, signal: AbortSignal): Promise<void>
   onPhase(phase: IterationPhase): void
   onHoldStart(): void
   onHoldEnd(): void
@@ -272,7 +327,7 @@ export type LaunchedAgentArgs = Omit<AgentReadyArgs, 'handle' | 'ptyId'> & {
 export async function awaitLaunchedAgent(
   args: LaunchedAgentArgs
 ): Promise<Exclude<AgentReadiness, 'unverifiable'>> {
-  const { pane, sleep, onPhase, onHoldStart, onHoldEnd, ...ready } = args
+  const { pane, onPhase, onHoldStart, onHoldEnd, ...ready } = args
   for (;;) {
     const readiness = await awaitAgentReady({ ...ready, handle: pane.handle, ptyId: pane.ptyId })
     if (readiness !== 'unverifiable') {
@@ -284,7 +339,7 @@ export async function awaitLaunchedAgent(
       pane,
       signal: args.signal,
       pollMs: args.pollMs,
-      sleep
+      sleep: args.sleep
     })
     onHoldEnd()
     if (held !== 'live') {

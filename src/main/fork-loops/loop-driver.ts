@@ -53,8 +53,8 @@ export class LoopDriver {
   private stopRequested: 'after-iteration' | 'now' | null = null
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
-  private sessionUsed = false
-  private preambleSent = false
+  /** `starting` until a just-launched agent shows its composer, `used` once it took a prompt. */
+  private session: 'starting' | 'unused' | 'used' = 'unused'
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
@@ -84,10 +84,13 @@ export class LoopDriver {
     return this.unverifiableSinceMs
   }
 
-  /** Starts the decide-act loop if it is not already running. */
-  start(): void {
+  /** Starts the decide-act loop. With `paneJustLaunched`, the first prompt waits for the composer. */
+  start(options: { paneJustLaunched?: boolean } = {}): void {
     if (this.running || this.disposed) {
       return
+    }
+    if (options.paneJustLaunched) {
+      this.session = 'starting'
     }
     this.running = true
     this.runningSince = this.now()
@@ -142,8 +145,7 @@ export class LoopDriver {
       return false
     }
     const pending = launch().then(() => {
-      this.sessionUsed = false
-      this.preambleSent = false
+      this.session = 'starting'
     })
     this.reopening = pending.catch(() => undefined)
     try {
@@ -398,25 +400,26 @@ export class LoopDriver {
     }
 
     let pane = resolvePane(this.deps.runtime, loop.paneKey)
-    if (!pane || isRetry || (freshSession && this.sessionUsed)) {
+    if (!pane || isRetry || (freshSession && this.session === 'used')) {
       this.commit({}, 'relaunching')
       try {
         const launched = await relaunchLoopAgent(this.deps.runtime, loop, pane)
-        this.commit(
+        loop = this.commit(
           { tabId: launched.tabId, paneKey: launched.paneKey, ptyId: launched.ptyId },
           'sending'
         )
         pane = { handle: launched.handle, ptyId: launched.ptyId }
         ctx.error = launched.closeError
-        loop = this.row()
         ctx.loop = loop
-        this.sessionUsed = false
-        this.preambleSent = false
+        this.session = 'starting'
       } catch (error) {
         return this.endIteration(ctx, { kind: 'crashed', exitCode: null }, errorMessage(error))
       }
+    }
+    if (this.session === 'starting') {
       const ready = await awaitLaunchedAgent({
         pane,
+        agent: loop.agent,
         ...this.paneWatch(),
         now: this.now,
         onBlocked: (reason) => this.enterNeedsYou(reason),
@@ -428,15 +431,16 @@ export class LoopDriver {
           exitCode: null
         })
       }
+      this.session = 'unused'
     }
 
-    const freshForUsage = !this.sessionUsed
+    const freshForUsage = this.session !== 'used'
     const delivery = await deliverIterationPrompt({
       deps: this.deps,
       ctx,
       item,
       pane,
-      includePreamble: !this.preambleSent,
+      includePreamble: this.session !== 'used',
       history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
       ...this.paneWatch(),
@@ -450,8 +454,7 @@ export class LoopDriver {
         delivery.kind === 'failed' ? delivery.message : undefined
       )
     }
-    this.sessionUsed = true
-    this.preambleSent = true
+    this.session = 'used'
     this.commit({}, 'working')
 
     const settlement = await observeUntilSettled({
