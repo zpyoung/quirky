@@ -1,6 +1,8 @@
 import { datasetsPanel } from './datasets-panel.js'
+import { experimentsPanel } from './experiments-panel.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
+import experimentTexts from './translations-experiments.json'
 import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
 import verificationTexts from './translations-verification.json'
@@ -20,6 +22,11 @@ export const SECTIONS = [
     texts: [outcomeTexts, verificationTexts]
   },
   { id: 'datasets', nameKey: 'datasets', panel: datasetsPanel, texts: [] },
-  { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [] }
-  // experiments, with the texts of its trade-offs too
+  { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [] },
+  {
+    id: 'experiments',
+    nameKey: 'experiments.tab',
+    panel: experimentsPanel,
+    texts: [experimentTexts]
+  }
 ]

@@ -60,12 +60,14 @@ it('offers only the sections that exist, and each reads its own data', async () 
     'Overview',
     'Outcomes',
     'Datasets',
-    'Reviewers'
+    'Reviewers',
+    'Experiments'
   ])
   for (const [name, command] of [
     ['Outcomes', 'outcomes.read'],
     ['Datasets', 'datasets.read'],
-    ['Reviewers', 'reviews.read']
+    ['Reviewers', 'reviews.read'],
+    ['Experiments', 'experiments.read']
   ]) {
     asked = []
     press(name)
