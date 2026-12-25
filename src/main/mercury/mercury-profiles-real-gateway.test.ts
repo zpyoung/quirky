@@ -173,6 +173,7 @@ describe.skipIf(!SIGNED_LANE && (BINARY === '' || process.platform !== 'darwin')
       ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n'],
       ['bot-spend-grantless', '# Helper\n\nWatch the spending.\n'],
       ['bot-migrate', '# Helper\n\nMove with me.\n'],
+      ['bot-consent', '# Helper\n\nWait for consent.\n'],
       ['bot-rotate', '# Helper\n\nKeep going.\n'],
       ['bot-rotate-sibling', '# Helper\n\nKeep going.\n']
     ])
