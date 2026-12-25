@@ -26,50 +26,63 @@ function userText(message: object): string {
   return Array.isArray(content) ? content.map(textOf).join('\n') : String(content)
 }
 
-const answerKey = (message: object, text: string): string =>
-  `${'timestamp' in message ? String(message.timestamp) : ''}:${text}`
+const writtenAt = (message: object): number | null =>
+  'timestamp' in message && typeof message.timestamp === 'number' ? message.timestamp : null
 
 /** Puts what Quirky holds about an answer right behind the message that brought it. Nothing here is
  *  saved into the chat, and no other message, tool result or view is ever looked at. */
 export function followUps(bridge: HarnessModuleBridge<'present'>): void {
-  /** What each answer was given, so later requests repeat it word for word. */
+  /** What each answer was given, so later requests repeat it word for word. Quirky keeps it too, for
+   *  when this program starts again. */
   const given = new Map<string, string | null>()
   bridge.onTurnedOff(() => given.clear())
 
-  const lookUp = async (text: string): Promise<string | null> => {
+  const recordFor = async (message: object, workedSince: boolean): Promise<string | null> => {
+    const text = userText(message)
+    const start = text.indexOf(ANSWER_START)
+    if (start === -1) {
+      return null
+    }
+    const at = writtenAt(message)
+    const key = `${at}:${text}`
+    const known = given.get(key)
+    if (known !== undefined) {
+      return known
+    }
+    const params = { text: text.slice(start, start + LOOKED_UP), at, workedSince }
+    let told: string | null
     try {
-      const found = await bridge.request('answer', { text }, { timeoutMs: ANSWER_MS })
-      return found.text
+      told = (await bridge.request('answer', params, { timeoutMs: ANSWER_MS })).text
     } catch (error) {
       // A Quirky that knows no such request never asked anything through a report.
-      return error instanceof HarnessBridgeError && error.code === 'unknown-message'
-        ? null
-        : NOT_CHECKED
+      const neverAsked = error instanceof HarnessBridgeError && error.code === 'unknown-message'
+      if (workedSince && !neverAsked) {
+        // Quirky may still have what it said then, so the next request asks again.
+        return NOT_CHECKED
+      }
+      told = neverAsked ? null : NOT_CHECKED
     }
+    given.set(key, told)
+    return told
   }
 
   bridge.hook('context', async ({ messages }) => {
-    // Checked once, before the agent acts on it: afterwards its own work has changed the files.
-    const settledUntil = messages.findLastIndex((message) =>
+    // An answer is checked once, before the agent acts on it: its own work changes the files.
+    const workedUntil = messages.findLastIndex((message) =>
       ['assistant', 'toolResult'].includes(String(roleOf(message)))
     )
-    const built: object[] = []
-    for (const [index, message] of messages.entries()) {
-      built.push(message)
-      const text = userText(message)
-      const start = text.indexOf(ANSWER_START)
-      if (start === -1) {
-        continue
-      }
-      const key = answerKey(message, text)
-      if (!given.has(key) && index > settledUntil) {
-        given.set(key, await lookUp(text.slice(start, start + LOOKED_UP)))
-      }
-      const told = given.get(key)
-      if (told) {
-        built.push({ role: 'user', content: [{ type: 'text', text: told }], timestamp: 0 })
-      }
-    }
-    return built.length > messages.length ? { messages: built } : undefined
+    const records = await Promise.all(
+      messages.map((message, index) => recordFor(message, index < workedUntil))
+    )
+    return records.some(Boolean)
+      ? {
+          messages: messages.flatMap((message, index) => {
+            const text = records[index]
+            return text
+              ? [message, { role: 'user', content: [{ type: 'text', text }], timestamp: 0 }]
+              : [message]
+          })
+        }
+      : undefined
   })
 }

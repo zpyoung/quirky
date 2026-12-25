@@ -18,7 +18,7 @@ export type DecisionForm = {
 }
 
 /** What a chat shows for a row, and so what an answer to it says was chosen. */
-export const rowLabel = ({ id, label }: { id: string; label: string }): string => `${id} · ${label}`
+const rowLabel = ({ id, label }: { id: string; label: string }): string => `${id} · ${label}`
 
 const field = (question: ViewFieldQuestion): ViewNode => ({
   type: 'field',

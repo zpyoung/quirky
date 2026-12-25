@@ -1,6 +1,6 @@
 // Publishes a report an agent wrote as one summary and one view of its own chat.
 
-import type { z } from 'zod'
+import { z } from 'zod'
 import { PRESENT_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import {
   adaptReport,
@@ -10,11 +10,13 @@ import {
 } from '../../../shared/harness-bridge/present-report'
 import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import { reportAsWritten, reportViewId } from '../../native-chat/evidence-cards/report-view-id'
 import {
   answersIn,
   followUpText,
   proposalSchema,
+  reportDigest,
   type AnsweredProposal,
   type Proposal
 } from './decision-follow-up'
@@ -24,7 +26,11 @@ const { requests } = PRESENT_CONTRACT
 // Judging a large repository takes a while, and the tool waits four seconds for its answer.
 const CHECKS_LIMIT_MS = 2000
 const PROPOSAL = 'asked'
+const TOLD = 'told'
+/** What the agent was given beside one message, which nothing after it may change. */
+const toldSchema = z.object({ message: z.string(), text: z.string().nullable() })
 type PresentCall = z.infer<typeof requests.receipt.params>
+type AnswerCall = z.infer<typeof requests.answer.params>
 type PublishCall = z.infer<typeof requests.publish.params>
 type Published = z.infer<typeof requests.publish.result>
 type Receipt = Extract<Published, { status: 'shown' }>['receipt']
@@ -91,6 +97,7 @@ async function publish(params: PublishCall, call: HostModuleCall): Promise<Publi
       template: asking.template,
       title: asking.spec.title,
       decision: asking.decision,
+      report: reportDigest(asking.spec),
       files
     })
       ? asking
@@ -135,15 +142,13 @@ async function receipt(
       }
 }
 
-async function answer(
-  { text }: z.infer<typeof requests.answer.params>,
+/** What Quirky holds about the answers in `text`, or null when it carries none. */
+async function followUpOf(
+  { text, workedSince }: AnswerCall,
+  views: ChatReports,
   call: HostModuleCall
-): Promise<z.infer<typeof requests.answer.result>> {
-  const { views } = call
+): Promise<string | null> {
   const asked = proposals(call).toReversed()
-  if (!views || asked.length === 0) {
-    return { text: null }
-  }
   const answered: AnsweredProposal[] = []
   for (const [index, proposal] of asked.entries()) {
     const found = await views.answer(proposal.viewId)
@@ -151,15 +156,33 @@ async function answer(
       const newerReport = asked
         .slice(0, index)
         .some(({ template, title }) => template === proposal.template && title === proposal.title)
-      answered.push({ proposal, answer: found, newerReport })
+      answered.push({ proposal, answer: found, newerReport, tooLate: workedSince })
     }
   }
   const carried = answersIn(text, answered)
   if (carried.length === 0) {
+    return null
+  }
+  const files = workedSince ? null : await workspaceFiles(call)
+  return carried.map((each) => followUpText(each, files)).join('\n\n')
+}
+
+async function answer(
+  params: AnswerCall,
+  call: HostModuleCall
+): Promise<z.infer<typeof requests.answer.result>> {
+  const message = reportViewId([params.at, params.text])
+  const told = call.reported(TOLD, toldSchema).findLast((each) => each.message === message)
+  // The first check stands: the agent's own work has changed the files since.
+  if (params.workedSince && told) {
+    return { text: told.text }
+  }
+  if (!call.views || proposals(call).length === 0) {
     return { text: null }
   }
-  const files = await workspaceFiles(call)
-  return { text: carried.map((each) => followUpText(each, files)).join('\n\n') }
+  const text = await followUpOf(params, call.views, call)
+  call.remember(TOLD, reportViewId([message, text]), { message, text })
+  return { text }
 }
 
 export const present = defineHostModule(PRESENT_CONTRACT, {

@@ -4,18 +4,21 @@
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { joinStoredViewSpec } from '../../../shared/view-spec/stored-view-spec'
 import { viewInteractionState } from '../../../shared/view-spec/view-interaction-record'
 import type { AcceptedViewReply } from '../../../shared/view-spec/view-interaction-types'
 import { viewReplyMessage } from '../../../shared/view-spec/view-reply-message'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { summaryIdentity } from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
-import { isVisual, visualIdentity } from './structured-agent-session-visuals'
+import { isVisual, storedContent, visualIdentity } from './structured-agent-session-visuals'
 
 export type ReportAnswer = {
   reply: AcceptedViewReply
   /** The message that carries the answer to the agent, word for word. */
   text: string
+  /** The view's spec as the person answered it; no revision is taken after that. */
+  report: unknown
   /** The agent that asked is no longer the one that reads the answer. */
   superseded: boolean
   /** The person also wrote something else since the report was shown. */
@@ -69,6 +72,7 @@ export function createReportAnswers(deps: ReportAnswersDeps): SessionReportAnswe
       return {
         reply,
         text,
+        report: joinStoredViewSpec(storedContent(body), body.interaction),
         superseded: isViewSuperseded(journal, deps.record(), viewId),
         wroteSince: items.some((item) => {
           const said = item.sequence > shownAt ? messageText(item.body) : null

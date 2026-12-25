@@ -206,7 +206,13 @@ export const PRESENT_CONTRACT = {
     /** What Quirky holds about the answers in a message that is about to reach the model; null when
      *  it is no answer to a report of this chat. `text` only finds them and proves nothing. */
     answer: {
-      params: z.object({ text: z.string().max(PRESENT_ANSWER_LENGTH) }),
+      params: z.object({
+        text: z.string().max(PRESENT_ANSWER_LENGTH),
+        /** When the message was written, which tells two with the same words apart. */
+        at: z.number().nullable(),
+        /** The agent has already gone on from it: Quirky repeats what it said then. */
+        workedSince: z.boolean()
+      }),
       result: z.object({ text: z.string().nullable() })
     }
   },

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { adaptReport } from '../../../shared/harness-bridge/present-report'
+import type { ViewSpec } from '../../../shared/view-spec/view-spec-types'
 import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { createReportAnswers } from './structured-agent-session-report-answers'
@@ -47,7 +48,7 @@ const answersOf = (takesAnswers = true) =>
     journal: async () => journal
   })
 
-async function show(asks = true): Promise<void> {
+async function show(asks = true): Promise<ViewSpec> {
   const report = {
     template: 'plan.v1',
     title: 'Plan',
@@ -64,6 +65,7 @@ async function show(asks = true): Promise<void> {
     journal: async () => journal
   })
   await views.open({ viewId: VIEW, spec, summary, signal: new AbortController().signal })
+  return spec
 }
 
 const says = (role: 'user' | 'assistant', text: string) =>
@@ -101,7 +103,7 @@ async function accept(): Promise<void> {
 }
 
 it('has an answer once the view holds one, whatever the messages of the chat say', async () => {
-  await show()
+  const report = await show()
   expect(await answersOf().asks(VIEW)).toBe(true)
   await says('assistant', ANSWER)
   await says('user', ANSWER)
@@ -110,6 +112,7 @@ it('has an answer once the view holds one, whatever the messages of the chat say
   await accept()
   expect(await answersOf().answer(VIEW)).toMatchObject({
     text: ANSWER,
+    report,
     superseded: false,
     wroteSince: false,
     reply: { fields: [{ id: 'choice', value: ['test'] }] }

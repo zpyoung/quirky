@@ -3,13 +3,39 @@ import { PRESENT_ANSWER_LENGTH } from '../../../shared/harness-bridge/harness-mo
 import type { ViewReplyField } from '../../../shared/view-spec/view-interaction-types'
 import { viewReplyMessage } from '../../../shared/view-spec/view-reply-message'
 import type { ReportAnswer } from '../../native-chat/agent-session-wire/structured-agent-session-report-answers'
-import { answersIn, followUpText, type AnsweredProposal, type Proposal } from './decision-follow-up'
+import {
+  answersIn,
+  followUpText,
+  reportDigest,
+  type AnsweredProposal,
+  type Proposal
+} from './decision-follow-up'
+
+const ROWS = [
+  { value: 'test', label: 'test · Add a test' },
+  { value: 'fix', label: 'fix · Fix it', description: 'needs test' },
+  { value: 'docs', label: 'docs · Write it down' }
+]
+
+/** The parts of a view that a person chooses from. */
+const shown = ({ question = 'Which steps?', options = ROWS, cells = ['now', 'later'] } = {}) => ({
+  title: 'Plan',
+  interaction: { version: 1, mode: 'form', text: 'Which steps? Choose any.' },
+  root: {
+    type: 'stack',
+    children: [
+      { type: 'matrix', props: { columns: ['Before', 'After'], rows: [{ label: 'test', cells }] } },
+      { type: 'field', props: { question: { id: 'choice', question, options } } }
+    ]
+  }
+})
 
 const PLAN: Proposal = {
   viewId: 'view-1',
   template: 'plan.v1',
   title: 'Plan',
   files: 'files-1',
+  report: reportDigest(shown()),
   decision: {
     v: 1,
     choose: 'many',
@@ -35,6 +61,7 @@ function answered(
       return `${id} · ${row?.label}`
     }),
     note,
+    report = shown(),
     ...more
   }: Partial<AnsweredProposal> &
     Partial<ReportAnswer> & { labels?: string[]; note?: string; proposal?: Proposal } = {}
@@ -57,9 +84,11 @@ function answered(
   return {
     proposal,
     newerReport: more.newerReport ?? false,
+    tooLate: more.tooLate ?? false,
     answer: {
       reply,
       text: carried?.type === 'text' ? carried.text : '',
+      report,
       superseded: more.superseded ?? false,
       wroteSince: more.wroteSince ?? false
     }
@@ -76,6 +105,11 @@ describe('what the agent is told about a choice', () => {
     expect(told).toContain('passes no check and answers no permission request')
     expect(told).toContain('full access')
     expect(told).not.toContain(ASK_FIRST)
+  })
+
+  it('minds no other order of the rows', () => {
+    const report = shown({ options: ROWS.toReversed() })
+    expect(followUpText(answered(['test'], { report }), 'files-1')).not.toContain(ASK_FIRST)
   })
 
   it('takes an empty choice for a choice', () => {
@@ -108,16 +142,47 @@ describe('what the agent is told about a choice', () => {
       'newer version of this report'
     ],
     [
-      'a row that was reworded under its id',
-      answered(['test'], { labels: ['test · Delete the tests'] }),
+      'a question that was turned around',
+      answered(['test'], { report: shown({ question: 'Which steps should be left out?' }) }),
       'files-1',
-      'the rows may mean something else'
+      'the question or its rows may mean something else'
+    ],
+    [
+      'a row that was reworded under its id',
+      answered([], {
+        report: shown({
+          options: [{ value: 'test', label: 'test · Delete the tests' }, ...ROWS.slice(1)]
+        })
+      }),
+      'files-1',
+      'the question or its rows may mean something else'
+    ],
+    [
+      'a row that was taken away and not chosen',
+      answered(['test'], { report: shown({ options: ROWS.slice(0, 2) }) }),
+      'files-1',
+      'the question or its rows may mean something else'
     ],
     [
       'a row Quirky never stored',
-      answered(['deploy'], { labels: ['deploy · Ship it'] }),
+      answered(['deploy'], {
+        labels: ['deploy · Ship it'],
+        report: shown({ options: [...ROWS, { value: 'deploy', label: 'deploy · Ship it' }] })
+      }),
       'files-1',
-      'the rows may mean something else'
+      'the question or its rows may mean something else'
+    ],
+    [
+      'cells that changed places in the report above it',
+      answered(['test'], { report: shown({ cells: ['later', 'now'] }) }),
+      'files-1',
+      'the question or its rows may mean something else'
+    ],
+    [
+      'an answer the agent went on from unchecked',
+      answered(['test'], { tooLate: true }),
+      null,
+      'Work went on after this answer'
     ]
   ])('sends the agent back to the person over %s', (_what, choice, files, because) => {
     const told = followUpText(choice, files)

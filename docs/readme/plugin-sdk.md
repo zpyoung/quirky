@@ -806,8 +806,9 @@ runs, and nothing is written to the workspace.
   after a restart or from two devices. When it reaches the model, the extension asks Quirky for its
   record of it (`answer`) and puts that behind the message. Quirky reads the chosen ids from the
   question it stored, and names the rows that weren't chosen. It has the agent ask first, in ordinary
-  text, when a chosen row needs one that wasn't chosen, when files or the report changed since it was
-  shown, or when another agent asked. A tool's output or the agent's own words are never an answer.
+  text, when a chosen row needs one that wasn't chosen, when another agent asked, or when files or the
+  report changed since it was shown. Only a new order of the rows doesn't count as a change. Quirky
+  keeps what it said and repeats it for later requests, also after a restart. A tool's output or the agent's own words are never an answer.
   A choice marks no check as passed and answers no permission request. Pi-Bolt's tools run with full
   access and Quirky doesn't hold them to the choice, which the record says as well.
 - **Without a form**, the report stays as it is without `ask`, and the tool tells the model to ask

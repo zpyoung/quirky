@@ -301,8 +301,13 @@ export type HarnessModuleMessages = {
       }
       receipt: { params: PresentCall; result: { receipt: ViewReceipt | null; asks?: true } }
       /** What Quirky holds about the answers in a message of the person: what was chosen, what was
-       *  not, and what changed since. Null when it holds none. At most 16,000 characters. */
-      answer: { params: { text: string }; result: { text: string | null } }
+       *  not, and what changed since. Null when it holds none. `text` is at most 16,000 characters,
+       *  and `at` is the message's own time. With `workedSince` the agent has gone on from the
+       *  message, so Quirky repeats what it said before that. */
+      answer: {
+        params: { text: string; at: number | null; workedSince: boolean }
+        result: { text: string | null }
+      }
     }
     events: Record<never, never>
     commands: Record<never, never>

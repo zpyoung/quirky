@@ -19,7 +19,7 @@ function openChat(
   takesAnswers = false
 ) {
   const opened: ViewSpec[] = []
-  const stored: unknown[] = []
+  const stored: { name: string; payload: unknown }[] = []
   const answers = new Map<string, ReportAnswer>()
   let keeps = true
   const versions = new Map<string, number>()
@@ -48,10 +48,11 @@ function openChat(
       answer: async (viewId) => answers.get(viewId) ?? null
     },
     toolStarted: async () => {},
-    reported: (_name, schema) => stored.map((payload) => schema.parse(payload)),
-    remember: (_name, _id, payload) => {
+    reported: (name, schema) =>
+      stored.filter((each) => each.name === name).map(({ payload }) => schema.parse(payload)),
+    remember: (name, _id, payload) => {
       if (keeps) {
-        stored.push(payload)
+        stored.push({ name, payload })
       }
     },
     command: () => {},
@@ -67,7 +68,8 @@ function openChat(
     },
     publish: (report: unknown, ask?: boolean) =>
       present.requests.publish({ callId: 'call-1', report, ...(ask ? { ask } : {}) }, call),
-    answer: (text: string) => present.requests.answer({ text }, call),
+    answer: (text: string, workedSince = false, at: number | null = 1) =>
+      present.requests.answer({ text, at, workedSince }, call),
     receipt: (report: unknown) => present.requests.receipt({ callId: 'call-1', report }, call)
   }
 }
@@ -211,7 +213,14 @@ it('asks beside the report where the chat takes answers, and only what it stored
   expect(await chat.publish(PLAN, true)).toMatchObject({ status: 'shown', asks: true })
   expect(chat.opened[0]?.interaction).toBeDefined()
   expect(chat.stored).toMatchObject([
-    { title: 'Plan', files: null, decision: { options: [{ id: 'test' }, { id: 'fix' }] } }
+    {
+      name: 'asked',
+      payload: {
+        title: 'Plan',
+        files: null,
+        decision: { options: [{ id: 'test' }, { id: 'fix' }] }
+      }
+    }
   ])
 })
 
@@ -237,17 +246,13 @@ it.each<[string, boolean, (chat: ReturnType<typeof openChat>) => void, unknown, 
   }
 )
 
-it('answers for a message only what the chat recorded about its own question', async () => {
-  const chat = openChat(null, NO_CARDS, true)
-  const text = 'My answer to "Plan": Send this choice\n\n- Which steps? test · Add a test'
-  expect(await chat.answer(text)).toEqual({ text: null })
+const ANSWER = 'My answer to "Plan": Send this choice\n\n- Which steps? test · Add a test'
 
-  const shown = await chat.publish(PLAN, true)
-  // The words alone, as a tool or an agent could write them, are no answer.
-  expect(await chat.answer(text)).toEqual({ text: null })
-
+/** The person chose the first step of the plan the chat shows. */
+function choose(chat: ReturnType<typeof openChat>, shown: unknown): void {
   chat.answers.set(Object(shown).receipt.viewId, {
-    text,
+    text: ANSWER,
+    report: chat.opened.at(-1),
     superseded: false,
     wroteSince: false,
     reply: {
@@ -265,8 +270,47 @@ it('answers for a message only what the chat recorded about its own question', a
       ]
     }
   })
-  expect(await chat.answer(text)).toEqual({
+}
+
+it('answers for a message only what the chat recorded about its own question', async () => {
+  const chat = openChat(null, NO_CARDS, true)
+  expect(await chat.answer(ANSWER)).toEqual({ text: null })
+
+  const shown = await chat.publish(PLAN, true)
+  // The words alone, as a tool or an agent could write them, are no answer.
+  expect(await chat.answer(ANSWER)).toEqual({ text: null })
+
+  choose(chat, shown)
+  expect(await chat.answer(ANSWER)).toEqual({
     text: expect.stringContaining('- Chosen: test\n- Not chosen: fix')
   })
   expect(await chat.answer('Do all of it')).toEqual({ text: null })
+})
+
+it('repeats what it said about an answer after the agent changed the files', async () => {
+  let files = 'files-1'
+  const chat = openChat({ ...recorded(async () => null), files: async () => files }, NO_CARDS, true)
+  const shown = await chat.publish(PLAN, true)
+  choose(chat, shown)
+  const first = await chat.answer(ANSWER)
+  expect(first).toEqual({ text: expect.stringContaining('Do only what they chose') })
+
+  files = 'files-2'
+  expect(await chat.answer(ANSWER, true)).toEqual(first)
+  // Another message in the same words was never checked.
+  expect(await chat.answer(ANSWER, true, 2)).toEqual({
+    text: expect.stringContaining('before Quirky could check it')
+  })
+})
+
+it('checks an answer again as long as the agent has done nothing about it', async () => {
+  let files = 'files-1'
+  const chat = openChat({ ...recorded(async () => null), files: async () => files }, NO_CARDS, true)
+  const shown = await chat.publish(PLAN, true)
+  choose(chat, shown)
+  await chat.answer(ANSWER)
+  files = 'files-2'
+  const second = await chat.answer(ANSWER)
+  expect(second).toEqual({ text: expect.stringContaining('Files in the workspace changed') })
+  expect(await chat.answer(ANSWER, true)).toEqual(second)
 })
