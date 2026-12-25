@@ -44,3 +44,25 @@ it('leaves no copy of purged events in the file after many revisions', () => {
   expect(store.after('kept', 0, { limit: 500, receivedSince: 0 })).toHaveLength(kept.events)
   store.close()
 })
+
+it('gives a delivery that comes again the receipt the contract defines', () => {
+  const path = join(root, 'events.sqlite')
+  const scope = { project: 'p', host: 'h', session: 's' }
+  const hold = (seenAt: number, fields: Record<string, unknown>): unknown => {
+    const store = TraceEventStore.open(path)
+    try {
+      return store.hold('c', toolEvent('event', scope, seenAt, fields), Buffer.alloc(16), seenAt)
+    } finally {
+      store.close()
+    }
+  }
+
+  expect(hold(0, { revision: 2 })).toEqual({ status: 'accepted', reason: null })
+  expect(hold(1, { revision: 2 })).toEqual({ status: 'duplicate', reason: null })
+  expect(hold(2, { revision: 1, name: 'other' })).toEqual({ status: 'superseded', reason: null })
+  expect(hold(3, { revision: 2, name: 'other' })).toEqual({
+    status: 'rejected',
+    reason: 'revision_conflict'
+  })
+  expect(hold(4, { revision: 3, name: 'other' })).toEqual({ status: 'revised', reason: null })
+})
