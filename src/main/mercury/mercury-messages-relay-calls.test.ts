@@ -30,8 +30,9 @@ async function openRoute(status: number, reply: unknown) {
   return { upstream, route, calls, headers, spend }
 }
 
+const SERVED = `${ask.model}-20260101`
 const answered = {
-  model: 'claude-sonnet-5-5-20260101',
+  model: SERVED,
   usage: { input_tokens: 100, output_tokens: 10 }
 }
 
@@ -48,7 +49,7 @@ it('tells the owner of a route what was sent and which model answered', async ()
       effort: 'high',
       maxOutputTokens: 1_024,
       status: 200,
-      servedModel: 'claude-sonnet-5-5-20260101'
+      servedModel: SERVED
     })
   ])
   expect(spend.ledger.attempt(attempt)).toMatchObject({
