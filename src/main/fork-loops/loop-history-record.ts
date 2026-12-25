@@ -20,6 +20,7 @@ import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import { needsEvaluator } from './loop-config-support'
 import type { StoredLoop } from './loop-database'
 import { evaluatorCliForAgent } from './loop-evaluator'
+import { RESTORE_OUTCOME } from './loop-owner-decision-store'
 
 /** Codes stay plain text here: another build may have written them. */
 export type LoopFacts = {
@@ -81,12 +82,6 @@ type Cost = LoopRecord['total']['cost']
 const UNKNOWN_COST: Cost = { micros: null, quality: 'unavailable' }
 /** Where a person is certain to be the one asking; an agent can use the command line too. */
 const PERSON_CLIENTS: readonly string[] = ['desktop', 'paired-device']
-/** What became of an approval whose end nobody saw, from the restore filed under it. */
-const RESTORE_ENDED_AS: Record<string, string> = {
-  applied: 'applied',
-  conflict: 'failed',
-  'rolled-back': 'failed'
-}
 
 function sameSlot(left: Slot | null, right: Slot | null): boolean {
   return left?.n === right?.n && left?.attempt === right?.attempt
@@ -299,7 +294,8 @@ function questionOf(
   loopKey: string,
   { id, kind, state, askedAt, answeredAt, restoreState: ended }: LoopFacts['questions'][number]
 ): LoopRecord['ownerDecisions'][number] {
-  const known = state === 'unknown' && ended !== null ? (RESTORE_ENDED_AS[ended] ?? state) : state
+  const restore = restoreState.safeParse(ended).data
+  const known = state === 'unknown' && restore ? RESTORE_OUTCOME[restore] : state
   return {
     id: operationDigest([loopKey, id]),
     kind: ownerDecisionKind.safeParse(kind).data ?? null,

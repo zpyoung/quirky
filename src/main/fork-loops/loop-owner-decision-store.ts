@@ -43,7 +43,8 @@ const RowSchema = z.object({
 })
 type DecisionRow = z.infer<typeof RowSchema>
 
-const RESTORE_OUTCOME = {
+/** What became of an approval whose end nobody saw, from the restore filed under it. */
+export const RESTORE_OUTCOME = {
   applied: 'applied',
   conflict: 'failed',
   'rolled-back': 'failed',
