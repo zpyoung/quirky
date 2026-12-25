@@ -28,6 +28,7 @@ import { NOTIFICATION_METHODS } from './notifications'
 import { STATS_METHODS } from './stats'
 import { DIAGNOSTICS_METHODS } from './diagnostics'
 import { TERMINAL_DAEMON_METHODS } from './terminal-daemon'
+import { TRAJECTORY_STORE_METHODS } from './trajectory-store'
 import { ACCOUNT_METHODS } from './accounts'
 import { ANTIGRAVITY_ACCOUNT_METHODS } from './antigravity-accounts'
 import { USAGE_CREDENTIAL_METHODS } from './usage-credentials'
@@ -167,6 +168,7 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   STATS_METHODS,
   DIAGNOSTICS_METHODS,
   TERMINAL_DAEMON_METHODS,
+  TRAJECTORY_STORE_METHODS,
   ACCOUNT_METHODS,
   ANTIGRAVITY_ACCOUNT_METHODS,
   USAGE_CREDENTIAL_METHODS,
