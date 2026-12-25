@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -56,5 +56,27 @@ describe('importOneSource into the dropped folder', () => {
       renamed: true
     })
     expect((await readdir(join(root, 'project copy'))).sort()).toEqual(['readme.md', 'sub'])
+  })
+})
+
+describe('importOneSource file permissions', () => {
+  // Under the usual 022 umask, 0o775 also needs the bits a create-time mode alone would lose.
+  it.each([
+    ['755', 0o755],
+    ['600', 0o600],
+    ['775', 0o775]
+  ])('keeps mode %s on a dropped file and inside a folder', async (_label, mode) => {
+    const source = join(project, 'sub', 'script.sh')
+    const destDir = join(root, 'workspace')
+    await mkdir(destDir)
+    await writeFile(source, '#!/bin/sh')
+    await chmod(source, mode)
+
+    const file = await importOneSource(source, destDir, new Set())
+    const folder = await importOneSource(project, destDir, new Set())
+
+    expect([file.status, folder.status]).toEqual(['imported', 'imported'])
+    expect((await stat(join(destDir, 'script.sh'))).mode & 0o777).toBe(mode)
+    expect((await stat(join(destDir, 'project', 'sub', 'script.sh'))).mode & 0o777).toBe(mode)
   })
 })
