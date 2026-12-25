@@ -246,7 +246,8 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
   outcome. One is named only if its range lies above every other one's, with every unknown outcome
   counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
   settings aren't in the record, such as the size of a limit, how often progress advice is asked for
-  and whether a loop pauses without progress. Setups that differ only there count as one.
+  and whether a loop pauses without progress. Setups that differ only there count as one. Each loop
+  counts on its own, because nothing records which issues belong together.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
