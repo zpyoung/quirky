@@ -350,6 +350,18 @@ it('goes by Git’s rules in a repository inside a folder, not by names such as 
   })
 })
 
+it('answers for the file a link in the workspace leads to, as the agent’s edit changes that one', async () => {
+  await write(FILES)
+  await symlink('app.ts', join(directory, 'src/alias.ts'))
+  const chat = chatIn()
+  await expect(chat.ask('src/alias.ts')).resolves.toMatchObject({ path: 'src/app.ts' })
+  await expect(chat.edit('src/alias.ts', `${APP}const mine: string = 1\n`)).resolves.toBe(true)
+  await expect(chat.check()).resolves.toEqual({
+    unchecked: 0,
+    files: [{ path: 'src/app.ts', compared: 'fully', introduced: [3], existing: [2] }]
+  })
+})
+
 it('gives sibling worktrees their own code', async () => {
   const [main, sibling] = [join(directory, 'main'), join(directory, 'sibling')]
   await write(FILES, main)
@@ -382,6 +394,7 @@ it('says why it can’t answer, and starts nothing for it', async () => {
     await write({ 'secret.ts': LIB }, outside)
     await write({ 'tool.py': 'build\nbuild\n', 'node_modules/dep/index.ts': LIB })
     await symlink(outside, join(directory, 'linked'))
+    await symlink(join(outside, 'secret.ts'), join(directory, 'linked.ts'))
     const chat = chatIn()
     const reasons = async (...paths: string[]) => {
       const answers = await Promise.all(paths.map((path) => chat.ask(path)))
@@ -391,12 +404,14 @@ it('says why it can’t answer, and starts nothing for it', async () => {
       reasons(
         'tool.py',
         'linked/secret.ts',
+        'linked.ts',
         '../elsewhere.ts',
         'node_modules/dep/index.ts',
         'no.ts'
       )
     ).resolves.toEqual([
       'unsupported_language',
+      'outside_workspace',
       'outside_workspace',
       'outside_workspace',
       'file_unavailable',

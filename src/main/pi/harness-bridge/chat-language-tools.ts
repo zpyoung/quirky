@@ -2,9 +2,9 @@
 // remembers what each file held before the agent's edits, which is what "new" errors are new since.
 
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, posix } from 'node:path'
+import { join, posix } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/cross-platform-path'
 import {
   LANGUAGE_TOOLS_LIMITS,
@@ -34,6 +34,7 @@ import {
   type LanguageWorkspace
 } from '../../language-navigation/language-question'
 import { readableCode } from '../../language-navigation/workspace-language-servers'
+import { realLocation } from '../../native-chat/turn-review/unsaved-text/workspace-real-paths'
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
 import { workingSourceExclusion } from '../../plugins/source-workspace-listing'
 import { sourceLines, splitByBaseline } from './introduced-diagnostics'
@@ -55,24 +56,11 @@ type Asked = Pick<LanguageQuestion, 'kind' | 'position' | 'limit'>
 const refused = (reason: LanguageToolsRefusal): Refused => ({ status: 'unavailable', reason })
 const digestOf = (content: string | Buffer) => createHash('sha256').update(content).digest('hex')
 
-/** Where a file named by the agent is in the workspace, whether or not it exists yet. Links on the
- *  way are followed first, so none can lead out. */
+/** Where a file named by the agent really is in the workspace, whether or not it exists yet. */
 async function pathInWorkspace(root: string, given: string): Promise<string | null> {
   const path = given.startsWith('~/') ? join(homedir(), given.slice(2)) : given
-  if (!isAbsolute(path)) {
-    return null
-  }
-  const missing = [basename(path)]
-  for (let folder = dirname(path); ; folder = dirname(folder)) {
-    const real = await realpath(folder).catch(() => null)
-    if (real !== null) {
-      return relativePathInsideRoot(root, join(real, ...missing)) || null
-    }
-    if (folder === dirname(folder)) {
-      return null
-    }
-    missing.unshift(basename(folder))
-  }
+  const real = await realLocation(path)
+  return real === null ? null : relativePathInsideRoot(root, real) || null
 }
 
 /** The project file nearest to a document. The workspace's own is null, as for everyone who names
