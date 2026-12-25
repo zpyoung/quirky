@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import type { Context } from '@quirky/plugin-sdk'
-import type { WorkspaceMember } from './workspace-members'
+import { bareWorkspaceId, type WorkspaceMember } from './workspace-members'
 
 const PATHS_FILE = '.quirky-ownership-paths'
 const FOLDER_FILE_LIMIT = 200
@@ -143,7 +143,7 @@ async function observeFolder(
   for (const relativePath of paths) {
     const file = await context.workspaces.readFile({
       projectKey,
-      workspaceId: member.memberKey,
+      workspaceId: bareWorkspaceId(member.workspaceId),
       relativePath
     })
     digests[relativePath] = file.found ? file.sha256 : null
@@ -172,24 +172,26 @@ export async function observeChange(
   }
 ): Promise<Observation> {
   try {
-    if (member.kind === 'folder') {
-      return await observeFolder(
-        context,
-        projectKey,
-        member,
-        request.evidencePaths,
-        request.plannedPaths
-      )
+    if (member.kind === 'git' && !request.integrationRef) {
+      return { state: 'unreadable', reason: 'integration_ref_missing' }
     }
-    return request.integrationRef
-      ? await observeGit(
+    const observed = await observeGit(
+      context,
+      projectKey,
+      member.workspaceId,
+      request.integrationRef ?? '',
+      request.evidencePaths
+    )
+    // A project can be a folder too, and only the host knows which folders are on this machine.
+    return observed.state === 'unreadable' && observed.reason === 'folder_workspace'
+      ? await observeFolder(
           context,
           projectKey,
-          member.workspaceId,
-          request.integrationRef,
-          request.evidencePaths
+          member,
+          request.evidencePaths,
+          request.plannedPaths
         )
-      : { state: 'unreadable', reason: 'integration_ref_missing' }
+      : observed
   } catch (error) {
     if (error instanceof Error && error.message.includes('scope_denied')) {
       throw error

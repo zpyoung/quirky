@@ -1,9 +1,13 @@
-import { isQueueItemScoped } from '../../shared/fork-loops/adaptive-evidence-groups'
+import {
+  collectScopeEvidence,
+  isQueueItemScoped
+} from '../../shared/fork-loops/adaptive-evidence-groups'
 import {
   amendLoopAttempt,
   createLoopAttempt,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_ACTION } from '../../shared/fork-loops/loop-attempt-action'
 import {
   parseAgentTailClaims,
   parseAttemptClaims
@@ -12,7 +16,10 @@ import {
   LOOP_ATTEMPT_REPORT_LIMIT,
   type LoopAttemptReport
 } from '../../shared/fork-loops/loop-attempt-report'
-import { findLoopAttemptSignals } from '../../shared/fork-loops/loop-attempt-signals'
+import {
+  comparableClaim,
+  findLoopAttemptSignals
+} from '../../shared/fork-loops/loop-attempt-signals'
 import {
   measureDefinitionOf,
   verifyLoopAttempt
@@ -30,6 +37,7 @@ import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { AttemptSlot } from './loop-budget-requests'
 import type { StoredRestore } from './loop-checkpoint-store'
 import type { StoredIteration, StoredLoop } from './loop-database'
+import { readHistory } from './loop-decision-input'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopStore } from './loop-store'
 
@@ -61,26 +69,16 @@ function actionText(action: LoopAction): string | null {
     case 'wait':
       return null
     case 'pause':
-      return `paused: ${action.reason}`
+      return `${LOOP_ATTEMPT_ACTION.pausedPrefix}${action.reason}`
     case 'complete':
-      return 'completed the loop'
+      return LOOP_ATTEMPT_ACTION.completed
     case 'finish-item':
-      return 'finished the queue item'
+      return LOOP_ATTEMPT_ACTION.itemFinished
     case 'retry-crashed':
-      return 'retried after a crash'
+      return LOOP_ATTEMPT_ACTION.retried
     case 'start-iteration':
-      return 'started another attempt'
+      return LOOP_ATTEMPT_ACTION.continued
   }
-}
-
-/** Compares claims by their words, so punctuation doesn't make one approach look like two. */
-function comparableApproach(claim: string | null): string | null {
-  return claim === null || claim.includes('[redacted')
-    ? null
-    : claim
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]+/gu, ' ')
-        .trim() || null
 }
 
 function sameScope(attempt: LoopAttempt, scope: LoopAttempt['scope']): boolean {
@@ -184,14 +182,24 @@ export class LoopAttemptRecorder {
 
   /** Adds what the host has measured since the last settled attempt ended. */
   recordVerification(loop: StoredLoop): void {
+    const { objective } = loop
     const { adaptive } = loop.config
     const { attempts } = this.deps.attempts.list(loop.id, LOOP_ATTEMPT_REPORT_LIMIT)
     const last = attempts.at(-1)
-    if (!adaptive || !last || (last.disposition !== 'unverified' && !isVerified(last))) {
+    if (
+      !adaptive ||
+      !objective ||
+      !last ||
+      (last.disposition !== 'unverified' && !isVerified(last))
+    ) {
+      return
+    }
+    // later samples of a watch show new drift, not what the repair did
+    if (adaptive.objective.kind === 'maintain' && isVerified(last)) {
       return
     }
     // an edited goal says nothing about work done for the one before it
-    if (last.scope.objectiveRevision !== String(loop.objective?.revision ?? 1)) {
+    if (last.scope.objectiveRevision !== String(objective.revision)) {
       return
     }
     // what is measured now is the restored state, not what the attempt left behind
@@ -207,26 +215,24 @@ export class LoopAttemptRecorder {
     )
     const input = own.at(-1)?.input ?? null
     const observations = own.filter((observation) => observation.input === input)
-    const inScope = observations[0]?.scope
-    if (observations.length === 0) {
+    const scope = observations[0]?.scope
+    if (scope === undefined) {
       return
     }
-    // measured before any attempt, or after work from when the loop had no objective
-    const before = all.filter(
-      ({ iteration, scope, objectiveRevision }) =>
-        scope === inScope &&
-        String(objectiveRevision) === last.scope.objectiveRevision &&
-        !attempts.some(({ n, attempt }) => n === iteration?.n && attempt === iteration.attempt)
-    )
     const earlier = attempts
       .slice(0, -1)
       .filter((attempt) => sameScope(attempt, last.scope) && isVerified(attempt))
     const { verified, disposition } = verifyLoopAttempt({
       adaptive,
       observations,
-      baseline: before.filter((observation) => observation.input === before.at(-1)?.input),
-      earlier,
-      ...(last.input.restored ? { startedFrom: this.restoredAttempt(loop.id, last, earlier) } : {})
+      evidence: collectScopeEvidence(
+        { objective, observations: all, currentInput: input, attemptsSince: 0 },
+        readHistory(this.deps, loop.id),
+        scope
+      ),
+      startedFrom: last.input.restored
+        ? this.restoredAttempt(loop.id, last, earlier)
+        : (earlier.at(-1) ?? null)
     })
     this.save({
       ...last,
@@ -278,7 +284,7 @@ export class LoopAttemptRecorder {
               ? 'none'
               : 'unmeasured',
         gainValue: verified.delta && Math.abs(verified.delta.value),
-        approach: comparableApproach(claimed.approach),
+        approach: comparableClaim(claimed.approach),
         costMicros: cost.micros
       }))
   }

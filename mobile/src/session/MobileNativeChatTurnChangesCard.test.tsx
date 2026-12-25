@@ -5,6 +5,9 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-j
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
 import type { TurnChangesReview } from '../../../src/shared/turn-changes-review'
+import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../src/shared/verification-checklist'
+import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
+import type { HostStatusGates } from '../transport/host-status-gates'
 import { setMobileUiLocale } from '../i18n/mobile-i18n'
 import { mountTree } from '../test-support/mounted-react'
 import { hostNodes, press, textIn } from './mobile-native-chat-message-row.test-fixture'
@@ -24,7 +27,21 @@ function modified(path: string, added = 1, removed = 1): TurnChangesFile {
   return { path, status: 'modified', added, removed }
 }
 
-function draw(files: TurnChangesFile[], review: Partial<TurnChangesReview> = {}) {
+const GATES: HostStatusGates = {
+  hostCapabilities: [],
+  floatingWorkspaceEnabled: false,
+  desktopAppVersion: null,
+  compatVerdict: { kind: 'ok' },
+  hostProtocolWindow: { protocolVersion: undefined, minCompatibleMobileVersion: undefined },
+  statusPending: false,
+  statusReadable: true
+}
+
+function draw(
+  files: TurnChangesFile[],
+  review: Partial<TurnChangesReview> = {},
+  gates: HostStatusGates | null = null
+) {
   const item: AgentJournalRenderItem = {
     itemId: 'changes-1',
     revision: 1,
@@ -40,10 +57,14 @@ function draw(files: TurnChangesFile[], review: Partial<TurnChangesReview> = {})
   }
   const message = projectStructuredItemToNativeChat(item)!
   return mountTree(
-    createElement(MobileNativeChatMessage, {
-      message,
-      turnChanges: selectMobileTurnChanges([item]).get(message.id)
-    })
+    createElement(
+      HostStatusGatesContext.Provider,
+      { value: gates },
+      createElement(MobileNativeChatMessage, {
+        message,
+        turnChanges: selectMobileTurnChanges([item]).get(message.id)
+      })
+    )
   )
 }
 
@@ -81,6 +102,17 @@ describe('the phone card for a turn that can be reviewed', () => {
       'renamed',
       'Review these on your Mac.'
     ])
+  })
+
+  it('says when the computer’s Quirky is too old to check the changes', () => {
+    const older = 'This host’s Quirky is older and can’t check these changes.'
+    const drawn = (gates: HostStatusGates) => words(draw([modified('a.ts')], {}, gates))
+    expect(drawn(GATES)).toContain(older)
+    expect(
+      drawn({ ...GATES, hostCapabilities: [AGENT_SESSION_CHECKLIST_CAPABILITY] })
+    ).not.toContain(older)
+    // Nobody answered yet, which says nothing about the host.
+    expect(drawn({ ...GATES, statusReadable: false })).not.toContain(older)
   })
 
   it('reads each file to a screen reader as one line with its counts in words', () => {

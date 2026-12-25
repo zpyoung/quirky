@@ -116,8 +116,8 @@ function TitleField({
 /**
  * The row above the transcript: the chat's title (click to rename when a setter is wired), its
  * ping handle, the harness and model it runs, its status, the context window in use, Claude's cache
- * timer, and Fork. It draws what it is given; `handle`, `undoRewind` and `fork` are absent where a
- * chat offers none.
+ * timer, its pinned context, and Fork. It draws what it is given; `handle`, `context`, `undoRewind`
+ * and `fork` are absent where a chat offers none.
  */
 export function ChatHeader({
   title,
@@ -131,6 +131,7 @@ export function ChatHeader({
   workflowChip,
   handle,
   cacheTtlMs,
+  context,
   undoRewind,
   fork,
   trailing
@@ -152,6 +153,8 @@ export function ChatHeader({
   handle?: ReactNode
   /** How long the agent's prompt cache lasts; 0 draws no timer. */
   cacheTtlMs: number
+  /** Opens the chat's pinned context. */
+  context?: ReactNode
   /** Undo of the last rewind, drawn before Fork. */
   undoRewind?: ReactNode
   fork?: ChatHeaderFork
@@ -230,6 +233,7 @@ export function ChatHeader({
           })}
         </span>
       )}
+      {context}
       {undoRewind}
       {fork && (
         <Button

@@ -24,7 +24,8 @@ const mocks = vi.hoisted(() => {
   }
   const detectedIds: string[] = ['claude', 'gemini']
   const hostId: string = 'local'
-  return { state, detectedIds, hostId, create: vi.fn(), rpc: vi.fn() }
+  const capabilities: { known: string[] | null } = { known: null }
+  return { state, detectedIds, hostId, capabilities, create: vi.fn(), rpc: vi.fn() }
 })
 
 vi.mock('@/store', () => ({
@@ -42,6 +43,10 @@ vi.mock('@/lib/resolved-worktree-execution-host', () => ({
 vi.mock('@/runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: async (target: unknown, method: string, params: unknown) =>
     method === 'loops:list' ? [] : mocks.rpc(target, method, params)
+}))
+vi.mock('@/runtime/local-runtime-capabilities', () => ({
+  readLocalRuntimeCapabilitiesOrUnknown: () => mocks.capabilities.known,
+  subscribeLocalRuntimeCapabilityObservation: () => () => undefined
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -180,6 +185,7 @@ beforeEach(() => {
   mocks.state.applyLoopSnapshot.mockReset()
   mocks.detectedIds = ['claude', 'gemini']
   mocks.hostId = 'local'
+  mocks.capabilities.known = null
   mocks.create.mockReset()
   mocks.create.mockImplementation(async () => ({ id: 'loop-1' }))
   Object.defineProperty(window, 'api', {
@@ -206,6 +212,23 @@ describe('LoopSetupDialog', () => {
 
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'gemini' } })
     expect(screen.queryByLabelText('Maximum cost (USD)')).not.toBeInTheDocument()
+  })
+
+  it('leaves out a final check cost whose field went away with the agent', async () => {
+    mocks.capabilities.known = ['loops.v1', 'loops.adaptive.v1', 'loops.budget.v1']
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+    fireEvent.change(screen.getByLabelText('Required checks'), { target: { value: 'pnpm test' } })
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Minutes'), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText('Cost (USD)'), { target: { value: '0' } })
+    expect(screen.getByRole('button', { name: 'Start loop' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'gemini' } })
+    expect(screen.queryByLabelText('Cost (USD)')).not.toBeInTheDocument()
+    const input = await submittedInput()
+    expect(input.config.budget).toEqual({ finalChecks: { activeMinutes: 5 } })
   })
 
   it('hides cost fields for Claude on a remote host', () => {

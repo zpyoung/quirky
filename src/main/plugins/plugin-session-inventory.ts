@@ -58,6 +58,22 @@ export async function readTerminals(
   return terminalList.parse(response.result).terminals
 }
 
+const FRESH_LISTING_ATTEMPTS = 3
+
+/** Terminals from a process listing that was just read; throws without one. */
+export async function readFreshTerminals(host: PluginSessionRuntime): Promise<SessionTerminal[]> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await readTerminals(host, { requireFreshPtyLiveness: true })
+    } catch (error) {
+      // a newer listing overtaking this one reads the same as an unreadable one, so ask again.
+      if (attempt === FRESH_LISTING_ATTEMPTS) {
+        throw error
+      }
+    }
+  }
+}
+
 /** Null when the terminal is gone by the time it is asked. */
 export async function readTerminalAgent(host: PluginSessionRuntime, handle: string) {
   const response = await host.call('terminal.agentStatus', { terminal: handle })
@@ -114,8 +130,7 @@ export async function openSessions(
     }
   }
   // an unconfirmed launch must not read as gone from a stale listing; this throws without a fresh one.
-  const fresh =
-    uncertainFolders.size > 0 ? await readTerminals(host, { requireFreshPtyLiveness: true }) : []
+  const fresh = uncertainFolders.size > 0 ? await readFreshTerminals(host) : []
   const listed = await readTerminals(host)
   const known = new Set(listed.map((t) => t.handle))
   const terminals = [...listed, ...fresh.filter((t) => !known.has(t.handle))]

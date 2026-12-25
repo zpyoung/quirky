@@ -154,12 +154,6 @@ export function toSdkMetric(metric: EvaluationMetric): MetricDefinition {
   return { id, unit, direction, tolerance, limit }
 }
 
-export function isCompleteQuality(
-  quality: z.infer<typeof evidenceQualitySchema> | 'none'
-): boolean {
-  return quality === 'reported' || quality === 'estimated'
-}
-
 /** Whether a proposer, search worker or referee may see it. An unrecorded partition may be sealed. */
 export function isVisibleToProposers({ partition }: Pick<EvidenceRef, 'partition'>): boolean {
   return partition === 'development' || partition === 'live'

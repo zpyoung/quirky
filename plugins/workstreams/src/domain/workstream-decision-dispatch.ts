@@ -73,18 +73,10 @@ export function noteUndelivered<T extends { ok: boolean; decision?: WorkstreamDe
  * A reopened workstream rejects answers from its old epoch, so open questions are asked anew. A
  * restart after a partly failed close passes `closedOnly`, leaving the cards still out alone.
  */
-export function carryOpenQuestions(ws: WorkstreamRecord, now: number, closedOnly = false): void {
+export function carryOpenQuestions(ws: WorkstreamRecord, closedOnly = false): void {
   for (const decision of ws.decisions) {
     if (closedOnly && decision.withdrawnByCloseAt === undefined) {
       continue
-    }
-    // the plugin that asked was told the close withdrew it, and will not escalate it any more
-    if (decision.consultation && decision.state !== 'settled') {
-      decision.state = 'settled'
-      decision.answerOptionId = null
-      decision.answerText = 'The workstream was closed.'
-      decision.answeredBy = 'system'
-      decision.answeredAt = now
     }
     if (
       decision.state !== 'waiting-on-you' ||

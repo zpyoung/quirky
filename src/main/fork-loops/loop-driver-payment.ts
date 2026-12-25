@@ -203,16 +203,19 @@ export class LoopDriverPayment {
       sleep,
       observe: (signal) => observeUntilSettled({ ...turn, signal })
     })
-    if (overrun === null || settlement.kind === 'settled') {
-      return settlement
+    const isCutShort = overrun !== null && settlement.kind !== 'settled'
+    if (isCutShort) {
+      // an agent seen to exit is gone, whatever closing its tab reported
+      this.overrun = settlement.kind === 'crashed' ? 'stopped' : overrun
+      this.refusal = {
+        reason: 'cap-time',
+        detail: this.overrun === 'stopped' ? 'turn-stopped-at-limit' : 'turn-did-not-stop'
+      }
     }
-    // an agent seen to exit is gone, whatever closing its tab reported
-    this.overrun = settlement.kind === 'crashed' ? 'stopped' : overrun
-    this.refusal = {
-      reason: 'cap-time',
-      detail: this.overrun === 'stopped' ? 'turn-stopped-at-limit' : 'turn-did-not-stop'
+    if (this.turnEnding(settlement.kind) === 'over') {
+      this.spending?.turnOver()
     }
-    return { kind: 'aborted' }
+    return isCutShort ? { kind: 'aborted' } : settlement
   }
 
   /** Reads what filing the attempt needs, before anything about its ending is stored. */

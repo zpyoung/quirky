@@ -17,8 +17,7 @@ import {
 import { gateCheckExpectation, gateCheckResult } from '../gates/gate-check-result'
 import { gateExpectedMembers } from '../gates/gate-expected-members'
 import type { GateEvaluationSummary, GateExecutionPorts } from '../gates/gate-evaluator'
-import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
-import { scopeGateExecution } from '../gates/scoped-gate-execution'
+import { evaluateObservedStageGate, observeMembers } from '../gates/observed-stage-gate'
 import type {
   MemberGateCheckResult,
   PipelineRunRecord,
@@ -71,26 +70,6 @@ export function retireSeenApprovals(
   }
 }
 
-export async function readMembers(
-  run: PipelineRunRecord,
-  ports: GateExecutionPorts,
-  members: readonly ScopeMember[],
-  known: MemberObservations = new Map()
-): Promise<MemberObservations> {
-  const { readWorkspaceState } = scopeGateExecution(run, ports)
-  const observed = new Map<string, ExecutionSnapshotStateResult>()
-  for (const { memberKey, workspaceId, hostId, kind } of members) {
-    observed.set(
-      memberKey,
-      kind === 'folder'
-        ? { state: 'folder', activeSessions: 0 }
-        : (known.get(memberKey) ??
-            (await readWorkspaceState({ projectKey: run.projectKey, workspaceId, hostId })))
-    )
-  }
-  return observed
-}
-
 /** Runs the stage's gate, reading each workspace around it so a result is bound to what it saw. */
 export async function observeStageProof(
   run: PipelineRunRecord,
@@ -108,7 +87,7 @@ export async function observeStageProof(
   // a review gate reads each workspace itself, so only snapshot checks need a read first.
   const snapshots = stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
   const first: MemberObservations = snapshots
-    ? await readMembers(run, gates, gateExpectedMembers(stage, stageState, members))
+    ? await observeMembers(run, gateExpectedMembers(stage, stageState, members), gates)
     : new Map()
   const gateReads = new Map<string, ExecutionSnapshotStateResult>()
   const { evaluation, outputs, noted } = await evaluateObservedStageGate(
@@ -141,7 +120,12 @@ export async function observeStageProof(
   const after = new Map(
     reads
       ? // a lone review read is already the last one.
-        await readMembers(run, gates, members, reviews && members.length === 1 ? before : undefined)
+        await observeMembers(
+          run,
+          members,
+          gates,
+          reviews && members.length === 1 ? before : undefined
+        )
       : []
   )
   for (const [memberKey, state] of after) {

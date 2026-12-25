@@ -107,16 +107,8 @@ export function markMovedApprovals(run: PipelineRunRecord, heads: Record<string,
 const inputHead = (input: unknown): string | null =>
   isCheckInput(input) && input.kind === 'git-worktree' ? input.head : null
 
-/** The commit the workspace's latest bound result was checked at. */
-export function recordedHead(
-  results: PipelineRunRecord['stages'][string]['gateResults'],
-  memberKey: string
-): string | null {
-  const record = results.findLast((r) => r.memberKey === memberKey && r.checkResult)
-  return inputHead(record?.checkResult?.input)
-}
-
-function machineProof(
+/** Whether a stage's latest result on this member still counts for what the member holds now. */
+export function machineProof(
   run: PipelineRunRecord,
   stage: PipelineStage,
   member: ScopeMember,

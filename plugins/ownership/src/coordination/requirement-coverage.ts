@@ -7,7 +7,7 @@ import type {
   RequirementItem,
   Rule
 } from '../store/ownership-records'
-import { needsPerson } from './change-requirements'
+import { covers, needsPerson } from './change-requirements'
 import { guidanceOf } from './mapped-guidance'
 
 export type Coverage = {
@@ -48,11 +48,7 @@ function ruleFor(
       isCurrent(rule.basis, current) &&
       (item.mechanism
         ? rule.mechanisms.includes(item.mechanism)
-        : item.paths.every((path) =>
-            rule.paths.some((prefix) =>
-              prefix.endsWith('/') ? path.startsWith(prefix) : prefix === path
-            )
-          ))
+        : item.paths.every((path) => rule.paths.some((prefix) => covers(prefix, path))))
   )
 }
 

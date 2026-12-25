@@ -3,6 +3,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
+import { VERIFICATION_CHECKS_PRESENTATION } from '../../../../shared/verification-checklist'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
@@ -482,7 +483,10 @@ export function projectChatTurns(
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
-      if (isChatReviewPresentation(item.body.presentation)) {
+      if (
+        isChatReviewPresentation(item.body.presentation) ||
+        item.body.presentation === VERIFICATION_CHECKS_PRESENTATION
+      ) {
         reviewBlocks.push({ draft: current(item), item })
         continue
       }

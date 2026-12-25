@@ -329,6 +329,11 @@
   font-weight: 600;
 }
 
+.native-chat-view-table thead th {
+  /* Keeps a short heading whole: "anywhere" lets its column shrink to one letter. */
+  overflow-wrap: break-word;
+}
+
 .native-chat-view-matrix th,
 .native-chat-view-matrix td {
   text-align: center;

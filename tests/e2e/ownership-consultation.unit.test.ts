@@ -561,3 +561,32 @@ it('takes an early approval from a person, and withdraws open questions with the
   await host.act({ action: 'project.delete' })
   expect(() => host.inbox.answer(PROJECT, open)).toThrow('No open question')
 })
+
+it('asks again after a workstream reopens, and leaves no copy of the withdrawn questions', async () => {
+  const workstreamId = await consulting()
+  host.put(tree.path, PANEL, 'asked before closing\n')
+  host.put(tree.path, 'plugins/notes/src/notes.ts', 'asked before closing\n')
+  await answer(await check(), 'notes', { outcome: 'escalate', note: 'This is a product choice.' })
+  const states = (reviewed: Review) =>
+    ['issues', 'notes'].map((id) => domain(reviewed, id).consultation?.state)
+  expect(states(await check())).toEqual(['waiting-owner', 'waiting-person'])
+
+  const { preview } = z
+    .object({ preview: z.object({ previewId: z.string() }) })
+    .parse(await host.inWorkstreams('close.preview', { workstreamId }))
+  expect(await host.inWorkstreams('close.commit', { workstreamId, ...preview })).toMatchObject({
+    status: 'archived'
+  })
+  await host.tick()
+  expect(await host.inWorkstreams('workstream.reopen', { workstreamId })).toMatchObject({
+    ok: true
+  })
+  await host.tick()
+  const open = () =>
+    host
+      .readWorkstreams((db) => db.getWorkstream(PROJECT, workstreamId))
+      ?.decisions.filter(({ state }) => state !== 'settled')
+  expect(open()).toEqual([])
+  expect(states(await check())).toEqual(['waiting-owner', 'waiting-owner'])
+  expect(open()).toHaveLength(2)
+})

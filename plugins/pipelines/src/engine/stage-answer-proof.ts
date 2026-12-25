@@ -1,23 +1,23 @@
-import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeEvent, ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import {
   assessAcceptedProof,
   cardInputs,
   changedProofBinding,
+  machineProof,
   markMovedApprovals,
   movedMembers,
   observedHeads,
-  recordedHead,
   requiredProofStages,
   type MemberObservations
 } from '../gates/accepted-proof'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { observeMembers } from '../gates/observed-stage-gate'
 import type { PipelineRunRecord, StageDecisionRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
 import { stageApprovalBody } from './stage-approval-text'
 import { prepareStageFiling } from './stage-decision-filing'
-import { readMembers, storeProofs } from './stage-proof'
+import { storeProofs } from './stage-proof'
 
 /** What the workstream held when an answer was consumed; both empty when nothing was read. */
 export type AnsweredInputs = { members: readonly ScopeMember[]; reads: MemberObservations }
@@ -51,44 +51,34 @@ export async function observeAnsweredInputs(
   }
   const { members } = fetched.snapshot
   try {
-    return { members, reads: await readMembers(run, deps.gates, members) }
+    return { members, reads: await observeMembers(run, members, deps.gates) }
   } catch (error) {
     console.error('Could not read the workspaces an answer applies to', run.runId, error)
     return UNREAD
   }
 }
 
-function unconfirmedReason(state: ExecutionSnapshotStateResult) {
-  if (state.state === 'folder') {
-    return 'folder_manifest_unknown'
-  }
-  if (state.state === 'unavailable') {
-    return state.reason
-  }
-  return state.dirty === false && state.headOid ? null : 'dirty_content_unknown'
-}
-
 /** Proof this answer passes on another commit, or without a clean read, is no longer confirmed. */
 function withdrawUnconfirmed(
   run: PipelineRunRecord,
   stage: PipelineStage,
-  { reads }: AnsweredInputs,
+  { members, reads }: AnsweredInputs,
   nowIso: string
 ): void {
-  const heads = observedHeads(reads)
-  for (const { id } of [stage, ...requiredProofStages(run, stage)]) {
-    const entries = run.stages[id]!.applicability ?? {}
+  for (const accepted of [stage, ...requiredProofStages(run, stage)]) {
+    const entries = run.stages[accepted.id]!.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
-      const state = reads.get(memberKey)
-      const reason = state ? unconfirmedReason(state) : 'git_unreadable'
       if (entry.applicability !== 'applies') {
         continue
       }
-      const checked = recordedHead(run.stages[id]!.gateResults, memberKey)
-      if (checked && heads[memberKey] && heads[memberKey] !== checked) {
-        entries[memberKey] = { applicability: 'stale', reasons: ['input_changed'], at: nowIso }
-      } else if (reason) {
-        entries[memberKey] = { applicability: 'unavailable', reasons: [reason], at: nowIso }
+      const member = members.find((m) => m.memberKey === memberKey)
+      const state = reads.get(memberKey)
+      const { applicability, reasons } =
+        member && state
+          ? machineProof(run, accepted, member, state)
+          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'] }
+      if (applicability !== 'applies') {
+        entries[memberKey] = { applicability, reasons, at: nowIso }
       }
     }
   }

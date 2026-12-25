@@ -15,7 +15,8 @@ const TRUST_DIALOGS = [
   'settings/PluginMarketplacePreviewDialog.tsx',
   'settings/PluginMarketplaceSourceDialog.tsx',
   'settings/PluginRemoveDialog.tsx',
-  'settings/PluginRollbackDialog.tsx'
+  'settings/PluginRollbackDialog.tsx',
+  '../fork-loops/adaptive/LoopRestoreDialog.tsx'
 ]
 
 // Trust decisions made outside a dialog: agent command approvals and certificate overrides.

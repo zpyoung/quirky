@@ -148,7 +148,7 @@ async function approvedAgent() {
   const installed = installPluginAgentRegistration({
     approvals,
     roster,
-    createPiRpcRegistration: pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => pluginPiRpcRuntimeRegistration(profile, { plugins: null })
   })
   cleanups.push(installed.dispose)
   await installed.reconcile()

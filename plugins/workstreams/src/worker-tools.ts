@@ -21,12 +21,7 @@ import type { WorkstreamProgress } from './domain/workstream-progress'
 import { memberProjectKey, workspaceIdentity } from './domain/member-project'
 import type { WorkstreamRecord } from './domain/workstream-types'
 import { sha256Hex, type WorkstreamsDb } from './store/workstreams-db'
-
-function toolOutcome(result: { ok: true } | { ok: false; code: string; reason: string }) {
-  return result.ok
-    ? { ok: true as const, value: result }
-    : { ok: false as const, code: result.code, message: result.reason }
-}
+import { toolOutcome, type ToolAnswer } from './worker-tool-answer'
 
 export const WORKSTREAM_TOOL_CATALOG = [
   {
@@ -232,7 +227,7 @@ export async function dispatchWorkstreamTool(
   rawInput: unknown,
   services: WorkstreamServices,
   requireProject: (context: Context, projectKey: string) => Promise<void>
-): Promise<unknown> {
+): Promise<ToolAnswer | { skill: object; tools: object }> {
   const req = toolRequestSchema.parse(rawInput)
   await requireProject(context, req.projectKey)
   if (req.method === 'list') {
@@ -446,12 +441,14 @@ export async function dispatchWorkstreamTool(
       return toolOutcome(noteUndelivered(passed))
     }
     case 'workstreams_rule_add':
-      return services.decisions.addRule({
-        projectKey: req.projectKey,
-        workstreamId: z.string().parse(args.id),
-        text: z.string().min(1).parse(args.text),
-        actor
-      })
+      return toolOutcome(
+        services.decisions.addRule({
+          projectKey: req.projectKey,
+          workstreamId: z.string().parse(args.id),
+          text: z.string().min(1).parse(args.text),
+          actor
+        })
+      )
     case 'workstreams_summary_set': {
       const parsed = setSummaryArgs.parse(args)
       return toolOutcome(
@@ -495,10 +492,12 @@ export async function dispatchWorkstreamTool(
         : { ok: true, value: result }
     }
     case 'workstreams_reopen':
-      return services.lifecycle.reopen({
-        projectKey: req.projectKey,
-        workstreamId: z.string().parse(args.id)
-      })
+      return toolOutcome(
+        await services.lifecycle.reopen({
+          projectKey: req.projectKey,
+          workstreamId: z.string().parse(args.id)
+        })
+      )
     default:
       return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
   }

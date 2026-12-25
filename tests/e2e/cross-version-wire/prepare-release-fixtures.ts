@@ -28,7 +28,8 @@ function fetchSnapshots(remote: string, refspecs: string[]): void {
       remote,
       ...refspecs
     ],
-    { cwd: REPO_ROOT, stdio: 'inherit', timeout: 120_000 }
+    // A normal fetch of the legacy tags already takes about two minutes.
+    { cwd: REPO_ROOT, stdio: 'inherit', timeout: 300_000 }
   )
 }
 

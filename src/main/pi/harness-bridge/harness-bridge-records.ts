@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../../native-chat/agent-session-journal/journal-host-database'
+import { KeptOutputs } from './kept-outputs'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_harness_events (
@@ -47,11 +48,15 @@ function eventDigest({ module, name, turnId, payload }: HarnessEventRecord): str
 
 export class HarnessBridgeRecords {
   private prepared: Database.Database | null = null
+  /** The tool output a chat's requests left out. */
+  readonly keptOutputs: KeptOutputs
 
   constructor(
     private readonly database: () => JournalHostDatabase,
     private readonly eventLimit = HARNESS_EVENTS_PER_CHAT
-  ) {}
+  ) {
+    this.keptOutputs = new KeptOutputs(database)
+  }
 
   private db(): Database.Database | null {
     const database = this.database()
@@ -66,10 +71,12 @@ export class HarnessBridgeRecords {
     return db
   }
 
-  /** `conflict`: the id already names something else. Only `stored` is news. */
+  /** `conflict`: the id already names something else. Only `stored` is news. With `keepLatest` the
+   *  oldest events of that name make way for it. */
   addEvent(
     sessionId: string,
-    event: HarnessEventRecord
+    event: HarnessEventRecord,
+    keepLatest?: number
   ): 'stored' | 'duplicate' | 'conflict' | 'full' | 'unavailable' {
     const db = this.db()
     if (!db) {
@@ -99,6 +106,13 @@ export class HarnessBridgeRecords {
       JSON.stringify(event.payload),
       digest
     )
+    if (keepLatest !== undefined) {
+      db.prepare(
+        `DELETE FROM journal_harness_events WHERE session_id=? AND module=? AND name=? AND rowid NOT IN (
+           SELECT rowid FROM journal_harness_events WHERE session_id=? AND module=? AND name=?
+           ORDER BY rowid DESC LIMIT ?)`
+      ).run(sessionId, event.module, event.name, sessionId, event.module, event.name, keepLatest)
+    }
     return 'stored'
   }
 
@@ -155,5 +169,6 @@ export class HarnessBridgeRecords {
     const db = this.db()
     db?.prepare('DELETE FROM journal_harness_events WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_harness_commands WHERE session_id=?').run(sessionId)
+    this.keptOutputs.forget(sessionId)
   }
 }

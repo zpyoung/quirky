@@ -2,3 +2,51 @@ scripts:
   setup: |
     node config/scripts/run-internal-dev-setup.mjs
     pnpm install
+
+# What a change needs checked, and the only place each check may run. AGENTS.md has the rules.
+checks:
+  - id: lint
+    title: Lint of the changed files
+    kind: diagnostics
+    paths: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}']
+    run: pnpm lint:files -- {files}
+    config:
+      [
+        '.oxlintrc.json',
+        'config/oxlint-plugins/**',
+        'config/scripts/check-explicit-files.mjs',
+        'config/scripts/run-oxlint.mjs',
+        'package.json'
+      ]
+  - id: typecheck
+    title: Type check of the changed files
+    kind: diagnostics
+    paths: ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}']
+    run: pnpm typecheck:files -- {files}
+    config:
+      [
+        '**/tsconfig*.json',
+        'config/scripts/check-explicit-files.mjs',
+        'config/scripts/run-oxlint.mjs',
+        'package.json'
+      ]
+  - id: pull-request
+    title: Tests, builds and repository checks
+    kind: tests
+    paths: ['**']
+    ci: ['PR checks passed']
+  - id: rendered-ui
+    title: Rendered UI in the e2e workflow
+    kind: ui
+    paths: ['src/renderer/**', 'plugins/*/src/chat-view/**']
+    ci: ['changed e2e specs*']
+  - id: mobile
+    title: Mobile checks
+    kind: mobile
+    paths: ['mobile/**', 'src/shared/**']
+    ci: ['Mobile verify']
+  - id: benchmarks
+    title: Performance baselines
+    kind: performance
+    paths: ['**/*benchmark*']
+    skip: Benchmarks run in their own CI workflows.

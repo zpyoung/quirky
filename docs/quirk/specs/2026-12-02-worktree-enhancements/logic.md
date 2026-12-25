@@ -86,7 +86,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 6. **SC-6: A view whose tag was deleted**
    - **Given** the view "Release 2.4" filters on the tag release-2.4
    - **When** release-2.4 is deleted, then you switch to Release 2.4
-   - **Then** ✓ the view opens without that filter; ✓ the filter line says the tag release-2.4 no longer exists; ✓ nothing errors
+   - **Then** ✓ the view opens without that filter; ✓ the filter line says the tag release-2.4 no longer exists; ✓ while a paired host is away the filter stays, as that host may still list the tag; ✓ nothing errors
 
 7. **SC-7: Built-in tabs**
    - **Given** the tab strip shows All, Needs you and two starred views

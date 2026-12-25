@@ -13,6 +13,7 @@ import { getActiveWorktreeContext } from './helpers/markdown-editor-fixture'
 import {
   allowAgent,
   capture,
+  captureThemes,
   closeSettings,
   composerStop,
   expectIdle,
@@ -21,6 +22,7 @@ import {
   openNewChat,
   readChatTab,
   send,
+  setTheme,
   startQuirky,
   visibleChat,
   type Quirky
@@ -130,27 +132,6 @@ const tabStripEntry = (page: Page, tabId: string): Locator =>
 async function closeTab(page: Page, tabId: string): Promise<void> {
   await tabStripEntry(page, tabId).getByRole('button', { name: 'Close tab' }).click()
   await expect(page.locator(`[data-tab-id="${tabId}"]`)).toHaveCount(0)
-}
-
-async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await page.evaluate((next) => window.__store?.getState().updateSettings({ theme: next }), theme)
-  const dark = /(^|\s)dark(\s|$)/
-  const root = expect(page.locator('html'))
-  await (theme === 'dark' ? root.toHaveClass(dark) : root.not.toHaveClass(dark))
-}
-
-async function captureThemes(
-  page: Page,
-  testInfo: TestInfo,
-  name: string,
-  shown: Locator
-): Promise<void> {
-  await setTheme(page, 'dark')
-  await shown.scrollIntoViewIfNeeded()
-  await capture(page, testInfo, `${name}-dark`)
-  await setTheme(page, 'light')
-  await shown.scrollIntoViewIfNeeded()
-  await capture(page, testInfo, name)
 }
 
 async function captureShowing(
