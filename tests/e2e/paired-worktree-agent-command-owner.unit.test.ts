@@ -81,7 +81,7 @@ describe('paired workspace agent startup ownership', () => {
             buildWorktreeStartupForAgent({
               agent,
               prompt,
-              repo: TEST_REPO,
+              repo: { ...TEST_REPO, connectionId: null },
               settings: hostSettings,
               getLaunchRuntime: () => ({
                 platform: 'linux',
