@@ -1,3 +1,4 @@
+import { newProcessSpendHolder, vanishedSpendHolders } from './mercury-spend-holder-process'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 
 const HEARTBEAT_MS = 30_000
@@ -10,13 +11,26 @@ type HeldLedger = { ledger: MercurySpendLedger; heartbeat: NodeJS.Timeout; holds
 const heldByDirectory = new Map<string, HeldLedger>()
 
 function openHeldLedger(directory: string): HeldLedger {
-  const ledger = new MercurySpendLedger({ directory })
+  const ledger = new MercurySpendLedger({ directory, holder: newProcessSpendHolder() })
+  // every reservation fails closed while the record can't be written
+  const report = (error: unknown): void =>
+    console.warn('[mercury] the spending record is unavailable:', error)
   const beat = (): void => {
     try {
       ledger.heartbeat()
+      const late = ledger.lateProcessHolders()
+      if (late.length > 0) {
+        void vanishedSpendHolders(late)
+          .then(
+            (gone) =>
+              gone.size > 0 &&
+              heldByDirectory.get(directory)?.ledger === ledger &&
+              ledger.heartbeat(gone)
+          )
+          .catch(report)
+      }
     } catch (error) {
-      // every reservation fails closed while the record can't be written
-      console.warn('[mercury] the spending record is unavailable:', error)
+      report(error)
     }
   }
   beat()
