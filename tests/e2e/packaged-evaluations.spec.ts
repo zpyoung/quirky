@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
+import { smallCase } from '../../plugins/evaluations/src/contracts/dataset-fixture'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
@@ -114,12 +115,19 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
   await call(pipelines, 'runs_stop', { runId: stopped })
   const running = await start(await createScope('Running run'))
 
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'overview'
-    })
-  }, evaluations)
+  const openPanel = () =>
+    electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
+        pluginKey,
+        panelId: 'overview'
+      })
+    }, evaluations)
+  const setEnabled = (enabled: boolean) =>
+    page.evaluate(
+      ({ pluginKey, enabled }) => window.api.plugins.setEnabled({ pluginKey, enabled }),
+      { pluginKey: evaluations, enabled }
+    )
+  await openPanel()
   const frame = page.frameLocator('iframe[title="Evaluations"]')
   const runs = frame.getByRole('region', { name: 'Observed runs' }).locator('tbody tr')
   const cdp = await page.context().newCDPSession(page)
@@ -311,10 +319,16 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       )
     })
 
-    await page.evaluate(
-      (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
-      evaluations
-    )
+    await press('Datasets')
+    await expect(cases).toHaveCount(6)
+    await frame.getByLabel('Import a case…').setInputFiles({
+      name: 'private-case.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(smallCase('total', 'defect', 3)))
+    })
+    await expect(cases).toHaveCount(7)
+
+    await setEnabled(false)
     await expect
       .poll(async () => (await listed(page, evaluations))?.status, { timeout: 15000 })
       .toBe('disabled')
@@ -326,6 +340,36 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     expect(
       await call(pipelines, 'stage_advance', { runId: later, stageId: 'discovery' })
     ).toMatchObject({ value: { outcome: 'needs-approval' } })
+
+    // Deleting the plugin's data takes the key of the private case with it.
+    await page.evaluate(async (pluginKey) => {
+      const { list, manage } = window.api.plugins
+      const plugin = (await list()).find((entry) => entry.pluginKey === pluginKey)
+      if (!manage || !plugin?.revision || !plugin.consentFingerprint) {
+        throw new Error('Missing plugin')
+      }
+      await manage({
+        action: 'purge',
+        pluginKey,
+        expectedGeneration: null,
+        confirm: true,
+        fingerprint: plugin.consentFingerprint,
+        revision: plugin.revision
+      })
+    }, evaluations)
+    await setEnabled(true)
+    await openPanel()
+    await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
+    const lostKey = frame.getByRole('region', { name: 'Private cases can’t be read' })
+    await captureThemes('evaluations-lost-key', async () => {
+      await press('Datasets')
+      await expect(lostKey).toBeVisible()
+    })
+    await press('Delete unreadable cases…')
+    await capture('evaluations-lost-key-question')
+    await press('Delete unreadable cases')
+    await expect(cases).toHaveCount(6)
+    await expect(lostKey).toHaveCount(0)
   } finally {
     for (const pluginKey of [evaluations, pipelines]) {
       const logs = await page.evaluate(
