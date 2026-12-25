@@ -306,7 +306,9 @@ checks every result itself and applies one at most. `--race <path>` only sets it
 - `filesOnly: true` is a person's word that the work only changes files. A copy can't undo a
   deployment, a message or a change to a shared service. Ask them; don't assume it.
 - A race needs a `complete` or `improve` goal without an evaluator or a rubric, and the root of a Git
-  repository. It doesn't work in a folder workspace.
+  repository without other repositories inside it. It doesn't work in a folder workspace.
+- Folders that `quirky.yaml` shares between worktrees are copied for each worker instead, so no worker
+  changes another's.
 
 ```text
 QUIRKY loop race <loopId> [--compare <raceId> --waves <n>] [--json]
@@ -319,11 +321,14 @@ QUIRKY loop race-answer <loopId> <raceId> (--keep | --stop | --check-saved) [--j
   it. `--compare` repeats an earlier race with another number of waves, to see which way of working did
   better. It costs as much as the first and applies nothing.
 - `races` lists what each worker did, measured and cost, newest first, and the commands an open race
-  takes an answer with. A cost nobody measured is unknown, not free.
+  takes an answer with. A cost nobody measured is unknown, not free. The last race keeps every
+  different result, also one that couldn't be applied; `restore <loopId> <checkpoint> --export` copies
+  it out.
 - `race-answer` settles a race that waits for a person. `restore <loopId> <checkpoint>` shows what a
   result would change and prints the token for `--apply`. It exits with code 1 when nothing was
   applied. `--keep` leaves the files as they are, `--stop` stops the race, and `--check-saved`
-  finishes a race that broke off without starting a worker.
+  finishes a race that broke off or ran out of time, without starting a worker. A race taken back
+  before it began leaves a loop that was paused for it paused.
 
 #### If you work for the loop
 
