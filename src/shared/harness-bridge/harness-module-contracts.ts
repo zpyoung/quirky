@@ -3,6 +3,7 @@
 // its message types in the plugin SDK, and its own code in the plugin's extension.
 
 import { z } from 'zod'
+import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
@@ -51,7 +52,32 @@ export const RUN_SUMMARY_CONTRACT = {
   }
 } as const satisfies HarnessModuleContract
 
-export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [RUN_SUMMARY_CONTRACT]
+export const CHECK_PLAN_CONTRACT = {
+  id: 'check-plan',
+  name: 'Check plan',
+  access: 'read',
+  needs: ['turn-settlement', 'tool-trace'],
+  requests: {
+    checklist: {
+      params: z.object({}),
+      result: z.object({ checklist: verificationChecklistSchema.nullable() })
+    },
+    'check-evidence': {
+      params: z.object({ checkId: z.string().min(1).max(64) }),
+      result: z.object({ evidence: checkEvidenceSchema.nullable() })
+    }
+  },
+  events: {
+    // Paths only: a module can't name a command or say how a check went.
+    'tests-linked': z.strictObject({ paths: z.array(z.string().min(1).max(1024)).min(1).max(16) })
+  },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
+  RUN_SUMMARY_CONTRACT,
+  CHECK_PLAN_CONTRACT
+]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
   return HARNESS_MODULE_CONTRACTS.find((contract) => contract.id === id)

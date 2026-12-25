@@ -15,6 +15,7 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
 import { HarnessCallReceipts } from './harness-call-receipts'
@@ -32,6 +33,7 @@ export type HarnessBridgeOptions = {
   enabled: () => ReadonlySet<string>
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
+  checks?: () => ChatCheckPlan | null
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
@@ -405,6 +407,7 @@ export class HarnessBridge {
     return {
       turnId,
       signal,
+      checks: this.options.checks?.() ?? null,
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
       command: (name, command, params) =>

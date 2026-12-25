@@ -18,7 +18,7 @@ test('the manifest declares the Pi-Bolt agent, its extension and its view, and n
       args: [],
       version: { label: 'Pi-Bolt', supported: '>=1.5.0 <2.0.0' },
       install: 'brew install opensec-git/tap/pi-bolt',
-      extension: { entry: 'extension/index.mjs', modules: ['run-summary'] }
+      extension: { entry: 'extension/index.mjs', modules: ['run-summary', 'check-plan'] }
     }
   )
   assert.deepEqual(contributes.chatViews, [

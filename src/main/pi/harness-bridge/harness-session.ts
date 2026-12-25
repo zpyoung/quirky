@@ -7,6 +7,7 @@ import type {
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { HarnessBridge } from './harness-bridge'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -23,6 +24,7 @@ type HarnessSessionInput = {
   scope: HarnessBridgeScope
   agentName: string
   records: HarnessBridgeRecords
+  checks: () => ChatCheckPlan | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -67,6 +69,7 @@ export class HarnessSession {
       enabled: plan.enabled,
       modules: HOST_HARNESS_MODULES,
       records: input.records,
+      checks: input.checks,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {

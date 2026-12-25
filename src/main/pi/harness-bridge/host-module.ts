@@ -3,6 +3,7 @@
 
 import type { z } from 'zod'
 import type { HarnessBridgeErrorCode } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -25,6 +26,8 @@ export type HostModuleCall = {
   turnId: string | null
   /** Aborted when the extension cancels, runs out of time or disconnects. */
   signal: AbortSignal
+  /** What the chat's changes still need checked; null when this host can't tell. */
+  checks: ChatCheckPlan | null
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
