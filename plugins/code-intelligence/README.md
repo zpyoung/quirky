@@ -16,7 +16,9 @@ folder is ever loaded or run.
 
 For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) it records:
 
-- declarations with a name that is unique in the file, a range, a digest and a digest of the signature
+- declarations with a name that is unique in the file, a range, a digest and a digest of the signature,
+  which leaves out comments and layout. The signature of a class names the members that a subclass or
+  a stand-in has to have
 - imports, exports and re-exports
 - calls, `new`, JSX components and tagged templates, with callbacks and values passed by name
 - tests from Vitest, Jest, Playwright, Mocha, Bun and Node, and lookalikes marked `certain: false`
