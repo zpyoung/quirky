@@ -25,6 +25,8 @@ export type HostModuleCall = {
   turnId: string | null
   /** Aborted when the extension cancels, runs out of time or disconnects. */
   signal: AbortSignal
+  /** The turn of another agent run; undefined once the host no longer remembers it. */
+  turnOf(run: number): Promise<string | null | undefined>
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */

@@ -6,7 +6,10 @@ import type {
   HarnessBridgeRefusal,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
+import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import { HarnessBridge } from './harness-bridge'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -17,11 +20,20 @@ import {
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { HOST_HARNESS_MODULES } from './host-modules'
+import {
+  journaledToolCalls,
+  piTraceOrigin,
+  trajectoryModule,
+  type PiSessionLineage
+} from './trajectory-module'
+
+const PRODUCER = 'pi-bolt'
 
 type HarnessSessionInput = {
   plan: HarnessExtensionPlan
   scope: HarnessBridgeScope
   agentName: string
+  lineage: PiSessionLineage
   records: HarnessBridgeRecords
   logger: StructuredAgentSessionLogger
 }
@@ -41,6 +53,7 @@ export class HarnessSession {
     private readonly input: HarnessSessionInput,
     private readonly bridge: HarnessBridge,
     private readonly socket: HarnessBridgeSocket | null,
+    private readonly trace: TraceRecorder,
     private readonly log: Log
   ) {
     const { plan, agentName } = input
@@ -62,10 +75,23 @@ export class HarnessSession {
         log(`Harness module ${id} is off: ${reason}${detail ? ` (${detail})` : ''}`)
       }
     }
+    const trace = new TraceRecorder({
+      scope: {
+        host: scope.host,
+        workspace: scope.workspace,
+        session: scope.session,
+        agent: PRODUCER
+      },
+      generation: scope.generation,
+      producer: PRODUCER,
+      producerVersion: plan.build?.version ?? null,
+      gate: traceCollectionGate,
+      log
+    })
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: HOST_HARNESS_MODULES,
+      modules: [...HOST_HARNESS_MODULES, trajectoryModule(trace)],
       records: input.records,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
@@ -89,7 +115,7 @@ export class HarnessSession {
         log('The harness bridge could not listen', error)
       }
     }
-    const session: HarnessSession = new HarnessSession(input, bridge, socket, log)
+    const session: HarnessSession = new HarnessSession(input, bridge, socket, trace, log)
     return session
   }
 
@@ -120,6 +146,11 @@ export class HarnessSession {
       for (const owed of this.owed.splice(0)) {
         owed(notes)
       }
+      this.trace.opened({
+        attempt: sessionIdFromFileName(sessionFile),
+        origin: piTraceOrigin(this.input.lineage),
+        toolCalls: () => journaledToolCalls(deps.visitItems)
+      })
       if (this.loaded) {
         this.bridge.sessionOpened(sessionFile)
       } else {
@@ -136,6 +167,7 @@ export class HarnessSession {
   close(): void {
     this.stopFollowing()
     this.safely(() => this.bridge.close())
+    void this.trace.close()
     void this.socket?.close()
   }
 

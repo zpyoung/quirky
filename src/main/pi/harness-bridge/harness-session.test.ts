@@ -99,7 +99,10 @@ async function start(beforeSpawn: () => void = () => {}) {
 }
 
 /** Connects the way the approved extension does and waits for the host's welcome. */
-async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
+async function extensionOf(
+  { launch }: Awaited<ReturnType<typeof start>>,
+  modules = ['run-summary']
+) {
   const socket = connect(launch?.env?.[HARNESS_BRIDGE_SOCKET_ENV] ?? '')
   sockets.push(socket)
   const received: Record<string, unknown>[] = []
@@ -116,7 +119,7 @@ async function extensionOf({ launch }: Awaited<ReturnType<typeof start>>) {
   send({
     type: 'hello',
     versions: [1],
-    modules: ['run-summary'],
+    modules,
     sessionFile: file,
     reason: 'startup'
   })
@@ -137,6 +140,39 @@ it('adds the approved copy after the agent’s own arguments, and scopes the bri
   await expect(chat.notes()).resolves.toEqual([
     'Run summary is on, but Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
   ])
+})
+
+it('answers that nothing may be collected, whatever the trajectory module sends', async () => {
+  approved = approved && { ...approved, modules: ['trajectory'] }
+  const chat = await start()
+  const { next, send, scope } = await extensionOf(chat, ['trajectory'])
+  const call = { type: 'request', scope, run: null, module: 'trajectory', deadlineMs: 5_000 }
+  send({ ...call, id: 'ask', name: 'collection', params: {} })
+  await expect(next('reply')).resolves.toMatchObject({
+    id: 'ask',
+    ok: true,
+    result: { open: false }
+  })
+  const fact = {
+    name: 'settlement:entry-1',
+    revision: 1,
+    sequence: 1,
+    observedAt: '2026-01-02T03:04:05.000Z',
+    run: null,
+    branch: 'main',
+    actor: 'agent',
+    span: 'settlement-entry-1',
+    parentSpan: null,
+    missing: [],
+    body: { type: 'settlement', target: 'turn', outcome: 'success' }
+  }
+  const params = { epoch: 'epoch-1', lost: 0, facts: [fact] }
+  send({ ...call, id: 'send', name: 'capture', params })
+  await expect(next('reply')).resolves.toMatchObject({
+    id: 'send',
+    ok: true,
+    result: { open: false }
+  })
 })
 
 it.each([
@@ -196,6 +232,7 @@ async function openedAfter(earlier: string) {
     plan: await plan(),
     scope: { host: 'local', workspace: 'folder-1', session: sessionId, generation: 'process-2' },
     agentName: 'Pi',
+    lineage: { previous: null },
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
     logger: { warn: () => {}, error: () => {} }
   })
@@ -220,7 +257,7 @@ it('takes back what an earlier process said once every module is off', async () 
   approved = null
   const { session, chat, open } = await openedAfter('Run summary is on.')
   open()
-  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary'] })
+  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary', 'trajectory'] })
   session.close()
 })
 
