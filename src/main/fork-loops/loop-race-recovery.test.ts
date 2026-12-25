@@ -5,7 +5,6 @@ import {
   connect,
   createRaceWorld,
   FILES,
-  filesIn,
   LOOP,
   removeCheckpointDirectories,
   scores,
@@ -148,18 +147,30 @@ describe('a host that dies during a race', () => {
     expect(host.races.views(LOOP, 1)[0]?.retained).toHaveLength(2)
   })
 
-  it('files nothing and starts nothing after a crash of the race itself', async () => {
+  it('ends every agent when the host itself fails, and can still use what they left', async () => {
     const place = world()
-    const host = connect(place)
-    const race = await host.start()
-    const { snapshotTree } = host.tools
-    expect(snapshotTree).toBeDefined()
-    host.sessions.open = async () => {
-      throw new Error('never')
+    place.scripts[0] = ({ write }) => {
+      write('score.txt', '60\n')
+      return 'hangs'
     }
-    expect(filesIn(place.workspace.root).read('score.txt')).toBe('100\n')
-    const ended = await host.drive(race.id)
-    expect(ended).toMatchObject({ state: 'failed', reason: 'No worker could start.' })
-    expect(place.worktrees.size).toBe(0)
+    place.scripts[1] = () => {
+      throw new Error('the observer broke')
+    }
+    const host = connect(place)
+    const { id } = await host.start()
+    await expect(host.drive(id)).rejects.toThrow('the observer broke')
+    expect(place.agents.map(({ isAlive }) => isAlive)).toEqual([false, false])
+    const broken = host.raceStore.require(id)
+    expect(broken).toMatchObject({
+      state: 'interrupted',
+      reason: 'The race broke off: the observer broke'
+    })
+    expect(host.workers(id).map(({ state }) => state)).toEqual(['submitted', 'failed'])
+    expect(host.races.views(LOOP, 1)[0]?.retained).toHaveLength(1)
+
+    host.races.checkSaved(id, broken.revision)
+    expect(await host.drive(id)).toMatchObject({ state: 'applied' })
+    expect(place.workspace.read('score.txt')).toBe('60\n')
+    expect(place.prompts).toHaveLength(2)
   })
 })
