@@ -249,6 +249,9 @@
     }
   },
   "app": {
+    "reload": {
+      "unsavedCombinedDiff": "Reload canceled: save or discard the unsaved edits in View all changes first."
+    },
     "saving": {
       "delayedTitle": "Profile storage is taking longer than usual",
       "delayedDescription": "Further saves may be delayed while this operation finishes."
