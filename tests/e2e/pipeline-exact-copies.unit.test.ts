@@ -1,6 +1,10 @@
 import { asSavedData, type HandoffResourceRef } from '@quirky/plugin-sdk/handoff'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sha256Hex } from '../../plugins/pipelines/src/store/pipelines-db'
+import { BackgroundTickClock } from '../../plugins/pipelines/src/engine/background-tick-clock'
+import { recoverRun } from '../../plugins/pipelines/src/engine/run-recovery-actions'
+import { describeRunRecovery } from '../../plugins/pipelines/src/engine/run-recovery-state'
+import { readStageWaitStatus } from '../../plugins/pipelines/src/engine/stage-wait-status'
 import { HIDDEN_REPORT_ID } from '../../plugins/pipelines/src/engine/reviewer-report-id'
 import { createFrozenInputs } from '../../plugins/pipelines/src/worker-frozen-inputs'
 import {
@@ -63,6 +67,45 @@ function createCopyRun() {
       f.db.db.prepare('SELECT payload_json, result_json FROM effect_receipts').all()
     ).includes('Keep the limit at 40.')
   return { f, send, cards, keepsText }
+}
+
+async function recoveryOf(f: OneOffPipelineRun) {
+  return describeRunRecovery(f.runs, f.run, {
+    caller: 'desktop',
+    wait: await readStageWaitStatus(f.scope, f.run),
+    clock: new BackgroundTickClock(0),
+    nowMs: f.nowMs
+  })
+}
+
+/** What **Check again** does to the only thing the run waits on. */
+async function checkAgain(f: OneOffPipelineRun) {
+  const [item] = (await recoveryOf(f)).items
+  if (!item) {
+    throw new Error('The run waits on nothing')
+  }
+  const { runs, engine, scope, guard, runId } = f
+  const { id: itemId, version } = item
+  return recoverRun(
+    { runs, engine, scope, clock: new BackgroundTickClock(0), guard, caller: 'desktop' },
+    projectKey,
+    { runId, itemId, version, action: 'reconcile' }
+  )
+}
+
+/** Workstreams never gets the next card, or only its reply is lost. */
+function loseNextCard({ scope }: OneOffPipelineRun, lost: 'card' | 'reply') {
+  const { requestDecision } = scope
+  const kept: { decisionId?: string } = {}
+  scope.requestDecision = async (...args) => {
+    scope.requestDecision = requestDecision
+    if (lost === 'reply') {
+      const filed = await requestDecision(...args)
+      kept.decisionId = filed.status === 'filed' ? filed.decisionId : undefined
+    }
+    throw new Error('timed out')
+  }
+  return kept
 }
 
 const withCopies = (...resources: HandoffResourceRef[]): Partial<Stage> => ({
@@ -285,6 +328,45 @@ describe('a start with an exact copy whose reply was lost', () => {
     expect(keepsText()).toBe(true)
   })
 
+  it('is not called asked while the copy is not answered for', async () => {
+    const { f, send } = await startUnheard(COPY)
+    expect((await recoveryOf(f)).items).toMatchObject([
+      { cause: 'launch_unconfirmed', tries: { used: 1 } }
+    ])
+    send.mockResolvedValue(OFF)
+    await f.tick()
+    const { items } = await recoveryOf(f)
+    expect(items).toMatchObject([{ cause: 'launch_copies_unconfirmed', tries: { used: 2 } }])
+    expect(items[0]?.text).toContain('Check that Project Resources is on')
+
+    send.mockResolvedValue(holding(TEXT))
+    f.scope.startWorker = async () => {
+      throw new Error('outcome unknown')
+    }
+    await f.tick()
+    expect((await recoveryOf(f)).items).toMatchObject([{ cause: 'launch_unconfirmed' }])
+  })
+
+  it('says on the card that its agent has reported', async () => {
+    const { f, send, cards } = await startUnheard(COPY)
+    send.mockResolvedValue(WITHDRAWN)
+    await expect(f.handOver(1)).rejects.toThrow('stage_worker_unconfirmed')
+    await f.tick()
+    expect(cards).toEqual([expect.stringContaining('An agent there has reported')])
+  })
+
+  it('has its text erased when the card about it only arrives the second time', async () => {
+    const { f, send, keepsText } = await startUnheard(COPY)
+    send.mockResolvedValue(WITHDRAWN)
+    loseNextCard(f, 'card')
+    await f.tick()
+    expect(f.pendingDecision).toBeUndefined()
+    expect(keepsText()).toBe(true)
+    await f.tick()
+    expect(f.pendingDecision?.degradedReasons).toEqual(['start_not_confirmed'])
+    expect(keepsText()).toBe(false)
+  })
+
   it('is not sent for a run that was stopped while the copy was asked for', async () => {
     const { f, send, cards } = await startUnheard(COPY)
     send.mockImplementationOnce(async () => {
@@ -298,41 +380,148 @@ describe('a start with an exact copy whose reply was lost', () => {
   })
 })
 
-it('tells the owner about an earlier stage before the next one goes on without its agent', async () => {
-  const { f, send, cards, keepsText } = createCopyRun()
-  const { startWorker } = f.scope
-  f.scope.startWorker = async (project, request) => {
-    await startWorker(project, request)
-    throw new Error('outcome unknown')
-  }
-  await f.start({}, undefined, [
-    {
-      id: 'review',
-      name: 'Review',
-      gate: { kind: 'reviewer' },
-      rounds: {
-        mode: 'check-then-fix',
-        max: 1,
-        check: { prompt: 'Review it.', handoff: { policy: 'clean', resources: [COPY] } },
-        fix: {}
-      }
+describe('an unheard start of an earlier stage with an exact copy', () => {
+  /** Build is current and needs its first agent, and nobody heard of the one on Review. */
+  async function acceptUnheardReview(answer: Answer) {
+    const run = createCopyRun()
+    const { f, send, cards } = run
+    const { startWorker } = f.scope
+    f.scope.startWorker = async (project, request) => {
+      await startWorker(project, request)
+      throw new Error('outcome unknown')
     }
-  ])
-  // the owner's own verdict needs no agent, so it can move a stage on past one.
-  await f.reject(null, 'Not good enough.')
-  cards.length = 0
-  f.scope.startWorker = startWorker
-  send.mockResolvedValue(WITHDRAWN)
-  await f.answer('accept')
+    await f.start({}, undefined, [
+      {
+        id: 'review',
+        name: 'Review',
+        gate: { kind: 'reviewer' },
+        rounds: {
+          mode: 'check-then-fix',
+          max: 1,
+          check: { prompt: 'Review it.', handoff: { policy: 'clean', resources: [COPY] } },
+          fix: {}
+        }
+      }
+    ])
+    // the owner's own verdict needs no agent, so it can move a stage on past one.
+    await f.reject(null, 'Not good enough.')
+    cards.length = 0
+    f.scope.startWorker = startWorker
+    send.mockResolvedValue(answer)
+    return run
+  }
 
-  expect(f.run.currentStageId).toBe('build')
-  expect(f.starts).toHaveLength(1)
-  expect(keepsText()).toBe(false)
-  expect(cards).toEqual([expect.stringContaining('an agent started on Review.')])
-  await f.tick()
-  expect(f.starts).toHaveLength(1)
+  it('is told to the owner before the next stage goes on without its agent', async () => {
+    const { f, cards, keepsText } = await acceptUnheardReview(WITHDRAWN)
+    await f.answer('accept')
 
-  await f.answer('try-again')
-  expect(f.starts.at(-1)?.prompt).not.toContain('Keep the limit at 40.')
-  expect(f.stage.sessions).toHaveLength(1)
+    expect(f.run.currentStageId).toBe('build')
+    expect(f.starts).toHaveLength(1)
+    expect(keepsText()).toBe(false)
+    expect(cards).toEqual([expect.stringContaining('an agent started on Review.')])
+    expect(await recoveryOf(f)).toMatchObject({
+      conversation: { state: 'unconfirmed', sessionId: null },
+      items: [
+        {
+          cause: 'earlier_start_not_confirmed',
+          subject: { kind: 'stage-launch', id: 'review' },
+          attempt: 1,
+          decisionId: f.pendingDecision?.decisionId
+        }
+      ]
+    })
+    await f.tick()
+    expect(f.starts).toHaveLength(1)
+
+    f.workstreams.settleDecision({
+      scopeId: f.run.scopeId,
+      decisionId: f.pendingDecision?.decisionId ?? '',
+      optionId: 'try-again',
+      text: null,
+      settledBy: 'owner'
+    })
+    expect(await checkAgain(f)).toMatchObject({ status: 'applied' })
+    expect(f.pendingDecision).toBeUndefined()
+    await f.tick()
+    expect(f.starts.at(-1)?.prompt).not.toContain('Keep the limit at 40.')
+    expect(f.stage.sessions).toHaveLength(1)
+    expect(await recoveryOf(f)).toMatchObject({ conversation: { state: 'bound' }, items: [] })
+  })
+
+  it('is asked about once although the card first got lost', async () => {
+    const { f, cards, keepsText } = await acceptUnheardReview(WITHDRAWN)
+    loseNextCard(f, 'card')
+    await f.answer('accept')
+    expect(f.pendingDecision).toBeUndefined()
+
+    await f.tick()
+    expect(cards).toHaveLength(1)
+    expect(keepsText()).toBe(false)
+    await f.answer('try-again')
+    expect(cards).toHaveLength(1)
+    expect(f.stage.sessions).toHaveLength(1)
+  })
+
+  it('is asked about once although its answer came before the reply to the card', async () => {
+    const { f, cards, keepsText } = await acceptUnheardReview(WITHDRAWN)
+    const kept = loseNextCard(f, 'reply')
+    await f.answer('accept')
+    expect(f.pendingDecision).toBeUndefined()
+    f.workstreams.settleDecision({
+      scopeId: f.run.scopeId,
+      decisionId: kept.decisionId ?? '',
+      optionId: 'try-again',
+      text: null,
+      settledBy: 'owner'
+    })
+    await f.tick()
+    expect(cards).toHaveLength(1)
+    expect(keepsText()).toBe(false)
+    expect(f.stage.sessions).toHaveLength(1)
+  })
+
+  it('names Project Resources while it does not answer, and asks the owner after five tries', async () => {
+    const { f, send, cards, keepsText } = await acceptUnheardReview(OFF)
+    await f.answer('accept')
+    expect(await recoveryOf(f)).toMatchObject({
+      conversation: { state: 'unconfirmed' },
+      items: [
+        {
+          cause: 'launch_copies_unconfirmed',
+          subject: { kind: 'stage-launch', id: 'review' },
+          tries: { used: 1, limit: 5 }
+        }
+      ]
+    })
+    await checkAgain(f)
+    await f.tick()
+    await f.tick()
+    expect((await recoveryOf(f)).items).toMatchObject([{ tries: { used: 4, limit: 5 } }])
+    expect(cards).toEqual([])
+    await f.tick()
+    expect(cards).toEqual([expect.stringMatching(/tried 5 times.* on Review\./)])
+    expect((await recoveryOf(f)).items).toMatchObject([
+      { cause: 'earlier_start_not_confirmed', subject: { id: 'review' } }
+    ])
+    expect(f.starts).toHaveLength(1)
+    expect(keepsText()).toBe(true)
+
+    send.mockResolvedValue(holding(TEXT))
+    await f.answer('try-again')
+    // the agent on Review is looked for once more, and then Build gets its own.
+    expect(f.starts[1]).toEqual(f.starts[0])
+    expect(f.starts).toHaveLength(3)
+    expect(f.stage.sessions).toHaveLength(1)
+    expect(keepsText()).toBe(false)
+  })
+
+  it('goes on by itself once the copy is confirmed again', async () => {
+    const { f, send, cards } = await acceptUnheardReview(OFF)
+    await f.answer('accept')
+    send.mockResolvedValue(holding(TEXT))
+    await f.tick()
+    expect(f.starts[1]).toEqual(f.starts[0])
+    expect(f.stage.sessions).toHaveLength(1)
+    expect(cards).toEqual([])
+  })
 })

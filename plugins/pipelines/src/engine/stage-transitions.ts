@@ -141,7 +141,7 @@ export function applySettledDecisionToRun(
   // the answer can arrive before the filing reply, or instead of a lost one.
   const filed = stageState.filing?.decision.correlationId === event.correlationId
   if (filed) {
-    recordFiledDecision(stageState, event.decisionId)
+    recordFiledDecision(run, stageState, event.decisionId)
   }
   const dec = stageState.decisions.find(
     (d) => d.decisionId === event.decisionId && d.state === 'pending'

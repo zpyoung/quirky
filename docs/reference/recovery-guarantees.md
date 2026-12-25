@@ -509,7 +509,9 @@ one-off runs only.
   refused, and the intent stays unknown, which is what happened. **Fixture**:
   [handoff-launch-exits.unit.test.ts](../../tests/e2e/recovery/handoff-launch-exits.unit.test.ts).
 - **Saved text.** The intent is kept apart from the run, so no tool answers with its text. The text is deleted once
-  the start is answered, was asked for that last time, or the run ends.
+  the start is answered, was asked for that last time, or the run ends. One whose exact copy was refused is deleted
+  when the owner's card is saved on the run, so a lost card or reply neither keeps the text nor asks twice.
+  **Test**: [pipeline-exact-copies.unit.test.ts](../../tests/e2e/pipeline-exact-copies.unit.test.ts).
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
@@ -633,7 +635,8 @@ when Quirky looks again, and what can be done:
   repeat that was cut off, and only the owner's answer allows one more. **Test**:
   [pipeline-recheck-recovery.unit.test.ts](../../tests/e2e/pipeline-recheck-recovery.unit.test.ts).
 - **A start nobody heard of stays in sight.** A stage held by an earlier stage's start says so, and checking again
-  repeats that same start first. A stopped run keeps saying that its agent may be open. **Test**:
+  repeats that same start first. While Project Resources doesn't confirm its exact copies, the run names that instead,
+  and the owner is asked after five tries. A stopped run keeps saying that its agent may be open. **Test**:
   [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
 - **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
   same file.
