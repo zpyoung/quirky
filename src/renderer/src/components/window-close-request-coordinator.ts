@@ -10,6 +10,7 @@
 // save/discard instead of being silently vetoed by a beforeunload handler.
 
 import { showShutdownCheckpointFailureToast } from '@/lib/shutdown-checkpoint-failure-toast'
+import { QUIRKY_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../shared/renderer-shutdown-events'
 
 export type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
 
@@ -35,6 +36,37 @@ export function runWithWindowCloseCheckpointScope<T>(fn: () => T): T {
     windowCloseCheckpointInProgress = false
   }
 }
+
+let windowCloseConfirmed = false
+
+/** True for both unloads of a window close: the checkpoint dispatch and the native one after it. */
+export function isWindowCloseUnload(): boolean {
+  return windowCloseCheckpointInProgress || windowCloseConfirmed
+}
+
+/** Closes the window once every prompt has allowed it, unless the shutdown checkpoint vetoes. */
+export function confirmNativeWindowClose(): void {
+  const accepted = runWithWindowCloseCheckpointScope(() =>
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  )
+  if (!accepted) {
+    // Why: a checkpoint-vetoed quit used to die here with no dialog and no log,
+    // leaving SIGKILL as the only exit (#15352). Dirty-file vetoes publish no reason.
+    showShutdownCheckpointFailureToast()
+    return
+  }
+  windowCloseConfirmed = true
+  // A vetoed close leaves the window open, so its next unload is a new decision.
+  window.addEventListener(
+    QUIRKY_RENDERER_UNLOAD_PREVENTED_EVENT,
+    () => {
+      windowCloseConfirmed = false
+    },
+    { once: true }
+  )
+  window.api.ui.confirmWindowClose()
+}
+
 const closeGuards = new Map<WindowCloseGuard, (() => boolean) | undefined>()
 // Why: a guard can await a dialog; ignore re-entrant close requests (main resends
 // 'window:close-requested' on each attempt) so we don't stack duplicate prompts.
@@ -103,12 +135,5 @@ export async function dispatchWindowCloseRequest(data: { isQuitting: boolean }):
     activeHandler(data)
     return
   }
-  const accepted = runWithWindowCloseCheckpointScope(() =>
-    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
-  )
-  if (accepted) {
-    window.api.ui.confirmWindowClose()
-    return
-  }
-  showShutdownCheckpointFailureToast()
+  confirmNativeWindowClose()
 }

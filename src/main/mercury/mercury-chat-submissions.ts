@@ -268,6 +268,11 @@ export class MercuryChatSubmissions {
       ) {
         // the owner it went to is gone, and this one reports no pending row for it
         this.unsentTexts.delete(admission.submissionId)
+        if (admission.authorityEpoch === null) {
+          admission.authorityEpoch = live.lease.authorityEpoch
+          admission.unconfirmed = true
+          await this.chat.save()
+        }
       }
       await this.markUnconfirmed(admission)
     } else if (text !== undefined) {
@@ -375,6 +380,7 @@ export class MercuryChatSubmissions {
       }
       if (error instanceof MercuryRpcLostError && error.lost === 'unsent') {
         admission.sentOn = null
+        admission.authorityEpoch = null
         await this.chat.save()
         return { state: 'unconfirmed', submissionId }
       }

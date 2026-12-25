@@ -57,7 +57,11 @@ import {
   type HarnessSwitchAnswer,
   type HarnessSwitchCaller
 } from './harness-switch-admission'
-import { pendingHandoffPrompts, unapprovedPlanDraft } from './harness-switch-handoff-delivery'
+import {
+  pendingHandoffPrompts,
+  unapprovedPlanDraft,
+  undeliveredSubmissionKeys
+} from './harness-switch-handoff-delivery'
 import { planTarget, type PlannedTarget } from './harness-switch-target'
 import { newSegmentId, settleSwitchStart, type StartingSwitch } from './harness-switch-start'
 import {
@@ -195,7 +199,7 @@ export async function switchHarnessForQueuedMessage(
     carryPrompts: false
   } as const
   const sequence = journal.cursor().sequence
-  const planned = await planTarget(host, ports, record, options, journal.snapshot().items)
+  const planned = await planTarget(host, ports, record, options, journal.snapshot())
   return host.serialize(sessionId, async () => {
     if (
       !stillNext() ||
@@ -347,8 +351,8 @@ async function swapSegments(
   if (!live) {
     return done(refused('session-not-found'))
   }
-  const items = session.journal.snapshot().items
-  const planned = queuedTarget ?? (await planTarget(host, ports, live, params, items))
+  const snapshot = session.journal.snapshot()
+  const planned = queuedTarget ?? (await planTarget(host, ports, live, params, snapshot))
   if ('refusal' in planned) {
     return done(planned.refusal)
   }
@@ -379,12 +383,15 @@ async function swapSegments(
     ),
     planDraft: planDraft === null ? (owed?.planDraft ?? null) : { text: planDraft }
   }
+  const undelivered = undeliveredSubmissionKeys(snapshot.submissions)
   const plan: AgentSessionSegmentSwitchPlan = {
     outgoingSegmentId: fromSegmentId,
     // A handoff still owed never reached this agent, so it knows nothing past where that one starts.
     endedAfterItemId: owed
       ? owed.sinceItemId
-      : (items.findLast((item) => isRootAgentJournalItem(item))?.itemId ?? null),
+      : (snapshot.items.findLast(
+          (item) => isRootAgentJournalItem(item) && !undelivered.has(item.itemId)
+        )?.itemId ?? null),
     target: planned.resume
       ? {
           kind: 'resume',
