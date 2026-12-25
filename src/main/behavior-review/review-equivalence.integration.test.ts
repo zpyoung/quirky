@@ -10,7 +10,7 @@ import type {
 } from '../../shared/rpc-contract/review-behavior-params'
 import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
 import type { AnalyzerPluginHost } from './analyzed-workspace'
-import { BehaviorReviews } from './behavior-reviews'
+import { BEHAVIOR_ANALYZER, BehaviorReviews } from './behavior-reviews'
 import { ComparedTreesReader } from './compared-trees'
 import { readReviewBehavior } from './review-behavior'
 import { reviewRepository, type ReviewRepository } from './review-repository.test-fixture'
@@ -46,7 +46,7 @@ function analyzedCheckout({ root, git }: ReviewRepository, id: string, repoId: s
         return { available: true, result: jsonObject.parse(await provide(name, input)) }
       }
     },
-    findValidPlugin: () => ({ projectScopes: [owner.projectKey] }),
+    findValidPlugin: () => ({ pluginKey: BEHAVIOR_ANALYZER, projectScopes: [owner.projectKey] }),
     options: {
       projectCatalog: async () => ({
         projects: [{ id: 'app', displayName: 'App', sourceRepoIds: [repoId] }],

@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
-import { requestOf } from '../flow/pinned-index'
 import { approvalOf } from '../project-approval'
-import { THIS_HOST } from '../refresh/index-request'
+import { THIS_HOST, requestOf } from '../refresh/index-request'
 import { indexView, relativePath } from '../refresh/index-view'
 import type { GenerationRecord } from '../store/index-generation'
 import {
@@ -86,8 +85,8 @@ export const listIndexes = explorerCommand(
 /** Compares one index with the workspace. Only the open panel asks this, never the start of the app. */
 export const checkIndex = explorerCommand(
   z.strictObject({ projectKey, generationId: digestSchema }),
-  withGeneration(async ({ context, input, index }, { record }) => {
-    const now = await index.sessions.status(context, requestOf(input.projectKey, record))
+  withGeneration(async ({ context, index }, { key, record }) => {
+    const now = await index.sessions.status(context, requestOf(key))
     if (now.status !== 'current' && now.status !== 'outdated') {
       return now.status === 'unavailable' ? now : unavailable(now.status)
     }

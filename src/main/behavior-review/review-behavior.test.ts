@@ -9,7 +9,7 @@ import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import type { AnalyzerPluginHost } from './analyzed-workspace'
 import { analyzerStandIn } from './analyzer-stand-in.test-fixture'
-import { BehaviorReviews } from './behavior-reviews'
+import { BEHAVIOR_ANALYZER, BehaviorReviews } from './behavior-reviews'
 import { ComparedTreesReader } from './compared-trees'
 import { readReviewBehavior, readReviewSource } from './review-behavior'
 import { reviewRepository } from './review-repository.test-fixture'
@@ -38,11 +38,13 @@ function harness(answers?: Parameters<typeof analyzerStandIn>[0]) {
     'worktree:other': { kind: 'git', path: other.root, remote: false },
     'folder:notes': { kind: 'folder', path: root, remote: false }
   }
-  const state = { scopes: ['project:app', 'folder:notes'], workspaces }
+  const scopes = ['project:app', 'folder:notes']
+  const state = { scopes, stored: scopes, workspaces }
   const plugins: AnalyzerPluginHost = {
     ...analyzer.port,
-    findValidPlugin: () => ({ projectScopes: state.scopes }),
+    findValidPlugin: () => ({ pluginKey: BEHAVIOR_ANALYZER, projectScopes: state.scopes }),
     options: {
+      projectGrants: () => ({ [BEHAVIOR_ANALYZER]: state.stored }),
       projectCatalog: async () => ({
         projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo', 'other'] }],
         folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
@@ -182,7 +184,10 @@ it('ends a comparison with the grant, and tells a phone only that there is none'
     comparison: { mode: 'direct', base: null, head: 'd'.repeat(40) }
   } as const
   expect(reasonOf(await read(missing, PHONE))).toEqual(['not-fetched', true])
-  state.scopes = ['project:elsewhere']
+  state.stored = []
+  expect(reasonOf(await read())).toEqual(['not-granted', true])
+  await expect(source()).resolves.toEqual({ ok: false })
+  state.stored = state.scopes = ['project:elsewhere']
   expect(reasonOf(await read())).toEqual(['not-granted', true])
   expect(reasonOf(await read({}, PHONE))).toEqual(['not-enabled', true])
   expect(reasonOf(await read(missing, PHONE))).toEqual(['not-enabled', true])

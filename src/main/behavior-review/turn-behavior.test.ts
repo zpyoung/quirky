@@ -6,7 +6,7 @@ import type { AgentJournalTurnChangesItem } from '../../shared/agent-session-jou
 import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
 import type { AnalyzerPluginHost } from './analyzed-workspace'
 import { analyzerStandIn } from './analyzer-stand-in.test-fixture'
-import { BehaviorReviews } from './behavior-reviews'
+import { BEHAVIOR_ANALYZER, BehaviorReviews } from './behavior-reviews'
 import { readTurnBehavior } from './turn-behavior'
 
 const pair = { fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) }
@@ -55,7 +55,8 @@ function harness({
   const state = { body, expired: false, scopes: [projectKey] as string[] | undefined }
   const plugins: AnalyzerPluginHost = {
     ...analyzer.port,
-    findValidPlugin: () => (state.scopes ? { projectScopes: state.scopes } : null),
+    findValidPlugin: () =>
+      state.scopes ? { pluginKey: BEHAVIOR_ANALYZER, projectScopes: state.scopes } : null,
     options: {
       projectCatalog: async () => ({
         projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo'] }],

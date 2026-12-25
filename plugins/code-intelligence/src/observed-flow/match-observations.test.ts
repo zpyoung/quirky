@@ -5,6 +5,7 @@ import { LOOP_STEPS } from '../fixtures/interrupted-loop'
 import { LOOP_START, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { matchedWorkspace, orderRows } from '../fixtures/matched-run'
 import { exportOf, recordedBy, recordedSpan, spanId, TRACE_ID } from '../fixtures/recorded-spans'
+import { MERGE_BASE } from '../fixtures/source-host'
 import { providePinnedIndex } from '../pinned-index-provider'
 
 const SEND = { 'quirky.step.id': 'loop.send-prompt', 'quirky.operation.id': 'loop-1:1' }
@@ -175,7 +176,7 @@ async function pinnedIndex({
 
 it('binds a run to the build it recorded and to no other', async () => {
   const workspace = await matchedWorkspace()
-  const { ask, host, imported, index, recorded, refresh } = workspace
+  const { ask, binding, host, imported, index, recorded, refresh } = workspace
   const approvalId = await imported(recorded([recordedSpan(1, SEND)]))
   expect(await ask(approvalId)).toMatchObject({ workspace: 'not_checked' })
   expect(await ask(approvalId, { requireCurrent: true })).toMatchObject({ workspace: 'current' })
@@ -196,9 +197,16 @@ it('binds a run to the build it recorded and to no other', async () => {
   await refused({ index: next }, 'stale', 'build_mismatch')
   await refused({ index }, 'unavailable', 'generation_unavailable')
 
-  const base = { generationId: await refresh({ tree: 'base', base: 'a'.repeat(40) }) }
-  expect(await ask(approvalId, { index: base, requireCurrent: true })).toMatchObject({
-    generation: { source: { tree: 'base', baseCommit: 'a'.repeat(40) } },
+  // The index holds the files of the merge base, whichever commit it was asked for by.
+  const asked = 'a'.repeat(40)
+  const base = { generationId: await refresh({ tree: 'base', base: asked }) }
+  await refused({ index: base }, 'stale', 'build_mismatch')
+  const merged = await imported(
+    recorded([recordedSpan(1, SEND)], { 'quirky.build.digest': MERGE_BASE }),
+    { binding: { ...binding, build: { kind: 'commit', digest: MERGE_BASE } } }
+  )
+  expect(await ask(merged, { index: base, requireCurrent: true })).toMatchObject({
+    generation: { source: { tree: 'base', baseCommit: MERGE_BASE } },
     workspace: 'base_commit'
   })
 })

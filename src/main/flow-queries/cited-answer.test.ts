@@ -3,7 +3,7 @@ import { APP_WORKSPACE } from '../../../plugins/code-intelligence/src/fixtures/f
 import { BASE_COMMIT } from '../../../plugins/code-intelligence/src/fixtures/compared-sources'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import { sendPluginRequest } from '../plugins/plugin-requests'
-import { readCitedAnswer, type CitedRequest, type FlowQuestion } from './cited-answer'
+import { limitation, readCitedAnswer, type CitedRequest, type FlowQuestion } from './cited-answer'
 import { codePathSection, SECTION_BYTES } from './code-path-section'
 import { bundledPlugin, indexedAnalyzer } from './indexed-analyzer.test-fixture'
 
@@ -47,6 +47,7 @@ it('gives a prompt what the project tool cites, however its workspace is named',
 it.each([
   ['the plugin is absent', 'not-enabled', { installed: false }],
   ['the project is not granted', 'not-granted', { granted: ['project:p2'] }],
+  ['the owner just withdrew the project', 'not-granted', { stored: [] }],
   ['the workspace is on another host', 'remote', { remote: true }]
 ])('says so without asking or naming a command when %s', async (_name, reason, change) => {
   const { ask, state, invokeCommand } = await setup()
@@ -57,6 +58,17 @@ it.each([
   expect(codePathSection('Code paths', [answer])).toBe(`Code paths\n${answer.text}`)
   expect(invokeCommand).not.toHaveBeenCalled()
   expect(await ask({ workspace: { workspaceId: 'w2' } })).toMatchObject({ answered: false })
+})
+
+it('gives nothing once the project is withdrawn while the question runs', async () => {
+  const { ask, state, invokeCommand } = await setup()
+  const answers = invokeCommand.getMockImplementation()!
+  invokeCommand.mockImplementationOnce(async (...asked) => {
+    const answer = await answers(...asked)
+    state.stored = []
+    return answer
+  })
+  expect(await ask()).toEqual(limitation('not-granted'))
 })
 
 it('says what is missing instead of building an index', async () => {

@@ -6,7 +6,7 @@ the shipped live run provider (FAB-148) on one deterministic workload. The rules
 
 Nothing here ships. Chord is pinned in this folder's own `package-lock.json`, outside the app's
 workspace and lockfile, and the first gate fails if any other code or manifest in the repository names it, except the
-equally isolated `config/scripts/pi-durable-prototype`.
+[Pi Durable plugin](../../../plugins/pi-durable/README.md), which has a lockfile of its own too.
 
 ## Run it
 

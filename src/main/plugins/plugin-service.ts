@@ -81,10 +81,9 @@ export class PluginService {
   readonly approvals = createPluginApprovals(this)
   /** The route for native reads: what a provider answers the host itself. */
   readonly providers = createProviderReads(
-    () => this.whenReady('invocation'),
+    this,
     (key) => this.approvedPlugin(key),
-    (plugin) => this.workerController.ensure(plugin),
-    async () => this.options.projectCatalog?.()
+    (plugin) => this.workerController.ensure(plugin)
   )
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null

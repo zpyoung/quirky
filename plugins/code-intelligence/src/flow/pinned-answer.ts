@@ -1,11 +1,11 @@
 import { digestOf } from '../content-digest'
-import { THIS_HOST, type IndexRequest } from '../refresh/index-request'
+import type { IndexRequest } from '../refresh/index-request'
 import type { IndexStatus } from '../refresh/refresh-sessions'
 import type { IndexStore } from '../store/index-store'
 import { FlowCancelled, type FlowBudgetOptions } from './flow-budget'
 import type { FlowInput, FlowResult } from './flow-contract'
 import { GenerationGone } from './indexed-modules'
-import { described, lookUp, outdated, type PinnedIndex } from './pinned-index'
+import { described, lookUp, outdated, stillPublished, type PinnedIndex } from './pinned-index'
 
 /** Where a question reads its index, and what says that it still may. */
 export type AnswerSource = {
@@ -67,7 +67,7 @@ export async function answerPinned<Whole>(
   if (asked !== page) {
     return { status: 'stale', reason: 'cursor_of_another_question', generation }
   }
-  const old = input.requireCurrent ? await outdated(record, projectKey, status) : null
+  const old = input.requireCurrent ? await outdated(found, status) : null
   if (old) {
     return { ...old, generation }
   }
@@ -85,7 +85,7 @@ export async function answerPinned<Whole>(
   }
   // A grant can end, or a refresh can replace the index, while the walk lets other commands run.
   await confirm(record.source.workspaceId)
-  if (store.generation(THIS_HOST, projectKey, record.id)?.partition !== found.partition) {
+  if (!stillPublished(store, found)) {
     return { status: 'unavailable', reason: 'generation_unavailable' }
   }
   return { whole, generation, page, ...(last === undefined ? {} : { last }) }

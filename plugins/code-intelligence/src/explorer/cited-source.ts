@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { CitedLines, SourceRevision } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
+import { sourceOf } from '../refresh/index-request'
 import { relativePath } from '../refresh/index-view'
 import type { GenerationRecord } from '../store/index-generation'
 import {
@@ -51,17 +52,17 @@ function diffOf({ source }: GenerationRecord): CitedLines['diff'] {
 
 async function excerptOf(
   { sourceSnapshots }: ExplorerContext,
-  { source, pin }: GenerationRecord,
+  record: GenerationRecord,
   { path, contentDigest, startLine, endLine }: Place
 ): Promise<{ state: SourceState; excerpt?: Excerpt }> {
-  const { projectKey: project, workspaceId, tree, baseCommit } = source
+  const { projectKey: project, workspaceId, tree, base, pin } = sourceOf(record)
   const operationId = randomUUID()
   const opened = await sourceSnapshots.open({
     operationId,
     projectKey: project,
     workspaceId,
     tree,
-    ...(tree === 'base' && baseCommit !== null ? { base: baseCommit } : {}),
+    ...(base === undefined ? {} : { base }),
     ...(pin === undefined ? {} : { pin }),
     select: { kind: 'files', files: [{ relativePath: path, contentDigest }] },
     ttlSeconds: 60

@@ -5,8 +5,9 @@ import { PluginReadProviderParams } from '../../shared/rpc-contract/plugins-para
 import { pairedDeviceError } from './paired-resource-redaction'
 import { deviceGrants } from './plugin-device-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { holdsProjectGrant, projectOfTarget } from './plugin-project-scopes'
 import { isUnchangedPlugin } from './plugin-requests'
-import { projectOfWorkspace, type ProjectIdentities } from './plugin-project-scopes'
+import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
 /** Someone the host's own transport named. A plugin asks through `requests.send` instead. */
@@ -24,7 +25,8 @@ type ProviderRoute = { pluginKey: string; projectKey: string; name: string; vers
 function routeTo(
   { pluginKey, projectKey, name, version }: ProviderRoute,
   reader: ProviderReader,
-  approved: (key: string) => ValidDiscoveredPlugin | null
+  approved: (key: string) => ValidDiscoveredPlugin | null,
+  grants: PluginServiceOptions['projectGrants']
 ) {
   // First, so a device without a grant can't learn which plugins this host has.
   if (!permits(reader, pluginKey, projectKey)) {
@@ -34,7 +36,7 @@ function routeTo(
   if (!provider) {
     return { available: false, reason: 'not_enabled' } as const
   }
-  if (!provider.projectScopes?.includes(projectKey)) {
+  if (!holdsProjectGrant(provider, projectKey, grants)) {
     throw new Error('scope_denied')
   }
   const { provides = [] } = provider.manifest.contributes
@@ -53,30 +55,20 @@ function routeTo(
  * paired device. The host holds no data of its own here, so each read checks every grant again.
  */
 export function createProviderReads(
-  whenReady: () => Promise<void>,
+  host: {
+    whenReady: (mode: 'invocation') => Promise<void>
+    options: Pick<PluginServiceOptions, 'projectGrants' | 'projectCatalog'>
+  },
   approved: (key: string) => ValidDiscoveredPlugin | null,
-  ensure: PluginWorkerController['ensure'],
-  catalog: () => Promise<ProjectIdentities | undefined>
+  ensure: PluginWorkerController['ensure']
 ) {
-  /** An unknown workspace and one in a refused project fail alike, so neither is confirmed. */
-  const projectOf = async (workspace: string) => {
-    const identities = await catalog().catch(() => {
-      // The cause could name a path on this host.
-      throw new Error('workspace_unavailable')
-    })
-    const owner = identities && projectOfWorkspace(workspace, identities)
-    if (!owner) {
-      throw new Error('scope_denied')
-    }
-    return owner
-  }
   /**
    * Whether a reader may ask right now, without asking. The host checks this before it hands out an
    * answer it kept. Another `revision` means that another version of the provider would answer.
    */
   const check = async (request: ProviderRoute, reader: ProviderReader) => {
-    await whenReady()
-    const found = routeTo(request, reader, approved)
+    await host.whenReady('invocation')
+    const found = routeTo(request, reader, approved, host.options.projectGrants)
     if (!found.available) {
       return found
     }
@@ -87,16 +79,28 @@ export function createProviderReads(
     } as const
   }
   const read = async (request: unknown, reader: ProviderReader) => {
-    await whenReady()
+    await host.whenReady('invocation')
     const { pluginKey, name, version, input, ...place } = PluginReadProviderParams.parse(request)
-    const projectKey = place.projectKey ?? (await projectOf(place.workspace ?? ''))
-    const found = routeTo({ pluginKey, projectKey, name, version }, reader, approved)
+    const projectKey = await projectOfTarget(place, host.options.projectCatalog)
+    // An unknown workspace and one in a refused project fail alike, so neither is confirmed.
+    if (!projectKey) {
+      throw new Error('scope_denied')
+    }
+    const found = routeTo(
+      { pluginKey, projectKey, name, version },
+      reader,
+      approved,
+      host.options.projectGrants
+    )
     if (!found.available) {
       return found
     }
     const { provider, route } = found
     const recheck = () => {
-      if (!permits(reader, pluginKey, projectKey)) {
+      if (
+        !permits(reader, pluginKey, projectKey) ||
+        !holdsProjectGrant(provider, projectKey, host.options.projectGrants)
+      ) {
         throw new Error('scope_denied')
       }
       if (!isUnchangedPlugin(provider, approved(pluginKey), projectKey)) {

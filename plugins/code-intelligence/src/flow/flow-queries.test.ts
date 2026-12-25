@@ -483,3 +483,28 @@ export function many() {
     reason: 'not_indexed'
   })
 })
+
+it('keeps indexes apart when HEAD left both of their bases at the same commit', async () => {
+  const { host, call, trace } = await indexed(APP_WORKSPACE)
+  const views = ['b', 'c'].map((base) => ({
+    workspaceId: host.workspaceId,
+    tree: 'base',
+    base: base.repeat(40)
+  }))
+  for (const [at, view] of views.entries()) {
+    const answer = await call('refresh_index', { operationId: `operation-${at}`, ...view })
+    expect(answer).toMatchObject({ ok: true, value: { status: 'ready' } })
+  }
+  const start = { transport: 'electron-ipc', name: 'plugins:list' }
+  for (const index of views) {
+    expect(await trace(start, { index })).toMatchObject({ status: 'ok' })
+    expect(await trace(start, { index, requireCurrent: true })).toMatchObject({ status: 'ok' })
+  }
+  host.state.disk.set('src/main/ipc/plugins.ts', '')
+  for (const index of views) {
+    expect(await trace(start, { index, requireCurrent: true })).toMatchObject({
+      status: 'stale',
+      reason: 'workspace_changed'
+    })
+  }
+})

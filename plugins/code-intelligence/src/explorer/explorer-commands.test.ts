@@ -389,6 +389,14 @@ it('lists, checks and rebuilds the indexes of one project', async () => {
   })
 })
 
+it('checks a base index against the base it was asked for, not where HEAD left it', async () => {
+  const { ask, host, refresh } = await explored(APP_WORKSPACE)
+  const generationId = await refresh({ tree: 'base', base: 'b'.repeat(40) })
+  expect(await ask('explorer.check', { generationId })).toEqual({ status: 'current' })
+  host.state.disk.set('src/shared/new.ts', 'export const added = 1\n')
+  expect(await ask('explorer.check', { generationId })).toEqual({ status: 'outdated' })
+})
+
 it('opens a review by ID, and forgets it with the grant', async () => {
   const { ask, context, host, open, generationId } = await explored(APP_WORKSPACE)
   const starts = [{ transport: 'electron-ipc', name: 'plugins:list' }]

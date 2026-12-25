@@ -306,6 +306,11 @@ it.each<[string, FileReferenceInspection, object]>([
     { state: 'unsupported', reason: 'remote' },
     { state: 'inaccessible', reason: 'remote' }
   ],
+  [
+    'one whose lines may hold secrets',
+    { state: 'unsupported', reason: 'secret' },
+    { state: 'unknown', reason: 'secret', observedRevision: null }
+  ],
   ['on an ejected disk', { state: 'offline' }, { state: 'offline' }]
 ])('reports a file that is %s without changing where it points', async (_name, now, health) => {
   const entry = await saveFile()

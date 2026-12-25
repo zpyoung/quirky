@@ -3,9 +3,8 @@ import { EXTRACTOR_VERSION } from '../extraction/module-facts'
 import { FlowBudget, FlowCancelled } from '../flow/flow-budget'
 import { GenerationGone, IndexedModules, type FlowNode } from '../flow/indexed-modules'
 import { pageOf, type AnswerSource } from '../flow/pinned-answer'
-import { described, lookUp, outdated, type PinnedIndex } from '../flow/pinned-index'
+import { described, lookUp, outdated, stillPublished, type PinnedIndex } from '../flow/pinned-index'
 import type { IndexContext } from '../refresh/index-context'
-import { THIS_HOST } from '../refresh/index-request'
 import type { GenerationRecord } from '../store/index-generation'
 import {
   COMPARER,
@@ -212,7 +211,7 @@ export async function readBehavior(
   if (differing) {
     return without('unavailable', differing.reason, differing.gaps)
   }
-  const old = input.requireCurrent ? await outdated(after.record, projectKey, index.status) : null
+  const old = input.requireCurrent ? await outdated(after, index.status) : null
   if (old) {
     return without(old.status, old.reason)
   }
@@ -237,15 +236,15 @@ export async function readBehavior(
   }
   const shown = found.rows
   const quoted = input.quotes
-    ? await withQuotes(index.context, projectKey, records, shown)
+    ? await withQuotes(index.context, records, shown)
     : { changes: shown, gaps: [] }
   // A grant can end, or a refresh can replace an index, while other commands run.
-  for (const [side, { partition, record }] of [
+  for (const [side, read] of [
     ['before', before],
     ['after', after]
   ] as const) {
-    await index.confirm(record.source.workspaceId)
-    if (store.generation(THIS_HOST, projectKey, record.id)?.partition !== partition) {
+    await index.confirm(read.record.source.workspaceId)
+    if (!stillPublished(store, read)) {
       return without('unavailable', 'generation_unavailable', [
         { side, reason: 'generation_unavailable' }
       ])

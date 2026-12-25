@@ -288,6 +288,25 @@ describe('createMemoryTrajectory', () => {
   })
 })
 
+describe('purge', () => {
+  it('forgets one run, keeps the others and lets readers go on', async () => {
+    const memory = createMemoryTrajectory()
+    const other = { ...numbered(2), scope: { ...launch.scope, run: 'other' } }
+    const elsewhere = { ...numbered(3), scope: { ...launch.scope, project: 'elsewhere' } }
+    await memory.accept([numbered(1), other, elsewhere])
+    const { cursor } = pageOf(await memory.history.read(project))
+
+    expect(await memory.purge({ ...project, run: launch.scope.run })).toEqual({ purged: 1 })
+    expect(await readAll(memory.history, 10)).toEqual([other])
+    expect(await memory.purge({ ...project, run: null })).toEqual({ purged: 1 })
+    expect(await readAll(memory.history, 10)).toEqual([])
+    expect(await memory.coverage()).toMatchObject({ held: 1 })
+
+    expect(statuses(await memory.accept([numbered(1)]))).toEqual(['accepted'])
+    expect(pageOf(await memory.history.read({ ...project, cursor })).events).toEqual([numbered(1)])
+  })
+})
+
 describe('negotiateTrajectory', () => {
   it('picks the highest shared versions and names what is never reported', () => {
     const newer = {

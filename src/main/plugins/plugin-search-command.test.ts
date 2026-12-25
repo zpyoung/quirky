@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { invokePluginCommand } from './plugin-command-invocation'
+import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 
 const PLUGIN_KEY = 'lab.notebook'
 const SEARCH = 'notes.search'
@@ -129,4 +130,11 @@ it('searches only the granted projects a caller names and refuses a result from 
   invoke.mockRejectedValue(new Error(thrown))
   await expect(run(desktop)).rejects.toThrow(thrown)
   await expect(run(device)).rejects.toThrow('Error: no such note\n    at read ([redacted-path])')
+})
+
+it('gives a search only the read-only host methods, like every other command that only looks', () => {
+  expect(buildPluginWorkerSpawnSpec(plugin, []).prepare?.readOnly).toEqual([
+    'panel.projects',
+    SEARCH
+  ])
 })

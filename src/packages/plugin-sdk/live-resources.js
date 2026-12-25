@@ -1,9 +1,9 @@
+import { TOKEN, hasExactKeys, matches } from './wire-values.js'
+
 export const LIVE_RESOURCE_CONTRACT = 1
 export const RESOURCE_ADDRESS_VERSION = 1
 export const LIVE_RESOURCE_LIMITS = Object.freeze({ records: 1000, bytes: 524288 })
 
-// No whitespace or slashes, so a title, message or path can't travel as an ID or reason.
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const HOST_ID = /^\S{1,256}$/
 const PLUGIN_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$/
 // oxlint-disable-next-line no-control-regex -- keys must not carry control characters
@@ -35,18 +35,6 @@ const CLOSE_REASONS = [
 
 function isObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasExactKeys(value, keys) {
-  return (
-    isObject(value) &&
-    Object.keys(value).length === keys.length &&
-    keys.every((key) => Object.hasOwn(value, key))
-  )
-}
-
-function matches(value, pattern) {
-  return typeof value === 'string' && pattern.test(value)
 }
 
 function isCount(value, minimum = 0) {

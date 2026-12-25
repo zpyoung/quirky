@@ -38,6 +38,7 @@ export type FileReferenceInspection = FileReferenceSighting & {
     | 'workspace'
     | 'remote'
     | 'too_large'
+    | 'secret'
   item?: FileItem
   /** The checkouts that have it. */
   workspaces?: { workspaceId: string; name: string }[]

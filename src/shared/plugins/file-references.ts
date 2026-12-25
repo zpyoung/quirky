@@ -71,7 +71,9 @@ export const fileReferenceInspection = z.strictObject({
       /** The workspace is on another computer. */
       'remote',
       /** The file is too large to tell its lines apart. */
-      'too_large'
+      'too_large',
+      /** Its name says it may hold secrets, and a digest of a short line gives the line away. */
+      'secret'
     ])
     .optional(),
   /** What is there now. */

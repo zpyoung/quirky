@@ -271,7 +271,7 @@ it('opens on the working files, not on a newer baseline that a comparison needed
   expect(options.map(({ textContent }) => textContent)).toEqual([
     'w1 · Working files',
     'w1 · Last commit (not indexed)',
-    'w1 · Base ccccccc'
+    'w1 · Base eeeeeee'
   ])
   expect(find<HTMLSelectElement>('#index').value).toBe(options[0]!.getAttribute('value'))
 })

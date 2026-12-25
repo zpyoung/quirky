@@ -15,6 +15,7 @@ export type RefusalCode =
   | 'limit_reached'
   | 'lines_changed'
   | 'lines_too_large'
+  | 'lines_secret'
   | 'file_unavailable'
   | 'already_saved'
   | 'capture_gone'
@@ -46,6 +47,7 @@ const MESSAGES: Record<RefusalCode, string> = {
   limit_reached: 'This would pass the limit for collections or their size.',
   lines_changed: 'These lines changed after they were chosen.',
   lines_too_large: 'The file is too large to save some of its lines.',
+  lines_secret: 'The file may hold secrets, so its lines cannot be saved.',
   file_unavailable: 'The chosen file or folder is not there now.',
   already_saved: 'The project already has this resource.',
   capture_gone: 'This review has ended. Pick the item again.',

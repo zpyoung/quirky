@@ -31,6 +31,7 @@ export const healthReasonSchema = z.enum([
   'workspace',
   'remote',
   'too_large',
+  'secret',
   'unsupported',
   'provider_off',
   'no_answer',
@@ -118,7 +119,10 @@ export function fileHealth(result: FileReferenceInspection, compared: boolean): 
     case 'unsupported':
       return reason === 'remote'
         ? healthOf('inaccessible', 'remote')
-        : healthOf('unknown', reason === 'too_large' ? 'too_large' : 'unsupported')
+        : healthOf(
+            'unknown',
+            reason === 'too_large' || reason === 'secret' ? reason : 'unsupported'
+          )
     case 'changed':
       switch (reason) {
         case 'outside':

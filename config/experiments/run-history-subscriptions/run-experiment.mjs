@@ -69,10 +69,10 @@ function checkWorkloads() {
   })
 }
 
-/** Also private and outside the app's workspace and lockfile; docs/reference/pi-durable-decision.md. */
-const OTHER_CHORD_PROTOTYPE = 'config/scripts/pi-durable-prototype'
+/** Its library brings Chord, outside the app's workspace and lockfile; docs/reference/pi-durable-decision.md. */
+const PI_DURABLE_PLUGIN = 'plugins/pi-durable'
 
-/** Outside the isolated prototypes, Chord may be written about but not used. */
+/** Outside this experiment and that plugin, Chord may be written about but not used. */
 function checkChordIsolation() {
   const experiment = ROOT.slice(REPOSITORY.length + 1)
   const found = git([
@@ -83,13 +83,13 @@ function checkChordIsolation() {
     '--',
     '.',
     `:!${experiment}`,
-    `:!${OTHER_CHORD_PROTOTYPE}`,
+    `:!${PI_DURABLE_PLUGIN}`,
     ':!docs'
   ])
   return {
     arm: 'all',
     runs: null,
-    name: 'no Chord import or dependency outside the isolated prototypes',
+    name: 'no Chord import or dependency outside this experiment and the Pi Durable plugin',
     // git grep exits 1 when nothing matches.
     passed: found.code === 1,
     detail: `${found.stdout}${found.stderr}`.trim().replaceAll('\n', ', ')

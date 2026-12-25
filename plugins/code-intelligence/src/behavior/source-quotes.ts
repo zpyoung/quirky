@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { requestOf } from '../flow/pinned-index'
 import type { IndexContext } from '../refresh/index-context'
+import { sourceOf } from '../refresh/index-request'
 import { RefreshCancelled, RefreshStopped, WorkspaceSource } from '../refresh/workspace-source'
 import type { GenerationRecord } from '../store/index-generation'
 import type { BehaviorChange, Gap, SideCitation, SideName } from './behavior-contract'
@@ -29,7 +29,6 @@ function quoteOf(
 /** Reads files of one source, each only when it still has the digest the index was made from. */
 async function textsOf(
   context: IndexContext,
-  projectKey: string,
   record: GenerationRecord,
   digests: ReadonlyMap<string, string>
 ): Promise<{ texts: Map<string, string>; unread: Unread[] }> {
@@ -38,7 +37,7 @@ async function textsOf(
   const wanted = [...digests].slice(0, MAX_FILES)
   let source: WorkspaceSource | null = null
   try {
-    source = await WorkspaceSource.open(context, requestOf(projectKey, record), randomUUID(), {
+    source = await WorkspaceSource.open(context, sourceOf(record), randomUUID(), {
       kind: 'files',
       files: wanted.map(([relativePath, contentDigest]) => ({ relativePath, contentDigest }))
     })
@@ -73,7 +72,6 @@ async function textsOf(
 /** Adds the cited lines to a page of changes, and says for each file it can't read why not. */
 export async function withQuotes(
   context: IndexContext,
-  projectKey: string,
   records: Record<SideName, GenerationRecord>,
   changes: readonly BehaviorChange[]
 ): Promise<{ changes: BehaviorChange[]; gaps: Gap[] }> {
@@ -88,7 +86,7 @@ export async function withQuotes(
     if (digests.size === 0) {
       continue
     }
-    const read = await textsOf(context, projectKey, records[side], digests)
+    const read = await textsOf(context, records[side], digests)
     texts[side] = read.texts
     const left = digests.size - MAX_FILES
     gaps.push(

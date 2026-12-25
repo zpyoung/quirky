@@ -134,9 +134,7 @@ export async function answerSummary(
       return await run()
     }
     const generations = found.map(({ record }) => record.id)
-    const old = asked.query.requireCurrent
-      ? await outdated(newest.record, projectKey, index.status)
-      : null
+    const old = asked.query.requireCurrent ? await outdated(newest, index.status) : null
     if (old) {
       return without(ask, old, generations)
     }

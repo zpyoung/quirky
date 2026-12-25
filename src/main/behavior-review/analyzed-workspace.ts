@@ -1,11 +1,15 @@
 import type { BehaviorReviewUnavailable } from '../../shared/behavior-review/behavior-review'
-import { approvedCatalog, projectWorkspaceIds } from '../plugins/plugin-project-scopes'
+import {
+  approvedCatalog,
+  holdsProjectGrant,
+  projectWorkspaceIds
+} from '../plugins/plugin-project-scopes'
 import type { PluginService } from '../plugins/plugin-service'
 import { BEHAVIOR_ANALYZER, type AnalyzerPort } from './behavior-reviews'
 
 export type AnalyzerPluginHost = AnalyzerPort & {
-  findValidPlugin: (key: string) => { projectScopes?: string[] } | null
-  options: Pick<PluginService['options'], 'projectCatalog' | 'sourceSnapshots'>
+  findValidPlugin: (key: string) => { pluginKey: string; projectScopes?: string[] } | null
+  options: Pick<PluginService['options'], 'projectCatalog' | 'projectGrants' | 'sourceSnapshots'>
 }
 
 /** One workspace, or any workspace of one of a project's repositories. */
@@ -24,8 +28,11 @@ export async function analyzedWorkspace(
   member: WorkspaceMember | null,
   plugins: AnalyzerPluginHost
 ): Promise<AnalyzedWorkspace | BehaviorReviewUnavailable> {
-  const { projectCatalog, sourceSnapshots } = plugins.options
-  const scopes = plugins.findValidPlugin(BEHAVIOR_ANALYZER)?.projectScopes
+  const { projectCatalog, projectGrants, sourceSnapshots } = plugins.options
+  const analyzer = plugins.findValidPlugin(BEHAVIOR_ANALYZER)
+  const scopes = analyzer?.projectScopes?.filter((projectKey) =>
+    holdsProjectGrant(analyzer, projectKey, projectGrants)
+  )
   if (!scopes || !projectCatalog || !sourceSnapshots) {
     return 'not-enabled'
   }

@@ -331,6 +331,29 @@ async function siblingCheckout(page: Page, main: string): Promise<string> {
 
 const planText = (second: string) => `one\n${second}\nthree\nfour\n`
 
+/** Selects two whole lines in the editor, then runs the plugin's command on them. */
+async function saveSecondAndThirdLine(page: Page, path: string) {
+  expect(await clickFileInExplorer(page, [path])).toBe(path)
+  const editor = page
+    .locator('.monaco-editor:visible')
+    .first()
+    .getByRole('textbox', { name: 'Editor content' })
+  await editor.focus({ timeout: 30_000 })
+  await expect(async () => {
+    for (const key of ['PageUp', 'Home', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
+      await editor.press(key)
+    }
+    expect(await page.evaluate(() => window.__monacoEditorE2E?.snapshot().selection)).toMatchObject(
+      { selectionStartLineNumber: 2, positionLineNumber: 4, positionColumn: 1 }
+    )
+  }).toPass({ timeout: 30_000 })
+  await runFromPalette(
+    page,
+    'Save file or selection to Project Resources',
+    `plugin:${resources}/file.save`
+  )
+}
+
 /** Saves lines, a folder, a plain folder's file and an outside file, then opens and repairs them. */
 async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
   const session = resourcesSession(testInfo)
@@ -339,6 +362,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
   const plan = join(repository, 'src', 'plan.ts')
   await writeFile(outside, 'outside the project')
   await writeFile(plan, planText('two'))
+  await writeFile(join(repository, 'src', 'local.env'), planText('two'))
   try {
     await seedProfile(session.userDataDir, base, repository)
     const notes = join(await realpath(session.userDataDir), 'release-desk', 'notes.md')
@@ -354,25 +378,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     // A throttled hidden window paints too rarely for the editor to scroll to a line.
     await browserWindow.evaluate((window) => window.webContents.setBackgroundThrottling(false))
 
-    expect(await clickFileInExplorer(page, ['src/plan.ts'])).toBe('src/plan.ts')
-    const editor = page
-      .locator('.monaco-editor:visible')
-      .first()
-      .getByRole('textbox', { name: 'Editor content' })
-    await editor.focus({ timeout: 30_000 })
-    await expect(async () => {
-      for (const key of ['PageUp', 'Home', 'ArrowDown', 'Shift+ArrowDown', 'Shift+ArrowDown']) {
-        await editor.press(key)
-      }
-      expect(
-        await page.evaluate(() => window.__monacoEditorE2E?.snapshot().selection)
-      ).toMatchObject({ selectionStartLineNumber: 2, positionLineNumber: 4, positionColumn: 1 })
-    }).toPass({ timeout: 30_000 })
-    await runFromPalette(
-      page,
-      'Save file or selection to Project Resources',
-      `plugin:${resources}/file.save`
-    )
+    await saveSecondAndThirdLine(page, 'src/plan.ts')
 
     let frame = page.frameLocator('iframe[title="Project Resources"]')
     const feedback = () => frame.locator('#feedback')
@@ -459,6 +465,11 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
       frame.getByRole('button', { name: 'Choose again: src/plan.ts:2-3', exact: true })
     ).toBeVisible()
     await capturePanel(page, frame, 'project-resources-file-missing')
+
+    await saveSecondAndThirdLine(page, 'src/local.env')
+    frame = page.frameLocator('iframe[title="Project Resources"]')
+    await expect(feedback()).toContainText('This file may hold secrets', { timeout: 30_000 })
+    await capturePanel(page, frame, 'project-resources-secret-lines')
   } finally {
     await session.dispose(running?.app)
   }

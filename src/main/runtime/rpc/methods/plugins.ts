@@ -15,6 +15,7 @@ import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
+import { pluginAgentModelMethods } from './plugins-agent-models'
 import { pairedLiveResourceMethods } from './plugins-live-resources'
 import { resourceViewMethods } from './plugins-resource-views'
 import { pluginApprovalMethods } from './plugins-approvals'
@@ -136,6 +137,7 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 export const PLUGIN_METHODS = [
   ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   ...pluginApprovalMethods(requirePluginService),
+  ...pluginAgentModelMethods(requirePluginService),
   ...pairedLiveResourceMethods(requirePluginService),
   ...resourceViewMethods(requirePluginService),
   defineStreamingMethod({

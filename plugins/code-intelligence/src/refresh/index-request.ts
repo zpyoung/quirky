@@ -1,4 +1,5 @@
-import type { PartitionKey } from '../store/index-generation'
+import { z } from 'zod'
+import type { GenerationRecord, PartitionKey } from '../store/index-generation'
 
 type Overlay = { relativePath: string; version: string; content: string }
 
@@ -28,5 +29,44 @@ export function partitionKey(
     workspaceId,
     // An index with unsaved buffers must never take the place of the one for saved files.
     view: JSON.stringify([tree, base ?? pin ?? null, within ?? null, withBuffers])
+  }
+}
+
+const savedView = z.tuple([
+  z.enum(['working', 'head', 'base', 'pinned']),
+  z.string().nullable(),
+  z.string().nullable(),
+  z.boolean()
+])
+
+/**
+ * The request that would build an index again. Its base is the key's, since a generation has only the
+ * merge base. Unsaved buffers are gone, so theirs is never current.
+ */
+export function requestOf({ projectKey, workspaceId, view }: PartitionKey): IndexRequest {
+  const [tree, from, within] = savedView.parse(JSON.parse(view))
+  return {
+    projectKey,
+    workspaceId,
+    tree,
+    ...(from === null ? {} : tree === 'pinned' ? { pin: from } : { base: from }),
+    ...(within === null ? {} : { within }),
+    overlays: []
+  }
+}
+
+/**
+ * The request that reads the files an index was made from. It names the merge base itself, since the
+ * commit that was asked for can lead somewhere else once HEAD has moved.
+ */
+export function sourceOf({ source, pin }: GenerationRecord): IndexRequest {
+  const { projectKey, workspaceId, tree, baseCommit } = source
+  return {
+    projectKey,
+    workspaceId,
+    tree,
+    ...(tree === 'base' && baseCommit ? { base: baseCommit } : {}),
+    ...(pin ? { pin } : {}),
+    overlays: []
   }
 }

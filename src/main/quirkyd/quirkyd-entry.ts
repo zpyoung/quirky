@@ -49,6 +49,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoptio
 import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
 import { shutdownMercury } from '../mercury/mercury-session-service'
+import { shutdownTrajectoryStore } from '../trajectory-store/trajectory-store-shutdown'
 
 export { parseArgs }
 
@@ -151,6 +152,7 @@ async function startQuirkydRuntime(
   registerCleanup(() => agentHookServer.stop())
   // owned Mercury processes drain so a remote host's admitted turns settle before it exits
   registerCleanup(() => shutdownMercury())
+  registerCleanup(() => shutdownTrajectoryStore())
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(async () => {

@@ -307,6 +307,16 @@ export type TrajectoryHistoryReader = {
 
 export type TrajectoryAdapter = TrajectoryConsumer & { history?: TrajectoryHistoryReader }
 
+/** A `null` run purges everything held for the project on that host. */
+export type TrajectoryPurgeScope = { project: string; host: string; run: string | null }
+
+/** An adapter that keeps events and can forget them. */
+export type TrajectoryStore = TrajectoryAdapter & {
+  history: TrajectoryHistoryReader
+  /** Afterwards the scope reads empty. A purged event that is sent again is accepted again. */
+  purge(scope: TrajectoryPurgeScope): Promise<{ purged: number }>
+}
+
 export type TrajectoryNode = {
   /** Unique within the attempt, such as `tool:<call>` or `usage:<inference>`. */
   id: string
@@ -360,4 +370,4 @@ export function createMemoryTrajectory(options?: {
   maxEvents?: number
   /** Random by default. A name no other instance uses, so another's cursor is refused. */
   epoch?: string
-}): TrajectoryConsumer & { history: TrajectoryHistoryReader }
+}): TrajectoryStore

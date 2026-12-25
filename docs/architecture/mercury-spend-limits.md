@@ -49,11 +49,13 @@ Attribution headers never go upstream. The relay supplies the credentials for th
 
 ## Restarts, sleep and two processes
 
-Each process holds a row in `spend_holders` and beats every 30 seconds. When a holder hasn't beaten
-for two minutes, the next beat from any process closes its grants and turns its reserved attempts
-uncertain. Uncertain amounts count until their period rolls over and are never released early. A
-late settle from the same holder may still resolve one with real usage. Grants live in memory, so
-after a restart the owner's grants are worthless. Work resumed without a fresh grant is refused.
+Each process holds one row in `spend_holders` and beats every 30 seconds. Everything in it that spends
+shares that holder (`mercury-spend-holder.ts`), so no part takes another for a vanished process after
+the computer slept. When a holder hasn't beaten for two minutes, the next beat from any process
+closes its grants and turns its reserved attempts uncertain. Uncertain amounts count until their
+period rolls over and are never released early. A late settle from the same holder may still resolve
+one with real usage. Grants live in memory, so after a restart the owner's grants are worthless.
+Work resumed without a fresh grant is refused.
 
 Two Quirky processes on one data folder share the record. SQLite's write lock serializes their
 reservations, so only one can take a limit's last allowance.

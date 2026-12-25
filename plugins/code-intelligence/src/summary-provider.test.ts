@@ -163,6 +163,25 @@ it('says that an index is out of date only when it was asked to check', async ()
   })
 })
 
+it('checks a base index against the base it was asked for, not where HEAD left it', async () => {
+  const { host, call, refresh } = await setup()
+  const { workspaceId } = host
+  for (const base of ['b', 'c']) {
+    const view = { workspaceId, tree: 'base', base: base.repeat(40) }
+    await refresh(view)
+    const compared = { before: { workspaceId }, after: view, requireCurrent: true }
+    const traced = { index: view, start: contract, requireCurrent: true }
+    const answers = [
+      await call('compare_behavior', compared),
+      await call('cited_summary', { question: { ask: 'compare_behavior', ...compared } }),
+      await call('cited_summary', { question: { ask: 'trace_flow', ...traced } })
+    ]
+    for (const answer of answers) {
+      expect(['ok', 'empty', 'partial']).toContain(Reflect.get(Object(answer), 'value').status)
+    }
+  }
+})
+
 it('stops one caller and still answers the other', async () => {
   let clock = 0
   let stop: Promise<unknown> | null = null

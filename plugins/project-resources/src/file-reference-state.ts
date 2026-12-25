@@ -44,6 +44,8 @@ export function fileRefusal({
       return new ReferenceRefusal('lines_changed')
     case 'too_large':
       return new ReferenceRefusal('lines_too_large')
+    case 'secret':
+      return new ReferenceRefusal('lines_secret')
     default:
       return new ReferenceRefusal('file_unavailable')
   }

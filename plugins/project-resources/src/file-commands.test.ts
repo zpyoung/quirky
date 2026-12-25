@@ -85,6 +85,10 @@ it('describes an editor selection with the digest that saving it needs', async (
   expect(await call('files.describe', { ...selection, lines: { start: 3, end: 6 } })).toMatchObject(
     { code: 'lines_too_large' }
   )
+  answer({ state: 'unsupported', reason: 'secret' })
+  expect(await call('files.describe', { ...selection, lines: { start: 3, end: 6 } })).toMatchObject(
+    { code: 'lines_secret' }
+  )
   host.files.inspect.mockClear()
   expect(await call('files.describe', { ...selection, path: '../x' })).toMatchObject({
     code: 'invalid_path'

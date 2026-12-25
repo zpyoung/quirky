@@ -48,9 +48,10 @@ classes. [`module-links.ts`](./src/resolution/module-links.ts) defines the resul
 
 A target that names a `variable` names the variable, not the function it holds.
 
-Every generation says `semantics: "syntax"`. Quirky has no contract yet that shares results from a
-language service, so types are never used. The field is part of the generation's identity, so an
-index with semantic results can't be mistaken for this one later.
+Every generation says `semantics: "syntax"`, because types are never used. `languageNavigation@1`
+answers for one position in the working tree, not for a whole snapshot, so the index doesn't ask it.
+The field is part of the generation's identity, so an index with semantic results can't be mistaken
+for this one later.
 
 ## Handoffs
 

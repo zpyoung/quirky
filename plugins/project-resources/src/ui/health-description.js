@@ -21,7 +21,8 @@ const PROBLEMS = {
   offline: "Its disk isn't connected or didn't answer.",
   'unknown/no_answer': "This couldn't be checked, because nothing answered.",
   'unknown/unsupported': "This can't be opened from here.",
-  'unknown/too_large': 'This file is too large to compare its lines.'
+  'unknown/too_large': 'This file is too large to compare its lines.',
+  'unknown/secret': "This file may hold secrets, so its lines aren't compared."
 }
 
 /** A checkout on another computer is out of reach, but nothing is wrong with it. */
@@ -29,7 +30,7 @@ export const needsAttention = ({ state, reason }) =>
   ['changed', 'missing', 'superseded'].includes(state) ||
   (state === 'inaccessible' && reason !== 'remote')
 
-const CANT_CHECK = ['not_checkable', 'unsupported', 'too_large']
+const CANT_CHECK = ['not_checkable', 'unsupported', 'too_large', 'secret']
 
 /**
  * How a resource counts in the result of a whole check. Every one counts somewhere. When it isn't
@@ -48,7 +49,7 @@ export function outcomeOf({ state, reason }, checked) {
 /** Nothing can be opened where something else is, or where nothing answers. */
 export const isOpenable = ({ state, reason }) =>
   !['missing', 'offline', 'inaccessible'].includes(state) &&
-  !['replaced', 'unsupported', 'too_large'].includes(reason)
+  !['replaced', 'unsupported', 'too_large', 'secret'].includes(reason)
 
 /** What is wrong with a checked source, or null when nothing is. */
 export function healthProblem({ state, reason, successor }, t, movedTo = null) {

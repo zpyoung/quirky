@@ -7,6 +7,7 @@ import type { SourceHostOptions } from '../../../plugins/code-intelligence/src/f
 import { provideFlow } from '../../../plugins/code-intelligence/src/flow-provider'
 import { provideSavedIndexes } from '../../../plugins/code-intelligence/src/pinned-index-provider'
 import { provideSummary } from '../../../plugins/code-intelligence/src/summary-provider'
+import { SYSTEM_EXPLORER } from '../../shared/behavior-review/system-explorer'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { AnalyzerPluginHost } from '../behavior-review/analyzed-workspace'
 import type { ValidDiscoveredPlugin } from '../plugins/plugin-discovery'
@@ -37,7 +38,13 @@ export function indexedAnalyzer(files: Record<string, string>, options?: SourceH
   const { host, directory, open } = workspace
   const { projectKey, workspaceId } = host
   const kind = options?.kind ?? 'git'
-  const state = { installed: true, remote: false, granted: [projectKey] }
+  const state = {
+    installed: true,
+    remote: false,
+    granted: [projectKey],
+    /** What the owner's settings say, while the running plugin still holds an older copy. */
+    stored: null as string[] | null
+  }
   const plugin = () => (state.installed ? bundledPlugin('code-intelligence', state.granted) : null)
   const invokeCommand = vi.fn<PluginWorkerHandle['invokeCommand']>(
     async (handler, input, invocation) => {
@@ -78,16 +85,22 @@ export function indexedAnalyzer(files: Record<string, string>, options?: SourceH
     worktrees: kind === 'git' ? [{ id, repoId: 'r1', projectId: 'p1' }] : [],
     groups: []
   })
-  const plugins: AnalyzerPluginHost = {
-    providers: createProviderReads(async () => {}, plugin, ensure, projectCatalog),
-    findValidPlugin: plugin,
-    options: {
-      projectCatalog,
-      sourceSnapshots: {
-        resolveWorkspace: async () => ({ kind, path: '/workspace', remote: state.remote }),
-        pinnedTrees: undefined
-      }
+  const hostOptions: AnalyzerPluginHost['options'] = {
+    projectCatalog,
+    projectGrants: () => ({ [SYSTEM_EXPLORER.pluginKey]: state.stored ?? state.granted }),
+    sourceSnapshots: {
+      resolveWorkspace: async () => ({ kind, path: '/workspace', remote: state.remote }),
+      pinnedTrees: undefined
     }
+  }
+  const plugins: AnalyzerPluginHost = {
+    providers: createProviderReads(
+      { whenReady: async () => {}, options: hostOptions },
+      plugin,
+      ensure
+    ),
+    findValidPlugin: plugin,
+    options: hostOptions
   }
   return { ...workspace, plugins, state, invokeCommand, ensure, plugin, projectKey, workspaceId }
 }
