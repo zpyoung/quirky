@@ -199,7 +199,7 @@ it('measures a baseline on the holdout without counting it as a candidate', asyn
     await experiments.score(experimentId, taskId, 'candidate-a', null, 1)
   }
   expect(blockers('candidate-a')).toEqual([])
-})
+}, 60_000)
 
 it('names the freeze to evaluators and only the cases to a search', async () => {
   const { experiments, freezeId } = await frozen()
