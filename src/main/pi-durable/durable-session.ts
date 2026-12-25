@@ -11,6 +11,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { JsonlRpcAgentConnection } from '../jsonl-rpc/agent-connection'
+import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import {
   providerTimelineSink,
@@ -26,6 +27,10 @@ import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { PiDurableChatTimeline } from './durable-chat-timeline'
 import { PiDurableEditCards } from './durable-edit-cards'
+import type { PiDurableModelAccess } from './durable-model-access'
+import type { PiDurableApprovedModel } from './durable-model-approvals'
+import { WORKER_TOO_OLD } from './durable-model-outcome'
+import { PiDurableModelRequests } from './durable-model-requests'
 import { discardPiDurableSessionFolder, savePiDurableStop } from './durable-session-storage'
 import {
   PI_DURABLE_TRANSPORT,
@@ -33,13 +38,20 @@ import {
   type PiDurableAgentProfile,
   type PiDurableResolvedLaunch
 } from './durable-worker-launch'
-import { piDurableSubmitReplySchema, readPiDurableFrame } from './durable-worker-protocol'
+import {
+  piDurableSubmitReplySchema,
+  readPiDurableFrame,
+  type PiDurableModelRequest
+} from './durable-worker-protocol'
 
 const EXIT_DRAIN_MS = 2_000
 const STOP_TIMEOUT_MS = 5_000
 
 export type PiDurableSessionDeps = {
   profile: PiDurableAgentProfile
+  models: PiDurableModelAccess
+  /** The model the chat has chosen; null while it answers with the practice one. */
+  chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
   /** A send this child first answered as unknown turned out to be saved. */
@@ -50,8 +62,18 @@ export type PiDurableSessionDeps = {
   }) => void
 }
 
+/** An approved model and the effort it runs at, as this host resolved them. */
+export type PiDurableModelChoice = {
+  id: string
+  approved: PiDurableApprovedModel
+  effort: string | null
+}
+
 export type PiDurableDispatch = {
   clientMessageId: string
+  /** Null for the practice model. */
+  choice: PiDurableModelChoice | null
+  isPersons: boolean
   text: string
   requestedAt: number
   beforeWrite?: () => Promise<void>
@@ -66,8 +88,12 @@ export class PiDurableSession {
   /** The sends this child was handed and has not answered. */
   readonly heldSends = new Set<string>()
   openedLink: AgentSessionProviderHandleLink | null = null
+  /** What the last message was sent with; undefined until this child is handed one. */
+  choice: PiDurableModelChoice | null | undefined
   private readonly sink: ProviderTimelineSink
   private readonly timeline: PiDurableChatTimeline
+  private readonly modelRequests: PiDurableModelRequests
+  private readonly stopFollowingModels: () => void
   private readonly requestedAt = new Map<string, number>()
   private readonly unknownSends = new Set<string>()
   private readonly ready = Promise.withResolvers<void>()
@@ -104,6 +130,21 @@ export class PiDurableSession {
     this.cards = new PiDurableEditCards(this.lane, (edit) =>
       this.connection.request('settle-edit', edit)
     )
+    this.modelRequests = new PiDurableModelRequests({
+      access: deps.models,
+      agent,
+      sessionId,
+      generation: this.generation,
+      directory: launch.storage.directory,
+      onAnswered: ({ id, destination, servedModel }) =>
+        this.timeline.noteModelUsed(id, destination, servedModel),
+      onRecordFailed: (error) => this.warn('A model request could not be recorded', error)
+    })
+    this.stopFollowingModels = deps.models.onChanged((change) => {
+      if (change.agent === agent && this.openedLink && !this.connection.closed) {
+        this.offerModels().catch((error: unknown) => this.warn('Models were not updated', error))
+      }
+    })
     this.timeline = new PiDurableChatTimeline({
       lane: this.lane,
       journal: sink.journalItems,
@@ -113,6 +154,7 @@ export class PiDurableSession {
       conversation: basename(launch.storage.directory),
       generation: this.generation,
       requestedAt: (request) => this.requestedAt.get(request),
+      modelFailure: () => this.modelRequests.failure()?.message ?? null,
       onRunEnded: () => this.cards.ask()
     })
     this.connection = new JsonlRpcAgentConnection(piDurableProcessLaunch(launch), {
@@ -120,8 +162,11 @@ export class PiDurableSession {
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) => this.warn(message),
       onExit: (error) => {
-        this.exit(error)
+        this.publishExit(error)
           .catch((cause: unknown) => this.warn('Worker exit could not be published', cause))
+          // Afterwards, because a busy spending record holds this up.
+          .then(() => this.modelRequests.close())
+          .catch((cause: unknown) => this.warn('Model access was not closed', cause))
           .finally(() => this.exited.resolve())
       }
     })
@@ -133,22 +178,41 @@ export class PiDurableSession {
     const link = this.providerLink()
     this.openedLink = link
     if (link.origin === 'created') {
-      this.timeline.announceConversation()
+      this.timeline.announceConversation(this.deps.chosenModel(this.input.identity.sessionId))
     }
     this.resume().catch((error: unknown) => this.fail(asError(error)))
     return { link, reportedOptions: { model: '', confirmed: [] } }
   }
 
   async submit(send: PiDurableDispatch): Promise<AgentSessionDispatchOutcome> {
-    const { clientMessageId, text, requestedAt } = send
+    const { clientMessageId, text, requestedAt, choice } = send
+    if (choice && !(await this.offerModels())) {
+      return this.rejection(WORKER_TOO_OLD.message)
+    }
     await send.beforeWrite?.()
+    if (send.isPersons) {
+      this.modelRequests.notePersonMessage(clientMessageId)
+    }
+    this.choice = choice
+    if (this.deps.models.approvals.isConfigured(this.deps.profile.agent)) {
+      this.timeline.announceModel(choice?.id ?? null)
+    }
     this.requestedAt.set(clientMessageId, requestedAt)
     this.heldSends.add(clientMessageId)
     try {
       const reply = await this.connection.request('submit', {
         requestId: clientMessageId,
         text,
-        whenBusy: this.lane.openTurnId ? 'steer' : 'followUp'
+        whenBusy: this.lane.openTurnId ? 'steer' : 'followUp',
+        ...(choice
+          ? {
+              model: {
+                provider: choice.approved.connection.provider,
+                modelId: choice.approved.connection.model,
+                ...(choice.effort ? { effort: choice.effort } : {})
+              }
+            }
+          : {})
       })
       if (piDurableSubmitReplySchema.parse(reply).outcome === 'conflict') {
         this.requestedAt.delete(clientMessageId)
@@ -235,6 +299,14 @@ export class PiDurableSession {
         return
       case 'unproven-edits':
         this.cards.receive(frame.edits)
+        return
+      case 'model-request':
+        this.answerModelRequest(frame).catch((error: unknown) => {
+          // A worker that is gone has no request left to answer.
+          if (!this.connection.closed) {
+            this.warn('A model request was not answered', error)
+          }
+        })
     }
   }
 
@@ -243,7 +315,40 @@ export class PiDurableSession {
     this.input.events?.publish()
     await this.sink.written?.()
     if (!this.failure && !this.connection.closed) {
+      await this.offerModels()
       await this.connection.request('resume')
+    }
+  }
+
+  private async answerModelRequest(request: PiDurableModelRequest): Promise<void> {
+    const answer = await this.modelRequests.answer(request)
+    await this.connection.request('model-answer', { call: request.call, ...answer })
+  }
+
+  /** Tells the worker what is approved now; false when nothing is, or its version can't be told. */
+  private async offerModels(): Promise<boolean> {
+    const { models, profile } = this.deps
+    if (!models.approvals.isConfigured(profile.agent)) {
+      return false
+    }
+    try {
+      await this.connection.request('use-models', {
+        retryDelayMs: models.retryDelayMs,
+        models: models.approvals.list(profile.agent).map((approved) => ({
+          provider: approved.connection.provider,
+          modelId: approved.connection.model,
+          protocol: approved.connection.protocol,
+          efforts: approved.efforts,
+          contextWindow: approved.contextWindow,
+          maxOutputTokens: approved.maxOutputTokens
+        }))
+      })
+      return true
+    } catch (error) {
+      if (error instanceof JsonlRpcResponseError) {
+        return false
+      }
+      throw error
     }
   }
 
@@ -307,11 +412,12 @@ export class PiDurableSession {
     }
   }
 
-  private async exit(error: Error): Promise<void> {
+  private async publishExit(error: Error): Promise<void> {
     const observedAt = Date.now()
     this.failure ??= error
     this.ready.reject(this.failure)
     this.input.events?.observeExit?.(this.heldSends, observedAt)
+    this.stopFollowingModels()
     this.lane.finalize({
       type: 'session.ended',
       verdict: { state: 'interrupted', completedAt: observedAt }

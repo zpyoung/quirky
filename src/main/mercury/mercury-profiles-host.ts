@@ -33,7 +33,8 @@ import { MercuryMigrationJournal } from './mercury-migration-journal'
 import { mercuryRolloutApproval } from './mercury-rollout-approval'
 import { bindMercuryOwnerSpendMode, getMercurySessionService } from './mercury-session-service'
 import { LedgerSpendGate } from './mercury-spend-gate'
-import { MercurySpendLedger } from './mercury-spend-ledger'
+import { holdMercurySpendLedger, type MercurySpendHold } from './mercury-spend-holder'
+import type { MercurySpendLedger } from './mercury-spend-ledger'
 import {
   MERCURY_RUNTIME_CAPABILITY,
   mercuryIncompatibilityText
@@ -55,11 +56,9 @@ type MercuryProfilesHost = {
   relay: MercuryMessagesRelay
   migration: MercuryMigrationCoordinator
   ledger: MercurySpendLedger
-  heartbeat: ReturnType<typeof setInterval>
+  releaseLedger: MercurySpendHold['release']
   quirkyProfileId: string
 }
-
-const SPEND_HEARTBEAT_MS = 30_000
 
 let host: MercuryProfilesHost | null = null
 
@@ -105,18 +104,7 @@ export function installMercuryProfiles(
   const mercuryRoot = join(dataDirectory, 'mercury')
   const registry = new MercuryProfileRegistry(mercuryRoot)
   const credentials = new MercuryProviderCredentials(mercuryRoot)
-  const ledger = new MercurySpendLedger({ directory: mercuryRoot })
-  const beat = (): void => {
-    try {
-      ledger.heartbeat()
-    } catch (error) {
-      // every reservation fails closed while the record can't be written
-      console.warn('[mercury] the spending record is unavailable:', error)
-    }
-  }
-  beat()
-  const heartbeat = setInterval(beat, SPEND_HEARTBEAT_MS)
-  heartbeat.unref()
+  const { ledger, release: releaseLedger } = holdMercurySpendLedger(mercuryRoot)
   const spend = new LedgerSpendGate(ledger)
   let service: MercuryProfileService | null = null
   const journey = mercuryJourneyProvider(dataDirectory)
@@ -204,7 +192,7 @@ export function installMercuryProfiles(
     relay,
     migration,
     ledger,
-    heartbeat,
+    releaseLedger,
     quirkyProfileId: quirkyProfileIdOf(profileStorageDirectory)
   }
   return host
@@ -235,10 +223,9 @@ export async function shutdownMercuryProfiles(): Promise<void> {
   try {
     await current.relay.close()
   } finally {
-    clearInterval(current.heartbeat)
     try {
       // whatever is still reserved stays counted as uncertain; nothing is released on the way out
-      current.ledger.release()
+      current.releaseLedger()
     } catch (error) {
       // the record closes anyway; another holder counts this one's reservations once it is stale
       console.warn('[mercury] the spending record could not be released on quit:', error)
