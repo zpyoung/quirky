@@ -793,8 +793,8 @@ blob, a stale revision, or a plan approved for different work into an executable
 ### Parallel execution
 
 With an effective cap above 1, implementer work fans out. Planning, review and integration still run
-one at a time in the enrolled worktree. At cap 1 the watcher runs **in place**, exactly as before,
-with one commit at landing.
+one at a time in the enrolled worktree. At cap 1 the watcher runs **in place**: landing commits
+anything left uncommitted, or records the enrolled head when the agent already committed everything.
 
 - **Slots.** Each tick fills free slots with the ready node or lane that has the longest remaining
   dependency chain, ties by plan order (`parallel-scheduling.ts`). A node is ready only once every

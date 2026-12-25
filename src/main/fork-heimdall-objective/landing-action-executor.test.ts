@@ -474,6 +474,35 @@ describe('landing action executor Git effects', () => {
     expect(await gitText(fixture.root, ['ls-files', '--', 'src/result.txt'])).toBe('')
   })
 
+  it('records the existing HEAD when an in-place implementer already committed its work', async () => {
+    const fixture = await repositoryFixture()
+    await writeFile(join(fixture.root, 'src', 'result.txt'), 'committed by the agent\n')
+    const agentCommit = await commitAll(fixture.root, 'agent commit')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    await expect(
+      executeCommitLocalBranch({
+        action: await commitAction(fixture, contentIdentity),
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).resolves.toMatchObject({
+      effect: 'landed',
+      result: { kind: 'commit-recorded', commitSha: agentCommit, contentIdentity }
+    })
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(agentCommit)
+    expect(
+      fixture.store.landingRow(WATCHER_ID, 'committed-local-branch', contentIdentity)
+    ).toMatchObject({
+      revisionId: fixture.revisionId,
+      commitSha: agentCommit,
+      treeOid: await gitText(fixture.root, ['rev-parse', 'HEAD^{tree}']),
+      branch: 'main'
+    })
+  })
+
   it('reports nothing to commit when only an outside-territory path is dirty', async () => {
     const fixture = await repositoryFixture()
     await writeFile(join(fixture.root, 'outside.txt'), 'outside only\n')
