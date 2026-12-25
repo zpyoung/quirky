@@ -19,7 +19,7 @@ import {
 
 export const MAX_REVIEWED_CHANGES = 60
 /** The analyzer's own limit on named files. */
-const MAX_NAMED_PATHS = 100
+export const MAX_NAMED_PATHS = 100
 const MAX_RESTARTS = 3
 const BUSY_WAIT_MS = 1_000
 const MAX_BUSY_WAITS = 60

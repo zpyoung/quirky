@@ -22,6 +22,7 @@ import { mobilePluginPanelTheme } from '../session/mobile-native-chat-visual-the
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import type { MobileHostToolPanel } from './bridge/bridge-native-verbs'
 import { MobileHostToolModal } from './MobileHostToolModal'
 import { useHostClient } from '../transport/host-client-hooks'
 import type { RpcClient } from '../transport/rpc-client'
@@ -45,7 +46,15 @@ const frameMessage = z.discriminatedUnion('kind', [
   })
 ])
 
-function PanelDocument({ client, panel }: { client: RpcClient; panel: RuntimePluginPanel }) {
+function PanelDocument({
+  client,
+  panel,
+  place
+}: {
+  client: RpcClient
+  panel: RuntimePluginPanel
+  place: MobileHostToolPanel | undefined
+}) {
   const t = useMobileTranslation()
   const [theme] = useState(mobilePluginPanelTheme)
   const [opened, setOpened] = useState<{ html: string; sessionToken: string } | null>(null)
@@ -92,11 +101,12 @@ function PanelDocument({ client, panel }: { client: RpcClient; panel: RuntimePlu
                 .replace(PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER, theme.colorScheme)
                 .replace(PANEL_SHELL_TOKENS_PLACEHOLDER, theme.tokens),
               nonce,
-              panel.title
+              panel.title,
+              place
             )
           }
         : null,
-    [opened, nonce, panel.title, theme]
+    [opened, nonce, panel.title, place, theme]
   )
 
   const onMessage = (raw: string) => {
@@ -186,7 +196,16 @@ function PanelDocument({ client, panel }: { client: RpcClient; panel: RuntimePlu
   )
 }
 
-export function MobilePluginPanels({ hostId, dismiss }: { hostId: string; dismiss: () => void }) {
+export function MobilePluginPanels({
+  hostId,
+  place,
+  dismiss
+}: {
+  hostId: string
+  /** The panel to open first, and what it shows. */
+  place?: MobileHostToolPanel | undefined
+  dismiss: () => void
+}) {
   const t = useMobileTranslation()
   useMobileColorScheme()
   const { client, state } = useHostClient(hostId)
@@ -214,6 +233,10 @@ export function MobilePluginPanels({ hostId, dismiss }: { hostId: string; dismis
     }
   }, [client, state])
 
+  const wanted =
+    place &&
+    panels?.find(({ pluginKey, id }) => pluginKey === place.pluginKey && id === place.panelId)
+  const shown = selected ?? wanted
   const close = () => {
     if (selected) {
       setSelected(null)
@@ -223,12 +246,17 @@ export function MobilePluginPanels({ hostId, dismiss }: { hostId: string; dismis
   }
   return (
     <MobileHostToolModal
-      title={selected?.title ?? t('host.plugins.title', 'Plugins')}
+      title={shown?.title ?? t('host.plugins.title', 'Plugins')}
       action={selected ? t('common.back', 'Back') : t('common.close', 'Close')}
       onClose={close}
     >
-      {selected && client ? (
-        <PanelDocument key={selected.tabKey} client={client} panel={selected} />
+      {shown && client ? (
+        <PanelDocument
+          key={shown.tabKey}
+          client={client}
+          panel={shown}
+          place={shown === wanted ? place : undefined}
+        />
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {error || state !== 'connected' ? (

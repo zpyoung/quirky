@@ -1,5 +1,10 @@
+import { changeChildren } from './compared-items.js'
+
 /** The two ways a path goes from the code that answers a capability. */
 const PATHS = ['used_by', 'leads_to']
+
+/** What says something and leads nowhere. */
+const LEAVES = ['source', 'note', 'more', 'outcome', 'evidence', 'omission']
 
 const keyOf = (start) => JSON.stringify(start)
 
@@ -180,6 +185,12 @@ export function createExplorerTree({ ask, cancel, changed }) {
           ...(item.handler.next ? pathsOf(item) : pathsOf(item).slice(0, 1))
         ])
         return null
+      case 'change':
+        fill(item, () => changeChildren(item, add))
+        return null
+      case 'side':
+        fill(item, () => sourcesOf(item, item.change[item.side]?.citations ?? []))
+        return null
       case 'place':
         fill(item, () => pathsOf(item))
         return null
@@ -188,7 +199,8 @@ export function createExplorerTree({ ask, cancel, changed }) {
     }
   }
 
-  const canOpen = ({ kind }) => !['source', 'note', 'more'].includes(kind)
+  const canOpen = ({ kind, side, change }) =>
+    !LEAVES.includes(kind) && (kind !== 'side' || change[side] !== null)
 
   async function open(item) {
     if (!canOpen(item) || item.open) {
@@ -282,7 +294,19 @@ export function createExplorerTree({ ask, cancel, changed }) {
       // A review can name the same place twice.
       roots = [...new Set(places)]
     },
-    count: () => [...items.values()].filter(({ kind }) => kind === 'capability').length,
+    /** Adds a page of what behaves differently, above what the comparison left out. */
+    addChanges(changes, omissions) {
+      const kept = roots.filter(({ kind }) => kind === 'change')
+      const added = changes.map((change) =>
+        add(null, `change:${change.id}`, { kind: 'change', change })
+      )
+      const said = omissions.map((text, at) =>
+        add(null, `omission:${at}`, { kind: 'omission', text })
+      )
+      roots = [...new Set([...kept, ...added, ...said])]
+    },
+    count: () =>
+      [...items.values()].filter(({ kind }) => kind === 'capability' || kind === 'change').length,
     openIds: () => visible().flatMap(({ item }) => (item.open ? [item.id] : [])),
     /** Opens what was open before, from the top down. What the index no longer has stays closed. */
     async restore(ids) {

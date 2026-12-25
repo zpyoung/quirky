@@ -83,6 +83,7 @@ function EarlierComparison({ earlier }: { earlier: KeptComparison }): React.JSX.
           : null}
       </p>
       <BehaviorReviewPanel
+        target={earlier.review.target}
         state={earlier.state}
         onCheck={NOWHERE}
         onShowChange={showChange}
@@ -177,6 +178,7 @@ function VersionsOnScreen({
       )}
       <BehaviorReviewPanel
         expanded
+        target={review.target}
         state={state}
         onCheck={check}
         onShowChange={showChange}

@@ -1,4 +1,5 @@
 import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import { omissionTexts } from './change-wording.js'
 import { createExplorerTree } from './explorer-tree.js'
 import { failureQuestion } from './failure-question.js'
 import { createFailureRun } from './failure-run.js'
@@ -13,9 +14,14 @@ import { createSourceView } from './source-view.js'
 import { createTreeView } from './tree-view.js'
 
 const LOADING_NOTICE_DELAY_MS = 200
+/** Nothing tells the panel that a grant ended or that an index was replaced. */
+const RECHECK_MS = 15_000
 const UNREACHABLE = "Couldn't reach Code Intelligence. Try again."
 const NOT_A_QUERY =
   "The index can't answer that. Ask what uses a capability or what it leads to, or search by name."
+const REPLACED = 'The index was replaced, so this shows the current one.'
+const NO_CHANGES = 'No behavioral changes were found. This doesn’t prove that nothing changed.'
+const CONTEXT_GONE = 'What this was opened from is no longer available. Showing every capability.'
 const MAX_HISTORY = 50
 /** A saved view may take 32 KiB, and an ID in it can name long paths. */
 const MAX_SAVED_BYTES = 24 * 1024
@@ -54,7 +60,9 @@ const state = {
   /** The query being shown, in the terms the index answers. */
   query: null,
   cursor: null,
-  plugins: []
+  plugins: [],
+  /** Set while the host can't be reached, which takes away what may be shown and not the place. */
+  offline: false
 }
 const history = []
 let turns = 0
@@ -70,7 +78,13 @@ async function ask(command, input = {}) {
   const generation = index ? { generationId: index.generationId } : {}
   try {
     const answer = await invoke(command, { projectKey: key, ...generation, ...input })
-    return key === state.key ? answer : null
+    if (key !== state.key) {
+      return null
+    }
+    if (answer?.reason === 'generation_unavailable') {
+      void recheck()
+    }
+    return answer
   } catch {
     void confirmGrant()
     return null
@@ -158,8 +172,52 @@ async function confirmGrant() {
   const { key } = state
   const answer = await invoke('explorer.projects', {}).catch(() => null)
   if (key !== null && key === state.key && !answer?.projects.some((one) => one.key === key)) {
+    const place = answer ? null : capture()
     showNothing()
+    if (place) {
+      state.wanted ??= place
+      state.offline = true
+    }
     say(t(UNREACHABLE), true)
+  }
+}
+
+/** Reads the place on screen again from the index that is there now, and keeps nothing of the old. */
+async function readAgain() {
+  const focused = document.activeElement !== document.body
+  const place = { ...capture(), observed: null, failure: null, focused, notice: t(REPLACED) }
+  state.wanted = place
+  await openProject(place.key)
+}
+
+let checking = false
+
+/** Asks whether what is on screen may still be shown, and takes it away when it may not. */
+async function recheck() {
+  if (checking || (state.key !== null && main.hasAttribute('aria-busy'))) {
+    return
+  }
+  checking = true
+  try {
+    if (state.key === null) {
+      // Quietly, since the panel already said that it has no connection.
+      if (state.offline && (await invoke('explorer.projects', {}).catch(() => null))) {
+        await start()
+      }
+      return
+    }
+    const { context } = state
+    const { index } = choice.current()
+    const turn = turns
+    const answer = context?.compares
+      ? await askPlain('explorer.context', { contextId: context.id })
+      : await askPlain('explorer.indexes', index ? { generationId: index.generationId } : {})
+    const gone = context?.compares ? answer?.status === 'unavailable' : answer?.kept === false
+    if (gone && turn === turns) {
+      await readAgain()
+    }
+  } finally {
+    checking = false
   }
 }
 
@@ -213,6 +271,11 @@ function showPath() {
 
 function showParameters() {
   const { query, context, plugins } = state
+  find('#tree').setAttribute(
+    'aria-label',
+    t(context?.compares ? 'Behavioral changes' : 'Capabilities')
+  )
+  more.textContent = t(context?.compares ? 'Load more changes' : 'Load more capabilities')
   fields.show(query, plugins)
   const from = find('#context')
   from.hidden = !context
@@ -325,8 +388,47 @@ async function latest(work) {
   }
 }
 
-/** Loads the next page of capabilities. Null when a later request took over, as below. */
+/** Loads the next page of what behaves differently between the two versions of a context. */
+async function loadChanges(isLatest) {
+  const { context, cursor } = state
+  const answer = await askPlain('explorer.changes', {
+    contextId: context.id,
+    ...(cursor ? { cursor } : {})
+  })
+  if (!isLatest()) {
+    return null
+  }
+  if (answer?.status === 'stale' && cursor) {
+    // Pages of two answers don't fit together, so the list starts over.
+    clearResults()
+    state.cursor = null
+    return loadChanges(isLatest)
+  }
+  if (answer?.status !== 'ok') {
+    const gone = answer?.reason === 'context_unavailable'
+    if (gone) {
+      clearResults()
+    }
+    say(t(gone ? 'This comparison is no longer available.' : UNREACHABLE), true)
+    return false
+  }
+  state.cursor = answer.cursor
+  tree.addChanges(answer.changes, omissionTexts(answer, language, t))
+  more.hidden = answer.cursor === null
+  view.render()
+  say(
+    answer.total === 0
+      ? t(NO_CHANGES)
+      : t('Behavioral changes: {count} of {total}', { count: tree.count(), total: answer.total })
+  )
+  return true
+}
+
+/** Loads the next page of the list. Null when a later request took over, as below. */
 async function loadPage(isLatest) {
+  if (state.context?.compares) {
+    return loadChanges(isLatest)
+  }
   const { text, transport, affected, entry } = state.query
   const answer = await ask('explorer.capabilities', {
     query: { text, transport, affected, entry },
@@ -372,9 +474,13 @@ async function readContext(contextId, isLatest) {
 /** Shows a query, and what was open in it. False when it could not, or a later request took over. */
 function showQuery(query, { contextId = null, place = null } = {}) {
   return latest(async (isLatest) => {
-    const context = contextId === null ? null : await readContext(contextId, isLatest)
+    let context = contextId === null ? null : await readContext(contextId, isLatest)
     if (context === null && contextId !== null) {
       return false
+    }
+    if (context?.compares && context.index.generationId !== choice.current().index?.generationId) {
+      // Another version was chosen, and the paths of a comparison only hold in its own.
+      context = null
     }
     Object.assign(state, { query, cursor: null, context: context || null })
     tree.follow(query.direction)
@@ -411,7 +517,7 @@ function showQuery(query, { contextId = null, place = null } = {}) {
       view.select(place.selected)
     }
     if (context === false) {
-      say(t('What this was opened from is no longer available. Showing every capability.'), true)
+      say(t(CONTEXT_GONE), true)
     }
     showPath()
     return true
@@ -438,8 +544,9 @@ function search() {
 function filter({ target }) {
   remember()
   const { context } = state
-  // Named places have no contract or surface to narrow by, so those filters ask the whole index.
-  const kept = context && (context.starts.length === 0 || target.id === 'direction')
+  // Only a list of capabilities can be narrowed, so those filters ask the whole index otherwise.
+  const narrows = context && context.starts.length === 0 && !context.compares
+  const kept = narrows || (context && target.id === 'direction')
   void showQuery(
     { ...EMPTY_QUERY, ...state.query, ...fields.values() },
     { contextId: kept ? context.id : null }
@@ -476,6 +583,14 @@ async function openIndex() {
   const shown = await showQuery(query, { contextId, place: wanted?.open ? wanted : null })
   if (shown && wanted?.scroll) {
     scrollTo({ top: wanted.scroll })
+  }
+  // What had the keyboard is gone. Focus that went elsewhere meanwhile is not taken back.
+  if (shown && wanted?.focused && document.hasFocus() && document.activeElement === document.body) {
+    view.focusFirst()
+  }
+  // A context that is gone has said so already, and that says more.
+  if (shown && wanted?.notice && feedback.getAttribute('role') !== 'alert') {
+    say(wanted.notice)
   }
   if (shown && wanted?.observed) {
     observed.restore(wanted.observed)
@@ -527,10 +642,11 @@ async function start() {
   }
   if (!answer) {
     showNothing()
+    state.offline = true
     say(t(UNREACHABLE), true)
     return
   }
-  state.projects = answer.projects
+  Object.assign(state, { projects: answer.projects, offline: false })
   const granted = (key) => answer.projects.some((project) => project.key === key)
   if (state.wanted && !granted(state.wanted.key)) {
     // Its question named things of a project that this panel may no longer show.
@@ -636,4 +752,5 @@ main.addEventListener('keydown', (event) => {
   }
 })
 
+setInterval(() => void recheck(), RECHECK_MS)
 void start()

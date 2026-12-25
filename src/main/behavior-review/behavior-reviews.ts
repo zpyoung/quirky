@@ -2,15 +2,18 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { SYSTEM_EXPLORER } from '../../shared/behavior-review/system-explorer'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import type { PluginService } from '../plugins/plugin-service'
 import {
+  type AskAnalyzer,
   compareBehavior,
   ComparisonUnavailable,
   type BehaviorComparison
 } from './behavior-comparison'
+import { explorerPlaceOf } from './explorer-context'
 
-export const BEHAVIOR_ANALYZER = 'quirky.code-intelligence'
+export const BEHAVIOR_ANALYZER = SYSTEM_EXPLORER.pluginKey
 const ANALYZER_VERSION = 1
 
 /** Clients ask every few seconds while they show a comparison, so this long means nobody does. */
@@ -207,16 +210,21 @@ export class BehaviorReviews {
     }, ABANDONED_MS / 2)
     watch.unref()
     try {
-      const { comparison } = job.request
+      const { comparison, projectKey } = job.request
+      const ask: AskAnalyzer = (name, input) => this.ask(job, name, input)
       const state = await compareBehavior(
         comparison,
-        (name, input) => this.ask(job, name, input),
+        ask,
         (progress) => {
           job.state = progress
         },
         job.abort.signal
       )
-      if (state.state !== 'idle') {
+      if (state.state === 'ready') {
+        const explorer = await explorerPlaceOf(projectKey, comparison, state.review, ask)
+        job.abort.signal.throwIfAborted()
+        job.state = explorer ? { ...state, explorer } : state
+      } else if (state.state !== 'idle') {
         job.state = state
       }
       job.settledAt = this.now()

@@ -11,13 +11,17 @@ const FAILED = "Couldn't build the index. Try again."
 const keyOf = ({ workspaceId, tree, baseCommit = null, within = null }) =>
   JSON.stringify([workspaceId, tree, tree === 'base' ? baseCommit : null, within])
 
-/** A base is there to be compared with, so it comes after every index of what a workspace holds. */
-const baseLast = ([, a], [, b]) => Number(a.view.tree === 'base') - Number(b.view.tree === 'base')
+const isCompared = ({ view }) => view.tree === 'base' || view.tree === 'pinned'
+
+/** A version to compare with comes after every index of what a workspace holds. */
+const comparedLast = ([, a], [, b]) => Number(isCompared(a)) - Number(isCompared(b))
 
 /** Which version of which workspace is explored. It builds an index only when the user asks. */
 export function createIndexChoice({ select, button, freshness }, { t, ask, say, opened }) {
   let views = new Map()
   let current = null
+  /** The compared version someone came for, which the host leaves out of its list. */
+  let pinned = null
   let project = ''
   let building = null
   let turns = 0
@@ -48,7 +52,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
     select.value = current ?? ''
     const shown = views.get(current)
     // A base or compared index names a version that only its caller knows how to choose again.
-    button.hidden = !shown || shown.view.tree === 'base' || shown.view.tree === 'pinned'
+    button.hidden = !shown || isCompared(shown)
     button.textContent = t(building ? 'Stop' : shown?.index ? 'Update index' : 'Build index')
   }
 
@@ -74,7 +78,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
         views.set(keyOf(view), { view, index: null })
       }
     }
-    for (const index of answer.indexes) {
+    for (const index of [...answer.indexes, ...(pinned ? [pinned] : [])]) {
       const { workspaceId, tree, baseCommit, within } = index
       const view = { workspaceId, tree, baseCommit, within }
       views.set(keyOf(view), { view, index })
@@ -144,6 +148,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       building = null
       views = new Map()
       current = null
+      pinned = null
       sayFresh('')
       render()
     },
@@ -155,18 +160,19 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       building = null
       project = name
       current = null
+      pinned = wanted?.tree === 'pinned' && wanted.generationId ? wanted : null
       sayFresh('')
       const listed = await reload()
       if (!listed) {
         return listed
       }
-      const all = [...views].sort(baseLast)
+      const all = [...views].sort(comparedLast)
       const of = (workspaceId) =>
         all.find(([, one]) => one.index && one.view.workspaceId === workspaceId)
       const key = wanted ? keyOf(wanted) : null
       const newest = all
         .filter(([, one]) => one.index)
-        .sort((a, b) => baseLast(a, b) || b[1].index.publishedAt - a[1].index.publishedAt)[0]
+        .sort((a, b) => comparedLast(a, b) || b[1].index.publishedAt - a[1].index.publishedAt)[0]
       const [chosen = null] =
         (key !== null && views.get(key)?.index && [key]) ||
         (wanted && of(wanted.workspaceId)) ||
@@ -184,6 +190,10 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       const turn = turns
       const shown = current
       const { index } = views.get(shown)
+      // A pinned version never changes, so there is nothing to compare it with.
+      if (index.tree === 'pinned') {
+        return
+      }
       const answer = await ask('explorer.check', { generationId: index.generationId })
       if (turn !== turns || shown !== current) {
         return

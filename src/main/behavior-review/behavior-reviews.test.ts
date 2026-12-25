@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { analyzerStandIn, comparison, retryChange } from './analyzer-stand-in.test-fixture'
+import {
+  analyzerStandIn,
+  comparison,
+  CONTEXT_ID,
+  retryChange
+} from './analyzer-stand-in.test-fixture'
 import type { BehaviorComparison } from './behavior-comparison'
 import { BehaviorReviews, type ReviewRequest } from './behavior-reviews'
 
@@ -59,7 +64,8 @@ it('compares the two pinned versions once for everyone who asks', async () => {
   expect(analyzer.asked.map(({ name }) => name)).toEqual([
     'index_pinned_tree',
     'index_pinned_tree',
-    'compare_behavior'
+    'compare_behavior',
+    'open_context'
   ])
   expect(analyzer.asked[2]?.input).toMatchObject({
     before: { generationId: 'index of pair-before' },
@@ -87,6 +93,39 @@ it('compares the two pinned versions once for everyone who asks', async () => {
   expect(state.state === 'ready' && state.summary).toContain(
     '1. Retry limit changed: load in src/client.ts. Before: Limit 3. Runs when tries < 3. After: No limit found. Runs every time.'
   )
+})
+
+it('says where the explorer shows the versions it compared', async () => {
+  const analyzer = analyzerStandIn()
+  const reviews = new BehaviorReviews(() => analyzer.port)
+  await expect(settled(reviews, request())).resolves.toMatchObject({
+    explorer: { projectKey: 'project:app', resourceId: CONTEXT_ID }
+  })
+  expect(analyzer.asked.at(-1)).toEqual({
+    name: 'open_context',
+    input: {
+      kind: 'range',
+      subject: 'index of pair-before..index of pair-after',
+      index: { generationId: 'index of pair-after' },
+      before: { generationId: 'index of pair-before' }
+    }
+  })
+})
+
+it.each([
+  [
+    'refuses the question',
+    () => {
+      throw new Error('invalid_argument')
+    }
+  ],
+  ['names a place that is no comparison', () => ({ resourceId: 'worktree:other' })]
+])('keeps the review of an analyzer that %s', async (_name, open_context) => {
+  const analyzer = analyzerStandIn({ open_context })
+  const reviews = new BehaviorReviews(() => analyzer.port)
+  const state = await settled(reviews, request())
+  expect(state).toMatchObject({ state: 'ready', review: { changes: [{ id: 'c1' }] } })
+  expect(state).not.toHaveProperty('explorer')
 })
 
 it('checks each reader again before it hands out a kept answer', async () => {
@@ -286,8 +325,14 @@ it('compares two captures of a folder by the turn’s own files, always as a par
       after: { generation: 'new', capturedAt: 50 }
     }
   })
-  expect(analyzer.asked.map(({ name }) => name)).toEqual(['saved_indexes', 'compare_behavior'])
+  expect(analyzer.asked.map(({ name }) => name)).toEqual([
+    'saved_indexes',
+    'compare_behavior',
+    'open_context'
+  ])
   expect(analyzer.asked[1]?.input).toMatchObject({ paths })
+  // The explorer compares again, and may not show what else changed in the folder.
+  expect(analyzer.asked[2]?.input).toMatchObject({ paths })
 })
 
 it('has nothing to say about a folder whose last capture is older than the turn', async () => {

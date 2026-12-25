@@ -64,9 +64,13 @@ export async function listProjects(context: ExplorerContext) {
 }
 
 export const listIndexes = explorerCommand(
-  z.strictObject({ projectKey }),
+  z.strictObject({ projectKey, generationId: digestSchema.optional() }),
   ({ input, approval, index }) => ({
     status: 'ok',
+    /** Whether the index someone is looking at is still there. The list leaves some of them out. */
+    kept:
+      input.generationId === undefined ||
+      index.store.generation(THIS_HOST, input.projectKey, input.generationId) !== null,
     workspaces: [...(approval.get(input.projectKey) ?? [])],
     indexes: index.store.generationsOf(THIS_HOST, input.projectKey).map(summaryOf)
   })

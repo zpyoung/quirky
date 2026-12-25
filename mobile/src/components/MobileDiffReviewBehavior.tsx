@@ -4,6 +4,7 @@ import type { BehaviorReviewAsk } from '../../../src/shared/behavior-review/foll
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBehaviorSummary } from '../session/MobileBehaviorSummary'
+import { MobileSystemExplorerLink } from '../session/MobileSystemExplorerLink'
 import type { ReviewScreenState } from '../session/mobile-diff-review-screen-model'
 import {
   mobileReviewedVersions,
@@ -16,11 +17,13 @@ import { WorkspaceServerContext } from '../transport/workspace-server-context'
 
 /** How the branch or commit under review behaves differently. */
 export function MobileDiffReviewBehavior({
+  hostId,
   client,
   hostCapabilities,
   worktreeId,
   screenState
 }: {
+  hostId: string
   client: RpcClient | null
   hostCapabilities: readonly string[]
   worktreeId: string
@@ -74,6 +77,12 @@ export function MobileDiffReviewBehavior({
             ? [t('session.reviewBehavior.committedOnly', "Uncommitted changes aren't included.")]
             : [])
         ]}
+        // A panel of the paired host knows nothing of a workspace that another server holds.
+        after={({ explorer }) =>
+          explorer && relay === undefined ? (
+            <MobileSystemExplorerLink hostId={hostId} place={explorer} />
+          ) : null
+        }
       />
     </ScrollView>
   )

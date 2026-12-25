@@ -137,6 +137,10 @@
         "outdated": "已过期。它比较的是 {{base}} 和 {{head}}，此审查已不再显示这些版本。",
         "waiting": "正在等待响应",
         "committedOnly": "不包含未提交的更改。"
+      },
+      "explorer": {
+        "open": "在系统浏览器中显示",
+        "unavailable": "无法在此主机上打开系统浏览器。"
       }
     }
   }

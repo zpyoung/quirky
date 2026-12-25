@@ -3,6 +3,7 @@ import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type {
   BehaviorReview,
   BehaviorReviewState,
@@ -14,6 +15,7 @@ import {
   type BehaviorChangeActions
 } from './BehaviorChangeList'
 import { BehaviorSourceExcerpt } from './BehaviorSourceExcerpt'
+import { SystemExplorerButton } from './SystemExplorerButton'
 import {
   behaviorPlaceWords,
   behaviorUnavailableWords,
@@ -223,6 +225,7 @@ function CheckButton({
  * nothing while the host hasn't answered or has no analyzer, so the review around it stays as it was.
  */
 export function BehaviorReviewPanel({
+  target,
   state,
   onCheck,
   notes = NO_NOTES,
@@ -230,6 +233,8 @@ export function BehaviorReviewPanel({
   expanded = false,
   ...actions
 }: BehaviorChangeActions & {
+  /** The host that compared, which also has the paths behind each change. */
+  target: RuntimeClientTarget
   state: BehaviorReviewState | null
   onCheck: () => void
   /** What the reader has to know about where these two versions come from. */
@@ -255,6 +260,11 @@ export function BehaviorReviewPanel({
         ) : (
           <Ready review={state.review} notes={notes} {...actions} />
         ))}
+      {state.state === 'ready' && state.explorer && (
+        <div className={inset}>
+          <SystemExplorerButton target={target} place={state.explorer} />
+        </div>
+      )}
       {state.state === 'idle' && (
         <div className={inset}>
           <CheckButton

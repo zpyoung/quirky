@@ -3,12 +3,25 @@ import { act } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { GitReviewBehaviorParams } from '../../../src/shared/rpc-contract/review-behavior-params'
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
-import { hostNodes, press, textIn } from '../session/mobile-native-chat-message-row.test-fixture'
+import {
+  hostNodes,
+  press,
+  pressableWithText,
+  textIn
+} from '../session/mobile-native-chat-message-row.test-fixture'
 import type { ReviewScreenState } from '../session/mobile-diff-review-screen-model'
 import { mountTree } from '../test-support/mounted-react'
 import type { RpcClient } from '../transport/rpc-client'
 import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { MobileDiffReviewBehavior } from './MobileDiffReviewBehavior'
+
+const sheet = vi.hoisted(() => ({ opened: [] as Record<string, unknown>[] }))
+vi.mock('../mobile-web-shell/LazyMobileHostToolSheet', () => ({
+  LazyMobileHostToolSheet: ({ dismiss: _dismiss, ...props }: Record<string, unknown>) => {
+    sheet.opened.push(props)
+    return null
+  }
+}))
 
 const BASE = 'a'.repeat(40)
 const HEAD = 'b'.repeat(40)
@@ -27,6 +40,8 @@ const READY = {
     notCompared: 0
   }
 }
+const PLACE = { projectKey: 'project:app', resourceId: `context:${'a'.repeat(32)}` }
+const EXPLORE = 'Show in System Explorer'
 const IDLE = { state: 'idle' }
 
 const branchAt = (headOid: string): ReviewScreenState => ({
@@ -95,6 +110,7 @@ async function draw(
       WorkspaceServerContext.Provider,
       { value: desktopCapabilities && { client, state: 'connected', desktopCapabilities } },
       createElement(MobileDiffReviewBehavior, {
+        hostId: 'mac',
         client,
         hostCapabilities: capable ? [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY] : [],
         worktreeId: 'wt',
@@ -105,6 +121,10 @@ async function draw(
   await act(async () => {})
   return {
     asked: () => sendRequest.mock.calls,
+    pressText: async (label: string) => {
+      press(pressableWithText(renderer.root, label))
+      await act(async () => {})
+    },
     words: () => textIn(renderer.root).filter((text) => text !== ''),
     press: async () => {
       press(hostNodes(renderer.root, 'Pressable')[0]!)
@@ -173,4 +193,40 @@ it('asks a server only through a desktop that relays the question', async () => 
   const current = await draw(() => ({ behavior: READY }), branchAt(HEAD), true, relays)
   expect(current.asked()).toHaveLength(1)
   expect(current.words()).toEqual(['1 behavioral change'])
+})
+
+it('leads from an open summary to the paths behind it, on the host that compared', async () => {
+  const phone = await draw(() => ({ behavior: { ...READY, explorer: PLACE } }))
+  expect(phone.words()).not.toContain(EXPLORE)
+  await phone.press()
+  expect(sheet.opened).toEqual([])
+  await phone.pressText(EXPLORE)
+  expect(sheet.opened.at(-1)).toEqual({
+    hostId: 'mac',
+    tool: 'plugins',
+    panel: {
+      pluginKey: 'quirky.code-intelligence',
+      panelId: 'explorer',
+      slotId: 'explorer-workspace',
+      ...PLACE
+    }
+  })
+  // The review underneath stays as it was.
+  expect(phone.words()).toContain(READY.summary)
+})
+
+it('offers no paths the paired host cannot show', async () => {
+  const older = await draw(() => ({ behavior: READY }))
+  await older.press()
+  expect(older.words()).toEqual(['1 behavioral change', READY.summary])
+
+  const relays = [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY]
+  const relayed = await draw(
+    () => ({ behavior: { ...READY, explorer: PLACE } }),
+    branchAt(HEAD),
+    true,
+    relays
+  )
+  await relayed.press()
+  expect(relayed.words()).toEqual(['1 behavioral change', READY.summary])
 })

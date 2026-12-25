@@ -4,10 +4,12 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { listProjects } from '../explorer/explorer-indexes'
 import { openContext } from '../explorer/review-context'
+import { comparedCommits } from '../fixtures/compared-sources'
 import { explorerCaller } from '../fixtures/explorer-caller'
 import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
 import { LAUNCH_APP } from '../fixtures/failing-flows'
 import { APP_WORKSPACE } from '../fixtures/flow-workspace'
+import { PLUGIN_PANELS, pluginPanels } from '../fixtures/golden-edits'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
 import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
 import { LOOP_RETRY, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
@@ -19,6 +21,8 @@ type Slot = { slotId: string; projectKey: string; resourceId?: string }
 const panel = vi.hoisted(() => ({
   slot: (_target: Slot) => {},
   capture: (): unknown => null,
+  /** What the panel does every few seconds while it is open. */
+  recheck: () => {},
   restore: (_saved: unknown) => {},
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
@@ -65,15 +69,24 @@ async function loadPanel(saved?: unknown) {
   const html = readFileSync(join(import.meta.dirname, 'explorer.html'), 'utf8')
   document.body.innerHTML = html.replace(/<!--[^]*?-->/g, '')
   vi.resetModules()
+  // The panel of an earlier test would go on asking about a document that is gone.
+  const timer = vi.spyOn(globalThis, 'setInterval').mockImplementationOnce((handler) => {
+    panel.recheck = handler
+    return setTimeout(() => {}, 0)
+  })
   await import('./explorer.js')
+  timer.mockRestore()
   if (saved !== undefined) {
     panel.restore(saved)
   }
   await settled()
 }
 
-async function openPanelOver(workspace: Parameters<typeof explorerCaller>[0]) {
-  const caller = explorerCaller(workspace)
+async function openPanelOver(
+  workspace: Parameters<typeof explorerCaller>[0],
+  kind?: Parameters<typeof explorerCaller>[1]
+) {
+  const caller = explorerCaller(workspace, kind)
   panel.invoke.mockImplementation(async (command, input) =>
     command === 'explorer.projects' ? listProjects(caller.context()) : caller.ask(command, input)
   )
@@ -625,4 +638,229 @@ it('keeps a suggested check in the review notes once, and nothing of it without 
   expect(failure().textContent).toBe('')
   expect(find<HTMLElement>('#fail').hidden).toBe(true)
   expect(review.writes).toBe(1)
+})
+
+/** The panel of a device on another computer, opened from a comparison the host made. */
+async function openComparison(before = pluginPanels('before'), after = pluginPanels('after')) {
+  const { workspace, ids, result } = await comparedCommits(before, after)
+  const caller = await openPanelOver(workspace, 'paired-device')
+  const { resourceId } = await openContext(
+    caller.context(),
+    {
+      kind: 'range',
+      subject: 'before..after',
+      index: { generationId: ids.after },
+      before: { generationId: ids.before }
+    },
+    workspace.open
+  )
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() => expect(names()[0]).toBe('Retry limit changed'))
+  await settled()
+  return { ...workspace, ...caller, ids, result }
+}
+
+it('starts with what a comparison found, and leads from a change to its lines and its path', async () => {
+  const { host, result } = await openComparison()
+  expect(feedback()).toBe(`Behavioral changes: ${result.changes.length} of ${result.total}`)
+  expect(find('#context').textContent).toContain('Opened from a comparison.')
+  expect(find('#tree').getAttribute('aria-label')).toBe('Behavioral changes')
+
+  find<HTMLInputElement>('#question').focus()
+  press('ArrowDown')
+  expect(focused()).toBe('Retry limit changed')
+  press('Enter')
+  const [, before, after] = items()
+  expect(nameOf(before!)).toContain('Limit 2 (PLUGIN_LIST_MAX_RETRIES)')
+  expect(before!.querySelector('.about')?.textContent).toBe('Before')
+  expect(nameOf(after!)).toContain('No limit found')
+  expect(find('#tree').textContent).toContain(
+    'It could keep repeating for as long as its condition holds'
+  )
+
+  press('ArrowDown')
+  press('Enter')
+  press('ArrowDown')
+  expect(focused()).toMatch(new RegExp(`^${PLUGIN_PANELS}:\\d+$`))
+  press('Enter')
+  await vi.waitFor(() =>
+    expect(find('#source pre').textContent).toContain('PLUGIN_LIST_MAX_RETRIES')
+  )
+  // The lines are of the version before, and a device has no editor to open them in.
+  expect(host.state.disk.get(PLUGIN_PANELS)).not.toContain('PLUGIN_LIST_MAX_RETRIES')
+  expect(find('#source .state').textContent).toBe(
+    'Open this on the computer that has the workspace.'
+  )
+  expect(button('Open file')).toBeUndefined()
+  button('Close source').click()
+
+  const place = find<HTMLElement>('.item.place')
+  expect(nameOf(place)).toBe('schedulePluginListRetry')
+  place.focus()
+  press('Enter')
+  await click('Used by')
+  expect(calls('explorer.steps')).toHaveLength(1)
+  const shown = names()
+  await loadPanel(JSON.parse(JSON.stringify(panel.capture())))
+  await vi.waitFor(() => expect(names()).toEqual(shown))
+})
+
+it('says what a comparison left out, also when it found nothing', async () => {
+  const files = { 'src/a.ts': 'export const kept = 1' }
+  const { workspace, ids } = await comparedCommits(files, files)
+  const { ask } = await openPanelOver(workspace)
+  const nothing = {
+    status: 'ok',
+    changes: [],
+    total: 0,
+    omitted: 0,
+    notCompared: 2,
+    partial: true,
+    capturedAt: null,
+    cursor: null
+  }
+  panel.invoke.mockImplementation(async (command, input) =>
+    command === 'explorer.projects'
+      ? { projects: [{ key: 'project:p1', label: 'Test' }] }
+      : command === 'explorer.changes'
+        ? nothing
+        : ask(command, input)
+  )
+  const { resourceId } = await openContext(
+    explorerCaller(workspace).context(),
+    {
+      kind: 'range',
+      subject: 'same',
+      index: { generationId: ids.after },
+      before: { generationId: ids.before }
+    },
+    workspace.open
+  )
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() =>
+    expect(names()).toEqual([
+      'Changed files that couldn’t be compared: 2',
+      'Part of the code couldn’t be compared.'
+    ])
+  )
+  expect(feedback()).toContain('This doesn’t prove that nothing changed.')
+})
+
+it('starts a comparison over when the next page no longer fits', async () => {
+  const text = (call: string) => ({
+    'src/a-module-with-a-long-name/in-a-deep-folder/steps.ts': `import { lock, send } from 'net-kit'\n${Array.from(
+      { length: 70 },
+      (_, at) => `export function step${at}(user) {\n  ${call}(user)\n}`
+    ).join('\n')}`
+  })
+  const { workspace, ids } = await comparedCommits(text('lock'), text('send'))
+  const { ask, context } = await openPanelOver(workspace)
+  const { resourceId } = await openContext(
+    context(),
+    {
+      kind: 'range',
+      subject: 'many',
+      index: { generationId: ids.after },
+      before: { generationId: ids.before }
+    },
+    workspace.open
+  )
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() =>
+    expect(find<HTMLButtonElement>('#more').textContent).toBe('Load more changes')
+  )
+  await settled()
+  const first = names()
+  expect(first.length).toBeLessThan(60)
+  panel.invoke.mockImplementationOnce(async (command, input) =>
+    ask(command, { ...input, cursor: `${'a'.repeat(32)}.${'b'.repeat(32)}` })
+  )
+  button('Load more changes').click()
+  await settled()
+  expect(names()).toEqual(first)
+  while (!find<HTMLButtonElement>('#more').hidden) {
+    button('Load more changes').click()
+    await settled()
+  }
+  expect(new Set(items().map((node) => node.dataset.id)).size).toBe(61)
+  expect(names().at(-1)).toMatch(/^Changes that aren’t listed: \d+$/)
+})
+
+it('takes away what it shows when the grant ends, without a click', async () => {
+  const { host } = await openComparison()
+  await click('Retry limit changed')
+  host.state.granted = false
+  panel.recheck()
+  await vi.waitFor(() => expect(names()).toEqual([]))
+  expect(document.body.textContent).not.toContain('PLUGIN_LIST_MAX_RETRIES')
+  // The grant is back, and so is the project, but nothing of what was open.
+  host.state.granted = true
+  panel.recheck()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(names()).toEqual([])
+})
+
+it('drops an answer that was on its way when the grant ended', async () => {
+  const { ask, host } = await openPanel(APP_WORKSPACE)
+  await click('plugins:list')
+  const answers: (() => void)[] = []
+  panel.invoke.mockImplementationOnce(async (command, input) => {
+    const answer = await ask(command, input)
+    await new Promise<void>((resolve) => answers.push(resolve))
+    return answer
+  })
+  itemNamed('Used by').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  host.state.granted = false
+  panel.recheck()
+  await vi.waitFor(() => expect(names()).toEqual([]))
+  answers[0]!()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(names()).toEqual([])
+  expect(document.body.textContent).not.toContain('pluginsApi.list')
+})
+
+it('reads the same place from the index that replaced the one on screen', async () => {
+  const { host, refresh } = await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  await click('plugins:list')
+  const source = names().find((name) => name?.startsWith('src/main/ipc/plugins.ts:'))!
+  itemNamed(source).focus()
+  press('Enter')
+  await vi.waitFor(() => expect(find('.cited').textContent).toContain('ipcMain.handle'))
+  const path = 'src/main/ipc/plugins.ts'
+  host.state.disk.set(path, `// moved down\n${host.state.disk.get(path)}`)
+  await refresh()
+  panel.recheck()
+  await vi.waitFor(() => expect(feedback()).toContain('The index was replaced'))
+  expect(find('#source').textContent).toBe('')
+  expect(names()).not.toContain(source)
+  expect(names()).toContain('registerPlugins>@handle')
+  expect(find('#tree').contains(document.activeElement)).toBe(true)
+
+  await settled()
+  const [read, checked] = [calls('explorer.capabilities').length, calls('explorer.indexes').length]
+  panel.recheck()
+  await vi.waitFor(() => expect(calls('explorer.indexes')).toHaveLength(checked + 1))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(calls('explorer.capabilities')).toHaveLength(read)
+})
+
+it('hides everything while the host is offline, and comes back to the same place', async () => {
+  await openPanel(APP_WORKSPACE)
+  await search('plugins:list')
+  await click('plugins:list')
+  const shown = names()
+  const answers = panel.invoke.getMockImplementation()!
+  panel.invoke.mockRejectedValue(new Error('The host is offline'))
+  panel.recheck()
+  await vi.waitFor(() => expect(names()).toEqual([]))
+  expect(feedback()).toContain("Couldn't reach Code Intelligence")
+  panel.recheck()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(names()).toEqual([])
+
+  panel.invoke.mockImplementation(answers)
+  panel.recheck()
+  await vi.waitFor(() => expect(names()).toEqual(shown))
 })

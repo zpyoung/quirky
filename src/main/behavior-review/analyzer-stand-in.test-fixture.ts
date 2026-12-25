@@ -51,6 +51,9 @@ export function comparison(over: Record<string, unknown> = {}) {
   }
 }
 
+/** Where the analyzer says a comparison can be explored. */
+export const CONTEXT_ID = `context:${'a'.repeat(32)}`
+
 const saved = { baseline: null, current: null }
 
 /** An analyzer plugin that indexes at once. `answers` replaces what it says to one question. */
@@ -66,7 +69,8 @@ export function analyzerStandIn(
       publishedAt: 10
     }),
     saved_indexes: () => saved,
-    compare_behavior: () => comparison()
+    compare_behavior: () => comparison(),
+    open_context: () => ({ resourceId: CONTEXT_ID })
   }
   const check = vi.fn<AnalyzerPort['providers']['check']>(async () => ({
     available: true,

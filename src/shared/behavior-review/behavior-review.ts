@@ -2,6 +2,7 @@
 // tied to a turn: a turn, a branch or a review each name their own two versions.
 
 import { z } from 'zod'
+import { SystemExplorerPlaceSchema } from './system-explorer'
 import { openEnum, salvagingArray } from '../zod-salvage'
 
 /** The kinds this build can name, the ones a reviewer should see first at the top. */
@@ -184,7 +185,9 @@ export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
     state: z.literal('ready'),
     review: BehaviorReviewSchema,
     /** The whole answer in a few plain sentences, for a client that draws no list. */
-    summary: z.string()
+    summary: z.string(),
+    /** Where the System Explorer shows the same comparison. Older analyzers keep no such place. */
+    explorer: SystemExplorerPlaceSchema.optional().catch(undefined)
   }),
   z.object({
     state: z.literal('unavailable'),

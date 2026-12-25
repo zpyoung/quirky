@@ -22,7 +22,8 @@ export function MobileBehaviorSummary<State extends BehaviorReviewState>({
   setOpen,
   fontScale = 1,
   unavailable,
-  notesOf
+  notesOf,
+  after
 }: {
   /** Names the versions on screen; an answer about others is dropped. */
   of: string
@@ -34,6 +35,8 @@ export function MobileBehaviorSummary<State extends BehaviorReviewState>({
   unavailable: string
   /** What the reader has to know about these versions. */
   notesOf?: (state: State) => readonly string[]
+  /** Where the reader can go on from an open summary. */
+  after?: (state: Extract<BehaviorReviewState, { state: 'ready' }>) => React.ReactNode
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const [answer, setAnswer] = useState<{ of: string; state: State } | null>(null)
@@ -96,6 +99,7 @@ export function MobileBehaviorSummary<State extends BehaviorReviewState>({
           {state.summary}
         </Text>
       ) : null}
+      {open && state.state === 'ready' ? after?.(state) : null}
     </View>
   )
 }

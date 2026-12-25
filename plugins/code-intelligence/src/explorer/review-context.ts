@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { behaviorInput } from '../behavior/behavior-contract'
 import { digestOf, digestSchema } from '../content-digest'
 import { flowInput } from '../flow/flow-contract'
 import { lookUp } from '../flow/pinned-index'
 import { grantedIndex, projectOf, questionOf, type OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
 import { indexView } from '../refresh/index-view'
+import type { IndexStore } from '../store/index-store'
 import { capabilityQuery } from './capability-list'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
 import { summaryOf } from './explorer-indexes'
@@ -21,6 +23,10 @@ const reviewContext = z.strictObject({
     z.strictObject({ generationId: digestSchema }),
     z.strictObject({ workspaceId, tree, base, within })
   ]),
+  /** The index of the version before. With it, the panel starts with what behaves differently. */
+  before: z.strictObject({ generationId: digestSchema }).optional(),
+  /** The only files to compare, for two captures that can hold other edits. */
+  paths: behaviorInput.shape.paths,
   /** The code to start from. Without any, the query says what to look for. */
   starts: z.array(flowInput.shape.start).max(50).default([]),
   /** A question someone, or a model, already put into this index's terms. */
@@ -48,19 +54,28 @@ export async function openContext(
   return { resourceId: `context:${id}` }
 }
 
+/** A context as it was kept, or null when there is none for this project. */
+export function storedContext(store: IndexStore, project: string, id: string) {
+  return reviewContext.safeParse(store.contexts.read(project, id)).data ?? null
+}
+
 /** Reads a context again each time the panel is shown, because its index or its grant can be gone. */
 export const readContext = explorerCommand(
   z.strictObject({ projectKey, contextId: digestSchema }),
   ({ input, approval, index: { store } }) => {
-    const stored = reviewContext.safeParse(store.contexts.read(input.projectKey, input.contextId))
-    if (!stored.success) {
+    const stored = storedContext(store, input.projectKey, input.contextId)
+    if (!stored) {
       return unavailable('context_unavailable')
     }
-    const { kind, label = null, index, starts, query = null } = stored.data
+    const { kind, label = null, index, before, starts, query = null } = stored
     if ('workspaceId' in index && !approval.get(input.projectKey)?.has(index.workspaceId)) {
       return unavailable('context_unavailable')
     }
     const found = lookUp(store, input.projectKey, index)
+    // One version can't stand in for the other, so losing either ends the comparison.
+    if (before && (!found || !lookUp(store, input.projectKey, before))) {
+      return unavailable('context_unavailable')
+    }
     return {
       status: 'ok',
       kind,
@@ -70,6 +85,7 @@ export const readContext = explorerCommand(
       /** What to build when there is no index. A base only comes from whoever asked for it. */
       tree: 'tree' in index && index.tree === 'head' ? 'head' : 'working',
       index: found ? summaryOf(found.record) : null,
+      compares: before !== undefined,
       starts,
       query
     }

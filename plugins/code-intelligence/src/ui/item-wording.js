@@ -1,3 +1,5 @@
+import { changeItemText } from './change-wording.js'
+
 export const TRANSPORT_NAMES = {
   'electron-ipc': 'IPC channel',
   'electron-push': 'Window message',
@@ -148,6 +150,8 @@ export function textOf(item, t) {
     case 'more':
       return { name: t('Load more'), about: [] }
     default:
-      return { name: t(NOTES[item.code] ?? LOST, item.values), about: [] }
+      return (
+        changeItemText(item, t) ?? { name: t(NOTES[item.code] ?? LOST, item.values), about: [] }
+      )
   }
 }

@@ -48,7 +48,7 @@ export function createSourceView(root, { t, ask, say, back }) {
     const { excerpt, state, open: file, diff, diffSide } = answer
     root.replaceChildren(
       element('h2', {}, `${path}:${range[0]}`),
-      ...(state === 'available'
+      ...(state === 'available' && !answer.reason
         ? []
         : [
             element(
@@ -87,12 +87,14 @@ export function createSourceView(root, { t, ask, say, back }) {
   async function show(citation) {
     const turn = ++reads
     shown = citation
-    const { path, contentDigest, range } = citation
+    const { path, contentDigest, range, generationId } = citation
     const answer = await ask('explorer.source', {
       path,
       contentDigest,
       startLine: range[0],
-      endLine: Math.max(range[0], range[2])
+      endLine: Math.max(range[0], range[2]),
+      // A comparison cites two versions, and only one of them is the index being explored.
+      ...(generationId ? { generationId } : {})
     })
     // A click on another source answers faster than a slow read of this one.
     if (turn !== reads) {

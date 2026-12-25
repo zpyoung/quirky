@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CitedPassages } from '@/components/chat/cards/cited-patch-lines'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ShownReview } from '@/runtime/review-behavior-client'
+import { openSystemExplorer } from '@/lib/open-system-explorer'
 import type * as RuntimeRpc from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type { BehaviorPassage } from '../../../../shared/behavior-review/behavior-review'
@@ -31,6 +32,8 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
     return host.answer(method, params)
   }
 }))
+
+vi.mock('@/lib/open-system-explorer', () => ({ openSystemExplorer: vi.fn() }))
 
 const BASE = 'a'.repeat(40)
 const FIRST_HEAD = 'b'.repeat(40)
@@ -343,6 +346,26 @@ it('asks again after a reconnect and takes the list away once access is gone', a
 
   await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull())
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('leads to the explorer of the host that compared, only when that host names a place', async () => {
+  vi.mocked(openSystemExplorer).mockReset().mockResolvedValue(true)
+  show()
+  await open()
+  await screen.findByRole('button', { name: LIMIT })
+  expect(screen.queryByRole('button', { name: 'Show in System Explorer' })).toBeNull()
+  cleanup()
+
+  subjects += 1
+  const explorer = { projectKey: 'project:app', resourceId: `context:${'a'.repeat(32)}` }
+  host.answer = () => about(FIRST_HEAD, { ...readyBehavior(), explorer })
+  show()
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Show in System Explorer' }))
+  expect(openSystemExplorer).toHaveBeenCalledWith(
+    { kind: 'environment', environmentId: 'server' },
+    explorer
+  )
 })
 
 it('explains a comparison that could not run and lets the reader try again', async () => {

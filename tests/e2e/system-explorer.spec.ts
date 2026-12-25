@@ -1,12 +1,5 @@
-import type {
-  ElectronApplication,
-  FrameLocator,
-  Locator,
-  Page,
-  TestInfo
-} from '@stablyai/playwright-test'
+import type { ElectronApplication, FrameLocator, Page, TestInfo } from '@stablyai/playwright-test'
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -27,22 +20,36 @@ import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profil
 import type {} from '../../src/preload/api-types'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
-import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
-import { captureIssuePanel } from './helpers/issues-pilot'
-import { openMobilePanelView } from './helpers/mobile-panel-view'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import {
   createDesktopMobilePairingOffer,
   launchPairedElectronClient
 } from './helpers/paired-electron-client'
-import { pairMobileClient } from './helpers/paired-mobile-client'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  build,
+  capture,
+  expectKeyboardOn,
+  expectNoSidewaysScroll,
+  goTo,
+  item,
+  key,
+  names,
+  openExplorerOnPhone,
+  openPhone,
+  press,
+  question,
+  returnToExplorer,
+  search,
+  settled,
+  showTab
+} from './helpers/system-explorer-panel'
 
 const pluginKey = 'quirky.code-intelligence'
 const project = 'project:repo:release-app'
@@ -204,60 +211,6 @@ async function openFromWorkspace(page: Page, worktreeId: string): Promise<FrameL
   return frame
 }
 
-const settled = (frame: FrameLocator) =>
-  expect(frame.locator('main[aria-busy="true"], [role="treeitem"][aria-busy="true"]')).toHaveCount(
-    0,
-    { timeout: 30_000 }
-  )
-
-/** Native pointer coordinates in hidden Electron can miss a sandboxed frame. */
-async function press(frame: FrameLocator, name: string) {
-  const button = frame.getByRole('button', { name, exact: true })
-  await expect(button).toBeEnabled()
-  await button.dispatchEvent('click')
-}
-
-/** A hidden window's frame can hold the keyboard while its document has no window focus. */
-const expectKeyboardOn = (target: Locator) =>
-  expect.poll(() => target.evaluate((element) => element === document.activeElement)).toBe(true)
-
-const question = (frame: FrameLocator) => frame.locator('#question')
-const names = (frame: FrameLocator) => frame.locator('#tree .name')
-const item = (frame: FrameLocator, name: string) =>
-  frame.locator('#tree').getByText(name, { exact: true }).locator('..')
-
-/** Sends a key to the item that has the keyboard, and never moves it there first. */
-async function key(frame: FrameLocator, name: string) {
-  const current = frame.locator('#tree [tabindex="0"]')
-  await expectKeyboardOn(current)
-  await current.press(name)
-  await settled(frame)
-}
-
-/** Goes down to the next item of this name, as a person with only a keyboard would. */
-async function goTo(frame: FrameLocator, name: string) {
-  const selected = frame.locator('[role="treeitem"][aria-selected="true"] .name')
-  for (let moves = 0; moves < 40 && (await selected.textContent()) !== name; moves += 1) {
-    await key(frame, 'ArrowDown')
-  }
-  await expect(selected).toHaveText(name)
-}
-
-async function search(frame: FrameLocator, text: string, words = text) {
-  await question(frame).fill(text)
-  await question(frame).press('Enter')
-  await expect(frame.locator('#resolved')).toContainText(words)
-  await settled(frame)
-}
-
-async function build(frame: FrameLocator) {
-  await press(frame, 'Build index')
-  await expect(frame.getByRole('button', { name: 'Update index', exact: true })).toBeVisible({
-    timeout: 120_000
-  })
-  await settled(frame)
-}
-
 const failureView = (frame: FrameLocator) =>
   frame.getByRole('region', { name: 'What if a step fails' })
 const addCheck = (frame: FrameLocator, name: string | RegExp = /^Add to review notes: /) =>
@@ -268,15 +221,6 @@ async function showLostAnswer(frame: FrameLocator) {
   await frame.locator('#fault').selectOption('lost_acknowledgement')
   await frame.getByRole('button', { name: 'Show what happens', exact: true }).press('Enter')
   await expect(addCheck(frame).first()).toBeVisible({ timeout: 30_000 })
-}
-
-async function capture(page: Page, frame: FrameLocator, name: string) {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await captureIssuePanel(page, cdp, name, frame)
-  } finally {
-    await cdp.detach()
-  }
 }
 
 const shownEditor = (page: Page) =>
@@ -290,20 +234,6 @@ const shownEditor = (page: Page) =>
       line: file && editorCursorLine[file.id]
     }
   })
-
-async function returnToExplorer(page: Page) {
-  await page.evaluate(() => {
-    const state = window.__store!.getState()
-    const tab = Object.values(state.unifiedTabsByWorktree)
-      .flat()
-      .find(({ contentType }) => contentType === 'plugin')
-    if (!tab) {
-      throw new Error('The explorer has no tab')
-    }
-    state.activateTab(tab.id)
-    state.setActiveTabType('plugin', tab.worktreeId)
-  })
-}
 
 async function closeExplorer(page: Page) {
   await page.evaluate(() => {
@@ -536,7 +466,7 @@ async function startWithoutExploring(testInfo: TestInfo, repository: string) {
   }
 }
 
-/** A device explores a folder that is on its host, and gets no source of it. */
+/** A device explores a folder on its host. It reads the cited lines there and can open no file. */
 async function exploreRemoteFolder(testInfo: TestInfo, repository: string) {
   const host = await launchHeadlessPairedRuntimeHost({
     pairingScope: 'runtime',
@@ -592,12 +522,19 @@ async function exploreRemoteFolder(testInfo: TestInfo, repository: string) {
       await key(frame, 'ArrowRight')
       await goTo(frame, `${HANDLER_FILE}:5`)
       await key(frame, 'Enter')
+      await expect(frame.locator('#source .cited')).toContainText("ipcMain.handle('plugins:list'")
       await expect(frame.locator('#source .state')).toHaveText(
         'Open this on the computer that has the workspace.'
       )
-      await expect(frame.locator('#source pre')).toHaveCount(0)
       await expect(frame.getByRole('button', { name: 'Open file', exact: true })).toHaveCount(0)
       await capture(page, frame, 'system-explorer-paired')
+
+      await showTab(page, 'terminal')
+      await expect(page.locator('iframe[title="System Explorer"]:visible')).toHaveCount(0)
+      await returnToExplorer(page)
+      await settled(frame)
+      await expect(item(frame, `${HANDLER_FILE}:5`)).toHaveAttribute('aria-selected', 'true')
+      await question(frame).press('ArrowDown')
 
       await goTo(frame, 'Leads to')
       await key(frame, 'ArrowRight')
@@ -710,29 +647,11 @@ async function openLoop(frame: FrameLocator) {
 
 /** Shows the failed run in the phone's panel document, and takes the phone's grant away again. */
 async function showRunOnPhone(host: Parameters<typeof setDeviceProjects>[0], desktop: Page) {
-  const phone = pairMobileClient(await createDesktopMobilePairingOffer(desktop))
+  const phone = await openPhone(await createDesktopMobilePairingOffer(desktop))
   try {
-    const socket = await phone.openSocket()
-    const request = async (method: string, params: unknown) => {
-      const id = randomUUID()
-      socket.send(id, method, params)
-      const reply = () => socket.frames.find((one) => one.id === id)
-      await expect
-        .poll(reply, { timeout: 30_000, intervals: [10, 30, 100] })
-        .toMatchObject({ ok: true })
-      return reply()?.result
-    }
     await setDeviceProjects(host, pluginKey, [project])
-    const handle = randomUUID()
-    const ready = mobilePluginPanelFrameSchema.parse(
-      await request('plugins.mobile.panelOpen', { handle, pluginKey, panelId: 'explorer' })
-    )
-    if (ready.type !== 'ready') {
-      throw new Error('System Explorer did not open on the phone')
-    }
-    const page = await openMobilePanelView(host.app, request, handle, ready, 'System Explorer')
+    const { page, frame } = await openExplorerOnPhone(host.app, phone.request)
     try {
-      const frame = page.frameLocator('iframe[title="System Explorer"]')
       await expect(frame.locator('#scope option')).toHaveCount(1, { timeout: 30_000 })
       await settled(frame)
       await openLoop(frame)
@@ -741,9 +660,7 @@ async function showRunOnPhone(host: Parameters<typeof setDeviceProjects>[0], des
       await expect(recorded).toContainText('Recorded: 1. Unclear: 0.')
       await expect(recorded).toContainText('Repeated by Span 4.')
       await expect(item(frame, 'relaunchAgentInNewTab')).toContainText(MISSING)
-      expect(
-        await frame.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
-      ).toBe(true)
+      await expectNoSidewaysScroll(frame)
       await recorded.scrollIntoViewIfNeeded()
       await capture(page, frame, 'system-explorer-recorded-phone')
 
@@ -840,7 +757,7 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
     await capture(page, frame, 'system-explorer-recorded-failure')
     await press(frame, 'List')
     const { app } = running
-    await showRunOnPhone({ app, env: {}, userDataDir: session.userDataDir }, page)
+    await showRunOnPhone({ app, env: { ...process.env }, userDataDir: session.userDataDir }, page)
 
     // Another version of the code takes the whole path with it.
     await choose('working')
@@ -997,7 +914,7 @@ test('does nothing until the explorer is opened, and then says that its index is
   await withRepository((repository) => startWithoutExploring(test.info(), repository))
 })
 
-test('explores a folder on a paired host without sending its source', async () => {
+test('explores a folder on a paired host, and reads its cited lines without opening a file', async () => {
   test.setTimeout(300_000)
   await withRepository((repository) => exploreRemoteFolder(test.info(), repository))
 })

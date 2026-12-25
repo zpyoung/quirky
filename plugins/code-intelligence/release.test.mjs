@@ -82,6 +82,18 @@ test('the packed panel explores an index and opens what the host sent it', async
   })
   const context = await ask('explorer.context', { contextId: resourceId.replace('context:', '') })
   assert.deepEqual(context.starts, [items[0].start])
+
+  const comparison = await invoke('context.open', host.context(directory, 'desktop'), {
+    kind: 'range',
+    subject: 'pinned..working',
+    index: { generationId },
+    before: { generationId: pinned.generationId }
+  })
+  const compared = await ask('explorer.changes', {
+    contextId: comparison.resourceId.replace('context:', '')
+  })
+  assert.equal(compared.status, 'ok')
+  assert.deepEqual(compared.changes, [])
 })
 
 test('the packed plugin keeps its index across a restart and removes it with the grant', async (t) => {

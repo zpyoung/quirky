@@ -137,6 +137,10 @@
         "outdated": "Obsolète. Elle comparait {{base}} et {{head}}, que cette revue n’affiche plus.",
         "waiting": "En attente d’une réponse",
         "committedOnly": "Les changements non commités ne sont pas inclus."
+      },
+      "explorer": {
+        "open": "Afficher dans l’Explorateur du système",
+        "unavailable": "Impossible d’ouvrir l’Explorateur du système sur cet hôte."
       }
     }
   }

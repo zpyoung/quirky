@@ -951,6 +951,13 @@
     "ko": "동작 변경 {{count}}개",
     "zh": "{{count}} 项行为变更"
   },
+  "session.behavior.explore": {
+    "es": "Mostrar en el Explorador del sistema",
+    "fr": "Afficher dans l’Explorateur du système",
+    "ja": "システムエクスプローラーで表示",
+    "ko": "시스템 탐색기에서 보기",
+    "zh": "在系统浏览器中显示"
+  },
   "session.reviewBehavior.unavailable": {
     "es": "No se pueden mostrar los cambios de comportamiento de estas versiones.",
     "fr": "Les changements de comportement de ces versions ne peuvent pas être affichés.",

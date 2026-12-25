@@ -137,6 +137,10 @@
         "outdated": "Out of date. It compared {{base}} with {{head}}, which this review no longer shows.",
         "waiting": "Waiting for an answer",
         "committedOnly": "Uncommitted changes aren’t included."
+      },
+      "explorer": {
+        "open": "Show in System Explorer",
+        "unavailable": "Couldn’t open the System Explorer on this host."
       }
     }
   }

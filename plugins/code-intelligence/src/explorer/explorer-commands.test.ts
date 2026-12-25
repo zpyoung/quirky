@@ -331,16 +331,25 @@ it('says that a remote checkout cannot be opened, and still shows its lines', as
   })
 })
 
-it('tells a paired device where source is and reads none of it', async () => {
+it('lets a paired device read the cited lines, and gives it nothing to open', async () => {
   const workspace = await citedHandler()
   const paired = explorerCaller(workspace, 'paired-device')
-  const reads = workspace.host.state.reads.length
   expect(await paired.ask('explorer.source', workspace.source)).toEqual({
     status: 'ok',
-    state: 'unsupported',
-    reason: 'paired'
+    state: 'available',
+    reason: 'paired',
+    excerpt: {
+      firstLine: expect.any(Number),
+      lines: expect.arrayContaining([expect.stringContaining('listPlugins()')])
+    }
   })
-  expect(workspace.host.state.reads).toHaveLength(reads)
+  expect(paired.citations.cited).toEqual([])
+  workspace.host.state.disk.set(workspace.source.path, 'export {}\n')
+  expect(await paired.ask('explorer.source', workspace.source)).toEqual({
+    status: 'ok',
+    state: 'changed',
+    reason: null
+  })
   expect(
     await paired.ask('explorer.capabilities', {
       generationId: workspace.generationId,

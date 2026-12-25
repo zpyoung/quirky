@@ -221,9 +221,13 @@ nav {
   color: var(--foreground);
 }
 .item.source .name,
+.item.side .name,
+.item.evidence .name,
+.item.omission .name,
 .item.note .name {
   font-weight: 400;
 }
+.item.omission .name,
 .item.note .name,
 .item.dim .name {
   color: var(--muted-foreground);

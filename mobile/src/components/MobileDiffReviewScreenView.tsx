@@ -22,11 +22,12 @@ import { MobilePrPolling } from './pr-sidebar/MobilePrPolling'
 import { useNow } from '../hooks/use-now'
 
 type Props = {
+  hostId: string
   controller: ReturnType<typeof useMobileDiffReviewController>
   onBack: () => void
 }
 
-export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
+export function MobileDiffReviewScreenView({ hostId, controller, onBack }: Props) {
   useMobileColorScheme()
   const { isWideLayout } = useResponsiveLayout()
   const insets = useSafeAreaInsets()
@@ -93,6 +94,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
             beside it and each column scrolls independently. */}
         <View style={{ flex: 1, minWidth: 0 }}>
           <MobileDiffReviewBehavior
+            hostId={hostId}
             client={controller.client}
             hostCapabilities={controller.hostCapabilities}
             worktreeId={controller.worktreeId}

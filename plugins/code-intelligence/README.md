@@ -5,8 +5,9 @@ experiment and stays off until the owner approves it and grants a project. It ne
 database or language service.
 
 The index runs on the host that owns the files. A paired desktop or phone runs the tools and the
-[System Explorer](#system-explorer) there and receives names and positions. It gets source text only
-when it asks `compare_behavior` for `quotes`. The panel shows source on the owning host only.
+[System Explorer](#system-explorer) there and receives names and positions. It gets source text
+only when it asks `compare_behavior` for `quotes`, or for the few lines around one citation in the
+panel, and only of a project that the device was granted.
 
 ## What it reads
 
@@ -548,8 +549,12 @@ don't change between them, so nothing needs the diagram.
 **Open file** and **Open changes** use
 [`fileReferences.source@1`](../../docs/readme/plugin-sdk.md#cited-source-lines). The host seals the
 workspace, version, file, side and lines in a reference, and checks them again each time it is used.
-Changed or deleted source is never shown or opened. A paired device sees the path and the line, and
-opens nothing.
+Changed or deleted source is never shown or opened. A paired device reads the same few cited lines,
+and can open nothing.
+
+While it is shown, the panel asks every 15 seconds whether its project is still granted and its index
+is still there. Without the grant it clears everything. After the index was replaced it reads the same
+place again from the new one. Without a connection it hides everything until the host answers again.
 
 Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
 is still loading stops its question on the host. A constant is listed by its place in the code, because
@@ -617,6 +622,16 @@ openPluginPanelFromHost('quirky.code-intelligence', 'explorer', {
   resourceId
 })
 ```
+
+With `"before": { "generationId": "…" }` beside a `generationId` in `index`, the context is a
+comparison. The panel then starts with the behavioral changes between the two versions, a page at a time
+and in the order of [`compare_behavior`](#comparing-two-sources). Each one holds what both versions say
+with their cited lines, the steps that came or went, what could follow, what isn't known and the way on
+from the changed code. Below them it says what the comparison left out. `paths` limits it to those files.
+
+The host keeps such a context for each comparison it makes of a turn, a branch or a merge request, and
+the review offers it as **Show in System Explorer**. In the phone app this is in the diff review. A phone
+app from before this still gets the summary in words, and an older plugin only costs the link.
 
 The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
 removed with the grant of its project, and the panel then says so and shows every capability.

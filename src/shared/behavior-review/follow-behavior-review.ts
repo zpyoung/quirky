@@ -1,6 +1,8 @@
 import type { BehaviorReviewState } from './behavior-review'
 
 const BUILDING_POLL_MS = 1_500
+/** Neither a lost grant nor a replaced index tells anyone, so a settled comparison is read again. */
+const RECHECK_MS = 30_000
 const RETRY_MS = 2_000
 const MAX_RETRY_MS = 30_000
 
@@ -17,8 +19,8 @@ export type BehaviorReviewReader<State extends BehaviorReviewState = BehaviorRev
 ) => Promise<State | null>
 
 /**
- * Reads a comparison until it settles, and again after a lost connection. Once the returned function
- * was called, a reply that was still on its way tells nobody.
+ * Reads a comparison until it settles, again after a lost connection, and now and then while it is
+ * shown. Once the returned function was called, a reply that was still on its way tells nobody.
  */
 export function followBehaviorReview<State extends BehaviorReviewState>(
   read: BehaviorReviewReader<State>,
@@ -29,6 +31,7 @@ export function followBehaviorReview<State extends BehaviorReviewState>(
   let timer: ReturnType<typeof setTimeout> | undefined
   let failures = 0
   let retries = retry
+  let told = ''
   const ask = (): void => {
     void read({ start, retry: retries }).then(
       (state) => {
@@ -37,9 +40,15 @@ export function followBehaviorReview<State extends BehaviorReviewState>(
         }
         failures = 0
         retries = false
-        tell(state)
+        const text = JSON.stringify(state)
+        if (text !== told) {
+          told = text
+          tell(state)
+        }
         if (state.state === 'building') {
           timer = setTimeout(ask, BUILDING_POLL_MS)
+        } else if (state.state === 'ready') {
+          timer = setTimeout(ask, RECHECK_MS)
         }
       },
       () => {

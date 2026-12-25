@@ -137,6 +137,10 @@
         "outdated": "Desactualizada. Comparó {{base}} con {{head}}, que esta revisión ya no muestra.",
         "waiting": "Esperando una respuesta",
         "committedOnly": "Los cambios sin confirmar no están incluidos."
+      },
+      "explorer": {
+        "open": "Mostrar en el Explorador del sistema",
+        "unavailable": "No se pudo abrir el Explorador del sistema en este host."
       }
     }
   }

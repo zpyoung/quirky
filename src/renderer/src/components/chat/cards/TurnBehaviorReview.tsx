@@ -117,6 +117,7 @@ export function TurnBehaviorReview({
   return (
     <>
       <BehaviorReviewPanel
+        target={target}
         state={state}
         onCheck={check}
         notes={notesFor(body, review)}

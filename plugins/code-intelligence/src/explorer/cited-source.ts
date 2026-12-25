@@ -100,7 +100,8 @@ async function excerptOf(
 
 /**
  * Shows cited lines as they were indexed, or says why it can't. A window on this computer also gets
- * references that open them. A paired device has no editor here, so it only learns where they are.
+ * references that open them. A paired device has no editor here, so it gets the same lines to read and
+ * nothing to open.
  */
 export const readSource = explorerCommand(
   z.strictObject({
@@ -117,11 +118,12 @@ export const readSource = explorerCommand(
     if (index.store.module(partition, path)?.contentDigest !== contentDigest) {
       return unavailable('generation_unavailable')
     }
-    if (caller.kind !== 'desktop') {
-      return { status: 'ok', state: 'unsupported', reason: 'paired' }
-    }
     const place = { path, contentDigest, startLine, endLine: Math.max(startLine, input.endLine) }
     const { state, excerpt } = await excerptOf(context, record, place)
+    if (caller.kind !== 'desktop') {
+      const reason = state === 'available' ? 'paired' : null
+      return { status: 'ok', state, reason, ...(excerpt ? { excerpt } : {}) }
+    }
     const revision = revisionOf(record)
     if (state !== 'available' || !revision) {
       return { status: 'ok', state, reason: null, ...(excerpt ? { excerpt } : {}) }

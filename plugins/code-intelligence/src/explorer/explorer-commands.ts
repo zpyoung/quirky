@@ -1,5 +1,6 @@
 import { listCapabilities } from './capability-list'
 import { openSource, readSource } from './cited-source'
+import { readChanges } from './compared-changes'
 import { cancelRequest, checkIndex, listIndexes, refreshIndex } from './explorer-indexes'
 import type { ExplorerCommand } from './explorer-scope'
 import { addCheckNote, readFailurePage, suggestChecks } from './failure-checks'
@@ -24,5 +25,6 @@ export const explorerCommands: Record<string, ExplorerCommand> = {
   'explorer.note': addCheckNote,
   'explorer.source': readSource,
   'explorer.open': openSource,
-  'explorer.context': readContext
+  'explorer.context': readContext,
+  'explorer.changes': readChanges
 }
