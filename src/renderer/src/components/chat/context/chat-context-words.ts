@@ -7,6 +7,11 @@ import type {
 } from '../../../../../shared/chat-context/chat-context'
 import type { ChatContextProblem } from './use-chat-context'
 
+/** Whether requests carry the planned entries now, or will once the chat starts. */
+export function sendsPins({ state }: ChatContextStanding): boolean {
+  return state === 'on' || state === 'waiting'
+}
+
 export function sectionWords(section: ChatContextSection): string {
   switch (section) {
     case 'project':

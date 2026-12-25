@@ -11,6 +11,7 @@ import type {
   NewLoopObservation,
   ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
 import {
@@ -22,6 +23,7 @@ import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rule
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
+import { measurementEnvironment } from './loop-measurement-environment'
 import { LoopCheckpointRecorder } from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
@@ -79,6 +81,10 @@ export class LoopObjectiveRunner {
 
   async iterationSending(ctx: IterationContext): Promise<void> {
     await this.recorder?.iterationSending(ctx)
+  }
+
+  promptNotSent(ctx: IterationContext): void {
+    this.recorder?.promptNotSent(ctx)
   }
 
   async iterationEnded(
@@ -154,6 +160,9 @@ export class LoopObjectiveRunner {
     if (checked.kind === 'pause') {
       const reason = 'checkpoint-recovery'
       file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
+      if (checked.proposal) {
+        this.deps.propose?.(this.loopId, checked.proposal)
+      }
       return { kind: 'pause', reason, detail: checked.detail }
     }
     return action
@@ -176,10 +185,16 @@ export class LoopObjectiveRunner {
     const scope = evidenceScopeOf(loop.config, store.listQueue(this.loopId))
     const targets = await this.targets(loop)
     const before = await this.readInput(targets, this.input ?? null)
+    if (action.compare && before.id !== this.input) {
+      // the metric says nothing about this state yet, so there is no tie for a comparison to break
+      this.input = before.id
+      return
+    }
     const observations = await observeSignals({
       loop,
       adaptive,
       signalIds: action.signals,
+      ...(action.compare ? { compare: action.compare } : {}),
       scope,
       objectiveRevision: loop.objective.revision,
       iteration: this.lastSettled(scope),
@@ -189,8 +204,12 @@ export class LoopObjectiveRunner {
         // an earlier check of this round may have written files, which would discard the verdict
         (await this.readInput(targets, before.id)).id === before.id,
       input: before.id,
+      ...(targets && tradeoffMetrics(adaptive.objective).length > 0
+        ? { environment: measurementEnvironment(targets.check) }
+        : {}),
       targets,
       tools,
+      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),
       signal,
       now: this.now
     })

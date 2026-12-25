@@ -59,7 +59,10 @@
         "runEveryIteration": "每次迭代之后",
         "runOnClaim": "智能体声明完成时",
         "maxActiveMinutes": "最长活动时间(分钟)",
-        "errorPrompt": "请输入提示词以开始循环。"
+        "errorPrompt": "请输入提示词以开始循环。",
+        "editName": "编辑名称",
+        "sessionFreshShort": "新会话",
+        "sessionContinueShort": "延续"
       },
       "rail": {
         "action": {
@@ -242,6 +245,649 @@
           "stop": "停止循环",
           "keepRunning": "继续运行",
           "failed": "无法更新循环，因此标签页保持打开。"
+        }
+      },
+      "host": {
+        "lost": "Quirky 无法连接此主机。重新连接后即可操作。",
+        "unconfirmed": "正在等待此主机确认循环的当前状态。主机响应后即可操作。",
+        "tooOld": "此主机的 Quirky 版本不支持此操作。请更新主机上的 Quirky。",
+        "ambiguous": "有多个主机包含此工作区，因此 Quirky 无法判断循环在哪个主机上运行。请从您要用的主机打开工作区。",
+        "sshUnsupported": "此工作区的 SSH 主机上没有运行 Quirky，因此无法在此运行循环。",
+        "changed": "在 Quirky 发送之前，此主机已更换。请检查循环，然后重试。",
+        "noAnswer": "主机响应之前，Quirky 与其失去了联系。Quirky 不会再次发送。",
+        "lastUpdated": "上次更新：{{time}}。信息可能已过时。",
+        "outOfDate": "已过时"
+      },
+      "adaptive": {
+        "status": {
+          "resultUnknown": "结果未知",
+          "working": "工作中",
+          "checking": "正在检查结果",
+          "waiting": "等待中",
+          "healthy": "正常，等待中",
+          "decision": "需要决定",
+          "blocked": "已阻塞",
+          "paused": "已暂停",
+          "verified": "已验证完成",
+          "stopped": "已停止"
+        },
+        "pauseDetail": {
+          "usageUnmeasured": "部分用量未能测量。请说明应计入多少，然后继续。",
+          "boundUnavailable": "Quirky 无法判断下一步可能使用多少。",
+          "finalCheckReserve": "剩余部分已留给最终检查。",
+          "lowValueRetries": "最近的重试消耗了预算，但没有改善结果。",
+          "title": "暂停原因",
+          "turnStoppedAtLimit": "智能体没有响应中断，因此 Quirky 在达到时间上限时关闭了它的终端。",
+          "turnDidNotStop": "达到时间上限时智能体仍在工作，Quirky 无法确认它已停止。继续之前请检查它的终端。"
+        },
+        "edit": {
+          "unreadable": "此循环的目标包含此版本 Quirky 无法显示的设置。请在更新版本的 Quirky 中编辑。在此保存会保持目标不变。",
+          "applies": "从下一次迭代开始生效。",
+          "goalChanged": "之前的结果会保留在历史记录中。新目标需要新的证据。",
+          "replacesDecision": "保存会替换待处理的决定。",
+          "changedSince": "您在此更改的某项设置刚刚在别处被更改。请检查循环，然后重新保存。",
+          "replacesNewer": "您在此更改的某项设置也在别处被更改。保存会替换那项更改。"
+        },
+        "goal": {
+          "title": "目标",
+          "scope": "目标针对",
+          "scopeItem": "每个队列项",
+          "scopeLoop": "整个循环",
+          "constraints": "约束",
+          "constraintsHint": "还必须满足：每行一条命令。违反任何一条的结果都不计入。",
+          "checksUnused": "必需检查属于“完成”目标，因此此目标不使用它们。",
+          "complete": "完成",
+          "completeHint": "所有必需检查通过后停止。",
+          "improve": "改进",
+          "improveHint": "让一个数值朝一个方向变化。",
+          "maintain": "维持",
+          "maintainHint": "定期检查，仅在出现偏离时工作。"
+        },
+        "panel": {
+          "decision": "需要决定：{{title}}"
+        },
+        "error": {
+          "goal": "这些设置相互矛盾。请检查目标值与检查是否相符。",
+          "checks": "请添加必需检查、条件或评分标准。",
+          "number": "请输入数字。",
+          "command": "请输入命令。",
+          "unit": "请输入不超过 40 个字符的单位。",
+          "aboveZero": "请输入大于 0 的数字。",
+          "healthy": "请输入下限、上限或两者。",
+          "confirmReadings": "请输入 1 到 10 之间的整数。",
+          "recoverySamples": "请输入 1 到 100 之间的整数。"
+        },
+        "mode": {
+          "label": "模式",
+          "standard": "标准",
+          "adaptive": "自适应",
+          "adaptiveHint": "跟踪一个目标，并据此衡量每次迭代。",
+          "standardHint": "重复您的提示词，直到完成检查通过或达到上限。",
+          "removesGoal": "这会移除目标及其约束。迭代、时间和费用上限会保留。",
+          "hostTooOld": "此主机的 Quirky 版本不支持自适应循环。请更新主机上的 Quirky，或使用“标准”。"
+        },
+        "budget": {
+          "limit": {
+            "iterations": "迭代",
+            "time": "时间",
+            "cost": "费用",
+            "resets": "重新开始",
+            "concurrency": "同时进行的工作"
+          },
+          "when": {
+            "before": "每次开始前检查",
+            "between": "在迭代之间检查，因此单次迭代可能超出",
+            "during": "会停止正在运行的工作"
+          },
+          "kind": {
+            "worker": "智能体工作",
+            "judge": "评判结果",
+            "check": "运行检查",
+            "retry": "重试",
+            "reset": "重新开始",
+            "other": "其他工作"
+          },
+          "operation": "{{kind}}，第 {{n}} 次迭代",
+          "leftUnknown": "剩余量未知",
+          "leftAtMost": "最多剩余 {{amount}}",
+          "left": "剩余 {{amount}}",
+          "held": "已为工作预留 {{amount}}",
+          "assumedCost": "计入的费用(USD)",
+          "costPlaceholder": "USD",
+          "assumedMinutes": "计入的分钟数",
+          "minutesPlaceholder": "分钟",
+          "accept": "计入",
+          "quality": {
+            "unavailable": "未测量",
+            "estimated": "约 {{amount}}",
+            "partial": "至少 {{amount}}"
+          },
+          "by": {
+            "cli": "命令行",
+            "desktop": "此应用",
+            "paired": "已配对设备",
+            "avatar": "Avatar",
+            "host": "主机",
+            "unknown": "未知"
+          },
+          "noOperations": "尚未使用任何预算。",
+          "omitted": "未显示 {{count}} 条较早的记录",
+          "changes": "上限更改",
+          "refused": "已拒绝：{{detail}}（{{by}}）",
+          "granted": "{{detail}}（{{by}}）",
+          "title": "预算",
+          "waiting": "等待时间，不计入",
+          "assumed": "由您输入，并非测量值",
+          "partialTime": "部分运行时间未能测量。",
+          "unmeasured": "Quirky 无法测量这项工作。设有上限的循环会等待您说明应计入多少。",
+          "history": "使用记录",
+          "unknownCost": "未知。部分用量未能测量。",
+          "atLeast": "至少 {{amount}}。部分用量未能测量。",
+          "problem": {
+            "codexEvaluatorCost": "设有费用上限的 Codex 循环不能使用评估器，因为无法限制其费用",
+            "requiredCost": "不能强制执行费用上限，因为无法让智能体的一轮在达到某个金额时停止。请只使用费用上限，它会在各轮之间检查",
+            "requiredTimeNeedsLimit": "强制时间限制需要设置最长活动时间",
+            "costReserveTooLarge": "为最终检查预留的费用必须小于费用上限，否则任何工作都无法开始",
+            "timeReserveTooLarge": "为最终检查预留的时间必须小于时间上限，否则任何工作都无法开始",
+            "timeReserveBelowChecks": "使用强制时间限制时，为最终检查预留的时间必须足以覆盖所有检查的超时时间"
+          }
+        },
+        "measure": {
+          "confirmed": "已确认",
+          "notConfirmed": "未确认",
+          "none": "无读数",
+          "target": "目标值 {{target}} {{unit}}",
+          "healthy": "正常范围：{{bounds}}",
+          "higher": "越高越好",
+          "lower": "越低越好",
+          "baseline": "起点",
+          "now": "当前",
+          "best": "最佳"
+        },
+        "summary": {
+          "constraint": "约束",
+          "optional": "可选",
+          "queueItem": "队列项：{{item}}",
+          "noEvidence": "Quirky 尚无此目标的证据。",
+          "progress": "自上次结果以来：{{change}}",
+          "next": "下一步"
+        },
+        "judgment": {
+          "pass": "通过",
+          "fail": "失败",
+          "unknown": "无法评判",
+          "calls_one": "1 次模型调用",
+          "calls_other": "{{count}} 次模型调用",
+          "costUnknown": "费用未测量",
+          "costAtLeast": "至少 {{amount}}",
+          "preference": "偏好",
+          "disagreement": "多次调用的结论不一致。",
+          "title": "评分标准评判",
+          "by": "由 {{assessor}} 评判，评分标准版本 {{revision}}",
+          "reason": {
+            "mandatoryFailed": "{{name}} 未通过。",
+            "mandatoryUnknown": "无法评判 {{name}}。",
+            "constraintFailed": "未满足约束 {{name}}。",
+            "constraintUnknown": "约束 {{name}} 未测量。",
+            "scoredBelowMinimum": "计入结果的准则中，通过的太少。",
+            "scoredMinimumUnknown": "计入结果的准则中，能够评判的太少。",
+            "other": "无法使用该评分标准。"
+          },
+          "artifact": {
+            "text": "文件",
+            "diff": "已更改的文件",
+            "testReport": "检查输出",
+            "screenshot": "屏幕截图"
+          },
+          "score": "得分 {{score}}",
+          "read": "依据：{{artifacts}}",
+          "missing": "缺少：{{artifacts}}"
+        },
+        "trend": {
+          "first": "首次读数",
+          "inBounds": "正常",
+          "outOfBounds": "已偏离",
+          "title": "读数"
+        },
+        "bounds": {
+          "atMost": "不超过 {{max}} {{unit}}",
+          "atLeast": "不低于 {{min}} {{unit}}",
+          "between": "{{min}} 到 {{max}} {{unit}}"
+        },
+        "evidence": {
+          "notRecorded": "未记录",
+          "action": {
+            "observing": "再次测量了结果",
+            "iterating": "开始了新的迭代",
+            "waiting": "已等待",
+            "itemSucceeded": "接受了队列项",
+            "succeeded": "完成了循环",
+            "capped": "达到上限后暂停",
+            "bestEffort": "以目前最佳结果暂停",
+            "paused": "已暂停",
+            "stopped": "已停止"
+          },
+          "title": "证据",
+          "measured": "测量内容",
+          "recommended": "建议内容",
+          "did": "Quirky 的操作",
+          "why": "原因",
+          "earlierCheck": "来自先前目标的检查"
+        },
+        "complete": {
+          "checks": "必需检查",
+          "checksHint": "每行一条命令。每条命令的退出码都必须为 0。",
+          "checksOnClaim": "仅在智能体声明完成时运行检查",
+          "claimHint": "智能体声明完成会启动检查，但不会结束循环。",
+          "condition": "必需条件(可选)",
+          "conditionHint": "每次迭代后，由另一个智能体判断此条件是否成立。"
+        },
+        "rubric": {
+          "title": "评分标准",
+          "hostTooOld": "此主机的 Quirky 版本无法按评分标准评判。请更新主机上的 Quirky。",
+          "problem": {
+            "assessorAgent": "Codex 循环暂时不能使用评分标准，因为其评判者无法在没有工具的情况下运行。",
+            "costCapUnmetered": "此主机无法将评分标准自身的费用计入循环的费用上限。",
+            "folderDiff": "文件夹工作区没有可供评分标准读取的 diff。",
+            "folderProtectedPaths": "在文件夹工作区中无法检查受保护路径，因此不能同时使用评分标准。",
+            "pairwiseNeedsSnapshots": "只有在保留先前版本的 Git 工作区中使用“改进”目标时，才能比较两个版本。",
+            "screenshots": "此主机的评判者暂时无法读取屏幕截图。"
+          },
+          "role": {
+            "mandatory": "必须通过",
+            "scored": "计入结果",
+            "preference": "仅为偏好"
+          },
+          "source": {
+            "diff": "改动",
+            "text": "文件",
+            "testReport": "检查的输出"
+          },
+          "criterion": "准则 {{n}}",
+          "remove": "移除准则 {{n}}",
+          "name": "评判内容",
+          "passes": "通过的表现",
+          "fails": "失败的表现",
+          "weight": "权重",
+          "evidence": "评判依据",
+          "path": "工作区中的文件路径",
+          "hint": "由另一个模型按这些准则评判结果。它看不到智能体对自己工作的说法。",
+          "stored": "此评分标准包含此表单无法显示的设置。请使用 quirky loop edit --rubric-file 更改。",
+          "removeStored": "移除评分标准",
+          "add": "添加准则",
+          "incomplete": "请填写每条准则，并让至少一条计入结果。",
+          "compareTitle": "比较版本(可选)",
+          "compareHint": "当数值变化不够大时，由另一个模型按这些准则将结果与先前最佳版本进行比较。它不会被告知哪个版本更新。",
+          "needsConstraint": "要评判检查的输出，请添加约束。",
+          "needsCheck": "要评判检查的输出，请添加必需检查或约束。"
+        },
+        "progress": {
+          "progress": "更好",
+          "noMaterialChange": "无实质变化",
+          "regression": "更差",
+          "unknown": "未知"
+        },
+        "attempts": {
+          "costUnknown": "费用未测量",
+          "finding": {
+            "stagnation": "最近的尝试没有改变结果。",
+            "alternation": "各次尝试在相同的状态之间来回切换。",
+            "diminishingReturns": "每次的提升都比上一次小。",
+            "regression": "结果比之前更差。",
+            "fixation": "智能体一直在尝试同一种方法。",
+            "objectiveDrift": "最近的工作偏离了目标。"
+          },
+          "confidence": {
+            "high": "置信度高",
+            "medium": "置信度中",
+            "low": "置信度低"
+          },
+          "claimed": "智能体说：{{approach}}",
+          "advice": "这是 Quirky 的建议，不会更改循环。",
+          "empty": "尚无尝试记录",
+          "omitted": "未显示 {{count}} 次较早的尝试",
+          "title": "尝试",
+          "timeUnknown": "时间未测量",
+          "action": {
+            "none": "暂无",
+            "retried": "崩溃后重试",
+            "paused": "已暂停。{{reason}}"
+          },
+          "evidence": {
+            "output": "智能体输出",
+            "check": "检查结果",
+            "evaluator": "模型评判",
+            "tree": "当时的文件",
+            "checkpoint": "检查点提交"
+          },
+          "verified": "Quirky 测量：{{result}}",
+          "then": "随后：{{action}}",
+          "kept": "已保留：{{evidence}}",
+          "openLabel": "显示第 {{n}} 次迭代的证据",
+          "open": "显示证据"
+        },
+        "metric": {
+          "command": "输出数值的命令",
+          "commandHint": "在工作区中运行。Quirky 读取最后一行的数值。",
+          "unit": "单位",
+          "unitPlaceholder": "ms"
+        },
+        "improve": {
+          "better": "更好的方向",
+          "lower": "更低",
+          "higher": "更高",
+          "minimumChange": "计入的最小变化",
+          "target": "目标值(可选)",
+          "noTarget": "如果没有目标值，循环会一直运行，直到达到上限或您将其停止。"
+        },
+        "maintain": {
+          "healthyMin": "正常范围下限",
+          "healthyMax": "正常范围上限",
+          "sampleEvery": "检查间隔(分钟)"
+        },
+        "unavailable": {
+          "hostChecking": "正在检查此主机支持的功能。",
+          "hostLost": "Quirky 无法连接此主机。重新连接后即可操作。",
+          "loopEnded": "此循环已结束。",
+          "notPaused": "循环已在运行。",
+          "alreadyPaused": "循环已暂停。",
+          "decisionRunning": "正在应用已批准的更改。",
+          "decisionRequired": "请先处理待定的决定。",
+          "hostTooOld": "此主机的 Quirky 版本不支持此操作。请更新主机上的 Quirky。",
+          "snapshotMissing": "此检查点保存的文件已不可用。",
+          "folderNoRecovery": "此文件夹工作区没有可用于恢复的文件历史。",
+          "recoveryUnsupported": "此主机无法为循环执行此更改。"
+        },
+        "bestEffort": {
+          "targetNotMet": "尽力结果，未达到目标值",
+          "resultUnknown": "尽力结果，结果未知",
+          "noTarget": "尽力结果"
+        },
+        "check": {
+          "pass": "通过",
+          "fail": "失败",
+          "unknown": "未测量",
+          "unclaimed": "等待智能体声明完成"
+        },
+        "next": {
+          "reconnectAgent": "智能体的主机响应后，循环会继续。",
+          "answerDecision": "请处理待定的决定。",
+          "applyingDecision": "Quirky 正在应用您批准的更改。",
+          "raiseLimit": "请提高上限以继续，或停止循环。",
+          "answerAgent": "请回答智能体的问题。",
+          "reviewPaths": "请查看受保护的文件，然后继续。",
+          "fixAgent": "请查明智能体无法运行的原因，然后继续。",
+          "fixMeasurement": "请修复 Quirky 无法运行的检查，然后继续。",
+          "keepFiles": "继续即可保留当前文件。",
+          "resume": "准备好后请继续。",
+          "measure": "Quirky 正在测量结果。",
+          "finishIteration": "智能体完成后，Quirky 会测量结果。",
+          "sample": "Quirky 将进行下一次采样。",
+          "nextIteration": "下一次迭代即将开始。",
+          "none": "无。此循环已结束。",
+          "checkChange": "Quirky 无法确认已批准的更改是否完成。继续之前请检查文件。",
+          "acceptUsage": "请说明未测量的用量应计入多少，然后继续。",
+          "chooseResult": "选择您偏好的结果。"
+        },
+        "unknownGoal": "此循环包含此版本 Quirky 无法显示的设置。请更新 Quirky。",
+        "preview": {
+          "runs": "运行 {{command}}",
+          "judges": "由另一个智能体判断：{{condition}}",
+          "onClaim": "智能体声明完成时",
+          "everyIteration": "每次迭代之后",
+          "required": "{{what}}，{{when}}。必须通过。",
+          "optional": "{{what}}，{{when}}。可选。",
+          "healthy": "正常范围：{{bounds}}。只有偏离范围时智能体才会工作。",
+          "measures": "每次迭代后运行 {{command}}。",
+          "higher": "{{unit}} 越高越好。",
+          "lower": "{{unit}} 越低越好。",
+          "minimumChange": "小于 {{change}} {{unit}} 的变化不计入。",
+          "target": "达到 {{target}} {{unit}} 时完成。",
+          "cost": "报告费用 ${{amount}}",
+          "noLimit": "未设置上限。循环会一直运行，直到达成目标或您将其停止。",
+          "limits": "达到以下上限时暂停：{{limits}}。",
+          "title": "Quirky 将测量的内容",
+          "eachItem": "每个队列项必须先证明达成目标，下一项才会开始。",
+          "constraint": "还必须满足：{{command}}",
+          "boundedConstraint": "还必须满足：{{command}} 保持在{{bounds}}",
+          "incomplete": "填写目标后即可查看测量内容。",
+          "rubric_one": "由另一个模型评判评分标准中的 1 条准则",
+          "rubric_other": "由另一个模型评判评分标准中的 {{count}} 条准则",
+          "confirm_one": "Quirky 在 1 次读数后认可变化。",
+          "confirm_other": "Quirky 在 {{count}} 次读数一致后认可变化。",
+          "samples_one": "每分钟运行 {{command}}。",
+          "samples_other": "每 {{minutes}} 分钟运行 {{command}}。",
+          "compares": "当该数值变化不够大时，由另一个模型将结果与先前最佳版本进行比较。",
+          "iterations_one": "1 次迭代",
+          "iterations_other": "{{count}} 次迭代",
+          "minutes_one": "运行 1 分钟",
+          "minutes_other": "运行 {{count}} 分钟",
+          "alsoMeasures_one": "同时测量 {{name}}：每次迭代后运行 {{command}} 一次。{{better}}",
+          "alsoMeasures_other": "同时测量 {{name}}：每次迭代后运行 {{command}} {{count}} 次。{{better}}",
+          "picksResult": "按此顺序优先选择最好的结果：{{names}}。若仍无法决定，则会询问您。",
+          "asksResult": "当一个数值变好而另一个变差时，会询问您偏好哪个结果。"
+        },
+        "read": {
+          "failed": "无法从主机加载此内容。",
+          "loading": "正在加载…"
+        },
+        "decision": {
+          "restores_one": "将恢复 1 个文件",
+          "restores_other": "将恢复 {{count}} 个文件",
+          "removes_one": "将移除 1 个文件",
+          "removes_other": "将移除 {{count}} 个文件",
+          "moreFiles": "另有 {{count}} 个未列出",
+          "file": {
+            "restore": "恢复",
+            "remove": "移除",
+            "keep": "保留"
+          },
+          "hideFiles": "隐藏文件",
+          "showFiles": "显示文件",
+          "keeps": "保留：{{items}}",
+          "cannotUndo": "无法撤销：{{items}}",
+          "keepWork": "保留当前工作",
+          "keepSession": "保留此会话",
+          "restore": "恢复文件",
+          "startFresh": "重新开始",
+          "afterKeepWork": "如果保留当前工作，循环会保持暂停，直到您继续。",
+          "afterKeepSession": "如果保留此会话，循环会保持暂停，直到您继续。",
+          "keptWork": "已保留当前工作。准备好后请继续。",
+          "keptSession": "已保留此会话。准备好后请继续。",
+          "restored": "已恢复文件。",
+          "startedFresh": "已开始新会话。",
+          "failed": "已批准的更改未能完成。继续之前请检查文件。",
+          "superseded": "循环已更改，因此其待定的决定已撤回。"
+        },
+        "advanced": {
+          "finalCheck": "为最终检查预留",
+          "field": "JSON 字段(可选)",
+          "fieldHint": "如果命令输出 JSON，请填写该数值的点分路径，例如 latency.p95。",
+          "confirmReadings": "需要一致的读数次数",
+          "confirmReadingsHint": "Quirky 认可变化之前所需的次数。留空则为 2。",
+          "recoverySamples": "修复结束前所需的正常采样次数",
+          "finalCheckHint": "从您设置的上限中预留，以便最后的工作仍能被测量。",
+          "finalMinutes": "分钟",
+          "finalCost": "费用(USD)",
+          "budgetHostTooOld": "此主机的 Quirky 版本无法预留部分上限。请更新主机上的 Quirky。",
+          "exploration": "探索级别",
+          "explorationReason": "尚不可用。每次迭代都从当前工作继续，一次尝试一种方法。",
+          "agentPool": "智能体池",
+          "agentPoolReason": "尚不可用。循环始终使用您选择的智能体。",
+          "recovery": "恢复文件或重新开始",
+          "recoveryReason": "尚不可用。在此设置的循环不会回到之前的结果。"
+        },
+        "suggest": {
+          "setting": {
+            "goal": "目标",
+            "constraints": "约束",
+            "iterations": "最大迭代次数",
+            "minutes": "最长活动时间",
+            "cost": "最高费用",
+            "target": "目标值"
+          },
+          "title": "建议的设置",
+          "commandRuns": "此命令将在工作区中运行。",
+          "missing": "未给出建议：{{settings}}",
+          "use": "使用这些设置",
+          "dismiss": "忽略",
+          "ask": "根据提示词建议",
+          "askHint": "使用一次简短的模型调用。在您选择之前不会应用任何内容。",
+          "failed": "无法给出设置建议。请在下方填写。",
+          "applied": "已填写空白字段。开始之前请检查。",
+          "appliedKept": "已填写空白字段，并保留了您已设置的内容：{{settings}}。"
+        },
+        "comparison": {
+          "newerFailed": "此版本未通过评分标准。",
+          "newerUnknown": "无法按评分标准评判此版本。",
+          "earlierFailed": "先前版本未通过评分标准。",
+          "earlierUnknown": "无法按评分标准评判先前版本。",
+          "prefersNewer": "此版本",
+          "prefersEarlier": "先前版本",
+          "prefersNeither": "没有差别",
+          "orderDecided": "答案随顺序而变",
+          "newerFirst": "先展示此版本时：{{reason}}",
+          "olderFirst": "先展示先前版本时：{{reason}}",
+          "with": "与第 {{n}} 次迭代比较",
+          "withStart": "与循环起点比较",
+          "check": "与先前最佳版本的比较",
+          "newer": "优于先前版本",
+          "earlier": "先前版本更好",
+          "tie": "两个版本不分优劣",
+          "mixed": "两个版本各有优势",
+          "inconclusive": "两个版本之间没有明确偏好"
+        },
+        "result": {
+          "met": "已达成目标",
+          "notYet": "尚未达成",
+          "unknown": "结果未知"
+        },
+        "recommendation": {
+          "noRoom": "剩余预算不足以再次尝试。",
+          "finalChecksOnly": "只剩下为最终检查预留的部分。",
+          "tooFew": "尝试次数太少，尚无法判断。",
+          "progress": "最近一次测量的尝试取得了经验证的进展。",
+          "unmeasured": "最近一次尝试未测量，因此无法说明其价值低。",
+          "lowValue": "最近几次测量的尝试都用了同一种方法，且没有任何提升。",
+          "notLowValue": "目前没有迹象表明这项工作价值低。",
+          "start": "请开始新的尝试。",
+          "hold": "不要开始新的尝试。"
+        },
+        "results": {
+          "tooOld": "此主机的 Quirky 版本无法比较结果。请在主机上更新 Quirky。",
+          "empty": "尚未测量任何结果。",
+          "askExpires": "您未选择的结果，其文件会在循环结束后保留 30 天。",
+          "excluded": "已排除",
+          "pauseFirst": "请先暂停循环。",
+          "title": "结果",
+          "checkpoint": "检查点 {{checkpoint}}",
+          "notMeasured": "未测量",
+          "tooFew": "{{value}} {{unit}}，读数 {{taken}}/{{needed}} 次",
+          "range": "{{value}} {{unit}}({{low}} 到 {{high}})，读数 {{taken}}/{{needed}} 次",
+          "spentUnknown": "到目前为止的循环费用：未知",
+          "spent": "到目前为止的循环费用：{{amount}}",
+          "spentAtLeast": "到目前为止的循环费用：至少 {{amount}}",
+          "why": {
+            "user_choice": "由您选择。",
+            "only_candidate": "这是仅剩的结果。",
+            "configured_order": "按您的顺序排在第一。",
+            "equivalent": "剩余的结果相同。"
+          },
+          "none": "没有可选择的结果。原因见下方。",
+          "askInvalidNone": "您之前的选择不再符合条件，也没有其他结果符合。",
+          "askInvalid": "您之前的选择不再符合条件。请重新选择。",
+          "askOrder": "由于数值重叠或未测量，您的顺序无法决定。",
+          "ask_one": "剩下 1 个结果，但其中一部分未测量。请选择它，或将问题留待处理。",
+          "ask_other": "{{count}} 个结果各有所长。请选择您偏好的一个。",
+          "reason": {
+            "protected": "它改动了受保护的文件。",
+            "protectedUnknown": "未检查受保护的文件。",
+            "workspace": "无法识别其文件。",
+            "unfinished": "其最后一次尝试未完成。",
+            "objective": "其测量方式与您当前的目标不同。",
+            "environment": "它是在另一个系统上测量的。",
+            "environmentUnknown": "未记录测量所用的系统。",
+            "result_withdrawn": "它已被恢复，但结果未能重现。",
+            "files_released": "其文件已不再保留。",
+            "files_missing": "其保存的文件缺失。",
+            "files_incomplete": "未能保存其全部文件。",
+            "tolerance_cycle": "它与其他结果互有胜负，因此全部保留。",
+            "dominated_by": "{{checkpoint}} 在所有方面都不逊色，且在 {{metrics}} 上更好。",
+            "measured": "{{name}} 的测量次数不足。",
+            "limit_failed": "{{name}} 未满足其限制。",
+            "limit_unknown": "{{name}} 可能未满足其限制。",
+            "constraint_failed": "{{name}} 未通过。",
+            "constraint_unknown": "未针对此结果检查 {{name}}。",
+            "metric_unknown": "未测量 {{name}}。",
+            "other": "Quirky 无法比较此结果。"
+          },
+          "beforeStart": "第一次迭代之前",
+          "afterIteration": "第 {{n}} 次迭代之后",
+          "filesPartial": "并非所有文件都随此结果一起保存。",
+          "filesNone": "其文件无法恢复。",
+          "chosenNote": "其文件会保留。工作区没有任何更改。",
+          "overlaps": "与 {{checkpoints}} 过于接近，无法区分",
+          "replaces": "已重新测量。取代 {{checkpoints}}。",
+          "preferred": "首选",
+          "baseline": "基线",
+          "current": "当前",
+          "clear": "清除选择",
+          "choose": "选择",
+          "preview": "预览恢复"
+        },
+        "restore": {
+          "change": {
+            "replace": "替换",
+            "create": "创建",
+            "remove": "移除"
+          },
+          "owner": {
+            "loop": "由循环更改",
+            "other": "由他人更改",
+            "mixed": "由循环和他人更改",
+            "unknown": "不清楚由谁更改"
+          },
+          "diff": "更改内容",
+          "cannotUndo": "恢复文件无法撤销的内容",
+          "notSaved": "并非所有内容都已保存",
+          "diffTruncated": "其余内容未显示。",
+          "applied_one": "已恢复 1 个文件。",
+          "applied_other": "已恢复 {{count}} 个文件。",
+          "rolledBack": "未恢复任何内容，所有文件均已还原。",
+          "conflict": "未恢复任何内容。",
+          "unfinished": "恢复尚未完成。",
+          "differs": "保持现状：{{files}}。",
+          "title": "恢复检查点 {{checkpoint}}",
+          "description": "在您恢复之前不会有任何更改。循环未更改的文件不会被勾选。",
+          "nothing": "这些文件已经一致。",
+          "close": "关闭",
+          "again": "重新预览",
+          "apply_one": "恢复 1 个文件",
+          "apply_other": "恢复 {{count}} 个文件"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "多个数值的比较基于检查点，因此循环必须保留它们。",
+            "folderNeedsOutputs": "文件夹工作区没有历史记录，请指定每个结果要保留的文件。",
+            "folderProtectedPaths": "文件夹工作区无法检查受保护的路径，因此不能与多个数值的比较同时使用。"
+          },
+          "number": "数值 {{n}}",
+          "remove": "移除 {{name}}",
+          "name": "名称",
+          "limitHigher": "至少(可选)",
+          "limitLower": "至多(可选)",
+          "order": "按重要性从高到低",
+          "pick": "替我选择结果",
+          "pickHint": "关闭后，当一个数值变好而另一个变差时，Quirky 会询问您。",
+          "moveUp": "上移 {{name}}",
+          "title": "同时比较",
+          "hint": "其他重要的数值。只要在某种组合上表现最好，Quirky 就会保留该结果。",
+          "incomplete": "每个数值都需要命令、单位和大于 0 的最小变化。",
+          "add": "添加数值",
+          "goalNumber": "目标自身的数值",
+          "outputs": "要保留的文件",
+          "outputsHint": "每行一个路径。文件夹没有历史记录，因此只能恢复这些文件。",
+          "outputsError": "请用工作区内的路径指定每个文件。"
         }
       }
     }

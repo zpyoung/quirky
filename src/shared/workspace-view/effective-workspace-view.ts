@@ -44,6 +44,14 @@ export type PersistedWorkspaceViewInputs = Omit<WorkspaceViewState, 'activityFil
   savedViews: readonly SavedWorkspaceView[]
 }
 
+/** A saved view's activity group; a view saved before it existed reads as the defaults. */
+export function savedViewActivityFilters(view: SavedWorkspaceView): WorkspaceViewActivityFilters {
+  return (
+    view.activityFilters ??
+    normalizeWorkspaceViewActivityFilters(undefined, view.filters.hideSleepingWorkspaces)
+  )
+}
+
 function viewStatesDiffer(left: WorkspaceViewState, right: WorkspaceViewState): boolean {
   return (
     left.groupBy !== right.groupBy ||
@@ -94,9 +102,7 @@ export function resolveEffectiveWorkspaceView(
   const draft = drafts[saved.id]
   const savedState: WorkspaceViewState = {
     filters: saved.filters,
-    activityFilters:
-      saved.activityFilters ??
-      normalizeWorkspaceViewActivityFilters(undefined, saved.filters.hideSleepingWorkspaces),
+    activityFilters: savedViewActivityFilters(saved),
     groupBy: saved.groupBy,
     sortBy: saved.sortBy
   }

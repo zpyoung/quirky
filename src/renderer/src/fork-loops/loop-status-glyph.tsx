@@ -33,7 +33,7 @@ function glyphStateOf(loop: LoopSnapshot): LoopGlyphState | null {
   if (loop.state === 'completed' || loop.state === 'stopped') {
     return null
   }
-  if (loop.state === 'needs-you') {
+  if (loop.state === 'needs-you' || loop.ownerDecisions?.pending) {
     return 'needs-you'
   }
   if (loop.unverifiableSince !== undefined) {

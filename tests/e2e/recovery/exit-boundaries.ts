@@ -13,6 +13,7 @@ export const EXITED = new Promise<never>(() => {})
 export class ExitBoundaries {
   readonly trace: string[] = []
   private armed: Armed | null = null
+  private readonly holds: { boundary: string; reached: () => void; released: Promise<void> }[] = []
 
   constructor(private readonly exit: (loss: Exclude<Loss, 'reply'>, worker?: string) => void) {}
 
@@ -29,8 +30,26 @@ export class ExitBoundaries {
     })
   }
 
+  /** Keeps the next crossing of `boundary` waiting, so other work can overtake it. */
+  hold(boundary: string): { reached: Promise<void>; release: () => void } {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const reached = new Promise<void>((resolve) => {
+      this.holds.push({ boundary, reached: resolve, released })
+    })
+    return { reached, release }
+  }
+
   async cross(boundary: string, worker?: string): Promise<void> {
     this.trace.push(boundary)
+    const index = this.holds.findIndex((held) => held.boundary === boundary)
+    const [held] = index === -1 ? [] : this.holds.splice(index, 1)
+    if (held) {
+      held.reached()
+      await held.released
+    }
     if (this.armed?.boundary !== boundary) {
       return
     }
@@ -48,6 +67,10 @@ export class ExitBoundaries {
   assertDisarmed(): void {
     if (this.armed) {
       throw new Error(`The run never reached ${this.armed.boundary}`)
+    }
+    const [held] = this.holds
+    if (held) {
+      throw new Error(`The run never reached ${held.boundary}`)
     }
   }
 }

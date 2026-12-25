@@ -8,7 +8,8 @@ import {
   claimedSignals,
   CONFORMANCE_SCENARIOS,
   CONFORMANCE_SIGNALS,
-  type ConformanceScenario
+  type ConformanceScenario,
+  type ConformanceSignal
 } from './adapter-conformance'
 import {
   FIXTURE_CHAT,
@@ -48,6 +49,7 @@ function check(
     scenario,
     reads,
     unsupported: unsupportedJournalSignals(agent, 3),
+    alsoCalls: agent === 'claude' ? ['edit', 'child-outcome'] : [],
     privateText: FIXTURE_PRIVATE_TEXT
   })
 }
@@ -56,6 +58,41 @@ const failures = (findings: Awaited<ReturnType<typeof check>>) =>
   findings.flatMap(({ finding, status }) => (status === 'mismatch' ? [finding] : []))
 
 const [success] = CONFORMANCE_SCENARIOS
+
+/** Everyday rows that say less than the stories' rows do. */
+function rowsWithGaps(agent: JournalTrajectoryAgent): AgentJournalRenderItem[] {
+  const journal = new FixtureJournal(agent)
+  const turn = journal.turn('turn-gaps', { state: 'running' })
+  if (agent === 'codex') {
+    journal.tool('search', turn, { name: 'web_search', input: null, state: 'completed' })
+    journal.turn('turn-gaps', { state: 'completed', outcome: 'success' })
+  } else {
+    journal.tool('cut-short', turn, { name: 'Bash', input: null, state: 'failed' })
+    journal.turn('turn-gaps', { state: 'completed' })
+  }
+  return journal.items
+}
+
+function incompleteSignals({ type, coverage }: TrajectoryEvent): ConformanceSignal[] {
+  const lacks = (...fields: string[]) => fields.some((field) => coverage.missing.includes(field))
+  switch (type) {
+    case 'settlement':
+      return lacks('outcome') ? ['turn-outcome'] : []
+    case 'child':
+      return lacks('outcome') ? ['child-outcome'] : []
+    case 'edit':
+      return lacks('author', 'change') ? ['edit'] : []
+    case 'usage':
+      return lacks('earlier_responses') ? ['usage'] : []
+    case 'tool':
+      return [
+        ...(lacks('outcome') ? (['tool-outcome'] as const) : []),
+        ...(lacks('duration_ms') ? (['tool-duration'] as const) : [])
+      ]
+    default:
+      return []
+  }
+}
 
 describe('journal adapter conformance', () => {
   it.each(
@@ -92,6 +129,30 @@ describe('journal adapter conformance', () => {
       )
       expect(claimedSignals(events)).toEqual(covered)
     }
+  })
+
+  it.each(JOURNAL_TRAJECTORY_AGENTS)('calls only what %s can leave out partial', (agent) => {
+    const events = [
+      ...CONFORMANCE_SCENARIOS.flatMap(({ name }) => readsOf(agent, name).flat()),
+      ...eventsOf(agent, rowsWithGaps(agent))
+    ]
+    const unsupported = unsupportedJournalSignals(agent, 3)
+    const incomplete = new Set(events.flatMap(incompleteSignals))
+    expect(
+      CONFORMANCE_SIGNALS.filter(
+        (signal) => incomplete.has(signal) && !unsupported.includes(signal)
+      )
+    ).toEqual(
+      CONFORMANCE_SIGNALS.filter((signal) =>
+        JOURNAL_COVERAGE.some(
+          (entry) =>
+            entry.provider === agent &&
+            entry.journalVersion === 3 &&
+            entry.signal === signal &&
+            entry.status === 'partial'
+        )
+      )
+    )
   })
 })
 

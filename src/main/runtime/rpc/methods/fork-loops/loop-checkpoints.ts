@@ -1,7 +1,9 @@
 import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
+import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod } from '../../core'
 import {
   LoopApplyRestoreParamsSchema,
+  LoopChooseCheckpointParamsSchema,
   LoopExportCheckpointParamsSchema,
   LoopPreviewRestoreParamsSchema,
   LoopRecordEffectParamsSchema
@@ -18,6 +20,15 @@ export const LOOP_CHECKPOINT_METHODS = [
     handler: ({ loopId }, { runtime }) => requireLoopService(runtime).checkpoints().list(loopId)
   }),
   defineMethod({
+    name: LOOP_CHECKPOINT_CHANNELS.choose,
+    permission: 'workspace',
+    params: LoopChooseCheckpointParamsSchema,
+    handler: ({ loopId, checkpoint }, context) =>
+      requireLoopService(context.runtime)
+        .checkpoints()
+        .choose(loopId, checkpoint, loopCallerOf(context))
+  }),
+  defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.preview,
     permission: 'workspace',
     params: LoopPreviewRestoreParamsSchema,
@@ -28,8 +39,10 @@ export const LOOP_CHECKPOINT_METHODS = [
     name: LOOP_CHECKPOINT_CHANNELS.apply,
     permission: 'workspace',
     params: LoopApplyRestoreParamsSchema,
-    handler: ({ loopId, ...selection }, { runtime }) =>
-      requireLoopService(runtime).checkpoints().apply(loopId, selection)
+    handler: ({ loopId, ...selection }, context) =>
+      requireLoopService(context.runtime)
+        .checkpoints()
+        .apply(loopId, selection, loopCallerOf(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.export,
@@ -42,14 +55,16 @@ export const LOOP_CHECKPOINT_METHODS = [
     name: LOOP_CHECKPOINT_CHANNELS.keepCurrent,
     permission: 'workspace',
     params: LoopTargetParamsSchema,
-    handler: ({ loopId }, { runtime }) =>
-      requireLoopService(runtime).checkpoints().keepCurrent(loopId)
+    handler: ({ loopId }, context) =>
+      requireLoopService(context.runtime).checkpoints().keepCurrent(loopId, loopCallerOf(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.recordEffect,
     permission: 'workspace',
     params: LoopRecordEffectParamsSchema,
-    handler: ({ loopId, description }, { runtime }) =>
-      requireLoopService(runtime).checkpoints().recordEffect(loopId, description)
+    handler: ({ loopId, description }, context) =>
+      requireLoopService(context.runtime)
+        .checkpoints()
+        .recordEffect(loopId, description, loopCallerOf(context))
   })
 ]

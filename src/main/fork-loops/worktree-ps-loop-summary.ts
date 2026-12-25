@@ -1,3 +1,4 @@
+import { adaptiveLoopStatus } from '../../shared/fork-loops/adaptive-loop-view'
 import type {
   LoopSnapshot,
   LoopState,
@@ -23,6 +24,7 @@ export function summarizeWorktreeLoops(
     return undefined
   }
   const maxIterations = primary.config.caps.maxIterations
+  const goalStatus = adaptiveLoopStatus(primary, Date.now())
   return {
     loopCount: loops.length,
     primary: {
@@ -31,7 +33,9 @@ export function summarizeWorktreeLoops(
       state: primary.state,
       ...(primary.pauseReason ? { pauseReason: primary.pauseReason } : {}),
       iterationsCompleted: primary.iterationsCompleted,
-      ...(maxIterations === undefined ? {} : { maxIterations })
+      ...(maxIterations === undefined ? {} : { maxIterations }),
+      ...(goalStatus === undefined ? {} : { goalStatus }),
+      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {})
     }
   }
 }

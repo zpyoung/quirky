@@ -122,7 +122,7 @@ export function appendWorktreeRows(
 export function buildFolderWorkspaceRow(
   pair: RenderableFolderWorkspace,
   groupDepth: number,
-  /** Set when a folder workspace can list in several sections (tag grouping), so row keys stay unique. */
+  /** Set when a folder workspace can list in several sections (tag grouping, saved-view sections), so row keys stay unique. */
   duplicateSectionKey?: string
 ): FolderWorkspaceRow {
   const identity = getFolderWorkspaceHostIdentity(pair.folderWorkspace)
@@ -133,6 +133,7 @@ export function buildFolderWorkspaceRow(
       : `folder-workspace:${identity}`,
     folderWorkspace: pair.folderWorkspace,
     projectGroup: pair.projectGroup,
+    ...(duplicateSectionKey ? { sectionKey: duplicateSectionKey } : {}),
     depth: 0,
     groupDepth
   }

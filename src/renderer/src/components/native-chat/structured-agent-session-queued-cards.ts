@@ -43,6 +43,8 @@ export type QueuedMessageCard = {
   switchesAgent?: true
   /** A conversation command such as /compact: it never steers into a running turn. */
   command?: true
+  /** The person's accepted answer to a decision: it takes no edit. */
+  answersView?: true
   /** A command card while the agent works: it offers no send until the agent is idle. */
   waitsForAgent?: true
   pausedReason?: string
@@ -108,6 +110,7 @@ export function projectQueuedMessageCards(
         ? { switchesAgent: true as const }
         : {}),
       hold,
+      ...(message.body.answersView ? { answersView: true as const } : {}),
       ...(message.body.command !== undefined
         ? {
             command: true as const,

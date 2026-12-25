@@ -10,11 +10,8 @@ import {
   ownerInterventionSubmissionSubject,
   recordDeviation
 } from './deviation-ledger'
-import {
-  driveOwnerDeviation,
-  rememberOwnerSubmissionRejection,
-  type DeviationRoutingDependencies
-} from './deviation-routing'
+import { driveOwnerDeviation, type DeviationRoutingDependencies } from './deviation-routing'
+import { rememberOwnerSubmissionRejection } from './owner-submission-rejection'
 import {
   appendAcceptedOwnerReady,
   baseDeps,
@@ -806,7 +803,11 @@ describe('driveOwnerDeviation: message-worker', () => {
 
   it('delivers the reply and resolves the stall', async () => {
     const { deps, latest } = await ownerRepliesToStall(vi.fn(async () => {}))
-    expect(deps.messageWorker).toHaveBeenCalledWith('dispatch-1', 'Keep both.')
+    expect(deps.messageWorker).toHaveBeenCalledWith(
+      'dispatch-1',
+      'Keep both.',
+      expect.any(Function)
+    )
     expect(latest?.status).toBe('resolved')
     expect(deps.park).not.toHaveBeenCalled()
   })

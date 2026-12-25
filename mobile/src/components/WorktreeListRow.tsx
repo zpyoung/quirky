@@ -11,6 +11,9 @@ import type { Worktree } from '../worktree/workspace-list-types'
 import type { WorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host'
 import type { AgentActivityDisplayMode } from '../../../src/shared/ui-chrome-types'
+import { normalizeTagName } from '../../../src/shared/worktree-tags/worktree-tag-types'
+import type { TagColors } from '../worktree/workspace-tag-catalog'
+import { TagDot } from './TagDot'
 import { foldTagChips } from '../worktree/tag-chip-fold'
 import { NEEDS_YOU_REASON_LABELS } from '../worktree/workspace-options-copy'
 import type { WorktreeStatus } from '../../../src/shared/worktree-status-rollup'
@@ -45,6 +48,8 @@ type Props = {
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: Worktree) => void
+  /** A tag missing here shows grey. */
+  tagColors?: TagColors
 }
 
 function WorktreeListRowComponent({
@@ -60,7 +65,8 @@ function WorktreeListRowComponent({
   onAgentPress,
   statusLive,
   onLongPress,
-  onToggleLineage
+  onToggleLineage,
+  tagColors
 }: Props) {
   useMobileColorScheme()
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
@@ -137,6 +143,7 @@ function WorktreeListRowComponent({
             <>
               {tagChips.shown.map((name) => (
                 <View key={name} style={styles.tagChip}>
+                  <TagDot color={tagColors?.[normalizeTagName(name)] ?? null} size={6} />
                   <Text style={styles.tagChipText} numberOfLines={1}>
                     {name}
                   </Text>
@@ -337,6 +344,9 @@ const styles = themedStyleSheet(() => ({
     backgroundColor: colors.bgRaised
   },
   tagChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
     flexShrink: 1,
     maxWidth: 84,
     backgroundColor: colors.bgRaised,
@@ -345,6 +355,7 @@ const styles = themedStyleSheet(() => ({
     borderRadius: 4
   },
   tagChipText: {
+    flexShrink: 1,
     fontSize: 10,
     color: colors.textSecondary
   },

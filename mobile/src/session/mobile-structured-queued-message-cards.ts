@@ -43,6 +43,8 @@ export type MobileQueuedMessageCard = {
   command?: true
   /** Another agent's ping: it takes no edit, since its text shows without the wrapper it sends with. */
   ping?: true
+  /** The person's accepted answer to a decision: it takes no edit. */
+  answersView?: true
   /** A command card while the agent works: it offers no send until the agent is idle. */
   waitsForAgent?: true
 }
@@ -171,6 +173,7 @@ export function mobileQueuedMessageCards(
         ? { switchesAgent: true as const }
         : {}),
       ...(ping ? { ping: true as const } : {}),
+      ...(draft.body.answersView ? { answersView: true as const } : {}),
       ...(draft.body.command !== undefined
         ? {
             command: true as const,

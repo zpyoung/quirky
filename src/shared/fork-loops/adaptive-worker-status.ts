@@ -1,4 +1,5 @@
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { median } from './adaptive-evidence-groups'
+import { tradeoffMetrics, type AdaptiveLoopConfig, type TradeoffMetric } from './adaptive-objective'
 import type {
   LoopObservation,
   ObjectiveExplanation,
@@ -6,11 +7,30 @@ import type {
   UnmetItem
 } from './adaptive-observation'
 import { lastLines, PREVIOUS_CHECK_TAIL_LINES } from './loop-prompt'
+import { withoutMetCriteria } from './loop-rubric-feedback'
 
 function labelsById(adaptive: AdaptiveLoopConfig): Map<string, string | undefined> {
   const { objective } = adaptive
   const signals = objective.kind === 'complete' ? objective.signals : []
-  return new Map([...signals, ...(adaptive.constraints ?? [])].map(({ id, label }) => [id, label]))
+  return new Map(
+    [...signals, ...tradeoffMetrics(objective), ...(adaptive.constraints ?? [])].map(
+      ({ id, label }) => [id, label]
+    )
+  )
+}
+
+function tradeoffLine(metric: TradeoffMetric, observations: readonly LoopObservation[]): string {
+  const { id, label = 'another value', unit, direction, limit } = metric
+  const readings = observations.flatMap(({ signalId, value }) =>
+    signalId === id && value.kind === 'reading' ? [value.value] : []
+  )
+  const isHigherBetter = direction === 'increase'
+  const terms = [
+    `${isHigherBetter ? 'higher' : 'lower'} is better`,
+    ...(limit === undefined ? [] : [`at ${isHigherBetter ? 'least' : 'most'} ${limit} ${unit}`])
+  ].join(', ')
+  const value = readings.length === 0 ? 'unknown' : `${median(readings)} ${unit}`
+  return `Also measured: ${label} ${value} (${terms}).`
 }
 
 function unmetLines(
@@ -18,12 +38,19 @@ function unmetLines(
   label: string,
   observations: readonly LoopObservation[]
 ): string[] {
+  const observed = observations.findLast((observation) => observation.signalId === item.id)
+  // a rubric's output is feedback already written for the worker, so it is never cut
+  const feedback = observed?.source.kind === 'rubric' ? observed.outputTail : null
   if (item.status === 'unavailable') {
-    return [`Could not be checked: ${label}`]
+    return [
+      `Could not be checked: ${label}`,
+      ...(feedback ? ['Nothing below counts as passing.', withoutMetCriteria(feedback)] : [])
+    ]
   }
-  const output = observations.findLast(
-    (observation) => observation.signalId === item.id
-  )?.outputTail
+  if (feedback) {
+    return [`Not passing yet: ${label}`, feedback]
+  }
+  const output = observed?.outputTail
   return [
     `Not passing yet: ${label}${item.detail ? ` (${item.detail})` : ''}`,
     ...(output?.trim() ? [lastLines(output, PREVIOUS_CHECK_TAIL_LINES)] : [])
@@ -52,6 +79,7 @@ export function describeObjectiveForWorker(
         : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`
     )
   }
+  lines.push(...tradeoffMetrics(objective).map((metric) => tradeoffLine(metric, observations)))
   const labels = labelsById(adaptive)
   for (const item of explanation.unmet) {
     if (

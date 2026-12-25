@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { UnmetItemSchema } from '../../shared/fork-loops/adaptive-observation'
 import {
   CheckpointCostSchema,
+  CheckpointMeasuresSchema,
   CheckpointMetricsSchema,
   CheckpointStandingSchema,
   LoopAttemptSchema,
@@ -11,9 +12,10 @@ import {
   type LoopExternalEffect
 } from '../../shared/fork-loops/loop-checkpoint'
 import type Database from '../sqlite/sync-database'
-import { nullableJson, type LoopDatabase } from './loop-database'
+import { nullableJson, patchAssignments, type LoopDatabase } from './loop-database'
 import { writeLoopRecords } from './loop-database-write'
 import { OutputManifestSchema } from './loop-output-files'
+import { supersedePendingDecision } from './loop-owner-decision-store'
 
 /** Checkpoints whose files are kept besides the baseline, the best and the latest. */
 export const RECENT_CHECKPOINTS_KEPT = 20
@@ -50,6 +52,8 @@ const StoredCheckpointSchema = z.object({
   tree: HeldTreeSchema.nullable(),
   outputs: OutputManifestSchema.nullable(),
   metrics: CheckpointMetricsSchema.nullable(),
+  /** Null for a goal without trade-offs, and for a row an older build filed. */
+  measures: CheckpointMeasuresSchema.nullable(),
   standing: CheckpointStandingSchema,
   leads: z.boolean(),
   eligible: z.boolean(),
@@ -120,6 +124,7 @@ function toCheckpoint(raw: unknown): StoredCheckpoint {
     tree: parsed(row.tree_json),
     outputs: parsed(row.outputs_json),
     metrics: parsed(row.metrics_json),
+    measures: parsed(row.measures_json),
     leads: row.leads === 1,
     eligible: row.eligible === 1,
     ineligibleReason: row.ineligible_reason,
@@ -375,8 +380,17 @@ export class LoopCheckpointStore {
         "UPDATE restores SET state = 'applied', ended_at = ? WHERE loop_id = ? AND seq = ?"
       ).run(this.now(), loopId, seq)
       db.prepare(
-        'UPDATE loops SET restore_epoch = restore_epoch + 1, explored_through = ? WHERE id = ?'
+        `UPDATE loops SET restore_epoch = restore_epoch + 1, explored_through = ?,
+           action_revision = action_revision + 1 WHERE id = ?`
       ).run(exploredThrough, loopId)
+      // the question is answered, and resuming no longer keeps the worse result
+      const settled = patchAssignments({ pauseReason: 'ask-before-next', pauseDetail: null })
+      db.prepare(
+        `UPDATE loops SET ${settled.map(([column]) => `${column} = ?`).join(', ')}, updated_at = ?
+         WHERE id = ? AND state = 'paused' AND checkpoint_pause_reason = 'checkpoint-recovery'`
+      ).run(...settled.map(([, value]) => value), this.now(), loopId)
+      // a proposal was about the files as they were
+      supersedePendingDecision(db, loopId, this.now())
       this.insertStep(db, loopId, step)
     })
   }
@@ -452,6 +466,7 @@ export class LoopCheckpointStore {
   private judgementColumns(checkpoint: NewCheckpoint): Record<string, Database.BindValue> {
     return {
       metrics_json: nullableJson(checkpoint.metrics),
+      measures_json: nullableJson(checkpoint.measures),
       standing: checkpoint.standing,
       leads: checkpoint.leads ? 1 : 0,
       eligible: checkpoint.eligible ? 1 : 0,

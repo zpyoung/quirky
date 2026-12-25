@@ -1,3 +1,4 @@
+import type { AdaptiveLoopConfig, LoopTradeoffs } from '../../shared/fork-loops/adaptive-objective'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { isCheckpointPauseReason } from './loop-checkpoint-schema'
 
@@ -50,11 +51,51 @@ CREATE TABLE objective_decisions (
 );
 `
 
+/** The whole goal of an `objective_revisions` row, put together from its three columns. */
+export const STORED_GOAL = `CASE WHEN tradeoffs_json IS NULL
+  THEN COALESCE(full_adaptive_json, adaptive_json)
+  ELSE json_set(COALESCE(full_adaptive_json, adaptive_json), '$.objective.tradeoffs',
+    json(tradeoffs_json)) END`
+
 export const OBJECTIVE_READ_COLUMNS = `objective_revision, reviewed_hits_through,
-  (SELECT adaptive_json FROM objective_revisions AS r
+  (SELECT ${STORED_GOAL} FROM objective_revisions AS r
     WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS adaptive_json,
   (SELECT since_json FROM objective_revisions AS r
     WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS since_json`
+
+export function splitTradeoffs(adaptive: AdaptiveLoopConfig): {
+  goal: AdaptiveLoopConfig
+  tradeoffs: LoopTradeoffs | null
+} {
+  const { objective } = adaptive
+  if (objective.kind !== 'improve' || !objective.tradeoffs) {
+    return { goal: adaptive, tradeoffs: null }
+  }
+  const { tradeoffs, ...rest } = objective
+  return { goal: { ...adaptive, objective: rest }, tradeoffs }
+}
+
+/** The nearest goal a build without rubrics or trade-offs can parse; such a build only lists it. */
+export function readableByOlderBuilds(whole: AdaptiveLoopConfig): AdaptiveLoopConfig {
+  const adaptive = splitTradeoffs(whole).goal
+  const { objective } = adaptive
+  if (objective.kind === 'improve' && objective.comparison) {
+    const { comparison: _comparison, ...rest } = objective
+    return { ...adaptive, objective: rest }
+  }
+  if (objective.kind !== 'complete' || objective.signals.every((s) => s.probe.kind !== 'rubric')) {
+    return adaptive
+  }
+  const signals = objective.signals.map((signal) =>
+    signal.probe.kind === 'rubric'
+      ? {
+          ...signal,
+          probe: { kind: 'evaluator' as const, condition: 'Judged by a rubric in a newer Quirky' }
+        }
+      : signal
+  )
+  return { ...adaptive, objective: { ...objective, signals } }
+}
 
 const ADAPTIVE_PAUSE_REASON: PauseReason = 'measurement-unavailable'
 

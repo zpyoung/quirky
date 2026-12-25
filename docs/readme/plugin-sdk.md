@@ -160,6 +160,30 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type         | Key                 | Holds                                        | Consumer                   |
+| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
+| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
+| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
+  output can name files on the host.
+
 ### Reading ownership
 
 The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
@@ -818,8 +842,8 @@ The [type declarations](../../src/packages/plugin-sdk/chat-view.d.ts) describe e
 - **Pieces** draw what the built-in view draws: `ChatHeader`, `ChatTimeline`,
   `ChatTimelineItem`, `ChatComposer`, `ChatRequestCard` and `ChatSubagentList`.
 
-The timeline answers approvals where they happened but only records a question, so draw a
-`ChatRequestCard` for each pending question, as the starter does.
+The timeline answers approvals and decision cards where they happened but only records a question,
+so draw a `ChatRequestCard` for each pending question, as the starter does.
 
 The kit doesn't say whether a chat is still loading its history, so an empty `items` list
 doesn't mean the chat is new. Don't draw an empty-chat message from it.
@@ -865,7 +889,7 @@ the view follows light and dark. Quirky's utility classes aren't part of the kit
 shared with the built-in view. A view that draws its own loses them when the chat switches
 views, including after a crash.
 
-- **Your own timeline** also loses turn folding, turn footers and the approval cards.
+- **Your own timeline** also loses turn folding, turn footers, and the approval and decision cards.
 - **Your own composer** has only `useChatSend`, which sends text. Attachments, commands and
   the model picker are part of `ChatComposer`.
 
@@ -1325,7 +1349,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -1349,6 +1374,48 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
+
 #### Saving a reference
 
 Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
@@ -1364,7 +1431,9 @@ keyspace, key and schema version. It grants nothing, and opening it checks today
 
 Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
 addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
-Collections, labels and notes belong to the plugin that saved the reference.
+Collections, labels and notes belong to the plugin that saved the reference. To show a resource as a
+card in chat, and what to show when it can't be read, see
+[cards about a resource](chat-views.md#cards-about-a-resource-and-what-may-be-saved).
 
 A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
@@ -1444,11 +1513,21 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
   notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
-  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
-  so resubmit every open `correlationId` when your worker activates: an item still shown
-  is re-attached without a second alert, and it can't be answered until you do. A cursor
-  from before a restart reads from the start, and only the newest 500 resolutions per
-  plugin are kept.
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps
+  unanswered approvals in memory, so resubmit every open `correlationId` when your worker
+  activates: an item still shown is re-attached without a second alert, and it can't be
+  answered until you do. A cursor from before a restart reads from the start. An accepted
+  answer is stored until you have it, including across a restart. When the host offers
+  `ownerApprovals.acknowledge@1` (check `context.contracts`; no `requires` entry is needed),
+  call `changes` with `acknowledges: true`, commit each answer to your own storage, then
+  `acknowledge` its `deliveryId`. Delivery is at least once: the same `deliveryId` comes back
+  until you acknowledge it, so applying it twice must change nothing. `reset: true` means
+  your cursor no longer applied and the page starts from the oldest answer. Without
+  `acknowledges`, reading past an answer confirms it. At 500 unconfirmed answers, a new
+  question fails with `owner_approvals_backlog`. Resubmitting an answered question with
+  different options or a different floor discards the answer and asks again. Disabling or
+  uninstalling your plugin, or removing the project, discards it too. Other resolutions are
+  kept in memory, newest 500 per plugin.
   When the owner goes to an item's source from Needs you on the same desktop, the host
   opens your plugin's first `main` panel and calls `onPanelSlot` with
   `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
@@ -1491,7 +1570,9 @@ input is unknown. Equal keys show a repeat, not a failure: also compare `outcome
 with the events that share a key. Run them in each producer and matcher.
 
 `toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
-`checks-only` history. Loops doesn't store or send attempts yet.
+`checks-only` history. An adaptive loop stores its attempts on the host
+([recovery guarantees](../reference/recovery-guarantees.md)). Loops sends no attempt history to plugins
+yet.
 
 ## Shared check results
 
@@ -1618,8 +1699,14 @@ pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is 
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
-The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
-yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+The caller supplies `environment` and `grant`. The engine derives the environment from the member's
+host and the grant from the run's lease, stores each accepted result beside its gate result, and
+reassesses `required` earlier stages before another required stage, the last stage or a Draft PR
+stage passes. It never edits the stored result, and `runs_get` reports each stage's `applicability`
+separately. Only `stale` blocks: the stage waits on one owner card that says what changed.
+`unavailable` is recorded and doesn't block. Nothing is re-run. The same comparison runs before an
+owner's approval is applied.
+`src/shared/required-check-assessment.ts` reads these values without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
 non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its
@@ -1746,6 +1833,8 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
   Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
   counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
   `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **A release isn't final.** If a session turns up afterwards, `bind` it: the work holds its bound again
+  until its cost is known.
 - **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
   readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
   it, a reading can't show that work was free or end work that is still running. `bind` also takes
@@ -1770,9 +1859,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
-sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
-the rules that decide whether an attempt is worth funding in
-`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+sequences with their expected outcomes. Run them in each owner, through its own storage. An
+adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
+([recovery guarantees](../reference/recovery-guarantees.md)). The rules that say whether an attempt is
+worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standard loop has no ledger.
 
 Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
 `mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses

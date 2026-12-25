@@ -1,15 +1,19 @@
 ---
 name: quirky-chat-visuals
-description: Show a chart, diagram, table, report or mockup inline in this Quirky chat as an HTML
-  page. Use when a visual would help the user understand your answer. Only available when the
-  QUIRKY_CHAT_SCRATCH_DIR environment variable is set.
+description: Show a chart, diagram, table, report or mockup inline in this Quirky chat, or ask for a
+  decision with buttons or a form. Use when a visual would help the user understand your answer or
+  choose between options. Only available when the QUIRKY_CHAT_SCRATCH_DIR environment variable is set.
 user-invocable: false
 ---
 
-# Inline visuals in an Quirky chat
+# Inline visuals in a Quirky chat
 
-Quirky can show an HTML page inside your reply. Use one whenever a visual would make the answer
-clearer.
+Quirky can show a visual inside your reply. Use one whenever it would make the answer clearer.
+There are two ways, and they don't mix:
+
+- An HTML page you write, for a layout or drawing of your own. It can't take an answer. See below.
+- A view, for a comparison, a diagram, a choice or a form drawn by Quirky. See
+  [Views](#views-comparisons-choices-and-forms).
 
 ## Writing the page
 
@@ -32,3 +36,25 @@ After the file exists, put this on its own line in your reply, outside any code 
 ::quirky-visual{file="latency-by-region-7c1e.html" title="Latency by region"}
 
 `file` is the bare file name, never a path; `title` is optional. At most 8 per reply.
+
+## Views: comparisons, choices and forms
+
+`quirky view guide` prints the format, every component and what this chat's host supports. If the
+command fails, use a page or plain text instead. Start from one of its examples:
+
+```sh
+# also: choice, form, resource, resource-unavailable
+quirky view guide --example comparison > "$QUIRKY_CHAT_SCRATCH_DIR/view.json"
+quirky view open --spec "@$QUIRKY_CHAT_SCRATCH_DIR/view.json" --json
+```
+
+- Keep `viewId` and `version` from the result. To change the view, pass the version you read:
+  `quirky view patch --id <viewId> --expected-version <version> --patch @patch.json`. After a
+  `stale-version` error, run `quirky view get` and look again before you retry. To end a
+  view that no longer applies: `quirky view close --id <viewId> --expected-version <version>`.
+- Always write the gist, and any question with its options, in your message too. A user on an older
+  app sees a read-only card or none. If the result has `nextSteps`, the card can't be answered there.
+- After asking, end your turn. The answer arrives as an ordinary user message that starts with
+  `My answer to`. If the user replies in their own words instead, use that.
+- An answer is the user's choice, not an approval. Tools and permissions still ask on their own.
+- Never ask for a password, token or key in a view.

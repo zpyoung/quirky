@@ -4,7 +4,11 @@ import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../shared/sidebar-list/host-section-rows'
-import { getRenderedWorktreesInSidebarOrder } from './worktree-sidebar-row-preference'
+import { getViewSectionKey } from '../../../../shared/sidebar-list/group-keys'
+import {
+  getPreferredWorktreeRows,
+  getRenderedWorktreesInSidebarOrder
+} from './worktree-sidebar-row-preference'
 
 const repo: Repo = {
   id: 'repo-1',
@@ -100,5 +104,60 @@ describe('getRenderedWorktreesInSidebarOrder', () => {
     expect(
       getRenderedWorktreesInSidebarOrder(rows, 'duplicate-in-groups').map(({ id }) => id)
     ).toEqual(['folder:folder-1', 'pinned', 'after-folder'])
+  })
+
+  const section = getViewSectionKey('urgent')
+  function folder(sectionKey?: string): HostSectionRow {
+    return {
+      type: 'folder-workspace',
+      key: `folder-workspace:folder-1${sectionKey ? `@${sectionKey}` : ''}`,
+      folderWorkspace,
+      projectGroup,
+      depth: 0,
+      groupDepth: 0,
+      ...(sectionKey ? { sectionKey } : {})
+    }
+  }
+
+  it.each(['single-location', 'duplicate-in-groups'] as const)(
+    'numbers a workspace once, at its own row below the saved-view section (%s)',
+    (policy) => {
+      const first = worktree('first')
+      const urgent = worktree('urgent')
+      const rows = [
+        item(urgent, section),
+        folder(section),
+        item(first, 'repo:repo-1'),
+        item(urgent, 'repo:repo-1'),
+        folder()
+      ]
+
+      expect(getRenderedWorktreesInSidebarOrder(rows, policy).map(({ id }) => id)).toEqual([
+        'first',
+        'urgent',
+        'folder:folder-1'
+      ])
+    }
+  )
+
+  it('falls back to the section copy while the own row is collapsed away', () => {
+    const urgent = worktree('urgent')
+    const rows = [item(urgent, section), folder(section), item(worktree('first'), 'repo:repo-1')]
+
+    expect(getRenderedWorktreesInSidebarOrder(rows, 'single-location').map(({ id }) => id)).toEqual(
+      ['urgent', 'folder:folder-1', 'first']
+    )
+  })
+
+  it('prefers a pinned row over a section copy when pinned rows have one place', () => {
+    const urgent = worktree('urgent', true)
+    const rows = [item(urgent, section), item(urgent, 'pinned')]
+
+    expect(
+      getPreferredWorktreeRows(
+        rows.filter((row) => row.type === 'item'),
+        'single-location'
+      ).map((row) => row.sectionKey)
+    ).toEqual(['pinned'])
   })
 })

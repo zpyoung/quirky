@@ -82,7 +82,8 @@ it('leaves a view the chat has changed since, and answers with its revision', as
 
   expect(await reports.show()).toEqual({ ok: true, viewId: VIEW, version: 2 })
   expect(journal.itemBody(agentJournalItemKey(visualIdentity(VIEW)))).toMatchObject({
-    title: 'Newer'
+    version: 2,
+    spec: { head: expect.stringContaining('Newer') }
   })
 })
 

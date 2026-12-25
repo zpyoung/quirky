@@ -67,6 +67,8 @@ import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { Prose } from './MobileNativeChatProse'
 import { MobileNativeChatConsultRow } from './MobileNativeChatConsultRow'
+import type { VisualRenderItem } from '../../../src/shared/view-spec/visual-item-spec'
+import { MobileDecisionCard } from './decisions/MobileDecisionCard'
 import type { MobileConsultRow } from './mobile-native-chat-consult-items'
 import { AVATAR_HOST_NOTE_PRESENTATION } from '../avatar/avatar-refresh-transcript'
 import { splitUserScreenContext } from '../avatar/avatar-screen-context'
@@ -106,6 +108,7 @@ function MobileNativeChatMessageImpl({
   skillUse,
   mention,
   consultRow,
+  decision,
   turnChanges,
   subagentGroupsOpen,
   onToggleSubagentGroup,
@@ -168,6 +171,8 @@ function MobileNativeChatMessageImpl({
   mention?: AgentJournalMentionItem
   /** Set when this system row records a consult: a peer card, a debate round or an Open marker. */
   consultRow?: MobileConsultRow
+  /** Set when this system row is a decision the agent asked for: it draws as the card. */
+  decision?: VisualRenderItem
   /** Set when this system row is a turn's reviewable changes: it draws as their card. */
   turnChanges?: MobileTurnChanges
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
@@ -412,6 +417,8 @@ function MobileNativeChatMessageImpl({
             disclosureKey={`turn-changes:${message.id}`}
             fontScale={fontScale}
           />
+        ) : isSystem && decision ? (
+          <MobileDecisionCard item={decision} fontScale={fontScale} />
         ) : isSystem && consultRow ? (
           <MobileNativeChatConsultRow
             message={message}

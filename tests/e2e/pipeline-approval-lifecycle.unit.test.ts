@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -22,7 +23,8 @@ const manifest = z
   .object({
     contributes: z.object({
       commands: z.array(z.object({ id: z.string() })),
-      provides: z.array(z.object({ handler: z.string() }))
+      provides: z.array(z.object({ handler: z.string() })),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(
@@ -32,7 +34,8 @@ const manifest = z
   )
 const commands = [
   ...manifest.contributes.commands.map((command) => command.id),
-  ...manifest.contributes.provides.map((provider) => provider.handler)
+  ...manifest.contributes.provides.map((provider) => provider.handler),
+  ...manifest.contributes.liveResources.map((resource) => resource.handler)
 ]
 const projectKey = 'project:workday-digest-service'
 const goal =
@@ -110,6 +113,7 @@ async function setup(ports: ScopeProviderPorts = {}) {
     state: 'folder',
     activeSessions: 0
   }))
+  const run = vi.fn<Context['executionSnapshots']['run']>()
   // SAFETY: the worker commands exercised here use only these supplied host capabilities.
   const context = {
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
@@ -133,7 +137,7 @@ async function setup(ports: ScopeProviderPorts = {}) {
     },
     requests: { send },
     jobs: { checkpoint },
-    executionSnapshots: { readState }
+    executionSnapshots: { readState, run }
   } as unknown as Context
   const invoke = await preparePlugin(plugin, commands)
   const call = (name: string, input: Record<string, unknown>) =>
@@ -172,6 +176,7 @@ async function setup(ports: ScopeProviderPorts = {}) {
     db,
     lifecycle,
     readState,
+    run,
     directory,
     call,
     apply,
@@ -644,9 +649,11 @@ it("counts a separate reviewer's pass on Tech spec so the Feature run moves on t
   })
   const passed = f
     .readRun(runId)
-    .stages['tech-spec']!.gateResults.findLast((result) => result.reason === 'reviewer_passed')
+    .stages['tech-spec']!.gateResults.findLast(
+      (result) => result.reason === 'reviewer_independence_unavailable'
+    )
   expect(passed?.diagnostic).toBe(
-    `Reviewer passed (Quirky did not check that the reviewer is a different agent): ${summary}`
+    `Reviewer passed (independence not checked: Quirky did not check that the reviewer is a different agent): ${summary}`
   )
   const handoff = f.db
     .getWorkstream(projectKey, f.scopeId)!
@@ -809,6 +816,73 @@ it('puts the next agent on each stage of a one-off Feature run after Discovery i
   expect(workers.map((session) => session.sessionId)).toEqual(['sess-4'])
 })
 
+it.each(['tool', 'panel'] as const)(
+  'runs the reproduction test declared through the %s and says how Reproduce was completed',
+  async (surface) => {
+    const f = await setup()
+    const head = 'a'.repeat(40)
+    const attached = f.lifecycle.attachMember({
+      projectKey,
+      workstreamId: f.scopeId,
+      expectedRevision: f.db.getWorkstream(projectKey, f.scopeId)!.revision,
+      workspaceId: 'worktree:wrk5-7-save-chat-markdown',
+      hostId: 'local',
+      label: 'wrk5-7-save-chat-markdown',
+      isFolder: false,
+      repoId: 'workday-digest-service'
+    })
+    expect(attached.ok).toBe(true)
+    f.readState.mockResolvedValue({
+      state: 'git',
+      headOid: head,
+      dirty: false,
+      dirtyPaths: [],
+      branch: 'wrk5-7-save-chat-markdown',
+      activeSessions: 1
+    })
+    const contents = 'expect(goal).toBeNull()'
+    f.run.mockImplementation(async ({ env }) => ({
+      status: 'completed',
+      exitCode: env?.TEST_FILE ? 0 : 1,
+      timedOut: false,
+      stdout: env?.TEST_FILE ? gzipSync(contents).toString('base64') : '',
+      stderr: '',
+      headBefore: head,
+      headAfter: head,
+      sourceChanged: false,
+      durationMs: 1
+    }))
+    const runId = await f.apply('bug-fix', 'apply-bug-fix')
+    const input = {
+      runId,
+      stageId: 'reproduce',
+      testCommand: 'pnpm test week-goal',
+      testFile: 'src/week-goal.test.ts'
+    }
+    const advanced =
+      surface === 'tool'
+        ? z.object({ value: z.unknown() }).parse(await f.call('stage_advance', input)).value
+        : await f.invoke('panel.action', f.context, {
+            projectKey,
+            action: 'run.advance',
+            payload: input
+          })
+    expect(advanced).toMatchObject({ outcome: 'passed' })
+    expect(f.readRun(runId).stages.fix!.lockedTest).toMatchObject({
+      contents
+    })
+
+    const completed = {
+      stages: expect.arrayContaining([
+        expect.objectContaining({ stageId: 'reproduce', completion: { kind: 'verified' } })
+      ])
+    }
+    expect(await f.call('runs_get', { runId })).toMatchObject({ value: completed })
+    expect(
+      await f.invoke('panel.read', f.context, { view: 'run-detail', projectKey, runId })
+    ).toMatchObject(completed)
+  }
+)
 it("revises a one-off's Tech spec with the reviewer's findings, then with what the owner wrote on Send back", async () => {
   const { f, runId, launch, settle, pending } = await startOneOffFeature()
   const advance = () => f.call('stage_advance', { runId, stageId: 'tech-spec' })

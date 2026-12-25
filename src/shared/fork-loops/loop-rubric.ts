@@ -3,12 +3,12 @@ import { snapshotRelativePath } from '../plugins/execution-snapshots'
 import { isUtf8ByteLengthWithinLimit } from '../utf8-byte-limits'
 import { RubricDefinitionSchema, RubricTokenSchema } from './rubric-assessment'
 
-export const LOOP_RUBRIC_ARTIFACT_LIMIT = 16
+const LOOP_RUBRIC_ARTIFACT_LIMIT = 16
 // every loop snapshot carries the config, and the anchors alone could reach 120,000 characters
-export const LOOP_RUBRIC_MAX_BYTES = 32 * 1024
+const LOOP_RUBRIC_MAX_BYTES = 32 * 1024
 
 /** The kind decides the source, so a file a worker wrote can't be selected as a test report. */
-export const LoopRubricArtifactSchema = z.discriminatedUnion('kind', [
+const LoopRubricArtifactSchema = z.discriminatedUnion('kind', [
   z.object({ id: RubricTokenSchema, kind: z.literal('text'), path: snapshotRelativePath }).strict(),
   z
     .object({ id: RubricTokenSchema, kind: z.literal('screenshot'), path: snapshotRelativePath })
@@ -40,9 +40,21 @@ export const LoopRubricSchema = z
         message: 'Artifact IDs must be unique'
       })
     }
-    const selected = new Set(value.artifacts.map(({ kind }) => kind))
-    for (const [index, { id, evidence }] of value.rubric.criteria.entries()) {
-      const missing = evidence.filter((kind) => !selected.has(kind))
+    for (const [index, { id, evidence, artifacts: named }] of value.rubric.criteria.entries()) {
+      const judged = value.artifacts.filter((artifact) => named?.includes(artifact.id) ?? true)
+      const unusable = named?.filter(
+        (name) =>
+          !judged.some((artifact) => artifact.id === name && evidence.includes(artifact.kind))
+      )
+      if (unusable && unusable.length > 0) {
+        context.addIssue({
+          code: 'custom',
+          path: ['rubric', 'criteria', index, 'artifacts'],
+          message: `${id} names ${unusable.join(', ')}, which is not a selected artifact of a kind it asks for`
+        })
+        continue
+      }
+      const missing = evidence.filter((kind) => !judged.some((artifact) => artifact.kind === kind))
       if (missing.length > 0) {
         context.addIssue({
           code: 'custom',

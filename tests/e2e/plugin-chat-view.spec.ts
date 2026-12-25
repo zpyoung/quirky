@@ -5,6 +5,8 @@
 
 import path from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
+import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
+import { composerText, expectDecisionTurnDone, RELEASE_FORM } from './helpers/decision-card-chat'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer } from './helpers/native-chat-view'
 import {
@@ -296,6 +298,64 @@ test.describe('plugin chat views', () => {
     await expect(avatar).toBeVisible({ timeout: 30_000 })
     await expect(avatar.locator('[data-plugin-chat-view]')).toHaveCount(0)
     await expect(avatar.getByRole('button', { name: /^View:/ })).toHaveCount(0)
+  })
+
+  test('a decision started in the plugin’s view is finished in the built-in one, and answers once', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    await packView(standIn)
+    await configure(page, claudeStub.command)
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await allowView(page)
+    await closeSettings(page)
+    const title = 'Release plan'
+    const publish = ['view', 'open', '--placement', 'pane', '--title', title, '--json', '--spec']
+    const spec = JSON.stringify({ title, ...RELEASE_FORM })
+    await writeFile(
+      path.join(standIn.agentDir, 'publish-decision.sh'),
+      [process.execPath, path.resolve('out/cli/index.js'), ...publish, spec]
+        .map(quotePosixShell)
+        .join(' ')
+    )
+
+    const chat = await openNewChat(page)
+    await lookForModels(page, chat)
+    const slot = page.locator(SLOT)
+    await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+    await send(page, chat, 'publish a decision')
+    const card = chat.locator('[data-view-card]')
+    await expect(card.getByRole('radio', { name: 'Beta' })).toBeVisible({ timeout: 60_000 })
+    await expectDecisionTurnDone(chat)
+    await composerText(chat).click()
+    await page.keyboard.type('Keep this draft')
+    await card.getByRole('radio', { name: 'Beta' }).click()
+    await card.getByRole('textbox', { name: 'Days to bake?' }).fill('3')
+    await capture(page, testInfo, 'decision-form-in-the-pi-bolt-view')
+
+    await chooseFromViewMenu(page, 'menuitemradio', 'Built-in, for this chat')
+    await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
+    await chat.getByRole('button', { name: /^Release plan v1.*Needs an answer/ }).click()
+    const panel = page.getByRole('region', { name: 'Visuals' })
+    await expect(panel.getByRole('radio', { name: 'Beta' })).toBeChecked()
+    await expect(panel.getByRole('textbox', { name: 'Days to bake?' })).toHaveValue('3')
+    await panel.getByRole('button', { name: 'Use this plan' }).dblclick()
+    await expect(panel.locator('[data-view-answer="answered"]')).toBeVisible()
+    await expect(panel.getByRole('definition')).toHaveText(['Beta', '3'])
+
+    await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+    await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+    await expect(card.getByRole('definition')).toHaveText(['Beta', '3'])
+    await expect(card.locator('[data-view-control]')).toHaveCount(0)
+    await expect(composerText(chat)).toHaveText('Keep this draft')
+    // The stand-in logs a prompt as it arrives, so a second answer sent during this turn counts too.
+    await expect(chat.getByText(/^Stand-in reply to:/)).toBeVisible({ timeout: 30_000 })
+    await expect(composerStop(chat)).toBeHidden()
+    const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to'))
+    expect(answers).toEqual([expect.stringContaining('My answer to "Release plan": Use this plan')])
   })
 
   test('a view that throws or never returns hands its chat back', async ({

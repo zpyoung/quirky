@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSnapshot, LoopWorktreeSummary } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError } from './loop-database'
 import type { LoopService } from './loop-service'
@@ -67,6 +71,22 @@ describe('summarizeWorktreeLoops', () => {
     expect(summary?.primary.id).toBe('recent')
   })
 
+  it('says that a result has to be chosen only while there is one to choose', () => {
+    const asks = (options: number) =>
+      summarizeWorktreeLoops(
+        [
+          loop({
+            id: 'a',
+            state: 'completed',
+            resultQuestion: { reason: 'choice_no_longer_valid', options }
+          })
+        ],
+        'repo::/wt'
+      )?.primary
+    expect(asks(2)).toMatchObject({ asksForResult: true })
+    expect(asks(0)).not.toHaveProperty('asksForResult')
+  })
+
   it('takes the most recently updated of several live loops', () => {
     const summary = summarizeWorktreeLoops(
       [loop({ id: 'first', state: 'needs-you' }), loop({ id: 'second', state: 'running' })],
@@ -100,6 +120,17 @@ describe('summarizeWorktreeLoops', () => {
       pauseReason: 'cap-iterations',
       iterationsCompleted: 10,
       maxIterations: 10
+    })
+  })
+
+  it('adds the goal status of an adaptive loop beside its unchanged state', () => {
+    const adaptive = makeAdaptiveLoop(completeObjective, null, {
+      worktreeId: 'repo::/wt',
+      state: 'completed'
+    })
+    expect(summarizeWorktreeLoops([adaptive], 'repo::/wt')?.primary).toMatchObject({
+      state: 'completed',
+      goalStatus: 'result-unknown'
     })
   })
 })

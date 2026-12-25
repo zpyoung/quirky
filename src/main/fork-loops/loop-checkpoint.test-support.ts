@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { vi } from 'vitest'
-import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import type {
+  AdaptiveLoopConfig,
+  LoopObjective,
+  TradeoffMetric
+} from '../../shared/fork-loops/adaptive-objective'
+import type { LoopResultComparison } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopCheckpointPolicy } from '../../shared/fork-loops/loop-checkpoint-policy'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
@@ -13,6 +18,8 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { createHarness, PASS } from './loop-driver.test-support'
 import { createLocalLoopFilesystem } from './loop-notes-file'
+import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { restoreExecutor } from './loop-restore-decision'
 import { LoopService } from './loop-service'
 import { createLoopWorkspaceWriters } from './loop-workspace-writers'
 
@@ -73,6 +80,95 @@ export const improve: AdaptiveLoopConfig = {
   }
 }
 
+/** Higher is better for `score.txt` and lower for `time.txt`, and neither decides alone. */
+export function tradingOff(
+  change: Partial<Extract<LoopObjective, { kind: 'improve' }>> = {},
+  time: Partial<TradeoffMetric> = {}
+): AdaptiveLoopConfig {
+  return {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'improve',
+      metric: { label: 'Quality', command: 'score', timeoutSeconds: 60, unit: '%' },
+      direction: 'increase',
+      minimumChange: 1,
+      tradeoffs: {
+        metrics: [
+          {
+            id: 'time',
+            label: 'Duration',
+            command: 'cat time.txt',
+            timeoutSeconds: 60,
+            unit: 's',
+            direction: 'decrease',
+            minimumChange: 2,
+            ...time
+          }
+        ]
+      },
+      ...change
+    }
+  }
+}
+
+/**
+ * A loop whose results are `readings`, as quality and time; the first is what it started from. It
+ * stops at its cap with every result kept.
+ */
+export function createTradeoffLoop(
+  readings: readonly (readonly [quality: number, time: number | string])[],
+  options: Partial<Parameters<typeof createCheckpointHarness>[0]> & { kind?: 'git' | 'folder' } = {}
+) {
+  const { kind = 'git', policy, config, ...rest } = options
+  const [start = [0, 0], ...later] = readings
+  const contents = ([quality, time]: (typeof readings)[number]) => ({
+    'score.txt': `${quality}\n`,
+    'time.txt': `${time}\n`
+  })
+  const workspace = createWorkspace(kind, { ...contents(start), 'valid.txt': 'yes\n' })
+  const write = (reading: (typeof readings)[number]) => (): void => {
+    for (const [path, content] of Object.entries(contents(reading))) {
+      workspace.write(path, content)
+    }
+  }
+  const h = createCheckpointHarness({
+    workspace,
+    adaptive: tradingOff(),
+    work: later.map(write),
+    policy: {
+      explorationIterations: 100,
+      ...(kind === 'folder' ? { outputs: ['score.txt', 'time.txt'] } : {}),
+      ...policy
+    },
+    config: { noProgress: false, ...config },
+    ...rest
+  })
+  return {
+    ...h,
+    files: () => [workspace.read('score.txt').trim(), workspace.read('time.txt').trim()],
+    comparison: async (): Promise<LoopResultComparison> => {
+      const { comparison } = await h.checkpoints.list('loop-1')
+      if (!comparison) {
+        throw new Error('nothing was compared')
+      }
+      return comparison
+    },
+    /** Goes on from where the loop stopped, with one iteration per reading. */
+    goOn: async (more: typeof readings): Promise<void> => {
+      h.steps.push(
+        ...more.map((reading) => () => {
+          write(reading)()
+          return { kind: 'settled' as const, settledAt: h.state.clock }
+        })
+      )
+      const maxIterations = h.row().iterationsCompleted + more.length
+      await h.service.edit('loop-1', { caps: { maxIterations } })
+      await h.run()
+    }
+  }
+}
+
 /**
  * A real service, driver, store and workspace around a fake agent. `work` is what the agent does in
  * each iteration; `measure` runs whenever the host checks something, and may stand in for the score.
@@ -85,6 +181,9 @@ export function createCheckpointHarness(options: {
   work?: (() => void)[]
   measure?: (command: string) => string | void
   database?: LoopDatabase
+  paid?: boolean
+  /** Asks the owner about a restore, as the host does. Otherwise the loop only pauses. */
+  asksOwner?: boolean
   profile?: string
   /** Folders of other workspaces, by id. */
   roots?: Record<string, string>
@@ -97,6 +196,7 @@ export function createCheckpointHarness(options: {
   const base = createHarness({
     ...(options.database ? { database: options.database } : {}),
     workspace: workspace.kind,
+    paid: options.paid,
     config: {
       done: {},
       caps: { maxIterations: options.work?.length ?? 1 },
@@ -120,6 +220,10 @@ export function createCheckpointHarness(options: {
     runCheck: vi.fn(async ({ done }: LoopConfig) => {
       const command = done.check?.command ?? ''
       const reading = options.measure?.(command)
+      const read = /^cat (\S+)$/.exec(command)?.[1]
+      if (read) {
+        return { ...PASS, stdoutTail: workspace.read(read) }
+      }
       return command === 'score'
         ? { ...PASS, stdoutTail: reading ?? workspace.read('score.txt') }
         : { ...PASS, pass: workspace.read('valid.txt').trim() === 'yes' }
@@ -164,12 +268,35 @@ export function createCheckpointHarness(options: {
     },
     now: () => base.state.clock
   })
-  const service = new LoopService({
+  const now = (): number => base.state.clock
+  const ownerDecisions = createLoopOwnerDecisions({
+    database: base.database,
+    executors: { restore: restoreExecutor(() => service.checkpoints()) },
+    now
+  })
+  const service: LoopService = new LoopService({
     store: base.store,
     runtime: base.runtime,
-    driverDeps: { ...base.deps, tools, targets, checkpoints: recording },
+    driverDeps: {
+      ...base.deps,
+      tools,
+      targets,
+      checkpoints: recording,
+      ...(options.asksOwner
+        ? {
+            propose: (loopId, proposal) => {
+              proposeLoopDecision(
+                { database: base.database, store: base.store, now },
+                loopId,
+                proposal
+              )
+            }
+          }
+        : {})
+    },
+    ownerDecisions,
     notify: () => undefined,
-    now: () => base.state.clock
+    now
   })
   const settled = (): Promise<void> =>
     vi.waitFor(
@@ -187,6 +314,7 @@ export function createCheckpointHarness(options: {
     agents,
     evidence: tools,
     recording,
+    ownerDecisions,
     service,
     checkpoints: service.checkpoints(),
     settled,

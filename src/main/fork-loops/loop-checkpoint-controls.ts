@@ -2,19 +2,27 @@ import type {
   LoopCheckpointResults,
   LoopRestoreSelection
 } from '../../shared/fork-loops/loop-checkpoint-api'
+import type { LoopCaller } from './loop-caller'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import { LoopStoreError, type StoredLoop } from './loop-database'
+import type { LoopDriverRuntime } from './loop-driver-types'
+import { assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
+import type { LoopRestoreOrder } from './loop-owner-decision-store'
+import type { LoopOwnerDecisions } from './loop-owner-decisions'
+import type { RestoreRequest } from './loop-restores'
 import type { LoopStore } from './loop-store'
 
 export type LoopCheckpointControlsDeps = {
   loops: Pick<LoopStore, 'getLoop' | 'listLoops' | 'listIterations' | 'updateLoop'>
   recording: LoopCheckpointRecording
+  runtime: LoopDriverRuntime
+  decisions?: Pick<LoopOwnerDecisions, 'assertNoneRunning' | 'keepCurrentFiles'>
   /** Whether the loop's driver may still start or finish an iteration. */
   isDriving(loopId: string): boolean
   publish(loopId: string): void
 }
 
-/** What a person can do with a loop's checkpoints: compare, preview, copy out, restore or keep. */
+/** What a person can do with a loop's checkpoints: compare, choose, preview, copy out, restore or keep. */
 export class LoopCheckpointControls {
   private readonly restoring = new Set<string>()
   private settling: Promise<void> = Promise.resolve()
@@ -59,9 +67,11 @@ export class LoopCheckpointControls {
 
   async apply(
     loopId: string,
-    { checkpoint, token, paths, includeNotOwned = false }: LoopRestoreSelection
+    { checkpoint, token, paths, includeNotOwned = false }: LoopRestoreSelection,
+    caller?: LoopCaller
   ): Promise<LoopCheckpointResults['apply']> {
-    const { store, checkpoints, restores } = this.deps.recording
+    this.assertForPerson(loopId, caller)
+    const { store, checkpoints } = this.deps.recording
     const stored = store.get(loopId, checkpoint)
     if (!stored) {
       throw new LoopStoreError(
@@ -70,27 +80,73 @@ export class LoopCheckpointControls {
       )
     }
     await this.settling
+    this.deps.decisions?.assertNoneRunning(loopId)
+    return this.restore(loopId, () => ({
+      trigger: 'user',
+      reference: checkpoints.referenceTo(this.loop(loopId), stored),
+      token,
+      paths,
+      includeNotOwned
+    }))
+  }
+
+  /** Throws when a restore would have to wait for other work on the same files. */
+  assertMayRestore(loopId: string): void {
     this.requireIdle(loopId)
-    const restored = await this.exclusively(loopId, () =>
-      restores.restore(loopId, {
-        trigger: 'user',
-        reference: checkpoints.referenceTo(this.loop(loopId), stored),
-        token,
-        paths,
-        includeNotOwned
-      })
-    )
-    this.deps.publish(loopId)
-    return restored
+    this.requireNoRestore(loopId)
+    const working = this.deps.recording.writers.workingNow(this.loop(loopId))
+    if (working.length > 0) {
+      throw new LoopStoreError(
+        'loop_invalid_transition',
+        `Nothing was restored, because someone is still at work in this workspace: ${working.join(', ')}`
+      )
+    }
+  }
+
+  /** Makes a restore the loop's owner approved, from the preview they saw. */
+  async applyApproved(loopId: string, order: LoopRestoreOrder): Promise<'applied' | 'failed'> {
+    await this.settling
+    const { state, reason } = await this.restore(loopId, () => ({
+      trigger: 'user',
+      ...order,
+      includeNotOwned: false
+    }))
+    if (state === 'applied') {
+      return 'applied'
+    }
+    if (this.loop(loopId).state === 'paused') {
+      const pauseDetail = `checkpoint ${order.reference.checkpoint} was not restored: ${reason ?? state}`
+      this.deps.loops.updateLoop(loopId, { pauseDetail })
+    }
+    return 'failed'
   }
 
   async export(loopId: string, checkpoint: number): Promise<LoopCheckpointResults['export']> {
     return this.deps.recording.restores.export(this.loop(loopId), checkpoint)
   }
 
+  /** Keeps the files of the result a person prefers, or of none. It writes nothing in the workspace. */
+  async choose(
+    loopId: string,
+    checkpoint: number | null,
+    caller?: LoopCaller
+  ): Promise<LoopCheckpointResults['choose']> {
+    // on a Standard loop too: clearing would let go of files its owner chose under an earlier goal
+    assertNotOwnAgent({ loop: this.loop(loopId), caller, runtime: this.deps.runtime })
+    await this.settling
+    await this.deps.recording.checkpoints.choose(loopId, checkpoint, caller)
+    this.deps.publish(loopId)
+    return this.list(loopId)
+  }
+
   /** Accepts the files as they are: no iteration so far counts against the allowance any more. */
-  async keepCurrent(loopId: string): Promise<LoopCheckpointResults['keepCurrent']> {
-    this.loop(loopId)
+  async keepCurrent(
+    loopId: string,
+    caller?: LoopCaller
+  ): Promise<LoopCheckpointResults['keepCurrent']> {
+    this.assertForPerson(loopId, caller)
+    this.deps.decisions?.assertNoneRunning(loopId)
+    this.deps.decisions?.keepCurrentFiles(loopId, caller)
     this.deps.loops.updateLoop(loopId, { exploredThrough: this.exploredThrough(loopId) })
     this.deps.publish(loopId)
     return this.list(loopId)
@@ -98,9 +154,11 @@ export class LoopCheckpointControls {
 
   async recordEffect(
     loopId: string,
-    description: string
+    description: string,
+    caller?: LoopCaller
   ): Promise<LoopCheckpointResults['recordEffect']> {
-    this.loop(loopId)
+    // an effect is part of what a person reads before they answer
+    assertMayResumeLoop({ loop: this.loop(loopId), caller, runtime: this.deps.runtime })
     const last = this.deps.loops.listIterations(loopId, { limit: 1 }).at(-1)
     return this.deps.recording.store.addEffect(loopId, {
       kind: 'reported',
@@ -113,9 +171,11 @@ export class LoopCheckpointControls {
     const { loops, recording } = this.deps
     for (const { id } of loops.listLoops()) {
       if (recording.restores.isInterrupted(id)) {
-        await this.exclusively(id, () => recording.restores.settleInterrupted(id)).catch(
-          (error: unknown) => console.warn('[loops] an interrupted restore is still open:', error)
-        )
+        await this.exclusively(id, () => recording.restores.settleInterrupted(id))
+          .then(() => this.deps.publish(id))
+          .catch((error: unknown) =>
+            console.warn('[loops] an interrupted restore is still open:', error)
+          )
       }
     }
   }
@@ -138,13 +198,38 @@ export class LoopCheckpointControls {
     }
   }
 
-  private async exclusively<T>(loopId: string, task: () => Promise<T>): Promise<T> {
+  /** On a Standard loop its agent may do what a person can. */
+  private assertForPerson(loopId: string, caller: LoopCaller | undefined): void {
+    const loop = this.loop(loopId)
+    if (loop.config.adaptive) {
+      assertNotOwnAgent({ loop, caller, runtime: this.deps.runtime })
+    }
+  }
+
+  private async restore(
+    loopId: string,
+    request: () => RestoreRequest
+  ): Promise<LoopCheckpointResults['apply']> {
+    const { recording, publish } = this.deps
+    this.requireIdle(loopId)
+    const restored = await this.exclusively(loopId, () =>
+      recording.restores.restore(loopId, request())
+    )
+    publish(loopId)
+    return restored
+  }
+
+  private requireNoRestore(loopId: string): void {
     if (this.restoring.has(loopId)) {
       throw new LoopStoreError(
         'loop_invalid_transition',
         `Another restore of loop ${loopId} is still running`
       )
     }
+  }
+
+  private async exclusively<T>(loopId: string, task: () => Promise<T>): Promise<T> {
+    this.requireNoRestore(loopId)
     this.restoring.add(loopId)
     try {
       return await task()

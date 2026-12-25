@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ADAPTIVE_LOOP_CHANNELS } from '../../../../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
-  LOOPS_RUNTIME_CAPABILITY
+  LOOPS_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
   CheckOutcome,
@@ -19,6 +21,7 @@ import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { mapRuntimeError } from '../../errors'
 import { ALL_RPC_METHODS } from '../index'
+import { ADAPTIVE_LOOPS_METHODS } from './adaptive-loops'
 import { LOOP_CHECKPOINT_METHODS } from './loop-checkpoints'
 import { LOOPS_METHODS } from './loops'
 import { bindLoopService } from './service-binding'
@@ -156,6 +159,8 @@ function snapshotOf(overrides: Partial<LoopSnapshot> = {}): LoopSnapshot {
   }
 }
 
+const UNNAMED_CALLER = { kind: 'unknown', paneKey: null, terminalHandle: null }
+
 describe('loops RPC registration', () => {
   it('registers every loops method as a workspace method', () => {
     const names = Object.values(LOOPS_CHANNELS)
@@ -179,12 +184,15 @@ describe('loops RPC registration', () => {
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
     expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY)
+    expect(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY).toBe('loops.tradeoffs.v1')
   })
 })
 
 describe('loop checkpoint RPC', () => {
   const params = {
     [LOOP_CHECKPOINT_CHANNELS.list]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.choose]: { loopId: 'loop-seed', checkpoint: 1 },
     [LOOP_CHECKPOINT_CHANNELS.preview]: { loopId: 'loop-seed', checkpoint: 1 },
     [LOOP_CHECKPOINT_CHANNELS.apply]: {
       loopId: 'loop-seed',
@@ -289,6 +297,27 @@ describe('loops RPC handlers', () => {
     }
   })
 
+  it.each([
+    [ADAPTIVE_LOOP_CHANNELS.budget, { loopId: 'loop-seed' }],
+    [ADAPTIVE_LOOP_CHANNELS.acceptUnmeasured, { loopId: 'loop-seed', operationId: 'op-1' }],
+    [ADAPTIVE_LOOP_CHANNELS.attempts, { loopId: 'loop-seed' }],
+    [
+      ADAPTIVE_LOOP_CHANNELS.decide,
+      { loopId: 'loop-seed', decisionId: 'decision-1', answer: 'approve' }
+    ],
+    [
+      ADAPTIVE_LOOP_CHANNELS.draftObjective,
+      { worktreeId: 'wt-1', agent: 'claude', prompt: 'fix the tests' }
+    ]
+  ])(
+    'answers %s with loop_runtime_unavailable on a host that has not bound it',
+    async (name, params) => {
+      const method = eraseRpcMethods(ADAPTIVE_LOOPS_METHODS).find((entry) => entry.name === name)
+      const run = async () => method?.handler(method.params?.parse(params), createHarness().ctx)
+      await expect(run()).rejects.toMatchObject({ code: 'loop_runtime_unavailable' })
+    }
+  )
+
   it('creates a loop from the full input, queue items included', async () => {
     const { service, ctx } = createHarness()
     const created = snapshotOf({ preset: 'queue' })
@@ -370,13 +399,13 @@ describe('loops RPC handlers', () => {
 
     expect(spies.pause).toHaveBeenCalledWith('a', 'after-iteration')
     expect(spies.resume.mock.calls).toEqual([
-      ['a', { addIterations: 4 }],
-      ['b', {}]
+      ['a', { addIterations: 4 }, UNNAMED_CALLER],
+      ['b', {}, UNNAMED_CALLER]
     ])
     expect(spies.stop).toHaveBeenCalledWith('a', 'now')
     expect(spies.steer).toHaveBeenCalledWith('a', 'hello')
-    expect(spies.edit).toHaveBeenCalledWith('a', { name: 'New' })
-    expect(spies.queue).toHaveBeenCalledWith('a', { op: 'remove', id: 'q1' })
+    expect(spies.edit).toHaveBeenCalledWith('a', { name: 'New' }, {}, UNNAMED_CALLER)
+    expect(spies.queue).toHaveBeenCalledWith('a', { op: 'remove', id: 'q1' }, UNNAMED_CALLER)
     expect(spies.bindTab).toHaveBeenCalledWith('a', { tabId: 't', paneKey: 't:l' })
     expect(spies.detach).toHaveBeenCalledWith('a')
     expect(spies.openTab).toHaveBeenCalledWith('a')

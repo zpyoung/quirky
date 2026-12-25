@@ -1,4 +1,5 @@
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/hooks/useVirtualizedScrollAnchor'
+import { isViewSectionRowKey } from '../../../../shared/sidebar-list/group-keys'
 
 function getSidebarWorktreeOptions(worktreeId: string): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>('[data-worktree-id]')).filter(
@@ -6,10 +7,11 @@ function getSidebarWorktreeOptions(worktreeId: string): HTMLElement[] {
   )
 }
 
-function isPinnedSidebarWorktreeOption(element: HTMLElement): boolean {
-  // Why: duplicated pinned rows share a worktree id; the row-key prefix is the
-  // stable row-scoped signal that distinguishes the pinned copy from natural rows.
-  return element.dataset.worktreeRowKey?.startsWith('pinned:') === true
+function isCopySidebarWorktreeOption(element: HTMLElement): boolean {
+  // Why: pinned and saved-view copies share a worktree id; the row key is the
+  // stable row-scoped signal that distinguishes a copy from the natural row.
+  const rowKey = element.dataset.worktreeRowKey ?? ''
+  return rowKey.startsWith('pinned:') || isViewSectionRowKey(rowKey)
 }
 
 function findPrimarySidebarWorktreeOption(worktreeId: string): HTMLElement | null {
@@ -18,7 +20,7 @@ function findPrimarySidebarWorktreeOption(worktreeId: string): HTMLElement | nul
     options.find((element) =>
       element.querySelector<HTMLElement>('[data-worktree-card-active="primary"]')
     ) ??
-    options.find((element) => !isPinnedSidebarWorktreeOption(element)) ??
+    options.find((element) => !isCopySidebarWorktreeOption(element)) ??
     options[0] ??
     null
   )

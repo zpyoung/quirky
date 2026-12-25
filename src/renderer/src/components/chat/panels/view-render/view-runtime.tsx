@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { ViewAnswering } from '../../../../../../shared/view-spec/view-answering'
 
 export type WorkspaceImage = { dataUrl: string }
 
@@ -24,3 +25,14 @@ const INERT: ViewRuntime = {
 export const ViewRuntimeContext = createContext<ViewRuntime>(INERT)
 
 export const useViewRuntime = (): ViewRuntime => useContext(ViewRuntimeContext)
+
+/** Apart from the runtime, so typing an answer redraws the controls and not the rest of the view. */
+export const ViewAnsweringContext = createContext<ViewAnswering | null>(null)
+
+export function useAnswering(): ViewAnswering {
+  const answering = useContext(ViewAnsweringContext)
+  if (!answering) {
+    throw new Error('View controls render inside ViewCard')
+  }
+  return answering
+}

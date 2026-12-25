@@ -30,7 +30,27 @@ function describePauseReason(reason: string): string {
   return PAUSE_REASON_LOOKUP.get(reason) ?? reason.replaceAll('-', ' ')
 }
 
-function describeLoopState({ state, pauseReason }: LoopWorktreeSummary['primary']): string {
+// a status left out here, or one this client doesn't know, keeps the ordinary label
+const GOAL_STATUS_TEXT = new Map<string, string>([
+  ['working', 'working'],
+  ['checking', 'checking the result'],
+  ['waiting', 'waiting'],
+  ['healthy', 'healthy'],
+  ['decision', 'decision needed on your computer'],
+  ['best-effort', 'best effort'],
+  ['result-unknown', 'result unknown'],
+  ['verified', 'verified complete']
+])
+
+function describeLoopState({
+  state,
+  pauseReason,
+  goalStatus
+}: LoopWorktreeSummary['primary']): string {
+  const goal = goalStatus && GOAL_STATUS_TEXT.get(goalStatus)
+  if (goal) {
+    return goal
+  }
   if (state === 'needs-you') {
     return 'needs you'
   }
@@ -42,12 +62,13 @@ function describeLoopState({ state, pauseReason }: LoopWorktreeSummary['primary'
 
 /** The one-line loop status shown on a worktree row, e.g. `Loop 3/10 · running`. */
 export function formatLoopWorktreeLabel(loop: LoopWorktreeSummary): string {
-  const { iterationsCompleted, maxIterations } = loop.primary
+  const { asksForResult, iterationsCompleted, maxIterations } = loop.primary
   const progress =
     maxIterations === undefined
       ? `${iterationsCompleted}`
       : `${iterationsCompleted}/${maxIterations}`
-  return `Loop ${progress} · ${describeLoopState(loop.primary)}`
+  const question = asksForResult ? ' · choose a result on your computer' : ''
+  return `Loop ${progress} · ${describeLoopState(loop.primary)}${question}`
 }
 
 /** Renders nothing when the host sent no loop, so older hosts show the row unchanged. */

@@ -1,12 +1,20 @@
+import {
+  assessAcceptedProof,
+  cardInputs,
+  changedProofBinding,
+  type MemberObservations
+} from '../gates/accepted-proof'
 import { sha256Hex } from '../store/pipelines-db'
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { findingName, storeFindings, type ReportedFinding } from '../replay/reported-findings'
 import { reviewKey } from '../replay/stage-records'
-import type { PipelineRunRecord } from './run-state'
+import type { PipelineRunRecord, StageVerdict } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature } from './skip-evaluator'
 import { fileStageDecision } from './stage-decision-filing'
+import { storeProofs } from './stage-proof'
 
 export type StageVerdictDeps = {
   runs: PipelineRunStore
@@ -28,8 +36,14 @@ export async function commitStageVerdicts(
     findingKeys?: readonly ReportedFinding[]
     summary?: string
     relayed?: boolean
-    members: { memberKey: string; reviewedHeadOid: string | null }[]
+    members: {
+      memberKey: string
+      reviewedHeadOid: string | null
+      unpinnedReason?: StageVerdict['unpinnedReason']
+    }[]
     independenceUnchecked: boolean
+    /** What the workspaces held, so a round-cap card names the commits an accept answers for. */
+    observed?: { members: readonly ScopeMember[]; reads: MemberObservations }
   }
 ): Promise<{ roundEnded: boolean; decisionId: string | null }> {
   if (run.currentStageId !== input.stageId) {
@@ -52,6 +66,7 @@ export async function commitStageVerdicts(
       bySessionId: input.bySessionId,
       relayed: input.relayed ?? false,
       reviewedHeadOid: member.reviewedHeadOid,
+      ...(member.unpinnedReason ? { unpinnedReason: member.unpinnedReason } : {}),
       findingKeys: keys,
       summary: input.summary ?? '',
       at: deps.nowIso(),
@@ -88,6 +103,11 @@ export async function commitStageVerdicts(
     }
   }
 
+  const { members, reads } = input.observed ?? { members: [], reads: new Map() }
+  const proofs = capReason ? assessAcceptedProof(run, stage, members, reads) : []
+  storeProofs(run, proofs, deps.nowIso())
+  const { changes = [], ...binding } = changedProofBinding(proofs)
+
   run.revision += 1
   run.updatedAt = deps.nowIso()
   deps.runs.commitRun(run, expectedRevision)
@@ -99,11 +119,17 @@ export async function commitStageVerdicts(
       run,
       stage,
       'round-cap',
-      capReason === 'no-progress'
-        ? 'Review findings repeated without progress.'
-        : 'Maximum review rounds reached.',
+      [
+        capReason === 'no-progress'
+          ? 'Review findings repeated without progress.'
+          : 'Maximum review rounds reached.',
+        ...changes
+      ].join(' '),
       [],
-      deps.nowIso()
+      deps.nowIso(),
+      input.observed
+        ? { ...binding, inputs: cardInputs(run, stage, members, reads, proofs) }
+        : binding
     )
     return { roundEnded: true, decisionId }
   }

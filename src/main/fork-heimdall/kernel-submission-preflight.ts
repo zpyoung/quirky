@@ -14,7 +14,7 @@ import { findOwnerSession } from './owner/owner-session'
 import {
   clearOwnerSubmissionRejection,
   rememberOwnerSubmissionRejection
-} from './owner/deviation-routing'
+} from './owner/owner-submission-rejection'
 
 const ACCEPTED = { status: 'accepted' } as const
 

@@ -7,10 +7,12 @@ on:
       - '.github/workflows/trace-storage-trial.yml'
       - 'config/scripts/trace-storage-trial/**'
       - '!config/scripts/trace-storage-trial/results/**'
+      - 'config/scripts/trajectdb-release.mjs'
       - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/check-results.js'
       - 'src/packages/plugin-sdk/trajectory*.js'
       - 'src/packages/plugin-sdk/wire-values.js'
+      - 'src/shared/trajectdb-release.json'
   workflow_dispatch:
 
 permissions:

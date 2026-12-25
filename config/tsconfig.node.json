@@ -24,6 +24,7 @@
     "../src/renderer/src/components/native-chat/structured-agent-session-queued-cards.ts",
     "../src/renderer/src/components/native-chat/structured-agent-session-pending-sends.ts",
     "../src/renderer/src/components/native-chat/native-chat-composer-primary-action.ts",
+    "../src/renderer/src/web/web-runtime-client-capabilities.ts",
     "../src/preload/**/*",
     "../src/shared/**/*",
     "../src/types/**/*"

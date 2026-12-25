@@ -27,6 +27,7 @@
         "sentMany": "마지막 요청에 {{times}}번 포함됨",
         "included": "포함",
         "leftOut": "제외",
+        "notSent": "전송 안 됨",
         "revision": "리비전 {{revision}}",
         "source": "출처",
         "pinIt": "고정하기",

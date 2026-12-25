@@ -154,6 +154,8 @@ export type RpcContext = {
   authenticatedCallerFingerprint?: string
   /** Authenticated paired device credential; never sourced from request params. */
   authenticatedCredential?: string
+  /** Set for a paired device. Work that outlives its request checks it before each reply. */
+  pairedAccess?: { credentialRevision: number; isCurrent: () => boolean }
   pairingOffers?: PairingOffersRpcContext
   deviceSelf?: DeviceSelfRpcContext
   // Why: set only for an authenticated runtime-scope device and bound to it, so it manages only its own phones.

@@ -16,8 +16,8 @@ export type RequestTurns = {
 
 /** Each message a person sent that opened a turn, oldest first, with the turns that worked on it.
  *  One of `operationIds` carries a correction, and a turn the agent opened itself carries nothing
- *  new, so both belong to the request before. A turn that only ran a command, `/compact` among them, belongs to none: it is
- *  no new request, and its end says nothing of how the agent's run ended. */
+ *  new, so both belong to the request before. A turn that only ran a command, `/compact` among them,
+ *  belongs to none: its end says nothing of how the agent's run ended. */
 export function userRequests(
   journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage'>,
   operationIds: readonly string[]

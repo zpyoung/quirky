@@ -27,6 +27,7 @@
         "sentMany": "直前のリクエストに {{times}} 回含まれていました",
         "included": "含む",
         "leftOut": "含まない",
+        "notSent": "未送信",
         "revision": "リビジョン {{revision}}",
         "source": "出典",
         "pinIt": "固定する",

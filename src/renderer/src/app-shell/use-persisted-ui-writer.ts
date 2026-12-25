@@ -177,6 +177,7 @@ export function usePersistedUIWriter(): void {
       savedWorkspaceViews: s.savedWorkspaceViews,
       workspaceTagFilter: s.workspaceTagFilter,
       hiddenBuiltinViews: s.hiddenBuiltinViews,
+      workspaceViewSections: s.workspaceViewSections,
       pendingTagCatalogOps: s.pendingTagCatalogOps,
       // Why: dashboard auto-acks (fire on focus/visibility) and the in-memory ack cleanup
       // paths in agent-status.ts (close/dismiss) flow to disk through map identity changes.

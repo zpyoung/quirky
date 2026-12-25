@@ -74,12 +74,17 @@ import { getManagedServerActions } from './managed-server-actions-registry'
 import type { WorktreeSortOrderUpdate } from '../../shared/worktree/sort-order-update'
 import { isDesktopBrowserBridgeHostEnabled } from './desktop-browser-bridge/desktop-browser-bridge-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-browser-bridge-protocol'
+import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
 import { mainOwnedStateRuntimeCapabilities } from './main-owned-state-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
 import { mercuryProfilesCapabilities } from '../mercury/mercury-profiles-host'
 import { mercuryChangesCapabilities } from '../mercury-tools/mercury-changes-capability'
 import { mercuryLearningCapabilities } from '../mercury-learning/mercury-learning-capability'
+import { AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY } from '../../shared/agent-session-view-reply-capabilities'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
@@ -145,6 +150,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         // Why: the nested-runtime E2E needs a real legacy transport without maintaining an old binary fixture.
         (process.env.QUIRKY_E2E_DISABLE_RUNTIME_SHARED_CONTROL !== '1' ||
           capability !== REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY) &&
+        // Why: the older-host loop E2E needs a host with adaptive loops and nothing added since.
+        (process.env.QUIRKY_E2E_OLDER_LOOP_HOST !== '1' ||
+          !capability.startsWith('loops.') ||
+          capability === LOOPS_RUNTIME_CAPABILITY ||
+          capability === LOOPS_ADAPTIVE_RUNTIME_CAPABILITY) &&
         (process.env.QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING !== '1' ||
           capability !== TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) &&
         (process.env.QUIRKY_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY !== '1' ||
@@ -154,6 +164,9 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
         (capability !== MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY ||
           this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
+        // Withheld, clients show a decision without controls and `quirky view` asks in text too.
+        (capability !== AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY ||
+          this.store?.getSettings?.().nativeChatViewReplies !== false) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)

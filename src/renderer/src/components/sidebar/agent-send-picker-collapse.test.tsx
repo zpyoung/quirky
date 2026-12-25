@@ -74,7 +74,8 @@ function sections(
       newExternalWorktreesInboxByRepo: new Map(),
       filterRepoIds: [],
       visibleWorkspaceHostIds: ['local', hostId],
-      workspaceHostScope: 'all'
+      workspaceHostScope: 'all',
+      viewSections: []
     })
   ).result.current.sectionRows
 }

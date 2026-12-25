@@ -3,7 +3,25 @@ import { callHostRoute, HostRouteUnverifiableError } from '@/runtime/host-route-
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { LOOPS_CHANNELS, type IterationDetail, type LoopsApi } from '../../../shared/fork-loops/api'
-import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import {
+  ADAPTIVE_LOOP_CHANNELS,
+  type AdaptiveLoopApi
+} from '../../../shared/fork-loops/adaptive-loop-api'
+import {
+  LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
+  LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_DECISIONS_RUNTIME_CAPABILITY,
+  LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+} from '../../../shared/fork-loops/capability'
+import {
+  LOOP_CHECKPOINT_CHANNELS,
+  type LoopCheckpointApi
+} from '../../../shared/fork-loops/loop-checkpoint-api'
+import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
+import { missingLoopSettingCapability } from '../../../shared/fork-loops/loop-config-capabilities'
+import type { LoopEditPatch, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -31,10 +49,14 @@ export type LoopHostApi = Pick<
   | 'detach'
   | 'openTab'
   | 'iterations'
->
+> &
+  AdaptiveLoopApi &
+  LoopCheckpointApi
 
 // each iteration can carry a 16 KiB output tail
 const PAIRED_ITERATIONS_LIMIT = 50
+// a little longer than the host gives its model call
+const DRAFT_TIMEOUT_MS = 130_000
 
 function failureText(error: unknown): string {
   const { code, message } = toRemoteRuntimeClientErrorLike(error)
@@ -63,12 +85,19 @@ function failureText(error: unknown): string {
 async function callPairedHost<TResult>(
   environmentId: string,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  /** False when the host lacks what the request needs, so it's never sent to be dropped. */
+  isSupported: (capabilities: readonly string[]) => boolean = () => true,
+  timeoutMs?: number
 ): Promise<TResult> {
   const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
   const blocked = loopContactBlock(loopHostContact(entry))
   if (blocked) {
     throw new Error(loopActionBlockText(blocked))
+  }
+  const status = liveRuntimeHostStatus(runtimeHostContactForEntry(entry))
+  if (!isSupported(status?.capabilities ?? [])) {
+    throw new Error(loopActionBlockText('host-too-old'))
   }
   try {
     return await callHostRoute<TResult>(
@@ -76,8 +105,8 @@ async function callPairedHost<TResult>(
       method,
       params,
       {
-        expectedEnvironmentRuntimeId: liveRuntimeHostStatus(runtimeHostContactForEntry(entry))
-          ?.runtimeId
+        expectedEnvironmentRuntimeId: status?.runtimeId,
+        ...(timeoutMs === undefined ? {} : { timeoutMs })
       }
     )
   } catch (error) {
@@ -86,9 +115,13 @@ async function callPairedHost<TResult>(
 }
 
 function pairedLoopHostApi(environmentId: string): LoopHostApi {
-  const act = async (method: string, params: Record<string, unknown>): Promise<LoopSnapshot> => {
+  const act = async (
+    method: string,
+    params: Record<string, unknown>,
+    isSupported?: (capabilities: readonly string[]) => boolean
+  ): Promise<LoopSnapshot> => {
     try {
-      const loop = await callPairedHost<LoopSnapshot>(environmentId, method, params)
+      const loop = await callPairedHost<LoopSnapshot>(environmentId, method, params, isSupported)
       recordPairedLoop(environmentId, loop)
       return loop
     } finally {
@@ -96,14 +129,34 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
       refreshPairedLoops(environmentId)
     }
   }
+  const actOnCheckpoints = async <TResult>(
+    method: string,
+    params: Record<string, unknown>,
+    capability: string
+  ): Promise<TResult> => {
+    try {
+      return await callPairedHost<TResult>(environmentId, method, params, supports(capability))
+    } finally {
+      refreshPairedLoops(environmentId)
+    }
+  }
+  const supports =
+    (capability: string) =>
+    (capabilities: readonly string[]): boolean =>
+      capabilities.includes(capability)
+  const acceptsSettings =
+    (settings: Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>) =>
+    (capabilities: readonly string[]): boolean =>
+      missingLoopSettingCapability(settings, capabilities) === null
   return {
-    create: (input) => act(LOOPS_CHANNELS.create, input),
+    create: (input) => act(LOOPS_CHANNELS.create, input, acceptsSettings(input.config)),
     get: (loopId) => callPairedHost<LoopSnapshot>(environmentId, LOOPS_CHANNELS.get, { loopId }),
     pause: (loopId, mode) => act(LOOPS_CHANNELS.pause, { loopId, mode }),
     resume: (loopId, opts) => act(LOOPS_CHANNELS.resume, { loopId, ...opts }),
     stop: (loopId, mode) => act(LOOPS_CHANNELS.stop, { loopId, mode }),
     steer: (loopId, text) => act(LOOPS_CHANNELS.steer, { loopId, text }),
-    edit: (loopId, patch) => act(LOOPS_CHANNELS.edit, { loopId, patch }),
+    edit: (loopId, patch, opts) =>
+      act(LOOPS_CHANNELS.edit, { loopId, patch, ...opts }, acceptsSettings(patch)),
     queue: (loopId, op) => act(LOOPS_CHANNELS.queue, { loopId, op }),
     detach: (loopId) => act(LOOPS_CHANNELS.detach, { loopId }),
     openTab: (loopId) => act(LOOPS_CHANNELS.openTab, { loopId }),
@@ -112,8 +165,83 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         loopId,
         limit: PAIRED_ITERATIONS_LIMIT,
         ...opts
-      })
+      }),
+    budget: (loopId) =>
+      callPairedHost(
+        environmentId,
+        ADAPTIVE_LOOP_CHANNELS.budget,
+        { loopId },
+        supports(LOOPS_BUDGET_RUNTIME_CAPABILITY)
+      ),
+    acceptUnmeasured: (params) =>
+      act(
+        ADAPTIVE_LOOP_CHANNELS.acceptUnmeasured,
+        params,
+        supports(LOOPS_BUDGET_RUNTIME_CAPABILITY)
+      ),
+    attempts: (loopId, opts) =>
+      callPairedHost(
+        environmentId,
+        ADAPTIVE_LOOP_CHANNELS.attempts,
+        { loopId, ...opts },
+        supports(LOOPS_ATTEMPTS_RUNTIME_CAPABILITY)
+      ),
+    decide: (params) =>
+      act(ADAPTIVE_LOOP_CHANNELS.decide, params, supports(LOOPS_DECISIONS_RUNTIME_CAPABILITY)),
+    draftObjective: (params) =>
+      callPairedHost(
+        environmentId,
+        ADAPTIVE_LOOP_CHANNELS.draftObjective,
+        params,
+        supports(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
+        DRAFT_TIMEOUT_MS
+      ),
+    checkpoints: (loopId) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.list,
+        { loopId },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    chooseCheckpoint: (loopId, checkpoint) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.choose,
+        { loopId, checkpoint },
+        LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+      ),
+    previewRestore: (loopId, checkpoint) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.preview,
+        { loopId, checkpoint },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    applyRestore: (loopId, selection) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.apply,
+        { loopId, ...selection },
+        LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
+      )
   }
+}
+
+/**
+ * The revision the user acted on, as the optional last argument of a call. Empty for a host that
+ * doesn't check it, whose strict request schema would refuse the extra field.
+ */
+export function withRevision(
+  revisions: LoopRevisions | undefined,
+  counter: keyof LoopRevisions,
+  capabilities: readonly string[] | null,
+  options?: { addIterations: number }
+): [] | [{ addIterations?: number; expectedRevision?: number }] {
+  const revision = capabilities?.includes(LOOPS_DECISIONS_RUNTIME_CAPABILITY)
+    ? revisions?.[counter]
+    : undefined
+  if (revision === undefined) {
+    return options ? [options] : []
+  }
+  return [{ ...options, expectedRevision: revision }]
 }
 
 export function loopHostApi(target: RuntimeClientTarget): LoopHostApi {

@@ -112,6 +112,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     const principal = devicePrincipalOf(device)
+    const binding = authenticatedSocket?.device ?? {
+      deviceId: device.deviceId,
+      credentialRevision: principal.credentialRevision,
+      deviceToken: token ?? undefined
+    }
     // Why: the dispatcher enforces this scope's permissions; it never trusts a request field.
     const callerScope = callerScopeOf(device)
 
@@ -201,6 +206,10 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         callerScope,
         clientCapabilities: authenticatedSocket?.clientCapabilities,
         authenticatedCredential: token ?? undefined,
+        pairedAccess: {
+          credentialRevision: principal.credentialRevision,
+          isCurrent: () => Boolean(this.deviceRegistry?.resolveAuthenticatedPrincipal(binding))
+        },
         updateClientCapabilities:
           authenticatedSocket && device.scope === 'mobile'
             ? (clientCapabilities) => {

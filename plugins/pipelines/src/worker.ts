@@ -2,6 +2,8 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { withStageCompletions } from './history/stage-completion'
+import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -10,13 +12,14 @@ import {
   registerProviderCommands,
   type OpenedPluginContext
 } from './worker-providers'
+import { reportRunChanges } from './worker-live-runs'
 import { dispatchPipelineTools } from './worker-tools'
 import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
+import { resumeWaitingStages } from './engine/waiting-stage-resume'
 import { advanceStageFromRequest } from './stage-advance-request'
-import { startWaitingOneOffStageAgents } from './one-off/one-off-stage-launch'
 import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
@@ -43,7 +46,8 @@ async function openContextDb(context: Context): Promise<OpenedPluginContext> {
       if (disposed) {
         throw new Error('stale_generation')
       }
-    }
+    },
+    onRunChanges: (changes) => reportRunChanges(context, changes)
   })
   const runs = new PipelineRunStore(db)
   return {
@@ -106,7 +110,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     })
     .parse(rawInput)
   const opened = await openContextDb(context)
-  const { db, library, history, approved } = opened
+  const { db, library, history, runs, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
     if (input.view === 'test-commands') {
@@ -170,7 +174,10 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      return history.getRunDetail(projectKey, input.runId)
+      return withStageCompletions(
+        history.getRunDetail(projectKey, input.runId),
+        runs.getRun(projectKey, input.runId)
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -374,7 +381,8 @@ export default definePlugin({
       if (!parsed.success || disposed) {
         return { ok: true }
       }
-      const deadline = Date.now() + 20_000
+      // scope work ends early so usage always has the rest of the 20 s tick.
+      const deadline = Date.now() + 15_000
       await context.jobs.checkpoint({
         lease: parsed.data.lease,
         checkpoint: { lastTickAt: Date.now() },
@@ -386,14 +394,7 @@ export default definePlugin({
         requests: {
           ...context.requests,
           send: (input) => withinScopeSyncDeadline(deadline, () => context.requests.send(input))
-        },
-        agentUsage: context.agentUsage
-          ? {
-              ...context.agentUsage,
-              changes: (input) =>
-                withinScopeSyncDeadline(deadline, () => context.agentUsage.changes(input))
-            }
-          : context.agentUsage
+        }
       }
       const catalog = await withinScopeSyncDeadline(deadline, () =>
         context.projects.catalog()
@@ -408,7 +409,8 @@ export default definePlugin({
               if (disposed) {
                 throw new Error('stale_generation')
               }
-            }
+            },
+            onRunChanges: (changes) => reportRunChanges(context, changes)
           })
           try {
             const runs = new PipelineRunStore(db)
@@ -433,22 +435,33 @@ export default definePlugin({
                     console.error('Could not sync pipeline scope events', projectKey, error)
                   }
                   try {
-                    await startWaitingOneOffStageAgents(
-                      projectKey,
-                      { runs, engine, scope },
-                      deadline
-                    )
+                    await resumeWaitingStages(projectKey, { runs, engine, scope }, deadline)
                   } catch (error) {
-                    console.error('Could not start waiting one-off stage agents', projectKey, error)
+                    console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }
                 })
               )
             }
+            // timed from here, so a slow workstream provider can't use up usage's share.
+            const usageDeadline = Date.now() + 5_000
+            const usageContext: Context = {
+              ...context,
+              agentUsage: context.agentUsage
+                ? {
+                    ...context.agentUsage,
+                    changes: (input) =>
+                      withinScopeSyncDeadline(usageDeadline, () =>
+                        context.agentUsage.changes(input)
+                      )
+                  }
+                : context.agentUsage
+            }
             for (const projectKey of catalog.approved) {
-              if (Date.now() >= deadline) {
+              if (Date.now() >= usageDeadline) {
                 break
               }
-              await syncProjectUsage(syncContext, runs.history, projectKey, deadline)
+              await syncProjectUsage(usageContext, runs.history, projectKey, usageDeadline)
+              await recheckProjectUsage(usageContext, db, runs.history, projectKey)
             }
             // Last, so slow repositories can't hold up any project's answers or costs.
             for (const projectKey of catalog.approved) {

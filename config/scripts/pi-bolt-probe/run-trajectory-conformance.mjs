@@ -19,11 +19,8 @@ const USAGE = { input_tokens: 1200, output_tokens: 40, cache_read_input_tokens: 
 /** Dollars for a million tokens. Pi has no price, and so no cost, for a model without them. */
 const PRICED = { cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } }
 
-/** The suite's story counts the reading and the command. Pi also edits and starts a child with a call
- *  each, and the trace must count every call. */
-const COUNTED_DIFFERENTLY = {
-  success: ['calls: expected {"success":2}, got {"success":4}']
-}
+/** Pi edits and starts a child with a call each. */
+const ALSO_CALLS = ['edit', 'child-outcome']
 
 const started = (chat, count) =>
   eventually(
@@ -146,6 +143,7 @@ async function runTrajectoryConformance(command, print = console.log) {
           scenario,
           reads,
           unsupported,
+          alsoCalls: ALSO_CALLS,
           privateText
         })
         for (const { finding, status, detail } of findings) {
@@ -154,7 +152,7 @@ async function runTrajectoryConformance(command, print = console.log) {
         const having = (status) => findings.filter((finding) => finding.status === status)
         assert.deepEqual(
           having('mismatch').map(({ finding, detail }) => `${finding}: ${detail}`),
-          COUNTED_DIFFERENTLY[name] ?? []
+          []
         )
         assert.deepEqual(
           having('unknown').map(({ signal }) => signal),

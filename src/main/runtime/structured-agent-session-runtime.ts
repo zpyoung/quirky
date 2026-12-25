@@ -145,6 +145,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The agent-status store; see `StructuredAgentSessionHostDeps.statusSink`. */
   statusSink?: StructuredAgentSessionHostDeps['statusSink']
   conversationNaming?: StructuredAgentSessionHostDeps['conversationNaming']
+  /** See `StructuredAgentSessionHostDeps.takesViewAnswers`. */
+  takesViewAnswers?: StructuredAgentSessionHostDeps['takesViewAnswers']
   /** See `StructuredAgentSessionHostDeps.hasOpenDispatch`. */
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
   chatAccounts?: StructuredAgentSessionHostDeps['chatAccounts']
@@ -431,6 +433,7 @@ async function installOnJournal(
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming ? { conversationNaming: deps.conversationNaming } : {}),
+    ...(deps.takesViewAnswers ? { takesViewAnswers: deps.takesViewAnswers } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),

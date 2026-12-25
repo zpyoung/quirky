@@ -9,7 +9,7 @@ import {
 } from '../../shared/plugins/live-resources'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { openLiveResource, type LiveResourcePorts } from './plugin-live-resources'
-import { PluginLiveSubscriptions, type LiveResourceSubscription } from './plugin-live-subscriptions'
+import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
 
 /** How long a worker may go without asking for the next frame before its subscription ends. */
 export const LIVE_SUBSCRIPTION_LEASE_MS = 60_000
@@ -35,12 +35,12 @@ function principalOf(caller: PluginInvocation | undefined): string {
 
 /** Answers plugin workers. They ask for each frame, so one that stops asking holds nothing. */
 export class PluginLiveResourceLeases {
-  private readonly subscriptions: PluginLiveSubscriptions
   private readonly leases = new Map<string, Lease>()
 
-  constructor(private readonly ports: LiveResourcePorts) {
-    this.subscriptions = new PluginLiveSubscriptions(ports)
-  }
+  constructor(
+    private readonly ports: LiveResourcePorts,
+    private readonly subscriptions: PluginLiveSubscriptions
+  ) {}
 
   async dispatch(
     plugin: ValidDiscoveredPlugin,
@@ -70,7 +70,6 @@ export class PluginLiveResourceLeases {
     }
   }
 
-  /** Call after the approved plugins, their generations or their project grants changed. */
   reconcile(): void {
     for (const [id, { pluginKey, generation }] of this.leases) {
       // The new worker never saw this ID, so nothing can ask for its frames again.
@@ -78,14 +77,12 @@ export class PluginLiveResourceLeases {
         this.end(id)
       }
     }
-    this.subscriptions.reconcile()
   }
 
   close(): void {
     for (const id of this.leases.keys()) {
       this.end(id)
     }
-    this.subscriptions.close()
   }
 
   private async subscribe(
@@ -102,6 +99,7 @@ export class PluginLiveResourceLeases {
       {
         readerKey: pluginKey,
         principal,
+        audience: 'host',
         isCurrent: () => this.ports.find(pluginKey)?.generation === generation
       },
       target,

@@ -8,7 +8,8 @@ import type {
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/desktop-renderer-runtime-capabilities'
-import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from '../../../../shared/agent-session-view-reply-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
 import { storedVisual } from '../../../../shared/view-spec/view-interaction.test-fixture'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { validateViewSpec } from '../../../../shared/view-spec/view-spec-validation'
@@ -120,13 +121,8 @@ describe('v1 chat item capability at the RPC boundary', () => {
       return item.body
     }
 
-    it.each([
-      ['an older client', CURRENT_CLIENT],
-      [
-        'this desktop build',
-        { clientKind: 'runtime', clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES }
-      ]
-    ] as const)('reaches %s as a read-only summary on every read', (_label, ctx) => {
+    it('reaches a client that cannot draw the controls as a read-only summary on every read', () => {
+      const ctx = CURRENT_CLIENT
       const event = projectV1ItemEvent(ctx, {
         ...batch,
         batch: { ...batch.batch, items: [visual] }
@@ -148,15 +144,14 @@ describe('v1 chat item capability at the RPC boundary', () => {
       }
     })
 
-    it('reaches a client that draws the controls untouched', () => {
-      const ctx = {
-        ...CURRENT_CLIENT,
-        clientCapabilities: [
-          ...CURRENT_CLIENT.clientCapabilities,
-          AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
-        ]
-      }
-      expect(projectV1Item(ctx, visual)).toBe(visual)
+    it.each([
+      ['this desktop, on its own host', DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES],
+      [
+        'this desktop, on a paired host',
+        remoteRuntimeClientCapabilities(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
+      ]
+    ] as const)('reaches %s, which draws the controls, untouched', (_label, clientCapabilities) => {
+      expect(projectV1Item({ clientKind: 'runtime', clientCapabilities }, visual)).toBe(visual)
     })
 
     it('leaves a passive view and a shortened one, which is read again whole, as they are', () => {

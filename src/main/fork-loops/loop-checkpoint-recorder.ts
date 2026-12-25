@@ -9,6 +9,8 @@ import type { LoopRestores } from './loop-restores'
 import type { StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import { readOutputs } from './loop-output-files'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
+import { restoreProposalOf } from './loop-restore-decision'
 import type { LoopWorkspaceWriters } from './loop-workspace-writers'
 
 /** What a loop's driver needs to keep checkpoints; absent on a host that has nowhere to put them. */
@@ -17,7 +19,7 @@ export type LoopCheckpointRecording = {
   restores: LoopRestores
   store: Pick<
     LoopCheckpointStore,
-    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'withdraw' | 'listRestores'
+    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'listRestores'
   >
   writers: LoopWorkspaceWriters
 }
@@ -28,7 +30,8 @@ export type CheckpointDecision =
   | { kind: 'proceed' }
   | { kind: 'overtaken' }
   | { kind: 'restored' }
-  | { kind: 'pause'; detail: string }
+  /** With a proposal, the loop's owner is asked about it. */
+  | { kind: 'pause'; detail: string; proposal?: LoopDecisionProposal }
 
 function measureOf({ metrics }: StoredCheckpoint): string {
   if (metrics === null) {
@@ -59,9 +62,7 @@ export class LoopCheckpointRecorder {
     if (!ctx.loop.config.checkpoints) {
       return
     }
-    if (this.step?.n === ctx.n && this.step.attempt === ctx.attempt) {
-      store.dropStep(this.loopId, this.step.seq)
-    }
+    this.promptNotSent(ctx)
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
     if (ctx.loop.paneKey) {
       this.panes.add(ctx.loop.paneKey)
@@ -72,6 +73,14 @@ export class LoopCheckpointRecorder {
       attempt: ctx.attempt,
       // asked now as well, because an agent that closes meanwhile is not listed at the end
       others: writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
+    }
+  }
+
+  /** Nothing reached the agent, so the step opened for `ctx` describes no work. */
+  promptNotSent(ctx: IterationContext): void {
+    if (this.step?.n === ctx.n && this.step.attempt === ctx.attempt) {
+      this.deps.checkpoints.store.dropStep(this.loopId, this.step.seq)
+      this.step = null
     }
   }
 
@@ -121,7 +130,7 @@ export class LoopCheckpointRecorder {
     stands(): boolean
   }): Promise<CheckpointDecision> {
     const { loop, input, action, explanation, iteration, workspaceInput } = args
-    const { checkpoints, restores, store } = this.deps.checkpoints
+    const { checkpoints, restores } = this.deps.checkpoints
     const policy = loop.config.checkpoints
     const { scope } = explanation
     if (!policy || scope === null || action.kind === 'observe') {
@@ -135,6 +144,9 @@ export class LoopCheckpointRecorder {
       iteration,
       input: workspaceInput,
       explanation,
+      observations: (input.adaptive?.observations ?? []).filter(({ seq }) =>
+        explanation.evidence.includes(seq)
+      ),
       protectedPathHits,
       uncheckedAttempt: hasUncheckedAttempt(input)
     }
@@ -170,7 +182,7 @@ export class LoopCheckpointRecorder {
       if (!restored || !latest || !(await checkpoints.sameFiles(loop, restored, latest))) {
         return { kind: 'proceed' }
       }
-      store.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
+      checkpoints.withdraw(this.loopId, verdict.checkpoint, 'its result was not reproduced')
       return {
         kind: 'pause',
         detail: `checkpoint ${verdict.checkpoint} was restored, but its result was not reproduced; it no longer counts as the best`
@@ -180,7 +192,8 @@ export class LoopCheckpointRecorder {
     if (!best) {
       return { kind: 'proceed' }
     }
-    const worse = `${verdict.worseIterations} iteration(s) ended worse than checkpoint ${best.seq}${measureOf(best)}`
+    const named = `checkpoint ${best.seq}${measureOf(best)}`
+    const worse = `${verdict.worseIterations} iteration(s) ended worse than ${named}`
     const recovery = await checkpoints.recoveryOf(loop, best)
     if (recovery.state === 'none') {
       return {
@@ -188,15 +201,28 @@ export class LoopCheckpointRecorder {
         detail: `${worse}, which cannot be restored: ${recovery.reasons.join('; ')}`
       }
     }
-    if (policy.recovery === 'ask') {
+    // going back by itself could undo the result the owner chose
+    const mayGoBack = (): boolean => !checkpoints.hasChoice(this.loopId)
+    if (policy.recovery === 'ask' || !mayGoBack()) {
+      const preview =
+        this.deps.propose &&
+        (await restores.preview(loop, best.seq).catch((error: unknown) => {
+          console.warn('[loops] could not preview a restore to ask about:', error)
+        }))
+      const proposal =
+        preview && restoreProposalOf({ loop, preview, checkpoint: named, reason: worse, iteration })
+      if (proposal) {
+        return { kind: 'pause', detail: worse, proposal }
+      }
       return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
     }
+    const stands = (): boolean => args.stands() && mayGoBack()
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
-      stands: args.stands,
+      stands,
       reference: checkpoints.referenceTo(loop, best)
     })
-    if (restore.state !== 'applied' && !args.stands()) {
+    if (restore.state !== 'applied' && !stands()) {
       return { kind: 'overtaken' }
     }
     return restore.state === 'applied'

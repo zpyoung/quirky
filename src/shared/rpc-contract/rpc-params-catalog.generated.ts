@@ -41,6 +41,13 @@ import {
   WatcherCommandRequestSchema,
   WatcherTargetSchema
 } from '../fork-heimdall/api'
+import {
+  LoopAcceptUnmeasuredParamsSchema,
+  LoopAttemptsParamsSchema,
+  LoopBudgetParamsSchema,
+  LoopDecideParamsSchema,
+  LoopDraftObjectiveParamsSchema
+} from '../fork-loops/adaptive-loop-api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
@@ -731,6 +738,9 @@ import {
   PluginDecideApprovalParams,
   PluginGrantProjectsParams,
   PluginInvokeCommandParams,
+  PluginLiveResourceAcknowledgeParams,
+  PluginLiveResourceReleaseParams,
+  PluginLiveResourceSubscribeParams,
   PluginManageParams,
   PluginPanelPushSubscribeParams,
   PluginReadExportParams,
@@ -1632,7 +1642,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.teamStates': TeamId,
   'linear.testConnection': WorkspaceSelection,
   'linear.updateIssue': IssueUpdateOfLinearParams,
+  'loops:acceptUnmeasured': LoopAcceptUnmeasuredParamsSchema,
+  'loops:attempts': LoopAttemptsParamsSchema,
+  'loops:budget': LoopBudgetParamsSchema,
   'loops:create': LoopCreateInputSchema,
+  'loops:decide': LoopDecideParamsSchema,
+  'loops:draftObjective': LoopDraftObjectiveParamsSchema,
   'managedRuntime.cancel': ManagedRuntimeCancelParams,
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
@@ -1798,6 +1813,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.list': null,
   'plugins.listActions': null,
   'plugins.listExports': null,
+  'plugins.liveResources.acknowledge': PluginLiveResourceAcknowledgeParams,
+  'plugins.liveResources.release': PluginLiveResourceReleaseParams,
+  'plugins.liveResources.subscribe': PluginLiveResourceSubscribeParams,
   'plugins.manage': PluginManageParams,
   'plugins.mobile.catalog': null,
   'plugins.mobile.panelAction': MobilePluginPanelAction,
@@ -2059,6 +2077,7 @@ export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'loops:applyRestore',
   'loops:bindTab',
   'loops:checkpoints',
+  'loops:chooseCheckpoint',
   'loops:detach',
   'loops:edit',
   'loops:exportCheckpoint',

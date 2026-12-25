@@ -4,18 +4,28 @@ import {
   type WorkspaceViewActivityFilters
 } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/workspace-row-filters'
+import type {
+  SavedWorkspaceView,
+  WorkspaceViewSection
+} from '../../../../../shared/workspace-view/workspace-view-ui'
 
 const store = vi.hoisted(() => ({
   patches: new Array<unknown>(),
   clearSidebarFilters: vi.fn(),
-  setSavedWorkspaceViews: vi.fn()
+  setSavedWorkspaceViews: vi.fn(),
+  savedViews: new Array<SavedWorkspaceView>(),
+  sections: new Array<WorkspaceViewSection>()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      savedWorkspaceViews: [],
-      setSavedWorkspaceViews: store.setSavedWorkspaceViews
+      savedWorkspaceViews: store.savedViews,
+      setSavedWorkspaceViews: store.setSavedWorkspaceViews,
+      workspaceViewSections: store.sections,
+      setWorkspaceViewSections: (sections: WorkspaceViewSection[]) => {
+        store.sections = sections
+      }
     })
   }
 }))
@@ -29,8 +39,12 @@ vi.mock('../sidebar-filter-actions', () => ({
 import {
   clearOneWindowViewFilter,
   clearWindowViewFilters,
+  deleteSavedView,
+  removeViewSection,
+  renameSavedView,
   revertWindowView,
-  saveWindowViewAsNew
+  saveWindowViewAsNew,
+  showSavedViewAsSection
 } from './workspace-view-actions'
 import { useWorkspaceViewWindowStore } from './workspace-view-window-store'
 
@@ -46,6 +60,8 @@ beforeEach(() => {
   store.patches.length = 0
   store.clearSidebarFilters.mockClear()
   store.setSavedWorkspaceViews.mockClear()
+  store.savedViews = []
+  store.sections = []
   useWorkspaceViewWindowStore.setState({ activeViewId: 'all', drafts: {}, showArchived: false })
 })
 
@@ -208,5 +224,55 @@ describe('saving as a new view', () => {
       false
     )
     expect(saved?.filters.hideSleepingWorkspaces).toBe(true)
+  })
+})
+
+describe('sections on All', () => {
+  const view = (id: string, name: string): SavedWorkspaceView => ({
+    id,
+    name,
+    starred: false,
+    filters: NO_WORKSPACE_ROW_FILTERS,
+    groupBy: 'none',
+    sortBy: 'recent',
+    createdAt: 0
+  })
+
+  beforeEach(() => {
+    store.savedViews = [view('v1', 'Urgent'), view('v2', 'Docs')]
+  })
+
+  it('lists views in the order they were added, each once, without opening one', () => {
+    showSavedViewAsSection('v2')
+    showSavedViewAsSection('v1')
+    showSavedViewAsSection('v2')
+    showSavedViewAsSection('gone')
+
+    expect(store.sections).toEqual([
+      { viewId: 'v2', name: 'Docs' },
+      { viewId: 'v1', name: 'Urgent' }
+    ])
+    expect(useWorkspaceViewWindowStore.getState().activeViewId).toBe('all')
+  })
+
+  it('removes a section and leaves its view saved', () => {
+    store.sections = [
+      { viewId: 'v1', name: 'Urgent' },
+      { viewId: 'v2', name: 'Docs' }
+    ]
+    removeViewSection('v1')
+
+    expect(store.sections).toEqual([{ viewId: 'v2', name: 'Docs' }])
+    expect(store.setSavedWorkspaceViews).not.toHaveBeenCalled()
+  })
+
+  it('keeps the section of a deleted view under the name it was last renamed to', () => {
+    showSavedViewAsSection('v1')
+    renameSavedView('v1', ' On fire ')
+    expect(store.sections).toEqual([{ viewId: 'v1', name: 'On fire' }])
+
+    store.savedViews = [view('v1', 'Renamed elsewhere')]
+    deleteSavedView('v1')
+    expect(store.sections).toEqual([{ viewId: 'v1', name: 'Renamed elsewhere' }])
   })
 })

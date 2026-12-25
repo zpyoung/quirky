@@ -4,7 +4,7 @@ import type {
   ChatContextBudget,
   ChatContextInspection
 } from '../../../../../shared/chat-context/chat-context'
-import { partWords, tokenWords } from './chat-context-words'
+import { partWords, sendsPins, tokenWords } from './chat-context-words'
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -50,7 +50,7 @@ export function ChatContextRequests({
 }): React.JSX.Element {
   const { budget, lastRequest, nextDigest, standing } = context
   const overflow = overflowWords(budget)
-  const sending = standing.state === 'on' || standing.state === 'waiting'
+  const sending = sendsPins(standing)
   return (
     <>
       <section className="space-y-2 text-xs" data-chat-context-next="">

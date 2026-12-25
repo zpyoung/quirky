@@ -131,6 +131,18 @@ describe('revising a view that asks for a decision', () => {
     expect(await onlyView()).toEqual(newer)
   })
 
+  it('logs which command was refused and why, and nothing the view or the change says', async () => {
+    const viewId = await openView(DECISION)
+    await viewFailure(writeView('patch', { viewId, patch: retitle('Late'), expectedVersion: 7 }))
+
+    const refusals = hostTestState().log.entries.filter(
+      ({ fields }) => fields.scope === 'view-publish'
+    )
+    expect(refusals.map(({ fields }) => fields)).toEqual([
+      { scope: 'view-publish', method: 'agentSession.view.patch', reason: 'stale-version' }
+    ])
+  })
+
   it('lets one of two racing revisions of version 1 through', async () => {
     const viewId = await openView(DECISION)
 
