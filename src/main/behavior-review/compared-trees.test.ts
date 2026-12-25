@@ -1,14 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
-import type { ReviewComparison } from '../../shared/rpc-contract/review-behavior-params'
-import { ComparedTreesReader, type ComparedTrees } from './compared-trees'
+import { ComparedTreesReader, type ComparedTrees, type PinnedComparison } from './compared-trees'
 import { reviewRepository } from './review-repository.test-fixture'
 
 const { signal } = new AbortController()
 
 async function read(
   cwd: string,
-  comparison: ReviewComparison,
+  comparison: PinnedComparison,
   reader = new ComparedTreesReader()
 ): Promise<ComparedTrees> {
   const found = await reader.read(cwd, comparison, signal)

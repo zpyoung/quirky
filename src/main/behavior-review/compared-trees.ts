@@ -20,16 +20,15 @@ export type ComparedTrees = {
   /** Files that differ, a renamed one by both of its names. */
   paths: string[]
 }
+/** A comparison that names two versions. */
+export type PinnedComparison = Exclude<ReviewComparison, { mode: 'unpinned' }>
 export type ReviewRefs = { base: string; head: string }
 
 async function versionsOf(
   cwd: string,
-  comparison: ReviewComparison,
+  comparison: PinnedComparison,
   signal: AbortSignal
 ): Promise<Omit<ComparedTrees, 'paths'> | BehaviorReviewUnavailable> {
-  if (comparison.mode === 'unpinned') {
-    return 'not-pinned'
-  }
   if (comparison.mode === 'snapshots') {
     const { before, after } = comparison
     const found = await findGitObjects(cwd, [before, after], signal)
@@ -67,7 +66,7 @@ export class ComparedTreesReader {
 
   async read(
     cwd: string,
-    comparison: ReviewComparison,
+    comparison: PinnedComparison,
     signal: AbortSignal
   ): Promise<ComparedTrees | BehaviorReviewUnavailable> {
     const key = JSON.stringify([cwd, comparison])
@@ -98,7 +97,7 @@ export class ComparedTreesReader {
   /** Whether the refs a comparison was read from stand for other code by now. */
   async moved(
     cwd: string,
-    comparison: ReviewComparison,
+    comparison: PinnedComparison,
     refs: ReviewRefs | undefined,
     pinned: ComparedTrees,
     signal: AbortSignal

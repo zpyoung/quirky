@@ -16,7 +16,7 @@ import {
   type AnalyzerPluginHost
 } from './analyzed-workspace'
 import type { BehaviorReviews } from './behavior-reviews'
-import type { ComparedTrees, ComparedTreesReader } from './compared-trees'
+import type { ComparedTrees, ComparedTreesReader, PinnedComparison } from './compared-trees'
 import { pinnedTreesRequest } from './pinned-trees-request'
 import { readTreeSource } from './tree-source'
 
@@ -29,7 +29,11 @@ export type ReviewBehaviorHost = {
   signal: AbortSignal
 }
 
-type Resolved = { workspace: AnalyzedWorkspace; trees: ComparedTrees }
+type Resolved = {
+  workspace: AnalyzedWorkspace
+  comparison: PinnedComparison
+  trees: ComparedTrees
+}
 
 /** The two trees a review compares, or why this reader can't have them. */
 async function resolved(
@@ -51,9 +55,12 @@ async function resolved(
   if (workspace.kind === 'folder') {
     return 'no-versions'
   }
+  if (comparison.mode === 'unpinned') {
+    return 'not-pinned'
+  }
   try {
     const found = await trees.read(workspace.path, comparison, signal)
-    return typeof found === 'string' ? found : { workspace, trees: found }
+    return typeof found === 'string' ? found : { workspace, comparison, trees: found }
   } catch {
     // Git's own message can hold a path.
     return 'failed'
@@ -72,10 +79,9 @@ export async function readReviewBehavior(
     const behavior: BehaviorReviewState = { state: 'unavailable', reason }
     return { version: 1, pinned: null, moved: false, behavior }
   }
-  const { workspace, trees } = found
+  const { workspace, comparison, trees } = found
   const { projectKey, workspaceId, repoId, path } = workspace
   const { base, head, paths } = trees
-  const { comparison, provider } = versions
   const moved = await host.trees
     .moved(path, comparison, refs, trees, host.signal)
     // Not being able to tell is no reason to vouch for the versions.
@@ -88,7 +94,7 @@ export async function readReviewBehavior(
   )
   return {
     version: 1,
-    pinned: { provider, repoId, workspaceId, mode: comparison.mode, base, head },
+    pinned: { provider: versions.provider, repoId, workspaceId, mode: comparison.mode, base, head },
     moved,
     behavior: await host.reviews.read(request, host.reader, { start, retry })
   }
