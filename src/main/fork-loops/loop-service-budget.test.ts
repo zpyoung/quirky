@@ -1,0 +1,384 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import type { LoopErrorCode } from '../../shared/fork-loops/loop-types'
+import { sessionReaderOf } from './loop-attempt-spending'
+import { createLoopBudgetOperations } from './loop-budget-operations'
+import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
+import type { LoopCaller } from './loop-caller'
+import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
+import { LoopService } from './loop-service'
+
+afterEach(closeHarnessDatabases)
+
+const DESKTOP: LoopCaller = { kind: 'desktop', paneKey: null, terminalHandle: null }
+const OWN_AGENT: LoopCaller = { kind: 'local-cli', paneKey: 'tab-0:leaf-0', terminalHandle: null }
+const NAMELESS_CLI: LoopCaller = { kind: 'local-cli', paneKey: null, terminalHandle: null }
+
+type Options = Parameters<typeof createHarness>[0]
+
+function createService(options: Options) {
+  const h = createHarness({
+    paid: true,
+    tree: () => 'same',
+    checks: Array(6).fill(FAIL),
+    ...options,
+    loop: { state: 'paused', pauseReason: 'user', ...options.loop }
+  })
+  const notify = vi.fn()
+  const service = new LoopService({
+    store: h.store,
+    runtime: h.runtime,
+    driverDeps: h.deps,
+    notify,
+    now: () => h.state.clock
+  })
+  return { h, service, notify }
+}
+
+const refusedWith = (code: LoopErrorCode) => expect.objectContaining({ code })
+
+describe('changing the limits of a loop', () => {
+  it('records each limit a person loosens, and none they tighten', async () => {
+    const { h, service } = createService({
+      config: adaptiveLoop({
+        caps: { maxIterations: 5, maxActiveMinutes: 30, maxCostUsd: 5 },
+        budget: { required: ['time'], finalChecks: { costUsd: 1 } }
+      })
+    })
+    await service.edit(
+      'loop-1',
+      { caps: { maxIterations: 6, maxCostUsd: 10 }, budget: { finalChecks: { costUsd: 0.5 } } },
+      {},
+      DESKTOP
+    )
+    const loosened = [
+      'raised the cost limit from $5.00 to $10.00',
+      'removed the time limit of 30 minutes',
+      'raised the iteration limit from 5 to 6',
+      'lowered the cost kept for final checks from $1.00 to $0.50',
+      'stopped requiring the time limit while work runs'
+    ]
+    const events = () => h.ledger.events('loop-1').map(({ detail, by }) => [by, detail])
+    expect(events().toReversed()).toEqual(loosened.map((detail) => ['desktop', detail]))
+
+    await service.edit('loop-1', { caps: { maxIterations: 4, maxCostUsd: 2 } }, {}, DESKTOP)
+    expect(events()).toHaveLength(loosened.length)
+  })
+
+  it('refuses to require a time limit on a host that cannot end a turn', async () => {
+    const { h, service } = createService({
+      config: adaptiveLoop({ caps: { maxActiveMinutes: 60 } })
+    })
+    Object.assign(h.runtime, { closeTerminalTab: undefined })
+    await expect(
+      service.edit('loop-1', { budget: { required: ['time'] } }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+
+  it('still renames a stored loop whose evaluator it would refuse today, and moves its cap', async () => {
+    const evaluated: AdaptiveLoopConfig = {
+      version: 1,
+      evidenceScope: 'loop',
+      objective: {
+        kind: 'complete',
+        signals: [
+          {
+            id: 'reads-well',
+            label: 'Reads well',
+            required: true,
+            runWhen: 'every-iteration',
+            probe: { kind: 'evaluator', condition: 'it reads well' }
+          }
+        ]
+      }
+    }
+    const { h, service } = createService({
+      config: adaptiveLoop({ adaptive: evaluated, caps: { maxCostUsd: 5 } }),
+      loop: { agent: 'codex' }
+    })
+    await service.edit('loop-1', { name: 'renamed' }, {}, DESKTOP)
+    await service.edit('loop-1', { caps: { maxCostUsd: 9 } }, {}, DESKTOP)
+    expect(h.row()).toMatchObject({ name: 'renamed', config: { caps: { maxCostUsd: 9 } } })
+
+    const plain = createService({
+      config: adaptiveLoop({ caps: { maxCostUsd: 5 } }),
+      loop: { agent: 'codex' }
+    })
+    await expect(
+      plain.service.edit('loop-1', { adaptive: evaluated }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+
+  it('records iterations added on resume', async () => {
+    const { h, service } = createService({ config: adaptiveLoop({ caps: { maxIterations: 1 } }) })
+    await service.resume('loop-1', { addIterations: 1 }, DESKTOP)
+    await vi.waitFor(() => expect(h.row().pauseReason).toBe('cap-iterations'))
+
+    expect(h.prompts).toHaveLength(2)
+    expect(h.ledger.events('loop-1').at(-1)).toMatchObject({
+      kind: 'granted',
+      by: 'desktop',
+      detail: 'raised the iteration limit from 1 to 2'
+    })
+  })
+
+  it('refuses a change made against settings that have moved', async () => {
+    const { h, service } = createService({ config: adaptiveLoop() })
+    const { action, config } = h.row().revisions
+    await expect(
+      service.edit('loop-1', { name: 'Renamed' }, { expectedRevision: config + 1 }, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_changed'))
+    await expect(
+      service.resume('loop-1', { expectedRevision: action + 1 }, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_changed'))
+    expect(h.prompts).toEqual([])
+  })
+
+  it('refuses a limit nothing can enforce', async () => {
+    const { h, service } = createService({ config: adaptiveLoop({ caps: { maxCostUsd: 5 } }) })
+    await expect(
+      service.edit('loop-1', { budget: { required: ['cost'] } }, {}, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_config_unsupported'))
+    expect(h.row().config.budget).toBeUndefined()
+  })
+
+  it('opens the budget of a loop that becomes adaptive with what it had spent', async () => {
+    const { service } = createService({
+      loop: { iterationsCompleted: 2, activeMs: 120_000, costUsd: 0.5 }
+    })
+    expect(service.get('loop-1')?.budget).toBeUndefined()
+    const adaptive = await service.edit('loop-1', { adaptive: TESTS_PASS, done: {} }, {}, DESKTOP)
+    expect(adaptive).toMatchObject({
+      activeMs: 120_000,
+      costUsd: 0.5,
+      budget: {
+        iterations: { used: 2 },
+        activeMs: { spent: 120_000 },
+        costMicros: { spent: 500_000 },
+        unmeasured: []
+      }
+    })
+  })
+})
+
+describe("a loop's own agent", () => {
+  const caps = { maxIterations: 5 }
+
+  it('can lower a limit of a Standard loop but not loosen one', async () => {
+    const { h, service } = createService({ config: { caps } })
+    await expect(
+      service.edit('loop-1', { caps: { maxIterations: 6 } }, {}, OWN_AGENT)
+    ).rejects.toEqual(refusedWith('loop_limit_refused'))
+    await expect(service.resume('loop-1', { addIterations: 1 }, OWN_AGENT)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    expect(h.row()).toMatchObject({ state: 'paused', config: { caps } })
+    await service.edit('loop-1', { caps: { maxIterations: 3 } }, {}, OWN_AGENT)
+    expect(h.row().config.caps).toEqual({ maxIterations: 3 })
+  })
+
+  it('can change nothing about an adaptive loop', async () => {
+    const { h, service } = createService({ config: adaptiveLoop({ caps }) })
+    await expect(
+      service.edit('loop-1', { caps: { maxIterations: 3 } }, {}, OWN_AGENT)
+    ).rejects.toEqual(refusedWith('loop_limit_refused'))
+    expect(h.row().config.caps).toEqual(caps)
+  })
+
+  it.each(['protected-path', 'user', 'no-progress', 'agent-blocked'] as const)(
+    'can not resume an adaptive loop past a %s pause, and a person can',
+    async (pauseReason) => {
+      const { h, service } = createService({
+        config: adaptiveLoop({ caps: { maxIterations: 1 } }),
+        loop: { pauseReason }
+      })
+      await expect(service.resume('loop-1', {}, OWN_AGENT)).rejects.toEqual(
+        refusedWith('loop_limit_refused')
+      )
+      expect(h.row()).toMatchObject({ state: 'paused', pauseReason })
+      await expect(service.resume('loop-1', {}, DESKTOP)).resolves.toMatchObject({
+        state: 'running'
+      })
+      await service.shutdown()
+    }
+  )
+
+  it('can not give an adaptive loop more queued work, and a person can', async () => {
+    const add = { op: 'add', body: 'more' } as const
+    const { h, service } = createService({ config: adaptiveLoop({ caps }) })
+    await expect(service.queue('loop-1', add, OWN_AGENT)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    expect(h.store.listQueue('loop-1')).toEqual([])
+    await expect(service.queue('loop-1', add, DESKTOP)).resolves.toMatchObject({
+      queue: [{ body: 'more' }]
+    })
+  })
+
+  it('still manages the queue of its Standard loop', async () => {
+    const { service } = createService({ config: { caps } })
+    await expect(
+      service.queue('loop-1', { op: 'add', body: 'more' }, OWN_AGENT)
+    ).resolves.toMatchObject({ queue: [{ body: 'more' }] })
+  })
+
+  it('may be behind a CLI call that names no terminal while an iteration runs', async () => {
+    const { h, service } = createService({ config: adaptiveLoop({ caps }) })
+    h.steps.push(
+      ({ signal }) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () => resolve({ kind: 'aborted' }))
+        })
+    )
+    await service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() => expect(h.observeIteration).toHaveBeenCalled())
+    const raise = (caller: LoopCaller) =>
+      service.edit('loop-1', { caps: { maxIterations: 6 } }, {}, caller)
+
+    await expect(raise(NAMELESS_CLI)).rejects.toEqual(refusedWith('loop_limit_refused'))
+    await expect(raise(DESKTOP)).resolves.toMatchObject({ config: { caps: { maxIterations: 6 } } })
+    await service.shutdown()
+  })
+})
+
+it('carries one budget from three failed iterations through a cap and a restart to success', async () => {
+  const first = createService({ config: adaptiveLoop({ caps: { maxCostUsd: 3 } }) })
+  scriptTurns(
+    first.h,
+    Array.from({ length: 3 }, () => ({ ms: 60_000, costUsd: 1 }))
+  )
+  await first.service.resume('loop-1', {}, DESKTOP)
+  await vi.waitFor(() =>
+    expect(first.h.row()).toMatchObject({ state: 'paused', pauseReason: 'cap-cost' })
+  )
+  expect(first.h.prompts).toHaveLength(3)
+  await first.service.shutdown()
+
+  const { h, service } = createService({ database: first.h.database, checks: [PASS] })
+  h.state.clock = first.h.state.clock
+  h.state.launches = 10
+  scriptTurns(h, [{ ms: 60_000, costUsd: 0.5 }])
+  expect(service.get('loop-1')).toMatchObject({
+    state: 'paused',
+    pauseReason: 'cap-cost',
+    budget: { costMicros: { spent: 3_000_000, remaining: 0 }, iterations: { used: 3 } }
+  })
+  await service.resume('loop-1', {}, DESKTOP)
+  await vi.waitFor(() => expect(h.row().state).toBe('paused'))
+  expect(h.prompts).toEqual([])
+
+  await service.edit('loop-1', { caps: { maxCostUsd: 5 } }, {}, DESKTOP)
+  await service.resume('loop-1', {}, DESKTOP)
+  await vi.waitFor(() => expect(h.row().state).toBe('completed'))
+  expect(service.get('loop-1')).toMatchObject({
+    objective: { decision: { explanation: { outcome: 'succeeded' } } },
+    budget: { costMicros: { spent: 3_500_000, held: 0 }, iterations: { used: 4 } }
+  })
+  expect(h.attempts.report(h.row()).attempts.map(({ disposition }) => disposition)).toEqual([
+    'unchanged',
+    'unchanged',
+    'unchanged',
+    'advanced'
+  ])
+})
+
+it('keeps secrets an evaluator quoted out of the snapshot and the notification', async () => {
+  const { h, service, notify } = createService({
+    config: adaptiveLoop({
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'complete',
+          signals: [
+            {
+              id: 'judged',
+              required: true,
+              runWhen: 'every-iteration',
+              probe: { kind: 'evaluator', condition: 'The report is complete' }
+            }
+          ]
+        }
+      },
+      askBeforeNext: true,
+      noProgress: true,
+      caps: { maxIterations: 1 }
+    })
+  })
+  h.tools.evaluate.mockResolvedValue({
+    verdict: 'not-met',
+    reason: 'the log prints api_key=abcdef123456'
+  })
+  await service.resume('loop-1', {}, DESKTOP)
+  await vi.waitFor(() => expect(h.row().state).toBe('paused'))
+
+  expect(JSON.stringify(h.store.listDecisions('loop-1', 1))).toContain('abcdef123456')
+  const shown = JSON.stringify([
+    service.get('loop-1'),
+    notify.mock.calls.map(([, ...rest]) => rest)
+  ])
+  expect(shown).toContain('the log prints')
+  expect(shown).not.toContain('abcdef123456')
+})
+
+describe('accepting unmeasured usage', () => {
+  it('lets the loop continue only after a person enters an amount', async () => {
+    const { h, service } = createService({
+      config: adaptiveLoop({ caps: { maxCostUsd: 5, maxIterations: 9 } })
+    })
+    const operations = createLoopBudgetOperations({
+      service,
+      store: h.store,
+      ledger: h.ledger,
+      attempts: h.attempts,
+      readSession: sessionReaderOf(h.deps),
+      runtime: h.runtime
+    })
+    const paused = () => vi.waitFor(() => expect(h.row().pauseDetail).toBe('usage-unmeasured'))
+    await service.resume('loop-1', {}, DESKTOP)
+    await paused()
+    await service.resume('loop-1', {}, DESKTOP)
+    await paused()
+    expect(h.prompts).toHaveLength(1)
+
+    const { summary } = await operations.budget('loop-1')
+    const params = {
+      loopId: 'loop-1',
+      operationId: summary.unmeasured[0]?.operationId ?? '',
+      assumedCostUsd: 0.4
+    }
+    await expect(operations.acceptUnmeasured(params, OWN_AGENT)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    await expect(
+      operations.acceptUnmeasured(params, { ...DESKTOP, kind: 'avatar' })
+    ).rejects.toEqual(refusedWith('loop_limit_refused'))
+    await expect(
+      operations.acceptUnmeasured({ ...params, assumedCostUsd: undefined }, DESKTOP)
+    ).rejects.toEqual(refusedWith('loop_invalid_transition'))
+    expect(await operations.acceptUnmeasured(params, DESKTOP)).toMatchObject({
+      state: 'paused',
+      config: { caps: { maxCostUsd: 5 } },
+      budget: { costMicros: { spent: 400_000, limit: 5_000_000 }, assumedMicros: 400_000 }
+    })
+
+    await service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() => {
+      expect(h.prompts).toHaveLength(2)
+      expect(h.row().state).toBe('paused')
+    })
+  })
+
+  it('has no budget to show for a Standard loop', async () => {
+    const { h, service } = createService({})
+    const { budget } = createLoopBudgetOperations({
+      service,
+      store: h.store,
+      ledger: h.ledger,
+      attempts: h.attempts,
+      readSession: sessionReaderOf(h.deps),
+      runtime: h.runtime
+    })
+    await expect(budget('loop-1')).rejects.toEqual(refusedWith('loop_config_unsupported'))
+  })
+})

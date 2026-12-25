@@ -295,12 +295,14 @@ export function loopHoldKey(loopId: string, event: LoopOfferEvent): string {
  * completed is an update: it never notifies, so it has no notice.
  */
 export function loopOfferInput(
-  loop: { id: string; worktreeId: string; name?: string },
+  loop: { id: string; worktreeId: string; name?: string; waitsForDecision?: boolean },
   event: LoopOfferEvent,
   text: { title: string; body: string },
   notice: NotificationDispatchRequest
 ): InboxItemInput {
-  const { kind, blocked, answerOptions } = LOOP_EVENT_ITEMS[event]
+  const { kind, blocked, answerOptions: usualOptions } = LOOP_EVENT_ITEMS[event]
+  // only the loop's own view shows its question, so nothing here can resume it
+  const answerOptions = usualOptions.filter(({ id }) => !loop.waitsForDecision || id === 'stop')
   return {
     kind,
     source: { kind: 'loop', id: loop.id, worktreeId: loop.worktreeId },

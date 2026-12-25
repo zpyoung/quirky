@@ -7,8 +7,10 @@ import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observ
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
 import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
+import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -463,6 +465,29 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps a budget and a checkpoint policy out of the config an older build reads', () => {
+    const budget = { required: ['time' as const], maxResets: 2 }
+    const checkpoints = { version: 1, explorationIterations: 2, recovery: 'ask' } as const
+    store.insertLoop(loopInput('a', { config: { ...config, budget, checkpoints } }))
+    expect(store.getLoop('a')?.config).toMatchObject({ budget, checkpoints })
+    const readRow = () => database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(readRow())).not.toMatch(/maxResets|explorationIterations/)
+    expect(store.updateLoop('a', { config }).config.budget).toBeUndefined()
+  })
+
+  it('moves a revision only for a change that makes what a person saw out of date', () => {
+    store.insertLoop(loopInput('a', { config }))
+    const moves = (patch: Parameters<LoopStore['updateLoop']>[1]) =>
+      store.updateLoop('a', patch).revisions
+    expect(moves({ activeMs: 5, state: 'needs-you' })).toEqual({ action: 0, config: 0 })
+    expect(moves({ config })).toEqual({ action: 0, config: 0 })
+    expect(moves({ state: 'paused' })).toEqual({ action: 1, config: 0 })
+    expect(moves({ config: { ...config, budget: { maxResets: 1 } } })).toEqual({
+      action: 2,
+      config: 1
+    })
+  })
+
   it('numbers each new objective, never reuses a number, and keeps earlier observations', () => {
     store.insertLoop(loopInput('a', { config }))
     store.recordObservations('a', [observation(1)])
@@ -484,14 +509,15 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
-  it('upgrades a version 1 database in place and leaves its loops Standard', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'loops-v1-'))
+  it.each([1, 2, 3])('upgrades a version %i database in place and keeps its loops', (version) => {
+    const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
     try {
       const path = join(directory, 'fork-loops', 'loops.db')
       mkdirSync(join(directory, 'fork-loops'))
       const old = new Database(path)
-      old.exec(LOOP_SCHEMA_V1_SQL)
-      old.pragma('user_version = 1')
+      const steps = [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL, LOOP_SCHEMA_V3_SQL]
+      steps.slice(0, version).forEach((sql) => old.exec(sql))
+      old.pragma(`user_version = ${version}`)
       old
         .prepare(
           `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
@@ -503,9 +529,21 @@ describe('adaptive objectives', () => {
         .run(JSON.stringify(CONFIG))
       old.close()
       const upgraded = new LoopDatabase(directory)
-      const row = new LoopStore(upgraded).getLoop('old')
+      const loops = new LoopStore(upgraded)
+      const row = loops.getLoop('old')
+      const edited = loops.updateLoop('old', { config: { ...config, budget: { maxResets: 1 } } })
       upgraded.close()
-      expect(row).toMatchObject({ config: CONFIG, iterationsCompleted: 4, objective: null })
+      expect(row).toMatchObject({
+        config: CONFIG,
+        iterationsCompleted: 4,
+        objective: null,
+        exploredThrough: 0,
+        revisions: { action: 0, config: 0 }
+      })
+      expect(edited).toMatchObject({
+        config: { budget: { maxResets: 1 } },
+        revisions: { config: 1 }
+      })
     } finally {
       rmSync(directory, { recursive: true })
     }

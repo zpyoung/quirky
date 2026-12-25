@@ -289,6 +289,7 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
   const usageAfter = ctx.loop.paneKey
     ? await tools.readUsage(ctx.loop.paneKey, ctx.loop.worktreeId, agent)
     : null
+  ctx.usageAfter = usageAfter
   return {
     check: checkOutcome,
     evaluator,

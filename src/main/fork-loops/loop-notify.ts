@@ -8,7 +8,12 @@ import type { Store } from '../persistence'
 
 export type LoopNotifyEvent = 'completed' | 'paused' | 'needs-you' | 'cap-reached'
 
-export type LoopNotifySubject = { id: string; name: string; worktreeId: string }
+export type LoopNotifySubject = {
+  id: string
+  name: string
+  worktreeId: string
+  waitsForDecision?: boolean
+}
 
 const EVENT_TITLES: Record<LoopNotifyEvent, string> = {
   completed: 'Loop completed',

@@ -1,4 +1,5 @@
 import {
+  OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
   type AdaptiveLoopConfig
 } from '../../shared/fork-loops/adaptive-objective'
@@ -7,10 +8,20 @@ import {
   type NewLoopObservation,
   type ObservationValue
 } from '../../shared/fork-loops/adaptive-observation'
+import {
+  incumbentEvidence,
+  type VersionComparison
+} from '../../shared/fork-loops/adaptive-version-comparison'
+import { withinBounds } from '../../shared/fork-loops/adaptive-evidence-groups'
+import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import type { CheckOutcome, EvaluatorVerdict } from '../../shared/fork-loops/loop-types'
+import type { ComparisonConstraint } from '../../packages/plugin-sdk/objective-comparison'
+import { UNMETERED_CALLS, type LoopCallMeter, type LoopMeteredCall } from './loop-call-meter'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
-import { isEvaluatorFailure } from './loop-evaluator'
+import { EVALUATOR_TIMEOUT_MS, isEvaluatorFailure } from './loop-evaluator'
+import { hostCheckReports } from './loop-rubric-artifacts'
+import type { LoopRubricMeasurement } from './loop-rubric-assessor'
 
 // what a shell exits with when it cannot run the command at all
 const COMMAND_NOT_RUNNABLE = new Set([126, 127])
@@ -19,8 +30,13 @@ type Probe =
   | { kind: 'command'; command: string; timeoutSeconds: number }
   | { kind: 'metric'; command: string; timeoutSeconds: number; field?: string; unit: string }
   | { kind: 'evaluator'; condition: string }
+  | { kind: 'rubric'; rubric: LoopRubric }
+  | { kind: 'comparison'; rubric: LoopRubric }
 
-type Measurement = Pick<NewLoopObservation, 'value' | 'reliability' | 'outputTail'>
+type Measurement = Pick<NewLoopObservation, 'value' | 'reliability' | 'outputTail'> & {
+  judgmentId?: string
+}
+type ShellProbe = Extract<Probe, { command: string }>
 
 function probesById(adaptive: AdaptiveLoopConfig): Map<string, Probe> {
   const { objective } = adaptive
@@ -29,6 +45,9 @@ function probesById(adaptive: AdaptiveLoopConfig): Map<string, Probe> {
     objective.signals.forEach(({ id, probe }) => probes.set(id, probe))
   } else {
     probes.set(OBJECTIVE_METRIC_ID, { kind: 'metric', ...objective.metric })
+    if (objective.kind === 'improve' && objective.comparison) {
+      probes.set(OBJECTIVE_COMPARISON_ID, { kind: 'comparison', rubric: objective.comparison })
+    }
   }
   adaptive.constraints?.forEach(({ id, probe }) => probes.set(id, probe))
   return probes
@@ -38,7 +57,7 @@ function unavailable(reason: string, outputTail: string | null = null): Measurem
   return { value: { kind: 'unknown', reason }, reliability: 'unavailable', outputTail }
 }
 
-function measurementOf(probe: Exclude<Probe, { kind: 'evaluator' }>, outcome: CheckOutcome) {
+function measurementOf(probe: ShellProbe, outcome: CheckOutcome) {
   const outputTail = [outcome.stdoutTail, outcome.stderrTail].filter(Boolean).join('\n')
   if (!outcome.ran || outcome.exitCode === null || outcome.timedOut) {
     return unavailable(outcome.error ?? 'the command did not finish', outputTail)
@@ -76,10 +95,56 @@ function judgementOf(verdict: EvaluatorVerdict): Measurement {
   }
 }
 
+function rubricMeasurementOf(measured: LoopRubricMeasurement): Measurement {
+  return {
+    value: measured.value,
+    reliability: measured.value.kind === 'unknown' ? 'unavailable' : 'judged',
+    outputTail: measured.feedback,
+    ...(measured.judgmentId === null ? {} : { judgmentId: measured.judgmentId })
+  }
+}
+
+function subjectOf(probe: Probe): string {
+  switch (probe.kind) {
+    case 'evaluator':
+      return probe.condition
+    case 'comparison':
+      return `comparison:${probe.rubric.rubric.id}@${probe.rubric.rubric.revision}`
+    case 'rubric':
+      return `rubric:${probe.rubric.rubric.id}@${probe.rubric.rubric.revision}`
+    default:
+      return probe.command
+  }
+}
+
+/** The hard constraints this round has already measured, for a rubric to respect. */
+function measuredConstraints(
+  adaptive: AdaptiveLoopConfig,
+  observations: readonly NewLoopObservation[]
+): ComparisonConstraint[] {
+  return (adaptive.constraints ?? []).flatMap<ComparisonConstraint>(({ id, probe }) => {
+    const value = observations.find(({ signalId }) => signalId === id)?.value
+    if (!value) {
+      return []
+    }
+    if (value.kind === 'unknown') {
+      return [{ id, status: 'unknown', reason: 'not_measured' }]
+    }
+    const holds =
+      value.kind === 'pass' ||
+      (value.kind === 'reading' &&
+        probe.kind === 'metric' &&
+        withinBounds(value.value, probe.bounds))
+    return [{ id, status: holds ? 'passed' : 'failed', reason: null }]
+  })
+}
+
 export type SignalObservationArgs = {
   loop: StoredLoop
   adaptive: AdaptiveLoopConfig
   signalIds: readonly string[]
+  /** The versions a comparison is about. */
+  compare?: VersionComparison
   scope: string
   objectiveRevision: number
   /** The last settled iteration; an evaluator judges its output and has nothing to judge before. */
@@ -87,7 +152,9 @@ export type SignalObservationArgs = {
   lastAssistantMessage: string | undefined
   input: string | null
   targets: LoopTargets | null
-  tools: Pick<LoopEvidenceTools, 'runCheck' | 'evaluate'>
+  tools: Pick<LoopEvidenceTools, 'runCheck' | 'evaluate' | 'assessRubric' | 'compareVersions'>
+  /** Pays for every call; absent on a loop with no budget ledger. */
+  meter?: LoopCallMeter
   signal: AbortSignal
   now(): number
 }
@@ -101,41 +168,99 @@ export async function observeSignals(
   args: SignalObservationArgs
 ): Promise<NewLoopObservation[] | null> {
   const probes = probesById(args.adaptive)
-  const { iteration, targets, tools, signal } = args
-  const measure = async (probe: Probe): Promise<Measurement> => {
+  const { iteration, targets, tools, signal, meter = UNMETERED_CALLS } = args
+  const observations: NewLoopObservation[] = []
+  const pay = async (
+    call: LoopMeteredCall,
+    execute: Parameters<typeof meter.run<Measurement>>[1]
+  ): Promise<Measurement> => {
+    const paid = await meter.run(call, execute)
+    return paid.ok ? paid.value : unavailable(`budget-refused: ${paid.refusal}`)
+  }
+  const measure = async (signalId: string, probe: Probe): Promise<Measurement> => {
     if (!targets) {
       return unavailable('the workspace is unavailable')
     }
     if (probe.kind === 'evaluator') {
       return iteration
-        ? judgementOf(
-            await tools.evaluate({
-              condition: probe.condition,
-              agent: args.loop.agent,
-              checkOutcome: iteration.check,
-              outputTail: iteration.outputTail ?? '',
-              signal,
-              ...(args.lastAssistantMessage
-                ? { lastAssistantMessage: args.lastAssistantMessage }
-                : {})
+        ? pay({ kind: 'evaluator', signalId, timeoutMs: EVALUATOR_TIMEOUT_MS }, async (grant) =>
+            judgementOf(
+              await tools.evaluate({
+                condition: probe.condition,
+                agent: args.loop.agent,
+                checkOutcome: iteration.check,
+                outputTail: iteration.outputTail ?? '',
+                signal,
+                ...(args.meter ? { grant } : {}),
+                ...(args.lastAssistantMessage
+                  ? { lastAssistantMessage: args.lastAssistantMessage }
+                  : {})
+              })
+            )
+          )
+        : unavailable('no iteration has finished yet')
+    }
+    if (probe.kind === 'rubric') {
+      if (!tools.assessRubric) {
+        return unavailable('this host cannot judge a rubric')
+      }
+      return iteration
+        ? rubricMeasurementOf(
+            await tools.assessRubric({
+              loop: args.loop,
+              signalId,
+              rubric: probe.rubric,
+              objectiveRevision: args.objectiveRevision,
+              scope: args.scope,
+              iteration,
+              input: args.input,
+              targets,
+              constraints: measuredConstraints(args.adaptive, observations),
+              checks: hostCheckReports(observations),
+              meter,
+              signal
             })
           )
         : unavailable('no iteration has finished yet')
     }
+    if (probe.kind === 'comparison') {
+      if (!tools.compareVersions || !args.compare || !iteration) {
+        return unavailable('this host cannot compare versions')
+      }
+      return rubricMeasurementOf(
+        await tools.compareVersions({
+          loop: args.loop,
+          signalId,
+          rubric: probe.rubric,
+          objectiveRevision: args.objectiveRevision,
+          scope: args.scope,
+          iteration,
+          input: args.input,
+          targets,
+          compare: args.compare,
+          meter,
+          signal
+        })
+      )
+    }
     const { command, timeoutSeconds } = probe
     const done = { check: { command, timeoutSeconds, runWhen: 'every-iteration' as const } }
-    return measurementOf(
-      probe,
-      await tools.runCheck({ ...args.loop.config, done }, targets.check, signal)
+    return pay({ kind: 'check', signalId, timeoutMs: timeoutSeconds * 1000 }, async () =>
+      measurementOf(
+        probe,
+        await tools.runCheck({ ...args.loop.config, done }, targets.check, signal)
+      )
     )
   }
-  const observations: NewLoopObservation[] = []
-  for (const signalId of args.signalIds) {
+  // rubrics go last, so a constraint that already failed can spare the model call
+  const isRubric = (signalId: string): boolean => probes.get(signalId)?.kind === 'rubric'
+  const ordered = args.signalIds.toSorted((a, b) => Number(isRubric(a)) - Number(isRubric(b)))
+  for (const signalId of ordered) {
     const probe = probes.get(signalId)
     if (!probe) {
       continue
     }
-    const measurement = await measure(probe)
+    const { judgmentId, ...measurement } = await measure(signalId, probe)
     if (signal.aborted) {
       return null
     }
@@ -146,13 +271,17 @@ export async function observeSignals(
       objectiveRevision: args.objectiveRevision,
       signalId,
       source: {
-        kind: probe.kind,
-        subject: probe.kind === 'evaluator' ? probe.condition : probe.command
+        kind: probe.kind === 'comparison' ? 'rubric' : probe.kind,
+        subject: subjectOf(probe)
       },
       input: args.input,
       evidence: [
         ...(iteration ? [`iteration:${iteration.n}.${iteration.attempt}`] : []),
-        ...(args.input === null ? [] : [args.input])
+        ...(args.input === null ? [] : [args.input]),
+        ...(probe.kind === 'comparison' && args.compare
+          ? [incumbentEvidence(args.compare.incumbent.input)]
+          : []),
+        ...(judgmentId === undefined ? [] : [`rubric:${judgmentId}`])
       ],
       ...measurement
     })

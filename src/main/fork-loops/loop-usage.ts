@@ -1,11 +1,23 @@
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { ProviderRateLimits, RateLimitState } from '../../shared/rate-limit-types'
 import type { UsageTotals } from '../../shared/fork-loops/loop-types'
+import type { ProviderSessionCost } from '../usage/provider-session-cost'
 import type { AutomationUsageClient } from '../usage/usage-service-protocol'
 
 export type LoopUsageProvider = 'claude' | 'codex'
 
-export type LoopSessionTotals = { costUsd: number | null; totalTokens: number }
+export type LoopSessionTotals = {
+  costUsd: number | null
+  totalTokens: number
+  wholeSession?: ProviderSessionCost
+}
+
+/** What a budget is charged from. Standard loops keep to `costUsd`, which counts one worktree. */
+export function sessionCostOf(
+  totals: Pick<LoopSessionTotals, 'costUsd' | 'wholeSession'>
+): ProviderSessionCost {
+  return totals.wholeSession ?? { costUsd: totals.costUsd, isPartial: false }
+}
 
 export type LoopUsageDeps = {
   isSshWorktree(worktreeId: string): boolean
@@ -160,11 +172,16 @@ export function createLoopSessionTotalsReader(stores: {
       worktreeId,
       terminalSessionId: sessionId,
       startedAt: completedAt + 365 * 24 * 60 * 60 * 1000,
-      completedAt
+      completedAt,
+      wholeSession: true
     })
     if (usage.status !== 'known') {
       return null
     }
-    return { costUsd: usage.estimatedCostUsd, totalTokens: usage.totalTokens ?? 0 }
+    return {
+      costUsd: usage.estimatedCostUsd,
+      totalTokens: usage.totalTokens ?? 0,
+      ...(usage.wholeSession ? { wholeSession: usage.wholeSession } : {})
+    }
   }
 }

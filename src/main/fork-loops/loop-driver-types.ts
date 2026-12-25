@@ -7,6 +7,7 @@ import type {
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
+import type { AttemptOrigin } from './loop-attempt-input'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -19,13 +20,19 @@ import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-s
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
+import type { LoopAttemptRecorder } from './loop-attempt-recording'
+import type { LoopBudgetLedger } from './loop-budget-ledger'
+import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
 import type { LoopCheckTarget } from './loop-check'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
+import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
+import type { LoopSessionTotals } from './loop-usage'
 
 export type LoopAgentStatusRow = TerminalInputStatusRow &
   Partial<Pick<AgentStatusIpcPayload, 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'>>
@@ -102,7 +109,19 @@ export type LoopEvidenceTools = {
   ): Promise<DiffStats | null>
   runCheck(config: LoopConfig, target: LoopCheckTarget, signal?: AbortSignal): Promise<CheckOutcome>
   evaluate(args: LoopEvaluationArgs): Promise<EvaluatorVerdict>
+  /** Absent when this host can't judge a rubric, which leaves its signal unknown. */
+  assessRubric?: LoopRubricAssessor['assess']
+  /** Absent when this host can't compare versions, which leaves the metric to decide alone. */
+  compareVersions?: LoopRubricAssessor['compare']
   readUsage(paneKey: string, worktreeId: string, agent: TuiAgent): Promise<UsageTotals | null>
+  /** The provider session a pane runs, known as soon as it starts; null when it isn't. */
+  readSession?(paneKey: string, worktreeId: string, agent: TuiAgent): string | null
+  /** What one session has used in all, also after its pane is gone. */
+  readSessionUsage?(
+    sessionId: string,
+    worktreeId: string,
+    agent: TuiAgent
+  ): Promise<Pick<LoopSessionTotals, 'costUsd' | 'wholeSession'> | null>
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
@@ -114,6 +133,14 @@ export type LoopDriverDeps = {
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
   checkpoints?: LoopCheckpointRecording
+  /** Asks the loop's owner about a change and pauses the loop. Without it the loop only pauses. */
+  propose?(loopId: string, proposal: LoopDecisionProposal): void
+  /** Adaptive loops: pays for all work. Without it a loop only has its caps. */
+  ledger?: LoopBudgetLedger
+  /** Adaptive loops with a ledger: files what each attempt achieved. */
+  attempts?: LoopAttemptRecorder
+  /** Adaptive loops: pays for the calls of a measuring round. */
+  meterFor?(round: LoopCallRound): LoopCallMeter
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void
@@ -134,6 +161,10 @@ export type IterationContext = {
   /** Adaptive loops only: where protected paths are checked from; see `uncheckedSince`. */
   uncheckedSince?: TreeSnapshot | null
   usageBefore: UsageTotals | null
+  /** Set once the evidence was gathered. */
+  usageAfter?: UsageTotals | null
+  /** Adaptive loops only: what the attempt is measured against. */
+  origin?: AttemptOrigin
   error: string | null
   promptSent?: string
   /** What the host last verified about an adaptive objective. */
