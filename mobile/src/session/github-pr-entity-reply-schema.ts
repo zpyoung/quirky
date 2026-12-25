@@ -9,6 +9,7 @@ import type {
   ProviderCheckSummary
 } from '../../../src/shared/github/pull-request-types'
 import type { PRCheckDetail } from '../../../src/shared/github/check-types'
+import type { ReviewMergeDependency } from '../../../src/shared/review-merge-dependency'
 import {
   salvagedFiniteNumber,
   salvagedFlag,
@@ -159,6 +160,16 @@ const mergeMethodSettingsSchema = z
 
 export function prMergeMethodSettings(name: string) {
   return salvagedOptional(name, mergeMethodSettingsSchema)
+}
+
+const mergeDependencySchema: z.ZodType<ReviewMergeDependency> = z.object({
+  number: z.number().int().positive(),
+  headRefName: z.string().min(1)
+})
+
+/** The merge gate needs both members, so a partial dependency reads as an older host's silence. */
+export function reviewMergeDependency(name: string) {
+  return salvagedOptional(name, mergeDependencySchema)
 }
 
 /** `state` is the summary; the counts are all defaulted, so a block without a state is dropped. */

@@ -41,17 +41,16 @@ export function withdrawLeaseDecisions(
     db,
     { projectKey, workstreamId, now, reason: 'The pipeline run ended; no answer is needed.' },
     (decision, ws) => {
-      if (
-        ws.lifecycleEpoch !== lease.lifecycleEpoch ||
-        decision.requestedBy !== lease.consumerPluginKey
-      ) {
+      if (decision.requestedBy !== lease.consumerPluginKey) {
         return false
       }
+      // a reopen raises the epoch, and the lease's own question is still its own
       const owner = db.getReceipt(projectKey, `scope.decision-owner:${decision.id}`)
       if (owner) {
         return owner.result === lease.leaseId
       }
       return (
+        ws.lifecycleEpoch === lease.lifecycleEpoch &&
         decision.requestedAt >= lease.acquiredAt &&
         decision.requestedAt <= Math.min(lease.expiresAt, lease.releasedAt ?? lease.expiresAt)
       )

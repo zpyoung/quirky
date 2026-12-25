@@ -69,6 +69,24 @@ describe.each([
   })
 })
 
+it('reads a stage that passes on its second attempt as verified', async () => {
+  const f = setup()
+  const runId = await f.apply('bug-fix', 'reproduce')
+  await f.advance(runId, 'reproduce')
+  const check = f.runSnapshot.getMockImplementation()!
+  f.runSnapshot.mockImplementation(async (request) => ({ ...(await check(request)), exitCode: 1 }))
+  expect((await f.advance(runId, 'fix')).outcome).toBe('failed')
+  f.runSnapshot.mockImplementation(check)
+  expect((await f.advance(runId, 'fix')).outcome).toBe('passed')
+
+  expect(f.read(runId).stages.fix!.applicability?.service).toMatchObject({
+    applicability: 'applies',
+    reasons: []
+  })
+  expect(f.completion(runId, 'fix')).toEqual({ kind: 'verified' })
+  f.db.close()
+})
+
 describe('what a change invalidates', () => {
   it('voids only the workspace that moved while another was still being checked', async () => {
     let edit = () => {}

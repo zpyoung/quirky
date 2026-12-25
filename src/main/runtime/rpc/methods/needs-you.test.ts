@@ -721,7 +721,8 @@ describe('needsYou.* methods', () => {
   })
 
   it('never puts a typed plugin answer on the item the loser, the stream or Recent get', async () => {
-    const { call, itemId, resolutions, ledger } = await pluginApproval({ options: [] })
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const { call, itemId, resolutions, ledger } = await pluginApproval({ options: [], stores })
     const heard: unknown[] = []
     ledger.onChange((item) => heard.push(item))
     const reply = { itemId, text: 'The vault code is 4471.' }
@@ -733,7 +734,11 @@ describe('needsYou.* methods', () => {
     expect(lost).toMatchObject({ ok: false, error: { data: { item: { id: itemId } } } })
     expect(recent).toMatchObject({ ok: true, result: { items: [{ id: itemId }] } })
     expect(heard).not.toEqual([])
-    expect(JSON.stringify([won, lost, recent, heard])).not.toContain('4471')
+    // the avatar's log is sent to its agent and read by paired clients and the CLI
+    expect(stores.log.list()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: 'user-acted' })])
+    )
+    expect(JSON.stringify([won, lost, recent, heard, stores.log.list()])).not.toContain('4471')
     expect(resolutions()).toMatchObject([{ text: reply.text }])
   })
 

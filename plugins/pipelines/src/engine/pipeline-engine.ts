@@ -457,12 +457,7 @@ export class PipelineEngine {
       )
     }
     if (run.status === 'completed' || run.status === 'stopped') {
-      await finalizeTerminalRun(
-        this.deps.scope,
-        run,
-        run.status === 'completed' ? 'finished' : 'stopped',
-        this.deps.runs
-      )
+      await finalizeTerminalRun(this.deps.scope, run, this.deps.runs)
     }
     return true
   }

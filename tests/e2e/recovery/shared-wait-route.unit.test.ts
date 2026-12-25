@@ -1,9 +1,16 @@
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
+import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { NeedsYouFeed } from '../../../src/main/needs-you/needs-you-feed'
 import type { NeedsYouStreamFrame } from '../../../src/shared/needs-you/needs-you-types'
-import { LIAISON_ROUTING_POLICY } from '../../../plugins/workstreams/src/domain/workstream-types'
+import { WorkstreamDecisions } from '../../../plugins/workstreams/src/domain/workstream-decisions'
+import {
+  LIAISON_ROUTING_POLICY,
+  type WorkstreamRecord
+} from '../../../plugins/workstreams/src/domain/workstream-types'
+import { WorkstreamsConsultationProvider } from '../../../plugins/workstreams/src/providers/consultation-provider'
 import { WorkstreamsDb } from '../../../plugins/workstreams/src/store/workstreams-db'
 import { recoveryHosts } from './plugin-recovery-host'
 import {
@@ -25,8 +32,8 @@ import type { PluginRecoveryHost } from './plugin-recovery-host'
 const openHost = recoveryHosts()
 
 /** A Pipeline question in a Workstream whose liaison has a session and a standing rule. */
-async function askWithLiaison(target: WorkTarget) {
-  const { projectKey, caller } = target
+async function askWithLiaison(target: WorkTarget, { attachWorkspace = false } = {}) {
+  const { projectKey, workspaceId: workspace, caller } = target
   const host = await openHost()
   await createPipeline(host, projectKey, 'feature')
   await callWorkstreams(host, projectKey, 'workstreams_create', {
@@ -35,7 +42,17 @@ async function askWithLiaison(target: WorkTarget) {
     goal: 'Check routing',
     launchOrchestrator: false
   })
-  const { id: workstreamId } = onlyWorkstream(host, projectKey)
+  const { id: workstreamId, revision } = onlyWorkstream(host, projectKey)
+  if (attachWorkspace) {
+    await callWorkstreams(host, projectKey, 'workstreams_member_attach', {
+      id: workstreamId,
+      expectedRevision: revision,
+      workspaceId: workspace,
+      hostId: 'local',
+      label: 'service',
+      isFolder: false
+    })
+  }
   for (const [action, payload] of [
     ['liaison.toggle', { workstreamId, enabled: true }],
     ['rule.add', { workstreamId, text: 'Prefer the smaller change.' }]
@@ -673,3 +690,280 @@ it('still asks a handed-over question when a send to the coordinator never retur
     approvalId: expect.any(String)
   })
 }, 40_000)
+
+/** Changes the saved Workstream in a way no route of this fixture can. */
+function editWorkstream(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  edit: (saved: WorkstreamRecord) => void
+): void {
+  const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
+  const saved = onlyWorkstream(host, projectKey)
+  const { revision } = saved
+  edit(saved)
+  db.updateWorkstreamCas({ ...saved, revision: revision + 1 }, revision)
+  db.close()
+}
+
+const STOP_ANSWERED = 'quirky.workstreams sessions.stop answered'
+const openAgents = (host: PluginRecoveryHost) =>
+  [...host.agents.sessions.values()].filter((session) => session.open)
+
+it('archives a workstream whose liaison is turned off while the close runs', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await askWithLiaison(LOCAL_FOLDER)
+  const offStop = host.boundaries.hold(STOP_ANSWERED)
+  const off = panelAction(host, projectKey, 'liaison.toggle', { enabled: false })
+  await offStop.reached
+  const closeStop = host.boundaries.hold(STOP_ANSWERED)
+  const closed = closeWorkstream(host, projectKey)
+  await closeStop.reached
+  offStop.release()
+  expect(await off).toMatchObject({ ok: true })
+  closeStop.release()
+  await closed
+
+  expect(onlyWorkstream(host, projectKey)).toMatchObject({
+    status: 'archived',
+    liaisonEnabled: false,
+    liaisonSessionId: null
+  })
+  expect(await panelAction(host, projectKey, 'workstream.reopen')).toMatchObject({ ok: true })
+})
+
+it('keeps what was saved while the close ran and still archives', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await askWithLiaison(LOCAL_FOLDER)
+  const closeStop = host.boundaries.hold(STOP_ANSWERED)
+  const closed = closeWorkstream(host, projectKey)
+  await closeStop.reached
+  await panelAction(host, projectKey, 'rule.add', { text: 'Added while closing.' })
+  closeStop.release()
+  await closed
+
+  const saved = onlyWorkstream(host, projectKey)
+  expect(saved).toMatchObject({ status: 'archived', liaisonSessionId: null })
+  expect(saved.rules).toHaveLength(2)
+})
+
+it('leaves the liaison off when it is turned off while starting', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await askWithLiaison(LOCAL_FOLDER)
+  await panelAction(host, projectKey, 'liaison.toggle', { enabled: false })
+  const held = host.boundaries.hold('quirky.workstreams sessions.launch answered')
+  const on = panelAction(host, projectKey, 'liaison.toggle', { enabled: true })
+  await held.reached
+  await panelAction(host, projectKey, 'liaison.toggle', { enabled: false })
+  held.release()
+
+  expect(await on).toMatchObject({ ok: true, workstream: { liaisonEnabled: false } })
+  expect(onlyWorkstream(host, projectKey)).toMatchObject({
+    liaisonEnabled: false,
+    liaisonSessionId: null
+  })
+  expect(openAgents(host)).toEqual([])
+})
+
+async function askOwnerOnly(target: WorkTarget) {
+  return (await askOwner(target)).host
+}
+
+it.each([
+  { asked: 'the domain owner', ask: askWithLiaison },
+  { asked: 'you', ask: askOwnerOnly }
+])(
+  'withdraws a consultation waiting on $asked when its workstream is reopened',
+  async ({ ask }) => {
+    const { projectKey } = LOCAL_FOLDER
+    const host = await ask(LOCAL_FOLDER)
+    editWorkstream(host, projectKey, (saved) => {
+      saved.decisions[0]!.consultation = { domain: 'billing' }
+    })
+    await closeWorkstream(host, projectKey)
+    await panelAction(host, projectKey, 'workstream.reopen')
+
+    await tick(host, 'workstreams')
+    await tick(host, 'workstreams')
+
+    expect(onlyDecision(host, projectKey)).toMatchObject({
+      state: 'settled',
+      answeredBy: 'system'
+    })
+    expect(host.ledger.snapshot()).toEqual([])
+  }
+)
+
+it('names a paired desktop’s answer to a consultation as a paired device’s', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const { host, decisionId } = await askOwner(LOCAL_FOLDER)
+  editWorkstream(host, projectKey, (saved) => {
+    Object.assign(saved.decisions[0]!, {
+      consultation: { domain: 'billing' },
+      state: 'settled',
+      answeredBy: 'paired-desktop'
+    })
+  })
+  const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
+  const provider = new WorkstreamsConsultationProvider(db, new WorkstreamDecisions(db, {}))
+
+  const read = provider.read(projectKey, onlyDecision(host, projectKey).requestedBy, {
+    decisionIds: [decisionId]
+  })
+  db.close()
+
+  expect(read).toMatchObject({ consultations: [{ settledBy: 'paired-device' }] })
+})
+
+function bindCardToCommit(host: PluginRecoveryHost, projectKey: string): void {
+  const run = onlyRun(host, projectKey)
+  const member = onlyWorkstream(host, projectKey).members.find(({ kind }) => kind === 'attached')
+  run.stages.discovery!.decisions[0]!.inputs = { [member!.memberKey]: host.headOid }
+  const db = new PipelinesDb(host.dataDirectory('pipelines'))
+  const expected = run.revision
+  new PipelineRunStore(db).commitRun({ ...run, revision: expected + 1 }, expected)
+  db.db.close()
+}
+
+it('asks you, not the liaison, again when a commit refused your approval', async () => {
+  const { projectKey } = LOCAL_WORKTREE
+  const host = await askWithLiaison(LOCAL_WORKTREE, { attachWorkspace: true })
+  // an advisory approval card has no commit of its own here, so it is given the one it was asked at
+  bindCardToCommit(host, projectKey)
+  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  await tick(host, 'workstreams')
+  await host.answer(onlyCard(host, projectKey), 'approve', 'phone')
+  host.headOid = 'b'.repeat(40)
+
+  await tick(host, 'workstreams')
+  await tick(host, 'pipelines')
+
+  const [, replacement] = onlyWorkstream(host, projectKey).decisions
+  expect(replacement).toMatchObject({
+    state: 'waiting-on-you',
+    approvalId: expect.any(String),
+    question: expect.stringContaining('your approval was not applied')
+  })
+  expect(host.ledger.snapshot()).toHaveLength(1)
+})
+
+it.each([
+  ['pipelines', 'workstreams'],
+  ['workstreams', 'pipelines']
+] as const)(
+  'leaves no card for a run a close stopped, when %s runs first after the reopen',
+  async (first, second) => {
+    const { projectKey } = LOCAL_FOLDER
+    const host = await askWithLiaison(LOCAL_FOLDER)
+    await closeWorkstream(host, projectKey)
+    await panelAction(host, projectKey, 'workstream.reopen')
+
+    await tick(host, first)
+    await tick(host, second)
+    await tick(host, 'workstreams')
+
+    expect(onlyRun(host, projectKey)).toMatchObject({ status: 'stopped' })
+    expect(onlyDecision(host, projectKey)).toMatchObject({ answeredBy: 'system' })
+    expect(host.ledger.snapshot()).toEqual([])
+  }
+)
+
+async function previewClose(host: PluginRecoveryHost, projectKey: string): Promise<string> {
+  // the run's lease has to lapse before a close
+  host.advance(61 * 60_000)
+  const reply = await panelAction(host, projectKey, 'close.preview')
+  return z.object({ preview: z.object({ previewId: z.string() }) }).parse(reply).preview.previewId
+}
+
+const COMMIT_ROUTES = {
+  panel: (host: PluginRecoveryHost, projectKey: string, previewId: string) =>
+    panelAction(host, projectKey, 'close.commit', { previewId }),
+  tool: (host: PluginRecoveryHost, projectKey: string, previewId: string) =>
+    callWorkstreams(host, projectKey, 'workstreams_close_commit', {
+      id: onlyWorkstream(host, projectKey).id,
+      previewId,
+      removeMemberKeys: []
+    })
+}
+
+it.each(['panel', 'tool'] as const)(
+  'keeps an answer accepted before the %s close, and does not ask again after a reopen',
+  async (route) => {
+    const { projectKey } = LOCAL_FOLDER
+    const { host } = await askOwner(LOCAL_FOLDER)
+    const previewId = await previewClose(host, projectKey)
+    await host.answer(onlyCard(host, projectKey), 'approve', 'phone')
+
+    // the answer changed the workstream, so this preview is out of date
+    expect(await COMMIT_ROUTES[route](host, projectKey, previewId)).toMatchObject({
+      code: 'preview_stale'
+    })
+    await COMMIT_ROUTES[route](host, projectKey, await previewClose(host, projectKey))
+    await panelAction(host, projectKey, 'workstream.reopen')
+    await tick(host, 'workstreams')
+
+    expect(onlyWorkstream(host, projectKey)).toMatchObject({ status: 'active' })
+    expect(onlyDecision(host, projectKey)).toMatchObject({
+      state: 'settled',
+      answeredBy: 'phone'
+    })
+    expect(host.ledger.snapshot()).toEqual([])
+    expect(host.alerts).toHaveLength(1)
+  }
+)
+
+/** Closes while a worktree removal fails, which leaves the workstream stopped. */
+async function failClose(host: PluginRecoveryHost, projectKey: string): Promise<void> {
+  editWorkstream(host, projectKey, (saved) => {
+    saved.members.push({
+      ...saved.members[0]!,
+      memberKey: 'owned',
+      workspaceId: 'worktree:service-repo::/work/owned',
+      kind: 'owned'
+    })
+  })
+  host.intercepts.set('quirky.workstreams workspaces.inspect', () => ({
+    exists: true,
+    reachable: true,
+    dirty: false,
+    unpushedCommits: 0,
+    merged: true,
+    activeSessions: 0,
+    headOid: 'a'.repeat(40)
+  }))
+  host.intercepts.set('quirky.workstreams workspaces.removeWorktree', () => ({
+    status: 'refused',
+    reason: 'The worktree is locked.'
+  }))
+  const previewId = await previewClose(host, projectKey)
+  const reply = await panelAction(host, projectKey, 'close.commit', {
+    previewId,
+    removeMemberKeys: ['owned']
+  })
+  expect(reply).toMatchObject({ status: 'partial_failure' })
+  host.intercepts.delete('quirky.workstreams workspaces.removeWorktree')
+}
+
+it.each([
+  { waiting: 'the liaison', ask: askWithLiaison },
+  { waiting: 'you', ask: askOwnerOnly }
+])(
+  'holds a question waiting on $waiting after a partly failed close until a restart',
+  async ({ ask }) => {
+    const { projectKey } = LOCAL_FOLDER
+    const host = await ask(LOCAL_FOLDER)
+    await failClose(host, projectKey)
+
+    host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+    await tick(host, 'workstreams')
+    expect(host.ledger.snapshot()).toEqual([])
+
+    expect(
+      await panelAction(host, projectKey, 'workstream.restart', {
+        expectedRevision: onlyWorkstream(host, projectKey).revision
+      })
+    ).toMatchObject({ ok: true })
+    await tick(host, 'workstreams')
+
+    expect(host.ledger.snapshot()).toHaveLength(1)
+  }
+)

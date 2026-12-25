@@ -69,6 +69,8 @@ export function assemblePRRefreshFoundOutcome(args: {
       ...(confirmedContainedHeadOid ? { confirmedContainedHeadOid } : {}),
       ...(headDivergedFromMergedPRAtOid ? { headDivergedFromMergedPRAtOid } : {}),
       ...(data.baseRefName ? { baseRefName: data.baseRefName } : {}),
+      // GitHub merges a stack down to its base, so the parent need not land first.
+      ...(data.mergeDependency && !stack ? { mergeDependency: data.mergeDependency } : {}),
       ...(data.headRefName ? { headRefName: data.headRefName } : {}),
       ...(data.author === undefined ? {} : { authorLogin: data.author?.login ?? null }),
       prRepo: dataRepo ?? undefined,

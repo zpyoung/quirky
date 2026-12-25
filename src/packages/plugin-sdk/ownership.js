@@ -1,13 +1,9 @@
-import map from './ownership-map.json' with { type: 'json' }
 import { isCheckInput, isSameCheckInput } from './check-results.js'
-import { DIGEST, OID, TOKEN, hasExactKeys, isName, matches } from './wire-values.js'
+import { DIGEST, OID, TOKEN, isName, matches, nullable, record } from './wire-values.js'
 
 export const OWNERSHIP_VERSION = 1
 export const OWNERSHIP_CHANGE_LIMIT = 256
 export const OWNERSHIP_PATH_LIMIT = 10_000
-
-/** The hand-reviewed pilot map. Bind it to a real project by replacing `scope`. */
-export const QUIRKY_OWNERSHIP_MAP = map
 
 const VERSIONED = { version: (value) => value === OWNERSHIP_VERSION }
 const STALE_REASONS = ['mapping_stale', 'contract_version_changed']
@@ -21,23 +17,8 @@ function isRevision(value) {
   return Number.isSafeInteger(value) && value >= 1
 }
 
-function isRecord(value, fields) {
-  return (
-    hasExactKeys(value, Object.keys(fields)) &&
-    Object.entries(fields).every(([key, valid]) => valid(value[key]))
-  )
-}
-
 function listOf(valid, limit = OWNERSHIP_CHANGE_LIMIT) {
   return (value) => Array.isArray(value) && value.length <= limit && value.every(valid)
-}
-
-function record(fields) {
-  return (value) => isRecord(value, fields)
-}
-
-function nullable(valid) {
-  return (value) => value === null || valid(value)
 }
 
 function isRepositoryPath(value) {

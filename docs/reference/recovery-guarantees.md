@@ -352,7 +352,7 @@ Two results sit outside the table:
 | Workstreams or Pipelines, removed and restored                                                  | The answer waits on the feed and is applied once                                                                                                                                                                                         |
 | Host, with more than 50 other answers queued ahead, before Workstreams reads this one           | It is applied once. Each `job.tick` reads up to 100, so a long queue takes more than one                                                                                                                                                 |
 
-An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
+An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. Closing a Workstream applies the answers the host has already accepted first; if the host can't be read within 5 seconds, the close goes on and the question is asked again after a reopen. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
 
 #### One answer across clients
 
@@ -368,16 +368,26 @@ shows its own answer. **Fixture** for the unreadable host, **Read** for the rest
 
 An accepted answer is `pending` on its item until Workstreams acknowledges it, which is at most about a
 minute while the plugin runs and its queue is short. Desktop and phone say it is waiting to be picked up, and
-the host tells connected clients when that changes. A client that only read past an answer leaves it
-`unconfirmed`, which is not shown as a problem. No item, alert or client frame carries the answer's text.
+the host tells connected clients when that changes. A plugin that only read past an answer leaves it
+`unconfirmed`, which is not shown as a problem. No item, alert or client frame carries the answer's text, and
+the avatar is told only which option you chose.
 
 #### Who answers a question next
 
 A question goes to you at once when the liaison is off, has no session or has no standing rule to cite, and
 always for irreversible and scope-change questions. Otherwise the liaison has 10 minutes; the next
-`job.tick` after that moves the question to Needs you, once. Nothing answers it for you, and an advisory
-question can still be settled by an agent citing a standing rule. The same holds in a stopped workstream and
-after a closed one is reopened. **Fixture**:
+`job.tick` after that moves the question to Needs you, once. A question already waiting on the liaison moves
+on the next tick if one of those becomes true. Nothing answers it for you, and an advisory question can still
+be settled by an agent citing a standing rule. The same holds in a stopped workstream and after a closed one
+is reopened, with one exception: after a partly failed close, its questions wait until the workstream is
+restarted, reopened or closed and reopened.
+
+An approval of yours that Pipelines refused, because a commit landed first, is replaced by a question only you
+can answer.
+
+A consultation is different: it waits for its domain owner, and only the plugin that asked passes it to you,
+so nothing passes it on while that plugin is disabled. Reopening a closed workstream, or restarting one after
+a partly failed close, withdraws its unanswered consultations. **Fixture**:
 [shared-wait-route.unit.test.ts](../../tests/e2e/recovery/shared-wait-route.unit.test.ts).
 
 A Pipeline run shows who answers its stage's question next, by when, and the decision ID, as of when the run

@@ -21,6 +21,10 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
+import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
+import { tearDownRemovedFolderWorkspace } from '../folder-workspaces/removed-folder-workspace-teardown'
+import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspace-execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { isLedgerRemovalConflict } from '../repos/ledger-removal-conflict'
 import { adoptFromEndpoint } from '../adopt-from-endpoint'
 import { toast } from 'sonner'
@@ -137,6 +141,22 @@ export function createProjectGroupMutationActions(
             ? { removeContainedProjects: options.removeContainedProjects }
             : {})
         }
+        // Why before the host call: its announcement can start a refresh that drops these rows and tabs.
+        const before = get()
+        const kept = new Set(
+          applyProjectGroupDeleteCascade(before, groupId, ownerHostId).folderWorkspaces
+        )
+        const removedFolders = before.folderWorkspaces
+          .filter((workspace) => !kept.has(workspace))
+          .map((workspace) => ({
+            id: workspace.id,
+            chatDraftKeys: captureWorkspaceChatDraftKeys(before, [
+              {
+                workspaceId: folderWorkspaceKey(workspace.id),
+                executionHostId: getFolderWorkspaceHostId(workspace, before.projectGroups)
+              }
+            ])
+          }))
         const { deleted } = await callRuntimeRpc<{ deleted: boolean }>(
           target,
           'projectGroup.delete',
@@ -147,6 +167,9 @@ export function createProjectGroupMutationActions(
           return false
         }
         set((s) => applyProjectGroupDeleteCascade(s, groupId, ownerHostId))
+        for (const { id, chatDraftKeys } of removedFolders) {
+          await tearDownRemovedFolderWorkspace(get, id, chatDraftKeys)
+        }
         return true
       } catch (err) {
         if (options?.expectedLedgers && isLedgerRemovalConflict(err)) {

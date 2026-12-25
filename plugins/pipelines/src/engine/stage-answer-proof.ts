@@ -151,7 +151,9 @@ export function applyAnsweredProof(
     {
       ...binding,
       inputs: cardInputs(run, stage, members, reads, uncovered),
-      ...(covers.length > 0 ? { covers } : {})
+      ...(covers.length > 0 ? { covers } : {}),
+      // the liaison can't answer about an approval of yours that was refused
+      ...(decision.settledBy === 'liaison' ? {} : { ownerOnly: true })
     },
     // the commit that settles this answer takes the next revision.
     run.revision + 1

@@ -170,6 +170,8 @@ export type StageDecisionRecord = {
   covers?: string[]
   /** Workspaces the card said had left the workstream while holding required proof. */
   gone?: string[]
+  /** Replaces an answer of yours that could not be applied, so only you may answer it. */
+  ownerOnly?: boolean
   /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
   staleMembers?: string[]
   /** The answer was refused because the work had changed; it covers nothing. */
@@ -191,6 +193,7 @@ export type StageDecisionFiling = {
     inputs?: Record<string, string>
     covers?: string[]
     gone?: string[]
+    ownerOnly?: boolean
   }
 }
 

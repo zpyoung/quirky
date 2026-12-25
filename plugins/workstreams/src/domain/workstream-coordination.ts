@@ -286,10 +286,40 @@ export class WorkstreamCoordination {
     if (!ws) {
       return { ok: false, code: 'not_found', reason: 'Workstream not found.' }
     }
-    let launched: Awaited<ReturnType<Context['sessions']['launch']>> | null = null
-    let stoppedSessionId: string | null = null
-    if (input.enabled && !ws.liaisonSessionId && this.ports.sessions && ws.homeWorkspaceId) {
-      launched = await this.ports.sessions.launch({
+    const notOpen = { ok: false as const, code: 'not_active', reason: 'Workstream is not open.' }
+    /** Saves `edit` on the latest record; false when a close owns it or it was since reopened. */
+    const save = (edit: (latest: WorkstreamRecord) => boolean): WorkstreamRecord | false =>
+      this.db.transaction(() => {
+        const latest = this.db.getWorkstream(input.projectKey, input.workstreamId)
+        if (
+          !latest ||
+          latest.status === 'closing' ||
+          latest.status === 'archived' ||
+          latest.lifecycleEpoch !== ws.lifecycleEpoch
+        ) {
+          return false
+        }
+        const prevRev = latest.revision
+        if (edit(latest)) {
+          latest.revision += 1
+          latest.updatedAt = this.nowMs()
+          if (!this.db.updateWorkstreamCas(latest, prevRev)) {
+            throw new Error('Workstream changed while saving the liaison.')
+          }
+        }
+        return latest
+      })
+
+    // saved before the agent starts or stops, so a later toggle is never overwritten
+    const chosen = save((latest) => {
+      latest.liaisonEnabled = input.enabled
+      return true
+    })
+    if (!chosen) {
+      return notOpen
+    }
+    if (input.enabled && !chosen.liaisonSessionId && this.ports.sessions && ws.homeWorkspaceId) {
+      const launched = await this.ports.sessions.launch({
         operationId: `${input.operationId}:liaison`,
         projectKey: ws.projectKey,
         workspaceId: ws.homeWorkspaceId,
@@ -299,62 +329,58 @@ export class WorkstreamCoordination {
         title: `${ws.name} · Liaison`,
         systemPrompt: buildLiaisonPreamble(ws)
       })
-    } else if (!input.enabled && ws.liaisonSessionId && this.ports.sessions) {
-      await this.ports.sessions.stop({
-        operationId: `${input.operationId}:liaison-stop`,
-        projectKey: ws.projectKey,
-        sessionId: ws.liaisonSessionId
-      })
-      stoppedSessionId = ws.liaisonSessionId
-    }
-    const started = launched?.status === 'started' ? launched : null
-    let unrecorded = started?.sessionId ?? null
-    // the launch or stop takes seconds, and the job or a close may have saved meanwhile
-    const saved = this.db.transaction(() => {
-      const latest = this.db.getWorkstream(input.projectKey, input.workstreamId)
-      const closed =
-        !latest ||
-        latest.status === 'closing' ||
-        latest.status === 'archived' ||
-        latest.lifecycleEpoch !== ws.lifecycleEpoch
-      if (!latest || (started && closed)) {
-        return null
+      if (launched.status !== 'started') {
+        return { ok: true, workstream: this.db.getWorkstream(ws.projectKey, ws.id) ?? chosen }
       }
-      const prevRev = latest.revision
-      latest.liaisonEnabled = input.enabled
-      if (started && !latest.liaisonSessionId) {
-        unrecorded = null
-        latest.liaisonSessionId = started.sessionId
+      let recorded = false
+      const saved = save((latest) => {
+        if (!latest.liaisonEnabled || latest.liaisonSessionId) {
+          return false
+        }
+        recorded = true
+        latest.liaisonSessionId = launched.sessionId
         latest.sessions.push({
-          sessionId: started.sessionId,
+          sessionId: launched.sessionId,
           role: 'liaison',
           memberKey: latest.members[0]?.memberKey ?? null,
           hostId: latest.ownerHostId,
-          agent: started.agent,
-          model: started.model,
-          startedAt: started.startedAt,
+          agent: launched.agent,
+          model: launched.model,
+          startedAt: launched.startedAt,
           stoppedAt: null
         })
-      } else if (stoppedSessionId && latest.liaisonSessionId === stoppedSessionId) {
-        latest.liaisonSessionId = null
-      }
-      latest.revision += 1
-      latest.updatedAt = this.nowMs()
-      if (!this.db.updateWorkstreamCas(latest, prevRev)) {
-        throw new Error('Workstream changed while saving the liaison.')
-      }
-      return latest
-    })
-    if (unrecorded && this.ports.sessions) {
-      await this.ports.sessions.stop({
-        operationId: `${input.operationId}:liaison-discard`,
-        projectKey: ws.projectKey,
-        sessionId: unrecorded
+        return true
       })
+      if (!recorded) {
+        await this.ports.sessions.stop({
+          operationId: `${input.operationId}:liaison-discard`,
+          projectKey: ws.projectKey,
+          sessionId: launched.sessionId
+        })
+      }
+      return saved ? { ok: true, workstream: saved } : notOpen
     }
-    return saved
-      ? { ok: true, workstream: saved }
-      : { ok: false, code: 'not_active', reason: 'Workstream is not open.' }
+    const sessionId = chosen.liaisonSessionId
+    if (!input.enabled && sessionId && this.ports.sessions) {
+      await this.ports.sessions.stop({
+        operationId: `${input.operationId}:liaison-stop`,
+        projectKey: ws.projectKey,
+        sessionId
+      })
+      const saved = save((latest) => {
+        if (latest.liaisonSessionId !== sessionId) {
+          return false
+        }
+        latest.liaisonSessionId = null
+        return true
+      })
+      // the choice is saved, and a close that took over clears the session itself
+      return {
+        ok: true,
+        workstream: saved || (this.db.getWorkstream(ws.projectKey, ws.id) ?? chosen)
+      }
+    }
+    return { ok: true, workstream: chosen }
   }
 
   /** Restarts a crashed orchestrator up to MAX_ORCHESTRATOR_RESTARTS; bounds restart loops explicitly. */
