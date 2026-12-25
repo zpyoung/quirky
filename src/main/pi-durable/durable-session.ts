@@ -168,7 +168,7 @@ export class PiDurableSession {
   /** The Stop outlives this child: a worker that dies on it leaves it for the next one. */
   async stop(): Promise<void> {
     const stopId = randomUUID()
-    savePiDurableStop(this.launch.storage, stopId)
+    await savePiDurableStop(this.launch.storage, stopId)
     await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
   }
 
