@@ -503,6 +503,32 @@ describe('landing action executor Git effects', () => {
     })
   })
 
+  it('commits the rest of a rename that the agent only half committed', async () => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, ['mv', '--', 'src/result.txt', 'src/renamed.txt'])
+    await git(fixture.root, ['commit', '-m', 'agent commit', '--', 'src/renamed.txt'])
+    const agentCommit = await gitText(fixture.root, ['rev-parse', 'HEAD'])
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    const landedCommit = await gitText(fixture.root, ['rev-parse', 'HEAD'])
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD^'])).toBe(agentCommit)
+    expect(await gitText(fixture.root, ['ls-tree', '--name-only', 'HEAD', 'src/'])).toBe(
+      'src/renamed.txt'
+    )
+    expect(outcome).toMatchObject({
+      effect: 'landed',
+      result: { kind: 'commit-recorded', commitSha: landedCommit }
+    })
+  })
+
   it('reports nothing to commit when only an outside-territory path is dirty', async () => {
     const fixture = await repositoryFixture()
     await writeFile(join(fixture.root, 'outside.txt'), 'outside only\n')
