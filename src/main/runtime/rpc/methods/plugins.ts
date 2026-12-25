@@ -15,6 +15,7 @@ import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
+import { pluginAgentModelMethods } from './plugins-agent-models'
 import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
@@ -131,6 +132,7 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 export const PLUGIN_METHODS = [
   ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   ...pluginApprovalMethods(requirePluginService),
+  ...pluginAgentModelMethods(requirePluginService),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',

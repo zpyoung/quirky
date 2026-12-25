@@ -279,7 +279,7 @@ resources remain separate. The sidebar refreshes on plugin changes and every
 To answer searches in the command palette, add `search: 1` to `requires` and request
 `search:contribute`. Add `"search": {"command": "notes.search"}` to a workspace slot that opens a main
 panel. The named command must be an internal panel command with `access: "search"`, and the plugin's own
-panel can call it too.
+panel can call it too. It runs with the read-only host methods.
 
 Quirky calls it with `query` (up to 200 characters), an optional `limit` (up to 50), and `projectKeys`
 when the user filtered the palette by project. The command can accept more fields, such as a `cursor`,
@@ -559,7 +559,8 @@ in `command`.
 
 `pi-durable` runs an agent whose work is saved by the program itself, so it goes on after a killed worker, a
 crash or a restart. [Pi Durable](../../plugins/pi-durable/README.md) is the only agent on it. It is
-experimental, it is not bundled with Quirky, and it calls no AI model: its answers are fixed practice text.
+experimental and not bundled with Quirky. It calls no AI model until a person approves one on the host: its
+answers are fixed practice text.
 
 **Why it has its own driver.** ACP has no message id to look a lost message up by, cancels running work to
 steer, and drops an approval when the agent restarts. Adding private requests to ACP needs the same new
@@ -573,7 +574,7 @@ name. No host runs the agent through ACP or `pi-rpc` instead. If the driver goes
 stay readable, and any of them can continue with another agent.
 
 **Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
-ships one 0.4 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
+ships one 1.1 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
 the approval covers the exact file that runs. The host runs it on its own runtime, without the
 tokens in your environment.
 
@@ -588,11 +589,20 @@ The program can't copy or rewind a saved session. After a fork or a rewind, Quir
 visible messages, and the chat says so. If the saved session is missing, the chat stays readable and refuses
 to go on.
 
+**Models.** The host that runs the chat holds the approved models, their keys and the spending record. The program
+holds none of them. It asks the host before every HTTP request, and the host answers with a loopback address and
+headers for that one attempt, or with a reason. The headers work once, and only with the effort and kind of
+request that were asked for. Quirky's [Mercury relay](../architecture/mercury-spend-limits.md)
+then adds the key on the way out. So no key is in the program, its environment, its database or its output, and
+a retry, a compaction or a child's request can't skip the spending check. A request for a model that isn't
+approved there is refused. It never falls back to another model or to the client's own sign-in. A program from
+before this can't ask, so its host refuses the model and says to update the plugin.
+[The plugin's README](../../plugins/pi-durable/README.md#use-an-ai-model) has the commands.
+
 **Not there yet.** The agent always has full access: it asks only about an edit whose outcome is unknown. Two
 things are left as extension points:
 
-- Asking before an edit, real models and sign-in belong in the program's model and approval steps. The host already
-  shows and answers its cards.
+- Asking before an edit belongs in the program's approval step. The host already shows and answers its cards.
 - Waiting for CI is in the program and its recovery suite, but no chat can start such a wait yet.
 
 ### Approving on a server
@@ -662,8 +672,8 @@ about those again. Quirky asks again when the file or its list of modules change
 - A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
   starts with the next chat process. Old copies stay, since a chat may still use them.
 - Turning a module off stops it in running chats at once and takes its line out of the status strip.
-  A chat that started with it picks it up again when you turn it back on. Any other module starts with
-  the next chat process.
+  So does turning off untested versions, for a module that runs on one. A chat that started with it
+  picks it up again when you turn it back on. Any other module starts with the next chat process.
 - The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
   load it, the chat starts without it.
 - The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
@@ -1334,14 +1344,14 @@ A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }`
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
 out to learn the one they have now, then store it to find out later whether they changed.
 
-| State         | Meaning                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------- |
-| `available`   | It is there, and any lines read as they did.                                                  |
-| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.        |
-| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                     |
-| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.        |
-| `offline`     | Its disk isn't connected, or didn't answer.                                                   |
-| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`. |
+| State         | Meaning                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                                                                                                                      |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.                                                                                            |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                                                                                                         |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                                                                            |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                                                                                                       |
+| `unsupported` | It is on another computer or can't be opened here. With `lines`: over 1 MiB (`too_large`), or a name that [source snapshots](#source-snapshots) leave out as a secret (`secret`). |
 
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
@@ -1985,7 +1995,12 @@ A `TrajectoryHistoryReader` is optional. Without one, everything before you subs
 your cursor. The cursor is always usable to continue, also at the end. On `reset`, read again from
 `null`.
 
-`createMemoryTrajectory()` implements both in memory, for tests and short-lived views.
+A `TrajectoryStore` has both and `purge({ project, host, run })`. A `null` run forgets everything held
+for that project on that host. Cursors stay usable after a purge.
+
+`createMemoryTrajectory()` is a store in memory, for tests and short-lived views. A Quirky host can also
+connect a [local TrajectDB](../reference/trajectory-store.md) that keeps the same contract. Plugins
+can't reach it.
 
 ### The causal graph
 

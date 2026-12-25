@@ -5,7 +5,10 @@ import { RUNTIME_PLUGIN_TAB_PREFIX } from '../../../shared/plugins/plugin-tab-ke
 import type { PluginSearchItem, PluginSearchSource } from '../../../shared/plugins/plugin-search'
 import type { Worktree } from '../../../shared/worktree/types'
 import { ensurePluginTab, openPluginPanelFromHost } from './ensure-plugin-tab'
-import { getPaletteWorktreeExecutionHostId } from './palette-repo-resolution'
+import {
+  getPaletteWorktreeExecutionHostId,
+  isPaletteCurrentWorktree
+} from './palette-repo-resolution'
 import { navigatePluginPanel } from './plugin-panel-navigation'
 import { activateAndRevealWorkspace } from './worktree-activation'
 
@@ -23,8 +26,9 @@ function workspaceOnHost(hostId: ExecutionHostId, workspaces: readonly Worktree[
     (workspace) => !workspace.isArchived && getPaletteWorktreeExecutionHostId(workspace) === hostId
   )
   return (
-    (activeWorkspaceExecutionHostId === hostId &&
-      onHost.find(({ id }) => id === activeWorktreeId)) ||
+    onHost.find((workspace) =>
+      isPaletteCurrentWorktree(workspace, activeWorktreeId, activeWorkspaceExecutionHostId)
+    ) ??
     onHost.toSorted((a, b) => b.lastActivityAt - a.lastActivityAt || a.id.localeCompare(b.id))[0]
   )
 }
@@ -66,10 +70,6 @@ export function openPluginSearchResult(
     })
     navigatePluginPanel({ tabId, generation: source.generation }, target)
   }
-  const store = useAppStore.getState()
-  store.setActiveView('terminal')
-  if (store.agentDashboardDrawerOpen) {
-    store.setAgentDashboardDrawerOpen(false)
-  }
+  useAppStore.getState().setActiveView('terminal')
   return 'opened'
 }

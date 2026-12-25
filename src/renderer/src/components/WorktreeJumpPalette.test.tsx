@@ -403,7 +403,8 @@ describe('WorktreeJumpPalette', () => {
               }
             ]
           })
-        ]
+        ],
+        agentDashboardDrawerOpen: true
       })
       activateAndRevealWorkspace.mockReturnValue(opens ? { primaryTabId: null } : false)
       await act(async () => setCommandQuery?.('#42'))
@@ -417,6 +418,7 @@ describe('WorktreeJumpPalette', () => {
         executionHostId: 'local'
       })
       expect(useAppStore.getState().activeModal).toBe(opens ? 'none' : 'worktree-palette')
+      expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(!opens)
     }
   )
 
