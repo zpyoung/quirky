@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
   sessionChildRecordResult,
   sessionChildrenReadResult,
   type SessionChildEvent
 } from '../../shared/plugins/session-children'
+import SqliteDatabase from '../sqlite/sync-database'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { dispatchGenericHostContractMethod } from './plugin-host-contract-dispatch'
@@ -486,6 +487,18 @@ describe('sessions.children@1', () => {
     expect(exited.heldWorkspaces).toEqual([])
     await run.record({ type: 'end', childId: 'writer', attempt: 1, outcome: 'failed' })
     expect((await run.read()).completion).toMatchObject({ status: 'complete', result: 'failed' })
+  })
+
+  it('refuses a saved run whose budget has another version, and leaves it as it was', async () => {
+    const run = startHost()()
+    await run.record(open)
+    const file = new SqliteDatabase(join(directory, 'plugins-data', 'workflows.sqlite'))
+    onTestFinished(() => file.close())
+    file.exec("UPDATE child_trees SET tree=json_set(tree,'$.budget.version',2)")
+    const saved = file.prepare('SELECT tree FROM child_trees').get()
+    await expect(run.read()).rejects.toThrow('unsupported_schema')
+    await expect(run.record(cancel)).rejects.toThrow('unsupported_schema')
+    expect(file.prepare('SELECT tree FROM child_trees').get()).toEqual(saved)
   })
 
   it('leaves a plugin that did not ask for it as it was', async () => {

@@ -1,3 +1,12 @@
+import type {
+  BudgetAllowance,
+  BudgetOperation,
+  BudgetOperationState,
+  BudgetQuality,
+  BudgetState,
+  BudgetSummary
+} from './budget-reservations.js'
+
 export const CHILD_TASKS_VERSION: 1
 export const CHILD_TASKS_LIMITS: { children: number; attempts: number; depth: number }
 
@@ -39,39 +48,24 @@ export type ChildStopProof = 'exited' | 'not-sent'
 /** Provider work inside the child's own session, as the host's child-work records name it. */
 export type DelegatedWork = { id: string; kind: string; state: string }
 
-/** The budget-reservations v1 allowance, without the parts children can't use yet. */
-export type ChildAllowance = {
-  id: string
-  parentId: string | null
+/** A shared budget allowance, without the parts children can't use yet. */
+export type ChildAllowance = Pick<BudgetAllowance, 'id'> & {
+  /** Work inside another ledger's allowance is reserved there, as one `nested-run`. */
+  parentId: null
   state: 'open'
-  limits: { costMicros?: number; concurrency?: number }
+  limits: Pick<BudgetAllowance['limits'], 'costMicros' | 'concurrency'>
   /** Absolute epoch ms. The first one stands through every restart. */
   deadlineAt?: number | null
 }
 
-export type ChildBudgetQuality = 'reported' | 'estimated' | 'partial' | 'unavailable'
-
-/** The budget-reservations v1 operation. `opId` is the attempt's. */
-export type ChildReservation = {
-  opId: string
-  digest: string
-  allowanceId: string
-  kind:
-    | 'worker'
-    | 'reviewer'
-    | 'referee'
-    | 'evaluator'
-    | 'check'
-    | 'tool'
-    | 'retry'
-    | 'correction'
-    | 'reset'
-    | 'nested-run'
+/** A shared budget operation. `opId` is the attempt's. */
+export type ChildReservation = Pick<
+  BudgetOperation,
+  'opId' | 'digest' | 'allowanceId' | 'kind' | 'slots' | 'metered'
+> & {
   pool: 'work'
   round: null
-  slots: number
   uses: Record<string, never>
-  metered: boolean
   bound: { costMicros: number | null; activeMs: null }
   boundKind: { costMicros: 'enforced' | 'estimate' | 'none'; activeMs: 'none' }
 }
@@ -118,7 +112,12 @@ export type ChildTaskEvent =
     }
   /** Save this right before the launch. Checks the deadline and limits again. */
   | ({ type: 'dispatch'; generation: number } & ChildAttemptEvent)
-  | ({ type: 'bind'; sessionId: string; baselineMicros?: number | null } & ChildAttemptEvent)
+  | ({
+      type: 'bind'
+      sessionId: string
+      /** The session's total before this attempt. Leave it out for a new session. Null is unknown. */
+      baselineMicros?: number | null
+    } & ChildAttemptEvent)
   | ({
       type: 'observe'
       state: 'working' | 'waiting' | 'idle' | 'unverifiable'
@@ -135,7 +134,7 @@ export type ChildTaskEvent =
   | ({
       type: 'usage'
       cumulativeMicros: number | null
-      quality: ChildBudgetQuality
+      quality: BudgetQuality
       final: boolean
     } & ChildAttemptEvent)
   /** `by` is the asking child, or null for the root. Null `childId` ends the root's own work. */
@@ -246,17 +245,6 @@ export type ChildAttempt = {
   observedAt: number | null
   endedAt: number | null
   cancelRequestedAt: number | null
-  budget: {
-    request: ChildReservation
-    order: number
-    state: 'reserved' | 'dispatched' | 'uncertain' | 'settled' | 'released'
-    hasSource: boolean
-    baselineMicros: number
-    baselineKnown: boolean
-    highWaterMicros: number | null
-    quality: ChildBudgetQuality
-    final: boolean
-  } | null
 }
 
 /** Plain JSON. Its owner stores it whole and applies each event in one transaction. */
@@ -268,12 +256,12 @@ export type ChildTaskTree = {
   generation: number
   policy: ChildPolicy
   sessionId: string | null
-  allowance: Required<ChildAllowance> | null
-  opening: unknown
+  allowanceId: string | null
+  /** The shared budget state. Each reservation is the operation with its attempt's `opId`. */
+  budget: BudgetState
   state: 'open' | 'cancelling' | 'closed'
   decidedBy: string | null
   result?: ChildCompletion['result']
-  lastOrder: number
   children: Record<string, ChildDescriptor & { attempts: ChildAttempt[] }>
 }
 
@@ -297,27 +285,27 @@ export type ChildTasksView = {
   state: ChildTaskTree['state']
   completion: ChildCompletion
   children: (ChildDescriptor &
-    Omit<ChildAttempt, 'budget' | 'generation' | 'ran' | 'basis'> & {
+    Omit<ChildAttempt, 'generation' | 'ran' | 'basis'> & {
       role: 'required' | 'background' | 'observer'
       attempts: number
-      budgetState: NonNullable<ChildAttempt['budget']>['state'] | null
+      /** `settled` once the cost is final. Children don't measure active time. */
+      budgetState: BudgetOperationState | null
     })[]
   /** Workspaces a child may still write to. */
   heldWorkspaces: { workspaceId: string; childId: string; attempt: number }[]
   /** Stops asked for and not proven, children before their parents. */
   pendingStops: ChildBlocker[]
-  budget: {
-    allowanceId: string
-    deadlineAt: number | null
-    /** Null when nothing was measured. */
-    spentMicros: number | null
-    /** Null when some held work has no bound. */
-    heldMicros: number | null
-    limitMicros: number | null
-    remainingMicros: number | null
-    remainingIsUpperBound: boolean
-    concurrency: { used: number; limit: number | null }
-  } | null
+  budget:
+    | ({ allowanceId: string; deadlineAt: number | null } & Pick<
+        BudgetSummary,
+        | 'spentMicros'
+        | 'heldMicros'
+        | 'limitMicros'
+        | 'remainingMicros'
+        | 'remainingIsUpperBound'
+        | 'concurrency'
+      >)
+    | null
 }
 
 /** Never mutates `tree`. A refused event returns it unchanged. */
@@ -328,7 +316,7 @@ export function foldChildTasks(
   | { tree: ChildTaskTree; outcome: ChildTaskOutcome }
   | { tree: null; outcome: Extract<ChildTaskOutcome, { ok: false }> }
 
-/** Null when the tree's version is unknown. */
+/** Null when the version of the tree or of its budget is unknown. */
 export function describeChildTasks(tree: ChildTaskTree): ChildTasksView | null
 
 export function heldWorkspaces(tree: ChildTaskTree): ChildTasksView['heldWorkspaces']

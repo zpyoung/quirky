@@ -1180,10 +1180,26 @@ where a child of any plugin may still write.
 
 ### Budget
 
-An allowance and a reservation use the names and arithmetic of the budget-reservations v1 format.
-This version takes the cost and concurrency limits, the deadline and `pool: 'work'`, and refuses the
-rest instead of ignoring it. A reservation holds its bound until the usage is final, and its slot
-until the attempt is proven to have stopped. Repeated and late readings charge nothing.
+Money and slots follow the [shared budget reservations](#shared-budget-reservations). The tree keeps
+that state in `tree.budget`, with one operation for each attempt that shares the budget, and the
+fold sends the events itself. `attach` reserves, `dispatch` dispatches, and a proof releases or
+finishes. Never change `tree.budget` yourself.
+
+- **Not everything is taken yet.** An allowance has cost and concurrency limits and a deadline. It
+  has no parent, hard cap, final-check reserve or limit on active time, iterations or resets. A
+  reservation has `pool: 'work'`. The rest is refused, not ignored. If the run itself spends from
+  another allowance, reserve it there as one `nested-run`.
+- **Only a proof ends a hold.** An attempt keeps its slot until it is proven to have stopped, and its
+  bound until then and until its usage is final. `resume` frees neither.
+- **Seen work counts, whatever was recorded.** An attempt that was never dispatched, or that you
+  reported as `not-sent`, holds its bound and slot again when its session is seen. That can go past a
+  limit, so nothing new is admitted until there is room.
+- **A session counts as new** until `bind` gives its `baselineMicros`. Usage that you read earlier is
+  then counted from that baseline. With a `null` baseline only the rise after the first reading is
+  charged, and the attempt keeps its bound.
+
+A child is `settled` in the view once its cost is final, because children don't measure active time.
+A tree or budget of another version is refused as `unsupported-version` and has no view.
 
 `@quirky/plugin-sdk/child-tasks-fixtures` exports `CHILD_TASK_FIXTURES`: events with their expected
 outcomes and view. Run them in each consumer. The view holds IDs, states, times and amounts, never
