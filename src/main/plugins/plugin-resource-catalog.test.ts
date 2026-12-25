@@ -14,6 +14,7 @@ import {
   OWNER,
   PROJECT,
   providerManifest,
+  readerManifest,
   type LiveResourceHost,
   type LiveResourceReader
 } from './live-resource-host.test-fixture'
@@ -133,6 +134,12 @@ describe('one catalog for each caller', () => {
     )
   })
 
+  it('refuses a plugin that reads live resources but never asked for a catalog', async () => {
+    const plain = host.install(readerManifest())
+    expect(await plain.open()).toMatchObject({ status: 'open' })
+    await expect(catalogOf(plain).list()).rejects.toThrow('scope_denied')
+  })
+
   it.each([
     { sql: 'SELECT 1' },
     { handle: '../../etc/passwd'.repeat(9) },
@@ -197,7 +204,9 @@ describe('reading a handle', () => {
       return answer.status === 'unavailable' ? answer.reason : answer.status
     }
     expect(await reason({})).toBe('invalid_key')
-    expect(await reason({ key: BUILD.key, fields: ['nothing'] })).toBe('unknown_field')
+    for (const field of ['nothing', 'status.inner']) {
+      expect(await reason({ key: BUILD.key, fields: [field] })).toBe('unknown_field')
+    }
     expect(host.calls).toEqual([])
     expect(await reason({ key: 'bld_gone' })).toBe('missing')
     expect(await reason({ key: BUILD.key, from: 'gone' })).toBe('unknown_record')

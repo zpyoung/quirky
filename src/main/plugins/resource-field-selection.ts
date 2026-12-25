@@ -2,17 +2,12 @@ import { coversField } from '../../shared/plugins/live-resource-manifest'
 
 type FieldValues = Readonly<Record<string, unknown>>
 
-/** The permitted paths that a selection reaches, never more than either of them. */
+/** The permitted fields that a selection covers. A declared field has nothing inside it to select. */
 export function selectedFields(
   permitted: readonly string[],
   selection: readonly string[]
 ): string[] {
-  const paths = permitted.flatMap((field) =>
-    selection.some((path) => coversField(path, field))
-      ? [field]
-      : selection.filter((path) => coversField(field, path))
-  )
-  return [...new Set(paths)]
+  return permitted.filter((field) => selection.some((path) => coversField(path, field)))
 }
 
 /** Whether a path, one inside it or one around it was selected. */

@@ -139,6 +139,7 @@ export class PluginResourceCatalog {
     }
     try {
       if (
+        reader.manifest.requires?.resourceCatalog !== 1 ||
         !this.ports.approved(reader) ||
         !holdsProjectGrant(reader, projectKey, this.ports.projectGrants)
       ) {
