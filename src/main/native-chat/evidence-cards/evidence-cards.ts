@@ -6,6 +6,7 @@ import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-
 import {
   adaptReport,
   isKeptCurrent,
+  reportOfCall,
   reportTemplate
 } from '../../../shared/harness-bridge/present-report'
 import {
@@ -218,10 +219,12 @@ export class EvidenceCards {
         body.kind === 'tool-call' &&
         body.name === 'present' &&
         turnScope?.kind === 'turn' &&
-        isKeptCurrent(reportTemplate(body.input)) &&
-        adaptReport(body.input).ok
+        isKeptCurrent(reportTemplate(body.input))
       ) {
-        calls.push({ report: body.input, turnItemId: turnScope.turnItemId })
+        const report = reportOfCall(body.input)
+        if (adaptReport(report).ok) {
+          calls.push({ report, turnItemId: turnScope.turnItemId })
+        }
       }
     })
     if (calls.length === 0) {

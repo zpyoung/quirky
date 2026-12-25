@@ -448,6 +448,7 @@ export class HarnessBridge {
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
+      remember: (name, id, value) => records.remember(scope.session, contract.id, name, id, value),
       command: (name, command, params) =>
         this.command(
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
