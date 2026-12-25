@@ -6,6 +6,13 @@ import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, afterEach, vi } from 'vitest'
 import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
+import { AvatarHold } from '../../../src/main/avatar/avatar-hold'
+import { AvatarHeldItemsFile } from '../../../src/main/avatar/avatar-hold-persistence'
+import { NeedsYouLedger, setNeedsYouLedger } from '../../../src/main/needs-you/needs-you-ledger'
+import {
+  bindNeedsYouPluginApprovals,
+  pluginApprovalAttention
+} from '../../../src/main/needs-you/sources/plugin-approval'
 import { invokePluginCommand } from '../../../src/main/plugins/plugin-command-invocation'
 import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
 import { PluginExecutionLeaseRegistry } from '../../../src/main/plugins/plugin-execution-leases'
@@ -26,6 +33,9 @@ import {
 } from '../../../src/main/plugins/plugin-workflow-store'
 import { PluginWorkflows } from '../../../src/main/plugins/plugin-workflows'
 import { workspacesOwner } from '../../../src/main/plugins/plugin-workspaces-owner'
+import { NEEDS_YOU_METHODS } from '../../../src/main/runtime/rpc/methods/needs-you'
+import { DESKTOP_RPC_CALLER } from '../../../src/main/runtime/rpc/rpc-caller-identity'
+import { holdKeyOf } from '../../../src/shared/avatar/avatar-hold-keys'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
 import { CountedAgentRuntime } from './counted-agent-runtime'
@@ -112,6 +122,9 @@ const catalog: ProjectIdentities = {
 type Processes = {
   workflows: PluginWorkflows
   approvals: PluginOwnerApprovalBroker
+  ledger: NeedsYouLedger
+  hold: AvatarHold
+  runtime: object
   jobs: PluginWorkflowStore
   plugins: Map<string, ValidDiscoveredPlugin>
   workers: Map<string, Promise<PluginWorkerHandle>>
@@ -119,8 +132,8 @@ type Processes = {
 
 /**
  * One Quirky host on a temporary profile: the packaged Issues, Pipelines and Workstreams workers in
- * real child processes, behind the real request broker, session owner, lease registry and approval
- * broker. Only the agent runtime is replaced, by a counter.
+ * real child processes, behind the real request broker, session owner, lease registry, approval
+ * broker and a headless host's Needs you ledger. Only the agent runtime is replaced, by a counter.
  *
  * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
  * host memory; `restart()` then rebuilds the host from the same files.
@@ -131,6 +144,10 @@ export class PluginRecoveryHost {
   )
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
+  /** The commit the Git workspace is at; a test moves it. */
+  headOid = 'a'.repeat(40)
+  /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
+  readonly intercepts = new Map<string, () => unknown>()
   private live: Processes | null = null
 
   private constructor(
@@ -217,6 +234,25 @@ export class PluginRecoveryHost {
       listRepos: () => []
     } as never
     const approvals = new PluginOwnerApprovalBroker()
+    const held = new AvatarHeldItemsFile(() => this.profile)
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: held,
+      deliver: async () => true,
+      hasReceipt: () => false,
+      warn: () => {}
+    })
+    hold.start()
+    const ledger = new NeedsYouLedger({ hold, persistence: held, hostId: 'local' })
+    setNeedsYouLedger(ledger)
+    const needsYouRuntime = {
+      dispatchMobileNotification: () => {},
+      listProjects: () => [],
+      listFolderWorkspaces: () => folders
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the approval source and `needsYou.answer` read only these runtime members.
+    const approvalRuntime = needsYouRuntime as never
+    bindNeedsYouPluginApprovals(approvalRuntime, approvals)
     const workflows = new PluginWorkflows(
       this.profile,
       undefined,
@@ -235,7 +271,7 @@ export class PluginRecoveryHost {
             ? { state: 'folder', activeSessions: 0 }
             : {
                 state: 'git',
-                headOid: 'a'.repeat(40),
+                headOid: this.headOid,
                 dirty: false,
                 dirtyPaths: [],
                 branch: 'feature',
@@ -250,12 +286,16 @@ export class PluginRecoveryHost {
         workspaces: workspacesOwner(store, runtime, this.profile),
         sessions: sessionsOwner(store, runtime, this.profile, this.agents),
         executionLeases: new PluginExecutionLeaseRegistry(),
-        ownerApprovals: approvals
+        ownerApprovals: approvals,
+        ownerApprovalsPort: pluginApprovalAttention(approvalRuntime, approvals)
       }
     )
     this.live = {
       workflows,
       approvals,
+      ledger,
+      hold,
+      runtime: needsYouRuntime,
       jobs: new PluginWorkflowStore(this.profile),
       plugins,
       workers: new Map()
@@ -272,8 +312,15 @@ export class PluginRecoveryHost {
     for (const key of live.workers.keys()) {
       void this.kill(live, key)
     }
+    this.closeNeedsYou(live)
     live.workflows.close()
     live.jobs.close()
+  }
+
+  private closeNeedsYou(live: Processes): void {
+    setNeedsYouLedger(null)
+    live.ledger.dispose()
+    live.hold.dispose()
   }
 
   private async kill(live: Processes, key: string): Promise<void> {
@@ -306,6 +353,19 @@ export class PluginRecoveryHost {
       throw new Error(`Missing plugin ${name}`)
     }
     return plugin
+  }
+
+  /** Takes one plugin away, as disabling it does. The returned call brings it back. */
+  remove(name: PluginName): () => void {
+    const live = this.running()
+    const plugin = this.plugin(name)
+    live.plugins.delete(plugin.pluginKey)
+    void this.kill(live, plugin.pluginKey)
+    live.workflows.reconcile([...live.plugins.values()])
+    return () => {
+      live.plugins.set(plugin.pluginKey, plugin)
+      live.workflows.reconcile([...live.plugins.values()])
+    }
   }
 
   private ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
@@ -348,9 +408,12 @@ export class PluginRecoveryHost {
     const boundary = `${plugin.pluginKey} ${route}`
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
-    const value = method.startsWith('jobs.')
-      ? live.jobs.run(this.jobIdentity(plugin), method, params)
-      : await live.workflows.bind(plugin, scope)(method, params)
+    const intercept = this.intercepts.get(boundary)
+    const value = intercept
+      ? intercept()
+      : method.startsWith('jobs.')
+        ? live.jobs.run(this.jobIdentity(plugin), method, params)
+        : await live.workflows.bind(plugin, scope)(method, params)
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} answered`, plugin.pluginKey)
     return value
@@ -429,8 +492,34 @@ export class PluginRecoveryHost {
     return true
   }
 
-  get approvals(): PluginOwnerApprovalBroker {
-    return this.running().approvals
+  get ledger(): NeedsYouLedger {
+    return this.running().ledger
+  }
+
+  /** The Needs you card of a Workstreams question, as a client still showing it names it. */
+  questionCard(projectKey: string, correlationId: string): string {
+    const holdKey = holdKeyOf({
+      kind: 'plugin-approval',
+      hostId: 'local',
+      pluginKey: 'quirky.workstreams',
+      projectKey,
+      correlationId
+    })
+    const itemId = this.ledger.newestItemId(holdKey)
+    if (!itemId) {
+      throw new Error(`No card for ${correlationId}`)
+    }
+    return itemId
+  }
+
+  /** Answers a card through `needsYou.answer`, as the desktop does. */
+  async answer(itemId: string, optionId: string): Promise<unknown> {
+    const method = NEEDS_YOU_METHODS.find(({ name }) => name === 'needsYou.answer')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller and the runtime members given above.
+    const context = { runtime: this.running().runtime, caller: DESKTOP_RPC_CALLER } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the params match `needsYou.answer`, which a direct call does not parse.
+    const params = { itemId, optionId, surface: 'desktop' } as never
+    return method?.handler(params, context, () => {})
   }
 
   /** The plugin's own durable folder, as `profile.directory` gives it. */
@@ -443,6 +532,7 @@ export class PluginRecoveryHost {
     this.live = null
     if (live) {
       await Promise.all([...live.workers.keys()].map((key) => this.kill(live, key)))
+      this.closeNeedsYou(live)
       live.workflows.close()
       live.jobs.close()
     }

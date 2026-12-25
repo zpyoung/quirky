@@ -84,7 +84,12 @@ export type HeimdallOrchestrationAdapter = {
     dispatchId: string
   ): Promise<WorkerIdleObservation>
   /** Types `text` into the worker's own agent prompt; throws {@link WorkerPromptUndeliverableError}. */
-  sendWorkerPrompt(enrollment: WatcherEnrollment, dispatchId: string, text: string): Promise<void>
+  sendWorkerPrompt(
+    enrollment: WatcherEnrollment,
+    dispatchId: string,
+    text: string,
+    beforeWrite?: () => void
+  ): Promise<void>
 }
 
 export class CoordinatorSeatLostError extends Error {

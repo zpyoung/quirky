@@ -44,6 +44,43 @@ export function readAnswerCursor(host: PluginRecoveryHost, projectKey: string): 
   }
 }
 
+/** Puts the saved place where an older backup or a reset feed would leave it. */
+export function writeAnswerCursor(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  cursor: string | null
+): void {
+  const db = new PipelinesDb(host.dataDirectory('pipelines'))
+  try {
+    new PipelineRunStore(db).saveReceipt(
+      projectKey,
+      'scope-events',
+      'scope.events.cursor',
+      'committed',
+      {},
+      cursor === null ? null : { cursor },
+      Date.now()
+    )
+  } finally {
+    db.db.close()
+  }
+}
+
+/** Fails every save of the place, as an exit between a run and its cursor does, until undone. */
+export function blockAnswerCursor(host: PluginRecoveryHost): () => void {
+  const run = (sql: string) => {
+    const db = new PipelinesDb(host.dataDirectory('pipelines'))
+    try {
+      db.db.exec(sql)
+    } finally {
+      db.db.close()
+    }
+  }
+  run(`CREATE TRIGGER block_answer_cursor BEFORE INSERT ON effect_receipts
+       WHEN NEW.kind = 'scope.events.cursor' BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
+  return () => run('DROP TRIGGER block_answer_cursor')
+}
+
 export function readWorkstreams(host: PluginRecoveryHost, projectKey: string) {
   const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
   try {

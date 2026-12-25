@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { withoutOwnerAnswer } from '../../shared/avatar/avatar-owner-answer'
 import { INBOX_ITEM_STATE_VALUES, type InboxItem } from '../../shared/avatar/avatar-types'
 import type { AvatarInboxSubscribeEvent } from '../../shared/rpc-contract/avatar-params'
 import type { AvatarHold } from './avatar-hold'
@@ -52,7 +53,7 @@ export class AvatarHoldFeed {
       }
       const cursor = this.cursor(this.seq)
       for (const item of this.hold.items(INBOX_ITEM_STATE_VALUES)) {
-        emit({ kind: 'item', item, cursor })
+        emit({ kind: 'item', item: withoutOwnerAnswer(item), cursor })
       }
     } else {
       for (const change of resumed) {
@@ -67,7 +68,7 @@ export class AvatarHoldFeed {
 
   private record(item: InboxItem): void {
     this.seq += 1
-    const change = { seq: this.seq, item }
+    const change = { seq: this.seq, item: withoutOwnerAnswer(item) }
     this.recent.push(change)
     if (this.recent.length > RECENT_CHANGES_MAX) {
       this.recent.shift()

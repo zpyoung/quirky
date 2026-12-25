@@ -289,15 +289,12 @@ export class FakeWorkstreamsProvider {
         (!query.scopeId || event.scopeId === query.scopeId)
       )
     })
-    const offset =
-      query.cursor === undefined ? 0 : visible.findIndex((e) => e.cursor === query.cursor) + 1
-    if (query.cursor !== undefined && offset === 0) {
-      throw new Error('cursor_expired')
-    }
+    // like the real feed, an unknown cursor reads from the start and the end echoes the cursor.
+    const offset = visible.findIndex((e) => e.cursor === query.cursor) + 1
     const page = visible.slice(offset, offset + query.limit)
     return scopeChangesResult.parse({
       events: page,
-      cursor: offset + page.length < visible.length ? (page.at(-1)?.cursor ?? null) : null
+      cursor: page.at(-1)?.cursor ?? query.cursor ?? null
     })
   }
 
