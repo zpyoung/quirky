@@ -3,7 +3,7 @@
  * tries one new approach, then pauses and says why. Then the Agents section for a handover, a pause
  * nobody can take over from and an open finding, in both themes.
  *
- * Skipped until the host announces loops.agents.v1 and loops.agent-rotation.v1.
+ * Needs a host that announces `loops.agents.v1` and `loops.agent-rotation.v1`.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */

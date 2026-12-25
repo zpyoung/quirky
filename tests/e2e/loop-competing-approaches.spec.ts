@@ -15,6 +15,7 @@ import path from 'node:path'
 import type { AdaptiveLoopConfig } from '../../src/shared/fork-loops/adaptive-objective'
 import type { LoopRaceView } from '../../src/shared/fork-loops/loop-race'
 import type { LoopRaceConfig } from '../../src/shared/fork-loops/loop-race-config'
+import { TRADEOFF_CHECKPOINT_POLICY } from '../../src/shared/fork-loops/loop-tradeoff-setup'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { openTab } from './helpers/paired-desktop-server-terminal-tab'
@@ -105,7 +106,12 @@ test('a person applies one of two competing results, and never loses an edit of 
       name: 'Racing loop',
       kind: 'git',
       adaptive,
-      config: { caps: { maxIterations: 10 }, askBeforeNext: true, race }
+      config: {
+        caps: { maxIterations: 10 },
+        askBeforeNext: true,
+        checkpoints: TRADEOFF_CHECKPOINT_POLICY,
+        race
+      }
     }
   )
   const readRace = async (): Promise<LoopRaceView | undefined> =>

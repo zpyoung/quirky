@@ -57,6 +57,8 @@ process.stdin.on('data', (chunk) => {
   clearTimeout(pending)
   pending = setTimeout(work, 1_500)
 })
+// Claude's composer, without which the host waits two minutes for one before it sends a prompt
+process.stdout.write('\\x1b[?2004h\\x1b[?2031h❯\\u00a0')
 setInterval(() => {}, 60_000)
 `)
 }
