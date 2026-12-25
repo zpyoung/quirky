@@ -20,8 +20,13 @@ import { connectProviderRelayChannel } from '../provider-relay/connect-provider-
 import type { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { providerRelaySpawnSpec } from '../provider-relay/provider-relay-spawn-spec'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../provider-process/provider-process-supervisor'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { DeclaredProgramStart } from './structured-agent-declared-launch-check'
+
+/** A dying daemon leaves each agent to its supervisor, which notices and then runs its own stop. */
+const LOST_RELAY_EXIT_WAIT_MS = PROVIDER_SUPERVISOR_MAX_STOP_MS + 2_000
+const LOST_RELAY_EXIT_POLL_MS = 100
 
 export function desktopOwnsChatRelays(): boolean {
   return process.type === 'browser'
@@ -104,6 +109,40 @@ export type StructuredProviderRelayPlacement = {
   fromSeq: number
   knownReleasedThrough?: number
   process?: AgentSessionProcessIdentity
+}
+
+async function closeLostRelay({
+  channel: lost,
+  relayId,
+  pid
+}: StructuredProviderRelayPlacement): Promise<void> {
+  const channel = await connectKnownRelayDaemon(lost)
+  if (!channel) {
+    return
+  }
+  try {
+    const { relays } = await channel.list()
+    if (relays.some((relay) => relay.relayId === relayId && relay.pid === pid)) {
+      await channel.close(relayId)
+    }
+  } finally {
+    channel.disconnect()
+  }
+}
+
+/** Ends an agent whose relay connection was lost. True only once its process group is gone. */
+export async function proveLostProviderRelayExit(
+  placement: StructuredProviderRelayPlacement
+): Promise<boolean> {
+  // A replaced or unreachable daemon can't answer for the agent; its process group still can.
+  await closeLostRelay(placement).catch(() => {})
+  for (let waited = 0; providerGroupUnverified(placement.pid); waited += LOST_RELAY_EXIT_POLL_MS) {
+    if (waited >= LOST_RELAY_EXIT_WAIT_MS) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOST_RELAY_EXIT_POLL_MS))
+  }
+  return true
 }
 
 export type OpenStructuredProviderRelay = (

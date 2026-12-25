@@ -428,7 +428,7 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     await mkdir(path.join(repo, 'macro-sub'), { recursive: true })
     await writeFile(path.join(repo, 'macro-sub', '.gitattributes'), '*.mbin live-lfs\n', 'utf8')
     await writeFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'macro-nested-lfs\n', 'utf8')
-    await writeFile(path.join(repo, 'macro-sub', 'drop.txt'), 'macro-drop\n', 'utf8')
+    await writeFile(path.join(repo, 'macro-sub', 'ignored.txt'), 'keep-ignored\n', 'utf8')
 
     const macroBackup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-macro')
     expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup: macroBackup })).toBe(true)
@@ -437,7 +437,9 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(repo, 'macro-sub', 'asset.mbin'), 'utf8')).toBe(
       'macro-nested-lfs\n'
     )
-    expect(await pathExists(path.join(repo, 'macro-sub', 'drop.txt'))).toBe(false)
+    expect(await readFile(path.join(repo, 'macro-sub', 'ignored.txt'), 'utf8')).toBe(
+      'keep-ignored\n'
+    )
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
   })
 

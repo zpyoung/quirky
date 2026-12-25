@@ -1,0 +1,208 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { BOT_ITEM_TURN_CAP } from '../../shared/bots/bot-limits'
+import type { BotItem } from '../../shared/bots/bot-types'
+import { AskDb } from '../fork-ask-question-tool/ask-db'
+import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
+import { BotAsks } from './bot-asks'
+import { BotDatabase } from './bot-database'
+import { BotRuntime } from './bot-runtime'
+import { testBot } from './bot-soul.test-fixture'
+import { BotStore } from './bot-store'
+import { BotVerbRunner } from './bot-verb-runner'
+
+const bot = testBot()
+
+let home: string
+let database: BotDatabase
+let askDb: AskDb
+let registry: AskRegistry
+let store: BotStore
+let runtime: BotRuntime
+let asks: BotAsks
+let sends: string[]
+let sessionId: string
+let itemId: string
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), 'quirky-bot-asks-'))
+  database = new BotDatabase(':memory:')
+  askDb = new AskDb(':memory:')
+  registry = new AskRegistry(askDb)
+  store = new BotStore(database)
+  store.saveBot(bot)
+  sends = []
+  let minted = 0
+  runtime = new BotRuntime({
+    store,
+    launcher: {
+      ensureHome: async () => ({
+        folderWorkspaceId: 'bot-home',
+        workspaceKey: 'folder:bot-home',
+        folderPath: home
+      }),
+      mintSessionId: () => `session-${++minted}`,
+      launch: async () => ({ tabId: null }),
+      send: async (_sessionId, text) => {
+        sends.push(text)
+        return true
+      },
+      close: async () => {},
+      retireIdle: async () => {},
+      lastReply: async () => null
+    },
+    avatar: {
+      logUpdate: () => {},
+      raise: async (input) => {
+        await asks.ask(input)
+      },
+      orphaned: () => {},
+      isLive: async () => false,
+      cancelAsks: (itemIds) => itemIds.forEach((id) => asks.cancelForItem(id))
+    },
+    toolProfile: () => {
+      throw new Error('unexpected profile request')
+    },
+    toolFreeProfile: () => {
+      throw new Error('unexpected profile request')
+    },
+    isBotHomeLocation: () => false
+  })
+  asks = new BotAsks(
+    runtime,
+    () => registry,
+    () => {}
+  )
+  asks.start()
+  itemId = store.openItem({
+    botId: bot.id,
+    title: 'Check release',
+    askedBy: 'owner',
+    status: 'working',
+    chatId: null
+  }).id
+  const chat = await runtime.deliver({
+    botId: bot.id,
+    kind: 'avatar',
+    title: 'Check release',
+    askedBy: 'avatar',
+    itemId,
+    text: 'Track the release'
+  })
+  if (!chat?.sessionId) {
+    throw new Error('Expected a running bot chat')
+  }
+  sessionId = chat.sessionId
+})
+
+afterEach(async () => {
+  asks.dispose()
+  askDb.close()
+  database.close()
+  await rm(home, { recursive: true, force: true })
+})
+
+async function botRuns(verb: string, args: Record<string, unknown>): Promise<void> {
+  const role = runtime.roleOf(sessionId)
+  if (role === null) {
+    throw new Error('Expected a bot chat')
+  }
+  await new BotVerbRunner(runtime, asks, () => {}).gatePort().run(verb, args, {
+    ...role,
+    sessionId
+  })
+}
+
+/** Raises a card through `raise` and returns the ask it opened. */
+async function cardFrom(raise: () => Promise<unknown>): Promise<string> {
+  await raise()
+  const askId = asks.openAsks(itemId).at(-1)
+  if (askId === undefined) {
+    throw new Error('Expected an open question')
+  }
+  return askId
+}
+
+const askCard = (question: string) =>
+  cardFrom(() => botRuns('bot_ask', { itemId, question, options: ['Yes', 'No'] }))
+
+const capCard = () =>
+  cardFrom(async () => {
+    for (let turn = 0; turn < BOT_ITEM_TURN_CAP; turn++) {
+      runtime.onTurnCompleted(sessionId)
+    }
+    await runtime.flushSome(bot.id, 1)
+  })
+
+const answer = (askId: string, value: string) =>
+  registry.answer(askId, { answer: { value, source: 'option' } }, [])
+
+const item = (): BotItem | null => store.getItem(itemId)
+const activity = (kind: string) =>
+  store.listActivity(itemId).flatMap((entry) => (entry.kind === kind ? [entry.text] : []))
+
+it('delivers every answer when a bot has two questions open on one item', async () => {
+  const first = await askCard('Ship it?')
+  const second = await askCard('Tag it?')
+
+  answer(second, 'No')
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+  expect(item()).toMatchObject({ status: 'needs-you', question: 'Ship it?' })
+
+  answer(first, 'Yes')
+  await vi.waitFor(() => expect(sends).toHaveLength(2))
+  expect(sends).toEqual([expect.stringMatching(/\nNo$/), expect.stringMatching(/\nYes$/)])
+  expect(item()).toMatchObject({ status: 'working', question: null })
+})
+
+it.each([
+  ['its card', (capAskId: string) => answer(capAskId, 'Resume')],
+  ['the app', () => runtime.resumeAndWake(itemId)]
+])('holds an answer to a capped item until it resumes from %s', async (_from, resume) => {
+  const question = await askCard('Ship it?')
+  const cap = await capCard()
+
+  answer(question, 'Yes')
+  await vi.waitFor(() => expect(activity('answered')).toEqual(['Yes']))
+  expect(item()).toMatchObject({ status: 'needs-you', cappedAt: expect.any(Number) })
+
+  await resume(cap)
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+  expect(sends[0]).toMatch(/resumed item .*\n.*answered your questions.*\nYes$/)
+  expect(item()).toMatchObject({ status: 'working', cappedAt: null, turns: 0 })
+})
+
+it('cancels a capped item from its card after another question was answered', async () => {
+  const question = await askCard('Ship it?')
+  const cap = await capCard()
+
+  answer(question, 'Yes')
+  await vi.waitFor(() => expect(activity('answered')).toEqual(['Yes']))
+  answer(cap, 'Cancel')
+  await vi.waitFor(() => expect(activity('journal')).toHaveLength(1))
+
+  expect(item()).toMatchObject({ status: 'canceled' })
+  expect(sends).toEqual([])
+})
+
+it('delivers the answer to an item that went on to wait', async () => {
+  const question = await askCard('Ship it?')
+  await botRuns('bot_wait', { itemId, note: 'CI finishes' })
+
+  answer(question, 'Yes')
+  await vi.waitFor(() => expect(sends).toHaveLength(1))
+  expect(item()).toMatchObject({ status: 'working', waitingOn: null, waitingSince: null })
+})
+
+it('ignores an answer that lands as its item closes', async () => {
+  const question = await askCard('Ship it?')
+
+  answer(question, 'Yes')
+  await runtime.closeItem(itemId, 'done', 'Shipped')
+
+  expect(item()).toMatchObject({ status: 'done' })
+  expect(activity('answered')).toEqual([])
+  expect(sends).toEqual([])
+})

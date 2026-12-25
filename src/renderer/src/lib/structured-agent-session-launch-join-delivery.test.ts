@@ -10,8 +10,6 @@ const mocks = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn(),
   createIntent: vi.fn(),
   launch: vi.fn(),
-  seedDraft: vi.fn(),
-  clearDraft: vi.fn(),
   rendererTabs: {} as Record<string, unknown[]>,
   listeners: new Set<(state: { unifiedTabsByWorktree: Record<string, unknown[]> }) => void>()
 }))
@@ -51,9 +49,7 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      unifiedTabsByWorktree: mocks.rendererTabs,
-      seedNativeChatLaunchDraft: mocks.seedDraft,
-      clearNativeChatLaunchDraft: mocks.clearDraft
+      unifiedTabsByWorktree: mocks.rendererTabs
     }),
     subscribe: (
       listener: (state: { unifiedTabsByWorktree: Record<string, unknown[]> }) => void
@@ -74,6 +70,8 @@ vi.mock('@/lib/agent-catalog', () => ({
 }))
 
 import type { StructuredAgentSessionLaunchIntent } from '@/lib/launch-structured-agent-session'
+import { readNativeChatDraftCache } from '@/components/native-chat/native-chat-draft-cache'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { refreshLocalStructuredSessionTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import {
   startStructuredAgentLaunch,
@@ -188,11 +186,8 @@ describe('coalesced launch delivery mode', () => {
     expect(mocks.callRuntimeRpc.mock.calls.some((call) => call[1] === 'agentSession.send')).toBe(
       false
     )
-    expect(mocks.seedDraft).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        tabId: 'structured-agent-session-unset-delivery-session',
-        text: 'PR context'
-      })
+    expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(intent.sessionId))).toBe(
+      'PR context'
     )
   })
 })

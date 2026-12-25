@@ -4,6 +4,7 @@ import type { AgentJournalItemBody } from '../../shared/agent-session-journal-ty
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session-record'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { DaemonClient } from '../daemon/client'
+import * as daemonProcessInspection from '../daemon/daemon-process-inspection'
 import {
   PROVIDER_RELAY_PROTOCOL_VERSION,
   type ProviderRelayAttachResult,
@@ -11,6 +12,7 @@ import {
 } from '../daemon/daemon-provider-relay-protocol'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
+import * as relayConnection from '../provider-relay/connect-provider-relay-channel'
 import { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { CodexStructuredSessionAdapter } from './codex-structured-session-adapter'
 import { identityFor, THREAD_ID } from './codex-structured-session-adapter-fixture'
@@ -20,6 +22,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 const SESSION = 'kept-codex'
@@ -57,7 +60,11 @@ function harness(input: {
     listeners.add(listener)
     return () => listeners.delete(listener)
   })
-  vi.spyOn(client, 'onDisconnected').mockReturnValue(() => {})
+  let disconnected: (() => void) | undefined
+  vi.spyOn(client, 'onDisconnected').mockImplementation((listener) => {
+    disconnected = listener
+    return () => {}
+  })
   const stream = (event: string, payload: unknown) => {
     for (const listener of listeners) {
       listener({ type: 'event', sessionId: 'relay-1', event, payload })
@@ -222,6 +229,7 @@ function harness(input: {
     ended,
     onSpawned,
     exitStream,
+    loseDaemon: () => disconnected?.(),
     exitObserved: exitObserved.promise,
     ackWanted: () => stream('relayAckWanted', { seq: sequence }),
     open: async () => {
@@ -411,4 +419,43 @@ it('replays a retained tail when Codex exits during thread/read without replacin
   h.saved.resolve({ ok: true })
   await h.exitObserved
   expect(h.ended).toHaveBeenCalledOnce()
+})
+
+it('ends a chat whose daemon died once its Codex process group is gone', async () => {
+  vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+  vi.spyOn(daemonProcessInspection, 'inspectProcessSignal').mockReturnValue('missing')
+  const h = harness({ replay: [[1, itemStart]] })
+  await h.open()
+
+  h.loseDaemon()
+  await h.exitObserved
+  expect(h.ended).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ cause: 'unexpected-exit', sessionId: SESSION, fence: FENCE })
+  )
+  await expect(h.adapter.closeSession(SESSION)).resolves.toBe(true)
+  expect(h.adapter.hasOwnedAcquisition(SESSION)).toBe(false)
+  expect(h.ended).toHaveBeenCalledOnce()
+})
+
+it('keeps a chat whose lost Codex still runs until a later close can prove it gone', async () => {
+  vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+  const group = vi
+    .spyOn(daemonProcessInspection, 'inspectProcessSignal')
+    .mockReturnValue('occupied')
+  const h = harness({ replay: [[1, itemStart]] })
+  await h.open()
+
+  h.loseDaemon()
+  const whileRunning = h.adapter.closeSession(SESSION)
+  await vi.advanceTimersByTimeAsync(10_000)
+  await expect(whileRunning).resolves.toBe(false)
+  expect(h.ended).not.toHaveBeenCalled()
+  expect(h.adapter.hasOwnedAcquisition(SESSION)).toBe(true)
+
+  group.mockReturnValue('missing')
+  await expect(h.adapter.closeSession(SESSION)).resolves.toBe(true)
+  expect(h.ended).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ cause: 'requested-close' })
+  )
+  expect(h.adapter.hasOwnedAcquisition(SESSION)).toBe(false)
 })

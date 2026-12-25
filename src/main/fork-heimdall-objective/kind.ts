@@ -23,7 +23,14 @@ import {
   decideObjective,
   type ObjectiveDecisionOutcome
 } from '../../shared/fork-heimdall-objective/decision'
-import { objectiveNoAction } from '../../shared/fork-heimdall-objective/decision-context'
+import {
+  summarizeConflictScheduling,
+  type ObjectiveConflictSchedule
+} from '../../shared/fork-heimdall-objective/conflict-scheduling'
+import {
+  activeObjectiveRevision,
+  objectiveNoAction
+} from '../../shared/fork-heimdall-objective/decision-context'
 import {
   ObjectiveWorldSchema,
   type ObjectiveWorld
@@ -70,9 +77,15 @@ const PLAN_OFF_WITHOUT_USABLE_PLAN = 'plan-off-without-usable-plan'
 export function decideObjectiveForEnrollment(
   snapshot: Snapshot<ObjectiveWorld>,
   ledger: WatcherLedger,
-  enrollment: WatcherEnrollment
+  enrollment: WatcherEnrollment,
+  observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
 ): ObjectiveDecisionOutcome {
-  const decision = decideObjective(snapshot, ledger, enrollment.owner !== undefined)
+  const decision = decideObjective(
+    snapshot,
+    ledger,
+    enrollment.owner !== undefined,
+    observeConflicts
+  )
   const requiresPlan =
     decision.action?.capability === 'plan' ||
     (decision.action === null &&
@@ -331,6 +344,12 @@ export function createObjectiveKind(args: {
         landingBar: contract.landingBar,
         forge
       })
+      const parallel = args.objectiveStore.parallelProjection(enrollment.watcherId, contract)
+      const conflictScheduling = args.objectiveStore.conflictScheduling(
+        enrollment.watcherId,
+        activeObjectiveRevision({ plan: projection })?.id ?? null,
+        parallel.effectiveMaxConcurrency
+      )
       let world = ObjectiveWorldSchema.parse({
         contract,
         workspaceKind: target.kind,
@@ -339,7 +358,8 @@ export function createObjectiveKind(args: {
         budget: enrollment.budget,
         capabilities: enrollment.capabilities,
         landingContext,
-        parallel: args.objectiveStore.parallelProjection(enrollment.watcherId, contract)
+        parallel,
+        ...(conflictScheduling ? { conflictScheduling } : {})
       })
       if (args.judgmentService) {
         const authority = judgmentAuthority(storageAuthority, target)
@@ -396,6 +416,7 @@ export function createObjectiveKind(args: {
         runningCount: snapshot.world.parallel?.runningCount ?? 0,
         effectiveMaxConcurrency: snapshot.world.parallel?.effectiveMaxConcurrency ?? 1,
         parallelNote: snapshot.world.parallel?.note ?? null,
+        ...summarizeConflictScheduling(snapshot.world.conflictScheduling),
         branch: snapshot.world.landingContext.branch,
         judgmentStatus: judgment?.status ?? null,
         judgmentAnswerCount: judgmentAnswers.length,
@@ -408,10 +429,15 @@ export function createObjectiveKind(args: {
       }
     },
     decide(snapshot, ledger) {
-      const decision = decideObjectiveForEnrollment(
-        snapshot,
-        ledger,
-        requireObjectiveSnapshotBinding(snapshotBindings, snapshot).enrollment
+      const { enrollment } = requireObjectiveSnapshotBinding(snapshotBindings, snapshot)
+      args.objectiveStore.settleConflictWaits({
+        watcherId: enrollment.watcherId,
+        revisionId: activeObjectiveRevision(snapshot.world)?.id ?? null,
+        dispatches: snapshot.world.parallel?.dispatches ?? [],
+        off: (snapshot.world.conflictScheduling?.mode ?? 'off') === 'off'
+      })
+      const decision = decideObjectiveForEnrollment(snapshot, ledger, enrollment, (schedule) =>
+        args.objectiveStore.recordConflictSchedule(enrollment.watcherId, schedule)
       )
       snapshotDecisions.set(snapshot, decision)
       return decision

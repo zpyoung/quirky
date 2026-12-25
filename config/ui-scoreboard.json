@@ -1109,6 +1109,13 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-and-new-workspace-tags",
+      "sourceSha": "eb7d8cb9faf460b89201f03cf1dec3786ac40b7a",
+      "runId": 51682876188,
+      "specs": ["tests/e2e/project-resources.spec.ts", "tests/e2e/new-workspace-tags.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

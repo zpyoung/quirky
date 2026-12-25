@@ -103,7 +103,8 @@ async function deliveredToLead(): Promise<string> {
   const attached = attachConsultContext(
     { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
     body,
-    body
+    body,
+    { clientMessageId: 'sent-1' }
   )
   return attached ? words(attached.body) : words(body)
 }
@@ -341,7 +342,8 @@ describe('DebateRunner', () => {
       const attached = attachConsultContext(
         { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
         body,
-        body
+        body,
+        { clientMessageId: 'sent-1' }
       )
       return attached ? words(attached.body) : ''
     }

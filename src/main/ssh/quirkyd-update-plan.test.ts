@@ -152,6 +152,50 @@ describe('planQuirkydUpdate', () => {
     })
   })
 
+  it.each([undefined, true, 'live-terminals'] as const)(
+    'defers over a working chat, which no restart keeps alive (force: %s)',
+    (force) => {
+      const planOver = (workingChats: number | null) =>
+        planQuirkydUpdate({
+          candidateDaemonProtocol: PROTOCOL,
+          record: record(),
+          candidateVersion: '0.3.0+cc01',
+          census: {
+            liveSessions: 0,
+            startedSinceActivation: 0,
+            daemonProtocolVersion: 3,
+            workingChats
+          },
+          ...(force === undefined ? {} : { force })
+        })
+      const working = planOver(1)
+      expect(working).toMatchObject({ action: 'defer', code: 'quirkyd_update_chats_working' })
+      expect(working.action === 'defer' && working.reason).toContain('1 chat is still working')
+      expect(planOver(null)).toMatchObject({
+        action: 'defer',
+        code: 'quirkyd_update_terminal_census_unavailable'
+      })
+      expect(planOver(0)).toMatchObject({ action: 'proceed' })
+    }
+  )
+
+  // "Update anyway" clears a live-terminal deferral, so that one must not hide the chat.
+  it('names the working chat over live terminals that would survive', () => {
+    const plan = planQuirkydUpdate({
+      candidateDaemonProtocol: PROTOCOL,
+      record: record(),
+      candidateVersion: '0.3.0+cc01',
+      census: {
+        liveSessions: 2,
+        startedSinceActivation: 0,
+        daemonProtocolVersion: 3,
+        workingChats: 1
+      }
+    })
+    expect(plan).toMatchObject({ action: 'defer', code: 'quirkyd_update_chats_working' })
+  })
+
+  // A server that predates the chat count sends none, and must still be updatable.
   it('replaces the daemon only when nothing is running under it', () => {
     const plan = planQuirkydUpdate({
       candidateDaemonProtocol: PROTOCOL,

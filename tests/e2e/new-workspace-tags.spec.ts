@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
@@ -46,7 +47,8 @@ async function createHostTag(page: Page): Promise<void> {
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   const screenshot = await cdp.send('Page.captureScreenshot')
-  const path = testInfo.outputPath(`${name}.png`)
+  const path = testInfo.outputPath('appearance-screenshots', `${name}.png`)
+  mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, Buffer.from(screenshot.data, 'base64'))
   await testInfo.attach(`${name}.png`, { path, contentType: 'image/png' })
   await cdp.detach()

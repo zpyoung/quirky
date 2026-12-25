@@ -309,7 +309,8 @@ describe('failures, retry and stop', () => {
     const attached = attachConsultContext(
       { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'carry on' }] },
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'carry on' }] }
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'carry on' }] },
+      { clientMessageId: 'sent-1' }
     )
     expect(attached?.body.blocks[0]).toMatchObject({
       type: 'text',
@@ -498,7 +499,8 @@ describe('owner-started consults', () => {
     const attached = attachConsultContext(
       { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
       { kind: 'message', role: 'user', blocks: [{ type: 'text', text: rig.leadSends[0] ?? '' }] },
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: rig.leadSends[0] ?? '' }] }
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: rig.leadSends[0] ?? '' }] },
+      { clientMessageId: 'sent-1' }
     )
     const delivered = attached?.body.blocks[0]
     expect(delivered).toMatchObject({ type: 'text' })
@@ -778,7 +780,8 @@ describe('open points', () => {
     const attached = attachConsultContext(
       { sessionId: LEAD, journal: rig.leadJournal, fence: 1 },
       send,
-      send
+      send,
+      { clientMessageId: 'sent-1' }
     )
     const text = attached?.body.blocks[0]?.type === 'text' ? attached.body.blocks[0].text : ''
     expect(text).toContain('The owner sided with neon on: neon says the renew holds the lock')
@@ -787,7 +790,9 @@ describe('open points', () => {
     expect(rig.openPoints().map(({ body }) => body.deliveredToLead)).toEqual([true, false])
     // told once: the next send carries nothing
     expect(
-      attachConsultContext({ sessionId: LEAD, journal: rig.leadJournal, fence: 1 }, send, send)
+      attachConsultContext({ sessionId: LEAD, journal: rig.leadJournal, fence: 1 }, send, send, {
+        clientMessageId: 'sent-1'
+      })
     ).toBeNull()
   })
 })

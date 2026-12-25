@@ -1,11 +1,8 @@
 import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
 import { filesystemErrorCode } from '../fork-heimdall/filesystem-error-code'
-import {
-  gitExecFileAsync,
-  gitExecFileAsyncBuffer,
-  gitOptionalLocksDisabledEnv,
-  offlineGitEnv
-} from '../git/runner'
+// Not '../git/runner': the CLI type-checks this file, and that module also brings in the gh runner.
+import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../git/command-runner/git-exec-file'
+import { gitOptionalLocksDisabledEnv, offlineGitEnv } from '../git/command-runner/git-process-env'
 
 const GIT_TIMEOUT_MS = 20_000
 const LISTING_MAX_BUFFER = 64 * 1024 * 1024

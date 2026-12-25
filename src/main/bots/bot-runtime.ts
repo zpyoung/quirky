@@ -9,6 +9,7 @@ import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-m
 import { createTimeOrderedId } from '../time-ordered-id'
 import { PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
+import { answersHeldByCap, resumedItemText } from './bot-item-limits'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 import type { BotWorkerLinks } from './bot-worker-launch'
@@ -243,8 +244,11 @@ export class BotRuntime extends BotWorkflowChats {
     await this.closeItem(itemId, 'canceled', note)
   }
 
-  /** Clears an item's cap, withdraws its cap question and wakes the bot to carry on. */
-  async resumeAndWake(itemId: string): Promise<BotItem | null> {
+  /**
+   * Clears an item's cap, withdraws its cap question and wakes the bot to carry on, with the
+   * answers you gave while it was paused.
+   */
+  async resumeAndWake(itemId: string, heldAnswers?: string[]): Promise<BotItem | null> {
     const current = this.store.getItem(itemId)
     if (
       current?.reviewSource !== undefined &&
@@ -264,7 +268,7 @@ export class BotRuntime extends BotWorkflowChats {
       askedBy: 'owner',
       itemId: resumed.id,
       ...(resumed.chatId === null ? {} : { chatId: resumed.chatId }),
-      text: `[Quirky: your owner resumed item ${resumed.id} (#${resumed.number}) with fresh limits. Carry on.]`
+      text: resumedItemText(resumed, heldAnswers ?? answersHeldByCap(this.store, current))
     })
     return resumed
   }

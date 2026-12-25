@@ -449,7 +449,9 @@ export function projectObjectiveReports(ledger: WatcherLedger): ObjectivePending
   return [...byDispatch.values()].sort((left, right) => left.atMs - right.atMs)
 }
 
-export function activeObjectiveRevision(world: ObjectiveWorld): ObjectiveRevisionProjection | null {
+export function activeObjectiveRevision(
+  world: Pick<ObjectiveWorld, 'plan'>
+): ObjectiveRevisionProjection | null {
   return (
     world.plan.revisions
       .filter((revision) => revision.status === 'approved')

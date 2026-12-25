@@ -230,6 +230,26 @@ describe('bot item limits', () => {
     ])
     expect(store.getItem(item.id)).toMatchObject({ status: 'needs-you', cappedAt: now })
   })
+
+  it('does not reopen a closed item when a late wake finds it at the re-wake limit', async () => {
+    const item = openItem()
+    const trigger = {
+      botId: definition.id,
+      kind: 'timer',
+      title: item.title,
+      askedBy: 'timer',
+      itemId: item.id,
+      rewake: true,
+      text: 'Check the release'
+    } as const
+    for (let wake = 0; wake < BOT_ITEM_REWAKE_CAP; wake++) {
+      await runtime.deliver(trigger)
+    }
+    await runtime.closeItem(item.id, 'done', 'Released')
+    await runtime.deliver(trigger)
+    expect(store.getItem(item.id)).toMatchObject({ status: 'done', cappedAt: null })
+    expect(raises).toEqual([])
+  })
 })
 
 describe('bot tidy-up on Mercury', () => {

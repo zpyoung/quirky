@@ -6,7 +6,7 @@ import type { InboxItemInput } from '../../shared/avatar/avatar-types'
 import { AskAnswerParams } from '../../shared/rpc-contract/ask-params'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import { validateAskAnswerSubmission } from '../../shared/fork-ask-question-tool/ask-answer-validation'
-import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
+import { BOT_CHAT_IDLE_MS, BOT_ITEM_TURN_CAP } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
 import { AvatarDatabase } from '../avatar/avatar-database'
@@ -902,6 +902,38 @@ describe('channel bot chats', () => {
     expect(store.usage(bot.id).wakes).toBe(2)
     expect(prompts[0]).toContain('release branches are cut on Thursdays')
     expect(prompts[1]).toContain('second request')
+  })
+
+  it('drops thread messages while the item is capped and takes them again once it is closed', async () => {
+    const role = await startOutsider()
+    const runner = new BotVerbRunner(
+      runtime,
+      {
+        ask: async () => {
+          throw new Error('unexpected ask')
+        },
+        openAsks: () => []
+      },
+      () => {}
+    )
+    await runner.gatePort().run('bot_item_open', { title: 'Release request' }, role)
+    const itemId = thread()?.itemId
+    if (!itemId) {
+      throw new Error('missing channel item')
+    }
+    for (let turn = 0; turn < BOT_ITEM_TURN_CAP; turn++) {
+      runtime.onTurnCompleted(role.sessionId)
+    }
+    runtime.enqueueChannel({ ...message, eventId: 'while-capped', text: 'Still there?' })
+    expect(await runtime.flushSome(bot.id, 1)).toBe(1)
+    expect(store.getItem(itemId)).toMatchObject({ status: 'needs-you', cappedAt: now })
+    expect(sent).toEqual([])
+
+    await runtime.cancelItem(itemId, 'Canceled at its cap')
+    runtime.enqueueChannel({ ...message, eventId: 'after-cancel', text: 'A new request' })
+    expect(await runtime.flushSome(bot.id, 1)).toBe(1)
+    expect(sent).toEqual([expect.stringContaining('A new request')])
+    expect(store.getItem(itemId)?.status).toBe('canceled')
   })
 
   it('only writes an outsider fact to memory when the owner accepts that proposal', async () => {
