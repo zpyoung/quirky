@@ -152,6 +152,7 @@ export const onRealHost =
       store,
       agent,
       agentDir,
+      project,
       workspace,
       stateDirectory,
       journalDatabase,

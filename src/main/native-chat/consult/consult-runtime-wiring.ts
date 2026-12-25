@@ -17,14 +17,15 @@ import { observedAgentCliVersion } from '../../agent-cli-observed-versions'
 
 const wired = new WeakSet<StructuredAgentSessionHost>()
 
-/** Installs the consult service on the runtime's chat host, once per host. */
-export function installHostConsults(runtime: QuirkyRuntimeService): void {
+/** Installs the consult service on the runtime's chat host, once per host. Settles once what an
+ *  earlier start left behind is put in order. */
+export async function installHostConsults(runtime: QuirkyRuntimeService): Promise<void> {
   const host = getStructuredAgentSessionHost()
   if (!host || wired.has(host)) {
     return
   }
   wired.add(host)
-  void installConsultsOn(host, consultRuntimePorts(runtime, host))
+  await installConsultsOn(host, consultRuntimePorts(runtime, host))
 }
 
 function consultRuntimePorts(

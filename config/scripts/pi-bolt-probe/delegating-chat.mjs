@@ -1,7 +1,7 @@
 // A Pi-Bolt chat that may delegate, on the whole session host with its consults, and a stand-in model
 // that plays the lead and every specialist by the plan its message holds.
 
-import { randomUUID } from 'node:crypto'
+import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { STANDIN_MODEL_ID } from './probe-run.mjs'
@@ -76,40 +76,44 @@ export function isAlive(pid) {
  *  before Quirky asks the person. */
 export const onDelegatingHost = ({ budget = 10 } = {}) =>
   onRealHost({
-    async prepare({ host, sessions, store, agent, agentDir, workspace, stateDirectory, lead }) {
+    async prepare({
+      host,
+      sessions,
+      store,
+      agent,
+      agentDir,
+      project,
+      workspace,
+      stateDirectory,
+      lead
+    }) {
       host.setStructuredAgentSessionHost(sessions)
+      host.setAppEnvironment({ getPath: () => stateDirectory, isPackaged: () => false })
+      host.initQuirkyProfilePaths()
       const accountHome = { variable: 'PI_CODING_AGENT_DIR', path: agentDir }
-      const installed = host.installConsultsOn(sessions, {
-        settings: () => ({ consultPeers: [], consultBudgetPerMessage: budget }),
-        availability: () => null,
-        consultExports: () => undefined,
-        stateDirectory: () => stateDirectory,
-        createPeer: async ({ leadSessionId, peer, peerOf }) => {
-          const sessionId = randomUUID()
-          const created = await sessions.create(
-            { callerKey: `consult:${leadSessionId}` },
-            host.hostTestAttachParams(null, {
-              envelope: {
-                sessionId,
-                clientOperationId: host.createStructuredAgentSessionOperationId(randomUUID),
-                expectedRuntimeFence: null,
-                payloadFingerprint: '0'.repeat(64)
-              },
-              location: { executionHostId: 'local', wslDistro: null, ...workspace },
-              provider: peer.agent,
-              agent: peer.agent,
-              accountHome,
-              providerHandle: undefined,
-              options: { model: peer.model }
-            }),
-            { foundingSeed: { accountHome, peerOf } }
-          )
-          return created.ok
-            ? { ok: true, sessionId }
-            : { ok: false, detail: created.refusal.message }
+      // Quirky's own wiring makes the sessions; only what it reads of the runtime is played here.
+      await host.installHostConsults({
+        requireStore: () => ({
+          getSettings: () => ({ consultPeers: [], consultBudgetPerMessage: budget })
+        }),
+        subscribeStructuredAgentAvailability: () => {},
+        resolveStructuredAgentSessionLocalWorkspacePath: async () => project,
+        resolveStructuredAgentSessionCreateIntent: async ({
+          envelope,
+          agent: picked,
+          worktree
+        }) => {
+          assert.equal(worktree, `id:${workspace.workspaceId}`)
+          return {
+            envelope,
+            location: { executionHostId: 'local', wslDistro: null, ...workspace },
+            provider: picked,
+            agent: picked,
+            accountHome,
+            runtimeKind: 'native'
+          }
         }
       })
-      await installed
 
       const tasks = () =>
         store.listRecords().filter(({ peerOf }) => peerOf?.leadSessionId === lead && peerOf.task)
@@ -148,6 +152,11 @@ export const onDelegatingHost = ({ budget = 10 } = {}) =>
             { kind: 'owner' }
           ),
         closeLead: () => sessions.consultLifecycle.leadClosed(lead),
+        /** Closes the chat as a person does, its program included. */
+        closeChat: () => sessions.close(lead, 'user-close'),
+        /** Asks the host to start tasks, as the lead's `delegate` does. */
+        hostStarts: (request, signal = new AbortController().signal) =>
+          sessions.consultLifecycle.delegationOf(lead).start(request, signal),
         readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
         delegationOf: (sessionId) => sessions.consultLifecycle.delegationOf(sessionId),
         model: `standin/${STANDIN_MODEL_ID}`
