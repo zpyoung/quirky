@@ -132,7 +132,7 @@ export class PluginSourceCitations {
     return { opened: true, result }
   }
 
-  /** A disk or repository that doesn't answer in time counts as offline. */
+  /** A disk, repository or host of a workspace that doesn't answer in time counts as offline. */
   private async find(
     citation: CitedLines,
     granted: readonly string[],
@@ -150,14 +150,11 @@ export class PluginSourceCitations {
       const workspace = await port.resolveWorkspace(citation.workspaceId)
       return workspace
         ? { workspace, place: await checkCitation(citation, workspace, signal, linesDigest) }
-        : 'gone'
+        : null
     }
     const found = signal.aborted ? null : await Promise.race([search().catch(() => null), late])
     if (found === null) {
       return { result: { state: 'offline' } }
-    }
-    if (found === 'gone') {
-      return { result: { state: 'missing', reason: 'workspace' } }
     }
     const { workspace, place } = found
     return 'refusal' in place

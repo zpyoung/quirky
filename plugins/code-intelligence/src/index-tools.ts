@@ -59,7 +59,8 @@ shell command, another project or another index. This list grows: look for a too
 assume it exists.
 
 A workspaceId is "worktree:" and the full ID from "quirky worktree list --json", or the project key
-itself for a folder project. Set within to index one folder of a large repository. Pass an unsaved
+itself for a folder project. On a paired device the answers name a worktree without its host path.
+Pass that ID back as it is. Set within to index one folder of a large repository. Pass an unsaved
 editor buffer in overlays. It gets an index of its own.
 
 Every step cites its source and says how sure it is. "resolved" means that the source names one

@@ -304,6 +304,14 @@ it('never looks for a remote checkout on this computer', async () => {
   expect(await host.explorer.open(reference)).toEqual({ opened: false, result: refusal })
 })
 
+it('calls a workspace offline while the project has it but its host does not answer', async () => {
+  const { reference } = await host.explorer.cite(cited(NEW, 2))
+  host.workspaces.delete(MAIN)
+  const refusal = { state: 'offline' }
+  expect(await host.explorer.cite(cited(NEW, 2))).toEqual(refusal)
+  expect(await host.explorer.open(reference)).toEqual({ opened: false, result: refusal })
+})
+
 it('honors a reference only for its plugin, grant and workspace', async () => {
   const { reference } = await host.explorer.cite(cited(NEW, 2))
   expect(await host.rival.open(reference)).toEqual({ opened: false, result: { state: 'missing' } })
