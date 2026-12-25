@@ -87,26 +87,36 @@ confirming the Stop. One that the stopped worker had already begun is not counte
 
 The guards above protect one worker's session file. The host adds the rest. **Observed**: a
 [script](../../config/scripts/pi-durable-prototype/run-ownership-cases.mjs) runs Quirky's real host code and the
-shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at ten points: around
-the save of a message, during a model request, around an edit and its receipt, around a Stop, and around a wake. The [last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
+shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at twelve points: after
+Quirky's journal took a message, around the worker's save of it, before a model's answer and before that answer is
+saved, around an edit and its receipt, around a Stop, and around a wake. A thirteenth, before the journal takes the
+message, kills only the host, because no worker has heard of it. The
+[last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
 
-| What happens                                                          | Result                                                                                                    |
-| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Either process dies at any of the ten points                          | One transcript, one worker, each edit once, and every message accepted or rejected by its own id          |
-| Two hosts open one chat                                               | One worker at a time. The first host's late rows are refused, and it doesn't take the chat back by itself |
-| A worker wakes after another replaced it                              | Its next commit fails inside its own transaction, also when the lock file is gone                         |
-| The host's lease runs out                                             | The running worker is left alone while its host lives, and is taken over once that host is dead           |
-| The host doesn't answer                                               | The client gets no answer. Asking again with the same id sends nothing twice                              |
-| A newer save format or task, another profile's session, an old plugin | Refused with the reason. The session file keeps its digest                                                |
-| No room on the disk                                                   | The chat says so and stops. It goes on with the next message once there is room                           |
-| A chat waits and nobody has it open                                   | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between          |
+| What happens                                                          | Result                                                                                                                                                      |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either process dies at any of those points                            | One transcript, one worker, each edit at most once, and every message accepted or rejected by its own id. An edit cut off before its receipt is asked about |
+| The host dies after its journal took a message, before a worker did   | The message shows as not delivered, comes back as a queued card, and is sent once under a new id after the next message. The chat then shows its text twice |
+| Either process dies during a model request                            | The request is made once more. A kill anywhere else repeats none                                                                                            |
+| A second host sends, and has read the newest rows                     | It ends the first host's worker, even a busy one whose lease has not run out, and goes on from what that worker saved                                       |
+| A second host sends, and has not                                      | Refused before anything is recorded. The first host's worker is left alone                                                                                  |
+| Two hosts send at the same moment                                     | One worker at a time. A message is in the chat exactly if its host took it. Both can be refused a worker, and the chat then says so                         |
+| Two hosts start together on work that is due                          | One of them takes it up, once                                                                                                                               |
+| A replaced host was asleep and wakes                                  | Its late rows are refused, and it doesn't take the chat back by itself                                                                                      |
+| A worker wakes after another replaced it                              | Its next commit fails inside its own transaction, also when the lock file is gone                                                                           |
+| A worker still runs that no lease names                               | It is ended by the process id and start time it wrote down, and the work goes on                                                                            |
+| The host's lease runs out                                             | A host that only starts leaves the running worker alone while its own host lives, and takes over once that host is dead                                     |
+| The host doesn't answer                                               | The client gets no answer. Asking again with the same id sends nothing twice                                                                                |
+| A newer save format or task, another profile's session, an old plugin | Refused with the reason. The session file keeps its digest                                                                                                  |
+| No room on the disk                                                   | The chat says so and stops. It goes on with the next message once there is room                                                                             |
+| A chat waits and nobody has it open                                   | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between                                                            |
 
 How it does that:
 
 1. **Identity.** The host names itself, its profile, the agent, the chat and the conversation. The worker saves that in
    the session file and refuses any other.
 2. **Generation.** Each worker takes the next number in the session file, and every later transaction checks it. The
-   host's own fence travels with it, so a host that lost the chat can't start a worker for it either.
+   host's own fence travels with it, and a worker with an older fence than the saved one is refused.
 3. **Proof of exit.** A worker writes down its process id and start time. The next start sees that process gone, or
    ends it by both, before another opens the file.
 4. **Paused opening.** The versions, tasks and owner are checked read-only first. Then the saved Stop is applied, the
@@ -116,8 +126,13 @@ How it does that:
 
 A task of an unknown kind and a newer schema of the library itself are refused the same way, but no case tries them. An
 upgrade of that schema keeps a copy of the old file beside the new one. No such upgrade has
-happened yet, so nothing has tested it. Two hosts on one data folder don't happen in the app, which allows one per
-profile. The script starts them that way on purpose.
+happened yet, so nothing has tested it.
+
+Two hosts on one data folder don't happen in the app, which allows one per profile. The script starts them that way on
+purpose. A host keeps leases in memory and saves whole records, so two that both run can overwrite each other's lease,
+and the saved fence can go back. The lock and the generation in the session file are what still keep it to one writer.
+In 2 of about 115 extra races, a host whose journal writes were refused kept starting workers, once or
+more a second, and ended the other host's. In one of them that went on for the 35 seconds it was watched.
 
 ## ACP compared with a narrow adapter
 
@@ -302,7 +317,7 @@ node config/scripts/pi-durable-prototype/run-ownership-cases.mjs --out /tmp/pi-d
 node config/scripts/pi-durable-prototype/measure-runtime.mjs --out /tmp/pi-durable/measurements.json
 ```
 
-The ownership cases need the app's packages too, and take about three minutes. `--only` picks some by name.
+The ownership cases need the app's packages too, and take about four minutes. `--only` picks some by name.
 
 `node plugins/pi-durable/build-worker.mjs --check` proves that the shipped file is what its sources build.
 

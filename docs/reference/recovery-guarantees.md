@@ -74,7 +74,8 @@ in both, and the worker repeats everything after the last entry the journal has 
 | Terminal states     | As for any chat. An edit nobody can prove waits for a person                                                                                                                                          |
 
 **Fixture**: [run-ownership-cases.mjs](../../config/scripts/pi-durable-prototype/run-ownership-cases.mjs) kills the real host
-and the real worker around each of those writes.
+and the real worker around the save of a message in each database, a model's answer, an edit, a Stop and a wake. No case
+kills one between a journal row and the replay position.
 
 ### Plugin jobs
 
