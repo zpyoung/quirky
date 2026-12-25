@@ -22,6 +22,7 @@ import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 import { codingReportCases } from './coding-report-checks.mjs'
 import { presentReportCases } from './present-report-checks.mjs'
+import { projectKnowledgeCases } from './project-knowledge-cases.mjs'
 import { readVersions } from './probe-run.mjs'
 
 // Allowed throughout, so modules that only read also run on a build with no committed report.
@@ -425,6 +426,7 @@ const cases = [
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
   untestedLanguageToolsCase(UNTESTED_VERSION),
+  ...projectKnowledgeCases({ untestedVersion: UNTESTED_VERSION }),
   ...allModulesCases,
   ...allModulesRequestCases
 ]
@@ -495,8 +497,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         continue
       }
       const extension = other ? await other() : shipped
-      const open = (more) =>
-        openHost(host, {
+      const open = (more, on = host) =>
+        openHost(on, {
           command,
           extension,
           reply,
@@ -507,8 +509,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         })
       const chat = await open()
       const others = []
-      const openAnother = async (more) => {
-        const another = await open(more)
+      const openAnother = async (more, on) => {
+        const another = await open(more, on)
         others.push(another)
         return another
       }

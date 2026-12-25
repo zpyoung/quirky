@@ -715,6 +715,13 @@ the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A
 yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
 one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
 
+`project-knowledge` sends nothing by itself: the entries Quirky picks go out in the `pinned-context` block, below
+every pin. The extension proposes entries, says which words, files and names the chat works on, and asks
+for a `review` once a run has settled. Quirky takes the project from the chat, never from the
+extension. An entry can name a resource by a stable `locator` with its revision and digest. A host can
+report what became of one through `knowledgeSources`; Quirky doesn't yet, so no source is watched
+until a host does. `src/shared/project-knowledge/project-knowledge.ts` holds the types.
+
 #### What a chat may read
 
 `tool-selection` offers a chat the tools of other plugins. A tool is offered when its plugin is on and

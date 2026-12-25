@@ -13753,6 +13753,7 @@
           "moduleChangeImpact": "Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.",
           "moduleLanguageTools": "Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.",
           "moduleShorterOutput": "Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.",
+          "moduleProjectKnowledge": "Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context.",
           "moduleRunSummary": "Counts each run’s tool calls and shows the chat’s totals.",
           "modulePinnedContext": "Adds what you pin to each request, and checks what was sent.",
           "moduleToolSelection": "Shows the model only the tools for the task you pick with /quirky-tools. The model can find the rest, and can read what your plugins offer for the chat’s project.",

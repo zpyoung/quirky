@@ -1,7 +1,7 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import {
   HARNESS_BRIDGE_LIMITS,
@@ -17,10 +17,11 @@ import {
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
 import {
@@ -43,6 +44,7 @@ export type HarnessBridgeOptions = {
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null
   runBoundary?: () => Promise<RunBoundary>
+  knowledge?: () => ChatKnowledge | null
   capabilities?: ChatCapabilities
   /** Read for every call: the host can come later than its first chat. */
   views?: () => ChatReports | null
@@ -69,14 +71,6 @@ type Connection = {
   hello: HarnessHello | null
   /** Set once welcome: the modules the extension was last told are on. */
   modules: ReadonlySet<string> | null
-}
-
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
 }
 
 export class HarnessBridge {
@@ -404,7 +398,8 @@ export class HarnessBridge {
     const added = this.options.records.addEvent(
       this.options.scope.session,
       { id, module: module.contract.id, name, turnId, payload },
-      module.contract.keepLatest?.[name]
+      module.contract.keepLatest?.[name],
+      event.join
     )
     switch (added) {
       case 'stored':
@@ -444,6 +439,7 @@ export class HarnessBridge {
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
       runBoundary: runBoundary ?? null,
+      knowledge: this.options.knowledge?.() ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),

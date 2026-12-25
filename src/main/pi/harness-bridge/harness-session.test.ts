@@ -82,6 +82,7 @@ async function start(beforeSpawn: () => void = () => {}) {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
       checkPlan: () => null,
+      projectKnowledge: () => null,
       capabilities: { plugins: null },
       reportViews: () => null
     },
@@ -255,6 +256,7 @@ async function openedAfter(earlier: string) {
     agentName: 'Pi',
     lineage: { previous: null },
     checks: () => null,
+    knowledge: () => null,
     workspaceKind: 'folder',
     views: () => null,
     capabilities: { plugins: null },
@@ -301,7 +303,8 @@ it('takes back what an earlier process said once every module is off', async () 
       'tool-selection',
       'present',
       'language-tools',
-      'change-impact'
+      'change-impact',
+      'project-knowledge'
     ]
   })
   session.close()

@@ -23,6 +23,7 @@ function openChat(
     turnOf: async () => null,
     checks,
     runBoundary: null,
+    knowledge: null,
     capabilities: null,
     signal: new AbortController().signal,
     views: {
@@ -103,6 +104,7 @@ const recorded = (current: () => Promise<VerificationChecklist | null>) => ({
   checklist: () => Promise.reject(new Error('waits for the turn to end')),
   evidence: async () => null,
   covering: async () => [],
+  lastEnd: () => null,
   linkTests: async () => {},
   decideCorrection: () => Promise.reject(new Error('not asked')),
   settleCorrection: () => {}

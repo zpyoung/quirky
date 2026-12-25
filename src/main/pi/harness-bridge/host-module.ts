@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { CorrectionRun } from '../../native-chat/check-plan/check-corrections'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -42,6 +43,8 @@ export type HostModuleCall = {
   checks: ChatCheckPlan | null
   /** Settles once the chat has every tool call the run made. Null while no agent runs. */
   runBoundary: (() => Promise<RunBoundary>) | null
+  /** What the chat's project has learned; null while that module is off. */
+  knowledge: ChatKnowledge | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */
@@ -62,6 +65,8 @@ type HostEvent = {
   parse(payload: unknown): unknown
   /** Runs once an event is stored, and never for a duplicate. */
   stored(payload: unknown, call: HostModuleCall): void
+  /** What the chat keeps of an event and the one before it; without this, the event as it came. */
+  join?(earlier: unknown, latest: unknown): unknown
 }
 
 export type HostHarnessModule = {
@@ -90,11 +95,21 @@ export function hostRequest<P, R>(
 
 export function hostEvent<P>(
   schema: z.ZodType<P>,
-  stored: (payload: P, call: HostModuleCall) => void
+  stored: (payload: P, call: HostModuleCall) => void,
+  join?: (earlier: P, latest: P) => P
 ): HostEvent {
   return {
     parse: (payload) => parsed(schema, payload),
-    stored: (payload, call) => stored(parsed(schema, payload), call)
+    stored: (payload, call) => stored(parsed(schema, payload), call),
+    ...(join
+      ? {
+          join: (earlier, latest) => {
+            // Another version may have stored it; that must not refuse every later event.
+            const known = schema.safeParse(earlier)
+            return known.success ? join(known.data, parsed(schema, latest)) : latest
+          }
+        }
+      : {})
   }
 }
 

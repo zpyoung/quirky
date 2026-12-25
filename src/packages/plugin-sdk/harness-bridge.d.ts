@@ -98,6 +98,48 @@ export type DecisionDescriptor = {
   /** Rows that are not shown, so no answer covers them. */
   omitted: number
 }
+export type KnowledgeKind =
+  | 'decision'
+  | 'invariant'
+  | 'failure-mode'
+  | 'guidance'
+  | 'pattern'
+  | 'preference'
+/** Something worth remembering for the project's later chats. Quirky keeps it back until a person
+ *  approves it, or the named check fails before the change and passes after it. */
+export type KnowledgeProposal = {
+  kind: KnowledgeKind
+  text: string
+  scope: { paths: string[]; symbols: string[] }
+  confidence: 'low' | 'medium' | 'high'
+  /** When to stop trusting it. Each path is one file that is there, not a folder or a glob. */
+  conditions?: (
+    | { kind: 'symbol-gone'; path: string; symbol: string }
+    | { kind: 'file-changed'; path: string }
+  )[]
+  /** What it was taken from. */
+  resource?: {
+    locator: string
+    revision: string
+    digest?: string | null
+    provenance: { label: string; url?: string }
+  }
+  supersedes?: string
+  checkId?: string
+}
+export type KnowledgeRefusal =
+  | 'changed'
+  | 'cannot-watch'
+  | 'looks-like-credential'
+  | 'looks-like-reasoning'
+  | 'too-long'
+  | 'full'
+  | 'known'
+  | 'rejected-before'
+  | 'unknown-entry'
+  | 'no-project'
+  | 'unavailable'
+
 type PresentCall = { callId: string; report: unknown }
 
 /** What Quirky still has of a tool call's output. `revision` is the SHA-256 of the text. Never
@@ -304,6 +346,25 @@ export type HarnessModuleMessages = {
   }
   'language-tools': LanguageToolsMessages
   'change-impact': ChangeImpactMessages
+  /** Quirky decides what is kept, believed and sent; the last goes out with the pinned context. */
+  'project-knowledge': {
+    requests: {
+      /** `callId` is the tool call's: the same proposal sent twice is made once. */
+      propose: {
+        params: { callId: string; proposal: KnowledgeProposal }
+        result: { status: 'waiting'; id: string } | { status: 'refused'; reason: KnowledgeRefusal }
+      }
+      /** `where` is an instruction file, or `pinned`. Quirky looks for the quoted words itself. */
+      'report-conflict': {
+        params: { id: string; where: string; quote: string }
+        result: { status: 'held' | 'not-found' | 'unknown-entry' | 'unavailable' }
+      }
+      review: { params: Record<string, never>; result: { waiting: number; verified: number } }
+    }
+    /** What the chat is working on: words of the last message, and what it has changed. */
+    events: { focus: { words: string[]; files: string[]; symbols: string[] } }
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -351,6 +412,8 @@ export type PiAnsweredHooks = {
   before_agent_start: {
     event: {
       systemPrompt: string
+      /** The person's message; absent when something else started the run. */
+      prompt?: string
       systemPromptOptions?: { contextFiles?: readonly { path: string; content: string }[] }
     }
     answer: { systemPrompt: string }

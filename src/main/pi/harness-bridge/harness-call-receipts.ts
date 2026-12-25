@@ -1,9 +1,21 @@
-import { HARNESS_BRIDGE_LIMITS } from '../../../shared/harness-bridge/harness-bridge-frames'
+import { createHash } from 'node:crypto'
+import {
+  HARNESS_BRIDGE_LIMITS,
+  type HarnessCall
+} from '../../../shared/harness-bridge/harness-bridge-frames'
 import { HarnessBridgeError } from './host-module'
 
 const REMEMBERED_ANSWERS = 256
 
 type Work = { digest: string; answer: Promise<unknown>; abort: AbortController }
+
+export function callDigest(frame: HarnessCall): string {
+  const { type, run, module, name } = frame
+  const body = frame.type === 'request' ? frame.params : frame.payload
+  return createHash('sha256')
+    .update(JSON.stringify([type, run, module, name, body]))
+    .digest('hex')
+}
 
 /** Works on each call id once. A repeat of the same call shares its answer; an id used for
  *  something else is refused. A call that failed, or whose answer isn't kept, may be tried again. */

@@ -41,7 +41,8 @@
             "tool-selection",
             "present",
             "language-tools",
-            "change-impact"
+            "change-impact",
+            "project-knowledge"
           ]
         }
       }

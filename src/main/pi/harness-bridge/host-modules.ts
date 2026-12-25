@@ -23,6 +23,7 @@ import { present } from './present-module'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { shorterOutputModule } from './shorter-output-module'
+import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
 
@@ -117,6 +118,7 @@ export function hostHarnessModules(
     toolSelection,
     present,
     languageToolsModule(tools),
-    changeImpactModule(impact ?? null, chat, workspaceId, tools)
+    changeImpactModule(impact ?? null, chat, workspaceId, tools),
+    projectKnowledge
   ]
 }

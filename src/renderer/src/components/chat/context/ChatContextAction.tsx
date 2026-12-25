@@ -17,6 +17,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import { ChatContextEntries } from './ChatContextEntries'
 import { ChatContextGoalForm, ChatContextPinForm } from './ChatContextForms'
 import { ChatContextRequests } from './ChatContextRequests'
+import { ProjectKnowledge } from './ProjectKnowledge'
 import { problemWords, standingWords } from './chat-context-words'
 import { useChatContext } from './use-chat-context'
 
@@ -128,7 +129,10 @@ export function ChatContextAction({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 scrollbar-sleek">
           {support === 'supported' ? (
-            <ChatContextInspector {...chat} />
+            <>
+              <ChatContextInspector {...chat} />
+              <ProjectKnowledge {...chat} />
+            </>
           ) : (
             <p role="status" className="text-xs text-muted-foreground">
               {support === 'unsupported'

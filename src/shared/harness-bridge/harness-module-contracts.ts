@@ -11,6 +11,7 @@ import type { DecisionDescriptor } from './report-templates/coding-template'
 import { CHANGE_IMPACT_CONTRACT } from './change-impact-contract'
 import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
 import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
+import { PROJECT_KNOWLEDGE_CONTRACT } from './project-knowledge-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
@@ -201,6 +202,8 @@ export const PRESENT_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
+export { PROJECT_KNOWLEDGE_CONTRACT }
+
 export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   RUN_SUMMARY_CONTRACT,
   CHECK_PLAN_CONTRACT,
@@ -211,7 +214,8 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   TOOL_SELECTION_CONTRACT,
   PRESENT_CONTRACT,
   LANGUAGE_TOOLS_CONTRACT,
-  CHANGE_IMPACT_CONTRACT
+  CHANGE_IMPACT_CONTRACT,
+  PROJECT_KNOWLEDGE_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
