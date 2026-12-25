@@ -161,7 +161,9 @@ a delay (`src/shared/fork-heimdall/pacing.ts:3-8`).
 | `stopped` | —     | terminal state reached                                  |
 
 A forced full resync runs every 15 minutes regardless of tier. Consecutive errors add exponential
-backoff from 30s to a 15-minute ceiling (`pacing.ts:34-40`).
+backoff from 30s to a 15-minute ceiling (`pacing.ts:34-40`). A newly recorded owner deviation pulses
+at once; while it stays open the watcher polls no slower than every 15 s for the owner's reply, and
+once it is escalated to a person the kind's tier applies again.
 
 The same pulse reconciles durable report outcomes when mailbox notifications are missing. Both
 in-flight and settled-but-unresolved attempts keep recovery scheduled, including after restart or

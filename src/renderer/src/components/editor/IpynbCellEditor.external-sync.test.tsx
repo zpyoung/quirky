@@ -419,17 +419,22 @@ describe('notebook cell undo lifetime', () => {
     expect(handlers.onContentChange).not.toHaveBeenCalled()
   })
 
-  it('opens a cell whose id is duplicated in the notebook', () => {
+  it('opens and edits only the pressed cell when its id is duplicated in the notebook', () => {
+    const handlers = callbacks()
     render(
       <NotebookCells
         content={notebookContent([
           { id: 'dup', source: 'first' },
           { id: 'dup', source: 'second' }
         ])}
-        {...callbacks()}
+        {...handlers}
       />
     )
-    fireEvent.mouseDown(screen.getByRole('button', { name: 'first' }), { button: 0 })
-    expect(liveModels.map((model) => model.getValue())).toEqual(['first', 'second'])
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'second' }), { button: 0 })
+    expect(liveModels.map((model) => model.getValue())).toEqual(['second'])
+
+    appendText(activeModel(), '!')
+    const saved = handlers.onContentChange.mock.calls.at(-1)?.[0] ?? ''
+    expect(parseIpynb(saved).cells.map((cell) => cell.source)).toEqual(['first', 'second!'])
   })
 })

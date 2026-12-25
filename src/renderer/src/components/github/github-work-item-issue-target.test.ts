@@ -5,7 +5,7 @@ import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/task-source-context'
 import { runGHEditLabelToggle } from '../github-item-dialog/edit-item-fields/gh-edit-section-mutations'
 
-vi.mock('@/store', () => ({ useAppStore: { getState: vi.fn() } }))
+vi.mock('@/store', () => ({ useAppStore: { getState: () => ({ repos: [] }) } }))
 vi.mock('@/components/github/github-work-item-comment-mutations', () => ({
   notifyWorkItemDetailsMutation: vi.fn()
 }))
@@ -42,16 +42,22 @@ const item: GitHubWorkItem = {
 
 const updateIssue = vi.fn()
 const updateIssueBySlug = vi.fn()
+const updatePR = vi.fn()
+const updatePullRequestBySlug = vi.fn()
 
 describe('issue edits retain the displayed repository', () => {
   beforeEach(() => {
     updateIssue.mockReset().mockResolvedValue({ ok: true })
     updateIssueBySlug.mockReset().mockResolvedValue({ ok: true })
+    updatePR.mockReset().mockResolvedValue({ ok: true })
+    updatePullRequestBySlug.mockReset().mockResolvedValue({ ok: true })
     vi.stubGlobal('window', {
       api: {
         runtime: localRuntimeApi({
           'github.updateIssue': updateIssue,
-          'github.project.updateIssueBySlug': updateIssueBySlug
+          'github.project.updateIssueBySlug': updateIssueBySlug,
+          'github.updatePR': updatePR,
+          'github.project.updatePullRequestBySlug': updatePullRequestBySlug
         })
       }
     })
@@ -73,6 +79,45 @@ describe('issue edits retain the displayed repository', () => {
       ownerRepo: ORIGIN
     })
     expect(updateIssueBySlug).not.toHaveBeenCalled()
+  })
+
+  it('saves a pull request body through the registered repo, so its GitHub account applies', async () => {
+    await runWorkItemBodyUpdate({
+      item: { ...item, type: 'pr' },
+      repoPath: '/home/fixture/widgets',
+      projectOrigin: undefined,
+      body: '',
+      parsedSlug: ORIGIN
+    })
+
+    expect(updatePR).toHaveBeenCalledExactlyOnceWith({
+      repo: 'path:/home/fixture/widgets',
+      prNumber: 12,
+      prRepo: ORIGIN,
+      updates: { body: '' }
+    })
+    expect(updatePullRequestBySlug).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { label: 'a Project row', origin: { ...projectOrigin, type: 'pr' as const }, repoPath: '/w' },
+    { label: 'a pull request with no project', origin: undefined, repoPath: null }
+  ])('saves the body of $label by its repository', async ({ origin, repoPath }) => {
+    await runWorkItemBodyUpdate({
+      item: { ...item, type: 'pr' },
+      repoPath,
+      sourceContext: localSource,
+      projectOrigin: origin,
+      body: 'Edited',
+      parsedSlug: UPSTREAM
+    })
+
+    expect(updatePullRequestBySlug).toHaveBeenCalledExactlyOnceWith({
+      ...UPSTREAM,
+      number: 12,
+      updates: { body: 'Edited' }
+    })
+    expect(updatePR).not.toHaveBeenCalled()
   })
 
   it('saves a Project row body in its upstream repository instead of the fork workspace', async () => {

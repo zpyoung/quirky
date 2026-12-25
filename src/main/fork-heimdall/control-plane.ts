@@ -126,6 +126,10 @@ export class WatcherControlPlane {
     )
   }
 
+  appendResumeTransitions(watcherId: string): void {
+    this.escalations.appendResumeTransitions(watcherId)
+  }
+
   hasPendingOperation(watcherId: string): boolean {
     return this.operationTails.has(watcherId)
   }

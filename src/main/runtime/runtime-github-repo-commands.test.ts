@@ -2,12 +2,16 @@ import './rpc/unused-default-rpc-methods.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { desktopRendererConnectionId } from '../../shared/desktop-renderer-connection'
 import type { Repo } from '../../shared/repo-types'
+import { resolveGhProjectAccount } from '../git/command-runner/gh-project-account-scope'
+import { getLocalProjectGhExecOptions } from '../project-runtime-git-options'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import { RuntimeGitHubIssueCommentCommands } from './runtime-github-issue-comment-commands'
+import { RuntimeGitHubProjectCommands } from './runtime-github-project-commands'
 import { RuntimeGitHubRepositoryQueryCommands } from './runtime-github-repository-query-commands'
 import { RuntimeGitHubReviewMutationCommands } from './runtime-github-review-mutation-commands'
 import { RuntimeHostedReviewCommands } from './runtime-hosted-review-commands'
 import { RpcDispatcher } from './rpc/dispatcher'
+import { GITHUB_PROJECT_METHODS } from './rpc/methods/github-project-methods'
 import { GITHUB_PULL_REQUEST_UPDATE_METHODS } from './rpc/methods/github-pull-request-update-methods'
 
 const client = vi.hoisted(() => ({
@@ -21,6 +25,12 @@ const client = vi.hoisted(() => ({
 vi.mock('../github/client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   ...client
+}))
+
+const gh = vi.hoisted(() => vi.fn())
+vi.mock('../git/runner', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ghExecFileAsync: gh
 }))
 
 const repo: Repo = {
@@ -162,6 +172,50 @@ describe('GitHub runtime commands', () => {
         { repoPath: repo.path, repoId: 'repo-1', type: 'pr', number: 9 },
         originWebContentsId
       )
+    }
+  )
+
+  it.each(['updateIssueCommentBySlug', 'deleteIssueCommentBySlug'])(
+    'runs %s as the GitHub account of the repo it names, and a Project row as the default login',
+    async (operation) => {
+      const ghAccount = { host: 'github.com', user: 'work' }
+      const accounts: unknown[] = []
+      gh.mockReset().mockImplementation(async (_args: string[], options: object) => {
+        accounts.push(resolveGhProjectAccount<{ ghAccount?: typeof ghAccount }>(options).ghAccount)
+        return { stdout: '{}', stderr: '' }
+      })
+      const resolveRepo = vi.fn(async () => ({ ...repo, ghAccount }))
+      const projects = new RuntimeGitHubProjectCommands({
+        resolveRepo,
+        getLocalGitArgs: (row) => [getLocalProjectGhExecOptions(row)]
+      })
+      const runtime = {
+        getRuntimeId: () => 'host',
+        updateGitHubIssueCommentBySlug: projects.updateGitHubIssueCommentBySlug.bind(projects),
+        deleteGitHubIssueCommentBySlug: projects.deleteGitHubIssueCommentBySlug.bind(projects)
+      }
+      const dispatcher = new RpcDispatcher({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the comment methods invoke only these three members.
+        runtime: runtime as unknown as QuirkyRuntimeService,
+        methods: GITHUB_PROJECT_METHODS
+      })
+      const send = (params: object) =>
+        dispatcher.dispatch({
+          id: operation,
+          authToken: 'token',
+          method: `github.project.${operation}`,
+          params: { owner: 'acme', repo: 'widgets', commentId: 5, body: 'edited', ...params }
+        })
+
+      const accountRepo = { repo: 'path:/workspace/repo', repoHostId: 'ssh:builder' }
+      await expect(send({ accountRepo })).resolves.toMatchObject({ result: { ok: true } })
+      await expect(send({})).resolves.toMatchObject({ result: { ok: true } })
+
+      expect(accounts).toEqual([ghAccount, undefined])
+      expect(resolveRepo).toHaveBeenCalledExactlyOnceWith({
+        selector: 'path:/workspace/repo',
+        hostId: 'ssh:builder'
+      })
     }
   )
 })
