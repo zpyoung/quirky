@@ -115,6 +115,9 @@ test('the packed Ownership plugin finds a second implementation in a real worktr
   await expect(tree).toBeVisible({ timeout: 60000 })
   const treeId = z.string().parse(await tree.getAttribute('data-worktree-id'))
   const root = treeId.slice('pilot::'.length)
+  // A main panel opens in the active worktree.
+  await tree.click()
+  await page.mouse.move(0, 0)
 
   await linkPilot(page, (await buildIssuePilot(base, 'workstreams')).root)
   await approve(page, workstreams)
@@ -137,12 +140,20 @@ test('the packed Ownership plugin finds a second implementation in a real worktr
     await call(ownership, 'ownership_map_propose', { path: MAP_FILE, workspaceId })
   ).toMatchObject({ ok: true })
 
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'ownership'
-    })
-  }, ownership)
+  await expect
+    .poll(
+      async () => {
+        await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
+          BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
+            pluginKey,
+            panelId: 'ownership'
+          })
+        }, ownership)
+        return page.locator('iframe[title="Ownership"]').count()
+      },
+      { timeout: 30000 }
+    )
+    .toBe(1)
   const frame = page.frameLocator('iframe[title="Ownership"]')
   const region = (name: string) => frame.getByRole('region', { name, exact: true }).first()
   const press = (name: string) =>

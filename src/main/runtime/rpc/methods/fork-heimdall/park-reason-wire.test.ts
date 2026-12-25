@@ -14,10 +14,12 @@ import {
   type WatcherListEntry,
   type WatcherParkReason
 } from '../../../../../shared/fork-heimdall/watcher-types'
+import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../../ipc/desktop-renderer-runtime-capabilities'
 import type { RpcContext } from '../../core'
 import {
   projectHeimdallDetailParkReasonForClient,
   projectHeimdallFleetSnapshotForClient,
+  projectObjectiveDetailForClient,
   projectObjectiveDetailParallelForClient,
   projectWatcherListEntryForClient
 } from './park-reason-wire'
@@ -348,6 +350,19 @@ describe('projectObjectiveDetailParallelForClient', () => {
 
   it('keeps every parallel-only field for capable readers', () => {
     expect(projectObjectiveDetailParallelForClient(source, PARALLEL_CONTEXT)).toBe(source)
+  })
+
+  it('keeps every field for the desktop window, which ships with its host', () => {
+    const tracked: ObjectiveDetail = {
+      ...source,
+      contract: { ...source.contract, requirements: { version: 1, mode: 'enforced' } }
+    }
+    expect(
+      projectObjectiveDetailForClient(tracked, {
+        clientKind: 'runtime',
+        clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+      })
+    ).toBe(tracked)
   })
 })
 

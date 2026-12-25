@@ -54,7 +54,7 @@ export const HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY =
 // Clients must refuse rather than strip it, and servers hide the fields from readers without it.
 export const HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY =
   'heimdall.objective-requirements.v1' as const
-/** Wire-shape capabilities every remote client advertises so hosts publish Heimdall's newer fields. */
+/** Wire-shape capabilities remote clients and the desktop window advertise so hosts publish Heimdall's newer fields. */
 export const HEIMDALL_REMOTE_CLIENT_CAPABILITIES = [
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY,
