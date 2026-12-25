@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  CheckOutcome,
-  LoopConfig,
-  LoopCreateInput,
-  LoopSnapshot
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import {
+  LoopSnapshotSchema,
+  type CheckOutcome,
+  type LoopConfig,
+  type LoopCreateInput,
+  type LoopSnapshot,
+  type TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
@@ -116,7 +119,7 @@ function createHarness(options: Options = {}) {
   } satisfies LoopServiceRuntime
 
   const tools = {
-    snapshotTree: vi.fn(async () => null),
+    snapshotTree: vi.fn(async (): Promise<TreeSnapshot | null> => null),
     diffTrees: vi.fn(async () => ({ added: 0, removed: 0, files: [] })),
     runCheck: vi.fn(async () => PASS),
     evaluate: vi.fn(async () => ({ verdict: 'met' as const, reason: 'ok' })),
@@ -700,6 +703,71 @@ describe('LoopService transitions', () => {
     expect(live?.currentIteration?.phase).toBe('working')
     expect(live?.recentIterations).toHaveLength(1)
     expect(live?.recentIterations[0]?.endedAt).toBeNull()
+  })
+})
+
+describe('LoopService adaptive objectives', () => {
+  const adaptive: AdaptiveLoopConfig = {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'complete',
+      signals: [
+        {
+          id: 'review',
+          required: true,
+          runWhen: 'every-iteration',
+          probe: { kind: 'evaluator', condition: 'the parser handles comments' }
+        }
+      ]
+    }
+  }
+  const config: LoopConfig = { ...CONFIG, done: {}, adaptive }
+
+  it('publishes the objective revision and the decision that ended the loop', async () => {
+    const h = createHarness()
+    h.tools.snapshotTree.mockResolvedValue({ treeId: 'same', headSha: null })
+    const created = await h.service.create({ ...INPUT, config })
+    expect(created.config.adaptive).toEqual(adaptive)
+    await vi.waitFor(() => expect(h.service.get(created.id)?.state).toBe('completed'))
+    const ended = LoopSnapshotSchema.parse(h.service.get(created.id))
+    expect(ended.objective).toMatchObject({
+      revision: 1,
+      decision: { explanation: { outcome: 'succeeded', unmet: [], evidence: [1] } }
+    })
+  })
+
+  it('needs the evaluator CLI for an evaluator signal too', async () => {
+    const h = createHarness({ evaluatorAvailable: false })
+    expect(await codeOf(h.service.create({ ...INPUT, config }))).toBe('loop_evaluator_unavailable')
+  })
+
+  it('switches a loop to an objective and back, but never runs both kinds of done signal', async () => {
+    const h = createHarness()
+    h.seed()
+    expect(await codeOf(h.service.edit('loop-seed', { adaptive }))).toBe('loop_invalid_transition')
+    const objective = await h.service.edit('loop-seed', { adaptive, done: {} })
+    expect(objective).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
+    const capped = await h.service.edit('loop-seed', { caps: { maxIterations: 9 } })
+    expect(capped).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
+    const standard = await h.service.edit('loop-seed', { adaptive: null, done: CONFIG.done })
+    expect(standard.config).toEqual({ ...CONFIG, caps: { maxIterations: 9 } })
+    expect(standard.objective).toBeUndefined()
+  })
+
+  it('takes a resume as approval of the protected-path hits it paused for', async () => {
+    const h = createHarness()
+    h.tools.snapshotTree.mockResolvedValue({ treeId: 'same', headSha: null })
+    h.seed({ config, pauseReason: 'protected-path', iterationsCompleted: 1 })
+    h.store.insertIteration('loop-seed', { n: 1, attempt: 0, promptSent: 'p', startedAt: 1 })
+    h.store.updateIteration('loop-seed', 1, 0, {
+      endedAt: 2,
+      endReason: 'settled',
+      protectedPathHits: ['.env']
+    })
+    await h.service.resume('loop-seed')
+    await vi.waitFor(() => expect(h.store.getLoop('loop-seed')?.state).toBe('completed'))
+    expect(h.prompts).toEqual([])
   })
 })
 

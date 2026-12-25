@@ -1,19 +1,24 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PI_BOLT_CHECK_IDS } from '../../../src/shared/pi-bolt-harness-compatibility.ts'
 import {
-  CHECK_IDS,
-  allChecksWork,
   buildResults,
   formatSummary,
   missingCheckIds,
+  nothingFailed,
   redactText,
   saveResults
 } from './probe-results.mjs'
 
 const identity = { homeDir: '/Users/probe-person', userName: 'probe-person' }
-const versions = { piBoltVersion: '1.6.0', piVersion: '1.10.0' }
+const versions = {
+  piBoltVersion: '1.6.0',
+  piVersion: '1.10.0',
+  platform: 'darwin-arm64',
+  extensionBuild: `sha256:${'0a'.repeat(32)}`
+}
 const works = (id) => ({ id, title: id, model: 'stand-in', status: 'works' })
 const resultsWith = (...checks) => buildResults({ ...versions, checks })
 
@@ -48,23 +53,6 @@ afterEach(() => {
 })
 
 describe('results shape', () => {
-  it('lists the twelve checks in order', () => {
-    expect(CHECK_IDS).toEqual([
-      'versions',
-      'extension-loading',
-      'save-before-edit',
-      'block-edit',
-      'broken-extension',
-      'trim-output',
-      'branch-back',
-      'close-and-reopen',
-      'change-request',
-      'claude-5-6-model',
-      'context-clearing',
-      'signed-compaction'
-    ])
-  })
-
   it('keeps only the fields that belong to each status, in check order', () => {
     const results = resultsWith(
       { ...works('extension-loading'), actual: 'stray', extra: 1 },
@@ -79,7 +67,7 @@ describe('results shape', () => {
     )
 
     expect(results).toEqual({
-      formatVersion: 1,
+      formatVersion: 2,
       ...versions,
       checks: [
         {
@@ -90,23 +78,29 @@ describe('results shape', () => {
           reason: 'offline'
         },
         { id: 'extension-loading', title: 'extension-loading', model: 'stand-in', status: 'works' }
-      ]
+      ],
+      modules: expect.any(Array)
     })
   })
 })
 
 describe('passing', () => {
-  it('needs a working result for every check', () => {
-    const all = CHECK_IDS.map(works)
+  const all = PI_BOLT_CHECK_IDS.map(works)
 
-    expect(allChecksWork(resultsWith(...all))).toBe(true)
-    expect(allChecksWork(resultsWith(...all.slice(1)))).toBe(false)
-    expect(
-      allChecksWork(
-        resultsWith(...all.slice(1), { ...all[0], status: 'could-not-check', reason: 'no' })
-      )
-    ).toBe(false)
-    expect(missingCheckIds(resultsWith(...all.slice(2)))).toEqual(CHECK_IDS.slice(0, 2))
+  it('needs a result for every check', () => {
+    expect(nothingFailed(resultsWith(...all))).toBe(true)
+    expect(nothingFailed(resultsWith(...all.slice(1)))).toBe(false)
+    expect(missingCheckIds(resultsWith(...all.slice(2)))).toEqual(PI_BOLT_CHECK_IDS.slice(0, 2))
+  })
+
+  it.each([
+    ['unsupported', true],
+    ['skipped', true],
+    ['could-not-check', false]
+  ])('counts %s as harmless: %s', (status, harmless) => {
+    const results = resultsWith({ ...all[0], status, reason: 'why' }, ...all.slice(1))
+
+    expect(nothingFailed(results)).toBe(harmless)
   })
 
   it('summarizes each status and names the checks with no result', () => {
@@ -125,7 +119,14 @@ describe('passing', () => {
           title: 'Context clearing',
           status: 'could-not-check',
           reason: 'not signed in'
-        }
+        },
+        {
+          ...works('native-signed-compaction'),
+          title: 'Native signed compaction',
+          status: 'unsupported',
+          reason: 'this build has none'
+        },
+        { ...works('signed-compaction'), title: 'Paid', status: 'skipped', reason: 'not asked for' }
       )
     )
 
@@ -136,23 +137,35 @@ describe('passing', () => {
     expect(summary).toContain('got: the latest message')
     expect(summary).toContain("? Context clearing: couldn't check")
     expect(summary).toContain('reason: not signed in')
-    expect(summary).toContain('No result for: extension-loading, save-before-edit')
+    expect(summary).toContain('- Native signed compaction: not supported by this build')
+    expect(summary).toContain('- Paid: skipped')
+    expect(summary).toContain(
+      "1 work, 1 don't work, 1 unsupported, 1 skipped, 1 couldn't be checked"
+    )
+    expect(summary).toContain('No result for: plain-chat, extension-loading')
+    expect(summary).toContain('branch-back (does-not-work): expected: the earlier point')
   })
 })
 
 describe('results file', () => {
-  it('is named for the version, has no date and replaces only that version', () => {
-    const older = buildResults({ piBoltVersion: '1.5.0', piVersion: '1.9.0', checks: [] })
+  it('is named for the version and platform, has no date and replaces only that file', () => {
+    const older = buildResults({ ...versions, piBoltVersion: '1.5.0', checks: [] })
+    writeFileSync(path.join(directory, '1.6.0.json'), 'the first baseline')
     saveResults(older, { directory, ...identity })
     const file = saveResults(resultsWith(works('versions')), { directory, ...identity })
     const first = readFileSync(file, 'utf8')
     saveResults(resultsWith(works('versions')), { directory, ...identity })
 
-    expect(path.basename(file)).toBe('1.6.0.json')
+    expect(path.basename(file)).toBe('1.6.0-darwin-arm64.json')
     expect(readFileSync(file, 'utf8')).toBe(first)
     expect(JSON.parse(first)).toEqual(resultsWith(works('versions')))
     expect(first.endsWith('\n')).toBe(true)
-    expect(readdirSync(directory).sort()).toEqual(['1.5.0.json', '1.6.0.json'])
+    expect(readdirSync(directory).sort()).toEqual([
+      '1.5.0-darwin-arm64.json',
+      '1.6.0-darwin-arm64.json',
+      '1.6.0.json'
+    ])
+    expect(readFileSync(path.join(directory, '1.6.0.json'), 'utf8')).toBe('the first baseline')
   })
 
   it.each(['write', 'rename'])('keeps the previous file when the %s fails', (step) => {
@@ -164,7 +177,7 @@ describe('results file', () => {
       'disk full'
     )
     expect(readFileSync(file, 'utf8')).toBe(previous)
-    expect(readdirSync(directory)).toEqual(['1.6.0.json'])
+    expect(readdirSync(directory)).toEqual(['1.6.0-darwin-arm64.json'])
   })
 
   it.each([
@@ -192,6 +205,13 @@ describe('results file', () => {
 
     expect(refusal).toContain(`versions actual contains ${kind}`)
     expect(refusal).not.toContain(actual)
+    expect(readdirSync(directory)).toEqual([])
+  })
+
+  it('refuses a result the host could not read back', () => {
+    const results = resultsWith({ ...works('versions'), title: '' })
+
+    expect(() => saveResults(results, { directory, ...identity })).toThrow('title')
     expect(readdirSync(directory)).toEqual([])
   })
 

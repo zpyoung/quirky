@@ -1,0 +1,281 @@
+import { z } from 'zod'
+import { structuralValuesEqualIgnoringUndefined } from '../structural-value-equality'
+
+export const ADAPTIVE_LOOP_VERSION = 1
+/** The id observations of an Improve or Maintain metric are filed under; no signal may take it. */
+export const OBJECTIVE_METRIC_ID = 'metric'
+export const DEFAULT_CONFIRM_READINGS = 2
+
+const EvidenceIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/)
+const LabelSchema = z.string().min(1).max(200)
+const TimeoutSecondsSchema = z.number().int().min(1).max(600)
+
+const CommandProbeFields = {
+  command: z.string().min(1),
+  timeoutSeconds: TimeoutSecondsSchema
+}
+
+/**
+ * A command whose last output line is the reading: a bare number, or a JSON object when `field`
+ * names the dotted path of the number.
+ */
+const MetricProbeFields = {
+  ...CommandProbeFields,
+  field: z.string().min(1).optional(),
+  unit: z.string().min(1).max(40)
+}
+
+const CommandProbeSchema = z.object({ kind: z.literal('command'), ...CommandProbeFields }).strict()
+
+function boundsAreOrdered(bounds: { min?: number; max?: number }): boolean {
+  return (
+    (bounds.min !== undefined || bounds.max !== undefined) &&
+    (bounds.min ?? -Infinity) <= (bounds.max ?? Infinity)
+  )
+}
+
+const BOUNDS_MESSAGE = 'Bounds need a min, a max or both, with min not above max'
+
+export const MetricBoundsSchema = z
+  .object({ min: z.number().optional(), max: z.number().optional() })
+  .strict()
+  .refine(boundsAreOrdered, { message: BOUNDS_MESSAGE })
+export type MetricBounds = z.infer<typeof MetricBoundsSchema>
+
+export const AcceptanceSignalSchema = z
+  .object({
+    id: EvidenceIdSchema,
+    label: LabelSchema.optional(),
+    required: z.boolean(),
+    /** `on-claim` waits for the worker's LOOP_DONE; the claim only asks for the check. */
+    runWhen: z.enum(['every-iteration', 'on-claim']),
+    probe: z.discriminatedUnion('kind', [
+      CommandProbeSchema,
+      z.object({ kind: z.literal('evaluator'), condition: z.string().min(1) }).strict()
+    ]),
+    requirementIds: z.array(z.string().min(1)).optional()
+  })
+  .strict()
+export type AcceptanceSignal = z.infer<typeof AcceptanceSignalSchema>
+
+/** Must hold on the same workspace state as the result it guards, whatever the objective says. */
+export const HardConstraintSchema = z
+  .object({
+    id: EvidenceIdSchema,
+    label: LabelSchema.optional(),
+    probe: z.discriminatedUnion('kind', [
+      CommandProbeSchema,
+      z
+        .object({ kind: z.literal('metric'), ...MetricProbeFields, bounds: MetricBoundsSchema })
+        .strict()
+    ])
+  })
+  .strict()
+export type HardConstraint = z.infer<typeof HardConstraintSchema>
+
+export const ObjectiveMetricSchema = z
+  .object({
+    label: LabelSchema.optional(),
+    ...MetricProbeFields,
+    /** Readings that must agree before the host believes a gain, a regression or a drift. */
+    confirmReadings: z.number().int().min(1).max(10).optional()
+  })
+  .strict()
+export type ObjectiveMetric = z.infer<typeof ObjectiveMetricSchema>
+
+/** The approved requirements a Complete objective must prove, copied from the store that owns them. */
+export const RequirementSnapshotSchema = z
+  .object({
+    version: z.literal(1),
+    objectiveId: z.string().min(1),
+    revision: z.number().int().min(1),
+    /** `digest` identifies the approved text, so a revision only invalidates what it reworded. */
+    required: z
+      .array(z.object({ id: z.string().min(1), digest: z.string().min(1) }).strict())
+      .min(1)
+  })
+  .strict()
+export type RequirementSnapshot = z.infer<typeof RequirementSnapshotSchema>
+
+const CompleteObjectiveSchema = z
+  .object({
+    kind: z.literal('complete'),
+    signals: z.array(AcceptanceSignalSchema).min(1),
+    requirements: RequirementSnapshotSchema.optional()
+  })
+  .strict()
+export type CompleteObjective = z.infer<typeof CompleteObjectiveSchema>
+
+const ImproveObjectiveSchema = z
+  .object({
+    kind: z.literal('improve'),
+    metric: ObjectiveMetricSchema,
+    direction: z.enum(['increase', 'decrease']),
+    /** In the metric's unit; anything smaller is noise, not progress. */
+    minimumChange: z.number().positive(),
+    target: z.number().optional()
+  })
+  .strict()
+export type ImproveObjective = z.infer<typeof ImproveObjectiveSchema>
+
+const MaintainObjectiveSchema = z
+  .object({
+    kind: z.literal('maintain'),
+    metric: ObjectiveMetricSchema,
+    healthy: MetricBoundsSchema,
+    sampleEveryMinutes: z.number().int().min(1),
+    recovery: z
+      .object({
+        consecutiveSamples: z.number().int().min(1).max(100),
+        /** Tighter than `healthy` to stop a loop flapping at the edge; absent means `healthy`. */
+        bounds: MetricBoundsSchema.optional()
+      })
+      .strict()
+  })
+  .strict()
+export type MaintainObjective = z.infer<typeof MaintainObjectiveSchema>
+
+export const LoopObjectiveSchema = z.discriminatedUnion('kind', [
+  CompleteObjectiveSchema,
+  ImproveObjectiveSchema,
+  MaintainObjectiveSchema
+])
+export type LoopObjective = z.infer<typeof LoopObjectiveSchema>
+
+type SchemaIssue = { path: (string | number)[]; message: string }
+
+function requirementIssues(objective: CompleteObjective): SchemaIssue[] {
+  const issues: SchemaIssue[] = []
+  const known = new Set((objective.requirements?.required ?? []).map(({ id }) => id))
+  if (known.size !== (objective.requirements?.required.length ?? 0)) {
+    issues.push({
+      path: ['objective', 'requirements', 'required'],
+      message: 'Requirement ids must be unique'
+    })
+  }
+  const proven = new Set<string>()
+  objective.signals.forEach((signal, index) => {
+    for (const id of signal.requirementIds ?? []) {
+      if (!known.has(id)) {
+        issues.push({
+          path: ['objective', 'signals', index, 'requirementIds'],
+          message: `Requirement ${id} is not in the approved snapshot`
+        })
+      }
+      if (signal.required) {
+        proven.add(id)
+      }
+    }
+  })
+  for (const id of known) {
+    if (!proven.has(id)) {
+      issues.push({
+        path: ['objective', 'signals'],
+        message: `Requirement ${id} has no required acceptance signal`
+      })
+    }
+  }
+  return issues
+}
+
+/**
+ * Opts a loop into an objective the host verifies. `evidenceScope` says what evidence proves: the
+ * whole loop, or only the queue item in flight, which then stays in flight until it is proven.
+ */
+export const AdaptiveLoopConfigSchema = z
+  .object({
+    version: z.literal(ADAPTIVE_LOOP_VERSION),
+    evidenceScope: z.enum(['loop', 'queue-item']),
+    objective: LoopObjectiveSchema,
+    constraints: z.array(HardConstraintSchema).optional()
+  })
+  .strict()
+  .superRefine((config, ctx) => {
+    const { objective } = config
+    const report = ({ path, message }: SchemaIssue): void => {
+      ctx.addIssue({ code: 'custom', path, message })
+    }
+    const ids = [
+      OBJECTIVE_METRIC_ID,
+      ...(objective.kind === 'complete' ? objective.signals : []).map(({ id }) => id),
+      ...(config.constraints ?? []).map(({ id }) => id)
+    ]
+    if (new Set(ids).size !== ids.length) {
+      report({ path: ['objective'], message: 'Signal and constraint ids must be unique' })
+    }
+    const neverFinishes =
+      objective.kind === 'maintain' ||
+      (objective.kind === 'improve' && objective.target === undefined)
+    if (neverFinishes && config.evidenceScope === 'queue-item') {
+      report({
+        path: ['evidenceScope'],
+        message: 'Only an objective that can finish can be scoped to one queue item'
+      })
+    }
+    if (objective.kind === 'complete') {
+      if (!objective.signals.some((signal) => signal.required)) {
+        report({
+          path: ['objective', 'signals'],
+          message: 'A Complete objective needs a required signal'
+        })
+      }
+      requirementIssues(objective).forEach(report)
+    }
+  })
+export type AdaptiveLoopConfig = z.infer<typeof AdaptiveLoopConfigSchema>
+
+/**
+ * The host's numbering of a loop's objective. `since` gives, per signal, constraint or metric id,
+ * the revision its current definition took effect; older observations of it prove nothing.
+ */
+export const ObjectiveRevisionSchema = z
+  .object({
+    revision: z.number().int().min(1),
+    since: z.record(z.string(), z.number().int().min(1))
+  })
+  .strict()
+export type ObjectiveRevision = z.infer<typeof ObjectiveRevisionSchema>
+
+function evidenceDefinitions(config: AdaptiveLoopConfig): Map<string, unknown> {
+  const { objective, evidenceScope } = config
+  const constraints = (config.constraints ?? []).map(({ label: _label, ...rule }) => rule)
+  const definitions = new Map<string, unknown>(
+    constraints.map((rule) => [rule.id, { evidenceScope, rule }])
+  )
+  if (objective.kind === 'complete') {
+    const digests = new Map(objective.requirements?.required.map(({ id, digest }) => [id, digest]))
+    for (const { label: _label, ...signal } of objective.signals) {
+      const requirements = (signal.requirementIds ?? []).map((id) => digests.get(id))
+      definitions.set(signal.id, { evidenceScope, signal, requirements })
+    }
+    return definitions
+  }
+  const { label: _label, ...metric } = objective.metric
+  definitions.set(OBJECTIVE_METRIC_ID, {
+    evidenceScope,
+    objective: { ...objective, metric },
+    // a Maintain sample is healthy only if its constraints held, so new constraints restart the watch
+    ...(objective.kind === 'maintain' ? { constraints } : {})
+  })
+  return definitions
+}
+
+/** The revision after `next` replaces `current`; an unchanged objective keeps its revision. */
+export function reviseObjective(
+  current: { adaptive: AdaptiveLoopConfig; objective: ObjectiveRevision } | null,
+  next: AdaptiveLoopConfig,
+  lastRevision: number
+): ObjectiveRevision {
+  if (current && structuralValuesEqualIgnoringUndefined(current.adaptive, next)) {
+    return current.objective
+  }
+  const revision = lastRevision + 1
+  const previous = current ? evidenceDefinitions(current.adaptive) : new Map<string, unknown>()
+  const since: Record<string, number> = {}
+  for (const [id, definition] of evidenceDefinitions(next)) {
+    const unchanged =
+      previous.has(id) && structuralValuesEqualIgnoringUndefined(previous.get(id), definition)
+    since[id] = unchanged ? (current?.objective.since[id] ?? revision) : revision
+  }
+  return { revision, since }
+}

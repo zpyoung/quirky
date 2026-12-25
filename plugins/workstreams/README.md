@@ -11,6 +11,7 @@ First-party API 2 plugin owning Workstreams: identity, home folders and document
 ## Inter-Plugin v1 Providers
 
 - **For `quirky.pipelines` (#1058) and generic scope consumers:** `scope.get`, `scope.changes`, `scope.acquire`, `scope.release`, `scope.startWorker`, `scope.report`, `scope.requestDecision`.
+- **For `quirky.pipelines`:** `scope.list` names active workstreams. `scope.testMetadata` reports what a local member's root manifests say about its tests. It runs nothing and returns no file contents. Members on another host are `peer_unsupported`.
 - **For `quirky.issues` (#1057):** `work.create`, `operations.get`, `workflows.catalog`, `workflows.find`, `workflows.launch`, `workflows.resume`, `workflows.status`.
 
 ## Independent Build & Verification

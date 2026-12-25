@@ -127,6 +127,11 @@ function pauseReasonLabel(reason: PauseReason): string {
       return translate('fork.loops.rail.pause.askBeforeNext', 'Waiting for your go-ahead')
     case 'queue-exhausted':
       return translate('fork.loops.rail.pause.queueExhausted', 'The queue is empty')
+    case 'measurement-unavailable':
+      return translate(
+        'fork.loops.rail.pause.measurementUnavailable',
+        'The goal could not be measured'
+      )
   }
 }
 

@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest'
+import {
+  AdaptiveLoopConfigSchema,
+  reviseObjective,
+  type AdaptiveLoopConfig,
+  type LoopObjective
+} from './adaptive-objective'
+import { parseMetricReading } from './adaptive-observation'
+
+const metric = { command: 'bench', timeoutSeconds: 60, unit: 'ms' }
+const signal = {
+  id: 'tests',
+  required: true,
+  runWhen: 'every-iteration' as const,
+  probe: { kind: 'command' as const, command: 'pnpm test', timeoutSeconds: 60 }
+}
+const adaptive = (
+  objective: LoopObjective,
+  overrides: Partial<AdaptiveLoopConfig> = {}
+): AdaptiveLoopConfig => ({ version: 1, evidenceScope: 'loop', objective, ...overrides })
+const improve: LoopObjective = {
+  kind: 'improve',
+  metric,
+  direction: 'decrease',
+  minimumChange: 5
+}
+const requirements = {
+  version: 1 as const,
+  objectiveId: 'objective-7',
+  revision: 1,
+  required: [{ id: 'REQ-1', digest: 'sha256:aaa' }]
+}
+
+describe('AdaptiveLoopConfigSchema', () => {
+  it.each([
+    ['a version it does not know', { ...adaptive(improve), version: 2 }],
+    [
+      'a Complete objective with nothing required',
+      adaptive({ kind: 'complete', signals: [{ ...signal, required: false }] })
+    ],
+    [
+      'a signal filed under the metric id',
+      adaptive({ kind: 'complete', signals: [{ ...signal, id: 'metric' }] })
+    ],
+    [
+      'a requirement no required signal proves',
+      adaptive({ kind: 'complete', signals: [signal], requirements })
+    ],
+    [
+      'a signal proving an unapproved requirement',
+      adaptive({ kind: 'complete', signals: [{ ...signal, requirementIds: ['REQ-9'] }] })
+    ],
+    [
+      'bounds with no limit',
+      adaptive({
+        kind: 'maintain',
+        metric,
+        healthy: {},
+        sampleEveryMinutes: 5,
+        recovery: { consecutiveSamples: 1 }
+      })
+    ],
+    ['a queue item that could never finish', adaptive(improve, { evidenceScope: 'queue-item' })]
+  ])('rejects %s', (_, config) => {
+    expect(AdaptiveLoopConfigSchema.safeParse(config).success).toBe(false)
+  })
+})
+
+describe('reviseObjective', () => {
+  it('keeps the revision of an unchanged objective and the evidence of a renamed one', () => {
+    const current = adaptive({ kind: 'complete', signals: [signal] })
+    const first = reviseObjective(null, current, 0)
+    expect(first).toEqual({ revision: 1, since: { tests: 1 } })
+    expect(reviseObjective({ adaptive: current, objective: first }, current, 1)).toBe(first)
+    const renamed = adaptive({ kind: 'complete', signals: [{ ...signal, label: 'Unit tests' }] })
+    expect(reviseObjective({ adaptive: current, objective: first }, renamed, 1)).toEqual({
+      revision: 2,
+      since: { tests: 1 }
+    })
+  })
+
+  it('asks for fresh evidence of everything when the evidence scope changes', () => {
+    const current = adaptive({ kind: 'complete', signals: [signal] })
+    const objective = reviseObjective(null, current, 0)
+    expect(
+      reviseObjective(
+        { adaptive: current, objective },
+        { ...current, evidenceScope: 'queue-item' },
+        1
+      )
+    ).toEqual({ revision: 2, since: { tests: 2 } })
+  })
+})
+
+describe('parseMetricReading', () => {
+  it.each([
+    ['a number on the last line', 'warming up\n42.5\n', undefined, 42.5],
+    ['a real zero', '0\n', undefined, 0],
+    ['a nested field', 'log\n{"p95":{"ms":81}}', 'p95.ms', 81],
+    ['no output', '', undefined, null],
+    ['prose with a number in it', 'took 42 ms', undefined, null],
+    ['a missing field', '{"p95":{}}', 'p95.ms', null],
+    ['a null field', '{"p95":null}', 'p95', null],
+    ['an inherited property', '{}', 'constructor.length', null]
+  ])('reads %s', (_, stdout, field, expected) => {
+    expect(parseMetricReading(stdout, field)).toBe(expected)
+  })
+})
