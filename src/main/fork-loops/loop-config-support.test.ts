@@ -10,7 +10,10 @@ import { CRITIC } from './loop-critic-round.test-support'
 
 afterEach(removeChangeWorlds)
 
-function checking({ actsOnPlans = true } = {}) {
+function checking({
+  actsOnPlans = true,
+  installed = []
+}: { actsOnPlans?: boolean; installed?: string[] } = {}) {
   const { row, host, attempts } = createPlanWorld()
   const agentServices = createLoopAgentServices({
     database: host.database,
@@ -19,10 +22,8 @@ function checking({ actsOnPlans = true } = {}) {
     recorder: { report: () => ({ version: 1, attempts: [], omitted: 0, findings: [] }) },
     ledger: host.ledger,
     sources: {
-      settings: () => {
-        throw new Error('not asked here')
-      },
-      detectInstalled: async () => [],
+      settings: () => ({}),
+      detectInstalled: async () => installed,
       acceptsOpenCodeModel: async () => false,
       readUsageLimit: () => null
     }
@@ -30,6 +31,8 @@ function checking({ actsOnPlans = true } = {}) {
   const { config } = row()
   return {
     config,
+    takeOver: (after: LoopConfig, id: string | null = null) =>
+      agentServices.assertSomeoneCanTakeOver({ ...row(), id, config: after }),
     support: (after: LoopConfig, stored?: LoopConfig) => () =>
       assertLoopSupported(
         { agent: 'claude', config: after, workspaceKind: 'git' },
@@ -55,6 +58,20 @@ describe('an agent plan', () => {
     // a problem from before stays the person's to fix, and must not hold up anything else
     const broken = { ...config, noProgress: false }
     expect(support({ ...broken, caps: { maxIterations: 3 } }, broken)).not.toThrow()
+  })
+
+  it('needs an agent that can take over, and says why each one can not', async () => {
+    const nobody = checking({ installed: ['claude'] })
+    for (const id of [null, 'loop-1']) {
+      await expect(nobody.takeOver(nobody.config, id)).rejects.toThrow(
+        "None of the other agents can take over. Codex: it isn't installed on this host"
+      )
+    }
+    const { config } = nobody
+    const alone: LoopAgentPlan = { ...TWO_AGENTS, exploration: 'new-approach', pool: [] }
+    await expect(nobody.takeOver({ ...config, agents: alone })).resolves.toBeUndefined()
+    const both = checking({ installed: ['claude', 'codex'] })
+    await expect(both.takeOver(both.config)).resolves.toBeUndefined()
   })
 
   it('needs the CLI its critic runs in', () => {

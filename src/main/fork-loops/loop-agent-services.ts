@@ -1,5 +1,11 @@
-import type { LoopAgentPlan } from '../../shared/fork-loops/loop-agent-plan'
+import { ineligibleText } from '../../shared/fork-loops/loop-agent-eligibility'
+import {
+  MAIN_MEMBER_ID,
+  rotatesAgents,
+  type LoopAgentPlan
+} from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopAgentMemberView } from '../../shared/fork-loops/loop-agent-report'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { LoopAgentChangeStore } from './loop-agent-change-store'
 import { LoopAgentDirector } from './loop-agent-director'
 import { LoopAgentReports } from './loop-agent-reporting'
@@ -12,7 +18,7 @@ import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
 import { LoopCriticReviewer } from './loop-critic'
 import { LoopCriticRound } from './loop-critic-round'
 import { LoopCriticStore } from './loop-critic-store'
-import type { StoredLoop } from './loop-database'
+import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopEvaluatorCli } from './loop-evaluator'
 import type { LoopStore } from './loop-store'
@@ -25,6 +31,15 @@ export type LoopAgentServices = {
   director: LoopAgentDirector
   critic: LoopCriticRound
   reports: LoopAgentReports
+  /**
+   * Refuses a plan that counts on another agent while none of them may take over. Call it on create,
+   * with no id yet, and on an edit of the plan; it asks the host, so look at the loop again after it.
+   */
+  assertSomeoneCanTakeOver(
+    loop: Pick<StoredLoop, 'agent' | 'launchOverrides' | 'worktreeId' | 'config'> & {
+      id: string | null
+    }
+  ): Promise<void>
   /** Who may work on the loop as it is stored, with everything it has seen of them. */
   members(loop: StoredLoop, plan: Pick<LoopAgentPlan, 'pool'>): Promise<LoopAgentMemberView[]>
 }
@@ -57,16 +72,37 @@ export function createLoopAgentServices({
   const agents = new LoopAgentChangeStore(database, now)
   const reviews = new LoopCriticStore(database, loops, now)
   const standings = new LoopAgentStandings({ loops, agents, reviews, attempts, ledger })
-  const members: LoopAgentServices['members'] = (loop, plan) =>
+  const membersOf = (
+    loop: Parameters<LoopAgentServices['assertSomeoneCanTakeOver']>[0],
+    plan: Pick<LoopAgentPlan, 'pool'>
+  ): Promise<LoopAgentMemberView[]> =>
     loopAgentMembers(loop, plan, sources, {
-      record: loopAgentsRecord(loop.id, agents, loops),
+      record: loop.id === null ? null : loopAgentsRecord(loop.id, agents, loops),
       now: now()
     })
+  const members: LoopAgentServices['members'] = membersOf
   return {
     agents,
     reviews,
     standings,
     members,
+    assertSomeoneCanTakeOver: async (loop) => {
+      const { agents: plan } = loop.config
+      if (!plan || !rotatesAgents(plan)) {
+        return
+      }
+      const others = (await membersOf(loop, plan)).filter(({ id }) => id !== MAIN_MEMBER_ID)
+      if (others.every(({ eligibility }) => !eligibility.eligible)) {
+        const why = others.map(
+          ({ agent, eligibility }) =>
+            `${TUI_AGENT_DISPLAY_NAMES[agent]}: ${ineligibleText(eligibility)}`
+        )
+        throw new LoopStoreError(
+          'loop_config_unsupported',
+          `None of the other agents can take over. ${why.join('. ')}`
+        )
+      }
+    },
     reports: new LoopAgentReports({
       loops,
       attempts,
