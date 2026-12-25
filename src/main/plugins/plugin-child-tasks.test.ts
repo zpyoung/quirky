@@ -464,6 +464,31 @@ describe('sessions.children@1', () => {
     expect(children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
   })
 
+  it('takes a child for starting when its launch settles while it is looked up', async () => {
+    const run = startHost()()
+    await run.record(open)
+    await run.record(attach('writer'))
+    await run.record({ type: 'dispatch', generation: 1, childId: 'writer', attempt: 1 })
+    const sent = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<void>()
+    const answer = agents.call
+    agents.call = async (...args) => {
+      sent.resolve()
+      await reply.promise
+      return answer(...args)
+    }
+    const launch = run.launch('writer')
+    await sent.promise
+    agents.launchOutcome = async () => {
+      reply.resolve()
+      await launch
+      return { status: 'unknown' }
+    }
+
+    expect((await run.read()).children).toMatchObject([{ state: 'dispatched' }])
+    expect((await run.read()).children).toMatchObject([{ state: 'working', sessionId: 'agent-1' }])
+  })
+
   it('takes a child for unsent once the ledger says its lost launch failed', async () => {
     const before = startHost()()
     await before.record(open)

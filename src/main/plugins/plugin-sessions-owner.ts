@@ -274,9 +274,12 @@ export function sessionsOwner(
   return {
     receipts,
     children: childSessions(host, evidence, async (key) => {
+      const isStarting = () => launching.has(key) || chats.isStarting(key)
+      // Asked twice, because a start that begins or settles during the lookup is not a lost one.
+      const wasStarting = isStarting()
       const row = await launches.get(key)
       const [launch] = row ? await receipts.found([row]) : []
-      return { starting: launching.has(key) || chats.isStarting(key), launch }
+      return { starting: wasStarting || isStarting(), launch }
     }),
 
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
