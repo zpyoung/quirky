@@ -64,45 +64,41 @@ function shared(values: readonly (string | null)[]): string | null {
 const earliest = (times: readonly number[]): number | null =>
   times.length > 0 ? Math.min(...times) : null
 
-/** The parts of what is stored that say when something became known about these issues. */
-function timesOf(issues: readonly IssueOutcome[], { records }: Verification, built: Built) {
+/** The first delivery of these issues, and what counts as a review of it. */
+function deliveryOf(issues: readonly IssueOutcome[], { records }: Verification) {
   const keys = new Set(issues.map(({ key }) => key))
-  const said = (fact: string, value?: string) =>
-    records.observations
-      .filter(
-        (entry) =>
-          entry.subject.kind === 'issue' &&
-          keys.has(entry.subject.key) &&
-          entry.fact === fact &&
-          (value === undefined || entry.value === value)
-      )
-      .map(({ occurredAt }) => occurredAt)
-  const merged = issues.flatMap(({ pullRequests }) =>
-    pullRequests.flatMap(({ mergedAt }) => mergedAt ?? [])
-  )
-  const troubles = built.attribution.objections
-    .filter(
-      ({ detector, issues: of }) => detector.kind === 'delivery' && of.some((key) => keys.has(key))
-    )
-    .flatMap(({ reports }) => reports.map(({ at }) => at))
-  const deliveredAt = earliest([...merged, ...said('delivered')])
+  const deliveredAt = earliest(issues.flatMap(({ firstDeliveredAt }) => firstDeliveredAt ?? []))
   return {
     deliveredAt,
-    reviewedAt: said('review', 'passed'),
-    troubleAt: earliest(troubles.filter((at) => deliveredAt !== null && at >= deliveredAt))
+    deliveryRunIds: new Set(
+      issues
+        .filter(({ firstDeliveredAt }) => firstDeliveredAt === deliveredAt)
+        .flatMap(({ firstDeliveryRunIds }) => firstDeliveryRunIds)
+    ),
+    reviewedAt: records.observations
+      .filter(
+        ({ subject, fact, value }) =>
+          subject.kind === 'issue' &&
+          keys.has(subject.key) &&
+          fact === 'review' &&
+          value === 'passed'
+      )
+      .map(({ occurredAt }) => occurredAt)
   }
 }
 
 type Outcome = RunObservation['outcome']
 
 /** One failed issue fails the task. It succeeded only when every issue in it did. */
-function outcomeOf(
-  issues: readonly IssueOutcome[],
-  { deliveredAt, troubleAt }: ReturnType<typeof timesOf>
-): Outcome {
+function outcomeOf(issues: readonly IssueOutcome[]): Outcome {
   const states = issues.map(({ state }) => state)
-  if (states.includes('failed')) {
-    return { status: 'failed', observedAt: troubleAt ?? deliveredAt }
+  const failed = issues.filter(({ state }) => state === 'failed')
+  if (failed.length > 0) {
+    const known = failed.flatMap(
+      ({ problemAt, firstDeliveredAt, givenUpAt }) =>
+        problemAt ?? firstDeliveredAt ?? givenUpAt ?? []
+    )
+    return { status: 'failed', observedAt: earliest(known) }
   }
   if (states.every((state) => state === 'confirmed')) {
     const known = issues.flatMap(({ windowEndsAt, followedUpAt }) => [windowEndsAt, followedUpAt])
@@ -144,8 +140,7 @@ function observeTask(
   built: Built,
   isChecked: ReadonlySet<string>
 ): RunObservation[] {
-  const times = timesOf(issues, stored, built)
-  const outcome = outcomeOf(issues, times)
+  const outcome = outcomeOf(issues)
   const minutes = minutesOf(issues)
   const taskId = idOf('issue', issues.map(({ key }) => key).toSorted())
   const attempts = attemptsOf(issues).map((entry) => {
@@ -172,8 +167,7 @@ function observeTask(
   const signals = detectPatterns({
     attempts: attempts.map(({ pattern }) => pattern),
     looks: built.attribution.visits.filter(({ runId }) => runs.has(runId)),
-    reviewedAt: times.reviewedAt,
-    deliveredAt: times.deliveredAt,
+    ...deliveryOf(issues, stored),
     isSettled: outcome.status === 'succeeded' || outcome.status === 'failed'
   })
   return attempts.map(({ run, attempt, startedAt, stages, durationMs, pattern }, index) => {

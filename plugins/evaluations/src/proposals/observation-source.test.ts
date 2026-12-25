@@ -142,3 +142,52 @@ it('says that the list of runs may be incomplete when Pipelines wasn’t read la
   fixture.passDays(1)
   expect(sourcesAt()).toEqual(['partial', 'complete'])
 })
+
+it('dates a failure by the reopening that only the tracker showed, or by when the work was given up', async () => {
+  fixture.commit('SHOP-1', { runId: 'run-reopened' })
+  fixture.commit('SHOP-2', { runId: 'run-abandoned' })
+  await fixture.sync()
+  fixture.say('SHOP-1', 'delivered', 'accepted')
+  fixture.say('SHOP-1', 'issue-status', 'done')
+  fixture.passDays(2)
+  const failedAt = fixture.clock
+  fixture.say('SHOP-1', 'issue-status', 'todo')
+  fixture.say('SHOP-2', 'abandoned')
+  fixture.passDays(1)
+  const { observations } = observe()
+  expect(observations.map(({ runId, outcome }) => [runId, outcome]).toSorted()).toEqual([
+    ['run-abandoned', { status: 'failed', observedAt: failedAt }],
+    ['run-reopened', { status: 'failed', observedAt: failedAt }]
+  ])
+})
+
+it('counts the same reviews as the outcome does: none from before the attempt that was delivered', async () => {
+  const pullRequest = { provider: 'github' as const, repo: 'shop/app', number: 1 }
+  const later = { startedAt: '2026-08-01T11:00:00.000Z', finishedAt: '2026-08-01T11:30:00.000Z' }
+  fixture.commit('SHOP-1', { runId: 'run-reviewed', status: 'stopped' })
+  fixture.commit('SHOP-1', { runId: 'run-merged', ...later }, { pullRequest, reviews: [] })
+  await fixture.sync()
+  fixture.pullRequest(1, { state: 'merged' })
+  expect(fixture.issue('SHOP-1').review).toBe('unknown')
+  expect(observe().observations.map((entry) => presenceOf(entry, 'no-independent-review'))).toEqual(
+    ['absent', 'present']
+  )
+})
+
+it('still counts the review of the first delivery after another part was delivered', async () => {
+  const pullRequest = (number: number) => ({
+    pullRequest: { provider: 'github' as const, repo: 'shop/app', number }
+  })
+  fixture.commit('SHOP-1', { runId: 'run-first' }, pullRequest(1))
+  await fixture.sync()
+  fixture.pullRequest(1, { state: 'merged' })
+  fixture.passDays(1)
+  const at = new Date(fixture.clock).toISOString()
+  const second = { runId: 'run-second', startedAt: at, finishedAt: at }
+  fixture.commit('SHOP-1', second, { ...pullRequest(2), reviews: [] })
+  await fixture.sync()
+  fixture.pullRequest(2, { state: 'merged' })
+  expect(observe().observations.map((entry) => presenceOf(entry, 'no-independent-review'))).toEqual(
+    ['absent', 'absent']
+  )
+})

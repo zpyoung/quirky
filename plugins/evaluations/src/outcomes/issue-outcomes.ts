@@ -61,7 +61,11 @@ export type IssueOutcome = {
   problems: ProblemFact[]
   /** A problem after the window. It doesn't change the outcome for this window. */
   laterProblem: boolean
+  /** The first problem in the window. */
+  problemAt: number | null
   firstDeliveredAt: number | null
+  /** Runs whose reviews say something about the first delivery. */
+  firstDeliveryRunIds: readonly string[]
   /** The last delivery that counts. */
   deliveredAt: number | null
   /** When it was abandoned or its last pull request was closed. Null for a delivered issue. */
@@ -347,9 +351,10 @@ export function issueOutcomes(
         .map((item) => ({ fact: item.fact, at: item.occurredAt })),
       ...reopenedAt(own).map((at) => ({ fact: 'reopened', at }))
     ].filter(({ at }) => firstAt !== null && at >= firstAt)
-    const problems = troubles.flatMap(({ fact, at }) =>
-      isProblem(fact) && inWindow(at) ? [fact] : []
+    const found = troubles.flatMap(({ fact, at }) =>
+      isProblem(fact) && inWindow(at) ? [{ fact, at }] : []
     )
+    const problems = found.map(({ fact }) => fact)
 
     const runs = live.filter((run) => inWindow(run.startedMs))
     const saidChecks = own.findLast(({ fact }) => fact === 'checks')?.value
@@ -361,12 +366,15 @@ export function issueOutcomes(
       : checkResults.length > 0 && checkResults.every((result) => result === 'success')
         ? 'passed'
         : 'unknown'
-    const mergedKeys = pullRequests.flatMap(({ key, mergedAt }) => (mergedAt === null ? [] : [key]))
-    const deliverer = runs.findLastIndex(({ runId }) =>
-      mergedKeys.some((key) => pullRequestsOfRun.get(runId)?.has(key))
-    )
     // A review of an earlier attempt says nothing about the one that was delivered.
-    const review = reviewVerdict(runs.slice(Math.max(0, deliverer)), facts, own)
+    const reviewedFor = (merged: readonly PullRequestOutcome[]) => {
+      const deliverer = runs.findLastIndex(({ runId }) =>
+        merged.some(({ key }) => pullRequestsOfRun.get(runId)?.has(key))
+      )
+      return runs.slice(Math.max(0, deliverer))
+    }
+    const mergedPullRequests = pullRequests.filter(({ mergedAt }) => mergedAt !== null)
+    const review = reviewVerdict(reviewedFor(mergedPullRequests), facts, own)
     const followedUpAt =
       windowEndsAt === null
         ? null
@@ -437,7 +445,11 @@ export function issueOutcomes(
         review,
         problems: [...new Set(problems)],
         laterProblem: troubles.some(({ fact, at }) => isProblem(fact) && !inWindow(at)),
+        problemAt: earliest(found.map(({ at }) => at)),
         firstDeliveredAt: firstAt,
+        firstDeliveryRunIds: reviewedFor(
+          mergedPullRequests.filter(({ mergedAt }) => mergedAt === firstAt)
+        ).map(({ runId }) => runId),
         deliveredAt,
         givenUpAt:
           firstAt !== null ? null : (abandonedAt ?? closedAt.toSorted((a, b) => b - a)[0] ?? null),
