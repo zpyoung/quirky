@@ -210,6 +210,9 @@ export function createPluginWorkerRuntime(
           workspaces: {
             createWorktree: method('workspaces.createWorktree'),
             removeWorktree: method('workspaces.removeWorktree'),
+            createBareWorktree: method('workspaces.createBareWorktree'),
+            discardPreview: method('workspaces.discardPreview'),
+            discardWorktree: method('workspaces.discardWorktree'),
             createFolder: method('workspaces.createFolder'),
             deleteFolder: method('workspaces.deleteFolder'),
             inspect: method('workspaces.inspect'),

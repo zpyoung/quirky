@@ -174,6 +174,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['workspaceTabs', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
+  ['workspaces.discard', 1],
   ['sessions', 1],
   ['sessions.directory', 1],
   ['sessions.reviewedStart', 1],

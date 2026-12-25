@@ -512,6 +512,32 @@ describe('agentSession.fork', () => {
       expect(created[0]?.pendingHandoff?.untilItemId).toBe(key('a3'))
     })
 
+    it('leaves what the source chat spent with the source chat', async () => {
+      const { record, items } = claudeThenCodex()
+      const window = { tokens: 200_000, capturedAt: 1 }
+      items.push(
+        row('t3', {
+          kind: 'turn',
+          turnId: 't3',
+          state: 'completed',
+          contextUsage: { window, sessionCost: { usd: 2, capturedAt: 1, quality: 'estimated' } }
+        })
+      )
+      const { value, created } = ports({
+        record: () => record,
+        history: async () => items,
+        canCopy: () => false
+      })
+      await forkStructuredAgentSession(value, { sessionId: record.sessionId })
+      const turn = created[0]?.openingItems.find(({ body }) => body.kind === 'turn')
+      expect(turn?.body).toEqual({
+        kind: 'turn',
+        turnId: 't3',
+        state: 'completed',
+        contextUsage: { window }
+      })
+    })
+
     it('seeds a pre-switch turn even when its agent copies natively, since its segment is not live', async () => {
       const { record, items } = claudeThenCodex()
       const { value, created } = ports({
