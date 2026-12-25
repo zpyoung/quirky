@@ -253,7 +253,11 @@ export function assessAcceptedProof(
 }
 
 /** What a card says changed, and what approving it then answers for. */
-export function changedProofBinding(proofs: readonly AcceptedProof[]) {
+export function changedProofBinding(proofs: readonly AcceptedProof[]): {
+  covers?: string[]
+  gone?: string[]
+  changes?: string[]
+} {
   const stale = proofs.filter((proof) => proof.change)
   if (stale.length === 0) {
     return {}
