@@ -236,12 +236,16 @@ export default definePlugin({ prepare(registry) {
       'WEEK-1 · not met'
     )
     await capture('pipeline-history-approved-and-verified.png')
-    await frame.getByText(/^Checked again for Simplify/).scrollIntoViewIfNeeded()
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate(
         (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
         theme
       )
+      // A theme change reloads the panel, which closes the opened run.
+      await expect(frame.locator('html')).toHaveClass(theme)
+      await frame.getByRole('tab', { name: 'Run History' }).click()
+      await frame.getByRole('button', { name: /Feature · stopped/ }).click()
+      await frame.getByText(/^Checked again for Simplify/).scrollIntoViewIfNeeded()
       await capture(`pipeline-history-rechecks-${theme}.png`)
     }
   } finally {

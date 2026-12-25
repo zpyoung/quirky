@@ -218,9 +218,10 @@ it.each([
 })
 
 it('says how a retried check ended, in place of what waited', async () => {
-  const cutOff = { cause: 'check_interrupted', blocked: {} }
+  const cutOff = { cause: 'check_interrupted', blocked: { reconcile: 'nothing-to-check' } }
   recovery = state([cutOff])
   await openRun()
+  expect(shown()).not.toContain('nothing Quirky can check again')
   recovery = state([{ ...cutOff, cause: 'check_unreported' }], 5)
   const text = 'The check ran again and did not pass.'
   actionResult = () => ({ status: 'applied', checkResult: 'failed', text, recovery })

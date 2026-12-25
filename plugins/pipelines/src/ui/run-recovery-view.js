@@ -74,8 +74,10 @@ const SAID_ELSEWHERE = ['answer-in-needs-you', 'in-progress', 'not-offered', 'ru
 
 function itemRow({ el, lang, text, isDisabled, onAct, workspaceName }, item) {
   const pressed = item.actions.filter(({ action }) => PRESSED_HERE.includes(action))
+  const canPress = pressed.some(({ available }) => available)
   const blocked = pressed.filter(
-    ({ available, reason }) => !available && !SAID_ELSEWHERE.includes(reason)
+    ({ available, reason }) =>
+      !available && !SAID_ELSEWHERE.includes(reason) && !(canPress && reason === 'nothing-to-check')
   )
   return el('div', { className: 'run-recovery-item' }, [
     el('div', { text: text.causes[item.cause] ?? item.text }),
