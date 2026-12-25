@@ -9,15 +9,18 @@ import type Database from '../sqlite/sync-database'
 export type LoopAdaptiveFields = {
   /** Adaptive loops only: time spent waiting on pacing, limit resets or people. */
   externalWaitMs: number
+  /** Adaptive loops only: someone asked for a pause since the last resume, whatever paused it. */
+  pauseRequested: boolean
   revisions: LoopRevisions
 }
 
-export const ADAPTIVE_READ_COLUMNS = `budget_json, external_wait_ms, config_revision,
-  action_revision`
+export const ADAPTIVE_READ_COLUMNS = `budget_json, external_wait_ms, pause_requested,
+  config_revision, action_revision`
 
 export const ADAPTIVE_ROW_SHAPE = {
   budget_json: z.string().nullable(),
   external_wait_ms: z.number(),
+  pause_requested: z.number(),
   config_revision: z.number(),
   action_revision: z.number()
 }
@@ -26,6 +29,7 @@ type AdaptiveRow = z.infer<z.ZodObject<typeof ADAPTIVE_ROW_SHAPE>>
 export function adaptiveFieldsOf(row: AdaptiveRow): LoopAdaptiveFields {
   return {
     externalWaitMs: row.external_wait_ms,
+    pauseRequested: row.pause_requested === 1,
     revisions: { action: row.action_revision, config: row.config_revision }
   }
 }
@@ -46,6 +50,9 @@ export function adaptiveAssignments(
   }
   if (patch.externalWaitMs !== undefined) {
     out.push(['external_wait_ms', patch.externalWaitMs])
+  }
+  if (patch.pauseRequested !== undefined) {
+    out.push(['pause_requested', patch.pauseRequested ? 1 : 0])
   }
   return out
 }

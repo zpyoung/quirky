@@ -38,6 +38,12 @@ type OpenAttempt = {
   sessionTimer: ReturnType<typeof setInterval> | null
 }
 
+/**
+ * How sure the host is that a turn ended. Only `over` can't spend any more. Nobody saw how long an
+ * `unconfirmed` or `still-running` one ran, and the second may be running now, so it keeps its hold.
+ */
+export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
+
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
 function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
@@ -126,12 +132,10 @@ export class LoopAttemptSpending {
 
   /** Reads usage that wasn't there when its turn ended, once after each change. */
   async readLateUsage(): Promise<void> {
-    if (!this.isUsageDue) {
-      return
-    }
-    this.isUsageDue = false
-    const loop = this.deps.store.getLoop(this.loopId)
-    if (loop) {
+    const loop = this.isUsageDue ? this.deps.store.getLoop(this.loopId) : null
+    // a total read while the agent works can't settle its turn
+    if (loop && readAgentActivity(this.deps, loop.paneKey) === 'idle') {
+      this.isUsageDue = false
       await this.ledger.readLateUsage(loop, sessionReaderOf(this.deps))
     }
   }
@@ -245,24 +249,25 @@ export class LoopAttemptSpending {
     }
   }
 
-  /**
-   * Ends the attempt with what its session has used, in one transaction with `file`. `isTurnOver`
-   * false means the agent may still be spending. A turn that wouldn't end keeps its hold, and its
-   * time is unknown until a resume lets go of it.
-   */
+  /** Ends the attempt with what its session has used, in one transaction with `file`. */
   end<T>(
     loop: StoredLoop,
-    ended: { usage: UsageTotals | null; isTurnOver: boolean; isStillRunning: boolean },
+    { usage, turn }: { usage: UsageTotals | null; turn: TurnEnding },
     file: (time: AttemptTime) => T
   ): T {
-    const { usage, isTurnOver, isStillRunning } = ended
     const attempt = this.open()
     const isSent = attempt.state === 'sent'
     // tied before the transaction, so a rollback still knows which session to read later
     const total = isSent && usage ? this.riseOf(loop, attempt, usage) : null
     const filed = this.close(
       attempt,
-      isStillRunning ? 'held' : { total, isFinal: isTurnOver, activeMs: attempt.activeMs },
+      turn === 'still-running'
+        ? 'held'
+        : {
+            total,
+            isFinal: turn === 'over',
+            activeMs: turn === 'unconfirmed' ? null : attempt.activeMs
+          },
       file
     )
     this.isUsageDue = isSent
@@ -294,7 +299,7 @@ export class LoopAttemptSpending {
       } else {
         this.ledger.chargeSharedTime(this.loopId, activeMs)
       }
-      const isUnknown = state === 'sent' && ended === 'held'
+      const isUnknown = state === 'sent' && (ended === 'held' || ended.activeMs === null)
       return file({ activeMs: isUnknown ? null : activeMs, externalWaitMs })
     })
     this.forget()

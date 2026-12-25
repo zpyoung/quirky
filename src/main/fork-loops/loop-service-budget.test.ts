@@ -203,6 +203,37 @@ describe("a loop's own agent", () => {
     }
   )
 
+  it.each([
+    ['a pause someone asked for', true],
+    ['no such pause', false]
+  ])('after a restart during a turn with %s, may resume only without it', async (_name, asked) => {
+    const first = createService({ config: adaptiveLoop({ caps }) })
+    first.h.steps.push(
+      ({ signal }) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () => resolve({ kind: 'aborted' }))
+        })
+    )
+    await first.service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() => expect(first.h.observeIteration).toHaveBeenCalled())
+    if (asked) {
+      await first.service.pause('loop-1', 'after-iteration')
+    }
+    await first.service.shutdown()
+
+    const { h, service } = createService({ database: first.h.database })
+    expect(service.get('loop-1')?.pauseReason).toBe('interrupted-by-restart')
+    const resumed = service.resume('loop-1', {}, OWN_AGENT)
+    await (asked
+      ? expect(resumed).rejects.toEqual(refusedWith('loop_limit_refused'))
+      : expect(resumed).resolves.toMatchObject({ state: 'running' }))
+    if (asked) {
+      await service.resume('loop-1', {}, DESKTOP)
+    }
+    expect(h.row().pauseRequested).toBe(false)
+    await service.shutdown()
+  })
+
   it('can not give an adaptive loop more queued work, and a person can', async () => {
     const add = { op: 'add', body: 'more' } as const
     const { h, service } = createService({ config: adaptiveLoop({ caps }) })

@@ -132,6 +132,27 @@ describe('runItemAction for a paused loop', () => {
   })
 })
 
+describe('runItemAction for a loop paused for unmeasured usage', () => {
+  it.each(['settle', 'user'] as const)(
+    'does not resume it for a %s until someone says what to count',
+    async (mode) => {
+      const answer = async (unmeasured: object[]) => {
+        const run = vi.fn<AvatarItemActionRunner>(async () => ({
+          pauseReason: 'ask-before-next',
+          pauseDetail: 'usage-unmeasured',
+          budget: { unmeasured }
+        }))
+        const item = inboxItem({ kind: 'loop-paused', holdKey: 'loop:loop-1:paused' })
+        return runItemAction(run, item, { optionId: 'resume' }, mode)
+      }
+      await expect(answer([{ operationId: 'op-1' }])).rejects.toMatchObject({
+        reason: 'usage-unmeasured'
+      })
+      await expect(answer([])).resolves.toEqual(['loops:resume'])
+    }
+  )
+})
+
 describe('runItemAction for a watcher escalation on a host with guarded answers', () => {
   const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
   const host = () =>

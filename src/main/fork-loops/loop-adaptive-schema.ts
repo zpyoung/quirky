@@ -1,13 +1,16 @@
 /**
  * Holds what adaptive loops add on top of an objective: a budget ledger, attempts, rubric
- * calls and owner decisions. `budget_json` stays out of `config_json`, and
- * `budget_gate_json` out of `basis_json`, because older builds parse both strictly. Nothing references `iterations`, because pruning deletes those rows.
+ * calls and owner decisions. `budget_json` stays out of `config_json`, `budget_gate_json` out of
+ * `basis_json`, and a rubric in `full_adaptive_json` out of `adaptive_json`, because older builds
+ * parse all three strictly. Nothing references `iterations`, because pruning deletes those rows.
  */
 export const LOOP_ADAPTIVE_SCHEMA_SQL = `
 ALTER TABLE loops ADD COLUMN budget_json TEXT;
 ALTER TABLE loops ADD COLUMN external_wait_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE loops ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE loops ADD COLUMN action_revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE loops ADD COLUMN pause_requested INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE objective_revisions ADD COLUMN full_adaptive_json TEXT;
 ALTER TABLE objective_decisions ADD COLUMN budget_gate_json TEXT;
 
 CREATE TABLE loop_budget_allowances (

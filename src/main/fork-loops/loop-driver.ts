@@ -486,7 +486,7 @@ export class LoopDriver {
       onSending: () => this.objective.iterationSending(ctx),
       ...this.paneWatch(),
       onNeedsYou: () => this.enterNeedsYou('interactive-prompt'),
-      onResumed: () => this.leaveNeedsYou('sending')
+      onResumed: (phase) => this.leaveNeedsYou(phase)
     })
     if (delivery.kind === 'refused') {
       this.objective.promptNotSent(ctx)

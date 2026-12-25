@@ -8,7 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { IterationSettlement } from './iteration-observer'
 import { interruptAgentTurn, observeUntilSettled } from './loop-agent-session'
-import { LoopAttemptSpending, type SpentOn } from './loop-attempt-spending'
+import { LoopAttemptSpending, type SpentOn, type TurnEnding } from './loop-attempt-spending'
 import { readAttemptOrigin } from './loop-attempt-input'
 import type { AttemptSlot } from './loop-budget-requests'
 import type { StoredLoop } from './loop-database'
@@ -244,9 +244,7 @@ export class LoopDriverPayment {
       spending,
       loop: this.driver.row(),
       ended,
-      isTurnOver:
-        this.overrun === 'stopped' || !['aborted', 'unconfirmed'].includes(ended.settlement.kind),
-      isStillRunning: this.overrun === 'still-running'
+      turn: this.turnEnding(ended.settlement.kind)
     })
     return { costUsd }
   }
@@ -298,11 +296,22 @@ export class LoopDriverPayment {
     return this.driver.phase() === null && this.driver.row().config.adaptive ? spending : null
   }
 
+  private turnEnding(settlement: EndedAttempt['settlement']['kind']): TurnEnding {
+    if (this.overrun) {
+      return this.overrun === 'stopped' ? 'over' : 'still-running'
+    }
+    return settlement === 'aborted' || settlement === 'unconfirmed' ? settlement : 'over'
+  }
+
   private spentOn(): SpentOn {
+    const phase = this.driver.phase()
+    // the meter also charges a sample taken beside an open dialog, which stops the clock
+    if (phase === null && this.idleTime === 'call') {
+      return 'call'
+    }
     if (!this.driver.isClockRunning()) {
       return 'external'
     }
-    const phase = this.driver.phase()
     if (phase === null) {
       return this.idleTime
     }

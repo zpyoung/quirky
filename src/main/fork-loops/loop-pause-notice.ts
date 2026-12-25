@@ -1,4 +1,8 @@
 import { shownPauseDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
+import {
+  ADAPTIVE_PAUSE_DETAIL_TEXT,
+  adaptivePauseDetailCode
+} from '../../shared/fork-loops/adaptive-loop-text'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import type { StoredLoop } from './loop-database'
 import type { LoopNotifyEvent } from './loop-notify'
@@ -8,12 +12,14 @@ export function pauseNotice(
   loop: StoredLoop,
   reason: PauseReason
 ): { event: LoopNotifyEvent; detail: string } | null {
+  const code = adaptivePauseDetailCode(loop)
+  const explained = code && ADAPTIVE_PAUSE_DETAIL_TEXT[code]
   if (reason.startsWith('cap-')) {
-    return { event: 'cap-reached', detail: reason }
+    return { event: 'cap-reached', detail: explained ?? reason }
   }
   if (reason === 'user' || reason === 'interrupted-by-restart') {
     return null
   }
   const shown = shownPauseDetail(loop)
-  return { event: 'paused', detail: shown ? `${reason}: ${shown}` : reason }
+  return { event: 'paused', detail: explained ?? (shown ? `${reason}: ${shown}` : reason) }
 }
