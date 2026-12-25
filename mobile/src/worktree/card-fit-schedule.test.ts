@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubAnimationFrames } from '../test-support/animation-frame-stub'
 import { createCardFitSchedule } from './card-fit-schedule'
+
+const SETTLED = 16 + 150
+let frames: ReturnType<typeof stubAnimationFrames>
 
 beforeEach(() => {
   vi.useFakeTimers()
+  frames = stubAnimationFrames()
 })
 
 afterEach(() => {
@@ -19,10 +24,22 @@ describe('when the phone fits its cards', () => {
     const { fit, schedule } = scheduled([true, true, false])
     schedule.begin()
     expect(fit).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(150)
+    vi.advanceTimersByTime(SETTLED)
     expect(fit).toHaveBeenCalledTimes(2)
     vi.advanceTimersByTime(1000)
     expect(fit).toHaveBeenCalledTimes(3)
+  })
+
+  it('waits for the heights of cards that are drawn late', () => {
+    frames.interval = 1000
+    const { fit, schedule } = scheduled([true, true, false])
+    schedule.begin()
+    vi.advanceTimersByTime(999)
+    expect(fit).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1)
+    schedule.heightChanged()
+    vi.advanceTimersByTime(150)
+    expect(fit).toHaveBeenCalledTimes(2)
   })
 
   it('gives up on heights that never agree', () => {
@@ -56,7 +73,7 @@ describe('when the phone fits its cards', () => {
   it('leaves the cards alone when only a height changes', () => {
     const { fit, schedule } = scheduled()
     schedule.begin()
-    vi.advanceTimersByTime(150)
+    vi.advanceTimersByTime(SETTLED)
     fit.mockClear()
     schedule.heightChanged()
     vi.advanceTimersByTime(1000)

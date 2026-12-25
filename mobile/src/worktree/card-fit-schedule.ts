@@ -24,17 +24,37 @@ export function createCardFitSchedule(fit: () => boolean): CardFitSchedule {
   let dragging = false
   let lastScrollAt = Number.NEGATIVE_INFINITY
   let timer: ReturnType<typeof setTimeout> | undefined
+  let frame: number | undefined
 
   const isHeld = () => touching || dragging
   const arm = () => {
     clearTimeout(timer)
-    if (passesLeft > 0 && !isHeld()) {
+    if (passesLeft > 0 && frame === undefined && !isHeld()) {
       timer = setTimeout(settle, AUTO_LAYOUT_SETTLE_MS)
     }
   }
+  const cancelFrame = () => {
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame)
+      frame = undefined
+    }
+  }
+  // Heights arrive only once the cards are drawn, which a busy or hidden page does late.
+  const armOnceDrawn = () => {
+    clearTimeout(timer)
+    cancelFrame()
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      arm()
+    })
+  }
   const settle = () => {
-    passesLeft = fit() ? passesLeft - 1 : 0
-    arm()
+    if (fit()) {
+      passesLeft -= 1
+      armOnceDrawn()
+    } else {
+      passesLeft = 0
+    }
   }
 
   return {
@@ -43,7 +63,7 @@ export function createCardFitSchedule(fit: () => boolean): CardFitSchedule {
       if (!isHeld() && Date.now() - lastScrollAt >= AUTO_LAYOUT_SETTLE_MS) {
         fit()
       }
-      arm()
+      armOnceDrawn()
     },
     heightChanged: arm,
     setTouching: (next) => {
@@ -61,6 +81,7 @@ export function createCardFitSchedule(fit: () => boolean): CardFitSchedule {
     stop: () => {
       passesLeft = 0
       clearTimeout(timer)
+      cancelFrame()
     }
   }
 }
