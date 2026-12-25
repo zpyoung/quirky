@@ -118,6 +118,56 @@ it('locates the current Codex rollout in its recorded home and materializes the 
   })
 })
 
+it.each([
+  {
+    thread: 'started after the move, which only the new account holds',
+    createdIn: ['codex-accounts', 'account-a', 'home'],
+    linkedFromOldHome: false
+  },
+  {
+    thread: 'linked from the system home into the new account',
+    createdIn: ['system'],
+    linkedFromOldHome: true
+  }
+])('opens a moved Codex chat in its current account: thread $thread', async (scenario) => {
+  root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
+  vi.stubEnv('QUIRKY_USER_DATA_PATH', root)
+  const oldHome = join(root, ...scenario.createdIn)
+  const currentHome = join(root, 'codex-accounts', 'account-b', 'home')
+  const record = agentSessionRecordFixture()
+  record.provider = 'codex'
+  record.accountHome = { variable: 'CODEX_HOME', path: oldHome }
+  record.launchedAccount = {
+    provider: 'codex',
+    fence: record.lease.runtimeFence,
+    home: { variable: 'CODEX_HOME', path: currentHome }
+  }
+  record.providerHandleChain = [
+    {
+      ...record.providerHandleChain[0]!,
+      handle: { transport: 'codex-app-server', agent: 'codex', nativeId: 'moved-conversation' }
+    }
+  ]
+  const day = join('sessions', '2026', '10', '15')
+  const rollout = join(day, 'rollout-2026-10-15-moved-conversation.jsonl')
+  for (const home of scenario.linkedFromOldHome ? [oldHome, currentHome] : [currentHome]) {
+    await mkdir(join(home, day), { recursive: true })
+    await writeFile(join(home, rollout), '{"saved":true}\n')
+  }
+  install(record)
+  const result = await prepareStructuredChatCliFork(request, (args) =>
+    prepareLegacySharedCodexSessionResume(args, {
+      isHostSystemDefaultRealHomeSelected: () => false,
+      getSelectedHostAccountCodexHomePath: () => currentHome
+    })
+  )
+  expect(result.cliForkSource).toMatchObject({
+    sessionId: 'moved-conversation',
+    codexHome: currentHome,
+    filePath: join(currentHome, rollout)
+  })
+})
+
 it('copies OpenCode directly from the selected record and preserves its typed account and copy id', async () => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
   const record = openCodeRecord()

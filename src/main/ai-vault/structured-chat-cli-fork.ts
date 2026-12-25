@@ -3,6 +3,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import { getSystemCodexHomePath } from '../codex/codex-home-paths'
 import { agentForksConversations, agentForksThroughChat } from '../../shared/agent-resume-argv'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../shared/agent-session-rewind'
 import type {
@@ -79,15 +80,18 @@ export async function prepareStructuredChatCliFork(
   const record = host?.deps.store.getRecord(args.sourceChat.sessionId)
   const metadata = record && structuredAgentRosterMetadata(record.provider)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
+  // An account move leaves `record.accountHome` at the home the chat was created in.
+  const accountHome = record && (selectedChatAccountHome(record) ?? record.accountHome)
   if (
     !host ||
     !record ||
     !metadata ||
     !head ||
+    !accountHome ||
     record.location.workspaceId !== args.sourceChat.workspaceId ||
     record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
     // A typed locator has no CODEX_HOME path; forking would silently use the default account.
-    (record.provider === 'codex' && !isLegacyAgentSessionAccountHome(record.accountHome)) ||
+    (record.provider === 'codex' && !isLegacyAgentSessionAccountHome(accountHome)) ||
     !isAiVaultAgent(record.provider) ||
     !agentForksConversations(record.provider)
   ) {
@@ -153,7 +157,7 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const store = importer.conversationStore({ accountHome: record.accountHome, launchEnv })
+    const store = importer.conversationStore({ accountHome, launchEnv })
     filePath = store
       ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
       : null
@@ -166,9 +170,7 @@ export async function prepareStructuredChatCliFork(
     throw new Error('This chat has no saved conversation to copy.')
   }
   const codexHome =
-    agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
-      ? record.accountHome.path
-      : null
+    agent === 'codex' && isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
   const result = await prepare({
     agent,
     sessionId: providerSessionId,
