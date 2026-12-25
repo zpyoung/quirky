@@ -522,7 +522,8 @@ The full format is [`src/experiments/recorded-plan.ts`](src/experiments/recorded
 - `taskClass` and `risk` pick the cases. An attempt over `costMicros` or `trialTimeoutMs` counts as one
   that ran out.
 - To compare ways of repairing, give each setup a `strategy`: `persistent` for the baseline, then
-  `fresh` or `adaptive`.
+  `fresh` or `adaptive`. They may differ in nothing else. Set `maximumRepairs` too, and make
+  `hidden-tests-passed` the primary metric.
 
 ## Stored data
 

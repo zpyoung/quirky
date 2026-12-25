@@ -158,10 +158,17 @@ export function statedCondition(kind: 'environment' | 'providers', words: string
   return canonicalDigest(kind, words.trim().replace(/\s+/g, ' '))
 }
 
-export function armConfiguration({ id, setup, definition, contextPolicy }: RecordedArm) {
+/** Ways of repairing may differ in nothing else, so there the text says how the context is handled. */
+export function armConfiguration({ id, setup, definition, contextPolicy, strategy }: RecordedArm) {
+  const digest = canonicalDigest('setup', setup)
   return {
-    definition: definition ?? { id, revision: 1, digest: canonicalDigest('setup', setup) },
-    contextPolicy
+    definition:
+      definition ??
+      (strategy === null
+        ? { id, revision: 1, digest }
+        : { id: 'repair', revision: 1, digest: canonicalDigest('setup', 'repair') }),
+    contextPolicy:
+      contextPolicy ?? (strategy === null ? null : { id: strategy, revision: 1, digest })
   } satisfies ConfigurationRef
 }
 

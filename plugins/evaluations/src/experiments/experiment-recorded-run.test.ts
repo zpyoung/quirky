@@ -6,7 +6,7 @@ import { EvaluationsDb } from '../store/evaluations-db'
 import { attemptPlan, closeFolder, openFolders } from './attempt-folders'
 import { loadRecorded, saveRecorded, type AttemptStatement } from './attempt-recording'
 import { fixturePlan } from './experiment-fixtures'
-import { experimentResults, storedVerdicts } from './experiment-results'
+import { experimentResults, repairResults, storedVerdicts } from './experiment-results'
 import { cancelExperiment, openExperiment } from './experiment-runner'
 import { openRecordedFixture, type RecordedFixture } from './recorded-experiment.fixture'
 
@@ -179,6 +179,33 @@ it('counts an attempt that ran out of time as a failure of its setup, with its t
   expect(results?.arms[1]).toMatchObject({ timedOut: 2, unscored: 0 })
   expect(results?.candidates[0].metrics[0].candidate.value).toBe(0)
   expect(results?.candidates[0].unmet).toEqual([])
+})
+
+it('adds up the repairs that a person reported, and leaves out attempts without a report', async () => {
+  const fixture = await openRecordedFixture()
+  const { store } = fixture
+  const way = (id: string, strategy: string) => ({
+    id,
+    name: id,
+    setup: `Repair: ${id}.`,
+    strategy
+  })
+  const id = fixture.approved({
+    baseline: way('stay', 'persistent'),
+    candidates: [way('restart', 'fresh')],
+    maximumRepairs: 5
+  })
+  await makeAll(fixture, id, (arm) => ({
+    answer: arm === 'restart' ? 1 : 5,
+    repair: arm === 'restart' ? { failedChecks: 2, resetSteps: [1] } : null
+  }))
+  await finish(fixture, id)
+  const plan = attemptPlan(store, id)
+  expect(plan && repairResults(store, id, plan.run, plan.stored)).toEqual([
+    { armId: 'stay', solvedAlone: 0, reported: 0, failedChecks: 0, resets: 0 },
+    // Without a report the baseline isn't known to have failed, so nothing was solved alone.
+    { armId: 'restart', solvedAlone: 0, reported: 2, failedChecks: 4, resets: 2 }
+  ])
 })
 
 it('rejects a candidate that breaks a clean control, however little it costs', async () => {
