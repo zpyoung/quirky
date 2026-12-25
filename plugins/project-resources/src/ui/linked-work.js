@@ -89,7 +89,7 @@ export function createLinkedWork(panel) {
         'div',
         { class: 'actions' },
         state.canEdit && !adding ? button(t('Link to work'), 'link-add', () => begin(null)) : null,
-        adding ? null : button(t('Close'), 'link-close', close, { class: 'quiet' })
+        form ? null : button(t('Close'), 'link-close', close, { class: 'quiet' })
       )
     ].filter(Boolean)
   }

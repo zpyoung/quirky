@@ -178,6 +178,7 @@ it('keeps typed text when the link changed somewhere else, and saves over it on 
   await openLinks()
   press('Edit the link to Checkout cutover')
   type('link-purpose', 'My reason')
+  expect(document.querySelector('[data-control="link-close"]')).toBeNull()
   find('[data-control="link-save"]').click()
   await vi.waitFor(() => expect(links()[0]!.textContent).toContain('Their reason'))
   expect(find<HTMLInputElement>('[data-control="link-purpose"]').value).toBe('My reason')
