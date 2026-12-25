@@ -479,6 +479,10 @@ case checks wait **in every project**, since an agent there could read them. The
 `plugin-data/quirky.evaluations/`, on the computer that runs the project. Deleting that also deletes
 them.
 
+Close a project's folders before you revoke its access. The panel can't reach them afterwards, and they
+still hold up the tests of every other project. To free those, approve the project again and close them,
+or delete the folders themselves from `attempts/` there.
+
 A finished attempt without a cost, time, environment or model isn't compared, and neither is one without a
 new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
 a candidate either. An attempt over the plan's time or cost limit is.
