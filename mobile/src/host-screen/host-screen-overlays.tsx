@@ -55,6 +55,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   })
   const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
   const [items, setItems] = useState<Worktree | null>(null)
+  const itemsOwner = items ? actions.ownerForRow(items) : null
   const pendingItems = useRef<Worktree | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
   const deleteOwner = deleteRow ? targetOwner : null
@@ -298,7 +299,17 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           </ActionSheetContent>
         )}
       </BottomDrawer>
-      {items ? <MobileWorkspaceItemsPage row={items} onClose={() => setItems(null)} /> : null}
+      {items ? (
+        <MobileWorkspaceItemsPage
+          row={items}
+          resources={{
+            client: itemsOwner?.client ?? null,
+            connState: controller.connState,
+            pluginsHostId: itemsOwner?.executionHost ? null : hostId
+          }}
+          onClose={() => setItems(null)}
+        />
+      ) : null}
 
       {target ? (
         <TextInputModal

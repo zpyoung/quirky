@@ -1,7 +1,8 @@
 import { MOBILE_PANEL_BRIDGE_MAX_CHARS } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 import {
   mobilePluginActions,
-  PANEL_ACTION_REQUEST_TYPE
+  PANEL_ACTION_REQUEST_TYPE,
+  PANEL_OPEN_LINK_TYPE
 } from '../../../src/shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_SHELL_LANGUAGE_PLACEHOLDER,
@@ -20,6 +21,7 @@ export function buildMobilePluginPanelDocument(html: string, nonce: string, titl
     nonce,
     title,
     requestType: PANEL_ACTION_REQUEST_TYPE,
+    linkType: PANEL_OPEN_LINK_TYPE,
     allowed: mobilePluginActions,
     maxChars: MOBILE_PANEL_BRIDGE_MAX_CHARS,
     deliver: MOBILE_PLUGIN_PANEL_DELIVER
@@ -53,12 +55,18 @@ export function buildMobilePluginPanelDocument(html: string, nonce: string, titl
   window.addEventListener('message', function (event) {
     if (event.source !== iframe.contentWindow) return;
     var data = event.data;
-    if (!data || typeof data !== 'object' || data.type !== config.requestType ||
+    if (!data || typeof data !== 'object') return;
+    var link = data.type === config.linkType;
+    if (link ? typeof data.href !== 'string' : data.type !== config.requestType ||
         typeof data.requestId !== 'string' || data.requestId.length > 128 ||
         typeof data.action !== 'string') return;
     var now = Date.now();
     if (now - windowStart >= 10000) { windowStart = now; messages = 0; }
     if (++messages > 120) return;
+    if (link) {
+      send({ nonce: config.nonce, kind: 'link', href: data.href });
+      return;
+    }
     if (config.allowed.indexOf(data.action) < 0) {
       iframe.contentWindow.postMessage({ type: 'quirky-panel-action-result', requestId: data.requestId,
         ok: false, errorCode: 'panel_forbidden', error: 'This action is not available on mobile.' }, '*');
