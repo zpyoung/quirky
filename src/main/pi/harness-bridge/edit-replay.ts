@@ -43,13 +43,13 @@ type ReplayRequest = {
 }
 
 export async function replayableEdits(
-  versions: EditVersions,
+  versions: Pick<EditVersions, 'ofTurn'>,
   { session, turnId, path, workspace, unsaved }: ReplayRequest,
   signal: AbortSignal
 ): Promise<EditReplay> {
   const root = await realpath(workspace.folder).catch(() => null)
   const identity = root && (await sourceRootIdentity(root).catch(() => null))
-  const found = versions.ofTurn(session, turnId).filter((file) => file.path === path)
+  const found = versions.ofTurn(session, turnId, path)
   const saved = found.find((file) => file.workspace.id === workspace.id)
   if (found.length === 0) {
     return { state: 'prevented', reason: 'not-captured' }

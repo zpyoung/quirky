@@ -877,6 +877,10 @@ import {
 import { AgentSessionSwitchHarnessParams } from './structured-agent-session-switch-params'
 import { AgentSessionTurnRevertParams } from './structured-agent-session-turn-revert-params'
 import {
+  AgentSessionTurnUndoParams,
+  AgentSessionTurnUndoPreviewParams
+} from './structured-agent-session-turn-undo-params'
+import {
   TerminalDaemonRestartSeveredParams,
   TerminalLimitUpdateParams
 } from './terminal-daemon-params'
@@ -1105,6 +1109,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
   'agentSession.turnRevert': AgentSessionTurnRevertParams,
+  'agentSession.turnUndo': AgentSessionTurnUndoParams,
+  'agentSession.turnUndoPreview': AgentSessionTurnUndoPreviewParams,
   'agentSession.undoRewind': UndoRewindParams,
   'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,

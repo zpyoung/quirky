@@ -29,7 +29,7 @@ import {
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import { TurnToolResults } from './turn-tool-results'
-import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
+import type { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
@@ -50,14 +50,11 @@ import {
   turnChangesReviewOf,
   type TurnBefore
 } from '../turn-review/snapshots/reviewed-turn-card'
-import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
-import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import type { ReviewWithUndo } from '../turn-review/undo/turn-undo-card'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 import {
   createTurnObserverNotifier,
   extractEditedOutside,
-  getHostTurnObserverListener,
   resolveTurnWorkspaceRoots,
   type TurnObserverListener,
   type TurnObserverNotifier
@@ -95,6 +92,8 @@ export type StructuredAgentSessionTurnObserverDeps = {
   turnListener?: TurnObserverListener
   reviewCards?: Pick<ChatReviewCards, 'record'>
   review?: Pick<TurnReviewRecorder, 'turnOpened' | 'retain'>
+  /** Adds what Undo can offer to a reviewed turn's card. */
+  withUndo?: ReviewWithUndo
 }
 
 type WatchedTurn = { turnId: string; before: Promise<TurnBefore>; reviewed?: ReviewedTurn }
@@ -114,8 +113,10 @@ export class StructuredAgentSessionTurnObserver {
   private readonly states = new Map<string, SessionState>()
   private readonly pending = new Set<Promise<void>>()
   private readonly notifier: TurnObserverNotifier
+  private readonly withUndo: ReviewWithUndo
 
   constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
+    this.withUndo = deps.withUndo ?? (async (review) => review)
     this.notifier = createTurnObserverNotifier(
       () => this.deps.turnListener,
       () => this.deps.logger
@@ -363,7 +364,16 @@ export class StructuredAgentSessionTurnObserver {
     const editedOutside = await extractEditedOutside(editedPaths, before.directory, roots)
     if (before.kind === 'plain-folder') {
       const files = editToolFiles(editedPaths, before.directory)
-      const review = ended && turnChangesReviewOf(ended, 'not-git', items)
+      const review =
+        ended &&
+        (await this.withUndo(turnChangesReviewOf(ended, 'not-git', items), {
+          sessionId,
+          turnId: watched.turnId,
+          folder: before.directory,
+          trees: null,
+          files,
+          edited: files
+        }))
       const body = editToolTurnChanges(watched.turnId, files, review)
       if (body) {
         await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
@@ -457,6 +467,14 @@ export class StructuredAgentSessionTurnObserver {
         { turnId: watched.turnId, cwd: before.directory, ...turnTrees },
         review
       )
+      review = await this.withUndo(review, {
+        sessionId,
+        turnId: watched.turnId,
+        folder: before.directory,
+        trees: turnTrees,
+        files: attributed,
+        edited: editToolFiles(editedPaths, before.directory)
+      })
     }
     const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, attributed, review)
     if (body) {
@@ -524,25 +542,4 @@ export class StructuredAgentSessionTurnObserver {
     this.pending.add(settled)
     void settled.finally(() => this.pending.delete(settled))
   }
-}
-
-/** The observer a host runs: the workspace is the directory the session's agent launches in, and
- *  rows are stamped with the conversation's current fence. */
-export function createHostTurnObserver(
-  deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>,
-  review?: StructuredAgentSessionTurnObserverDeps['review']
-): StructuredAgentSessionTurnObserver {
-  return new StructuredAgentSessionTurnObserver({
-    ...(review ? { review } : {}),
-    workspace: (sessionId) => hostTurnWorkspace(deps(), sessionId),
-    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
-    canWrite: () => !deps().store.readOnly,
-    reviewCards: new ChatReviewCards(),
-    get logger() {
-      return deps().logger
-    },
-    get turnListener() {
-      return getHostTurnObserverListener()
-    }
-  })
 }
