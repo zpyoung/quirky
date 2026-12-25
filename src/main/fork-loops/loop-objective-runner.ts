@@ -212,13 +212,18 @@ export class LoopObjectiveRunner {
       if (!director) {
         return null
       }
-      return isCurrent()
-        ? directedStep(
-            director,
-            { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
-            file
-          )
-        : 'overtaken'
+      if (!isCurrent()) {
+        return 'overtaken'
+      }
+      const step = await directedStep(
+        director,
+        { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
+        file
+      )
+      if (step === 'again') {
+        this.deps.attempts?.recordStep(this.loopId, 'newApproach')
+      }
+      return step
     }
     let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
@@ -263,6 +268,7 @@ export class LoopObjectiveRunner {
       }
     }
     if (checked.kind === 'restored') {
+      this.deps.attempts?.recordStep(this.loopId, 'wentBack')
       this.workspaceMayHaveChanged(null)
       this.deps.changed(this.loopId)
       return this.decide(readInput)

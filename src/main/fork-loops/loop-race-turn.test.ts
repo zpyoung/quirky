@@ -34,7 +34,10 @@ function atBoundary(options: Partial<Parameters<typeof createRaceWorld>[0]> = {}
     ...options
   })
   const host = connect(world)
-  const state = { gains: ['none', 'none', 'none'] satisfies Gain[] as Gain[] }
+  const state: { gains: Gain[]; recorded: string[] } = {
+    gains: ['none', 'none', 'none'],
+    recorded: []
+  }
   const turns = new LoopRaceTurns({
     races: host.races,
     attempts: {
@@ -45,7 +48,8 @@ function atBoundary(options: Partial<Parameters<typeof createRaceWorld>[0]> = {}
           gainValue: null,
           approach: null,
           costMicros: null
-        }))
+        })),
+      recordStep: (_loopId, step) => state.recorded.push(step)
     }
   })
   const decide = (action: LoopAction) => {
@@ -153,13 +157,14 @@ describe('a race someone asked for', () => {
   })
 
   it('pauses the loop when a person cancels it at work', async () => {
-    const { world, host, carryOut } = atBoundary()
+    const { world, host, state, carryOut } = atBoundary()
     const race = await host.start()
     world.scripts[0] = () => {
       void host.races.end(race.id, 0, 'cancelled')
       return 'hangs'
     }
     expect(await carryOut(WORK)).toEqual({ kind: 'pause', reason: 'user' })
+    expect(state.recorded).toEqual([])
   })
 
   it('keeps the loop from working while its results wait for an answer', async () => {

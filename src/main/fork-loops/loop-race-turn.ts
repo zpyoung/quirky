@@ -5,7 +5,7 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision-rules'
 import { LOOP_NO_PROGRESS_ITERATIONS, type PauseReason } from '../../shared/fork-loops/loop-types'
-import { isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { isRaceWaiting, type RaceState } from '../../shared/fork-loops/loop-race'
 import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { stallOf } from './loop-agent-director'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
@@ -33,6 +33,15 @@ export type LoopRaceDirection =
 export type LoopRaceTurnEnd =
   /** Decide again. `hasNewFiles` means the last evidence is about files that are gone. */
   { kind: 'go-on'; hasNewFiles: boolean } | RacePause
+
+/** Races that got as far as comparing what their workers made. */
+const COMPARED_RESULTS: ReadonlySet<RaceState> = new Set([
+  'applied',
+  'kept',
+  'compared',
+  'needs-choice',
+  'conflict'
+])
 
 const PROCEED = { kind: 'proceed' } as const
 const ASKS_BEFORE_NEXT = { kind: 'pause', reason: 'ask-before-next' } as const
@@ -85,7 +94,7 @@ export class LoopRaceTurns {
         | 'cancelIdle'
         | 'recover'
       >
-      attempts: Pick<LoopAttemptRecorder, 'allocationAttempts'>
+      attempts: Pick<LoopAttemptRecorder, 'allocationAttempts' | 'recordStep'>
     }
   ) {}
 
@@ -178,6 +187,9 @@ export class LoopRaceTurns {
     control: Omit<RaceControl, 'source'>
   ): Promise<LoopRaceTurnEnd> {
     const ended = await this.deps.races.run(race.id, { ...control, source })
+    if (COMPARED_RESULTS.has(ended.state)) {
+      this.deps.attempts.recordStep(race.loopId, 'raced')
+    }
     if (ended.state === 'applied') {
       this.hasNewFiles.add(race.loopId)
       return { kind: 'go-on', hasNewFiles: true }

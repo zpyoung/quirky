@@ -54,6 +54,11 @@ type LoopAttemptEnding = {
   origin?: AttemptOrigin
 }
 
+type LoopAttemptStep = keyof Pick<
+  typeof LOOP_ATTEMPT_ACTION,
+  'wentBack' | 'freshSession' | 'newApproach' | 'agentChanged' | 'raced'
+>
+
 const NOTHING_SENT = { micros: 0, quality: 'reported' as const, operationIds: [] }
 
 const ENDED_AS = {
@@ -261,11 +266,21 @@ export class LoopAttemptRecorder {
     if (text === null) {
       return false
     }
+    this.recordFollowUp(loopId, text)
+    return true
+  }
+
+  /** Call it once a step that is no `LoopAction` was taken; one that was only planned may fail. */
+  recordStep(loopId: string, step: LoopAttemptStep): void {
+    this.recordFollowUp(loopId, LOOP_ATTEMPT_ACTION[step])
+  }
+
+  /** What followed first stays, because a later step answers a later decision. */
+  private recordFollowUp(loopId: string, actionTaken: string): void {
     const last = this.deps.attempts.list(loopId, 1).attempts.at(-1)
     if (last && last.actionTaken === null) {
-      this.deps.attempts.save(amendLoopAttempt(last, { actionTaken: text }), this.deps.now())
+      this.deps.attempts.save(amendLoopAttempt(last, { actionTaken }), this.deps.now())
     }
-    return true
   }
 
   /** The current scope's attempts as the budget weighs them. */

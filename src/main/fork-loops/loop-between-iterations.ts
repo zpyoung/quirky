@@ -282,6 +282,9 @@ export class LoopBetweenIterations {
       this.leaveNeedsYou()
     }
     if (outcome.kind === 'go-on' && outcome.isReplaced) {
+      const { agentServices, attempts } = this.deps
+      const { step } = agentServices?.agents.changes(this.loopId).at(-1) ?? {}
+      attempts?.recordStep(this.loopId, step === 'reset' ? 'freshSession' : 'agentChanged')
       host.payment.agentReplaced()
       host.objective.agentReplaced()
       host.rereadUsageLimit()
