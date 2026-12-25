@@ -20,7 +20,10 @@ import {
   MercuryResetRefusedError
 } from './mercury-profile-service'
 import { MercuryStopIncompleteError } from './mercury-profile-stop'
-import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import {
+  mercuryCredentialFingerprint,
+  MercuryProviderCredentials
+} from './mercury-provider-credentials'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 import { fakeUpstream, messages, post } from './__fixtures__/fake-relay-harness'
@@ -28,6 +31,7 @@ import { randomUUID } from 'node:crypto'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
+const KEY_THREE = 'sk-ant-api03-third-key-222222222222'
 
 // reversible but never the plaintext, as the OS keychain seal is
 function sealingStore(sealed = true): SecretStore {
@@ -350,6 +354,57 @@ describe('Avatar connections', () => {
     await expect(h.service.connections.connect(avatar, params, apply)).rejects.toThrow(/finish/)
     expect(h.service.connections.settings(avatar, true).active.provider).toBe('anthropic')
     expect(h.events.some((event) => event.startsWith('retire'))).toBe(false)
+  })
+
+  function connect(h: Harness, connection: MercuryConnection, apiKey?: string): Promise<void> {
+    const { revision } = h.service.connections.settings(avatar, true)
+    return h.service.connections.connect(
+      avatar,
+      { connection, revision, consent: true, shareHistory: false, apiKey },
+      apply
+    )
+  }
+
+  async function expectNewestAnthropicKey(h: Harness): Promise<void> {
+    const claude = h.service.connections.settings(avatar, true).active
+    for (const key of [KEY_TWO, KEY_THREE]) {
+      await connect(h, claude, key)
+      await connect(h, { ...claude, model: 'claude-opus-5-5' })
+      expect(h.service.status(avatar).credential.fingerprint).toBe(
+        mercuryCredentialFingerprint(key)
+      )
+      const { sealed } = JSON.parse(await readFile(join(h.root, 'quirky-credentials.json'), 'utf8'))
+      expect(Object.keys(sealed)).toHaveLength(1)
+    }
+  }
+
+  it('disconnects only the chosen provider and keeps one Anthropic entry on its newest key', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    const openai: MercuryConnection = {
+      provider: 'openai',
+      protocol: 'chat',
+      billing: { kind: 'token' },
+      model: 'gpt-test'
+    }
+    await connect(h, openai, 'openai-secret')
+    await connect(h, claude)
+    const { revision } = h.service.connections.settings(avatar, true)
+    await h.service.connections.disconnect(avatar, { provider: 'openai' }, revision, apply)
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([claude])
+    await expectNewestAnthropicKey(h)
+  })
+
+  it('recovers a profile that already stored Anthropic twice', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    h.registry.update(avatar, ({ credentialRef }) => ({
+      saved: [{ connection: claude, credentialRef }]
+    }))
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([claude])
+    await expectNewestAnthropicKey(h)
   })
 })
 
