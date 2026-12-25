@@ -25,11 +25,11 @@ const SCOPE = {
   ]
 }
 
-async function run(line: string[]) {
+async function run(line: string[], result: unknown = SCOPE) {
   const { commandPath, flags } = parseArgs(line, undefined, COMMAND_SPECS)
   const call = vi.fn(async (method: string, _params?: unknown) => ({
     result:
-      method === 'project.list' ? { projects: [{ id: 'alpha', displayName: 'My App' }] } : SCOPE
+      method === 'project.list' ? { projects: [{ id: 'alpha', displayName: 'My App' }] } : result
   }))
   const output = vi.spyOn(console, 'log').mockImplementation(() => {})
   const done = OBSERVE_HANDLERS[commandPath.join(' ')]!({
@@ -70,4 +70,30 @@ it('erases nothing without --yes', async () => {
 
   await expect(done).rejects.toMatchObject({ code: 'needs_confirmation' })
   expect(call).not.toHaveBeenCalled()
+})
+
+it('shows what an export still owes, what was lost, and bytes that outlive an erase', async () => {
+  const copy = { store: 'trajectdb', waiting: 3, delivered: 40, refused: 1, unsent: 2 }
+  const { output, done } = await run(['observe', 'stop', '--project', 'project:alpha'], {
+    ...SCOPE,
+    lost: { refused: 0, removed: 5, missing: 7 },
+    exports: [{ ...copy, lastFailure: 'busy', retryAt: '2026-12-24T12:05:00.000Z' }],
+    deletions: [
+      {
+        ...SCOPE.deletions[0],
+        stores: [
+          { id: 'trajectdb', acknowledgedAt: '2026-12-24T12:01:00.000Z', keepsDeletedBytes: true }
+        ]
+      }
+    ]
+  })
+  await done
+
+  const printed = output.mock.calls.join('\n')
+  expect(printed).toContain('lost        5 past the limits, 7 never arrived')
+  expect(printed).toContain(
+    'trajectdb: 40 events sent, 3 waiting; busy, next try 2026-12-24T12:05:00.000Z'
+  )
+  expect(printed).toContain('missing there: 1 spans refused by it, 2 events never sent')
+  expect(printed).toContain('its files keep the deleted bytes')
 })

@@ -76,7 +76,7 @@ export default (pi) => {
 
 /** Stand-ins for what a user installs: a permission gate, a subagents extension, a tool that doesn't
  *  stop when told to and one whose first call always fails, `first` or `last` of two in a message. */
-const USER_EXTENSION = `
+export const USER_EXTENSION = `
 import { existsSync, writeFileSync } from 'node:fs'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
 const when = async (name) => {

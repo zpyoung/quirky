@@ -1,0 +1,219 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
+import { TRACE_LIMITS } from '../../shared/trace-observation'
+import { TraceObservationService, type TraceSessionCaller } from './trace-observation-service'
+import { ALPHA, ALPHA_WORKSPACE, toolEvent, TRACE_CATALOG } from './trace-observation-test-fixture'
+import {
+  TraceStoreError,
+  type TraceDelivery,
+  type TraceRetention,
+  type TraceStoreAdapter
+} from './trace-store-adapter'
+
+const HOUR_MS = 60 * 60_000
+const CALLER: TraceSessionCaller = {
+  record: {
+    sessionId: 'session',
+    provider: 'pi',
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: ALPHA_WORKSPACE,
+      workspaceKind: 'git-worktree'
+    }
+  },
+  holdsProof: true
+}
+
+let root: string
+let now: number
+let service: TraceObservationService
+let deliveries: TraceDelivery[]
+let retentions: TraceRetention[]
+/** Decides each delivery in the store's place. */
+let answer: (delivery: TraceDelivery) => void | { refused: number }
+
+const store: TraceStoreAdapter = {
+  id: 'fake.store',
+  holds: ['traces'],
+  async deliver(delivery) {
+    deliveries.push(delivery)
+    return answer(delivery)
+  },
+  async purge() {},
+  async expire(retention) {
+    retentions.push(retention)
+  }
+}
+
+async function startService(): Promise<void> {
+  service = new TraceObservationService({
+    directory: join(root, 'trace-observation'),
+    hostId: async () => 'host',
+    consentHost: async () => 'host',
+    catalog: async () => TRACE_CATALOG,
+    now: () => now
+  })
+  service.connectStore(store)
+  await service.start()
+  await service.settled()
+}
+
+async function send(ids: string[], fields?: Record<string, unknown>): Promise<void> {
+  const { collection, scope } = await service.openCollection(CALLER, TRAJECTORY_CAPABILITIES)
+  await service.ingest(
+    CALLER,
+    collection,
+    ids.map((id) => toolEvent(id, scope, now, fields))
+  )
+  await service.settled()
+}
+
+async function status() {
+  const [scope] = (await service.status()).scopes
+  return { ...scope!, copy: scope!.exports![0]! }
+}
+
+/** Passes the wait after a failure, as the sweep would find it. */
+async function later(ms: number): Promise<void> {
+  now += ms
+  await send([])
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'quirky-trace-dispatch-'))
+  now = Date.parse('2026-12-24T12:00:00.000Z')
+  deliveries = []
+  retentions = []
+  answer = () => {}
+  await startService()
+  await service.enable({
+    project: ALPHA,
+    agent: 'pi',
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo: [store.id],
+    limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum }
+  })
+})
+
+afterEach(() => {
+  service.stop()
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('leaves an overloaded store alone for as long as it asked', async () => {
+  answer = () => {
+    throw new TraceStoreError('busy', 5 * 60_000)
+  }
+  await send(['call-1'])
+  expect((await status()).copy).toMatchObject({
+    waiting: 1,
+    delivered: 0,
+    lastFailure: 'busy',
+    retryAt: new Date(now + 5 * 60_000).toISOString()
+  })
+
+  answer = () => {}
+  await later(4 * 60_000)
+  expect(deliveries).toHaveLength(1)
+  await later(60_000)
+  expect((await status()).copy).toMatchObject({
+    waiting: 0,
+    delivered: 1,
+    lastFailure: null,
+    retryAt: null
+  })
+})
+
+it('gives up on a batch that a store always fails on, counts it and sends the rest', async () => {
+  answer = ({ events }) => {
+    if (events.length === 64) {
+      throw new Error('leakmarker')
+    }
+  }
+  await send(Array.from({ length: 70 }, (_, index) => `call-${index}`))
+  for (let attempt = 2; attempt <= 8; attempt += 1) {
+    expect((await status()).copy).toMatchObject({ waiting: 70, lastFailure: 'failed' })
+    await later(HOUR_MS)
+  }
+
+  expect(deliveries.map(({ events }) => events.length)).toEqual([...Array(8).fill(64), 6])
+  expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 6, unsent: 64 })
+})
+
+it('never gives up on a store that is only away', async () => {
+  answer = () => {
+    throw new TraceStoreError('offline')
+  }
+  await send(['call-1'])
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await later(HOUR_MS)
+  }
+
+  expect(deliveries).toHaveLength(13)
+  expect((await status()).copy).toMatchObject({ waiting: 1, unsent: 0 })
+})
+
+it('counts what a store refused, and what left the history before it was sent', async () => {
+  answer = () => ({ refused: 2 })
+  await send(['call-1', 'call-2'])
+  answer = () => {
+    throw new TraceStoreError('offline')
+  }
+  await send(['call-3'])
+  now += 24 * HOUR_MS + 1
+  await service.stopCollecting(ALPHA, 'pi')
+  service.stop()
+  await startService()
+
+  const { copy, lost, stored } = await status()
+  expect(stored?.events).toBe(0)
+  expect(lost).toMatchObject({ removed: 3 })
+  expect(copy).toMatchObject({ waiting: 0, delivered: 2, refused: 2, unsent: 1 })
+})
+
+it('shows holes in what the agent sent, and none for a revision or a resend', async () => {
+  const at = (sequence: number, revision = 1) => ({
+    revision,
+    source: { id: 'source', epoch: 'epoch', sequence }
+  })
+  await send(['call-2'], at(2))
+  await send(['call-5'], at(5))
+  expect((await status()).lost).toMatchObject({ missing: 3 })
+
+  await send(['call-3'], at(3))
+  await send(['call-3'], at(3))
+  await send(['call-3'], at(4, 2))
+  expect((await status()).lost).toMatchObject({ missing: 1 })
+})
+
+it('gives a store the earlier events of a span that a new one belongs to', async () => {
+  // The fixture's calls share one span.
+  await send(['first'])
+  await send(['second'])
+
+  const [before, after] = deliveries
+  expect(after!.events).toHaveLength(1)
+  expect(after!.held.map(({ event }) => event.id)).toEqual(
+    [before!, after!].map(({ events }) => events[0]!.id)
+  )
+  expect(after!.held[1]!.position).toBeGreaterThan(after!.held[0]!.position)
+})
+
+it('tells a store what it may still have, at most every five minutes', async () => {
+  await send(['call-1'])
+  await send(['call-2'])
+  expect(retentions).toHaveLength(1)
+  await later(5 * 60_000)
+
+  const { collection, observer } = deliveries[0]!
+  expect(retentions[1]).toEqual({
+    observer,
+    collections: [{ collection, receivedSince: now - 24 * HOUR_MS }]
+  })
+})

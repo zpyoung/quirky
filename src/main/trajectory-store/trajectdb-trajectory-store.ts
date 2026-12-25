@@ -22,7 +22,6 @@ import {
   deleteRowsStatement,
   heldQuery,
   ingestPayload,
-  numberIn,
   pageQuery,
   purgeStatement,
   readRow,
@@ -31,6 +30,7 @@ import {
   TOTALS_QUERY,
   type PositionedEvent
 } from './trajectory-event-rows'
+import { numberIn } from './otlp-span-values'
 
 /** Measured: 1.13.2 passes 1 GB of memory at about 50,000 events. */
 export const TRAJECTDB_MAX_EVENTS = 20_000
@@ -153,8 +153,9 @@ export async function openTrajectdbStore(
     })
     held = null
     if (rows.size > 0) {
-      const stored = await client.ingest(ingestPayload([...rows.values()]), REQUEST_TIMEOUT_MS)
-      if (stored !== rows.size) {
+      const payload = ingestPayload([...rows.values()])
+      const { accepted } = await client.ingest(payload, REQUEST_TIMEOUT_MS)
+      if (accepted !== rows.size) {
         throw new TrajectoryStoreError('request_failed', 'TrajectDB kept only part of a batch.')
       }
     }

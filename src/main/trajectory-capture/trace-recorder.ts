@@ -177,7 +177,7 @@ export class TraceRecorder {
         }
       }
     }
-    const launch = this.launch(session, grant, trace)
+    const launch = this.launch(session, grant, trace, facts)
     const unkept = await this.deliver(grant, [...launch, ...events], details)
     if (unkept === null) {
       return null
@@ -257,7 +257,8 @@ export class TraceRecorder {
   private launch(
     session: TraceSession,
     grant: TraceCollectionGrant,
-    trace: RecordedTrace
+    trace: RecordedTrace,
+    facts: readonly TrajectoryFact[]
   ): TrajectoryEvent[] {
     if (trace.launch) {
       const { event, kept } = trace.launch
@@ -283,7 +284,8 @@ export class TraceRecorder {
         name: `launch:${generation}`,
         revision: 1,
         sequence: 1,
-        observedAt: new Date().toISOString(),
+        // As old as what it caused, which waited to be delivered.
+        observedAt: facts.map((fact) => fact.observedAt).sort()[0] ?? new Date().toISOString(),
         turn: null,
         branch: { unknown: 'not_reported' },
         actor: 'host',

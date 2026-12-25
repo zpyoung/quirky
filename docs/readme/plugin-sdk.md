@@ -1920,6 +1920,10 @@ workspace, chat and agent:
 - `recordToolDetails`, for a consumer that wants each call's error class and input fingerprint. Version 1
   events have no field for them, and Observe doesn't keep them.
 
+A person can also let Observe [copy the events to TrajectDB](../reference/trace-observation.md#export-to-trajectdb),
+with a trace for each attempt and a span for each call. That runs after a delivery is kept, so a hook never
+waits for it.
+
 The host asks for the grant again for every delivery. Without one it drops the delivery, and the module
 forgets everything unsent. It keeps only the identities of calls and children that are still open, so
 their endings count once if collection starts again under the same key. A running chat learns of a new

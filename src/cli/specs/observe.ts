@@ -29,16 +29,18 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
       HOST_NOTE,
       'Observe is off until you run this. It keeps event types, counts, times, outcomes and known names. Every other value is replaced by a fingerprint that changes when you stop, erase or change the scope.',
       'Sessions in a --hold-out workspace are never collected, for example the ones an evaluation is scored on.',
+      '--export-to trajectdb also copies the events to this host’s TrajectDB. Set it up with `quirky trajectory-store enable` first or later; until it runs, the events wait in the history.',
       'Each run replaces the earlier settings. History is kept for 14 days and up to 32 MB unless you set --max-days (1-90) or --max-mb (1-512).'
     ],
     examples: [
       'quirky observe enable --project my-app',
-      'quirky observe enable --project my-app --branch main --max-days 7'
+      'quirky observe enable --project my-app --branch main --max-days 7',
+      'quirky observe enable --project my-app --export-to trajectdb'
     ]
   },
   {
     path: ['observe', 'status'],
-    summary: 'Show Observe grants, stored events and pending deletions',
+    summary: 'Show Observe grants, stored and lost events, exports and pending deletions',
     usage: 'quirky observe status [--project <project>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'project'],
     notes: [HOST_NOTE],
@@ -76,7 +78,8 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       PROJECT_NOTE,
       'Needs --yes. Collection stays on if it was on; stop it first to end both.',
-      'A store that is offline shows as pending and is asked again until it confirms. The chat itself is not changed.'
+      'A store that is offline shows as pending and is asked again until it confirms. The chat itself is not changed.',
+      'TrajectDB keeps deleted rows in its write log. To remove those bytes, run `quirky trajectory-store disable` and delete its data folder.'
     ],
     examples: ['quirky observe erase --project my-app --yes']
   }

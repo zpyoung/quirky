@@ -3,8 +3,10 @@
 A Quirky host can connect one local [TrajectDB](https://github.com/future-agi/trajectdb) and keep
 trajectory events in it. The store is optional and off by default. Chats start and run without it.
 
-Quirky sends no chat to the store. [Observe](trace-observation.md) collects chats that a person allowed,
-but it keeps its own copy and doesn't use this store. Today only synthetic events reach it. The chat journal stays the record of what a chat did.
+A chat reaches the store only through [Observe](trace-observation.md#export-to-trajectdb), and only
+after a person ran `quirky observe enable --export-to trajectdb` for its project. The store gets a
+copy of Observe's redacted events. Everything else in it is synthetic. The chat journal stays the
+record of what a chat did.
 
 The store implements the `TrajectoryStore` contract in the
 [plugin SDK](../readme/plugin-sdk.md). Its code is in `src/main/trajectory-store/`.
@@ -93,7 +95,8 @@ Settings are in `<user data>/trajectory-store/settings.json`. The data folder is
 
 A purge removes rows from every query at once, also after a restart. TrajectDB 1.13.2 keeps the
 deleted bytes in its write log, even after `OPTIMIZE`, `COMPACT` and `VACUUM`. To erase them, run
-`quirky trajectory-store disable` and delete the data folder.
+`quirky trajectory-store disable` and delete the data folder. The same holds for what Observe
+exported: `quirky observe status` says so next to a confirmed erase.
 
 Its audit log also keeps the text of each query, including the project key. We found no way to turn
 that off, so SQLite remains the baseline in the [storage trial](trace-storage-trial.md). FAB-70 decides
@@ -104,6 +107,7 @@ which store Quirky adopts.
 | Limit                | Value                                                       |
 | -------------------- | ----------------------------------------------------------- |
 | Events               | 20,000 for the host. New ones get a `dropped` receipt.      |
+| Spans from Observe   | 20,000 more for the host. New ones count as refused.        |
 | Server memory        | About 350 MB at 20,000 events, over 1 GB at 50,000          |
 | Memory for one query | 512 MB, for a server Quirky starts                          |
 | Request deadline     | 5 seconds. 15 for a purge and for coverage after a restart. |

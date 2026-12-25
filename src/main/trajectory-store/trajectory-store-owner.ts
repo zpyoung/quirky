@@ -65,6 +65,13 @@ export type TrajectoryStoreOwner = {
   configure(configuration: TrajectoryStoreConfiguration): Promise<TrajectoryStoreStatus>
   /** Null unless a connected store proved it can write, read and purge. Never waits. */
   store(): TrajectoryStore | null
+  /**
+   * The connected TrajectDB for another kind of row than the store's own, or null without one. Waits
+   * for a connection that is being made, and makes one at most once in a while.
+   */
+  connection(): Promise<TrajectdbClient | null>
+  /** Called each time a TrajectDB becomes usable. */
+  onReady(listener: () => void): void
   /** Final. Resolves once a server Quirky started is gone and the data folder is free. */
   close(): Promise<void>
 }
@@ -86,6 +93,8 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
   let status = OFF
   let configuration: TrajectoryStoreConfiguration | null = null
   let store: TrajectoryStore | null = null
+  let rows: TrajectdbClient | null = null
+  const readyListeners: (() => void)[] = []
   let server: TrajectdbServer | null = null
   let releaseLease: (() => Promise<void>) | null = null
   let attempt: { done: Promise<void>; abort: AbortController } | null = null
@@ -103,6 +112,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
 
   function fail(reason: TrajectoryStoreReason): void {
     store = null
+    rows = null
     status = {
       ...status,
       state: INCOMPATIBLE.includes(reason) ? 'incompatible' : 'unavailable',
@@ -114,6 +124,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
   function release(): Promise<void> {
     clearTimeout(attachedPoll)
     store = null
+    rows = null
     const stopping = server
     const releasing = releaseLease
     server = null
@@ -231,25 +242,33 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
   }
 
   /** Failures after a connection show as degraded until a call works again. */
-  function watched(connected: TrajectoryStore): TrajectoryStore {
-    const watch = async <T>(call: Promise<T>): Promise<T> => {
-      try {
-        const result = await call
-        if (
-          store === observed &&
-          status.state === 'degraded' &&
-          status.reason !== 'capability_failed'
-        ) {
-          status = { ...status, state: 'ready', reason: null }
-        }
-        return result
-      } catch (error) {
-        if (store === observed && error instanceof TrajectoryStoreError) {
-          noteFailure(error.reason)
-        }
-        throw error
+  async function watchCall<T>(isCurrent: () => boolean, call: Promise<T>): Promise<T> {
+    try {
+      const result = await call
+      if (isCurrent() && status.state === 'degraded' && status.reason !== 'capability_failed') {
+        status = { ...status, state: 'ready', reason: null }
       }
+      return result
+    } catch (error) {
+      if (isCurrent() && error instanceof TrajectoryStoreError) {
+        noteFailure(error.reason)
+      }
+      throw error
     }
+  }
+
+  function watchedClient(client: TrajectdbClient): TrajectdbClient {
+    const isCurrent = () => rows === observed
+    const observed: TrajectdbClient = {
+      request: (...call) => watchCall(isCurrent, client.request(...call)),
+      ingest: (...call) => watchCall(isCurrent, client.ingest(...call)),
+      query: (...call) => watchCall(isCurrent, client.query(...call))
+    }
+    return observed
+  }
+
+  function watched(connected: TrajectoryStore): TrajectoryStore {
+    const watch = <T>(call: Promise<T>) => watchCall(() => store === observed, call)
     const observed: TrajectoryStore = {
       capabilities: connected.capabilities,
       accept: (batch) => watch(connected.accept(batch)),
@@ -297,6 +316,7 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
       throw new TrajectoryStoreError('server_stopped', 'TrajectDB stopped.')
     }
     store = opened
+    rows = usable ? (rows ?? watchedClient(client)) : null
     status = {
       ...status,
       state: complete ? 'ready' : 'degraded',
@@ -305,6 +325,9 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
     }
     if (!server) {
       pollAttached(client)
+    }
+    if (usable) {
+      readyListeners.forEach((listener) => listener())
     }
   }
 
@@ -392,6 +415,15 @@ export function createTrajectoryStoreOwner(folder: string): TrajectoryStoreOwner
     store() {
       wake()
       return store
+    },
+    async connection() {
+      await readConfiguration()
+      wake()
+      await attempt?.done
+      return rows
+    },
+    onReady(listener) {
+      readyListeners.push(listener)
     },
     async close() {
       closed = true

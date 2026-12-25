@@ -81,7 +81,7 @@ export type TracePage =
       cursor: string
       more: boolean
       /** What the collection had but this page can't show. */
-      coverage: Pick<TraceTally, 'refused' | 'removed'>
+      coverage: Pick<TraceTally, 'refused' | 'removed'> & { missing: number }
     }
   | { status: 'reset'; reason: 'unknown_cursor' }
 
@@ -135,7 +135,7 @@ export class TraceObservationService {
     if (this.sweepTimer) {
       clearInterval(this.sweepTimer)
     }
-    this.dispatch.abortCalls()
+    this.dispatch.stop()
     this.control?.close()
     this.events?.close()
     this.control = null
@@ -278,6 +278,8 @@ export class TraceObservationService {
         ) {
           return { status: 'rejected', reason: 'scope_mismatch' }
         }
+        const event = sanitize(read.event)
+        events.sequences.see(collection, event)
         const tag = control.tombstoneTag(grant.project, id)
         const stale = control.isTombstoned(tag)
           ? 'erased'
@@ -285,7 +287,6 @@ export class TraceObservationService {
         if (stale) {
           return { status: 'rejected', reason: stale }
         }
-        const event = sanitize(read.event)
         // Redaction can make a raw name equal a handle, and one unreadable row would block every read.
         return readTrajectoryEvent(event).status === 'read'
           ? events.hold(collection, event, tag, this.now())
@@ -361,7 +362,7 @@ export class TraceObservationService {
       events: shown.map(({ event }) => event),
       cursor: `${collection}.${shown.at(-1)?.position ?? from}`,
       more: rows.length > shown.length,
-      coverage: { refused, removed }
+      coverage: { refused, removed, missing: events.sequences.missing(collection) }
     }
   }
 

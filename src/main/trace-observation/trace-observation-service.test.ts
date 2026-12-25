@@ -179,7 +179,8 @@ describe('what is kept', () => {
       call: path,
       span: result,
       coverage: { status: 'partial', missing: [exception] },
-      actor: { kind: 'agent', id: secret }
+      actor: { kind: 'agent', id: secret },
+      source: { id: secret, epoch: path, sequence: 1 }
     })
     const malformed = await service.ingest(session(), sent.collection, [
       { ...toolEvent('call-2', { project: 'p', host: 'h', session: 's' }, now), note: secret },
