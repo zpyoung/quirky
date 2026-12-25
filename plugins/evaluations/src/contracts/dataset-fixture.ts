@@ -18,21 +18,19 @@ export async function openDatasetFixture(
   directory: string | null = null,
   projectKey = 'project:shop'
 ) {
-  const secrets = new Map<string, string>()
-  const vault = await EvaluatorVault.create(
-    {
-      get: async (key) => ({ value: secrets.get(key) ?? null }),
-      set: async (key, value) => {
-        secrets.set(key, value)
-        return { ok: true }
-      },
-      delete: async (key) => {
-        secrets.delete(key)
-        return { ok: true }
-      }
+  const stored = new Map<string, string>()
+  const secrets: Parameters<typeof EvaluatorVault.create>[0] = {
+    get: async (key) => ({ value: stored.get(key) ?? null }),
+    set: async (key, value) => {
+      stored.set(key, value)
+      return { ok: true }
     },
-    false
-  )
+    delete: async (key) => {
+      stored.delete(key)
+      return { ok: true }
+    }
+  }
+  const vault = await EvaluatorVault.create(secrets, false)
   const db = new EvaluationsDb(directory)
   const cases = new CaseStore(db, vault, projectKey)
   const partitions = new FamilyPartitions(cases, vault)
@@ -40,6 +38,7 @@ export async function openDatasetFixture(
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
   return {
     db,
+    secrets,
     vault,
     cases,
     partitions,
