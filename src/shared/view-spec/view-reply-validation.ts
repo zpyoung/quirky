@@ -44,7 +44,7 @@ function isFieldQuestion(value: unknown): value is ViewFieldQuestion {
   )
 }
 
-type ViewControls = {
+export type ViewControls = {
   actions: { id: string; label: string }[]
   questions: ViewFieldQuestion[]
 }
@@ -65,6 +65,11 @@ function collectControls(node: ViewNode, into: ViewControls): ViewControls {
     collectControls(child, into)
   }
   return into
+}
+
+/** Every button and question in a checked tree, in the order it shows them. */
+export function viewControls(root: ViewNode): ViewControls {
+  return collectControls(root, { actions: [], questions: [] })
 }
 
 function isReplyValue(value: unknown): value is ViewReplyValue {
@@ -188,7 +193,7 @@ export function checkViewReply(
   if (!spec.interaction) {
     return { ok: false, reason: 'not-interactive' }
   }
-  const { actions, questions } = collectControls(spec.root, { actions: [], questions: [] })
+  const { actions, questions } = viewControls(spec.root)
   const action = actions.find((each) => each.id === input.actionId)
   if (!action) {
     return { ok: false, reason: 'unknown-action' }
@@ -231,7 +236,7 @@ export function viewReplyRefusal(
 
 /** A client's starting edits. The host never applies defaults, so only what is shown is submitted. */
 export function initialViewReplyDraft(spec: ViewSpec, viewVersion: number): ViewReplyDraft {
-  const { questions } = collectControls(spec.root, { actions: [], questions: [] })
+  const { questions } = viewControls(spec.root)
   const values = Object.fromEntries(
     questions.flatMap((question) =>
       question.default === undefined ? [] : [[question.id, question.default]]

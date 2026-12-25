@@ -13,15 +13,22 @@ export function splitViewSpec(spec: ViewSpec): {
   return interaction ? { content, interaction } : { content }
 }
 
+/** Stored content with the interaction beside it put back, unchecked, as a producer wrote it. */
+export function joinStoredViewSpec(content: unknown, interaction: unknown): unknown {
+  const stored = readStoredViewInteraction(interaction)
+  if (!stored || !isPlainObject(content)) {
+    return content
+  }
+  const { version, mode, text } = stored
+  return { ...content, interaction: { version, mode, text } }
+}
+
 /**
  * The checked spec of a stored `visual` item, from its parsed `spec` payload and its `interaction`.
  * Only `interaction` can make the view answerable, never something inside the payload.
  */
 export function checkStoredViewSpec(content: unknown, interaction: unknown): ViewSpecCheckResult {
-  const stored = readStoredViewInteraction(interaction)
-  if (!stored || !isPlainObject(content)) {
-    return checkViewSpec(content)
-  }
-  const { version, mode, text } = stored
-  return checkViewSpec({ ...content, interaction: { version, mode, text } }, { interaction: true })
+  return readStoredViewInteraction(interaction)
+    ? checkViewSpec(joinStoredViewSpec(content, interaction), { interaction: true })
+    : checkViewSpec(content)
 }

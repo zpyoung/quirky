@@ -20,11 +20,12 @@ export type QueuedMessageEditResult =
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
- *  not a draft, a ping's text is a wrapper an edit must not lose, and a block this edit cannot
- *  carry over unchanged refuses rather than drops. */
+ *  not a draft, a ping's text is a wrapper an edit must not lose, a view's accepted answer is what
+ *  the person decided, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
   if (
     body.command ||
+    body.answersView ||
     isNativeChatPing(body.from) ||
     body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
   ) {
