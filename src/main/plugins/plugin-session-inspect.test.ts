@@ -81,7 +81,10 @@ async function startedAgent() {
   )
   const owner = sessionsOwner(
     // SAFETY: a launch without a model and an inspection read nothing else from the store.
-    { getSettings: () => ({ disabledTuiAgents: [] }) } as never,
+    {
+      getFolderWorkspaces: () => [],
+      getSettings: () => ({ disabledTuiAgents: [] })
+    } as never,
     // SAFETY: the injected host replaces every runtime use.
     {} as never,
     directory,

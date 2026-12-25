@@ -65,7 +65,7 @@ function startHost(subject = reviewedStartPlugin()) {
       call('sessions.launch', { ...LAUNCH, ...patch }),
     agents: () => call('sessions.agents', { projectKey: PROJECT, workspaceId: WORKTREE }),
     inspect: (sessionId: string) => call('sessions.inspect', { projectKey: PROJECT, sessionId }),
-    stop: (sessionId: string) => call('sessions.stop', { projectKey: PROJECT, sessionId }),
+    stop: (sessionId: string) => call('sessions.stop', { ...OPERATION, sessionId }),
     receipt: () =>
       dispatchReviewedStart(
         subject,
