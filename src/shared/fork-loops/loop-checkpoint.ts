@@ -213,6 +213,14 @@ export type LoopComparedResult = {
   spendingIsKnown: boolean
 }
 
+/** Whether a result is still in the running, by the rule the SDK picks one with. */
+export function isContender({
+  standing,
+  selectable
+}: Pick<LoopComparedResult, 'standing' | 'selectable'>): boolean {
+  return selectable && (standing === 'frontier' || standing === 'inconclusive')
+}
+
 export type LoopResultComparison = {
   /** The goal's own metric first. */
   metrics: {

@@ -1,12 +1,13 @@
 import type { ComparisonReason } from '../../packages/plugin-sdk/objective-comparison'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
-import type {
-  LoopCheckpointList,
-  LoopCheckpointView,
-  LoopComparedMeasure,
-  LoopComparedResult,
-  LoopResultComparison
+import {
+  isContender,
+  type LoopCheckpointList,
+  type LoopCheckpointView,
+  type LoopComparedMeasure,
+  type LoopComparedResult,
+  type LoopResultComparison
 } from '../../shared/fork-loops/loop-checkpoint'
 import { formatDollars } from '../../shared/fork-loops/loop-dollars'
 import { resultQuestionText, resultReasonText } from '../../shared/fork-loops/loop-result-text'
@@ -24,8 +25,10 @@ const STANDING_TEXT: Record<LoopComparedResult['standing'], string> = {
 }
 
 /** A result nobody can choose is out, as it is for the host and on the desktop. */
-function standingText({ selectable, standing }: LoopComparedResult): string {
-  return standing === 'inconclusive' && !selectable ? 'excluded' : STANDING_TEXT[standing]
+function standingText(result: LoopComparedResult): string {
+  return result.standing === 'inconclusive' && !isContender(result)
+    ? 'excluded'
+    : STANDING_TEXT[result.standing]
 }
 
 type SelectionReason = Extract<LoopResultComparison['selection'], { kind: 'selected' }>['reason']
