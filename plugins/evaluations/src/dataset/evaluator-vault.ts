@@ -15,8 +15,8 @@ const storedText = z.discriminatedUnion('kind', [
 ])
 
 export class VaultUnavailable extends Error {
-  constructor() {
-    super('vault_unavailable')
+  constructor(readonly reason: 'vault_unavailable' | 'vault_key_lost' = 'vault_unavailable') {
+    super(reason)
     this.name = 'VaultUnavailable'
   }
 }
@@ -28,21 +28,29 @@ let creating: Promise<Buffer> | undefined
  * database, but not the host's secret store, which holds the key.
  */
 export class EvaluatorVault {
-  private constructor(private readonly key: Buffer | null) {}
+  private constructor(
+    private readonly key: Buffer | null,
+    /** The secret store answered that it has no key, and something is sealed with one. */
+    readonly keyIsLost = false
+  ) {}
 
-  static async open(secrets: Context['secrets'] | undefined): Promise<EvaluatorVault> {
-    return new EvaluatorVault(await readKey(secrets))
+  static async open(
+    secrets: Context['secrets'] | undefined,
+    holdsSealedText: boolean
+  ): Promise<EvaluatorVault> {
+    const { key, isAbsent } = await readKey(secrets)
+    return new EvaluatorVault(key, isAbsent && holdsSealedText)
   }
 
   /** Makes the key when there is none. Where the host can't keep a secret, nothing is stored. */
   static async create(
     secrets: Context['secrets'] | undefined,
-    alreadyHoldsSealedText: boolean
+    holdsSealedText: boolean
   ): Promise<EvaluatorVault> {
-    const key = await readKey(secrets)
+    const opened = await EvaluatorVault.open(secrets, holdsSealedText)
     // A new key could never open what a lost one sealed.
-    if (key || !secrets || alreadyHoldsSealedText) {
-      return new EvaluatorVault(key)
+    if (opened.key || !secrets || holdsSealedText) {
+      return opened
     }
     creating ??= makeKey(secrets).finally(() => {
       creating = undefined
@@ -60,7 +68,7 @@ export class EvaluatorVault {
       return JSON.stringify({ kind: 'public', text })
     }
     if (!this.key) {
-      throw new VaultUnavailable()
+      throw new VaultUnavailable(this.keyIsLost ? 'vault_key_lost' : 'vault_unavailable')
     }
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', this.key, iv).setAAD(Buffer.from(place))
@@ -79,7 +87,7 @@ export class EvaluatorVault {
       return value.text
     }
     if (!this.key) {
-      throw new VaultUnavailable()
+      throw new VaultUnavailable(this.keyIsLost ? 'vault_key_lost' : 'vault_unavailable')
     }
     const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(value.iv, 'base64'), {
       authTagLength: 16
@@ -97,12 +105,15 @@ export class EvaluatorVault {
   }
 }
 
-async function readKey(secrets: Context['secrets'] | undefined): Promise<Buffer | null> {
+async function readKey(
+  secrets: Context['secrets'] | undefined
+): Promise<{ key: Buffer | null; isAbsent: boolean }> {
   try {
     const value = (await secrets?.get(KEY_NAME))?.value
-    return value ? Buffer.from(value, 'base64') : null
+    return { key: value ? Buffer.from(value, 'base64') : null, isAbsent: value === null }
   } catch {
-    return null
+    // A locked key store says nothing about whether the key is still there.
+    return { key: null, isAbsent: false }
   }
 }
 

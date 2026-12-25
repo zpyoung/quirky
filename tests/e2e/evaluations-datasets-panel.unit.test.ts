@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { smallCase } from '../../plugins/evaluations/src/contracts/dataset-fixture'
 import evaluations from '../../plugins/evaluations/src/worker'
 
 const PROJECT = 'project:shop'
+const OTHER_PROJECT = 'project:web'
 const SEED = '#1012 stale completion'
 const cleanups: (() => void)[] = []
 const host = vi.hoisted(() => ({
@@ -40,38 +43,46 @@ const { contributes } = z
   })
   .parse(JSON.parse(readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')))
 
-/** The real panel over the real worker, on a computer that can't keep a secret. */
-async function open(kind: string, profile: string) {
+const noSecretStore = {
+  get: async (_key: string): Promise<{ value: string | null }> => ({ value: null }),
+  set: async (_key: string, _value: string): Promise<{ ok: true }> => {
+    throw new Error('No secret store')
+  }
+}
+
+/** The real panel over the real worker, by default on a computer that can't keep a secret. */
+async function open(kind: string, profile: string, secrets = noSecretStore) {
   const invoke = await preparePlugin(
     evaluations,
     contributes.commands.map(({ id }) => id),
     contributes.events.map(({ on }) => on)
   )
-  const context =
+  const contextOf = (caller: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: datasets and an empty run history need only these host capabilities.
-    {
-      invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
+    ({
+      invocation: { kind: caller, subject: 'owner', projectKeys: [PROJECT, OTHER_PROJECT] },
       profile: { directory: async () => ({ path: profile, generation: 'current' }) },
       projects: {
         catalog: async () => ({
-          approved: [PROJECT],
-          projects: [{ id: 'shop', displayName: 'Shop' }],
+          approved: [PROJECT, OTHER_PROJECT],
+          projects: [
+            { id: 'shop', displayName: 'Shop' },
+            { id: 'web', displayName: 'Web' }
+          ],
           folders: []
         })
       },
       requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
-      secrets: {
-        get: async () => ({ value: null }),
-        set: async () => {
-          throw new Error('No secret store')
-        }
-      }
-    } as unknown as Context
-  host.invoke = (command, input) => invoke(command, context, input)
+      secrets
+    }) as unknown as Context
+  const callAs = (caller: string) => (command: string, input: unknown) =>
+    invoke(command, contextOf(caller), input)
+  host.invoke = callAs(kind)
   document.body.innerHTML = readFileSync('plugins/evaluations/src/ui/evaluations.html', 'utf8')
   await import('../../plugins/evaluations/src/ui/evaluations.js')
   await vi.waitFor(() => expect(text()).toContain('No pipeline runs'))
   await click('Datasets')
+  return callAs
 }
 
 const text = () => document.body.textContent ?? ''
@@ -196,4 +207,165 @@ it('keeps a case document that arrives late out of the section opened since', as
   await vi.waitFor(() => expect(answered).toBe(true))
   expect(text()).toContain('No pipeline runs')
   expect(text()).not.toContain(SEED)
+})
+
+it('deletes only what a lost key sealed, and never because the secret store can’t be read', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'evaluations-panel-'))
+  cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
+  const keys = new Map<string, string>()
+  let isLocked = false
+  const callAs = await open('desktop', profile, {
+    get: async (key) => {
+      if (isLocked) {
+        throw new Error('The key store is locked')
+      }
+      return { value: keys.get(key) ?? null }
+    },
+    set: async (key, value) => {
+      keys.set(key, value)
+      return { ok: true }
+    }
+  })
+  const owner = callAs('desktop')
+  const act = (input: object, projectKey = PROJECT) =>
+    owner('datasets.act', { projectKey, ...input })
+  const list = async (projectKey = PROJECT) =>
+    z
+      .looseObject({
+        problem: z.string().optional(),
+        keyIsLost: z.boolean().optional(),
+        cases: z.array(z.object({ caseKey: z.string(), title: z.string() })).default([])
+      })
+      .parse(await owner('datasets.read', { projectKey, view: 'list' }))
+  const importPrivate = async (answer: number) => {
+    const value = JSON.stringify(smallCase('total', 'clean-control', answer))
+    await owner('datasets.upload', { projectKey: PROJECT, uploadId: 'case', index: 0, text: value })
+    return act({ action: 'import', uploadId: 'case' })
+  }
+  const caseKeyOf = (value: unknown) => z.object({ caseKey: z.string() }).parse(value).caseKey
+  const admit = async (caseKey: string) => {
+    await act({ action: 'verify', caseKey, revision: 1 })
+    expect(await act({ action: 'admitted', caseKey, revision: 1, note: 'Read it.' })).toEqual({
+      ok: true
+    })
+  }
+  const review = (input: object) => owner('reviews.act', { projectKey: PROJECT, ...input })
+  const compare = async () => {
+    const added = z.object({ reviewId: z.string() }).parse(await review({ action: 'add-sample' }))
+    const read = async () =>
+      z
+        .object({ experiment: z.object({ planDigest: z.string(), state: z.string() }) })
+        .parse(await owner('reviews.read', { projectKey: PROJECT, view: 'experiment', ...added }))
+        .experiment
+    await review({ action: 'approve', ...added, planDigest: (await read()).planDigest })
+    await vi.waitFor(
+      async () => {
+        await review({ action: 'continue', ...added })
+        expect((await read()).state).toBe('finished')
+      },
+      { timeout: 20_000 }
+    )
+    return added.reviewId
+  }
+  const withDb = <T>(work: (db: DatabaseSync) => T): T => {
+    const db = new DatabaseSync(join(profile, 'evaluations.db'))
+    try {
+      return work(db)
+    } finally {
+      db.close()
+    }
+  }
+  const tables = () =>
+    withDb((db) =>
+      Object.fromEntries(
+        z
+          .array(z.object({ name: z.string() }))
+          .parse(db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
+          .map(({ name }) => [name, db.prepare(`SELECT * FROM ${name}`).all()])
+      )
+    )
+  const files = () =>
+    readdirSync(profile)
+      .map((file) => readFileSync(join(profile, file), 'latin1'))
+      .join('')
+  const historyIn = (stored: ReturnType<typeof tables>) =>
+    Object.fromEntries(
+      Object.entries(stored).filter(([name]) => !/^(dataset|reviewer|sqlite)_/.test(name))
+    )
+
+  await act({ action: 'add-seeds' })
+  await act({ action: 'add-seeds' }, OTHER_PROJECT)
+  const seeds = (await list()).cases
+  for (const { caseKey } of seeds.filter(({ title }) => title === SEED)) {
+    await admit(caseKey)
+  }
+  const publicOnly = { 'issue-1012-stale-completion': 'development' }
+  await act({ action: 'freeze', partitions: publicOnly })
+  const publicReview = await compare()
+  const privateKey = caseKeyOf(await importPrivate(1))
+  await admit(privateKey)
+  await act({ action: 'freeze', partitions: { ...publicOnly, total: 'development' } })
+  const sealedReview = await compare()
+  const draftKey = caseKeyOf(await importPrivate(2))
+  const sealed = withDb((db) => {
+    db.exec(`INSERT INTO observed_events VALUES ('${PROJECT}', 'event-1', 'run-1', 1, 'completed', '');
+      INSERT INTO outcome_issues VALUES ('${PROJECT}', 'issue-1', 'quirky', 'SHOP-1', NULL, 1)`)
+    // As if the app had closed during its last review.
+    db.prepare(
+      `UPDATE dataset_workspaces SET removed_at = NULL WHERE workspace_id IN
+         (SELECT workspace_id FROM reviewer_reviews WHERE review_id = ? AND position = 0)`
+    ).run(sealedReview)
+    const draft = db.prepare('SELECT participant FROM dataset_cases WHERE case_key = ?')
+    return z.object({ participant: z.string() }).parse(draft.get(draftKey)).participant
+  })
+  expect(files()).toContain(sealed.slice(0, 300))
+  const before = tables()
+  const remove = { action: 'delete-unreadable' }
+
+  // The key is there, then it can't be read, then it is gone.
+  expect(await act(remove)).toMatchObject({ problem: 'key_not_lost' })
+  isLocked = true
+  expect(await list()).toMatchObject({ problem: 'vault_unavailable' })
+  await click('Datasets')
+  await said('can’t keep or read the key')
+  expect(text()).not.toContain('Delete unreadable cases')
+  expect(await act(remove)).toMatchObject({ problem: 'key_not_lost' })
+  isLocked = false
+  keys.clear()
+  expect(await list()).toMatchObject({ problem: 'vault_key_lost' })
+  expect(await list(OTHER_PROJECT)).toMatchObject({ keyIsLost: true, total: 6 })
+  expect(await importPrivate(3)).toMatchObject({ problem: 'vault_key_lost' })
+  for (const caller of ['paired-device', 'local-cli', 'plugin']) {
+    await expect(
+      callAs(caller)('datasets.act', { projectKey: PROJECT, ...remove })
+    ).rejects.toThrow('scope_denied')
+  }
+  expect(tables()).toEqual(before)
+
+  await click('Datasets')
+  await click('Delete unreadable cases…')
+  await click('Cancel')
+  await click('Delete unreadable cases…')
+  await click('Delete unreadable cases')
+  await said('Done.')
+  expect(text()).toContain(SEED)
+  expect(text()).not.toContain('Private cases can’t be read')
+
+  const after = tables()
+  expect(historyIn(after)).toEqual(historyIn(before))
+  for (const gone of [privateKey, draftKey, sealedReview, '\\"kind\\":\\"sealed\\"']) {
+    expect(JSON.stringify(before)).toContain(gone)
+    expect(JSON.stringify(after)).not.toContain(gone)
+  }
+  expect(files()).not.toContain(sealed.slice(0, 300))
+  expect(after.dataset_workspaces.filter((row) => row.removed_at === null)).toEqual([])
+  expect((await list()).cases).toEqual(seeds)
+  expect(await list(OTHER_PROJECT)).toMatchObject({ keyIsLost: false, total: 6 })
+  expect(
+    await owner('reviews.read', { projectKey: PROJECT, view: 'experiment', reviewId: publicReview })
+  ).toMatchObject({ experiment: { state: 'finished', done: 8 } })
+
+  const added = caseKeyOf(await importPrivate(3))
+  expect((await list()).cases.map(({ caseKey }) => caseKey)).toContain(added)
+  expect(await act(remove)).toMatchObject({ problem: 'key_not_lost' })
 })

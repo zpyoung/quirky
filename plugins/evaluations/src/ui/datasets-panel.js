@@ -1,12 +1,23 @@
 import { datasetCaseResults } from './dataset-case-view.js'
-import { datasetCounts, datasetsResults, runOutputResults } from './datasets-view.js'
+import {
+  datasetCounts,
+  datasetsResults,
+  lostKeySection,
+  runOutputResults
+} from './datasets-view.js'
 import { panelRequests } from './panel-requests.js'
 
 const VERIFY_AGAIN_MS = 1000
 
 /** The Datasets half of the panel. It redraws only after an action, so typed text is kept. */
 export function datasetsPanel({ t, has, values, state, say, draw, explain, openRun }) {
-  const view = { caseKey: null, runId: null, offset: 0, texts: new Map() }
+  const view = {
+    caseKey: null,
+    runId: null,
+    offset: 0,
+    texts: new Map(),
+    confirmingDelete: false
+  }
   let version = 0
 
   const { call, complain, upload } = panelRequests({ t, has, state, say })
@@ -128,18 +139,29 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
   }
 
   function drawList(data, focus) {
-    draw(
-      datasetsResults(data, {
-        t,
-        values,
-        act: (input) => start(input),
-        importCase: (file) => void addFromFile(file, { action: 'import' }).catch(explain),
-        openCase: (caseKey) => navigate({ caseKey }, 'heading'),
-        turnPage: (step) => navigate({ offset: Math.max(0, view.offset + step * data.pageSize) })
-      }),
-      focus
-    )
+    const cases = datasetsResults(data, {
+      t,
+      values,
+      act: (input) => start(input),
+      importCase: (file) => void addFromFile(file, { action: 'import' }).catch(explain),
+      openCase: (caseKey) => navigate({ caseKey }, 'heading'),
+      turnPage: (step) => navigate({ offset: Math.max(0, view.offset + step * data.pageSize) })
+    })
+    draw(data.keyIsLost ? [lostKey(), ...cases] : cases, focus)
   }
+
+  const lostKey = () =>
+    lostKeySection({
+      t,
+      isConfirming: view.confirmingDelete,
+      ask: (confirmingDelete) =>
+        navigate({ confirmingDelete }, confirmingDelete ? 'cancel' : 'delete-unreadable'),
+      remove: () => {
+        // The open case may be one of those that go.
+        Object.assign(view, { caseKey: null, offset: 0, confirmingDelete: false })
+        start({ action: 'delete-unreadable' })
+      }
+    })
 
   /** Draws what the Datasets section is at. Anything asked for later wins. */
   async function show(focus) {
@@ -157,7 +179,9 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
       return
     }
     say('')
-    if (data.problem) {
+    if (data.problem === 'vault_key_lost') {
+      draw([lostKey()], focus)
+    } else if (data.problem) {
       complain(data)
       draw([], focus)
     } else if (caseKey) {
@@ -184,7 +208,7 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
     show,
     reset: ({ runId = null, caseKey = null } = {}) => {
       view.texts.clear()
-      Object.assign(view, { caseKey, runId, offset: 0 })
+      Object.assign(view, { caseKey, runId, offset: 0, confirmingDelete: false })
     }
   }
 }

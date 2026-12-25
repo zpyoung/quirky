@@ -466,7 +466,22 @@ criteria and diff, as Pipelines redacted them. Nothing expires on its own, and r
 Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
-source or lose the system's key store, private cases can't be read again. Keep their files.
+source, choose **Delete plugin data** in Settings or lose the system's key store, private cases can't
+be read. Keep their files. If you changed the source, going back to the earlier one reads them again.
+
+Once the key store answers that it has no key, **Datasets** says so and offers **Delete unreadable
+cases…** in the desktop app on the host. It can't be undone. One key seals the private cases of every
+project, so it deletes in all of them:
+
+- private case revisions, with their checks, history and exposures,
+- freezes that held one,
+- experiments that used one, with their results, and
+- comparisons that used one or were added while any project had one, with their reviews, decisions and
+  recordings.
+
+Public cases, run history and delivery outcomes stay. The next private case makes a new key. While the
+key store can't be read, such as when it is locked, nothing is offered or deleted. If it never opens
+again, **Delete plugin data** removes the key first.
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
