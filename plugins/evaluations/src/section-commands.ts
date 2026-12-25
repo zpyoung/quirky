@@ -11,6 +11,9 @@ import { changeFrontiers, readFrontiers } from './search/frontier-commands'
 import { changeSearches, readSearches } from './search/search-commands'
 import { searchSteps } from './search/search-steps'
 import type { EvaluationsDb } from './store/evaluations-db'
+import { changeWorkEvidence, readWorkEvidence } from './work-evidence/work-evidence-commands'
+import { deleteWorkEvidence } from './work-evidence/work-evidence-store'
+import { workImportStep } from './work-evidence/work-import'
 
 /** Checks its own input and gives reasons through `answer`. */
 export type SectionCommand = (
@@ -55,7 +58,12 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
     step: searchSteps
   },
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
-  { ...improvementSection(), deleteMadeFromRuns: deleteAnalyses }
+  { ...improvementSection(), deleteMadeFromRuns: deleteAnalyses },
+  {
+    commands: { 'workEvidence.read': readWorkEvidence, 'workEvidence.act': changeWorkEvidence },
+    step: workImportStep,
+    deleteMadeFromRuns: deleteWorkEvidence
+  }
 ]
 
 export const SECTION_COMMANDS = WORKER_SECTIONS.flatMap(({ commands = {} }) =>

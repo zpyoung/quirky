@@ -30,6 +30,7 @@ import {
   type HarnessChatNotesDeps
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { rememberHarnessStart } from './harness-start-record'
 import { describePiBoltBuild } from './harness-module-standing'
 import type { PiToolReport, RunBoundary } from './host-module'
 import { hostHarnessModules } from './host-modules'
@@ -198,8 +199,11 @@ export class HarnessSession {
       for (const owed of this.owed.splice(0)) {
         owed(notes)
       }
+      const attempt = sessionIdFromFileName(sessionFile)
+      const { records, scope, plan } = this.input
+      rememberHarnessStart(records, scope.session, attempt, plan, this.loaded)
       this.trace.opened({
-        attempt: sessionIdFromFileName(sessionFile),
+        attempt,
         origin: piTraceOrigin(this.input.lineage),
         toolCalls: () => journaledToolCalls(deps.visitItems),
         turns: () => journaledTurns(deps.visitItems)

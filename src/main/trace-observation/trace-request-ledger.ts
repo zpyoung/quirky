@@ -23,13 +23,22 @@ type RequestLedger = {
   requests: LedgerRequest[]
   /** The rest of each attempt's history with its place, oldest first. */
   work: Map<string, { event: TrajectoryEvent; at: number }[]>
+  /** The attempt that ran each child's. */
+  parents: ReadonlyMap<string, string>
   childrenNotReported: number
   childTotalsLeftOut: number
   replays: number
 }
 
-const attemptKey = ({ host, run, attempt }: { host: string; run: string; attempt: string }) =>
-  JSON.stringify([host, run, attempt])
+export const attemptKey = ({
+  host,
+  run,
+  attempt
+}: {
+  host: string
+  run: string
+  attempt: string
+}) => JSON.stringify([host, run, attempt])
 
 /** The attempt that ran each child, as either of the two says it. */
 function parentsOf(
@@ -178,6 +187,7 @@ export function requestLedger(
       }
     }),
     work,
+    parents,
     childrenNotReported,
     childTotalsLeftOut,
     replays

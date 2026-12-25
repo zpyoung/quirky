@@ -2304,6 +2304,37 @@ the reviewer's setup and the machine. The answer never holds the reviewer's word
 open those in Heimdall with the `evidenceId`. The call changes nothing, starts no review and asks for no
 correction.
 
+### Work evidence
+
+`workEvidence@1` lets an API 2 worker import what the host recorded of the work in a project's chats: which
+checks each claim of being done passed, how attempts ended, what they cost and which pull requests they
+opened. Declare `workEvidence@1`, `projects@1` and `invocation@1` with `workEvidence:read` and
+`projects:read`. Both calls only read. A record holds no message, prompt, command, file name or title.
+
+- `ctx.workEvidence.list({ projectKey, holding, cursor })` returns up to 200 heads, each an `id` and a
+  `revision` that changes with the record. `holding` names every trace `collection` the plugin still has.
+  Delete what `drop` names at once. An erase in Observe counts as done for your plugin only when a later
+  `list` no longer names the collection, so always send all of them. `withheld` counts the holdouts.
+- `ctx.workEvidence.read({ projectKey, ids })` returns up to 10 records. Ask again for those in `rest`. An
+  ID in `gone` was deleted, never started an agent, or isn't this project's any more.
+
+A chat can go on with another agent, so each attempt names its own `agent`. The `attempts` are in the order
+they took over. They are empty when a chat's program failed before it had a conversation: count that chat as
+work whose cost and outcome aren't known. A rewind can take an attempt out of a later record. It was still made.
+
+Compare the revisions with those you stored, read what changed, and delete a chat that a whole pass over the
+pages didn't name. `{ state: 'unavailable' }` means that this host can't say, so change nothing.
+
+A `Known<T>` is a value or `{ unknown: reason }`. Never read a missing value as zero or as a pass. A claim's
+`updates` come after it: one counts for the claim only when its `input` is the claim's own. An attempt's
+`trace` is there only when a person shares it with `quirky observe enable --export-to plugin:<plugin key>`,
+which this host accepts once your plugin has listed. Delete a trace at its `retainUntil`. Delivery is never
+in a record. Join it through a session ID or a pull request's address, never by time or title.
+
+The grant is checked at each call, and again before the answer leaves. The host answers for its own chats
+only, those in folder workspaces included. `@quirky/plugin-sdk/work-evidence-fixtures` has records to test
+against, which the host's own tests read too.
+
 ### Workspace tabs
 
 `workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a

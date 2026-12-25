@@ -144,7 +144,10 @@ export class CompletionClaims {
   }
 
   private updates(sessionId: string, claimId: string): CompletionUpdate[] {
-    return this.deps.records.claimUpdates(sessionId, claimId).slice(-CLAIM_LIST_LIMIT)
+    return this.deps.records
+      .claimUpdates(sessionId, claimId)
+      .slice(-CLAIM_LIST_LIMIT)
+      .map(({ input: _input, ...update }) => update)
   }
 
   /** A pass that went out of date, a late CI result or a recovery is added to the claim. */
@@ -184,7 +187,11 @@ export class CompletionClaims {
         ? []
         : [{ item, from, to: 'stale', reason: 'input_changed', at: this.now(), evidence: [] }]
     )
-    records.addClaimUpdates(sessionId, claim.id, [...changed, ...gone])
+    records.addClaimUpdates(
+      sessionId,
+      claim.id,
+      [...changed, ...gone].map((update) => ({ ...update, input: judged.input }))
+    )
   }
 
   private askAgain(sessionId: string, claim: string): void {

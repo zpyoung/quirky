@@ -11478,6 +11478,7 @@
             "chatViewAppCode": "Añadir una vista de chat que se ejecuta como código de la app Quirky con acceso total, cuando la permitas",
             "loopHistoryRead": "Leer qué hicieron los bucles, cómo terminaron, qué agente y modelo usaron y cuánto costaron en los proyectos aprobados, incluidos los que se ejecutaron antes",
             "approvedRequirementsRead": "Leer los requisitos que aprobaste para los objetivos de los proyectos aprobados. Pueden contener todo el resumen o plan que proporcionaste. También ve lo que dijeron de ellos las revisiones independientes, pero no sus pruebas. Nunca ve una propuesta que no hayas aprobado y no puede cambiar ni aprobar nada",
+            "workEvidenceRead": "Leer en qué quedó el trabajo de cada chat de los proyectos aprobados: qué comprobaciones pasaron, las solicitudes de incorporación, cómo terminó cada intento y, donde lo permitas en Observe, el coste y la actividad. No recibe mensajes, instrucciones, comandos ni nombres de archivo",
             "workspaceTabsOpen": "Buscar y abrir archivos y páginas, e iniciar terminales en blanco, en los espacios de trabajo de los proyectos aprobados cuando lo pidas. No puede cerrar pestañas ni ejecutar comandos"
           },
           "decisionFailed": "No se pudo guardar la decisión sobre los permisos. Inténtalo de nuevo."

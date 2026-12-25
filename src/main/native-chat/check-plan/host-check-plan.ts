@@ -239,6 +239,7 @@ export function createHostCheckPlan(
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
+    records,
     spent: (sessionId: string) => corrections.spent(sessionId),
     correctionsLeft: (spent: SpentAllowance) => corrections.left(spent),
     /** Call it before `to` can run. */

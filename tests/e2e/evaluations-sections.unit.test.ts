@@ -62,6 +62,7 @@ it('offers only the sections that exist, and each reads its own data', async () 
   expect(tabs().map(({ textContent }) => textContent)).toEqual([
     'Overview',
     'Outcomes',
+    'Verified work',
     'Datasets',
     'Reviewers',
     'Experiments',
@@ -69,6 +70,7 @@ it('offers only the sections that exist, and each reads its own data', async () 
   ])
   for (const [name, command] of [
     ['Outcomes', 'outcomes.read'],
+    ['Verified work', 'workEvidence.read'],
     ['Datasets', 'datasets.read'],
     ['Reviewers', 'reviews.read'],
     ['Experiments', 'experiments.read'],

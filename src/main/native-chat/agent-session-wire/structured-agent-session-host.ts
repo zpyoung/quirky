@@ -95,7 +95,7 @@ export class StructuredAgentSessionHost {
       forgetNotes: (sessionId) => this.chatRecords.forget(sessionId)
     }
   )
-  private readonly chatRecords = createHostChatRecords(() => this.deps)
+  readonly chatRecords = createHostChatRecords(() => this.deps)
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext
   /** What `agentSession.knowledge` reads and changes. */

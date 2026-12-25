@@ -6,9 +6,14 @@ on:
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/benchmark-sample-summary.mjs'
+      - 'config/scripts/harness-benchmark/baseline-export-v1.ts'
+      - 'config/scripts/harness-benchmark/export-work-evidence.mjs'
+      - 'config/scripts/harness-benchmark/fixtures/pipeline-exercise/baseline.json'
+      - 'config/scripts/harness-benchmark/json-file.mjs'
       - 'config/scripts/pi-bolt-probe/**'
       - 'config/scripts/trajectdb-release.mjs'
       - 'plugins/code-intelligence/**'
+      - 'plugins/evaluations/src/**'
       - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
@@ -19,6 +24,7 @@ on:
       - 'src/main/fork-loops/loop-checkpoint-tree.ts'
       - 'src/main/git/turn-tree-snapshot.ts'
       - 'src/main/language-navigation/**'
+      - 'src/main/native-chat/agent-session-timeline/stored-*.ts'
       - 'src/main/native-chat/agent-session-wire/host-turn-observer.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-chat-records.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-delivery-loop.ts'
@@ -41,6 +47,7 @@ on:
       - 'src/main/pi/harness-bridge/**'
       - 'src/main/pi/rpc-*.ts'
       - 'src/main/plugins/**'
+      - 'src/main/runtime/agent-session-record-founding.ts'
       - 'src/main/runtime/rpc/methods/structured-agent-session-create.ts'
       - 'src/main/runtime/rpc/methods/structured-agent-session-fork*.ts'
       - 'src/main/runtime/rpc/methods/structured-agent-session-fresh-start.ts'
@@ -59,6 +66,7 @@ on:
       - 'src/packages/plugin-sdk/ownership.*'
       - 'src/packages/plugin-sdk/project-knowledge.d.ts'
       - 'src/packages/plugin-sdk/trajectory*'
+      - 'src/packages/plugin-sdk/work-evidence*'
       - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
       - 'src/shared/consult/**'
@@ -80,6 +88,8 @@ on:
       - 'src/shared/turn-undo*.ts'
       - 'src/shared/verification-checklist.ts'
       - 'src/shared/view-spec/**'
+      - '!plugins/evaluations/src/**/*.test.ts'
+      - '!plugins/evaluations/src/ui/**'
       - '!src/main/plugins/**/*.test.ts'
       - '!src/shared/plugins/**/*.test.ts'
   workflow_dispatch:
@@ -156,6 +166,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-fresh-start-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Join real chats to verified work and delivery in Evaluations, and take their traces back
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-work-evidence-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}

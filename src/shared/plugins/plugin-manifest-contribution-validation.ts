@@ -295,6 +295,7 @@ export function validateApi2HostContracts(
     ['languageNavigation', 'languageNavigation:read'],
     ['reviewNotes', 'reviewNotes:add'],
     ['approvedRequirements', 'approvedRequirements:read'],
+    ['workEvidence', 'workEvidence:read'],
     ['workspaceTabs', 'workspaceTabs:open'],
     ['agentUsage', 'agentUsage:read'],
     ['loopHistory', 'loopHistory:read'],

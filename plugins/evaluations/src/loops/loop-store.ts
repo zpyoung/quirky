@@ -130,13 +130,15 @@ export class StoredLoops {
       .sort((a, b) => (b.summary?.startedAt ?? 0) - (a.summary?.startedAt ?? 0))
   }
 
-  /** How many loops a person linked to each issue. One that is gone worked on its issue too. */
-  loopsByIssue(): Map<string, number> {
-    const linked = Map.groupBy(
-      this.all().flatMap(({ link }) => link?.issueKey ?? []),
-      (issueKey) => issueKey
+  /** The loops that a person linked to each issue. One that is gone worked on its issue too. */
+  loopsByIssue(): Map<string, StoredLoop[]> {
+    const linked = this.all().flatMap((loop) =>
+      loop.link?.issueKey ? [{ loop, issueKey: loop.link.issueKey }] : []
     )
-    return new Map([...linked].map(([issueKey, loops]) => [issueKey, loops.length]))
+    const groups = Map.groupBy(linked, ({ issueKey }) => issueKey)
+    return new Map(
+      [...groups].map(([issueKey, found]) => [issueKey, found.map(({ loop }) => loop)])
+    )
   }
 
   saveRead(loopId: string, revision: string, summary: LoopState['summary'], at: number): void {

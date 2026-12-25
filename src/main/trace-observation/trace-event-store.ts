@@ -198,6 +198,25 @@ export class TraceEventStore {
     )
   }
 
+  /** Changes with every event of the collection that comes, is revised or goes. */
+  revision(collection: string): string {
+    const newest = this.db
+      .prepare('SELECT max(position) AS position FROM event WHERE collection = ?')
+      .get(collection)
+    const { events, bytes, removed } = this.tally(collection)
+    return JSON.stringify([newest?.position ?? null, events, bytes, removed])
+  }
+
+  /** The first and last place each run has now. Either moves when events of it come or go. */
+  runBounds(collection: string): Map<string, string> {
+    const rows = this.db
+      .prepare(
+        'SELECT run, min(position) AS first, max(position) AS last FROM event WHERE collection = ? GROUP BY run'
+      )
+      .all(collection)
+    return new Map(rows.map((row) => [String(row.run), `${row.first}-${row.last}`]))
+  }
+
   /** Events of one collection as `after` gave them, with what stood in the context of each. */
   withContexts(collection: string, held: readonly HeldTraceEvent[]): HeldTraceEvent[] {
     const bodies = new Map(

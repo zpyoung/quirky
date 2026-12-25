@@ -284,7 +284,7 @@ export function buildOutcomeReport(
   rule: OutcomeRule,
   cohort: Cohort,
   now: number,
-  loopsByIssue: ReadonlyMap<string, number> = new Map()
+  loopsByIssue: ReadonlyMap<string, readonly unknown[]> = new Map()
 ) {
   const attribution = attributeWork(records, runs)
   const all = issueOutcomes(records, attribution, rule, now, loopsByIssue).filter(

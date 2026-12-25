@@ -28,12 +28,12 @@ const shipped = manifestSchema.parse(
 )
 
 let root: string
-const contract = PLUGIN_V2_CONTRACTS.get('loopHistory')
+const contracts = ['loopHistory', 'workEvidence'] as const
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'evaluations-older-host-'))
 })
 afterEach(() => {
-  PLUGIN_V2_CONTRACTS.set('loopHistory', contract ?? 1)
+  contracts.forEach((contract) => PLUGIN_V2_CONTRACTS.set(contract, 1))
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -49,25 +49,30 @@ function install(name: string, manifest: typeof shipped) {
   return installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: HOST })
 }
 
-it('is refused by a host without loop history, which keeps the version it has', async () => {
-  PLUGIN_V2_CONTRACTS.delete('loopHistory')
-  const { loopHistory: _loopHistory, ...requires } = shipped.requires
-  const earlier = {
-    ...shipped,
-    requires,
-    capabilities: shipped.capabilities.filter(({ kind }) => kind !== 'loopHistory:read')
+it.each(contracts)(
+  'is refused by a host without %s, which keeps the version it has',
+  async (contract) => {
+    PLUGIN_V2_CONTRACTS.delete(contract)
+    const requires = Object.fromEntries(
+      Object.entries(shipped.requires).filter(([name]) => name !== contract)
+    )
+    const earlier = {
+      ...shipped,
+      requires,
+      capabilities: shipped.capabilities.filter(({ kind }) => kind !== `${contract}:read`)
+    }
+    expect(await install('earlier', earlier)).toMatchObject({ ok: true })
+    const before = await readPluginLockfile(join(root, 'installed'))
+    expect(Object.keys(before.plugins)).toEqual(['quirky.evaluations'])
+
+    const refused = await install('newer', shipped)
+    expect(JSON.stringify(refused)).toContain(`unsupported_contract: ${contract}@1`)
+    expect(await readPluginLockfile(join(root, 'installed'))).toEqual(before)
+
+    PLUGIN_V2_CONTRACTS.set(contract, 1)
+    expect(await install('newer', shipped)).toMatchObject({ ok: true })
   }
-  expect(await install('earlier', earlier)).toMatchObject({ ok: true })
-  const before = await readPluginLockfile(join(root, 'installed'))
-  expect(Object.keys(before.plugins)).toEqual(['quirky.evaluations'])
-
-  const refused = await install('newer', shipped)
-  expect(JSON.stringify(refused)).toContain('unsupported_contract: loopHistory@1')
-  expect(await readPluginLockfile(join(root, 'installed'))).toEqual(before)
-
-  PLUGIN_V2_CONTRACTS.set('loopHistory', 1)
-  expect(await install('newer', shipped)).toMatchObject({ ok: true })
-})
+)
 
 it('tests against a record that the host could really send', () => {
   const answer = hostLoop('a'.repeat(64))

@@ -60,6 +60,7 @@ export function bindWorkflows(
       projectActivity: options.projectActivity,
       reviewNotes: options.reviewNotes,
       approvedRequirements: options.approvedRequirements,
+      workEvidence: options.workEvidence,
       workspaceTabs: options.workspaceTabs,
       projectGrants: options.projectGrants,
       projectWithdrawals: options.projectWithdrawals,

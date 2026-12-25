@@ -38,7 +38,7 @@ request. `stop` ends collection at once: the host refuses whatever is still on i
 | `--workspace`     | Only these workspaces. Without it, every workspace of the project                              |
 | `--branch`        | Only sessions on these branches                                                                |
 | `--hold-out`      | Never these workspaces, for example the ones an evaluation is scored on                        |
-| `--export-to`     | Stores that may get a copy: `trajectdb`. None by default                                       |
+| `--export-to`     | Stores that may get a copy: `trajectdb`, or `plugin:<plugin key>`. None by default             |
 | Limits            | 14 days and 32 MB by default, at most 90 days and 512 MB. The oldest events go first           |
 
 Each time, the host takes the project, agent, workspace and branch from its own session record, not
@@ -308,6 +308,12 @@ pending meanwhile. Two parts can't be split, and each can hold up the whole host
 a file that large: burying the erased events at the start, and rebuilding the file at the end, which
 also copies what other grants keep in it.
 Tombstones refuse an erased event that is sent again. They hold a keyed hash and no content.
+
+A plugin that reads [work evidence](../readme/plugin-sdk.md#work-evidence) is a store too, such as
+`plugin:quirky.evaluations`. This host knows it once the plugin has asked for the first time since the
+host started. The host can't call it, so the plugin says each time which collections it still has. An
+erase is confirmed when it no longer names them, and stays pending while the plugin is off. Without the
+grant's `--export-to` it gets no trace, and learns only that there is one it may not see.
 
 A store implements `TraceStoreAdapter` and is connected with `connectStore`. It gets sanitized events
 with a `retainUntil` time, and a purge notice with collection IDs only. It must confirm only when its

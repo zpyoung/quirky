@@ -1,6 +1,7 @@
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import { createHostChatContext } from '../chat-context/host-chat-context'
 import { createHostCheckPlan } from '../check-plan/host-check-plan'
+import { createChatWorkFacts } from '../check-plan/chat-work-facts'
 import { createHostProjectKnowledge } from '../project-knowledge/host-project-knowledge'
 import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
@@ -32,6 +33,7 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
     chatContext,
     checkPlan,
     projectKnowledge,
+    workFacts: createChatWorkFacts(() => deps().journalDatabase, checkPlan, harnessRecords),
     forget(sessionId: string): void {
       for (const records of [
         fileChangeNotes,
