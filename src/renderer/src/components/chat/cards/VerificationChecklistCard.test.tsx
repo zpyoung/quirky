@@ -79,8 +79,27 @@ it('says when nobody approved the behaviors that a gap would show against', () =
   expect(screen.getByText(/Without approved requirements/)).toBeInTheDocument()
 })
 
+it('says how the automatic correction went, also when nothing is left to check', () => {
+  const correction = { operationId: 'operation-1', remaining: 0, reason: null }
+  transcript({ ...STALE_PASS_CHECKLIST, correction: { ...correction, outcome: 'failed' } })
+  expect(screen.getByText(/still fail after one automatic correction/)).toBeInTheDocument()
+  cleanup()
+  transcript({
+    ...STALE_PASS_CHECKLIST,
+    items: [],
+    openCount: 0,
+    correction: { ...correction, outcome: 'unconfirmed' }
+  })
+  expect(screen.getByText(/One automatic correction ran/)).toBeInTheDocument()
+})
+
 it('lists nothing for a checklist a later turn replaced', () => {
-  transcript({ ...STALE_PASS_CHECKLIST, superseded: true })
+  transcript({
+    ...STALE_PASS_CHECKLIST,
+    superseded: true,
+    correction: { operationId: null, remaining: 1, outcome: 'withheld', reason: 'unchanged' }
+  })
   expect(screen.getByText('Replaced by a later turn')).toBeInTheDocument()
   expect(screen.queryAllByRole('listitem')).toEqual([])
+  expect(screen.queryByText(/automatic correction/)).toBeNull()
 })

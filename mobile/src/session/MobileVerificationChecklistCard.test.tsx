@@ -53,7 +53,24 @@ it('lists the items desktop does, open ones first, with the reason for each', ()
   )
 })
 
+it('says how the automatic correction went, unless a later turn replaced the list', () => {
+  const checklist: VerificationChecklist = {
+    ...STALE_PASS_CHECKLIST,
+    correction: { operationId: null, remaining: 1, outcome: 'withheld', reason: 'message-waiting' }
+  }
+  const said = 'Quirky started no automatic correction, because a message of yours was waiting.'
+  expect(textIn(draw(checklist))).toContain(said)
+  expect(textIn(draw({ ...checklist, superseded: true }))).not.toContain(said)
+})
+
 it('speaks the phone’s language', () => {
   act(() => setMobileUiLocale('fr'))
-  expect(textIn(draw(STALE_PASS_CHECKLIST))).toContain('Vérifications · 1 sur 4 réussies')
+  const drawn = textIn(
+    draw({
+      ...STALE_PASS_CHECKLIST,
+      correction: { operationId: 'operation-1', remaining: 0, outcome: 'passed', reason: null }
+    })
+  )
+  expect(drawn).toContain('Vérifications · 1 sur 4 réussies')
+  expect(drawn).toContain('Les vérifications en échec ont réussi après une correction automatique.')
 })

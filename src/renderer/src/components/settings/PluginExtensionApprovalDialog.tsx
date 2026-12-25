@@ -30,6 +30,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleCheckPlan',
         'Shows which checks are open, and tells Quirky which test files a run wrote.'
       )
+    case 'check-correction':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleCheckCorrection',
+        'Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.'
+      )
     case 'trajectory':
       return translate(
         'auto.components.settings.PluginApproval.moduleTrajectory',

@@ -12523,6 +12523,7 @@
           "extensionOff": "オフ",
           "extensionRow": "{{value0}}の中のモジュール",
           "moduleCheckPlan": "未完了のチェックを表示し、実行中に書かれたテストファイルを Quirky に伝えます。",
+          "moduleCheckCorrection": "メッセージのために実行したチェックが失敗した場合、1 回だけ修正を依頼します。モデルの予算をより多く使用します。",
           "moduleTrajectory": "アクティビティの記録のために、ツール呼び出し、モデルへのリクエスト、サブ Agent を追跡します。Quirky はまだ記録を収集していません。"
         },
         "PluginStopChatsDialog": {
@@ -19947,7 +19948,18 @@
         "impactUnknown": "このチャットの変更内容を特定できないため、すべてのチェックを表示しています。",
         "noRequirements": "承認済みの要件がないため、チェックのない動作はここに表示できません。",
         "lastKnownRequirements": "承認済みの要件を取得できません。最後に読み取った内容を表示しています。",
-        "olderHost": "このホストの Quirky は古いため、変更を確認できません。"
+        "olderHost": "このホストの Quirky は古いため、変更を確認できません。",
+        "correctionPassed": "失敗したチェックは 1 回の自動修正後に合格しました。",
+        "correctionFailed": "1 回の自動修正後もチェックが失敗しているため、Quirky はそこで停止しました。",
+        "correctionUnconfirmed": "自動修正が 1 回実行されましたが、対象のチェックは最終的なファイルで合格していません。",
+        "correctionStopped": "自動修正を停止しました。",
+        "correctionNotStarted": "停止またはメッセージが先に届いたため、自動修正は実行されませんでした。",
+        "correctionUnknown": "自動修正が実行されたかどうか確認できません。再送信はされません。",
+        "withheldForMessage": "メッセージが待機中だったため、自動修正は開始されませんでした。",
+        "withheldUnchanged": "同じファイルで同じチェックがすでに失敗していたため、自動修正は開始されませんでした。",
+        "withheldForTime": "このリクエストが自動修正の時間制限に達したため、自動修正は開始されませんでした。",
+        "withheldForCost": "このリクエストが自動修正の費用上限に達したため、自動修正は開始されませんでした。",
+        "withheld": "自動修正は開始されませんでした。"
       }
     },
     "terminalPaneHeader": {

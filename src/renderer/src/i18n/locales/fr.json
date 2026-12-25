@@ -12648,6 +12648,7 @@
           "extensionOff": "Désactivé",
           "extensionRow": "Modules dans {{value0}}",
           "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
+          "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
           "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne collecte pas encore ces traces."
         },
         "PluginStopChatsDialog": {
@@ -20081,7 +20082,18 @@
         "impactUnknown": "Quirky ne peut pas déterminer ce que ce chat a modifié : toutes les vérifications sont listées.",
         "noRequirements": "Sans exigences approuvées, un comportement non vérifié ne peut pas apparaître ici.",
         "lastKnownRequirements": "Quirky ne peut pas lire les exigences approuvées. Voici les dernières lues.",
-        "olderHost": "Le Quirky de cet hôte est plus ancien et ne peut pas vérifier ces modifications."
+        "olderHost": "Le Quirky de cet hôte est plus ancien et ne peut pas vérifier ces modifications.",
+        "correctionPassed": "Les vérifications en échec ont réussi après une correction automatique.",
+        "correctionFailed": "Des vérifications échouent encore après une correction automatique, Quirky s’est donc arrêté là.",
+        "correctionUnconfirmed": "Une correction automatique a eu lieu, mais les vérifications concernées n’ont pas réussi sur les fichiers finaux.",
+        "correctionStopped": "Vous avez arrêté la correction automatique.",
+        "correctionNotStarted": "La correction automatique n’a pas eu lieu, car votre arrêt ou votre message est arrivé avant.",
+        "correctionUnknown": "Quirky ne peut pas savoir si la correction automatique a eu lieu et ne la renverra pas.",
+        "withheldForMessage": "Quirky n’a lancé aucune correction automatique, car un de vos messages était en attente.",
+        "withheldUnchanged": "Quirky n’a lancé aucune correction automatique, car les mêmes vérifications avaient déjà échoué sur les mêmes fichiers.",
+        "withheldForTime": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de temps prévue.",
+        "withheldForCost": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de coût prévue.",
+        "withheld": "Quirky n’a lancé aucune correction automatique."
       }
     },
     "terminalPaneHeader": {
