@@ -13,3 +13,7 @@ export const LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY = 'loops.objective-draft.v
 export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as const
 /** The host measures trade-offs, compares results and serves `loops:chooseCheckpoint`. */
 export const LOOPS_TRADEOFFS_RUNTIME_CAPABILITY = 'loops.tradeoffs.v1' as const
+/** Accepts `config.agents` with a critic and the levels that keep the loop's own agent. */
+export const LOOPS_AGENTS_RUNTIME_CAPABILITY = 'loops.agents.v1' as const
+/** Also accepts what hands work to another agent: a pool, `rotateEvery` and `other-agents`. */
+export const LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY = 'loops.agent-rotation.v1' as const

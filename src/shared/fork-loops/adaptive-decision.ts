@@ -10,6 +10,7 @@ import {
   type ScopeEvidence
 } from './adaptive-evidence-groups'
 import { assessMaintain } from './adaptive-maintain-assessment'
+import { heldByCritic } from './loop-critic-hold'
 import {
   capPause,
   dispatchAction,
@@ -24,6 +25,7 @@ import {
   type DecideNextInput,
   type LoopAction
 } from './loop-decision-rules'
+import { hasFullStallWindow } from './loop-stall-window'
 
 export type AdaptiveDecision = { action: LoopAction; explanation: ObjectiveExplanation }
 
@@ -75,7 +77,9 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
   if (!latest) {
     return null
   }
-  return loop.noProgress && assessment.stalled
+  return loop.noProgress &&
+    assessment.stalled &&
+    hasFullStallWindow(input.adaptive?.agents?.settledInWindow)
     ? pause('no-progress', assessment.detail)
     : usageLimitAction(loop, latest, now)
 }
@@ -128,6 +132,8 @@ function assessmentAction(
       return timeCapPause(input) ?? { kind: 'wait', until: next.until, reason: 'sampling' }
     case 'unmeasurable':
       return pause('measurement-unavailable', assessment.detail)
+    case 'pause':
+      return pause(next.reason, next.detail)
     case 'work':
       return workAction(input, assessment)
   }
@@ -246,13 +252,15 @@ export function decideAdaptive(
           : 'no queue items remain'
       return { ...assessed, detail, unmet: [] }
     }
-    return assessed.next.kind === 'accept' && hasUncheckedAttempt(input)
-      ? {
-          ...assessed,
-          next: { kind: 'work' },
-          detail: `${assessed.detail}; the unfinished attempt is unchecked for protected paths`
-        }
-      : assessed
+    const checked: ObjectiveAssessment =
+      assessed.next.kind === 'accept' && hasUncheckedAttempt(input)
+        ? {
+            ...assessed,
+            next: { kind: 'work' },
+            detail: `${assessed.detail}; the unfinished attempt is unchecked for protected paths`
+          }
+        : assessed
+    return heldByCritic(checked, context.agents?.critic ?? null)
   })()
   const action =
     interruptionAction(input) ??

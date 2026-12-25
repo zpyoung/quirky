@@ -1,15 +1,20 @@
 import { tradeoffMetrics, type AdaptiveLoopConfig } from './adaptive-objective'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY,
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
+import { rotatesAgents } from './loop-agent-plan'
 import type { LoopEditPatch } from './loop-types'
 
 export type LoopSettingCapability =
   | typeof LOOPS_ADAPTIVE_RUNTIME_CAPABILITY
+  | typeof LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY
+  | typeof LOOPS_AGENTS_RUNTIME_CAPABILITY
   | typeof LOOPS_BUDGET_RUNTIME_CAPABILITY
   | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
@@ -26,7 +31,7 @@ export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): bool
 
 /** The first thing `settings` needs that the host doesn't have; an older host rejects the key. */
 export function missingLoopSettingCapability(
-  settings: Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>,
+  settings: Pick<LoopEditPatch, 'adaptive' | 'agents' | 'budget' | 'checkpoints'>,
   capabilities: readonly string[]
 ): LoopSettingCapability | null {
   const needed: LoopSettingCapability[] = [
@@ -36,6 +41,10 @@ export function missingLoopSettingCapability(
     ...(hasRubric(settings.adaptive) ? [LOOPS_RUBRIC_RUNTIME_CAPABILITY] : []),
     ...(tradeoffMetrics(settings.adaptive?.objective).length > 0
       ? [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]
+      : []),
+    ...(settings.agents === undefined ? [] : [LOOPS_AGENTS_RUNTIME_CAPABILITY]),
+    ...(settings.agents && rotatesAgents(settings.agents)
+      ? [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]
       : [])
   ]
   return needed.find((capability) => !capabilities.includes(capability)) ?? null

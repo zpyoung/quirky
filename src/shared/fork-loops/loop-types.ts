@@ -5,6 +5,8 @@ import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
 import { AdaptiveLoopStatusSchema } from './adaptive-loop-status'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
+import { AGENT_PLAN_NEEDS_ADAPTIVE, LoopAgentPlanSchema } from './loop-agent-plan'
+import { LoopAgentsSummarySchema } from './loop-agent-report'
 import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
@@ -85,7 +87,9 @@ export const LoopConfigSchema = z
     /** Keeps verified results to return to. Only an adaptive loop has any. */
     checkpoints: LoopCheckpointPolicySchema.optional(),
     /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
-    budget: LoopBudgetConfigSchema.optional()
+    budget: LoopBudgetConfigSchema.optional(),
+    /** Adaptive loops only: other approaches, other agents and an independent critic. */
+    agents: LoopAgentPlanSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -214,7 +218,9 @@ export const LoopSnapshotSchema = z
     budget: LoopBudgetSummarySchema.optional(),
     ownerDecisions: LoopOwnerDecisionsSchema.optional(),
     resultQuestion: LoopResultQuestionSchema.optional(),
-    revisions: LoopRevisionsSchema.optional()
+    revisions: LoopRevisionsSchema.optional(),
+    /** Who works now and what comes next; absent without an agent plan. */
+    agents: LoopAgentsSummarySchema.optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }
@@ -274,6 +280,10 @@ export const LoopCreateInputSchema = z
   .refine(({ config }) => !config.budget || config.adaptive !== undefined, {
     message: BUDGET_NEEDS_ADAPTIVE,
     path: ['config', 'budget']
+  })
+  .refine(({ config }) => !config.agents || config.adaptive !== undefined, {
+    message: AGENT_PLAN_NEEDS_ADAPTIVE,
+    path: ['config', 'agents']
   })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
@@ -433,7 +443,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null stops taking checkpoints; the ones already kept stay restorable. */
     checkpoints: LoopCheckpointPolicySchema.nullable().optional(),
     /** Null removes the budget. */
-    budget: LoopBudgetConfigSchema.nullable().optional()
+    budget: LoopBudgetConfigSchema.nullable().optional(),
+    /** Null leaves the loop to its own agent alone. */
+    agents: LoopAgentPlanSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

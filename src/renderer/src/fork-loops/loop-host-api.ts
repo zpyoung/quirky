@@ -145,7 +145,7 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
     (capabilities: readonly string[]): boolean =>
       capabilities.includes(capability)
   const acceptsSettings =
-    (settings: Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>) =>
+    (settings: Pick<LoopEditPatch, 'adaptive' | 'agents' | 'budget' | 'checkpoints'>) =>
     (capabilities: readonly string[]): boolean =>
       missingLoopSettingCapability(settings, capabilities) === null
   return {

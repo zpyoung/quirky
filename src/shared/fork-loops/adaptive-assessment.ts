@@ -39,7 +39,7 @@ import {
 } from './adaptive-version-comparison'
 import type { ObservationReason } from './loop-decision-rules'
 import { isNoProgress } from './loop-progress'
-import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
+import { LOOP_NO_PROGRESS_ITERATIONS, type PauseReason } from './loop-types'
 
 /** What the evidence says, before caps, approvals and pacing have their say. */
 export type ObjectiveAssessment = {
@@ -54,6 +54,8 @@ export type ObjectiveAssessment = {
     | { kind: 'watch'; until: number }
     | { kind: 'unmeasurable' }
     | { kind: 'work' }
+    /** A person has to act; `detail` is a code. */
+    | { kind: 'pause'; reason: PauseReason; detail: string }
   detail: string
   progress: ProgressVerdict | null
   /** The last iterations all produced readings and none beat what came before. */
