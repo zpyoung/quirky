@@ -61,6 +61,7 @@ export function describeStart(
   { answer = null, preview = false }: { answer?: StartAnswer | null; preview?: boolean } = {}
 ) {
   const { id, target, placeName, worker, prompt, sentAt, createdAt, updatedAt } = row
+  const { presetRunId, presetStepId } = row
   const state = stateOf(row, answer)
   const shown = {
     id,
@@ -82,6 +83,11 @@ export function describeStart(
         reason: state === 'canceled' && row.status === 'draft' ? ('expired' as const) : row.reason,
         reference: row.reference,
         canSend: canSend(row, answer),
+        /** The step of a preset run that it was reviewed for, or null. */
+        preset:
+          presetRunId !== null && presetStepId !== null
+            ? { runId: presetRunId, stepId: presetStepId }
+            : null,
         ...(preview ? { preview: payloadOf(row) } : {})
       }
     : shown

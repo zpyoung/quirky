@@ -324,7 +324,10 @@ describe('what is required, right before something is sent', () => {
     await tryAgain(run, 1)
     await refuses(plan([guide], { preset, agent: 'codex' }), 'invalid_argument')
     await refuses(plan([guide], { preset: { ...preset, stepId: stepId(1) } }), 'invalid_argument')
-    expect(startOf(await plan([guide], { preset })).state).toBe('draft')
+    const draft = await plan([guide], { preset })
+    expect(startOf(draft).state).toBe('draft')
+    // A draft that is edited later still belongs to the preset.
+    expect(draft).toMatchObject({ value: { preset } })
   })
 })
 
@@ -397,7 +400,12 @@ describe('a paired device', () => {
     const shown = await ask('preview', { presetId, place }, PAIRED)
     expect(shown).toMatchObject({
       ok: true,
-      value: { steps: [{}, {}, {}, {}].map(() => ({ outcome: expect.any(String) })) }
+      value: {
+        steps: [null, null, null, 'Claude'].map((agentName) => ({
+          outcome: expect.any(String),
+          agentName
+        }))
+      }
     })
     const text = JSON.stringify([list, shown])
     for (const secret of ['/work/app', WORKTREE, 'step_', 'run_', 'digest', 'definition']) {

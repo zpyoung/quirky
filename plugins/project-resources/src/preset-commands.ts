@@ -165,7 +165,7 @@ function stepFor({ kind }: Pick<Invocation, 'kind'>, step: PresetStep) {
 }
 
 function describeRow({ caller, names }: Previewed, resolved: ResolvedStep) {
-  const { step, entry, outcome, reason, notes } = resolved
+  const { step, entry, outcome, reason, notes, agentName } = resolved
   const source = entry?.source
   return {
     step: stepFor(caller, step),
@@ -173,6 +173,7 @@ function describeRow({ caller, names }: Previewed, resolved: ResolvedStep) {
     outcome,
     reason,
     notes,
+    agentName,
     /** Where the file is instead. Null too when that workspace is gone. */
     otherWorkspace:
       reason === 'other_workspace' && source?.kind === 'workspace-path'

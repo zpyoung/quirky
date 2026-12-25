@@ -33,6 +33,8 @@ export type ResolvedStep = Finding &
   Pick<SavedStep, 'step' | 'entry' | 'slot'> & {
     /** Null when the step has no tab, or nobody answered. */
     tab: TabState | null
+    /** What its host calls the agent. Null for any other step and for an agent that isn't there. */
+    agentName: string | null
   }
 export type Resolution = {
   /** The first tab here would make Quirky skip the workspace's own ones. */
@@ -348,6 +350,9 @@ function earlierAgent(start: StartRow | null, session: Session): Finding | null 
   return session === 'open' ? found('reuse') : UNRESOLVED_START
 }
 
+const agentNameOf = (step: PresetStep, agents: { id: string; label: string }[]): string | null =>
+  step.kind === 'agent' ? (agents.find(({ id }) => id === step.agent)?.label ?? null) : null
+
 /**
  * Says what opening each step would do now, on the host that has the workspace. It asks everyone at
  * once, saves nothing and opens nothing. One part that is late doesn't hold up the others.
@@ -425,6 +430,7 @@ export async function resolveSteps(
       entry: saved.entry,
       slot: saved.slot,
       tab: states.get(saved.step.id) ?? null,
+      agentName: agentNameOf(saved.step, agents ?? []),
       ...findingFor(saved)
     }))
   }

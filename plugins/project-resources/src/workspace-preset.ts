@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { liveBindingOf } from './live-binding'
+import { opensFromPreset } from './preset-source'
 import { ReferenceRefusal } from './reference-refusal'
-import type { ResourceEntry, ResourceSource } from './resource-entry'
+import type { ResourceEntry } from './resource-entry'
 import { collectionNameSchema, labelSchema, refuseCredentials } from './user-text'
 
 const MAX_STEPS = 20
@@ -61,23 +61,6 @@ export type Preset = {
   revision: number
   createdAt: number
   updatedAt: number
-}
-
-/** A path without an item was saved unchecked, so only opening it can tell. */
-function opensFromPreset(source: ResourceSource): boolean {
-  switch (source.kind) {
-    case 'link':
-    case 'tracker':
-    case 'live':
-      return true
-    case 'project-path':
-    case 'workspace-path':
-      return source.item !== 'folder'
-    case 'record':
-      return liveBindingOf(source)?.kind === 'view'
-    default:
-      return false
-  }
 }
 
 const subjectOf = (step: PresetStep): string => {
