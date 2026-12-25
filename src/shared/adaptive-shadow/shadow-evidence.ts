@@ -154,9 +154,9 @@ function readFindings(
     const { clearedBy, scope } = finding
     const isClearedBySteer =
       (prefix.steeredAt ?? -1) > position && clearedBy.includes('steer-or-edit')
-    const isClearedByGain =
-      (prefix.improvedAt ?? -1) > position &&
-      (clearedBy.includes('gain') || clearedBy.includes('recovery'))
+    const isClearedByCheck =
+      ((prefix.gainedAt ?? -1) > position && clearedBy.includes('gain')) ||
+      ((prefix.improvedAt ?? -1) > position && clearedBy.includes('recovery'))
     const reason =
       objective === null
         ? 'objective_unknown'
@@ -166,7 +166,7 @@ function readFindings(
             ? 'other_queue_item'
             : isClearedBySteer
               ? 'cleared_by_steering'
-              : isClearedByGain
+              : isClearedByCheck
                 ? 'cleared_by_check'
                 : null
     if (reason) {

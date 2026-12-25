@@ -335,6 +335,27 @@ describe('evidence', () => {
     }
   })
 
+  it('clears a regression, but not a stall, when a check that had passed passes again', () => {
+    const flapping = [
+      check('unit-1', 1, 'failed'),
+      check('unit-2', 2, 'passed'),
+      check('unit-3', 3, 'failed'),
+      check('unit-4', 12, 'passed')
+    ]
+    const regression = {
+      ...ALTERNATION,
+      signal: 'regression',
+      clearedBy: ['recovery', 'restore']
+    }
+    const proposeFor = (finding: unknown) =>
+      propose(recordingOf(flapping, { findings: [{ finding, events: [] }] }))
+    expect(proposeFor(ALTERNATION)).toMatchObject({ reason: 'alternation', setAside: [] })
+    expect(proposeFor(regression)).toMatchObject({
+      proposed: 'continue',
+      setAside: [{ reason: 'cleared_by_check' }]
+    })
+  })
+
   it('says when events themselves report missing parts', () => {
     const partial = check('unit-2', 5, 'failed', {
       coverage: { status: 'partial', missing: ['evidence'] }
