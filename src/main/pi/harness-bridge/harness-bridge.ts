@@ -17,6 +17,7 @@ import {
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
@@ -37,6 +38,7 @@ export type HarnessBridgeOptions = {
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null
+  knowledge?: () => ChatKnowledge | null
   capabilities?: ChatCapabilities
   /** Read for every call: the host can come later than its first chat. */
   views?: () => SessionReportViews | null
@@ -426,6 +428,7 @@ export class HarnessBridge {
       signal,
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
+      knowledge: this.options.knowledge?.() ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),

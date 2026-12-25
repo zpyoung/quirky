@@ -436,9 +436,9 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
     copy: AiVaultConversationCopy
     accountHome: AgentSessionAccountHome
   }): Promise<boolean>
-  /** Whether the chat's agent takes pinned context, live or at rest. A router asks `agent`'s
-   *  adapter for a chat at rest. Absent where no version of the agent does. */
-  contextStanding?(sessionId: string, agent?: string): ChatContextStanding
+  /** Whether the chat's agent takes pinned context, live or at rest, or what `module` adds to it. A
+   *  router asks `agent`'s adapter for a chat at rest. Absent where no version of the agent does. */
+  contextStanding?(sessionId: string, agent?: string, module?: string): ChatContextStanding
   /** Whether `agent`'s chats can copy their conversation through `copyConversation`. Answered by a
    *  router over several agents; an adapter for one agent shows it by having `copyConversation`. */
   copiesConversation?(agent: string): boolean

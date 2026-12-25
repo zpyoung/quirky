@@ -12,6 +12,8 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
+import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import {
@@ -42,6 +44,7 @@ type HarnessSessionInput = {
   records: HarnessBridgeRecords
   chatContext: ChatContext
   checks: () => ChatCheckPlan | null
+  knowledge: () => ChatKnowledge | null
   workspaceKind: HarnessChat['workspaceKind']
   capabilities: HarnessCapabilitySources
   views: () => SessionReportViews | null
@@ -104,6 +107,9 @@ export class HarnessSession {
       modules: hostHarnessModules(trace, input.chatContext),
       records: input.records,
       checks: input.checks,
+      // Another module may send it, but only while the person has this one on.
+      knowledge: () =>
+        plan.enabled().has(PROJECT_KNOWLEDGE_CONTRACT.id) ? input.knowledge() : null,
       capabilities: new ChatCapabilities(
         { ...scope, workspaceKind: input.workspaceKind },
         input.capabilities,

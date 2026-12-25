@@ -7,6 +7,7 @@ import type {
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -36,6 +37,8 @@ export type HostModuleCall = {
   turnOf(run: number): Promise<string | null | undefined>
   /** What the chat's changes still need checked; null when this host can't tell. */
   checks: ChatCheckPlan | null
+  /** What the chat's project has learned; null while that module is off. */
+  knowledge: ChatKnowledge | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */

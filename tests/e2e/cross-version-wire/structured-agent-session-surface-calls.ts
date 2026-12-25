@@ -337,6 +337,16 @@ export const STRUCTURED_CALLS: {
     result: { ok: false, reason: 'changed' }
   },
   {
+    method: 'agentSession.knowledge',
+    hostMethod: 'readKnowledge',
+    result: { project: null, entries: [] }
+  },
+  {
+    method: 'agentSession.knowledgeChange',
+    hostMethod: 'changeKnowledge',
+    result: { ok: false, reason: 'changed' }
+  },
+  {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',
     result: { ok: false, reason: 'gone' }

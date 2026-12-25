@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
+import { projectOfWorktree } from './worktree-project'
 
 export type ProjectIdentities = Omit<
   PluginProjectCatalog,
@@ -77,15 +78,8 @@ export function approvedCatalog(
   }
   const worktrees = input.worktrees
     .filter((tree) => {
-      if (tree.projectId) {
-        return projects.some(
-          (p) => p.id === tree.projectId && p.sourceRepoIds.includes(tree.repoId)
-        )
-      }
-      return (
-        repos.has(tree.repoId) &&
-        input.projects.filter((p) => p.sourceRepoIds.includes(tree.repoId)).length === 1
-      )
+      const owner = projectOfWorktree(input.projects, tree)
+      return owner !== undefined && permitted.has(`project:${owner.id}`)
     })
     .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
   const live = new Set([

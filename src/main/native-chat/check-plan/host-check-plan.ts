@@ -24,6 +24,8 @@ export type ChatCheckPlan = {
   /** As of the end of the turn that is running, if one is. */
   checklist(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
+  /** How the check last ended here, on whatever files; null when it never did. */
+  lastEnd(checkId: string): { passed: boolean; at: number } | null
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
 }
@@ -45,10 +47,11 @@ function linkedTest(source: string, path: string): unknown {
 function chatCheckPlan(
   {
     service,
+    records,
     directory,
     logger,
     observer
-  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
+  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger' | 'records'> & {
     service: CheckPlanService
     observer: CheckPlanObserver
   },
@@ -60,6 +63,19 @@ function chatCheckPlan(
       return (await service.judge(sessionId))?.checklist ?? null
     },
     evidence: (checkId) => service.evidence(sessionId, checkId),
+    lastEnd: (checkId) => {
+      const last = records
+        .results(sessionId)
+        .filter(
+          ({ result: { checkId: id, status } }) =>
+            id === checkId && (status === 'passed' || status === 'failed')
+        )
+        .toSorted(
+          (one, other) => Date.parse(one.result.observedAt) - Date.parse(other.result.observedAt)
+        )
+        .at(-1)?.result
+      return last ? { passed: last.status === 'passed', at: Date.parse(last.observedAt) } : null
+    },
     linkTests: async (source, paths) => {
       try {
         await service.suggest(sessionId, async () => {
@@ -125,6 +141,6 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     },
     forget: (sessionId: string) => records.forget(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger, observer }, sessionId)
+      chatCheckPlan({ service, records, directory, logger: deps().logger, observer }, sessionId)
   }
 }

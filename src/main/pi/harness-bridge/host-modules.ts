@@ -14,6 +14,7 @@ import {
 } from './host-module'
 import { pinnedContextModule } from './pinned-context-module'
 import { present } from './present-module'
+import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
 
@@ -68,5 +69,6 @@ export const hostHarnessModules = (
   trajectoryModule(trace),
   pinnedContextModule(chatContext),
   toolSelection,
-  present
+  present,
+  projectKnowledge
 ]

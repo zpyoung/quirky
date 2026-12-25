@@ -1,0 +1,56 @@
+import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import {
+  defineHostModule,
+  HarnessBridgeError,
+  hostEvent,
+  hostRequest,
+  type HostModuleCall
+} from './host-module'
+
+const { requests, events } = PROJECT_KNOWLEDGE_CONTRACT
+
+function knowledgeOf({ knowledge }: HostModuleCall) {
+  if (!knowledge) {
+    throw new HarnessBridgeError('failed', 'this chat can’t reach its project’s knowledge')
+  }
+  return knowledge
+}
+
+/** The chat's own words for what waits, which phones and older clients see too. */
+function reviewNote(waiting: number, verified: number): string | null {
+  const parts = [
+    ...(verified > 0
+      ? [
+          `${verified === 1 ? 'A check now shows a proposal' : `Checks now show ${verified} proposals`}.`
+        ]
+      : []),
+    ...(waiting > 0
+      ? [`${waiting === 1 ? '1 proposal waits' : `${waiting} proposals wait`} for your review.`]
+      : [])
+  ]
+  return parts.length === 0 ? null : ['Project knowledge:', ...parts].join(' ')
+}
+
+/** Keeps what the agent proposes, and looks at it again once the run's checks have ended. */
+export const projectKnowledge = defineHostModule(PROJECT_KNOWLEDGE_CONTRACT, {
+  requests: {
+    propose: hostRequest(requests.propose, async ({ callId, proposal }, call) => {
+      const kept = await knowledgeOf(call).propose(callId, proposal)
+      return typeof kept === 'string'
+        ? { status: 'refused' as const, reason: kept }
+        : { status: 'waiting' as const, id: kept.id }
+    }),
+    'report-conflict': hostRequest(requests['report-conflict'], async (conflict, call) => ({
+      status: await knowledgeOf(call).reportConflict(conflict)
+    })),
+    review: hostRequest(requests.review, async (_params, call) => {
+      const { waiting, verified } = await knowledgeOf(call).review()
+      call.note(reviewNote(waiting, verified))
+      return { waiting, verified }
+    })
+  },
+  events: {
+    // Read back when a request is made; nothing follows from it by itself.
+    focus: hostEvent(events.focus, () => {})
+  }
+})
