@@ -293,6 +293,9 @@ describe('starts nothing', () => {
     await expect(lateReport()).resolves.toMatchObject({ reason: 'busy' })
     await turn.end('interrupted')
     await expect(lateReport()).resolves.toMatchObject({ reason: 'stopped' })
+    const command = await ask('message-2', { commandOnly: true })
+    await command.end()
+    await expect(lateReport()).resolves.toMatchObject({ reason: 'stopped' })
   })
 
   it('for a check that still runs in CI', async () => {

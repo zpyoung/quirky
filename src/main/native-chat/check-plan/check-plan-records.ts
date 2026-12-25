@@ -141,6 +141,11 @@ export class CheckPlanRecords {
     return rows.map((row) => JSON.parse(String(row.record)))
   }
 
+  /** The turns that carry a correction, which no person asked for. */
+  correctionIds(sessionId: string): string[] {
+    return this.corrections(sessionId).map(({ operationId }) => operationId)
+  }
+
   /** Uses one of the request's `allowance`; null when none is left or nothing can be stored. The
    *  key settles a race with another process on the same database. */
   claimCorrection(

@@ -61,7 +61,8 @@ export function piRequestUsage(message: object, stage: 'streaming' | 'finished')
         ? {
             currency: 'USD',
             micros: String(Math.round(cost * MICROS_PER_DOLLAR)),
-            quality: priced ? 'reported' : 'estimated'
+            // The rest is still to come, so nobody may read this as all it cost.
+            quality: stage === 'streaming' ? 'partial' : priced ? 'reported' : 'estimated'
           }
         : unknown
   }

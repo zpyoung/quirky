@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { canonicalEffectInput } from './effect-receipts.js'
 
 const INPUT_CHARACTERS = 256 * 1024
 const INPUT_DEPTH = 64
@@ -25,66 +26,33 @@ export function trajectoryFileFingerprint(key, folder, file) {
   return trajectoryFingerprint(key, 'file', isOutside ? absolute : inside)
 }
 
-/** JSON with sorted keys, or null once it is too long or too deep to be worth the agent's time. */
-function boundedJson(value) {
+/** Whether an input is short and shallow enough to be worth the agent's time. A cycle never is. */
+function isBounded(value) {
   let left = INPUT_CHARACTERS
-  const parts = []
-  const add = (part) => {
-    left -= part.length
-    parts.push(part)
-  }
-  const addText = (text) => {
-    left -= text.length
-    if (left >= 0) {
-      parts.push(JSON.stringify(text))
-    }
-  }
-  const visit = (entry, depth) => {
+  const fits = (entry, depth) => {
+    left -= typeof entry === 'string' ? entry.length + 1 : 1
     if (left < 0 || depth > INPUT_DEPTH) {
-      left = -1
-    } else if (typeof entry === 'string') {
-      addText(entry)
-    } else if (typeof entry !== 'object' || entry === null) {
-      add(String(JSON.stringify(entry)))
-    } else if (Array.isArray(entry)) {
-      add('[')
-      for (const item of entry) {
-        visit(item, depth + 1)
-        add(',')
-        if (left < 0) {
-          return
-        }
-      }
-      add(']')
-    } else {
-      const names = Object.keys(entry)
-      if (names.length > left) {
-        left = -1
-        return
-      }
-      add('{')
-      for (const name of names.sort()) {
-        addText(name)
-        add(':')
-        visit(entry[name], depth + 1)
-        add(',')
-        if (left < 0) {
-          return
-        }
-      }
-      add('}')
+      return false
     }
+    if (typeof entry !== 'object' || entry === null) {
+      return true
+    }
+    const inner = Array.isArray(entry) ? entry : Object.entries(entry).flat()
+    return inner.length <= left && inner.every((item) => fits(item, depth + 1))
   }
-  visit(value, 0)
-  return left < 0 ? null : parts.join('')
+  return fits(value, 0)
 }
 
 export function trajectoryInputFingerprint(key, input) {
   if (input === undefined) {
     return { unknown: 'not_reported' }
   }
-  const json = boundedJson(input)
-  return json === null
-    ? { unknown: 'input_too_large' }
-    : trajectoryFingerprint(key, 'tool-input', json)
+  if (!isBounded(input)) {
+    return { unknown: 'input_too_large' }
+  }
+  try {
+    return trajectoryFingerprint(key, 'tool-input', canonicalEffectInput(input))
+  } catch {
+    return { unknown: 'input_not_json' }
+  }
 }

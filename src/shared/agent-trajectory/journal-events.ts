@@ -82,7 +82,9 @@ function utcTime(milliseconds: number | null): Known<string> {
   return year >= 0 && year <= 9999 ? date.toISOString() : NOT_REPORTED
 }
 
-function turnOutcome(turn: AgentJournalTurnLifecycle): Known<TrajectoryOutcome> {
+export function turnOutcome(
+  turn: Pick<AgentJournalTurnLifecycle, 'turnId' | 'state' | 'outcome'>
+): Known<TrajectoryOutcome> {
   const verdict = agentTurnVerdict({
     state: turn.state,
     outcome: readAgentJournalTurnOutcome(turn)
@@ -93,7 +95,13 @@ function turnOutcome(turn: AgentJournalTurnLifecycle): Known<TrajectoryOutcome> 
   return verdict === 'unconfirmed' ? unknown('unverifiable') : verdict
 }
 
-function toolOutcome(call: AgentJournalToolCallItem, agent: string): Known<TrajectoryOutcome> {
+/** What decides how a stored call ended. */
+export type StoredCallEnd = Pick<
+  AgentJournalToolCallItem,
+  'name' | 'state' | 'endedAs' | 'output' | 'mcpIdentity' | 'exitCode'
+>
+
+export function toolOutcome(call: StoredCallEnd, agent: string): Known<TrajectoryOutcome> {
   if (call.state === 'completed') {
     // Codex gives a web search no status: the row settles once it names an action.
     return agent === 'codex' && call.name === 'web_search' ? NOT_REPORTED : 'success'
@@ -108,7 +116,7 @@ function toolOutcome(call: AgentJournalToolCallItem, agent: string): Known<Traje
 }
 
 /** A call its turn completed around also reads failed, and so does one that was declined. */
-function isFailureProven(call: AgentJournalToolCallItem, agent: string): boolean {
+function isFailureProven(call: StoredCallEnd, agent: string): boolean {
   if (agent !== 'codex' || call.mcpIdentity) {
     return call.output !== undefined
   }

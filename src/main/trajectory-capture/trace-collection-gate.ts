@@ -1,5 +1,7 @@
-// The one way in for live activity traces. It stays closed until the consent, redaction, retention
-// and deletion policy exists, and deliberately has no setting, variable or argument that opens it.
+// The one way in for live activity traces. It is closed, and deliberately has no setting, variable
+// or argument that opens it. Observe (`../trace-observation`) owns consent, keys, redaction,
+// retention and deletion, so what opens this has to deliver through its `ingest`. That refuses an
+// event without the scope handles its `openCollection` gives, which this grant can't carry yet.
 
 import type { TrajectoryConsumer } from '../../packages/plugin-sdk/trajectory'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'

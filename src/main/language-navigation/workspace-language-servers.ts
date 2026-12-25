@@ -4,17 +4,18 @@ import type {
   LanguagePartialReason
 } from '../../shared/plugins/language-navigation'
 import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
-import type { LanguageServersPort } from '../plugins/plugin-language-navigation'
 import { exclusionByName } from '../plugins/source-path-exclusion'
 import { listWorkingSources, type ListedSource } from '../plugins/source-workspace-listing'
-import type {
-  LanguageAnswer,
-  LanguageQuestion,
-  LanguageServerStart,
-  LanguageTarget,
-  LanguageWorkspace
+import {
+  isScriptFile,
+  type LanguageAnswer,
+  type LanguageQuestion,
+  type LanguageServerStart,
+  type LanguageTarget,
+  type LanguageWorkspace
 } from './language-question'
 import { forkLanguageServer, languageServerInstalled } from './language-server-fork'
+import type { LanguageServersPort } from './language-lease'
 import {
   LanguageServerProcess,
   type LanguageServerChannel,
@@ -27,8 +28,9 @@ const MAX_FAILURES = 2
 const FAILURE_PAUSE_MS = 60_000
 // One server covers both, since a project can mix them.
 const TYPESCRIPT_LANGUAGES = new Set(['typescript', 'javascript'])
-const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
 const COMPILER_INPUT = /\.(?:[cm]?[jt]sx?|json)$/i
+/** What decides how everything else is read, so it stays in however many files there are. */
+const PROJECT_SETTINGS = /(?:^|\/)(?:[jt]sconfig[^/]*|package)\.json$/i
 
 type StartServer = (
   start: Pick<LanguageServerStart, 'root' | 'configuration'>
@@ -47,6 +49,8 @@ type WorkspaceSources = {
   listing: SourceListing
   overlays: LanguageOverlay[]
   gaps: LanguagePartialReason[]
+  /** The walk of the workspace ended before it had seen everything. */
+  isWalkCut: boolean
 }
 
 const EMPTY_SERVER = { process: null, holders: 0, usedAt: 0, failures: 0, retryAt: 0 }
@@ -97,12 +101,12 @@ export class WorkspaceLanguageServers implements LanguageServersPort {
     signal: AbortSignal
   ): Promise<LanguageAnswer> {
     const { relativePath } = question.document
-    if (!SCRIPT_FILE.test(relativePath)) {
+    if (!isScriptFile(relativePath)) {
       return { status: 'unavailable', reason: 'unsupported_language' }
     }
     let sources: WorkspaceSources
     try {
-      sources = await readableSources(target.workspace, overlays, signal)
+      sources = await readableSources(target, relativePath, overlays, signal)
       // Its lease may be gone by now, and nobody would stop a server started for it.
       signal.throwIfAborted()
     } catch {
@@ -114,7 +118,12 @@ export class WorkspaceLanguageServers implements LanguageServersPort {
       sources.listing.paths.includes(path) ||
       sources.overlays.some((overlay) => overlay.relativePath === path)
     if (!readable(relativePath)) {
-      return { status: 'unavailable', reason: 'document_unavailable' }
+      const isUnseen =
+        sources.isWalkCut && exclusionByName(target.workspace.kind, relativePath) === null
+      return {
+        status: 'unavailable',
+        reason: isUnseen ? 'document_beyond_limit' : 'document_unavailable'
+      }
     }
     if (target.configuration !== null && !readable(target.configuration)) {
       return { status: 'unavailable', reason: 'configuration_unavailable' }
@@ -229,39 +238,57 @@ function serverKey({ workspace, configuration }: LanguageTarget): string {
   ])
 }
 
+const isCompilerInput = ({ relativePath, omitted }: ListedSource): boolean =>
+  !omitted && COMPILER_INPUT.test(relativePath)
+
+/** How much of its code a server would read: a workspace past the limits is never read whole. */
+export async function readableCode(
+  { kind, root }: LanguageWorkspace,
+  signal: AbortSignal
+): Promise<'none' | 'part' | 'all'> {
+  const listed = await listWorkingSources(kind, root, signal)
+  const isCut =
+    listed.some(({ omitted }) => omitted === 'limit') ||
+    listed.filter(isCompilerInput).length > SOURCE_SNAPSHOT_LIMITS.files
+  if (isCut) {
+    return 'part'
+  }
+  return listed.some((source) => isCompilerInput(source) && isScriptFile(source.relativePath))
+    ? 'all'
+    : 'none'
+}
+
 /** What the server may read right now, decided here so the server never judges its own access. */
 async function readableSources(
-  { kind, root }: LanguageWorkspace,
+  { workspace: { kind, root }, configuration }: LanguageTarget,
+  document: string,
   overlays: LanguageOverlay[],
   signal: AbortSignal
 ): Promise<WorkspaceSources> {
   const listed = await listWorkingSources(kind, root, signal)
   const gaps = new Set<LanguagePartialReason>()
-  const paths: string[] = []
-  const hash = createHash('sha256')
-  for (const { relativePath, omitted } of listed) {
-    if (omitted === 'limit' || omitted === 'unreadable') {
-      gaps.add(omitted === 'limit' ? 'file_limit' : 'unreadable_source')
-    }
-    if (omitted || !COMPILER_INPUT.test(relativePath)) {
-      continue
-    }
-    if (paths.length === SOURCE_SNAPSHOT_LIMITS.files) {
-      gaps.add('file_limit')
-      break
-    }
-    paths.push(relativePath)
-    hash.update(`${relativePath}\0`)
+  const isWalkCut = listed.some(({ omitted }) => omitted === 'limit')
+  if (listed.some(({ omitted }) => omitted === 'unreadable')) {
+    gaps.add('unreadable_source')
+  }
+  let paths = listed.filter(isCompilerInput).map(({ relativePath }) => relativePath)
+  if (isWalkCut || paths.length > SOURCE_SNAPSHOT_LIMITS.files) {
+    gaps.add('file_limit')
+  }
+  if (paths.length > SOURCE_SNAPSHOT_LIMITS.files) {
+    const isNeeded = (path: string) =>
+      path === document || path === configuration || PROJECT_SETTINGS.test(path)
+    const { needed = [], others = [] } = Object.groupBy(paths, (path) =>
+      isNeeded(path) ? 'needed' : 'others'
+    )
+    paths = [...needed, ...others].slice(0, SOURCE_SNAPSHOT_LIMITS.files).toSorted()
   }
   const admitted = admittedOverlays(kind, listed, overlays)
   if (admitted.length < overlays.length) {
     gaps.add('overlay_omitted')
   }
-  return {
-    listing: { paths, digest: hash.digest('hex') },
-    overlays: admitted,
-    gaps: [...gaps]
-  }
+  const digest = createHash('sha256').update(paths.join('\0')).digest('hex')
+  return { listing: { paths, digest }, overlays: admitted, gaps: [...gaps], isWalkCut }
 }
 
 /** A buffer over a file that is left out stays out too, or it would show that the file exists. */

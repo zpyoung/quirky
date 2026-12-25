@@ -3,14 +3,19 @@
 // action. The templates for coding work take plain data instead, and write the summary themselves.
 
 import { z } from 'zod'
-import { proseProblems } from './report-plain-text'
+import { proseProblems, recordClaimProblems } from './report-plain-text'
 import { benchmarkV1 } from './report-templates/benchmark-template'
-import type { CodingTemplate, DecisionDescriptor } from './report-templates/coding-template'
+import type {
+  CodingTemplate,
+  DecisionDescriptor,
+  DrawnTemplate
+} from './report-templates/coding-template'
 import { decisionV1 } from './report-templates/decision-template'
 import { planV1 } from './report-templates/plan-template'
 import type { RecordedChecks } from './report-templates/recorded-checks'
+import { progressV1, type RequestStanding } from './report-templates/request-progress'
 import { behaviorReviewV1, reviewV1 } from './report-templates/review-templates'
-import { line } from './report-templates/template-fields'
+import { line, reportedByAgent } from './report-templates/template-fields'
 import { isPlainObject, utf8Length } from '../view-spec/view-spec-check-state'
 import {
   MAX_COLUMNS,
@@ -38,9 +43,15 @@ export const REPORT_TEMPLATE_IDS = [
   'review.v1',
   'behavior-review.v1',
   'plan.v1',
-  'benchmark.v1'
+  'benchmark.v1',
+  'progress.v1'
 ] as const
 export type ReportTemplateId = (typeof REPORT_TEMPLATE_IDS)[number]
+
+/** Quirky keeps a report of these current: one request has one card of it, shown again in place. */
+const KEPT_CURRENT: readonly ReportTemplateId[] = ['progress.v1', 'benchmark.v1']
+export const isKeptCurrent = (template: ReportTemplateId): boolean =>
+  KEPT_CURRENT.includes(template)
 
 /** The template of a report that was shown, as the model wrote it. */
 export function reportTemplate(report: unknown): ReportTemplateId {
@@ -113,12 +124,24 @@ function fromMetrics(content: unknown, path: string): SectionNode {
   return { node: { type: 'stack', children: rows } }
 }
 
+/** The agent's own word on how things stand, so no row may read like a check Quirky recorded. */
+function fromStatus(content: unknown, path: string): SectionNode {
+  const list = fromList('status-list', 'items')(content, path)
+  const rows = z.array(z.object({ label: z.string(), detail: z.string().optional() }))
+  const errors = (rows.safeParse(content).data ?? []).flatMap(({ label, detail = '' }, at) =>
+    Object.entries({ label, detail }).flatMap(([field, text]) =>
+      recordClaimProblems(text).map((message) => ({ path: `${path}[${at}].${field}`, message }))
+    )
+  )
+  return 'node' in list && errors.length > 0 ? { errors } : list
+}
+
 const SECTION_CONTENT = {
   metrics: fromMetrics,
   table: fromFields('table'),
   comparison: fromFields('matrix'),
   code: fromFields('code'),
-  status: fromList('status-list', 'items'),
+  status: fromStatus,
   files: fromList('file-map', 'entries')
 } as const
 
@@ -168,13 +191,29 @@ function reportV1({ title, sections }: ReportEnvelope): SectionNode | { spec: Vi
     return { errors }
   }
   const children = nodes.flatMap((node) => ('node' in node ? [node.node] : []))
+  if (sections.some((section) => section.status !== undefined)) {
+    children.push({ type: 'kv', props: { items: [reportedByAgent()] } })
+  }
   return { spec: { title, root: { type: 'stack', children } } }
 }
+
+const plainTitle = line.refine(
+  (title) => title.length <= MAX_TITLE_LENGTH,
+  'must be at most 120 characters'
+)
+const FROM_THE_RECORD = 'is filled in by Quirky from what it recorded; leave it out'
+const progressEnvelopeSchema = z.strictObject({
+  template: z.literal('progress.v1'),
+  title: plainTitle,
+  data: z.never({ error: FROM_THE_RECORD }).optional(),
+  summary: z.never({ error: FROM_THE_RECORD }).optional(),
+  sections: z.never({ error: FROM_THE_RECORD }).optional()
+})
 
 const WRITTEN_BY_QUIRKY = 'is written by this template from data; leave it out'
 const codingEnvelopeSchema = z.strictObject({
   template: z.enum(REPORT_TEMPLATE_IDS),
-  title: line.refine((title) => title.length <= MAX_TITLE_LENGTH, 'must be at most 120 characters'),
+  title: plainTitle,
   data: z.unknown().refine((data) => data !== undefined, 'is required'),
   summary: z.never({ error: WRITTEN_BY_QUIRKY }).optional(),
   sections: z.never({ error: WRITTEN_BY_QUIRKY }).optional()
@@ -186,7 +225,7 @@ const CODING_TEMPLATES = {
   'behavior-review.v1': behaviorReviewV1,
   'plan.v1': planV1,
   'benchmark.v1': benchmarkV1
-} as const satisfies Record<Exclude<ReportTemplateId, 'report.v1'>, CodingTemplate>
+} as const satisfies Record<Exclude<ReportTemplateId, 'report.v1' | 'progress.v1'>, CodingTemplate>
 
 function fieldPath(path: readonly PropertyKey[]): string {
   const joined = path
@@ -211,14 +250,39 @@ function refused(errors: readonly ViewValidationError[]): AdaptedReport {
 function adaptCoding(
   raw: Record<string, unknown>,
   template: keyof typeof CODING_TEMPLATES,
-  recorded: RecordedChecks
+  recorded: RecordedChecks,
+  standing: RequestStanding | null
 ): AdaptedReport {
   const envelope = codingEnvelopeSchema.safeParse(raw)
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
   const { title, data } = envelope.data
-  const drawn = CODING_TEMPLATES[template](data, recorded)
+  return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
+}
+
+const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
+
+function adaptProgress(
+  raw: Record<string, unknown>,
+  recorded: RecordedChecks,
+  standing: RequestStanding | null
+): AdaptedReport {
+  const envelope = progressEnvelopeSchema.safeParse(raw)
+  return envelope.success
+    ? adaptDrawn(
+        'progress.v1',
+        envelope.data.title,
+        progressV1(recorded, standing ?? NOTHING_KNOWN_YET)
+      )
+    : refused(named(envelope.error.issues))
+}
+
+function adaptDrawn(
+  template: ReportTemplateId,
+  title: string,
+  drawn: DrawnTemplate
+): AdaptedReport {
   if (!drawn.ok) {
     return refused(named(drawn.issues, ['data']))
   }
@@ -235,8 +299,13 @@ function adaptCoding(
 }
 
 /** The view and summary of a report an agent wrote, or what is wrong with each of its fields.
- *  `recorded` is what Quirky knows of the chat's checks, for the templates that name some. */
-export function adaptReport(raw: unknown, recorded: RecordedChecks = null): AdaptedReport {
+ *  `recorded` is what Quirky knows of the chat's checks, for the templates that name some, and
+ *  `standing` of the request a card is kept current for. */
+export function adaptReport(
+  raw: unknown,
+  recorded: RecordedChecks = null,
+  standing: RequestStanding | null = null
+): AdaptedReport {
   if (!isPlainObject(raw)) {
     return refused([{ path: 'report', message: 'must be an object' }])
   }
@@ -246,15 +315,21 @@ export function adaptReport(raw: unknown, recorded: RecordedChecks = null): Adap
     return refused([{ path: 'report', message: `is ${bytes} bytes; the limit is ${most}` }])
   }
   const template = reportTemplate(raw)
+  if (template === 'progress.v1') {
+    return adaptProgress(raw, recorded, standing)
+  }
   if (template !== 'report.v1') {
-    return adaptCoding(raw, template, recorded)
+    return adaptCoding(raw, template, recorded, standing)
   }
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
   const { summary } = envelope.data
-  const problems = proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  const problems = [...recordClaimProblems(summary), ...proseProblems(summary)].map((message) => ({
+    path: 'summary',
+    message
+  }))
   const drawn = reportV1(envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])

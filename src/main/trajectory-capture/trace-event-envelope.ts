@@ -8,6 +8,7 @@ import {
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
 import { trajectoryFingerprint } from '../../packages/plugin-sdk/trajectory-fingerprint'
+import { plainToken } from '../../shared/agent-trajectory/trajectory-token'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 
 /** One continuous history of one agent: its chat, and the agent's own session as the attempt. */
@@ -26,13 +27,12 @@ export type TraceProducer = {
   producerVersion: string | null
 }
 
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 /** What a harness may say about itself; the host writes launches. */
 const HARNESS_FACTS = ['usage', 'tool', 'child', 'edit', 'compaction', 'intervention', 'settlement']
 
 /** An ID the event format has no room for travels as its fingerprint. */
 export function traceToken(key: string, value: string): string {
-  return TOKEN.test(value) ? value : trajectoryFingerprint(key, 'identifier', value)
+  return plainToken(value) ?? trajectoryFingerprint(key, 'identifier', value)
 }
 
 export function traceEventId(attempt: TraceAttempt, name: string): string {

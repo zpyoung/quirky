@@ -92,6 +92,8 @@ function earlierCalls(context, toolName, toolCallId) {
     .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
 }
 
+const isWanted = ({ isUseful }) => isUseful?.() !== false
+
 class HostLink {
   constructor(modules, pi) {
     this.pi = pi
@@ -139,7 +141,7 @@ class HostLink {
    *  one, and never says that another had the name. */
   syncTool(offer, runStarts = false) {
     const { id, tool, inPi } = offer
-    const isOn = this.on?.has(id) ?? false
+    const isOn = (this.on?.has(id) ?? false) && isWanted(tool)
     if (inPi === 'name-taken') {
       offer.inPi = isOn ? inPi : undefined
       return
@@ -160,7 +162,13 @@ class HostLink {
     }
   }
 
-  piTool({ onNameTaken: _onNameTaken, execute, ...definition }) {
+  piTool({
+    onNameTaken: _taken,
+    isUseful: _useful,
+    isOptional: _optional,
+    execute,
+    ...definition
+  }) {
     return {
       ...definition,
       // Two at once could each ask about the other.
@@ -192,12 +200,15 @@ class HostLink {
     }
   }
 
-  offeredTools() {
+  offeredTools(isIncluded = () => true) {
     const inPi = this.pi.getAllTools().map(({ name }) => name)
     return this.tools
       .filter(
         ({ id, inPi: state, tool }) =>
-          this.isOn(id) && (state ? state !== 'name-taken' : !inPi.includes(tool.name))
+          this.isOn(id) &&
+          isWanted(tool) &&
+          isIncluded(tool) &&
+          (state ? state !== 'name-taken' : !inPi.includes(tool.name))
       )
       .map(({ tool }) => tool.name)
   }
@@ -547,6 +558,7 @@ export function harnessExtension(modules) {
             },
             offerTool: (tool) => link.tools.push({ id, tool }),
             offeredTools: () => link.offeredTools(),
+            optionalTools: () => link.offeredTools(({ isOptional }) => isOptional === true),
             showStatus: (text) => {
               // An answer that arrives after the module was turned off must not bring its line back.
               if (text === null || link.isOn(id)) {

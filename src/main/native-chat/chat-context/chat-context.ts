@@ -164,6 +164,10 @@ export class ChatContext {
   forget(sessionId: string): void {
     this.records.forget(sessionId)
   }
+
+  forgetWorkspace(workspaceId: string): void {
+    this.records.forgetWorkspace(workspaceId)
+  }
 }
 
 function lastReport(reports: readonly unknown[]): ContextRequestReport | null {
