@@ -62,6 +62,48 @@ test('packed pipelines plugin runs independently for library, revisions, and his
   })
   assert.equal(created.revision, 1)
 
+  // Exact copies are approved for a stage from what Project Resources offers, and only on this computer.
+  const copy = {
+    provider: 'quirky.project-resources',
+    id: 'inp_1',
+    revision: 'binding:1:1',
+    digest: 'd'.repeat(64),
+    required: true
+  }
+  const offering = {
+    ...context,
+    requests: {
+      send: async ({ name, input }) => {
+        assert.deepEqual([name, input], ['inputs.list', {}])
+        const { id, revision, digest } = copy
+        const origin = { kind: 'snippet', workspace: null, lines: null, uncommitted: null }
+        const item = { id, revision, digest, label: 'Limits', origin, characters: 9, capturedAt: 1 }
+        const value = { items: [item], total: 1, nextCursor: null }
+        return { available: true, result: { ok: true, value } }
+      }
+    }
+  }
+  const copiesView = { projectKey, view: 'exact-copies' }
+  const offered = await invoke('panel.read', offering, copiesView)
+  assert.deepEqual([offered.status, offered.copies[0].label], ['ready', 'Limits'])
+  const phone = { kind: 'paired-device', subject: 'phone', projectKeys: [projectKey] }
+  assert.deepEqual(await invoke('panel.read', { ...offering, invocation: phone }, copiesView), {
+    status: 'other-computer'
+  })
+  const place = {
+    id: 'release-check',
+    stageId: created.definition.stages[0].id,
+    side: 'stage'
+  }
+  const change = async (action, payload) =>
+    invoke('panel.action', context, { projectKey, action, payload: { ...place, ...payload } })
+  await change('definition.setHandoff', { policy: 'clean', expectedRevision: 1 })
+  const named = await change('definition.setHandoffCopies', {
+    resources: [copy],
+    expectedRevision: 2
+  })
+  assert.deepEqual(named.definition.stages[0].handoff, { policy: 'clean', resources: [copy] })
+
   // Sibling plugin export matches plugins/issues definitions.list and workflows.catalog contracts.
   const pluginCtx = {
     ...context,

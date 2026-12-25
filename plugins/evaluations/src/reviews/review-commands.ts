@@ -12,26 +12,20 @@ import {
   type WithProjectDb
 } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
-import { EXPERIMENT_PARTITIONS } from '../dataset/dataset-experiments'
+import { behaviorSample } from '../seeds/behavior-sample'
 import { sampleComparison } from '../seeds/sample-comparison'
 import type { EvaluationsDb } from '../store/evaluations-db'
-import type { ReportedFinding } from './finding-groups'
+import { decideClaim, judgeBehavior } from './claim-judgement'
 import { recordedReviewer } from './recorded-reviewer'
-import { decideFinding, judgeExperiment, nextUndecided } from './review-judgement'
-import { parseReviewPlan, type ReviewPlan } from './review-plan'
-import { reviewResults, type ReviewResults } from './review-results'
+import { decideFinding, judgeExperiment } from './review-judgement'
+import { parseReviewPlan } from './review-plan'
+import { describeExperiment, readExperiment, readReviewedCase, readUndecided } from './review-reads'
 import { ReviewRuns } from './review-runs'
-import { scoreArm, type ArmMetrics } from './review-scoring'
-import { ReviewStore, type ReviewExperiment } from './review-store'
+import { ReviewStore } from './review-store'
 import { REPORT_FILE } from './reviewer-brief'
 import { sessionFolders, sessionRefusals, sessionReviewer } from './session-reviewer'
 
-const CASE_PAGE = 20
-const FINDING_PAGE = 20
 const EXPERIMENT_LIMIT = 50
-const TEXT_SHOWN = 600
-const REQUIREMENTS_SHOWN = 6000
-const DEFECTS_SHOWN = 20
 const PANEL_WAIT_MS = 5000
 const ADVANCE_MS = 20_000
 
@@ -61,7 +55,12 @@ const decision = {
 }
 const actInput = z.discriminatedUnion('action', [
   z.strictObject({ projectKey, action: z.literal('add'), uploadId: z.string().min(1).max(64) }),
-  z.strictObject({ projectKey, action: z.literal('add-sample') }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('add-sample'),
+    /** An older panel names none and means the first. */
+    sample: z.enum(['reviewers', 'behavior']).optional()
+  }),
   z.strictObject({
     projectKey,
     action: z.literal('approve'),
@@ -71,6 +70,16 @@ const actInput = z.discriminatedUnion('action', [
   }),
   z.strictObject({ projectKey, action: z.literal('continue'), reviewId }),
   z.strictObject({ projectKey, action: z.literal('stop'), reviewId }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('decide-claim'),
+    reviewId,
+    groupId: z.string().max(64),
+    correct: z.boolean(),
+    /** Empty when it is about none of them. */
+    expectedIds: z.array(z.string().max(64)).max(20),
+    note
+  }),
   z.discriminatedUnion('verdict', [
     z.strictObject({ ...decision, verdict: z.enum(['new-defect', 'false-alarm']) }),
     z.strictObject({ ...decision, verdict: z.literal('defect'), defectId: z.string().max(64) })
@@ -79,6 +88,7 @@ const actInput = z.discriminatedUnion('action', [
 
 const advancing = new Map<string, Promise<unknown>>()
 const stopping = new Set<string>()
+const isWorking = (wanted: string) => advancing.has(wanted)
 
 export function resetReviews(): void {
   advancing.clear()
@@ -175,183 +185,6 @@ export async function continueReviews(
   }
 }
 
-function describeExperiment(
-  { partitions }: Datasets,
-  store: ReviewStore,
-  { plan, ...experiment }: ReviewExperiment
-) {
-  const { runner, arms, repeats, purpose } = plan
-  const [freeze] = partitions.list()
-  const members =
-    freeze?.members.filter(({ partition }) => partition === EXPERIMENT_PARTITIONS[purpose]) ?? []
-  const reviews = store.reviews(experiment.reviewId)
-  return {
-    ...experiment,
-    name: plan.name,
-    purpose,
-    runner: runner.kind,
-    source: runner.kind === 'recorded' ? runner.source : null,
-    armNames: arms.map(({ name }) => name),
-    planned: experiment.experimentId ? reviews.length : members.length * arms.length * repeats,
-    done: reviews.filter(({ state }) => state === 'completed' || state === 'incomplete').length,
-    working: advancing.has(experiment.reviewId)
-  }
-}
-
-function describePlan({ arms, change, repeats, eligible, rubric, budget }: ReviewPlan) {
-  return {
-    arms: arms.map(({ skills, ...arm }) => ({
-      ...arm,
-      skills: skills.map(({ name, revision }) => ({ name, revision }))
-    })),
-    change,
-    repeats,
-    eligible,
-    rubric,
-    budget
-  }
-}
-
-const clip = (text: string | null, shown = TEXT_SHOWN) =>
-  text && text.length > shown ? `${text.slice(0, shown)}…` : text
-
-/** Until every finding is decided, these would tell whose it is to whoever decides. */
-function blinded(metrics: ArmMetrics) {
-  return {
-    ...metrics,
-    cleanFalsePositives: null,
-    cleanUndecided: null,
-    unresolved: null,
-    duplicates: null
-  }
-}
-
-function shownResults(results: ReviewResults) {
-  return results.undecided === 0
-    ? results
-    : {
-        ...results,
-        arms: results.arms.map(({ all, eligible, ...arm }) => ({
-          ...arm,
-          all: blinded(all),
-          eligible: eligible && blinded(eligible)
-        })),
-        panels: results.panels.map(({ smaller, larger, ...panel }) => ({
-          ...panel,
-          smaller: { ...smaller, cleanFalsePositives: null },
-          larger: { ...larger, cleanFalsePositives: null }
-        }))
-      }
-}
-
-function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, from: number) {
-  const experiment = store.get(wanted)
-  const judged = judgeExperiment(datasets.experiments, store, experiment)
-  const { plan } = experiment
-  const byTitle = [...judged.cases].sort(
-    (a, b) => a.title.localeCompare(b.title) || b.label.localeCompare(a.label)
-  )
-  return {
-    experiment: describeExperiment(datasets, store, experiment),
-    plan: describePlan(plan),
-    results: experiment.experimentId ? shownResults(reviewResults(experiment, judged)) : null,
-    offset: from,
-    pageSize: CASE_PAGE,
-    caseCount: judged.cases.length,
-    cases: byTitle.slice(from, from + CASE_PAGE).map((item) => ({
-      taskId: item.taskId,
-      title: item.title,
-      label: item.label,
-      eligible: item.eligible,
-      // Not by reviewer, so that whoever decides doesn't learn whose finding it is.
-      undecided: judged.groups.filter(
-        ({ taskId, verdict }) => taskId === item.taskId && verdict === 'unresolved'
-      ).length,
-      arms: plan.arms.map(({ id }) => {
-        const { recall, falseAlarms, completed, planned, incomplete, time, spend } = scoreArm(
-          [item],
-          judged.reviews.filter(({ taskId, armId }) => taskId === item.taskId && armId === id)
-        )
-        return {
-          armId: id,
-          recall,
-          falseAlarms,
-          completed,
-          planned,
-          incomplete,
-          medianMs: time.medianMs,
-          spend
-        }
-      })
-    }))
-  }
-}
-
-function readReviewedCase(
-  { experiments }: Datasets,
-  store: ReviewStore,
-  wanted: string,
-  taskId: string,
-  from: number
-) {
-  const experiment = store.get(wanted)
-  const { cases, groups, reviews } = judgeExperiment(experiments, store, experiment)
-  const found = cases.find((item) => item.taskId === taskId)
-  if (!found) {
-    throw new DatasetProblem('task_not_found')
-  }
-  const inputs = store.reviews(wanted).filter((review) => review.taskId === taskId)
-  const about = groups.filter((group) => group.taskId === taskId)
-  const isUndecided = about.some(({ verdict }) => verdict === 'unresolved')
-  const caught = new Set(
-    about.filter(({ verdict }) => verdict === 'defect').map(({ target }) => target)
-  )
-  return {
-    taskId,
-    armNames: Object.fromEntries(experiment.plan.arms.map(({ id, name }) => [id, name])),
-    caseKey: found.caseKey,
-    title: found.title,
-    label: found.label,
-    // One entry, unless something went wrong: every review reads the same commit.
-    inputs: [...new Set(inputs.flatMap(({ input }) => input?.commit ?? []))],
-    defects: found.knownDefects.slice(0, DEFECTS_SHOWN).map((defect) => ({
-      ...defect,
-      expected: clip(defect.expected),
-      observed: clip(defect.observed),
-      caught: caught.has(defect.id)
-    })),
-    reviews: reviews
-      .filter((review) => review.taskId === taskId)
-      .map(({ armId, repeat, outcome, reason, durationMs, spend, findings }) => ({
-        armId,
-        repeat,
-        outcome,
-        reason,
-        durationMs,
-        spend,
-        findings: isUndecided ? null : findings.length
-      }))
-      .sort((a, b) => a.repeat - b.repeat || a.armId.localeCompare(b.armId)),
-    findingCount: about.length,
-    offset: from,
-    pageSize: FINDING_PAGE,
-    findings: about.slice(from, from + FINDING_PAGE).map(({ finding, reports, ...group }) => ({
-      ...group,
-      reports: group.verdict === 'unresolved' ? null : reports,
-      ...shownFinding(finding)
-    }))
-  }
-}
-
-function shownFinding(finding: ReportedFinding) {
-  return {
-    ...finding,
-    expected: clip(finding.expected),
-    observed: clip(finding.observed),
-    reproduction: clip(finding.reproduction)
-  }
-}
-
 export function readReviews(
   context: DatasetContext,
   rawInput: unknown,
@@ -376,31 +209,14 @@ export function readReviews(
             experiments: store
               .list()
               .slice(0, EXPERIMENT_LIMIT)
-              .map((experiment) => describeExperiment(datasets, store, experiment))
+              .map((experiment) => describeExperiment(datasets, store, experiment, isWorking))
           }
         case 'experiment':
-          return readExperiment(datasets, store, input.reviewId, input.offset)
+          return readExperiment(datasets, store, input.reviewId, input.offset, isWorking)
         case 'case':
           return readReviewedCase(datasets, store, input.reviewId, input.taskId, input.offset)
-        case 'undecided': {
-          const experiment = store.get(input.reviewId)
-          const { remaining, next } = nextUndecided(
-            experiment,
-            judgeExperiment(datasets.experiments, store, experiment)
-          )
-          return {
-            remaining,
-            next: next && {
-              ...next,
-              requirements: clip(next.requirements, REQUIREMENTS_SHOWN),
-              defects: next.defects.slice(0, DEFECTS_SHOWN).map((defect) => ({
-                ...defect,
-                expected: clip(defect.expected),
-                observed: clip(defect.observed)
-              }))
-            }
-          }
-        }
+        case 'undecided':
+          return readUndecided(datasets, store, input.reviewId)
       }
     })
   )
@@ -448,7 +264,9 @@ export async function changeReviews(
           const plan =
             input.action === 'add'
               ? parseReviewPlan(uploads.take(`${project}/${input.uploadId}`, 'invalid_plan'))
-              : sampleComparison
+              : input.sample === 'behavior'
+                ? behaviorSample()
+                : sampleComparison
           const refusals = plan.runner.kind === 'sessions' ? sessionRefusals(context.contracts) : []
           return { reviewId: store.add(plan, refusals, by) }
         }
@@ -465,6 +283,15 @@ export async function changeReviews(
               ? { verdict: input.verdict, defectId: input.defectId, note: input.note }
               : { verdict: input.verdict, note: input.note }
           decideFinding(store, experiment, judged, input.groupId, ruling, by)
+          return { ok: true }
+        }
+        case 'decide-claim': {
+          const experiment = store.get(input.reviewId)
+          const judged = judgeExperiment(datasets.experiments, store, experiment)
+          const behavior = judgeBehavior(datasets.experiments, store, experiment) ?? { claims: [] }
+          const { groupId, correct, expectedIds, note: why } = input
+          const ruling = { correct, expectedIds, note: why }
+          decideClaim(store, experiment, judged, behavior, groupId, ruling, by)
           return { ok: true }
         }
       }

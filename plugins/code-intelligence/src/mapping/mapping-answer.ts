@@ -41,11 +41,11 @@ export function hostRefusal(error: unknown): string | null {
  * Runs one question and turns every failure into a fixed word. The message of a schema, a parser or
  * the database can quote a brief, a rationale or a path, so it goes no further than this.
  */
-export async function answerMapping(
+export async function answerMapping<Answer = MappingAnswer>(
   context: IndexContext,
   open: OpenIndex,
-  run: (question: MappingQuestion) => Promise<MappingAnswer>
-): Promise<MappingAnswer> {
+  run: (question: MappingQuestion) => Promise<Answer | MappingAnswer>
+): Promise<Answer | MappingAnswer> {
   const { projectKey } = questionOf(context, open)
   try {
     return await run({ context, open, projectKey })

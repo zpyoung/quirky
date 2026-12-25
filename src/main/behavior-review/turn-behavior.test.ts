@@ -182,6 +182,19 @@ it('names two writers and a reverted change without saying who wrote what', asyn
   expect(summary).toContain('Some of these changes were reverted after the turn.')
 })
 
+it('puts the requirements after everything it says about the turn', async () => {
+  const { settled } = harness({
+    answers: { find_verification_gaps: () => ({ status: 'refused', reason: 'objective_needed' }) }
+  })
+  const { behavior } = await settled()
+  expect(behavior).toMatchObject({ requirements: { state: 'objective_needed' } })
+  const lines = behavior.state === 'ready' ? behavior.summary.split('\n') : []
+  expect(lines.at(-1)).toBe(
+    'This workspace has several objectives. Open System Explorer to choose one.'
+  )
+  expect(lines.at(-2)).toContain('It doesn’t show who made each change.')
+})
+
 it.each([
   ['a reviewed turn whose snapshots aged out', changes(), true],
   ['a turn marked as expired', changes({ review: { ...reviewed, viewOnly: 'expired' } }), false],

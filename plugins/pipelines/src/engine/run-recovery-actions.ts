@@ -80,7 +80,9 @@ function needsLiveScope({ subject, cause }: RecoveryItem): boolean {
   return (
     cause === 'question_sending' ||
     subject.kind === 'stage-check' ||
-    (subject.kind === 'stage-launch' && cause !== 'start_not_confirmed')
+    (subject.kind === 'stage-launch' &&
+      cause !== 'start_not_confirmed' &&
+      cause !== 'earlier_start_not_confirmed')
   )
 }
 

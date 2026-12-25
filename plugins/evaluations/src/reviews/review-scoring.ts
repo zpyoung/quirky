@@ -1,6 +1,6 @@
 import type { CaseFacts } from '../dataset/evaluation-case'
 import { median, totalCost, type CostTotal } from '../overview/run-overview'
-import type { Spend } from './review-plan'
+import type { Spend, Tokens } from './review-plan'
 import type { Finding } from './review-report'
 
 type Severity = Finding['severity']
@@ -31,6 +31,7 @@ export type ScoredReview = {
   findings: Judged[]
   durationMs: number | null
   spend: Spend
+  tokens: Tokens
 }
 
 /** `of` is the denominator. With none there is no share, which isn't the same as zero. */
@@ -111,7 +112,8 @@ function repeatSpread(cases: Cases, completed: readonly ScoredReview[]) {
       )
     )
     .filter(({ of }) => of > 0)
-    .sort((a, b) => a.count / a.of - b.count / b.of)
+    // Repeats finish in a random order, so equal shares need an order of their own.
+    .sort((a, b) => a.count / a.of - b.count / b.of || a.of - b.of)
   const [lowest, highest] = [shares[0], shares.at(-1)]
   const repeated = [...cases.values()].flatMap(({ taskId, defects }) => {
     const seen = completed.filter((review) => review.taskId === taskId)

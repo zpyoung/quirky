@@ -238,6 +238,18 @@ export class ObjectiveStoreRequirementVerification {
     })
   }
 
+  /** Whether any review was ever recorded. Without one, the workspace needs no reading. */
+  hasVerdicts(watcherId: string): boolean {
+    return (
+      oneRow(
+        this.database
+          .connection()
+          .prepare('SELECT requirement_id FROM requirement_verdict WHERE watcher_id = ? LIMIT 1'),
+        watcherId
+      ) !== undefined
+    )
+  }
+
   /** Newest first. */
   verdicts(watcherId: string): RequirementVerdictRecord[] {
     return allRows<{

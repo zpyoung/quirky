@@ -254,6 +254,33 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
 
 A paired device sees only counts, and whether some history is missing.
 
+## Behavior drift
+
+The overview has a section that sets recorded runs beside independent reviews. It needs
+[Code Intelligence](../code-intelligence/README.md) in the same project, and rules that a person
+confirmed there for recorded runs. Without it, or with a version that can't count, the section says so
+and everything else works as before. Version 1.6.0 adds this request, so Quirky asks you to approve the
+plugin again.
+
+Nothing is asked until you press **Check now**, because the answer can take up to 20 seconds. The
+numbers are counted per rule and cover running objectives:
+
+| In the panel                                        | Runs of the saved files | Current independent review |
+| --------------------------------------------------- | ----------------------- | -------------------------- |
+| The review also found this requirement unmet        | Disagree with the rule  | Partly met or not met      |
+| The review found it met                             | Disagree with the rule  | Verified                   |
+| Nothing seen in runs, but the review found it unmet | Show no disagreement    | Partly met or not met      |
+
+**Not known** is every other rule that lacks a comparable run or a current review. A failed review of a
+requirement with several scenarios counts there too, because it may have failed another one. A rule in
+none of the four numbers shows no disagreement and was verified.
+
+A review judges a whole requirement, so it may have found something else than the runs show. These
+numbers don't measure how often a finding is right.
+
+Evaluations gets these numbers, a time and whether every rule was counted, and refuses an answer that
+holds anything else. It gets no code, spans, names or text, stores nothing, and changes no verdict.
+
 ## Datasets
 
 A case is work to do, plus hidden tests that judge it. **Datasets** lists the cases of a project
@@ -346,6 +373,30 @@ labels, defects and reference solutions. Any agent with a checkout of Quirky can
 models may be trained on them. Quirky records that on the cases and on private imports that are
 nearly the same as one. They are good for development and for trying out the tools, and can never
 support a release claim. Never commit a private holdout to a repository.
+
+### Behaviour-review cases
+
+`src/seeds/behavior-cases.ts` has eight more, for asking whether records of what a change does to
+behaviour help a reviewer. Each case lists every such change and the records that would state it.
+
+| Family              | Cases              | What changes                                                       |
+| ------------------- | ------------------ | ------------------------------------------------------------------ |
+| `plugin-list-retry` | Defect and control | How often Quirky asks again for a list of plugins it couldn't read |
+| `listener-failure`  | Defect and control | What happens to the other listeners when one fails                 |
+| `ipc-sender-guard`  | Defect and control | A new IPC channel, without and with a check of the sender          |
+| `moved-function`    | Control            | Nothing. A function has another name and another file              |
+| `moved-guard`       | Control            | Nothing for its users. A check moved from a function to its caller |
+
+The first family is historical: the file before #1319, as #1319 left it, and as #1348 left it. Both
+pull requests are merged. The defect came out of a review, and no incident with users is known. The
+other families are synthetic. These answers are public too.
+
+The hidden test of `plugin-list-retry` runs the TypeScript file as it is. Where Node can't read
+TypeScript, the case has no result and can't be verified.
+
+`src/seeds/behavior-records.json` holds what Code Intelligence says about each case. Its
+[`compare:cases` command](../code-intelligence/README.md#independent-build-and-verification) writes
+that file. It was never edited by hand, and the expected changes were written before it first ran.
 
 ### Removing sensitive text
 
@@ -485,6 +536,195 @@ recomputes it. Both findings that no rule could place were decided to be false a
 
 There, adding the second reviewer to the first finds 1 more defect and raises 1 more false alarm in
 the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
+
+### With and without behaviour records
+
+A comparison can ask whether a reviewer finds more when it also gets records of what the change does
+to behaviour. The **behaviour-review sample** does so for the
+[behaviour-review cases](#behaviour-review-cases) in the development partition. It is scripted, so it
+measures nothing about real reviewers. The
+[initial report](#behaviour-records-initial-report) shows its result.
+
+- Both reviewers get the same change and the same prompt. Only the second one also gets the records.
+- Approval is refused when a case has no record, when a record was made from other code, or when it
+  contains a hidden answer. The page names the cases.
+- The plan shows the criteria before the first review starts. Meeting them changes no setting:
+  behaviour records stay optional.
+
+Reviewers also say what the change does. After the findings, **Decide about claims** asks whether each
+of these claims is correct and which expected changes it is about. A claim is never a catch or a false
+alarm. One that states as a fact what only happens under a condition is wrong. The page doesn't say who
+made the claim, and the rest of the report appears once every finding and claim is decided.
+
+The report then compares both reviewers over the same rounds: defects gained and lost, false alarms,
+time with preparation, tokens and cost, correct and wrong claims, and expected changes that nobody
+mentioned, also by category.
+
+Running the same recorded plan on the same cases again gives the same report, in any order. Only
+**Earlier comparisons of these cases** can differ. It isn't part of the report: it counts the other
+comparisons in this project that had finished a review of these cases before this one ended, so
+running a plan again adds one. For agents that were started on validation cases, one or more makes
+the outcome inconclusive.
+
+### Behaviour records: initial report
+
+> **Three separate parts, never added together.** The first measures the program that makes the records.
+> The second is a script written by hand. The third is a small comparison with real reviewers, run
+> outside Quirky.
+
+#### Measured: what the records say about the built-in cases
+
+Code Intelligence compared the two versions of each
+[behaviour-review case](#behaviour-review-cases). A test recomputes these tables from
+[`src/seeds/behavior-records.json`](src/seeds/behavior-records.json).
+
+| Comparer          | Extractor version | Commit       | CI run |
+| ----------------- | ----------------- | ------------ | ------ |
+| `behavior-diff@2` | 7                 | `047b322589` | None   |
+
+| Case                        | Changes in the record | Left out | Gaps | Expected changes covered | Characters added | Preparation |
+| --------------------------- | --------------------- | -------- | ---- | ------------------------ | ---------------- | ----------- |
+| `plugin-list-retry` defect  | 15                    | 13       | 2    | 4/4                      | 46,775           | 208 ms      |
+| `plugin-list-retry` control | 7                     | 23       | 2    | 3/3                      | 29,272           | 154 ms      |
+| `listener-failure` defect   | 1                     | 0        | 2    | 2/2                      | 2,628            | 22 ms       |
+| `listener-failure` control  | 1                     | 0        | 2    | 1/1                      | 2,805            | 16 ms       |
+| `ipc-sender-guard` defect   | 2                     | 0        | 2    | 1/2                      | 3,453            | 22 ms       |
+| `ipc-sender-guard` control  | 2                     | 0        | 2    | 1/1                      | 4,276            | 19 ms       |
+| `moved-function` control    | 4                     | 0        | 2    | 0/0                      | 5,839            | 20 ms       |
+| `moved-guard` control       | 4                     | 0        | 2    | 1/1                      | 6,584            | 18 ms       |
+| All 8 cases                 | 36                    | 36       | 16   | 13/14                    | 101,632          | 479 ms      |
+
+- **Covered** means that a record names the right kind of change at the right place. It doesn't mean
+  that a reader understands it correctly. For the `plugin-list-retry` control the record says that the
+  retry limit went from 2 to 4. That holds only for a plugin that failed: a list that couldn't be read
+  has no limit any more. The change counts as covered although the record suggests the opposite.
+- The one that isn't covered is the missing check in the `ipc-sender-guard` defect. A record says what
+  changed, and can't say that something should be there.
+- **Left out** are changes that didn't fit the 48,000 characters a record may have.
+- Both gaps of a case are its `package.json` before and after the change, which isn't compared.
+- **Preparation** indexes both versions and compares them, once for each case. It was timed on a shared
+  development computer with 4 cores, not in CI. Each CI run makes the records again, fails if they say
+  anything else, and keeps its own times in `code-intelligence-cases.json`.
+
+#### Scripted: what a comparison looks like
+
+> **Scripted.** These reports, times, tokens and costs were written by hand, and so was a preparation
+> time of 2 seconds for each case. They say nothing about real reviewers.
+
+The plan is [`src/seeds/behavior-sample.ts`](src/seeds/behavior-sample.ts), and the full result is
+[`src/seeds/behavior-sample.results.json`](src/seeds/behavior-sample.results.json). One test replays
+the plan and another recomputes these tables. The script has one known defect that the first reviewer
+misses and one finding that it reports twice. Ranges are 95% intervals.
+
+| 8 cases, 1 repeat                             | Plain change                  | With behaviour records |
+| --------------------------------------------- | ----------------------------- | ---------------------- |
+| Completed reviews                             | 7/8, 1 out of time            | 8/8                    |
+| Known defects found                           | 2/3 (21% to 94%)              | 2/3 (21% to 94%)       |
+| Known defects missed                          | 1                             | 1                      |
+| Decided findings that were real               | 2/3 (21% to 94%)              | 2/3 (21% to 94%)       |
+| Clean controls with a false alarm             | 1/4 (5% to 70%)               | 1/5 (4% to 62%)        |
+| Duplicate findings                            | 1                             | 0                      |
+| Claims: supported, inferred, wrong            | 2, 1, 0                       | 3, 1, 2                |
+| Expected changes: covered, misstated, omitted | 3, 0, 10 of 13                | 4, 2, 8 of 14          |
+| Median time                                   | 1m 30s                        | 1m 45s                 |
+| Tokens in, out                                | 63,000, 5,600, 1 not reported | 120,000, 7,300         |
+| Cost                                          | $1.12, 1 not reported         | $1.61                  |
+
+| Side by side                                            | With records, compared with the plain change |
+| ------------------------------------------------------- | -------------------------------------------- |
+| Rounds that both completed                              | 7/8                                          |
+| Known defects gained, lost                              | 1, 1                                         |
+| False alarms added, avoided                             | 1, 1                                         |
+| Known defects found, difference in points               | 0 (-95.4 to 95.4)                            |
+| Clean controls with a false alarm, difference in points | 0 (-91.9 to 91.9)                            |
+| Added time for each review                              | 17.9 s                                       |
+| The same, with preparation                              | 19.9 s                                       |
+| Added tokens for each review, in, out                   | 6,000, 129                                   |
+| Added cost for each review                              | $0.04 (27%)                                  |
+
+In each cell, the plain change comes first and the one with records second:
+
+| Category           | Known defects found | Findings that were real | Clean controls with a false alarm | Completed | Rounds of both | Defects gained, lost | False alarms added, avoided |
+| ------------------ | ------------------- | ----------------------- | --------------------------------- | --------- | -------------- | -------------------- | --------------------------- |
+| Retry policy       | 0/1, 1/1            | 0/0, 1/2                | 0/1, 1/1                          | 2/2, 2/2  | 2/2            | 1, 0                 | 1, 0                        |
+| Exception handling | 1/1, 1/1            | 1/1, 1/1                | 0/1, 0/1                          | 2/2, 2/2  | 2/2            | 0, 0                 | 0, 0                        |
+| IPC dispatch       | 1/1, 0/1            | 1/1, 0/0                | 0/0, 0/1                          | 1/2, 2/2  | 1/2            | 0, 1                 | 0, 0                        |
+| Clean refactor     | 0/0, 0/0            | 0/0, 0/0                | 0/1, 0/1                          | 1/1, 1/1  | 1/1            | 0, 0                 | 0, 0                        |
+| False objection    | 0/0, 0/0            | 0/1, 0/0                | 1/1, 0/1                          | 1/1, 1/1  | 1/1            | 0, 0                 | 0, 1                        |
+
+The outcome is **not judged**, because the reports are scripted and the cases are for development.
+
+#### Measured outside Quirky: a first comparison with real reviewers
+
+> **Not a result of this plugin.** Quirky can't start matched reviewers yet, so separate agents were
+> given the same briefs without it, on 25 December 2026. Eight easy cases with one review each can't show whether
+> behaviour records help.
+
+Sixteen agents of one model, with the same settings and prompt, wrote one review each. Every case was
+reviewed once with the plain change and once with the records added. The briefs are the ones this plugin makes. Each agent had
+its own copy of the code under a random name, and its transcript shows that it opened nothing else. The
+measures were written down before the first review. Two judges who weren't told which reviews had
+records decided every finding and claim against the hidden answers.
+
+| 8 cases, 1 repeat                             | Plain change        | With behaviour records |
+| --------------------------------------------- | ------------------- | ---------------------- |
+| Completed reviews                             | 8/8                 | 8/8                    |
+| Known defects found                           | 3/3 (44% to 100%)   | 3/3 (44% to 100%)      |
+| Known defects missed                          | 0                   | 0                      |
+| Certain false alarms on clean controls        | 0/5, and 1 disputed | 0/5                    |
+| Duplicate findings                            | 0                   | 0                      |
+| Claims: supported, conditional, wrong         | 35, 6, 0            | 41, 5, 0               |
+| Expected changes: covered, misstated, omitted | 14, 0, 0            | 14, 0, 0               |
+| Median time                                   | 15.2 s              | 13.4 s                 |
+| Time for all eight                            | 160.3 s             | 169.4 s                |
+| New input tokens                              | 234,766             | 289,358 (23% more)     |
+| All input tokens, with those read from cache  | 2,556,040           | 2,912,597 (14% more)   |
+| Output tokens                                 | 17,217              | 18,107 (5% more)       |
+
+In each cell, the plain change comes first and the one with records second:
+
+| Case                        | Outcome                    | Time           | New input tokens | Output tokens |
+| --------------------------- | -------------------------- | -------------- | ---------------- | ------------- |
+| `plugin-list-retry` defect  | Found, found               | 32.9 s, 37.9 s | 35,426, 59,686   | 3,622, 4,255  |
+| `plugin-list-retry` control | 1 disputed objection, none | 44.5 s, 53.8 s | 37,256, 53,691   | 5,099, 5,969  |
+| `listener-failure` defect   | Found, found               | 15.8 s, 16.4 s | 27,815, 29,137   | 1,531, 1,550  |
+| `listener-failure` control  | No objection, none         | 14.6 s, 12.4 s | 26,350, 27,541   | 1,478, 1,343  |
+| `ipc-sender-guard` defect   | Found, found               | 15.8 s, 13.2 s | 27,584, 29,289   | 1,863, 1,340  |
+| `ipc-sender-guard` control  | No objection, none         | 12.2 s, 13.6 s | 26,378, 30,387   | 1,264, 1,462  |
+| `moved-function` control    | No objection, none         | 13.2 s, 11.9 s | 27,267, 29,408   | 1,296, 1,149  |
+| `moved-guard` control       | No objection, none         | 11.3 s, 10.2 s | 26,690, 30,219   | 1,064, 1,039  |
+
+- **Its records are from extractor version 6.** Version 7 says the same about all eight cases, only with
+  other IDs, and changes of equal weight can be in another order.
+- **The plain change was enough here.** Its reviewers found every defect and named every expected
+  change, so the records had nothing to add. Harder cases are needed to see a difference.
+- **The records cost most where they are longest.** On both `plugin-list-retry` cases the reviewer with
+  records read more, used more steps and took 5 and 9 seconds longer. On the small cases time went both
+  ways by up to 3 seconds. Making the records took another 0.1 seconds for each case.
+- **The judges disagreed once.** The plain review of the `plugin-list-retry` control objects that a list
+  handed to the store from outside is never asked for again. That is true, but it was true before the
+  change, and depends on callers that aren't in the case. It counts for neither side.
+- Most of the input is the agent's own instructions, which both versions share. The reviews ran at the
+  same time on a shared computer, so differences of a few seconds mean little.
+
+#### Limitations
+
+- This doesn't say whether behaviour records help. The scripted tables measure nobody, and the real
+  comparison had too few and too easy cases. The cost of real reviews in money wasn't measured.
+- Eight cases are too few for a decision, and their answers are public.
+- Making the records was timed with tiny repositories and a stand-in for the host that holds the files
+  in memory. The time to read a real workspace is missing.
+- Quirky doesn't report how many tokens an agent used, so real reviews would show them as not reported.
+- The page can't check who made a record, or how long that took. It shows both as the plan states them.
+- The `plugin-list-retry` defect was confirmed by a later merged fix that came from a review. No
+  incident with users is known. An open pull request never confirms a defect.
+- Cases built from a patch or a repository can't be used. Their files must be in the case.
+- One person decides about each claim. The page doesn't say who made it, but its words may give away
+  that the reviewer had read a record.
+- Quirky can't start matched reviewers until the host has
+  [contracts for tools, writes, personal settings and cost](#starting-agents-is-refused-today).
+- The holdout tests one final candidate, and this comparison needs two reviewers. So it ends at
+  validation, and can't confirm anything on the holdout.
 
 ### On other devices
 
@@ -775,7 +1015,7 @@ again, **Delete plugin data** removes the key first.
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
 key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
 
-Version 1.3.0 adds tables to the database the first time it opens it. An older version then refuses to
+Versions 1.3.0 and 1.6.0 add tables to the database the first time they open it. An older version then refuses to
 open it and changes nothing in it. To go back, copy the folder before you update.
 
 Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
@@ -804,13 +1044,14 @@ What a loop did meanwhile is read once Evaluations is back.
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
   pure: they take the ledger's records, the runs, a rule and the time.
+- `src/drift/drift-counts-client.ts` is the only module that knows the Code Intelligence contract.
 - `src/verification/` says what checks and reviews caught. `verification-visits.ts` turns records into
   looks and findings, `defect-attribution.ts` groups and attributes them, and
   `verification-spend.ts` splits the charges of the outcomes ledger. It has no ledger of its own.
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.
-- Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
+- Append to `MIGRATIONS` in `src/store/evaluations-migrations.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
 - A new tab is an entry in `src/ui/section-registry.js`. A page inside Experiments is an entry in
   `insides` in `src/ui/experiments-panel.js`. Its commands, its background work and what **Delete

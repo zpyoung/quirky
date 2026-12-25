@@ -428,9 +428,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await expect(row('notes.md')).toBeVisible()
     await showScope(frame, project)
 
-    await frame
-      .getByLabel('Checkout to open src from')
-      .selectOption({ value: `worktree:${sibling}` })
+    await frame.getByLabel('Checkout to use for src').selectOption({ value: `worktree:${sibling}` })
     await press(frame, 'Open src')
     await expect.poll(() => getActiveWorktreeId(page)).toBe(sibling)
     await expect
