@@ -86,7 +86,7 @@ export class TypescriptNavigation {
     }
     this.files.begin()
     try {
-      const answer = this.answerFrom(this.viewOf(overlays), question)
+      const answer = this.answerFrom(this.viewOf(this.configuration, overlays), question)
       return this.files.unchanged() ? answer : { status: 'stale' }
     } catch (error) {
       if (error instanceof this.compiler.OperationCanceledException) {
@@ -108,39 +108,55 @@ export class TypescriptNavigation {
     return this.cancelled
   }
 
-  private viewOf(overlays: LanguageOverlay[]): TypescriptView {
-    const key = JSON.stringify(
-      overlays
+  private viewOf(
+    configuration: string | null,
+    overlays: readonly LanguageOverlay[]
+  ): TypescriptView {
+    const key = JSON.stringify([
+      configuration,
+      ...overlays
         .toSorted((left, right) => (left.relativePath < right.relativePath ? -1 : 1))
         .map(({ relativePath, version, content }) => [relativePath, version, content])
-    )
+    ])
     const view =
       this.views.get(key) ??
-      new TypescriptView(this.compiler, this.files, this.libraries, this.configuration, overlays, {
+      new TypescriptView(this.compiler, this.files, this.libraries, configuration, overlays, {
         isCancellationRequested: () => this.isCancelled()
       })
     // Reinserted, so the first key is always the one unused for longest.
     this.views.delete(key)
     this.views.set(key, view)
-    for (const [oldest, unused] of this.views) {
-      if (this.views.size <= MAX_VIEWS) {
-        break
+    return view
+  }
+
+  /** The view for a document, which is another one when the project file leaves it to a reference. */
+  private viewFor(document: string, entry: TypescriptView): TypescriptView {
+    const covering = entry.coveringConfiguration(document)
+    const view =
+      covering === entry.configurationName() ? entry : this.viewOf(covering, entry.overlays)
+    // Counted apart, so a view that only names the project to use never costs another its program.
+    for (const isLoaded of [true, false]) {
+      const others = [...this.views].filter(
+        ([, other]) => other !== view && other.isLoaded === isLoaded
+      )
+      for (const [oldest, unused] of others.slice(0, 1 - MAX_VIEWS)) {
+        unused.dispose()
+        this.views.delete(oldest)
       }
-      unused.dispose()
-      this.views.delete(oldest)
     }
     return view
   }
 
-  private answerFrom(view: TypescriptView, question: LanguageQuestion): LanguageAnswer {
+  private answerFrom(entry: TypescriptView, question: LanguageQuestion): LanguageAnswer {
     const { document, position, kind, limit } = question
-    const text = view.read(document.relativePath)
+    const text = entry.read(document.relativePath)
     if (!text) {
       return { status: 'unavailable', reason: 'document_unavailable' }
     }
     if (text.digest !== document.contentDigest) {
       return { status: 'stale' }
     }
+    const view = this.viewFor(document.relativePath, entry)
     const program = view.programFor(document.relativePath)
     const file = program?.getSourceFile(view.fileName(document.relativePath))
     if (!program || !file) {

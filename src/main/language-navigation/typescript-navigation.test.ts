@@ -319,6 +319,58 @@ describe('project files', () => {
     })
   })
 
+  it('leaves a document to the project that covers it when its own only refers to others', () => {
+    const settings = (more: object) =>
+      JSON.stringify({ compilerOptions: { strict: true, types: [] }, ...more })
+    write('tsconfig.json', '{"files":[],"references":[{"path":"./tools"},{"path":"./all.json"}]}')
+    write('tools/tsconfig.json', settings({ include: ['*.ts'] }))
+    // It refers back to the start as well, which must end.
+    write('all.json', '{"files":[],"references":[{"path":"."},{"path":"./app.json"}]}')
+    write(
+      'app.json',
+      settings({
+        compilerOptions: { strict: true, types: [], paths: { '@/*': ['./src/*'] } },
+        include: ['src']
+      })
+    )
+    write('src/app.ts', APP.replace('./lib', '@/lib'))
+    write('tools/run.ts', 'export const count: string = 1\n')
+    write('other.ts', 'export const other = 1\n')
+    const sources = [
+      'all.json',
+      'app.json',
+      'other.ts',
+      'tools/run.ts',
+      'tools/tsconfig.json',
+      ...SOURCES
+    ]
+    const ask = navigationOver()
+    expect(ask('diagnostics', 'src/app.ts', { sources })).toMatchObject({
+      configuration: 'app.json',
+      partial: [],
+      diagnostics: [{ code: 2322 }]
+    })
+    expect(ask('references', 'src/lib.ts', { at: 'build()' })).toMatchObject({
+      locations: expect.arrayContaining([expect.objectContaining({ relativePath: 'src/app.ts' })])
+    })
+    expect(ask('diagnostics', 'tools/run.ts')).toMatchObject({
+      configuration: 'tools/tsconfig.json',
+      partial: [],
+      diagnostics: [{ code: 2322 }]
+    })
+    expect(ask('diagnostics', 'other.ts')).toMatchObject({
+      configuration: 'tsconfig.json',
+      partial: ['outside_configuration']
+    })
+    // The next question goes by the settings as they are then.
+    write('app.json', settings({ include: ['nothing'] }))
+    write('all.json', '{"files":["src/app.ts"]}')
+    expect(ask('definition', 'src/app.ts', { at: 'build()' })).toMatchObject({
+      configuration: 'all.json',
+      partial: ['unresolved_imports']
+    })
+  })
+
   it('refuses a named one it cannot read and reports one it cannot parse', () => {
     expect(
       navigationOver('app/tsconfig.json')('diagnostics', 'src/app.ts', { sources: SOURCES })

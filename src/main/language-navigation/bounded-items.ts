@@ -7,7 +7,8 @@ export function bounded<Item>(
   let bytes = 0
   const kept: Item[] = []
   for (const item of items.slice(0, limit)) {
-    const size = Buffer.byteLength(JSON.stringify(item))
+    // One more for the comma between two items.
+    const size = Buffer.byteLength(JSON.stringify(item)) + 1
     if (bytes + size > maxBytes) {
       break
     }

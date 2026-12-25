@@ -48,6 +48,8 @@ export type LanguageAnswer =
       status: 'unavailable'
       reason:
         | 'document_unavailable'
+        /** It is there, but the workspace holds more files than are looked through. */
+        | 'document_beyond_limit'
         | 'position_unavailable'
         | 'configuration_unavailable'
         | 'unsupported_language'

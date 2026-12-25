@@ -16,9 +16,10 @@ type RunningServer = { root: string; crash: () => void; killed: boolean }
 /** The real compiler over real files, in this process and held back while `gate` is set. */
 export function inProcessLanguageServers() {
   const running: RunningServer[] = []
-  const hold: { gate: Promise<void> | null; reached: () => void } = {
+  const hold: { gate: Promise<void> | null; reached: () => void; passing: number } = {
     gate: null,
-    reached: () => {}
+    reached: () => {},
+    passing: 0
   }
   const start = ({
     root,
@@ -34,11 +35,12 @@ export function inProcessLanguageServers() {
     let reply: (message: LanguageServerReply) => void = () => {}
     return {
       send: (question) => {
-        const { gate } = hold
         void (async () => {
           const answer = navigation.answer(question)
-          hold.reached()
-          await gate
+          if (hold.gate && hold.passing-- <= 0) {
+            hold.reached()
+            await hold.gate
+          }
           reply({ type: 'answer', id: question.id, answer })
         })()
       },
@@ -51,12 +53,14 @@ export function inProcessLanguageServers() {
       }
     }
   }
-  /** Keeps the next answer in the server until released, and says when it was computed. */
-  const holdAnswers = () => {
+  /** Keeps answers in the server until released, after `passing` more, and says when the first of
+   *  them was computed. */
+  const holdAnswers = (passing = 0) => {
     const gate = Promise.withResolvers<void>()
     const reached = Promise.withResolvers<void>()
     hold.gate = gate.promise
     hold.reached = reached.resolve
+    hold.passing = passing
     return {
       reached: reached.promise,
       release: () => {

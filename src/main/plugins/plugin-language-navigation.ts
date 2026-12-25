@@ -289,7 +289,15 @@ export class PluginLanguageNavigation {
       // The owner may have withdrawn the project, or the lease ended, while the server was thinking.
       { stillAllowed: async () => !!(await this.current(plugin, projectKey, lease, check)) }
     )
-    return answer.status === 'ok' ? { ...answer, kind, document } : answer
+    if (answer.status !== 'unavailable') {
+      return answer.status === 'ok' ? { ...answer, kind, document } : answer
+    }
+    const { reason } = answer
+    // `languageNavigation@1` has one answer for every document it can't open.
+    return {
+      status: 'unavailable',
+      reason: reason === 'document_beyond_limit' ? 'document_unavailable' : reason
+    }
   }
 
   private async update(
