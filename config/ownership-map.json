@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 14,
-  "sourceRevision": "45599df74e606fdbac15a130e314befbb5bd7e69",
+  "revision": 15,
+  "sourceRevision": "aace5c72b5e20ae5c8629a5d9987ef63cfcae36f",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -144,7 +144,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "8cc49cecd231a7f90a6d77d26762f9b26b355b216c04c4233f70d814fcb4641d"
+            "digest": "945bd3cb3959b4c65d087cff570db15e8021f6f66cd6ec9ae7dd9d072a2dcdcf"
           }
         ],
         "provider": {
