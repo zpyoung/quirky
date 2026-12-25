@@ -210,6 +210,41 @@ describe('CodexStructuredSessionAdapter prompts', () => {
     expect(codex.connections[0].replies).toEqual([])
   })
 
+  it('tells the chat, and shows no question, when Codex asks for a secret', async () => {
+    const codex = fakeCodex()
+    const events: CodexStructuredSessionEvent[] = []
+    const appendItem = vi.fn()
+    const adapter = adapterFor(codex, {}, events)
+    await acquireReadyCodexForTest(adapter, {
+      identity: identityFor('session-1'),
+      fence: 7,
+      spawnToken: 'spawn-9',
+      events: { appendItem, appendTombstone: vi.fn(), publish: vi.fn() }
+    })
+    codex.connections[0].handlers.onServerRequest?.({
+      id: 13,
+      method: 'item/tool/requestUserInput',
+      params: {
+        itemId: 'codex-item-3',
+        threadId: THREAD_ID,
+        turnId: 'turn-1',
+        questions: [{ id: 'token', question: 'API token?', isSecret: true }]
+      }
+    })
+
+    expect(codex.connections[0].replies).toHaveLength(1)
+    expect(events.filter((event) => event.type === 'prompt')).toEqual([])
+    const bodies = appendItem.mock.calls.map(([, body]) => body)
+    expect(bodies.filter(({ kind }) => kind === 'question')).toEqual([])
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        kind: 'status',
+        tone: 'notice',
+        text: expect.stringContaining('Codex asked for a secret')
+      })
+    )
+  })
+
   it('holds a multi-question request until every question is answered', async () => {
     const codex = fakeCodex()
     const adapter = await acquired(codex)

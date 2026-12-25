@@ -2,6 +2,7 @@ import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
 } from './codex-app-server-connection'
+import { refuseCodexSecretQuestion } from './codex-secret-question-refusal'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
@@ -30,6 +31,9 @@ export function disposeCodexServerRequest(
   connection: ResponseConnection,
   request: CodexAppServerServerRequest
 ): CodexServerRequestDisposition {
+  if (refuseCodexSecretQuestion(connection, request)) {
+    return { kind: 'responded', method: request.method }
+  }
   const prompt = registry.register(request)
   if (prompt) {
     return { kind: 'prompt', prompt }

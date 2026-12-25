@@ -14,6 +14,7 @@ import {
   isClaudePromptRecord,
   readClaudePromptString
 } from '../../claude/claude-prompt-registry'
+import { asksForCodexSecret } from '../../codex/codex-secret-question-refusal'
 
 export const NO_OWNER_ANSWER = 'No answer from the watcher owner; proceed with your best judgment.'
 
@@ -136,7 +137,7 @@ export function codexParamsToAskSpec(params: unknown): NativeQuestionConversion 
     const id = typeof question.id === 'string' && question.id.length > 0 ? question.id : null
     return id ? [{ id, question }] : []
   })
-  if (questions.some(({ question }) => question.isSecret === true)) {
+  if (asksForCodexSecret(params)) {
     return { ok: false, reason: 'secret input cannot be relayed to the watcher owner' }
   }
   return convertNativeQuestions(

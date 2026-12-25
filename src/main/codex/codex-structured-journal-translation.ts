@@ -1,3 +1,5 @@
+import { CODEX_USER_INPUT_METHOD } from './codex-prompt-registry'
+import { asksForCodexSecret, codexSecretRefusalRowBody } from './codex-secret-question-refusal'
 import { createCodexProviderActivityReader } from '../native-chat/agent-session-wire/provider-frame-activity'
 import { recordCodexContextUsage } from './codex-context-usage'
 import { CODEX_TOKEN_USAGE_METHOD } from './codex-subagent-activity'
@@ -217,6 +219,12 @@ export function createCodexJournalTranslator(
         return suppressionAdmission.accepted ? prompts.handle(event) : suppressionAdmission
       }
       if (event.type === 'server-request') {
+        if (event.method === CODEX_USER_INPUT_METHOD && asksForCodexSecret(event.params)) {
+          return genericFrames.appendFrameRow(event.threadId, event.params, {
+            body: codexSecretRefusalRowBody(event.params),
+            classification: 'timeline-substantive'
+          })
+        }
         const requestKey = `request:${event.method}`
         return genericFrames.appendUnhandled(requestKey, event.params, event.threadId)
       }

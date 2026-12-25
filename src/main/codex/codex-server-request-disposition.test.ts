@@ -9,6 +9,7 @@ import {
   CODEX_PERMISSIONS_APPROVAL_METHOD,
   disposeCodexServerRequest
 } from './codex-server-request-disposition'
+import { CODEX_SECRET_QUESTION_REPLY } from './codex-secret-question-refusal'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,
@@ -75,6 +76,30 @@ describe('Codex blocking server request dispositions', () => {
       -32001,
       expect.stringContaining(message)
     )
+  })
+
+  it('refuses a request with a secret question, in words its model reads', () => {
+    const { registry, connection } = harness()
+    const result = disposeCodexServerRequest(registry, connection, {
+      id: 5,
+      method: CODEX_USER_INPUT_METHOD,
+      params: {
+        ...promptParams,
+        questions: [
+          { id: 'env', question: 'Which environment?', isSecret: false },
+          { id: 'token', question: 'API token?', isSecret: true }
+        ]
+      }
+    })
+
+    expect(result).toEqual({ kind: 'responded', method: CODEX_USER_INPUT_METHOD })
+    expect(registry.sizes.prompts).toBe(0)
+    expect(connection.respond).toHaveBeenCalledExactlyOnceWith(5, {
+      answers: {
+        env: { answers: [CODEX_SECRET_QUESTION_REPLY] },
+        token: { answers: [CODEX_SECRET_QUESTION_REPLY] }
+      }
+    })
   })
 
   it('refuses a malformed interactive request instead of inventing an answer', () => {
