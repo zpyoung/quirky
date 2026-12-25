@@ -8,16 +8,29 @@ import {
   isKeptCurrent,
   reportTemplate
 } from '../../../shared/harness-bridge/present-report'
-import { isSettled } from '../../../shared/harness-bridge/report-templates/request-progress'
+import {
+  isSettled,
+  saysEnded
+} from '../../../shared/harness-bridge/report-templates/request-progress'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
 import { isPlainObject } from '../../../shared/view-spec/view-spec-check-state'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
-import type { SessionReportViews } from '../agent-session-wire/structured-agent-session-report-views'
+import {
+  reportSummary,
+  type SessionReportViews
+} from '../agent-session-wire/structured-agent-session-report-views'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import { visualIdentity } from '../agent-session-wire/structured-agent-session-visuals'
 import { userRequests, type RequestTurns } from '../check-plan/user-requests'
 import { reportAsWritten, reportViewId } from './report-view-id'
-import { laterEvidence, requestEvidence, type RequestEvidence } from './request-evidence'
+import {
+  leftBehind,
+  recordsSinceNewestRequest,
+  requestEvidence,
+  type LatestRecords,
+  type RequestEvidence
+} from './request-evidence'
 
 /** Two writes a second for one card at most. */
 const WRITE_GAP_MS = 500
@@ -25,7 +38,8 @@ const WRITE_GAP_MS = 500
 const CHECKS_LIMIT_MS = 2000
 const MAX_FOLLOWED_CHATS = 64
 
-type CardJournal = Pick<TurnObserverJournal, 'cursor' | 'itemBody' | 'visitItemsWithLinkage'>
+type CardJournal = Pick<TurnObserverJournal, 'visitItemsWithLinkage'> &
+  Pick<AgentSessionJournal, 'cursor' | 'item' | 'itemBody' | 'readSince'>
 type ReportCall = { callId: string; report: unknown }
 type ShownCard = { ok: true; viewId: string; version: number } | { ok: false }
 
@@ -38,6 +52,9 @@ export type EvidenceCardsDeps = {
     refresh(sessionId: string): Promise<void>
     correctionIds(sessionId: string): readonly string[]
   }
+  /** Whether the person lets the chat's agent show reports; null while nobody can tell, such as
+   *  before a plugin's agent is known, which takes nothing back. */
+  showsReports: (sessionId: string) => boolean | null
   logger: () => StructuredAgentSessionLogger
 }
 
@@ -48,6 +65,8 @@ export type ChatCards = {
   show(call: ReportCall, signal: AbortSignal): Promise<ShownCard | null>
   /** The card that holds the report of this call. */
   find(call: ReportCall): Promise<{ viewId: string; version: number } | null>
+  /** What the person lets the chat's agent do has changed. */
+  accessChanged(): void
 }
 
 type Card = {
@@ -70,6 +89,10 @@ type FollowedChat = {
   cards: Map<string, Card>
   /** Read at every commit while there is a card, so a record that comes late is known to be old. */
   evidence: Map<string, RequestEvidence>
+  /** Null until the evidence is first read. */
+  records: LatestRecords | null
+  /** The person's last known decision about reports. */
+  mayShow: boolean
   writtenAt: number
   /** A look is in line that has read nothing yet, so another would see the same. */
   lookDue: boolean
@@ -108,6 +131,9 @@ function cardInJournal(
     : null
 }
 
+const hasEnded = (journal: CardJournal, viewId: string): boolean =>
+  saysEnded(reportSummary(journal, viewId) ?? '')
+
 export class EvidenceCards {
   private readonly chats = new Map<string, FollowedChat>()
 
@@ -123,6 +149,9 @@ export class EvidenceCards {
       if (chat.cards.size > 0) {
         this.readEvidence(sessionId, chat)
         this.lookSoon(sessionId, chat)
+      } else {
+        // Nothing reads the rows meanwhile, so the next card starts from their history again.
+        chat.records = null
       }
     } catch (error) {
       // A card is an extra: a commit's own delivery must never fail for it.
@@ -148,7 +177,8 @@ export class EvidenceCards {
             .findLast((each) => each !== undefined && sameReport(each.report, call.report))
           return card ? { viewId: card.viewId, version: card.version } : null
         })
-      }
+      },
+      accessChanged: () => this.observe(sessionId, this.chats.get(sessionId)?.journal.deref())
     }
   }
 
@@ -166,6 +196,8 @@ export class EvidenceCards {
       sequence,
       cards: new Map(),
       evidence: new Map(),
+      records: null,
+      mayShow: known?.mayShow ?? true,
       writtenAt: known?.writtenAt ?? 0,
       lookDue: false,
       work: known?.work ?? Promise.resolve()
@@ -199,7 +231,7 @@ export class EvidenceCards {
     for (const { report, turnItemId } of calls) {
       const requestId = requestOfTurn(requests, turnItemId)
       const card = requestId && cardInJournal(journal, sessionId, requestId, report)
-      if (card) {
+      if (card && !hasEnded(journal, card.viewId)) {
         chat.cards.set(card.viewId, card)
       }
     }
@@ -212,13 +244,18 @@ export class EvidenceCards {
 
   private readEvidence(sessionId: string, chat: FollowedChat): void {
     const journal = chat.journal.deref()
-    const read = journal ? requestEvidence(journal, this.requests(sessionId, chat)) : []
-    chat.evidence = new Map(
-      [...read].map(([id, own]) => {
-        const known = chat.evidence.get(id)
-        return [id, known ? laterEvidence(known, own) : own]
-      })
-    )
+    if (!journal) {
+      return
+    }
+    const requests = this.requests(sessionId, chat)
+    chat.records ??= recordsSinceNewestRequest(journal, requests)
+    chat.evidence = requestEvidence(journal, requests, chat.records)
+    const newest = requests.at(-1)?.id
+    const own = newest !== undefined && chat.evidence.get(newest)
+    chat.mayShow = this.deps.showsReports(sessionId) ?? chat.mayShow
+    if (own && !chat.mayShow) {
+      chat.evidence.set(newest, leftBehind(own, 'turned-off'))
+    }
   }
 
   private lookSoon(sessionId: string, chat: FollowedChat): void {
@@ -250,6 +287,10 @@ export class EvidenceCards {
     if (!journal || requestId === null) {
       return null
     }
+    const known = chat.evidence.get(requestId)
+    if (!known || known.standing.ended) {
+      return { ok: false }
+    }
     const viewId = cardViewId(sessionId, requestId, report)
     const shown = chat.cards.get(viewId) ?? cardInJournal(journal, sessionId, requestId, report)
     if (shown) {
@@ -262,9 +303,8 @@ export class EvidenceCards {
       chat.cards.set(viewId, next)
       return { ok: true, viewId, version: next.version }
     }
-    const known = chat.evidence.get(requestId)
-    const drawn = known && adaptReport(report, known.checks, known.standing)
-    if (!known || !drawn?.ok) {
+    const drawn = adaptReport(report, known.checks, known.standing)
+    if (!drawn.ok) {
       return { ok: false }
     }
     const { spec, summary } = drawn
@@ -340,7 +380,7 @@ export class EvidenceCards {
       card.content = content
       chat.writtenAt = Date.now()
     }
-    if (!known.standing.followed) {
+    if (known.standing.ended) {
       chat.cards.delete(viewId)
     }
     return true

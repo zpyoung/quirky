@@ -6,7 +6,7 @@ import { isPlainObject } from '../../view-spec/view-spec-check-state'
 import type { ViewNode } from '../../view-spec/view-spec-types'
 import { plainTextMarkdown } from '../report-plain-text'
 import { anyOutOfDate, checkRows, type RecordedChecks } from './recorded-checks'
-import { followedWords, type RequestStanding } from './request-progress'
+import { updatesRow, type RequestStanding } from './request-progress'
 import { calloutNodes, listNode, type TemplateEvidence } from './template-fields'
 
 /** One question the shown rows answer, for a surface that can take a reply. */
@@ -107,10 +107,7 @@ export function codingTemplate<T extends TemplateEvidence>(
           ? [CHECKED_OTHER_FILES]
           : []
     const judged = checkRows(checks, recorded)
-    const source = [
-      ...sourceRows(read.data),
-      ...(standing ? [{ key: 'Updates', value: followedWords(standing) }] : [])
-    ]
+    const source = [...sourceRows(read.data), ...(standing ? [updatesRow(standing)] : [])]
     return {
       ok: true,
       asksForChecks: checks.length > 0,

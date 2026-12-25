@@ -197,6 +197,16 @@ function summaryStep(
   }
 }
 
+/** The text above a view, as the chat holds it now. */
+export function reportSummary(
+  journal: Pick<VisualJournal, 'itemBody'>,
+  viewId: string
+): string | null {
+  const body = journal.itemBody(agentJournalItemKey(summaryIdentity(viewId)))
+  const [text] = body?.kind === 'message' ? body.blocks : []
+  return text?.type === 'text' ? text.text : null
+}
+
 function summaryBody(text: string): AgentJournalItemBody {
   return { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
 }

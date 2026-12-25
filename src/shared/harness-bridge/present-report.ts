@@ -246,7 +246,7 @@ function adaptCoding(
   return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
 }
 
-const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], followed: true }
+const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
 
 function adaptProgress(
   raw: Record<string, unknown>,

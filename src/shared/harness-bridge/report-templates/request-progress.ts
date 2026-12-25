@@ -23,12 +23,15 @@ export type DelegatedTask = {
   settledAt?: number
 }
 
+/** The person sent another message, or no longer lets the chat's agent show reports. */
+export type RequestEnding = 'new-message' | 'turned-off'
+
 /** What Quirky knows of the request a card belongs to, beside its checks. */
 export type RequestStanding = {
   agent: 'working' | 'finished' | 'failed' | 'stopped' | 'lost'
   delegated: readonly DelegatedTask[]
-  /** False once the person sent another message: from then on the card stays as it is. */
-  followed: boolean
+  /** Why nothing more is read for it: from then on the card stays as it is. */
+  ended: RequestEnding | null
 }
 
 const AGENT_WORDS = {
@@ -39,8 +42,20 @@ const AGENT_WORDS = {
   lost: 'Quirky lost contact with the agent, so nobody knows how its run ended'
 } as const satisfies Record<RequestStanding['agent'], string>
 
-export const followedWords = ({ followed }: Pick<RequestStanding, 'followed'>): string =>
-  followed ? 'kept current until your next message' : 'ended when you sent another message'
+// A stored card is known to have ended by these words, so what one was ever written with has to stay.
+const ENDED_WORDS = {
+  'new-message': 'ended when you sent another message',
+  'turned-off': 'ended when Reports was turned off'
+} as const satisfies Record<RequestEnding, string>
+
+export const updatesRow = ({ ended }: Pick<RequestStanding, 'ended'>) => ({
+  key: 'Updates',
+  value: ended ? ENDED_WORDS[ended] : 'kept current until your next message'
+})
+
+/** Whether the text of a card is its last. It has to end on the updates row. */
+export const saysEnded = (summary: string): boolean =>
+  Object.values(ENDED_WORDS).some((words) => summary.endsWith(words))
 
 /** Running, finished and so on, in the order a reader needs them. */
 const CHECK_GROUPS: [VerificationStatus, string][] = [
@@ -65,9 +80,12 @@ const TASK_STATES = {
 >
 
 /** Whether everything the card shows has ended, so nothing but new evidence can change it. */
-export function isSettled(checks: RecordedChecks, { agent, delegated }: RequestStanding): boolean {
+export function isSettled(
+  checks: RecordedChecks,
+  { agent, delegated, ended }: RequestStanding
+): boolean {
   return (
-    agent !== 'working' &&
+    (agent !== 'working' || ended !== null) &&
     delegated.every(({ state }) => TASK_STATES[state].state !== 'pending') &&
     (checks === null ||
       checks === 'unreadable' ||
@@ -157,7 +175,13 @@ export function progressV1(checks: RecordedChecks, standing: RequestStanding): D
   const recorded = checks === 'unreadable' ? null : checks
   const checkRows = recorded?.items.map((item) => recordedRow(item, recorded)) ?? []
   const taskRows = delegated.map(taskRow)
-  const lead = [AGENT_WORDS[agent], checksLine(checks), ...delegatedLine(delegated)]
+  const lead = [
+    agent === 'working' && standing.ended
+      ? 'The agent was still working when updates ended'
+      : AGENT_WORDS[agent],
+    checksLine(checks),
+    ...delegatedLine(delegated)
+  ]
   const tone: CalloutProps['tone'] = toneOf(isSettled(checks, standing), agent, [
     ...checkRows,
     ...taskRows
@@ -173,7 +197,7 @@ export function progressV1(checks: RecordedChecks, standing: RequestStanding): D
   const source = [
     { key: 'Recorded by', value: 'Quirky, from this chat' },
     ...(recorded?.input.id ? [{ key: 'Files', value: recorded.input.id.slice(0, 12) }] : []),
-    { key: 'Updates', value: followedWords(standing) }
+    updatesRow(standing)
   ]
   return {
     ok: true,

@@ -10,7 +10,11 @@ import {
 } from '../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
-import type { NativeChatSubagentBlock } from '../../../shared/native-chat-types'
+import type {
+  NativeChatBackgroundTaskBlock,
+  NativeChatSubagentBlock
+} from '../../../shared/native-chat-types'
+import { backgroundTaskJournalBody } from '../../../shared/native-chat-background-task-row'
 import { subagentFallbackText } from '../../../shared/native-chat-subagent-items'
 import {
   verificationChecklistBody,
@@ -84,6 +88,7 @@ type Helper = Pick<NativeChatSubagentBlock, 'state'> & Partial<NativeChatSubagen
 async function openChat(sessionId = 'chat') {
   let journal = await openJournal(sessionId)
   let canWrite = true
+  let mayShow: boolean | null = true
   let wrap = (writer: SessionReportViews): SessionReportViews => writer
   let cards: EvidenceCards
   /** When each revision of the newest card was written. */
@@ -103,6 +108,7 @@ async function openChat(sessionId = 'chat') {
       writer: () => wrap(writer),
       journal: async () => watched,
       checkPlan: { refresh: async () => {}, correctionIds: () => [] },
+      showsReports: () => mayShow,
       logger: () => ({
         warn: (message, { error }) => {
           throw new Error(message, { cause: error })
@@ -202,6 +208,18 @@ async function openChat(sessionId = 'chat') {
         blocks: [{ type: 'text', text: subagentFallbackText(own) }, own]
       })
     },
+    background: (taskId: string, block: Partial<NativeChatBackgroundTaskBlock>) =>
+      append(
+        `background-${taskId}`,
+        backgroundTaskJournalBody({
+          type: 'background-task',
+          taskId,
+          kind: 'agent',
+          label: `Helper ${taskId}`,
+          state: 'working',
+          ...block
+        })
+      ),
     /** What the newest card says, in its view and in the text above it. */
     says: () => {
       const { items } = journal.snapshot()
@@ -218,6 +236,12 @@ async function openChat(sessionId = 'chat') {
         spec: { title, root: { type: 'callout', props: { tone: 'info', text: 'By hand' } } }
       }),
     close: () => visuals.close(sessionId, journal, { viewId: views().at(-1)?.viewId ?? '' }),
+    /** The person's decision about reports, or null when their agent isn't known. */
+    allowReports: async (allowed: boolean | null) => {
+      mayShow = allowed
+      cards.of(sessionId).accessChanged()
+      await elapse(600)
+    },
     allowWrites: (allowed: boolean) => {
       canWrite = allowed
     },
@@ -242,13 +266,15 @@ it('brings a burst of 100 repeated and late records to one card, two writes a se
   await chat.ask('fix')
   await chat.show()
   const helpers = ['a', 'b', 'c']
-  const records: (() => Promise<unknown>)[] = Array.from({ length: 90 }, (_, at) => {
+  const records: (() => Promise<unknown>)[] = Array.from({ length: 89 }, (_, at) => {
     // Every third record is the one before it again.
     const step = at % 3 === 2 ? at - 1 : at
     return step % 2 === 0
       ? () => chat.checked(100 + step, [PENDING])
-      : () =>
-          chat.helper(helpers[step % 3] ?? '', { state: 'working', startedAt: 10, tokens: step })
+      : step % 5 === 0
+        ? () => chat.background('d', { startedAt: 10, tokens: step })
+        : () =>
+            chat.helper(helpers[step % 3] ?? '', { state: 'working', startedAt: 10, tokens: step })
   })
   const ended = { startedAt: 10, settledAt: 20 }
   records.push(
@@ -256,13 +282,14 @@ it('brings a burst of 100 repeated and late records to one card, two writes a se
     () => chat.helper('a', { ...ended, state: 'completed', tokens: 1200 }),
     () => chat.helper('b', { ...ended, state: 'failed' }),
     () => chat.helper('c', { ...ended, state: 'stopped' }),
+    () => chat.background('d', { ...ended, state: 'done' }),
     () => chat.finish(),
     // Sent before the end, and told after it.
     () => chat.checked(150, [PENDING]),
     () => chat.helper('a', { state: 'working', startedAt: 10, tokens: 40 }),
     () => chat.helper('b', { state: 'working', startedAt: 10 }),
     () => chat.helper('c', { state: 'working', startedAt: 5 }),
-    () => chat.checked(150, [PENDING])
+    () => chat.background('d', { startedAt: 10 })
   )
   expect(records).toHaveLength(100)
   chat.writes.length = 0
@@ -277,7 +304,7 @@ it('brings a burst of 100 repeated and late records to one card, two writes a se
   for (const said of Object.values(chat.says())) {
     expect(said).toContain('The agent finished its run')
     expect(said).toContain('Checks: 1 of 1 passed')
-    expect(said).toContain('Delegated work: 1 of 3 finished, 1 failed, 1 canceled')
+    expect(said).toContain('Delegated work: 2 of 4 finished, 1 failed, 1 canceled')
     expect(said).toContain('finished, 1200 tokens')
   }
   expect(chat.writes.length).toBeGreaterThan(2)
@@ -288,6 +315,14 @@ it('brings a burst of 100 repeated and late records to one card, two writes a se
   expect(chat.journal.cursor()).toEqual(settled)
   const turns = chat.journal.snapshot().items.filter(({ body }) => body.kind === 'turn')
   expect(turns).toHaveLength(1)
+
+  // The rows end on what came late, and a new host has only the rows.
+  const last = chat.views()
+  await chat.restart(() => chat.helper('a', { state: 'working', startedAt: 10, tokens: 50 }))
+  expect(chat.views()).toEqual(last)
+  await chat.background('d', { startedAt: 30 })
+  await elapse(600)
+  expect(chat.says().view).toContain('1 of 4 finished, 1 failed, 1 running, 1 canceled')
 })
 
 it('goes on with the same card after a restart during CI, and leaves other chats alone', async () => {
@@ -381,16 +416,77 @@ it('ends with the request: canceled work says so, and what still ran is unavaila
   await elapse(600)
   for (const said of Object.values(chat.says())) {
     expect(said).toContain('0 of 2 finished, 1 canceled, 1 unavailable')
-    expect(said).toContain('it was still running when you sent another message')
+    expect(said).toContain('it was still running when updates ended')
     expect(said).toContain('ended when you sent another message')
   }
   const last = chat.views()
   await chat.checked(200, [{ status: 'failed', reason: 'failed' }])
   await elapse(600)
   expect(chat.views()).toEqual(last)
+  // Nor does a new host say more about it.
+  const text = chat.says()
+  await chat.restart(() => chat.helper('a', { state: 'completed', startedAt: 10, settledAt: 30 }))
+  expect(chat.views()).toEqual(last)
+  expect(chat.says()).toEqual(text)
 
   await chat.show()
   expect(chat.views()).toHaveLength(2)
+})
+
+it('gets its last words from the next host when the first was gone as the request ended', async () => {
+  const chat = await openChat()
+  await chat.ask('fix')
+  await chat.helper('a', { state: 'working', startedAt: 10 })
+  await chat.show()
+  await chat.finish()
+  await elapse(600)
+  await chat.restart(() => chat.ask('something else'))
+  expect(chat.views()).toHaveLength(1)
+  for (const said of Object.values(chat.says())) {
+    expect(said).toContain('1 unavailable')
+    expect(said).toContain('ended when you sent another message')
+  }
+})
+
+it('ends when the person turns reports off, and only the agent can bring it back', async () => {
+  const chat = await openChat()
+  await chat.ask('fix')
+  await chat.helper('a', { state: 'working', startedAt: 10 })
+  await chat.show()
+  await chat.allowReports(false)
+  for (const said of Object.values(chat.says())) {
+    expect(said).toContain('The agent was still working when updates ended')
+    expect(said).toContain('0 of 1 finished, 1 unavailable')
+    expect(said).toContain('ended when Reports was turned off')
+  }
+  const last = chat.views()
+  await chat.helper('a', { state: 'completed', startedAt: 10, settledAt: 20 })
+  await elapse(600)
+  expect(await chat.show(PROGRESS, 'refused')).toEqual({ ok: false })
+  await chat.allowReports(true)
+  await chat.restart()
+  expect(chat.views()).toEqual(last)
+
+  expect(await chat.show(PROGRESS, 'again')).toMatchObject({ ok: true })
+  expect(chat.views()).toHaveLength(1)
+  expect(chat.says().view).toContain('1 of 1 finished')
+  expect(chat.says().view).toContain('kept current until your next message')
+})
+
+it('goes by the last decision about reports while the agent isn’t known', async () => {
+  const chat = await openChat()
+  await chat.ask('fix')
+  await chat.helper('a', { state: 'working', startedAt: 10 })
+  await chat.show()
+  await chat.allowReports(null)
+  await chat.helper('a', { state: 'completed', startedAt: 10, settledAt: 20 })
+  await elapse(600)
+  expect(chat.says().view).toContain('1 of 1 finished')
+
+  // The plugin is turned off as a whole: its agent leaves before the card is written.
+  void chat.allowReports(false)
+  await chat.allowReports(null)
+  expect(chat.says().view).toContain('ended when Reports was turned off')
 })
 
 it('redraws once over a revision it didn’t write, and gives way when that goes on', async () => {
@@ -448,6 +544,7 @@ it('has no card to keep before a person asked for anything', async () => {
     },
     journal: async () => chat.journal,
     checkPlan: { refresh: async () => {}, correctionIds: () => [] },
+    showsReports: () => true,
     logger: () => ({ warn: () => {}, error: () => {} })
   })
   expect(await cards.of('chat').show(call, new AbortController().signal)).toBeNull()

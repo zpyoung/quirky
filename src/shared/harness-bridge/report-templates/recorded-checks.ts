@@ -15,7 +15,7 @@ import type { TemplateEvidence } from './template-fields'
 /** The host's own checklist for the files as they are now; null when the chat has none. */
 export type RecordedChecks = VerificationChecklist | 'unreadable' | null
 
-/** Why a check that still ran has no result here: the person went on to something else. */
+/** Why a check that still ran has no result here: its request isn't followed any more. */
 export const NOT_FOLLOWED = 'not_followed'
 
 type AskedCheck = TemplateEvidence['checks'][number]
@@ -46,7 +46,7 @@ function detailOf({ status, reason }: VerificationItem, { input }: VerificationC
   return reason === BEING_CORRECTED
     ? 'being corrected, so it has no final result yet'
     : reason === NOT_FOLLOWED
-      ? 'unavailable: it was still running when you sent another message'
+      ? 'unavailable: it was still running when updates ended'
       : `${VERIFICATION_STATUS_WORDS[status]}, recorded by Quirky`
 }
 

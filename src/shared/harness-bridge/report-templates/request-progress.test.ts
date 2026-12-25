@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import type { VerificationChecklist, VerificationStatus } from '../../verification-checklist'
 import { adaptReport } from '../present-report'
-import { isSettled, type DelegatedTask, type RequestStanding } from './request-progress'
+import { isSettled, saysEnded, type DelegatedTask, type RequestStanding } from './request-progress'
 
 const REPORT = { template: 'progress.v1', title: 'Fixing the retry' }
-const STANDING: RequestStanding = { agent: 'finished', delegated: [], followed: true }
+const STANDING: RequestStanding = { agent: 'finished', delegated: [], ended: null }
 
 function checklist(statuses: VerificationStatus[], omitted = 0): VerificationChecklist {
   return {
@@ -68,6 +68,17 @@ it.each([
 ])('is %s only for what is known', (tone, checks, standing) => {
   expect(drawn(checks, standing)[0]).toContain(`"tone":"${tone}"`)
   expect(isSettled(checks, standing)).toBe(tone === 'good' || tone === 'warn')
+})
+
+it('says in its last words that it ended, and never by what else it says', () => {
+  const delegated = [{ ...task('completed'), label: 'ended when you sent another message' }]
+  const running = { agent: 'working', delegated } as const
+  expect(saysEnded(drawn(null, running)[1])).toBe(false)
+  for (const ended of ['new-message', 'turned-off'] as const) {
+    const [, text] = drawn(null, { ...running, ended })
+    expect(saysEnded(text)).toBe(true)
+    expect(text).toContain('The agent was still working when updates ended')
+  }
 })
 
 it('shows a name that holds a link or markup as something plain', () => {

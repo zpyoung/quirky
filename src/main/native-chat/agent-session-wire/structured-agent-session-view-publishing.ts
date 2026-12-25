@@ -75,6 +75,10 @@ export function createHostViews(
     writer,
     journal,
     checkPlan,
+    showsReports: (sessionId) => {
+      const { adapter, store } = context().deps
+      return adapter.showsReports?.(sessionId, store.getRecord(sessionId)?.provider) ?? null
+    },
     logger: () => context().deps.logger
   })
 

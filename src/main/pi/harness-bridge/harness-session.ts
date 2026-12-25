@@ -235,6 +235,7 @@ export class HarnessSession {
     this.safely(() => {
       this.bridge.modulesChanged()
       this.noteModules()
+      this.input.views()?.cards.accessChanged()
     })
   }
 

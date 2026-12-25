@@ -13,7 +13,7 @@ const REPORT = {
 /** One chat whose views are only remembered; the journal behind them has its own tests. */
 function openChat(
   checks: HostModuleCall['checks'] = null,
-  cards: ChatCards = { show: async () => null, find: async () => null }
+  cards: ChatCards = { show: async () => null, find: async () => null, accessChanged: () => {} }
 ) {
   const versions = new Map<string, number>()
   const summaries: string[] = []
@@ -148,7 +148,11 @@ const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
 
 it('answers a report that is kept current with its card, and any other with a view of its own', async () => {
   const card = { viewId: 'card-1', version: 7 }
-  const chat = openChat(null, { show: async () => ({ ok: true, ...card }), find: async () => card })
+  const chat = openChat(null, {
+    show: async () => ({ ok: true, ...card }),
+    find: async () => card,
+    accessChanged: () => {}
+  })
   const receipt = { ...card, template: 'progress.v1' }
   expect(await chat.publish(PROGRESS)).toMatchObject({ status: 'shown', receipt })
   expect(await chat.receipt(PROGRESS)).toMatchObject({ receipt })
@@ -159,7 +163,11 @@ it('answers a report that is kept current with its card, and any other with a vi
 })
 
 it('sends the agent to ordinary text when the person closed the card', async () => {
-  const chat = openChat(null, { show: async () => ({ ok: false }), find: async () => null })
+  const chat = openChat(null, {
+    show: async () => ({ ok: false }),
+    find: async () => null,
+    accessChanged: () => {}
+  })
   expect(await chat.publish(PROGRESS)).toEqual({ status: 'unavailable' })
   expect(chat.summaries).toEqual([])
 })
