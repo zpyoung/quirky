@@ -177,10 +177,11 @@ function solutions() {
   const versionOf = (label: string) => {
     const found = SEED_CASES.find(({ facts }) => facts.family === FAMILY && facts.label === label)
     const change = found?.participant.change
-    if (change?.kind !== 'files') {
-      throw new Error('Expected a case with files')
+    const file = change?.kind === 'files' ? change.files[0] : undefined
+    if (!file?.text) {
+      throw new Error('Expected a case with a changed file')
     }
-    return change.files[0]
+    return { path: file.path, text: file.text }
   }
   return { right: versionOf('clean-control'), wrong: versionOf('defect') }
 }
