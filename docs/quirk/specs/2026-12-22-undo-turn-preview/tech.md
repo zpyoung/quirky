@@ -102,12 +102,14 @@ SC-1 to SC-12, SC-18, SC-19, SC-21 and SC-23. The host code is in `src/main/nati
 
 - **Card.** `review.undo.files` names each file Pi's edit tools changed as `proven`, `unproven`, `undone` or
   `left-alone`, with a reason. Older clients drop the field. Undone files also join `review.reverted`, which an
-  older client draws as reverted.
+  older client draws as reverted. A turn in a repository that changed only files git ignores gets an `edit-tools`
+  card with those files.
 - **Capability:** `agent-session.turn-undo.v1`. Without it, a client shows no Undo.
 - **`agentSession.turnUndoPreview`** `{ sessionId, turnId, paths? }` answers with what would happen to each file,
-  who else works in the workspace and a `previewId`. It is null when nothing can be undone.
+  who else works in the workspace and a `previewId`. It is null when nothing can be undone. While the chat's agent
+  works, both methods refuse with `busy`, and the cards on both clients disable Undo and say when it will be ready.
 - **`agentSession.turnUndo`** `{ envelope, turnId, previewId }` does exactly that preview, or refuses with
-  `changed`, `busy`, `gone`, `unavailable`, `interrupted` or `write-failed` (with `differs`).
+  `changed`, `busy`, `gone`, `unavailable`, `too-slow`, `interrupted` or `write-failed` (with `differs`).
 - **Merge.** The saved versions of each of Pi's edits are taken back newest first with the same three-way merge as a
   revert, on disk and in unsaved text. Every overlap is known before the first write.
 - **Phone.** It has both methods, but not `turnRevert`, so "Changed during this turn" can only be viewed there.

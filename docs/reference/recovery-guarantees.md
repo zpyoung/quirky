@@ -77,7 +77,9 @@ owns the files previews and applies it, and a client sends back only the id of t
   holds what was read → save `applied` and the note to the agent together → tell the chat.
 - **When it stops.** Anything that changed since the preview means no file is written. A file whose later edits
   overlap Pi's, or one Pi created that has changed, is left alone and named before the person confirms. A write
-  that fails puts every file back, except those edited meanwhile, which are listed in `differs`.
+  that fails puts every file back, except those edited meanwhile, which are listed in `differs`. The open
+  windows hold their saves for ten seconds, so an undo that isn't ready to write within eight of them writes
+  nothing and says that it took too long.
 - **Asked twice.** A second press, a resend after a lost answer and a repeat after a restart all get the first
   answer. Without a stored answer, the preview is gone too, so nothing is written.
 - **After an exit.** An undo still `applying` is put back when the host starts, or when its folder can be reached

@@ -121,7 +121,8 @@ With `edit-versions` on, Quirky saves what a file held before and after each cal
 `write` tools. The card under a turn then lists those files under "Edited by Pi", with Undo on the desktop
 and on the phone. Undo takes back only these edits. Later changes on other lines stay, and a file changed again on
 the same or neighboring lines is left alone. Without the module, or once the versions are gone, the card says why
-Undo isn't available. The chat stays as it is, and the agent hears of an undo with your next message.
+Undo isn't available. While Pi works, Undo is off until it finishes. The chat stays as it is, and the agent hears
+of an undo with your next message.
 
 - Quirky reads the files itself, on the computer that runs the chat, with or without Git. It keeps the versions
   only when the call accounts for the whole change. If you or a program saved the file in the same moment,
