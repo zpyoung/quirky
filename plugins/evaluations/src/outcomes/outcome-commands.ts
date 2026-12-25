@@ -271,7 +271,12 @@ function apply(
   }
   const observed = {
     ...said,
-    id: observationId(MANUAL_SOURCE, input.operationId),
+    id: observationId(
+      MANUAL_SOURCE,
+      input.operationId,
+      input.action,
+      input.action === 'minutes' ? '' : (input.fact ?? '')
+    ),
     note: input.note,
     recordedAt: at
   }

@@ -124,7 +124,8 @@ is marked as given up.
 Runs link to the issue they were started for, and pull requests to their runs or to the one known
 issue that their branch or title names. When several match, or only the description mentions an
 issue, the link waits under **Links to settle** and counts for nothing. One issue can have several
-runs and pull requests. A person can link, unlink or take back anything; that adds an entry and never
+runs and pull requests. A pull request that only an experiment made is no delivery, and neither is one
+titled `Revert "…"`. A person can link, unlink or take back anything; that adds an entry and never
 removes one, and a source can't undo it later.
 
 ### What a success costs
@@ -139,7 +140,8 @@ The report covers issues whose first live run started in the chosen period, and 
 - Replay, optimization, shadow and validation are never part of it and never add an issue. The rule
   can add a second total that includes them.
 - Amounts are whole millionths, added per currency and never converted.
-- A missing charge or an issue without an outcome makes the figure "not final". Without a confirmed
+- A missing charge, a run that is still going or an issue without an outcome makes the figure "not
+  final". Without a confirmed
   success there is no figure.
 - The quality bar compares successes with issues. Cost never affects it.
 

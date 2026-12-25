@@ -306,12 +306,119 @@ describe('an issue outcome', () => {
     await fixture.sync()
     fixture.pullRequest(1, { state: 'merged', title: 'SHOP-1 and SHOP-2' })
     fixture.pullRequest(2, { state: 'merged' }, 'Related to SHOP-2')
+    const unsettled = () => fixture.build().attribution.unsettled.map(({ from, to }) => [from, to])
     expect(fixture.issue('SHOP-1').pullRequests).toEqual([])
-    expect(fixture.build().attribution.unsettled.map(({ from, to }) => [from, to])).toEqual([
+    expect(unsettled()).toEqual([
       ['github:shop/app#1', 'linear:SHOP-1'],
       ['github:shop/app#1', 'linear:SHOP-2'],
       ['github:shop/app#2', 'linear:SHOP-2']
     ])
+
+    // Linked to the only issue known at the time, until the other one is known too.
+    fixture.pullRequest(3, { state: 'merged', title: 'SHOP-2 and SHOP-3' })
+    fixture.commit('SHOP-3', { runId: 'run-3' })
+    await fixture.sync()
+    expect(unsettled()).toContainEqual(['github:shop/app#3', 'linear:SHOP-3'])
+  })
+
+  it('needs a review of the attempt that was delivered, and takes a person’s word when CI never ended', async () => {
+    const fixture = start()
+    fixture.commit('SHOP-1', { runId: 'run-reviewed', status: 'stopped', cost: usd('1000000') })
+    const delivery = {
+      runId: 'run-merged',
+      startedAt: '2026-08-01T11:00:00.000Z',
+      cost: usd('1000000')
+    }
+    const pullRequest = { provider: 'github' as const, repo: 'shop/app', number: 1 }
+    fixture.commit('SHOP-1', delivery, {
+      pullRequest,
+      reviews: [
+        {
+          outcome: 'passed',
+          commit: 'd'.repeat(40),
+          at: '2026-08-01T11:20:00.000Z',
+          relayed: true
+        }
+      ]
+    })
+    await fixture.sync()
+    fixture.pullRequest(1, { state: 'merged', checksStatus: 'pending' })
+    fixture.passDays(8)
+    fixture.say('SHOP-1', 'follow-up-clear')
+    fixture.say('SHOP-1', 'checks', 'success')
+    expect(fixture.issue('SHOP-1')).toMatchObject({
+      state: 'unknown',
+      reason: 'review-unknown',
+      checks: 'passed'
+    })
+    fixture.say('SHOP-1', 'review', 'passed')
+    expect(fixture.build().report.measures.perSuccess).toMatchObject({ state: 'final' })
+
+    // Whatever it cost so far, it can still cost more.
+    fixture.commit('SHOP-1', { ...delivery, revision: 2, status: 'running' }, { pullRequest })
+    await fixture.sync()
+    expect(fixture.build().report.measures.perSuccess).toMatchObject({ state: 'provisional' })
+  })
+
+  it('takes neither an experiment’s pull request nor a revert for a delivery', async () => {
+    const fixture = start()
+    fixture.commit('SHOP-1', { runId: 'run-1' })
+    fixture.commit(
+      null,
+      { runId: 'run-shadow', purpose: 'shadow', parentRunId: 'run-1' },
+      { pullRequest: { provider: 'github', repo: 'shop/app', number: 5 } }
+    )
+    await fixture.sync()
+    fixture.pullRequest(5, { state: 'merged', headRefName: 'SHOP-1-shadow' })
+    fixture.pullRequest(
+      6,
+      { state: 'merged', title: 'Revert "Save orders (SHOP-1)"' },
+      'It broke the checkout.'
+    )
+    expect(fixture.issue('SHOP-1')).toMatchObject({ pullRequests: [], reason: 'nothing-delivered' })
+    expect(fixture.build().attribution.unsettled).toMatchObject([
+      { from: 'github:shop/app#6', to: 'linear:SHOP-1' }
+    ])
+  })
+
+  it('leaves a run with the issue a person chose before its record was read, and loses no charge', async () => {
+    const fixture = start()
+    fixture.commit('SHOP-1', { runId: 'run-1', cost: usd('1000000') })
+    await fixture.sync()
+    fixture.charge({
+      operationId: 'referee-1',
+      issueKey: 'linear:SHOP-1',
+      kind: 'referee',
+      micros: '5000000'
+    })
+    const link = (from: string, to: string, state: 'confirmed' | 'rejected', by: string | null) =>
+      fixture.ledger.write(() =>
+        fixture.ledger.link({
+          kind: 'run-issue',
+          from,
+          to,
+          state,
+          source: by ? 'manual' : 'quirky.pipelines',
+          evidence: null,
+          by,
+          note: null,
+          at: fixture.clock
+        })
+      )
+    const issue = { namespace: 'linear', id: 'SHOP-2', uid: null }
+    const chosen = fixture.ledger.addIssue(issue, fixture.clock)
+    // The same issue, now with its lasting ID.
+    expect(fixture.ledger.addIssue({ ...issue, uid: 'uid-2' }, fixture.clock)).toBe(chosen)
+    link('run-1', 'linear:SHOP-1', 'rejected', 'owner')
+    link('run-1', chosen, 'confirmed', 'owner')
+    expect(link('run-1', 'linear:SHOP-3', 'confirmed', null)).toBe(false)
+    const { report, issues } = fixture.build()
+    expect(issues.map(({ id }) => id)).toEqual(['SHOP-2'])
+    expect(report.measures.cost.totals).toEqual(dollars('1000000'))
+    expect(report.elsewhere.orphaned).toMatchObject({
+      count: 1,
+      cost: { totals: dollars('5000000') }
+    })
   })
 
   it('judges a revision by what is certain, whatever it costs', async () => {

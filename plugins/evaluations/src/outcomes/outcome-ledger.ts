@@ -148,12 +148,20 @@ export class OutcomeLedger {
   }
 
   addIssue(issue: { namespace: string; id: string; uid: string | null }, at: number): string {
-    const key = `${issue.namespace}:${issue.uid ?? issue.id}`
+    // One run may know the issue's lasting ID while another only has its name.
+    const known = this.issues().find(
+      ({ namespace, id, uid }) =>
+        namespace === issue.namespace &&
+        id === issue.id &&
+        (uid === null || issue.uid === null || uid === issue.uid)
+    )
+    const key = known?.key ?? `${issue.namespace}:${issue.uid ?? issue.id}`
     this.store.db
       .prepare(
         `INSERT INTO outcome_issues(project_key, issue_key, namespace, external_id, uid, at)
          VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(project_key, issue_key) DO UPDATE SET external_id = excluded.external_id`
+         ON CONFLICT(project_key, issue_key) DO UPDATE SET
+           external_id = excluded.external_id, uid = COALESCE(uid, excluded.uid)`
       )
       .run(this.projectKey, key, issue.namespace, issue.id, issue.uid, at)
     return key
@@ -237,6 +245,10 @@ export class OutcomeLedger {
     ) {
       return false
     }
+    // A person may have linked the run before its own record was read.
+    if (link.by === null && link.kind === 'run-issue' && this.isRunLinkedByHand(link.from)) {
+      return false
+    }
     this.store.db
       .prepare(
         `INSERT INTO outcome_links(
@@ -256,6 +268,13 @@ export class OutcomeLedger {
         link.at
       )
     return true
+  }
+
+  private isRunLinkedByHand(runId: string): boolean {
+    return this.links().some(
+      ({ kind, from, state, by }) =>
+        kind === 'run-issue' && from === runId && state === 'confirmed' && by !== null
+    )
   }
 
   observations({ retracted }: { retracted: boolean }): OutcomeObservation[] {

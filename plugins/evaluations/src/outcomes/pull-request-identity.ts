@@ -60,8 +60,17 @@ export function issueMentions(pr: {
       texts.flatMap((text) => [...(text ?? '').matchAll(pattern)].map(([id]) => id.toUpperCase()))
     )
   ]
-  const named = find(ISSUE_ID, pr.branch, pr.title).slice(0, MENTION_LIMIT)
-  const mentioned = [...find(ISSUE_ID, pr.body), ...find(ISSUE_NUMBER, pr.title, pr.body)]
+  // Its body may have been rewritten, and the title it quotes names an issue it doesn't deliver.
+  const isRevert = pr.title.startsWith('Revert "')
+  const found = find(ISSUE_ID, pr.branch, pr.title)
+  const named = isRevert ? [] : found.slice(0, MENTION_LIMIT)
+  const mentioned = [
+    ...new Set([
+      ...(isRevert ? found : []),
+      ...find(ISSUE_ID, pr.body),
+      ...find(ISSUE_NUMBER, pr.title, pr.body)
+    ])
+  ]
   return {
     named,
     mentioned: mentioned.filter((id) => !named.includes(id)).slice(0, MENTION_LIMIT)

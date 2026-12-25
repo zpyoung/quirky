@@ -7,9 +7,8 @@ import {
 } from '../overview/run-overview'
 import type { ObservedRun } from '../store/run-observations'
 import {
-  attributeWork,
+  chargeCost,
   issueOutcomes,
-  type Attribution,
   type Charge,
   type DeliveryProgress,
   type IssueOutcome,
@@ -18,6 +17,7 @@ import {
 } from './issue-outcomes'
 import type { OutcomeRecords } from './outcome-ledger'
 import { isLiveCharge, type OutcomeRule, type ProblemFact } from './outcome-rule'
+import { attributeWork, type Attribution } from './work-attribution'
 
 const GROUP_LIMIT = 12
 const PROGRESS: DeliveryProgress[] = [
@@ -216,6 +216,7 @@ function spendElsewhere(
   records: OutcomeRecords,
   { unlinkedRuns }: Attribution,
   runs: readonly ObservedRun[],
+  all: readonly IssueOutcome[],
   issues: readonly IssueOutcome[],
   cohort: Cohort
 ) {
@@ -229,27 +230,30 @@ function spendElsewhere(
   )
   const isNarrowed = cohort.pipelineId !== undefined || cohort.definitionKey !== undefined
   const unlinked = unlinkedRuns.filter((run) => !isExperiment(run) && matches(run))
+  const withRuns = new Set(all.map(({ key }) => key))
+  const outsideRuns = isNarrowed
+    ? []
+    : records.charges.filter(
+        ({ operationId, occurredAt }) =>
+          inPeriod(occurredAt, cohort) && !records.runChargeIds.has(operationId)
+      )
+  const orphaned = outsideRuns.filter(
+    ({ kind, issueKey }) => isLiveCharge(kind) && !withRuns.has(issueKey)
+  )
   const experiments = [
     ...runs
       .filter((run) => isExperiment(run) && matches(run) && !included.has(`run:${run.runId}`))
       .map(({ cost }) => cost),
-    ...records.charges
+    ...outsideRuns
       .filter(
-        (charge) =>
-          !isNarrowed &&
-          !isLiveCharge(charge.kind) &&
-          inPeriod(charge.occurredAt, cohort) &&
-          !included.has(`operation:${charge.operationId}`) &&
-          !records.runChargeIds.has(charge.operationId)
+        ({ kind, operationId }) => !isLiveCharge(kind) && !included.has(`operation:${operationId}`)
       )
-      .map(({ currency, micros }) => ({
-        currency,
-        micros,
-        quality: micros === null ? ('unavailable' as const) : ('reported' as const)
-      }))
+      .map(chargeCost)
   ]
   return {
     unlinked: { runs: unlinked.length, cost: totalCost(unlinked.map(({ cost }) => cost)) },
+    /** Live charges whose issue has no live run any more, such as after a corrected link. */
+    orphaned: { count: orphaned.length, cost: totalCost(orphaned.map(chargeCost)) },
     experiments: { count: experiments.length, cost: totalCost(experiments) }
   }
 }
@@ -349,7 +353,7 @@ export function buildOutcomeReport(
         runs: issues.reduce((sum, issue) => sum + issue.laterRuns, 0),
         cost: totalCharges(sharedCharges(issues.map(({ laterCharges }) => laterCharges)))
       },
-      elsewhere: spendElsewhere(records, attribution, runs, issues, cohort),
+      elsewhere: spendElsewhere(records, attribution, runs, all, issues, cohort),
       byRevision: {
         count: byRevision.count,
         groups: byRevision.groups.map((group) => {

@@ -69,6 +69,18 @@ describe('the 7 and 30 day checks', () => {
     ])
   })
 
+  it('doesn’t blame a reopening found late on work that someone had looked at since', async () => {
+    const found = sources()
+    fixture.passDays(1)
+    await fixture.reconcile(found)
+    fixture.passDays(7)
+    fixture.say('SHOP-1', 'follow-up-clear')
+    fixture.passDays(12)
+    found.status = { state: 'found', value: 'todo' }
+    await fixture.reconcile(found)
+    expect(fixture.issue('SHOP-1')).toMatchObject({ state: 'confirmed', laterProblem: true })
+  })
+
   it('makes a check again when a restart cut it short, and gives up without calling it a pass', async () => {
     const found = sources()
     fixture.passDays(1)

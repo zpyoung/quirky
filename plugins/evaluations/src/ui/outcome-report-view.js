@@ -98,6 +98,10 @@ function spendApart({ experiments, elsewhere, later, human, extraCharges }, { t,
       t('outcomes.unlinkedCost'),
       counted(elsewhere.unlinked.runs, elsewhere.unlinked.cost)
     ],
+    elsewhere.orphaned.count > 0 && [
+      t('outcomes.orphanedCharges'),
+      counted(elsewhere.orphaned.count, elsewhere.orphaned.cost)
+    ],
     later.runs + later.cost.priced + later.cost.unpriced > 0 && [
       t('outcomes.laterWork'),
       counted(later.runs, later.cost)

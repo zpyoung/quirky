@@ -182,7 +182,7 @@ export class OutcomeCollector {
           member: review.member.key,
           commit: review.commit,
           round: review.round,
-          independent: review.independence === 'checked',
+          independent: review.independence === 'checked' && !review.relayed,
           findings: review.findings?.length ?? null
         },
         evidence: review.key,

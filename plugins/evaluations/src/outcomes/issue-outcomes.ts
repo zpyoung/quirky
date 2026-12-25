@@ -1,10 +1,11 @@
 import { z } from 'zod'
-import { DAY_MS, runPurpose } from '../overview/run-overview'
+import { DAY_MS } from '../overview/run-overview'
 import type { ObservedCost } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 import type { OutcomeRecords } from './outcome-ledger'
-import type { OutcomeObservation, TrackedPullRequest } from './outcome-rows'
+import type { OutcomeCharge, OutcomeObservation, TrackedPullRequest } from './outcome-rows'
 import { isLiveCharge, PROBLEM_FACTS, type OutcomeRule, type ProblemFact } from './outcome-rule'
+import { isLive, type Attribution } from './work-attribution'
 
 export type OutcomeState = 'confirmed' | 'failed' | 'pending' | 'unknown'
 export type OutcomeReason =
@@ -93,82 +94,11 @@ const reviewDetail = z.object({
 const isProblem = (fact: string): fact is ProblemFact =>
   PROBLEM_FACTS.some((problem) => problem === fact)
 const earliest = (times: number[]): number | null => (times.length > 0 ? Math.min(...times) : null)
-const isLive = (run: ObservedRun): boolean => runPurpose(run.purpose).group !== 'experiment'
-
-/** Pull requests by the issue they were made for, and runs by the issue they worked on. */
-export function attributeWork(records: OutcomeRecords, runs: readonly ObservedRun[]) {
-  const runsById = new Map(runs.map((run) => [run.runId, run]))
-  const issuesOfRun = new Map<string, Set<string>>()
-  const pullRequestsOfRun = new Map<string, Set<string>>()
-  const add = (map: Map<string, Set<string>>, from: string, to: string) =>
-    map.set(from, (map.get(from) ?? new Set()).add(to))
-  const rejected = new Set<string>()
-  const proposed: OutcomeRecords['links'] = []
-  const confirmed: OutcomeRecords['links'] = []
-  for (const link of records.links) {
-    if (link.state === 'rejected') {
-      rejected.add(`${link.from}\0${link.to}`)
-    } else if (link.state === 'proposed') {
-      proposed.push(link)
-    } else {
-      confirmed.push(link)
-      if (link.kind === 'run-issue') {
-        add(issuesOfRun, link.from, link.to)
-      } else if (link.kind === 'run-pull-request') {
-        add(pullRequestsOfRun, link.from, link.to)
-      }
-    }
-  }
-  /** A run without an issue of its own, such as a retry or replay, belongs to its parent's. */
-  const issuesFor = (run: ObservedRun, seen = new Set<string>()): string[] => {
-    const own = issuesOfRun.get(run.runId)
-    if (own) {
-      return [...own]
-    }
-    const parent = run.parentRunId === null ? undefined : runsById.get(run.parentRunId)
-    if (!parent || seen.has(run.runId)) {
-      return []
-    }
-    return issuesFor(parent, seen.add(run.runId)).filter(
-      (issue) => !rejected.has(`${run.runId}\0${issue}`)
-    )
-  }
-  const issuesOfPullRequest = new Map<string, Set<string>>()
-  for (const link of confirmed) {
-    if (link.kind === 'pull-request-issue') {
-      add(issuesOfPullRequest, link.from, link.to)
-    }
-  }
-  const runsOfIssue = new Map<string, ObservedRun[]>()
-  const unlinkedRuns: ObservedRun[] = []
-  for (const run of runs) {
-    const issues = issuesFor(run)
-    if (issues.length === 0) {
-      unlinkedRuns.push(run)
-    }
-    for (const issue of issues) {
-      const known = runsOfIssue.get(issue)
-      if (known) {
-        known.push(run)
-      } else {
-        runsOfIssue.set(issue, [run])
-      }
-      // A pull request that only an experiment made is not a delivery.
-      for (const pr of isLive(run) ? (pullRequestsOfRun.get(run.runId) ?? []) : []) {
-        if (!rejected.has(`${pr}\0${issue}`)) {
-          add(issuesOfPullRequest, pr, issue)
-        }
-      }
-    }
-  }
-  return {
-    runsOfIssue,
-    unlinkedRuns,
-    issuesOfPullRequest,
-    /** Suggestions nobody has settled, for pull requests that no issue has yet. */
-    unsettled: proposed.filter(({ from }) => !issuesOfPullRequest.has(from))
-  }
-}
+export const chargeCost = ({ currency, micros }: OutcomeCharge): ObservedCost => ({
+  currency,
+  micros,
+  quality: micros === null ? 'unavailable' : 'reported'
+})
 
 type SubjectFacts = ReadonlyMap<string, readonly OutcomeObservation[]>
 
@@ -340,28 +270,31 @@ function lastDelivery(deliveries: readonly number[], windowMs: number): number |
 
 const REOPENED_STATUSES = new Set(['triage', 'backlog', 'todo', 'in_progress'])
 
-/** When the tracker showed the issue open again after it had been done. */
+/**
+ * When the tracker showed the issue open again after it had been done. A late check counts from when
+ * it was due, but not from before someone looked and found the issue in order.
+ */
 function reopenedAt(facts: readonly OutcomeObservation[]): number[] {
   let done = false
   const times: number[] = []
-  for (const { fact, value, occurredAt } of facts) {
+  const looks = facts.filter(({ fact }) => fact === 'follow-up-clear')
+  for (const { fact, value, occurredAt, recordedAt } of facts) {
     if (fact !== 'issue-status') {
       continue
     }
     if (done && REOPENED_STATUSES.has(value)) {
-      times.push(occurredAt)
+      const looked = looks.filter((look) => look.occurredAt <= recordedAt)
+      times.push(Math.max(occurredAt, ...looked.map((look) => look.occurredAt)))
     }
     done = value === 'done'
   }
   return times
 }
 
-export type Attribution = ReturnType<typeof attributeWork>
-
 /** Works out what became of each issue that had live work, under one rule at one moment. */
 export function issueOutcomes(
   records: OutcomeRecords,
-  { runsOfIssue, issuesOfPullRequest }: Attribution,
+  { runsOfIssue, issuesOfPullRequest, pullRequestsOfRun }: Attribution,
   rule: OutcomeRule,
   now: number
 ): IssueOutcome[] {
@@ -416,13 +349,18 @@ export function issueOutcomes(
     const saidChecks = own.findLast(({ fact }) => fact === 'checks')?.value
     const checkResults = deliveries
       .filter(({ at }) => inWindow(at))
-      .map(({ checks }) => checks ?? saidChecks)
+      .map(({ checks }) => (checks === 'success' || checks === 'failure' ? checks : saidChecks))
     const checks = checkResults.includes('failure')
       ? 'failed'
       : checkResults.length > 0 && checkResults.every((result) => result === 'success')
         ? 'passed'
         : 'unknown'
-    const review = reviewVerdict(runs, facts, own)
+    const mergedKeys = pullRequests.flatMap(({ key, mergedAt }) => (mergedAt === null ? [] : [key]))
+    const deliverer = runs.findLastIndex(({ runId }) =>
+      mergedKeys.some((key) => pullRequestsOfRun.get(runId)?.has(key))
+    )
+    // A review of an earlier attempt says nothing about the one that was delivered.
+    const review = reviewVerdict(runs.slice(Math.max(0, deliverer)), facts, own)
     const followedUpAt =
       windowEndsAt === null
         ? null
@@ -439,7 +377,15 @@ export function issueOutcomes(
     const runCharge = (run: ObservedRun): Charge[] =>
       run.cost.micros === null && hadNoWorker(run)
         ? []
-        : [{ id: `run:${run.runId}`, at: run.startedMs, kind: 'run', cost: run.cost }]
+        : [
+            {
+              id: `run:${run.runId}`,
+              at: run.startedMs,
+              kind: 'run',
+              // It may still spend more, so its cost so far is not all of it.
+              cost: run.status === 'running' ? { ...run.cost, quality: 'partial' } : run.cost
+            }
+          ]
     const extra = records.charges
       .filter(
         (charge) => charge.issueKey === issue.key && !records.runChargeIds.has(charge.operationId)
@@ -448,11 +394,7 @@ export function issueOutcomes(
         id: `operation:${charge.operationId}`,
         at: charge.occurredAt,
         kind: charge.kind,
-        cost: {
-          currency: charge.currency,
-          micros: charge.micros,
-          quality: charge.micros === null ? ('unavailable' as const) : ('reported' as const)
-        }
+        cost: chargeCost(charge)
       }))
     const liveCharges = [
       ...live.flatMap(runCharge),

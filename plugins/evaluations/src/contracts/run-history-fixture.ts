@@ -78,7 +78,13 @@ export type FixtureEvidence = {
   tracker?: { namespace: string; id: string; uid: string | null }
   finalCommit?: string
   pullRequest?: { provider: 'github' | 'gitlab'; repo: string; number: number }
-  reviews?: { outcome: 'passed' | 'failed'; commit: string; at: string; findings?: string[] }[]
+  reviews?: {
+    outcome: 'passed' | 'failed'
+    commit: string
+    at: string
+    findings?: string[]
+    relayed?: boolean
+  }[]
 }
 
 type ProjectHistory = {
@@ -158,7 +164,7 @@ function reviewAnswer(runId: string, { reviews = [] }: FixtureEvidence) {
       chargeIds: [],
       outcome: review.outcome,
       sessionId: `reviewer-${index}`,
-      relayed: false,
+      relayed: review.relayed ?? false,
       independence: 'checked',
       commit: review.commit,
       findings: review.findings ?? [],

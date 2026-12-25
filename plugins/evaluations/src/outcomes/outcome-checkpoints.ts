@@ -2,7 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { DAY_MS } from '../overview/run-overview'
 import type { RunObservations } from '../store/run-observations'
-import { attributeWork, factsBySubject, pullRequestOutcome } from './issue-outcomes'
+import { factsBySubject, pullRequestOutcome } from './issue-outcomes'
 import type { OutcomeLedger } from './outcome-ledger'
 import type {
   CheckpointResult,
@@ -11,6 +11,7 @@ import type {
   TrackedIssue,
   TrackedPullRequest
 } from './outcome-rows'
+import { attributeWork } from './work-attribution'
 
 const HOUR_MS = 3_600_000
 /** The first one records that the issue was done, which is what a later reopening is measured against. */

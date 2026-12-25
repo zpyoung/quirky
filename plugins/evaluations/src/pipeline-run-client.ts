@@ -204,6 +204,8 @@ const reviewSchema = z.object({
   outcome: z.enum(['passed', 'failed']),
   /** `unchecked` when the reviewer could have been the author. */
   independence: z.enum(['checked', 'unchecked']),
+  /** Someone else passed the verdict on, so Pipelines doesn't take it as a pass either. */
+  relayed: z.boolean(),
   commit: known(oid),
   findings: known(z.array(token))
 })
