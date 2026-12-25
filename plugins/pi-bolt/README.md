@@ -105,7 +105,11 @@ passed only if the failed checks pass on the final files and no other check fail
 - Your stop, or a message you send, comes before a correction.
 - The agent doesn't wait for a check that is still running or that only CI runs.
 - Quirky starts none if the same check already failed on the same files, or once your message took 30
-  minutes of work or cost $5. The cost limit doesn't apply when Pi doesn't know the model's price.
+  minutes of work or cost $5. Runs the agent opened itself since your message count too.
+- A correction that reaches one of these limits ends before its next model call, and the checklist says
+  so. A model call or command that is under way finishes first, so it can go past the limit. The cost
+  covers the chat's own model calls, not those of subagents, and is unlimited when Pi doesn't know the
+  model's price.
 
 ### Choose tools for a task
 
