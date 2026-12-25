@@ -111,8 +111,10 @@ const run = (command: string, input: object) =>
         launch: notNeeded,
         receipt: notNeeded,
         draftLoop: notNeeded,
-        loopStart: notNeeded
-      }
+        loopStart: notNeeded,
+        inspect: notNeeded
+      },
+      workspaceTabs: { find: notNeeded, open: notNeeded, startTerminal: notNeeded }
     },
     { projectKey: PROJECT, ...input },
     () => {}
