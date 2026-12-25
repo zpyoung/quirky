@@ -146,11 +146,7 @@ test('shows a real loop once, though the plugin was off for half of it and the a
       agent.command
     )
     const project = await openFolderWorkspace(first.page, folderPath)
-    await installEvaluations(first.page, base)
-    await first.page.evaluate((args) => window.api.plugins.grantProjects?.(args), {
-      pluginKey: EVALUATIONS,
-      projectKeys: [project]
-    })
+    await installEvaluations(first.page, base, [project])
     const loopId = await startLoop(first.page, project)
     const loopIn = (page: Page) =>
       page.evaluate(async (id) => {
@@ -203,7 +199,8 @@ test('shows a real loop once, though the plugin was off for half of it and the a
     await frame.getByLabel('Issue ID').fill('NOTES-1')
     await frame.getByLabel('Why? Kept in the history').fill('This loop finished the notes.')
     await press('Link to the issue')
-    await expect(loop).toContainText('Outcome unknown: no delivery seen')
+    // the linked issue answers now, no longer the loop with its "Outcome unknown: …"
+    await expect(loop.getByText('Unknown: no delivery seen', { exact: true })).toBeVisible()
     await captureThemes('loop', loop, [...LOOPS, started])
 
     await press('NOTES-1')

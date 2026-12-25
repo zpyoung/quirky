@@ -237,6 +237,7 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
   link to an issue stays, because the loop did work on that issue, and it has the link again if it
   comes back. When the permission is taken back, the host doesn't answer or a record can't be read,
   everything stays and the page says what is missing. A list too long for one pass goes on in the next.
+  **Refresh** reads every loop that changed or couldn't be read, and goes on with such a list too.
   When more than an hour passes between two complete lists, the page keeps showing when, because a loop
   deleted in that time is missing.
 - **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put

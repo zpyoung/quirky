@@ -19,9 +19,20 @@ export async function evaluationsDirectory(electronApp: ElectronApplication): Pr
   )
 }
 
-/** Builds the plugin in `base` and approves it. */
-export async function installEvaluations(page: Page, base: string): Promise<void> {
+/** Builds the plugin in `base` and approves it, for `projects` or those the environment grants. */
+export async function installEvaluations(
+  page: Page,
+  base: string,
+  projects?: string[]
+): Promise<void> {
   await linkPilot(page, (await buildIssuePilot(base, 'evaluations')).root)
+  if (projects) {
+    // a plugin without a project can't be approved
+    await page.evaluate((args) => window.api.plugins.grantProjects?.(args), {
+      pluginKey: EVALUATIONS,
+      projectKeys: projects
+    })
+  }
   await approvePlugin(page, EVALUATIONS)
 }
 

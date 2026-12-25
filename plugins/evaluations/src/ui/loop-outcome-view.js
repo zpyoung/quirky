@@ -1,5 +1,6 @@
 import { button } from './datasets-view.js'
 import { el, facts, table } from './element.js'
+import { prose } from './experiment-view.js'
 import { areValid, field, textOf } from './outcome-fields.js'
 import { outcomeValues } from './outcome-report-view.js'
 import { pageButtons } from './reviewer-results-view.js'
@@ -121,7 +122,7 @@ function comparedGroup(group, minimum, context) {
         t('loops.typicalTime')
       ],
       policies.map((policy) => [
-        policyText(context, policy.policy),
+        prose(policyText(context, policy.policy)),
         String(policy.loops),
         String(policy.confirmed),
         String(policy.failed),

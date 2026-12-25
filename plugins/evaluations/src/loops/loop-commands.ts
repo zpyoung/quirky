@@ -74,7 +74,8 @@ export async function changeLoops(
         history: context.loopHistory,
         projectKey: input.projectKey,
         now: Date.now,
-        deadline: Date.now() + PANEL_BUDGET_MS
+        deadline: Date.now() + PANEL_BUDGET_MS,
+        isAsked: true
       })
       return { ok: true }
     })

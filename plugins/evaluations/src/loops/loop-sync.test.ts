@@ -28,14 +28,16 @@ afterEach(() => {
   db.close()
 })
 
-const sync = (projectKey = PROJECT, stored = loops) =>
+const sync = (projectKey = PROJECT, stored = loops, isAsked = false) =>
   syncLoops({
     loops: stored,
     history: host,
     projectKey,
     now: () => clock,
-    deadline: clock + 20_000
+    deadline: clock + 20_000,
+    isAsked
   })
+const ask = () => sync(PROJECT, loops, true)
 const kept = () =>
   loops
     .list()
@@ -64,6 +66,86 @@ it('reads a folder’s loops once, and again only when they changed', async () =
   clock += 5 * MINUTE
   await sync()
   expect(host.reads).toEqual(['a', 'b', 'a', 'b'])
+})
+
+it('reads every loop that changed when a person asks, also an open one', async () => {
+  host.add('a')
+  host.add('b', { state: 'open', outcome: null })
+  await sync()
+  host.reads.length = 0
+  host.add('b', { revision: 'r2' })
+  await ask()
+  expect(host.reads).toEqual(['b'])
+  expect(loops.get('b')?.summary).toMatchObject({ revision: 'r2', state: 'ended' })
+  await ask()
+  expect(host.reads).toEqual(['b'])
+})
+
+it('lists again what an earlier pass had listed before a person asked', async () => {
+  for (const id of ['a', 'b', 'c']) {
+    host.add(id, { state: 'open', outcome: null })
+  }
+  await sync()
+  host.pageSize = 1
+  host.onPage = () => {
+    clock += 15_000
+  }
+  await sync()
+  expect(loops.sync()).toMatchObject({ isPartial: true })
+
+  host.onPage = () => {}
+  host.add('a', { revision: 'r2', state: 'open', outcome: null })
+  await ask()
+  expect(loops.get('a')?.summary?.revision).toBe('r2')
+  expect(loops.sync()).toMatchObject({ isPartial: false, completeAt: clock })
+})
+
+it('follows the job’s pass when a person asks during it, once for two presses', async () => {
+  for (const id of ['a', 'b', 'c']) {
+    host.add(id, { state: 'open', outcome: null })
+  }
+  await sync()
+  for (const id of ['a', 'b', 'c']) {
+    host.add(id, { revision: 'r2', state: 'open', outcome: null })
+  }
+  host.add('new')
+  host.add('newer')
+  host.reads.length = 0
+  let lists = 0
+  host.onPage = () => {
+    lists += 1
+  }
+  const presses: Promise<void>[] = []
+  host.onRead = () => {
+    host.onRead = () => {}
+    presses.push(ask(), ask())
+    // the wait for the job doesn't come out of the person's time
+    clock += 30_000
+  }
+  await sync()
+  // the job stops after the read that it was doing
+  expect(host.reads).toEqual(['new'])
+  await Promise.all([...presses, sync()])
+  expect(host.reads).toEqual(['new', 'newer', 'a', 'b', 'c'])
+  expect(lists).toBe(2)
+  expect(loops.sync()).toMatchObject({ isPartial: false, waiting: 0 })
+})
+
+it('reads what changed after an earlier press listed it, once for all later presses', async () => {
+  host.add('a', { state: 'open', outcome: null })
+  host.add('b')
+  const presses: Promise<void>[] = []
+  host.onRead = () => {
+    if (host.reads.at(-1) === 'b') {
+      host.onRead = () => {}
+      host.add('a', { revision: 'r2' })
+      presses.push(ask(), ask())
+    }
+  }
+  await ask()
+  await Promise.all(presses)
+  expect(host.reads).toEqual(['a', 'b', 'a'])
+  expect(loops.get('a')?.summary).toMatchObject({ revision: 'r2', state: 'ended' })
 })
 
 it('counts only the restores that went through, and none it can’t be sure of', async () => {
@@ -125,6 +207,21 @@ it('reaches the newest loops of a list that is too long for one pass', async () 
   expect(kept()).toEqual(ids)
   expect(host.reads).toEqual(ids)
   expect(loops.sync()).toMatchObject({ isPartial: false, waiting: 0 })
+})
+
+it('reaches the newest loops of a long list when a person asks again, and uses all of the time', async () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  ids.forEach((id) => host.add(id))
+  host.pageSize = 1
+  host.onPage = () => {
+    clock += 6_000
+  }
+  await ask()
+  // one more than half of the time allows
+  expect(kept()).toEqual(['a', 'b', 'c'])
+  await ask()
+  expect(kept()).toEqual(ids)
+  expect(host.reads).toEqual(ids)
 })
 
 it('never touches the loops of another project', async () => {
@@ -220,6 +317,9 @@ it('keeps what it knew of a loop that can’t be read any more, and marks it', a
   expect(loops.get('a')).toMatchObject({ isUnreadable: true, summary: { revision: REVISION } })
   await sync()
   expect(host.reads).toHaveLength(2)
+  clock += MINUTE
+  await ask()
+  expect(host.reads).toHaveLength(3)
 
   host.unreadable.clear()
   clock += 60 * MINUTE

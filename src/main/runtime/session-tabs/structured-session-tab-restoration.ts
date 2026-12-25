@@ -22,7 +22,6 @@ import {
 } from '../../project-runtime-git-options'
 import {
   agentLaunchPlatformForScope,
-  newWorktreeLaunchScope,
   resolveAgentLaunchRuntime,
   resolveStartupAgentLaunchRuntime
 } from '../agent-launch-scope-runtime'
@@ -301,12 +300,10 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
     return resolveAgentLaunchRuntime(this.requireStore(), scope, undefined)
   }
 
-  /** A startup's fact: the workspace it starts in, else the new worktree a create is making. */
+  /** A startup's fact, from the workspace it starts in. */
   protected resolveStartupAgentLaunchRuntime(
-    repo: Repo,
-    scope?: TerminalWorkspaceLaunchScope
+    scope: TerminalWorkspaceLaunchScope
   ): ReturnType<typeof resolveStartupAgentLaunchRuntime> {
-    const store = this.requireStore()
-    return resolveStartupAgentLaunchRuntime(store, scope ?? newWorktreeLaunchScope(repo))
+    return resolveStartupAgentLaunchRuntime(this.requireStore(), scope)
   }
 }
