@@ -56,10 +56,15 @@ function spoiledBy(chat: FoundChat): string | null {
   return chat.limits?.endedBy ? ENDED_BY[chat.limits.endedBy] : null
 }
 
-/** The agent can add the date of its model to the name. Any other name is another model. */
-export const isSameModel = (wanted: string, named: string | null) =>
-  named === wanted ||
-  (named !== null && named.startsWith(wanted) && DATED.test(named.slice(wanted.length)))
+/** An agent can add a date to the name, and leaves out a suffix such as `[1m]`, which picks a window. */
+export function isSameModel(wanted: string, named: string | null): boolean {
+  const base = wanted.replace(/\[[^\]]*\]$/, '')
+  return (
+    named === wanted ||
+    named === base ||
+    (named !== null && named.startsWith(base) && DATED.test(named.slice(base.length)))
+  )
+}
 
 /** Why a finished turn is no answer to what was asked, or null. */
 function unusableTurn(turn: ChatTurn, { operationId, model }: Asked): string | null {

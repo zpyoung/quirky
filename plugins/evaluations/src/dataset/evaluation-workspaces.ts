@@ -27,7 +27,11 @@ import {
 const MAX_SUBMISSION = 256 * 1024
 const CREATE_GRACE_MS = 60_000
 /** How long a review keeps its workspace after its time, while nobody can tell that it ended. */
-export const RELEASE_GRACE_MS = 5 * 60_000
+const RELEASE_GRACE_MS = 5 * 60_000
+/** While the Mac slept, a chat's time ran out but its agent stood still. The host needs this to end it. */
+const WAKE_GRACE_MS = 2 * 60_000
+/** When a reviewer without time was first seen, on a clock that nobody can set. */
+const overdueSince = new Map<string, number>()
 const workspaceRow = z.object({
   project_key: z.string(),
   workspace_id: z.string(),
@@ -62,7 +66,8 @@ export const newWorkspaceId = () => `workspace-${randomUUID()}`
 
 /**
  * Hidden tests must be readable while they run, and agents run as the same user. So a participant's
- * workspace and an evaluator's never exist at the same time, in any project.
+ * workspace and an evaluator's never exist at the same time, in any project. Only the folder of a
+ * reviewer that must have left may still be there.
  */
 export class EvaluationWorkspaces {
   constructor(
@@ -206,6 +211,7 @@ export class EvaluationWorkspaces {
     const row = this.open().find((item) => item.workspace_id === id)
     if (row) {
       await removeFolder(row.path)
+      overdueSince.delete(id)
       this.store.db
         .prepare(
           'UPDATE dataset_workspaces SET removed_at = ? WHERE project_key = ? AND workspace_id = ?'
@@ -225,13 +231,13 @@ export class EvaluationWorkspaces {
   }
 
   /**
-   * Deletes what a crash left behind. Call it only when this process has nothing open. A review that
-   * may still be running keeps its workspace until its time and the grace are up, and a person's open
-   * attempt keeps its folder for good, because it may hold work.
+   * Deletes what a crash left behind. Call it only when this process has nothing open. A review keeps
+   * its workspace until it is settled, because its reply may be waiting, and a person's open attempt
+   * keeps its folder for good, because it may hold work.
    */
   async removeAbandoned(): Promise<void> {
     for (const { workspace_id: id } of this.open()) {
-      if (!this.mayHoldReviewer(id) && !this.isAttempt(id, true)) {
+      if (this.reviewerIn(id) === null && !this.isAttempt(id, true)) {
         await this.close(id)
       }
     }
@@ -239,22 +245,34 @@ export class EvaluationWorkspaces {
 
   /** Whether a reviewer in any project may still be at work. */
   mayHaveReviewer(): boolean {
-    return this.open('participant').some(({ workspace_id: id }) => this.mayHoldReviewer(id))
+    return this.open('participant').some(
+      ({ workspace_id: id }) => this.reviewerIn(id) === 'at-work'
+    )
   }
 
-  private mayHoldReviewer(id: string): boolean {
-    return this.reviewerIn(id) === 'at-work'
+  /** Whether a running review is so long over its time that its agent can't be there any more. */
+  reviewerHasLeft(id: string): boolean {
+    return this.reviewerIn(id) === 'gone'
   }
 
   /** By its time alone, because nobody follows a review whose project was taken back. */
   private reviewerIn(id: string): 'at-work' | 'gone' | null {
     const row = this.store.db
       .prepare(
-        `SELECT deadline_at > ? AS isAtWork FROM reviewer_reviews
+        `SELECT deadline_at > ? AS hasTime FROM reviewer_reviews
            WHERE workspace_id = ? AND state = 'running'`
       )
       .get(Date.now() - RELEASE_GRACE_MS, id)
-    return row ? (row.isAtWork === 1 ? 'at-work' : 'gone') : null
+    if (!row) {
+      return null
+    }
+    if (row.hasTime === 1) {
+      overdueSince.delete(id)
+      return 'at-work'
+    }
+    const since = overdueSince.get(id) ?? performance.now()
+    overdueSince.set(id, since)
+    return performance.now() - since < WAKE_GRACE_MS ? 'at-work' : 'gone'
   }
 
   private isOccupied({ workspace_id: id, path, at }: z.infer<typeof workspaceRow>): boolean {

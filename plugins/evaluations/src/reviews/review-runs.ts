@@ -1,11 +1,7 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
 import { contentDigest } from '../dataset/evaluation-case'
-import {
-  newWorkspaceId,
-  RELEASE_GRACE_MS,
-  type EvaluationWorkspaces
-} from '../dataset/evaluation-workspaces'
+import { newWorkspaceId, type EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
 import type { FamilyPartitions } from '../dataset/family-partitions'
 import { isolatedGit } from '../dataset/participant-repository'
 import {
@@ -333,7 +329,8 @@ export class ReviewRuns {
       return launched === 'unknown' ? 'waiting' : 'working'
     }
     // An agent may still be at work when its folder is gone, so only its time ends the wait.
-    const mustRelease = now >= deadlineAt + RELEASE_GRACE_MS || (!directory && !isLive)
+    const mustRelease =
+      workspaces.reviewerHasLeft(review.workspaceId ?? '') || (!directory && !isLive)
     if (!sessionId) {
       if (!mustRelease && isLive) {
         return 'waiting'

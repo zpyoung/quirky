@@ -27,6 +27,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T10:00:00Z') })
   // The worker logs what the host refused or failed to answer.
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  const now = performance.now.bind(performance)
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + awakeMs)
   profile = mkdtempSync(join(tmpdir(), 'evaluations-live-'))
 })
 afterEach(() => {
@@ -36,7 +38,19 @@ afterEach(() => {
   rmSync(profile, { recursive: true, force: true })
 })
 
-const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+/** What the clocks show beyond the real time that passed. A sleep of the Mac moves only the date. */
+let awakeMs = 0
+const asleep = (ms: number) => vi.setSystemTime(Date.now() + ms)
+function later(ms: number) {
+  asleep(ms)
+  awakeMs += ms
+}
+/** Someone looks again until a reviewer whose time is long up counts as gone. */
+async function lookTwice<T>(look: () => Promise<T>): Promise<T> {
+  await look()
+  later(2 * MINUTE)
+  return look()
+}
 
 const experimentAnswer = z.object({
   experiment: z.object({
@@ -306,7 +320,7 @@ it('never calls a start that nobody confirmed not run, and keeps its folder whil
   expect((await read(reviewId)).experiment.done).toBe(0)
 
   later(15 * MINUTE)
-  await goOn(reviewId)
+  await lookTwice(() => goOn(reviewId))
   expect(existsSync(chatHost.chats[0]?.directory ?? '')).toBe(false)
   expect((await read(reviewId)).experiment.stopReason).toBe('budget_spend_unknown')
   expect(await reviews(reviewId)).toContainEqual({
@@ -358,7 +372,7 @@ it('starts no chat after a stop, also when it can’t tell whether one started',
   expect((await read(reviewId)).experiment).toMatchObject({ state: 'approved', done: 0 })
 
   later(26 * MINUTE)
-  await goOn(reviewId)
+  await lookTwice(() => goOn(reviewId))
   expect(chatHost.chats).toEqual([])
   expect((await read(reviewId)).experiment).toMatchObject({
     state: 'stopped',
@@ -492,7 +506,7 @@ it('gives up on a host that no longer answers, well after the reviewer’s time'
   await goOn(reviewId)
   expect((await read(reviewId)).experiment.done).toBe(0)
   later(5 * MINUTE)
-  await goOn(reviewId)
+  await lookTwice(() => goOn(reviewId))
   expect(await reviews(reviewId)).toContainEqual({
     outcome: 'incomplete',
     reason: 'unverifiable',
@@ -535,7 +549,7 @@ it('gives up on a report whose code can’t be read, well after the reviewer’s
   await goOn(reviewId)
   expect((await read(reviewId)).experiment.done).toBe(0)
   later(16 * MINUTE)
-  await goOn(reviewId)
+  await lookTwice(() => goOn(reviewId))
   expect(await reviews(reviewId)).toContainEqual(
     expect.objectContaining({ outcome: 'incomplete', reason: 'unverifiable' })
   )
@@ -551,7 +565,57 @@ it('lets hidden tests run once a reviewer that nobody follows any more must be g
   later(14 * MINUTE)
   expect(await hiddenTestsProblem(ask)).toBe('participant_at_work')
   later(2 * MINUTE)
+  expect(await lookTwice(() => hiddenTestsProblem(ask))).toBeNull()
+})
+
+it('runs no hidden tests just after the Mac slept, while the host still has to end the reviewer', async () => {
+  const { ask, chatHost, begin, goOn, read } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    state: 'working',
+    reply: null
+  }))
+  chatHost.stop = () => {
+    throw new Error('The chat could not be stopped.')
+  }
+  const reviewId = await begin()
+  await goOn(reviewId)
+  asleep(60 * MINUTE)
+  expect(await hiddenTestsProblem(ask)).toBe('participant_at_work')
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  later(2 * MINUTE)
   expect(await hiddenTestsProblem(ask)).toBeNull()
+})
+
+it('takes a reply that was in time also when Quirky opens again much later', async () => {
+  let isWorking = true
+  const { chatHost, begin, goOn } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    ...(isWorking && { state: 'working', reply: null })
+  }))
+  const reviewId = await begin()
+  await goOn(reviewId)
+  evaluations.dispose?.()
+  isWorking = false
+  later(60 * MINUTE)
+  const again = comparison(await startEvaluations({ profile, contracts, chatHost }))
+  await again.goOn(reviewId)
+  expect(await again.reviews(reviewId)).toContainEqual(
+    expect.objectContaining({ outcome: 'completed', durationMs: 30_000 })
+  )
+  expect((await again.read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 4 })
+})
+
+it('takes a reply whose model leaves out the size of its window', async () => {
+  const { begin, goOn, read } = await open((chat) => {
+    const whole = answered(chat, CLEAN)
+    return { ...whole, reply: { ...whole.reply, model: 'a-model' } }
+  })
+  const arms = livePlan().arms.map((arm) => ({ ...arm, model: 'a-model[1m]' }))
+  const reviewId = await begin(livePlan({ arms }))
+  await goOn(reviewId)
+  const { results } = await read(reviewId)
+  expect(results?.arms.map(({ all }) => all.completed)).toEqual([2, 2])
 })
 
 it('deletes no unreadable cases while a reviewer may be at work in any project', async () => {
@@ -570,7 +634,7 @@ it('deletes no unreadable cases while a reviewer may be at work in any project',
 
   expect(await remove()).toMatchObject({ problem: 'reviewer_at_work' })
   later(26 * MINUTE)
-  expect(await remove()).toEqual({ ok: true })
+  expect(await lookTwice(remove)).toEqual({ ok: true })
 })
 
 it('refuses a plan that Quirky can’t run as written, and asks about access again on approval', async () => {

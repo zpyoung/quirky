@@ -292,10 +292,10 @@ Code enforces this, not convention:
   Links that lead out of it are refused. For a [real reviewer](#real-reviewers) the folder is in the
   Quirky profile instead, where agents can start.
 - **Disk.** Hidden tests are written out only while they run. That is refused while any participant
-  workspace is open, and no participant workspace opens while they are there. Whoever runs a
+  workspace is open, unless its reviewer's time is long up, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace, and must save the
-  workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
-  review can still be using. It keeps the folder of an open attempt, because it may hold work. A real
+  workspace's ID before opening it. After a crash, Evaluations deletes every workspace but those
+  of running reviews, whose reply may be waiting, and of open attempts, which may hold work. A real
   reviewer also gets the change as a file beside its repository.
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
@@ -449,8 +449,8 @@ Keep Quirky open while reviews run. If it closes, the running one is incomplete 
 or stops as described under [Budget](#budget). When Quirky can't tell whether a chat started, Evaluations
 asks again with the same operation ID and never records the review as not run. After a stop it doesn't ask
 again, because that could start a chat. The folder, and with it every hidden test, waits until a chat that
-did start must have ended: at most twice the time limit and 5 minutes. The same goes for a Quirky that no
-longer answers. Each call to it is given up after 10 seconds and made again.
+did start must have ended: at most twice the time limit and 5 minutes, and then 2 minutes from the first
+look, because a chat stands still while the Mac sleeps. The same goes for a Quirky that no longer answers. Each call to it is given up after 10 seconds and made again.
 
 ### Recorded reviewers
 
@@ -855,7 +855,6 @@ What a loop did meanwhile is read once Evaluations is back.
   apart from storage (`review-store.ts`) and from running reviews (`review-runs.ts`). Stable IDs name
   each finding, and each review keeps the digest of what it read and the digest of its reviewer's
   settings. `session-reviewer.ts` starts real reviewers and `chat-review.ts` reads their chats.
-  `host-chat-contract.ts` has the types of those host calls until the plugin SDK does.
 - `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
