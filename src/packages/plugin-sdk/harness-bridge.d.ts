@@ -1,6 +1,8 @@
 // What an agent extension uses to talk to the Quirky that runs the chat. Quirky holds everything
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
+import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
+
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
 
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
@@ -10,12 +12,30 @@ export type HarnessModuleMessages = {
     events: { 'run-finished': { toolCalls: number; toolFailures: number; durationMs: number } }
     commands: { 'show-totals': { params: RunTotals; result: { shown: boolean } } }
   }
+  /** Quirky decides which checks a change needs and how each went; a module reads that. */
+  'check-plan': {
+    requests: {
+      checklist: {
+        params: Record<string, never>
+        result: { checklist: VerificationChecklist | null }
+      }
+      /** One check's results and what they must match, for `assessCheckResult`. */
+      'check-evidence': {
+        params: { checkId: string }
+        result: { evidence: { expected: CheckExpectation; results: CheckResult[] } | null }
+      }
+    }
+    /** Test files the agent worked on. Quirky picks the permitted check for each, if any. */
+    events: { 'tests-linked': { paths: string[] } }
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
 export type PiHookEvents = {
   agent_start: object
   agent_settled: object
+  tool_execution_start: { toolCallId: string; toolName: string; args: unknown }
   tool_execution_end: { toolCallId: string; toolName: string; isError: boolean }
 }
 
