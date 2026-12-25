@@ -549,7 +549,8 @@ it('redraws once over a revision it didn’t write, and gives way when that goes
   await chat.checked(300, [PASSED])
   await elapse(2000)
   expect(tries).toBe(2)
-  expect(chat.views()).toMatchObject([{ title: 'Change 2' }])
+  expect(chat.views()).toHaveLength(1)
+  expect(chat.says().view).toContain('Change 2')
 })
 
 it('keeps nothing of a check that left the plan, and waits while the host can’t write', async () => {

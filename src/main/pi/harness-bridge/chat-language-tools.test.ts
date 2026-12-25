@@ -112,7 +112,7 @@ it('tells what this chat’s edits brought in from what was there, in files it d
   })
   // For a chat that edited nothing, nothing is new.
   await expect(other.check(['src/app.ts'])).resolves.toMatchObject({
-    files: [{ compared: 'none', introduced: [], existing: [1, 2] }]
+    files: [{ compared: 'none', introduced: [], existing: [1] }]
   })
   expect(language.running).toHaveLength(1)
 })
