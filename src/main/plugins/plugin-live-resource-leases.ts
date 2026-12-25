@@ -7,8 +7,9 @@ import {
   type LiveResourceNextResult,
   type LiveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
+import type { LiveResourcePorts } from './live-resource-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { openLiveResource, type LiveResourcePorts } from './plugin-live-resources'
+import { openLiveResource } from './plugin-live-resources'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
 
 /** How long a worker may go without asking for the next frame before its subscription ends. */

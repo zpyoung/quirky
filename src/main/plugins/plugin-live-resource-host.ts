@@ -1,6 +1,6 @@
+import type { LiveResourcePorts } from './live-resource-grants'
 import { PairedLiveResourceStreams } from './paired-live-resource-streams'
 import { PluginLiveResourceLeases } from './plugin-live-resource-leases'
-import type { LiveResourcePorts } from './plugin-live-resources'
 import { PluginLiveSubscriptions } from './plugin-live-subscriptions'
 import type { ProjectIdentities } from './plugin-project-scopes'
 

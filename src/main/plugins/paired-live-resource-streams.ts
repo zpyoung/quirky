@@ -1,7 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import {
   LIVE_RESOURCE_CONTRACT,
-  resourceIdentity,
   type ResourceAddress,
   type ResourceFrame
 } from '../../packages/plugin-sdk/live-resources'
@@ -10,9 +9,14 @@ import type {
   PairedResourceUnavailableReason
 } from '../../shared/plugins/paired-live-resources'
 import type { PluginLiveResourceSubscribeRequest } from '../../shared/rpc-contract/plugins-params'
+import {
+  offersPairedVersion,
+  pluginsBehind,
+  visibleParts,
+  type LiveResourcePorts
+} from './live-resource-grants'
 import { redactFrame } from './paired-resource-redaction'
 import { deviceGrants } from './plugin-device-grants'
-import { offersPairedVersion, type LiveResourcePorts } from './plugin-live-resources'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
 import {
   currentProjectGrants,
@@ -328,21 +332,23 @@ export class PairedLiveResourceStreams {
    * the grants themselves are checked before every frame.
    */
   private grantOf({ device, target }: Stream, subscription: LiveResourceSubscription): string {
-    const { reader, provider, address, fields } = subscription.grant()
+    const grant = subscription.grant()
     const grants = currentProjectGrants(this.ports.projectGrants)
-    const plugins = [reader, provider].map(({ pluginKey, generation, consentFingerprint }) => [
+    const plugins = pluginsBehind(grant).map(({ pluginKey, generation, consentFingerprint }) => [
       pluginKey,
       generation,
       consentFingerprint,
       grants[pluginKey]
     ])
     const terms = [
-      [device.deviceId, device.credentialRevision, deviceGrants(device.deviceId, reader.pluginKey)],
+      [
+        device.deviceId,
+        device.credentialRevision,
+        deviceGrants(device.deviceId, grant.reader.pluginKey)
+      ],
       target.workspace,
       plugins,
-      resourceIdentity(address),
-      address.schema,
-      fields
+      visibleParts(grant)
     ]
     return createHmac('sha256', this.grantKey).update(JSON.stringify(terms)).digest('base64url')
   }

@@ -9,15 +9,15 @@ const isUnique = (values: readonly unknown[]) => new Set(values).size === values
 
 const FIELD_NAME = '[A-Za-z][A-Za-z0-9_]{0,63}'
 /** Dotted paths. An array has no path of its own, so `steps.name` covers every step. */
-const fieldPaths = z
+const fieldPathList = z
   .array(z.string().regex(new RegExp(`^${FIELD_NAME}(?:\\.${FIELD_NAME}){0,7}$`)))
   .min(1)
   .max(256)
   .refine(isUnique, 'must not repeat a field')
-  .refine(
-    (paths) => !paths.some((path) => paths.some((other) => other.startsWith(`${path}.`))),
-    'must not declare both a field and a path inside it'
-  )
+const fieldPaths = fieldPathList.refine(
+  (paths) => !paths.some((path) => paths.some((other) => other.startsWith(`${path}.`))),
+  'must not declare both a field and a path inside it'
+)
 
 /** The two manifest families, spread into `contributes`. */
 export const liveResourceContributions = {
@@ -39,7 +39,21 @@ export const liveResourceContributions = {
           .min(1)
           .max(4)
           .refine((versions) => isUnique(versions.map(({ schema }) => schema))),
-        consumers: z.array(qualifiedKey).min(1).max(32).refine(isUnique)
+        consumers: z.array(qualifiedKey).min(1).max(32).refine(isUnique),
+        /** Bounds the reads behind one derived view. */
+        sources: z
+          .array(
+            z.strictObject({
+              id: workflowKey,
+              pluginKey: qualifiedKey,
+              type: workflowKey,
+              schemas: z.array(schemaVersion).min(1).max(4).refine(isUnique),
+              fields: fieldPathList
+            })
+          )
+          .min(1)
+          .max(4)
+          .optional()
       })
     )
     .min(1)
@@ -58,6 +72,13 @@ export const liveResourceContributions = {
     .optional()
 }
 type LiveResourceContributions = z.infer<z.ZodObject<Required<typeof liveResourceContributions>>>
+
+type ProvidedResource = NonNullable<LiveResourceContributions['liveResources']>[number]
+
+/** A path stands for itself and every path inside it. */
+export function coversField(path: string, field: string): boolean {
+  return field === path || field.startsWith(`${path}.`)
+}
 
 type LiveResourceManifest = {
   publisher: string
@@ -117,4 +138,34 @@ export function validateLiveResources(
   ) {
     reject('Live resources must name each type once and only other plugins')
   }
+  if (provided?.some((resource) => !hasValidSources(resource, ownKey, contributes))) {
+    reject('A derived live resource must name sources it can read and the fields each one fills')
+  }
+}
+
+/** A derived source would allow cycles, so sources are only types that read their own data. */
+function hasValidSources(
+  { sources = [], versions }: ProvidedResource,
+  ownKey: string,
+  { liveResources = [], liveResourceReads = [] }: LiveResourceManifest['contributes']
+): boolean {
+  const declared = versions.flatMap(({ fields }) => fields)
+  return (
+    isUnique(sources.map(({ id }) => id)) &&
+    isUnique(sources.map(({ pluginKey, type }) => JSON.stringify([pluginKey, type]))) &&
+    sources.every(({ pluginKey, type, schemas, fields }) => {
+      const own = liveResources.find((resource) => resource.type === type)
+      const read = liveResourceReads.find(
+        (candidate) => candidate.pluginKey === pluginKey && candidate.type === type
+      )
+      const known =
+        pluginKey === ownKey
+          ? own && !own.sources && own.versions.map(({ schema }) => schema)
+          : read?.schemas
+      return (
+        schemas.every((schema) => known && known.includes(schema)) &&
+        fields.every((field) => declared.some((path) => coversField(field, path)))
+      )
+    })
+  )
 }
