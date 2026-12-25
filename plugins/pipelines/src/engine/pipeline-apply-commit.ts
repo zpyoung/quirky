@@ -61,6 +61,12 @@ export async function commitAppliedPipelineRun(
     lease
   })
 
+  // a repeated apply may have saved the run, and moved it on, while this one read Git.
+  const saved = deps.runs.getRun(projectKey, runId)
+  if (saved) {
+    return saved
+  }
+
   const run: PipelineRunRecord = {
     projectKey,
     runId,
@@ -118,7 +124,7 @@ export async function commitAppliedPipelineRun(
     input.skipFacts,
     nowIso
   )
-  const committed = deps.runs.commitRun(run, undefined, {
+  const committed = deps.runs.commitRun(run, 'absent', {
     members: snapshot.members,
     brief: input.oneOff?.goal ?? input.goal ?? null,
     context: input.launchContext ?? {}

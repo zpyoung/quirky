@@ -42,7 +42,7 @@ export const LoopDecisionBasisSchema = z
     observationsThrough: z.number().int().nonnegative(),
     iterationsThrough: AttemptSchema.nullable(),
     latest: AttemptSchema.extend({
-      settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted']),
+      settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted', 'unconfirmed']),
       usageLimit: z
         .object({ provider: z.enum(['claude', 'codex']), resetsAt: z.number().nullable() })
         .strict()

@@ -1,4 +1,3 @@
-import { spawnProcess } from '@quirky/process-host'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   copyFile,
@@ -8,6 +7,7 @@ import {
   readFile,
   readlink,
   rm,
+  stat,
   symlink,
   unlink,
   writeFile
@@ -21,17 +21,28 @@ import type {
   ExecutionSnapshotStateResult
 } from '../../shared/plugins/execution-snapshots'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { stripAnsiEscapeSequences } from '../../shared/ansi-escape-sequences'
 import { parsePorcelainV1Records } from '../git/porcelain-v1-records'
-import { gitExecFileAsync } from '../git/runner'
+import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../git/runner'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
+import { buildSanitizedEnv, runBoundedCommand } from './snapshot-check-command'
 import { ensureContainedPath, resolveSnapshotCwd } from './snapshot-contained-path'
+import { linkSnapshotDependencies } from './snapshot-dependency-links'
 import { listUntrackedPaths, untrackedContentDigest } from './untracked-content-digest'
 
-const MAX_OUTPUT_BYTES = 32 * 1024
 const GIT_TIMEOUT_MS = 30_000
+// Plumbing ignores the user's external diff, textconv, colour and prefix settings.
+const STAGED_PATCH = [
+  'diff-index',
+  '--cached',
+  '-p',
+  '--binary',
+  '--ita-invisible-in-index',
+  'HEAD'
+]
+const UNSTAGED_PATCH = ['diff-files', '-p', '--binary', '--ita-invisible-in-index']
+const STATUS = ['status', '--porcelain=v1', '-z', '--untracked-files=normal']
 
 export type ResolvedSnapshotWorkspace =
   | { kind: 'git'; path: string; remote: boolean }
@@ -46,19 +57,22 @@ type SnapshotIntent = {
   createdAt: number
 }
 
-function capOutput(value: string): string {
-  const clean = stripAnsiEscapeSequences(value)
-  if (Buffer.byteLength(clean) <= MAX_OUTPUT_BYTES) {
-    return clean
-  }
-  return clean.slice(-MAX_OUTPUT_BYTES)
-}
-
 const SNAPSHOT_ROOT_DIR = join(tmpdir(), 'quirky-plugin-snapshots')
 
-function intentPath(profileDirectory: string, pluginKey: string, operationId: string): string {
-  const digest = createHash('sha256').update(`${pluginKey}\0${operationId}`).digest('hex')
+// Named per snapshot, so a retried operation can't overwrite an intent kept after a failed removal.
+function intentPath(profileDirectory: string, snapshotPath: string): string {
+  const digest = createHash('sha256').update(snapshotPath).digest('hex')
   return join(profileDirectory, 'plugin-execution-snapshots', `${digest}.json`)
+}
+
+/** Reads the live checkout without taking its index lock, which would fail the user's own `git add`. */
+function readSource(args: string[], cwd: string, encoding?: BufferEncoding) {
+  return gitExecFileAsync(args, {
+    cwd,
+    timeout: GIT_TIMEOUT_MS,
+    env: gitOptionalLocksDisabledEnv(),
+    ...(encoding ? { encoding } : {})
+  })
 }
 
 async function readGitState(cwd: string): Promise<
@@ -73,18 +87,9 @@ async function readGitState(cwd: string): Promise<
 > {
   try {
     const [headResult, branchResult, statusResult] = await Promise.all([
-      gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], {
-        cwd,
-        timeout: GIT_TIMEOUT_MS
-      }).catch(() => null),
-      gitExecFileAsync(['symbolic-ref', '--quiet', '--short', 'HEAD'], {
-        cwd,
-        timeout: GIT_TIMEOUT_MS
-      }).catch(() => null),
-      gitExecFileAsync(['status', '--porcelain=v1', '-z'], {
-        cwd,
-        timeout: GIT_TIMEOUT_MS
-      })
+      readSource(['rev-parse', '--verify', 'HEAD'], cwd).catch(() => null),
+      readSource(['symbolic-ref', '--quiet', '--short', 'HEAD'], cwd).catch(() => null),
+      readSource(STATUS, cwd)
     ])
     const headRaw = headResult?.stdout.trim() ?? ''
     const headOid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(headRaw) ? headRaw : null
@@ -106,15 +111,11 @@ async function readGitState(cwd: string): Promise<
 async function gitFingerprint(cwd: string): Promise<string | null> {
   try {
     const [head, status, diff, cached, untracked] = await Promise.all([
-      gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd, timeout: GIT_TIMEOUT_MS }).catch(
-        () => ({ stdout: '' })
-      ),
-      gitExecFileAsync(['status', '--porcelain=v1', '-z'], { cwd, timeout: GIT_TIMEOUT_MS }),
-      gitExecFileAsync(['diff', '--no-ext-diff', '--binary'], { cwd, timeout: GIT_TIMEOUT_MS }),
-      gitExecFileAsync(['diff', '--cached', '--no-ext-diff', '--binary'], {
-        cwd,
-        timeout: GIT_TIMEOUT_MS
-      }),
+      readSource(['rev-parse', '--verify', 'HEAD'], cwd).catch(() => ({ stdout: '' })),
+      readSource(STATUS, cwd),
+      // latin1 maps every byte to one character, so non-UTF-8 edits can't hash alike.
+      readSource(UNSTAGED_PATCH, cwd, 'latin1'),
+      readSource(STAGED_PATCH, cwd, 'latin1'),
       untrackedContentDigest(cwd, GIT_TIMEOUT_MS)
     ])
     if (untracked === null) {
@@ -125,9 +126,9 @@ async function gitFingerprint(cwd: string): Promise<string | null> {
       .update('\0')
       .update(status.stdout)
       .update('\0')
-      .update(diff.stdout)
+      .update(diff.stdout, 'latin1')
       .update('\0')
-      .update(cached.stdout)
+      .update(cached.stdout, 'latin1')
       .update('\0')
       .update(untracked)
       .digest('hex')
@@ -138,21 +139,15 @@ async function gitFingerprint(cwd: string): Promise<string | null> {
 
 async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: string): Promise<void> {
   // Mirror staged + unstaged tracked changes and untracked non-ignored files into the isolated snapshot.
-  const [staged, unstaged, untracked] = await Promise.all([
-    gitExecFileAsync(['diff', '--cached', '--binary'], {
-      cwd: sourcePath,
-      timeout: GIT_TIMEOUT_MS
-    }),
-    gitExecFileAsync(['diff', '--binary'], { cwd: sourcePath, timeout: GIT_TIMEOUT_MS }),
-    listUntrackedPaths(sourcePath, GIT_TIMEOUT_MS)
-  ])
-  for (const patch of [staged.stdout, unstaged.stdout]) {
-    if (!patch) {
-      continue
-    }
+  const untracked = await listUntrackedPaths(sourcePath, GIT_TIMEOUT_MS)
+  for (const args of [STAGED_PATCH, UNSTAGED_PATCH]) {
     const patchFile = join(snapshotPath, `.quirky-snapshot-${randomUUID()}.patch`)
-    await writeFile(patchFile, patch, 'utf8')
     try {
+      // Git writes the patch itself, so its bytes are never decoded.
+      await readSource([...args, `--output=${patchFile}`], sourcePath)
+      if ((await stat(patchFile)).size === 0) {
+        continue
+      }
       await gitExecFileAsync(['apply', '--whitespace=nowarn', patchFile], {
         cwd: snapshotPath,
         timeout: GIT_TIMEOUT_MS
@@ -173,7 +168,8 @@ async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: stri
   }
 }
 
-async function removeOwnedSnapshot(sourcePath: string, snapshotPath: string): Promise<void> {
+/** False when the folder is still there, so its intent must be kept for a later start. */
+async function removeOwnedSnapshot(sourcePath: string, snapshotPath: string): Promise<boolean> {
   const unregister = () =>
     gitExecFileAsync(['worktree', 'remove', '--force', snapshotPath], {
       cwd: sourcePath,
@@ -185,6 +181,10 @@ async function removeOwnedSnapshot(sourcePath: string, snapshotPath: string): Pr
   await mkdir(dirname(snapshotPath), { recursive: true, mode: 0o700 }).catch(() => {})
   // Retry instead of `worktree prune`, which would also drop user worktrees on unplugged drives.
   await unregister()
+  return lstat(snapshotPath).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === 'ENOENT'
+  )
 }
 
 /** Cleans up isolated snapshot worktrees left behind by an interrupted host run. */
@@ -208,125 +208,15 @@ export async function reconcileOwnedExecutionSnapshots(profileDirectory: string)
         typeof parsed.snapshotPath === 'string' &&
         parsed.snapshotPath.startsWith(SNAPSHOT_ROOT_DIR)
       ) {
-        await removeOwnedSnapshot(parsed.sourcePath, parsed.snapshotPath)
+        if (!(await removeOwnedSnapshot(parsed.sourcePath, parsed.snapshotPath))) {
+          continue
+        }
       }
     } catch {
       // Malformed intent files are removed without touching any user path.
     }
     await unlink(file).catch(() => {})
   }
-}
-
-function buildSanitizedEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
-  const base: NodeJS.ProcessEnv = {}
-  for (const key of ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'USER', 'TERM']) {
-    if (process.env[key] !== undefined) {
-      base[key] = process.env[key]
-    }
-  }
-  if (extra) {
-    Object.assign(base, extra)
-  }
-  return base
-}
-
-async function runBoundedCommand(
-  command: string,
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  timeoutSeconds: number,
-  signal: AbortSignal
-): Promise<{
-  exitCode: number | null
-  timedOut: boolean
-  cancelled: boolean
-  stdout: string
-  stderr: string
-}> {
-  const { promise, resolve: finish } = Promise.withResolvers<{
-    exitCode: number | null
-    timedOut: boolean
-    cancelled: boolean
-    stdout: string
-    stderr: string
-  }>()
-  let stdout = ''
-  let stderr = ''
-  let timedOut = false
-  let cancelled = false
-  let settled = false
-  let forceKillTimer: NodeJS.Timeout | undefined
-
-  const child = spawnProcess({
-    program: '/bin/sh',
-    args: ['-c', command],
-    cwd,
-    detached: true,
-    env
-  })
-
-  const killGroup = () => {
-    if (child.pid) {
-      try {
-        process.kill(-child.pid, 'SIGTERM')
-      } catch {
-        child.kill()
-      }
-    } else {
-      child.kill()
-    }
-    forceKillTimer = setTimeout(() => {
-      if (child.pid) {
-        try {
-          process.kill(-child.pid, 'SIGKILL')
-        } catch {
-          child.kill()
-        }
-      } else {
-        child.kill()
-      }
-    }, 1500)
-    forceKillTimer.unref?.()
-  }
-
-  const done = (exitCode: number | null) => {
-    if (settled) {
-      return
-    }
-    settled = true
-    clearTimeout(timeoutTimer)
-    clearTimeout(forceKillTimer)
-    signal.removeEventListener('abort', onAbort)
-    finish({ exitCode, timedOut, cancelled, stdout, stderr })
-  }
-
-  const onAbort = () => {
-    cancelled = true
-    killGroup()
-  }
-
-  const timeoutTimer = setTimeout(() => {
-    timedOut = true
-    killGroup()
-  }, timeoutSeconds * 1000)
-  timeoutTimer.unref?.()
-
-  if (signal.aborted) {
-    onAbort()
-  } else {
-    signal.addEventListener('abort', onAbort, { once: true })
-  }
-
-  child.stdout?.on('data', (chunk: Buffer | string) => {
-    stdout = capOutput(stdout + String(chunk))
-  })
-  child.stderr?.on('data', (chunk: Buffer | string) => {
-    stderr = capOutput(stderr + String(chunk))
-  })
-  child.on('error', () => done(null))
-  child.on('exit', (code) => done(code))
-
-  return promise
 }
 
 export function createExecutionSnapshotsHost(deps: {
@@ -396,7 +286,7 @@ export function createExecutionSnapshotsHost(deps: {
         pluginKey.replace(/[^a-z0-9._-]/gi, '_'),
         `${randomUUID()}`
       )
-      const intentFile = intentPath(deps.profileDirectory, pluginKey, request.operationId)
+      const intentFile = intentPath(deps.profileDirectory, snapshotPath)
       const startedAt = Date.now()
       await mkdir(dirname(intentFile), { recursive: true, mode: 0o700 })
       await mkdir(dirname(snapshotPath), { recursive: true, mode: 0o700 })
@@ -420,6 +310,7 @@ export function createExecutionSnapshotsHost(deps: {
         if (!request.baseRef) {
           await applyWorkingTreeToSnapshot(resolved.path, snapshotPath)
         }
+        await linkSnapshotDependencies(resolved.path, snapshotPath, GIT_TIMEOUT_MS)
         for (const overlay of request.overlays ?? []) {
           const target = await ensureContainedPath(snapshotPath, overlay.relativePath)
           await mkdir(dirname(target), { recursive: true })
@@ -459,8 +350,9 @@ export function createExecutionSnapshotsHost(deps: {
       } catch {
         return { status: 'unavailable', reason: 'snapshot_failed' }
       } finally {
-        await removeOwnedSnapshot(resolved.path, snapshotPath)
-        await unlink(intentFile).catch(() => {})
+        if (await removeOwnedSnapshot(resolved.path, snapshotPath)) {
+          await unlink(intentFile).catch(() => {})
+        }
       }
     }
   }

@@ -186,7 +186,9 @@ export function createPluginWorkerRuntime(
             enqueue: method('jobs.enqueue'),
             verify: method('jobs.verify'),
             checkpoint: method('jobs.checkpoint'),
-            cancel: method('jobs.cancel')
+            cancel: method('jobs.cancel'),
+            wait: method('jobs.wait'),
+            signal: method('jobs.signal')
           },
           agents: {
             completed: method('agents.completed'),

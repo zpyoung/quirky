@@ -1111,6 +1111,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "plan-panel-beside-chat",
+      "sourceSha": "9b2058dba48662ca914412764803a56dcd935bf7",
+      "runId": 51683117021,
+      "specs": [
+        "tests/e2e/native-chat-interaction-mode.spec.ts",
+        "tests/e2e/terminal-search-results.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "evaluations-run-overview",
       "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
       "runId": 51684641599,

@@ -6,7 +6,7 @@ import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature } from './skip-evaluator'
-import { fileStageDecision } from './stage-transitions'
+import { fileStageDecision } from './stage-decision-filing'
 
 export type StageVerdictDeps = {
   runs: PipelineRunStore

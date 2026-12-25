@@ -1,0 +1,200 @@
+import type { PipelineStage } from '../domain/pipeline-schema'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { usesMemberTestCommands } from '../gates/gate-member-results'
+import { resolveMemberTestCommands } from '../gates/member-test-commands'
+import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
+import type { TestCommandOverrides } from '../library/test-command-overrides'
+import type { PipelineRunRecord } from './run-state'
+import type { PipelineRunStore } from './run-store'
+import type { WorkstreamsScopePort } from './scope-port'
+import { sendStageFiling } from './stage-decision-filing'
+import { commitGateEvaluation } from './stage-transitions'
+
+export type StageAdvanceInput = {
+  runId: string
+  stageId: string
+  declaredTest?: { memberKey: string; command: string; testFilePath: string }
+  lockedTestContents?: string
+  handoffNote?: string
+  /** The handoff the reporting session was started with. */
+  handoffId?: string
+}
+
+export type StageAdvanceResult = {
+  outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error' | 'stale-discarded'
+  run: PipelineRunRecord | null
+}
+
+// module-level because every command builds its own engine; empty again after a worker restart.
+const runningChecks = new Set<string>()
+
+/** Reopens a stage whose check will never record a result. */
+function releaseGate(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  nowIso: string
+): void {
+  const latest = runs.getRun(run.projectKey, run.runId)
+  const state = latest?.stages[stage.id]
+  if (latest?.status !== 'running' || state?.status !== 'checking-gate') {
+    return
+  }
+  const expected = latest.revision
+  state.status = stage.rounds ? 'in-round' : 'open'
+  latest.revision += 1
+  latest.updatedAt = nowIso
+  runs.commitRun(latest, expected)
+}
+
+/**
+ * Runs the current stage's gate and commits the result only if the run, stage, round, attempt and
+ * scope it started from are all unchanged (#1012).
+ */
+export async function advanceCurrentStage(
+  deps: {
+    runs: PipelineRunStore
+    scope: WorkstreamsScopePort
+    gates: GateExecutionPorts
+    testCommands: Pick<TestCommandOverrides, 'list'>
+    nowIso: () => string
+  },
+  initial: PipelineRunRecord,
+  stage: PipelineStage,
+  input: StageAdvanceInput
+): Promise<StageAdvanceResult> {
+  const { runs, scope } = deps
+  const { projectKey, runId } = initial
+  const current = (): PipelineRunRecord | null => runs.getRun(projectKey, runId)
+  const initialStage = initial.stages[stage.id]!
+  if (initialStage.decisions.some((decision) => decision.state === 'pending')) {
+    return { outcome: 'needs-approval', run: initial }
+  }
+  if (initialStage.filing) {
+    await sendStageFiling(runs, scope, initial, stage, initialStage.filing, deps.nowIso())
+    return { outcome: 'needs-approval', run: current() }
+  }
+  const checkKey = JSON.stringify([projectKey, runId])
+  if (initialStage.status === 'checking-gate') {
+    if (runningChecks.has(checkKey)) {
+      throw new Error('stage_gate_in_progress')
+    }
+    releaseGate(runs, initial, stage, deps.nowIso())
+    return advanceCurrentStage(deps, current()!, stage, input)
+  }
+
+  const fetched = await scope.get(projectKey, initial.scopeId)
+  const testCommands =
+    fetched.found && usesMemberTestCommands(stage.gate)
+      ? await resolveMemberTestCommands(
+          {
+            scope,
+            overrides: deps.testCommands,
+            readWorkspaceState: scopeGateExecution(initial, deps.gates).readWorkspaceState
+          },
+          projectKey,
+          fetched.snapshot.members,
+          (member) => ({ kind: 'member', scopeId: initial.scopeId, memberKey: member.memberKey })
+        )
+      : null
+  const run = current()
+  if (!run || run.status !== 'running' || run.revision !== initial.revision) {
+    if (run?.status === 'running' && run.stages[stage.id]?.status === 'checking-gate') {
+      throw new Error('stage_gate_in_progress')
+    }
+    return { outcome: 'stale-discarded', run }
+  }
+  if (
+    !fetched.found ||
+    !fetched.snapshot.active ||
+    fetched.snapshot.lifecycleEpoch !== run.scopeEpoch
+  ) {
+    return { outcome: 'stale-discarded', run }
+  }
+
+  const state = run.stages[stage.id]!
+  const preRevision = run.revision
+  run.membershipRevision = fetched.snapshot.membershipRevision
+  if (input.declaredTest) {
+    state.declaredTest = input.declaredTest
+  }
+  if (testCommands) {
+    state.testCommands = testCommands
+  }
+  state.handoffNote = input.handoffNote ?? null
+  state.status = 'checking-gate'
+  run.revision += 1
+  run.updatedAt = deps.nowIso()
+  runs.commitRun(run, preRevision)
+
+  const origin = {
+    runRevision: run.revision,
+    scopeEpoch: run.scopeEpoch,
+    membershipRevision: run.membershipRevision,
+    attempt: state.attempts,
+    round: state.round
+  }
+  runningChecks.add(checkKey)
+  let checking = true
+  try {
+    const { evaluation, outputs } = await evaluateObservedStageGate(
+      run,
+      stage,
+      state,
+      fetched.snapshot.members,
+      deps.gates,
+      runs.replay.keepsContent(projectKey)
+    )
+    const postScope = await scope.get(projectKey, run.scopeId)
+    // no await from this read to the commit, so nothing can move the run in between.
+    const latest = current()
+    const latestStage = latest?.stages[stage.id]
+    if (
+      !latest ||
+      latest.status !== 'running' ||
+      latest.revision !== origin.runRevision ||
+      latest.scopeEpoch !== origin.scopeEpoch ||
+      latest.membershipRevision !== origin.membershipRevision ||
+      latest.currentStageId !== stage.id ||
+      latestStage?.status !== 'checking-gate' ||
+      latestStage.attempts !== origin.attempt ||
+      latestStage.round !== origin.round ||
+      !postScope.found ||
+      !postScope.snapshot.active ||
+      postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
+      postScope.snapshot.membershipRevision !== origin.membershipRevision
+    ) {
+      releaseGate(runs, run, stage, deps.nowIso())
+      return { outcome: 'stale-discarded', run: current() }
+    }
+    // the commit ends the check; a later advance of this run may start while this one still reports.
+    checking = false
+    runningChecks.delete(checkKey)
+    return await commitGateEvaluation({
+      runs,
+      scope,
+      run: latest,
+      stage,
+      evaluation,
+      outputs,
+      expectedRevision: origin.runRevision,
+      defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
+      lockedTestContents: input.lockedTestContents,
+      nowIso: deps.nowIso()
+    })
+  } catch (error) {
+    if (checking) {
+      try {
+        releaseGate(runs, run, stage, deps.nowIso())
+      } catch {
+        // the caller needs the original error; the next advance reopens the stage.
+      }
+    }
+    throw error
+  } finally {
+    if (checking) {
+      runningChecks.delete(checkKey)
+    }
+  }
+}

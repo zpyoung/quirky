@@ -343,8 +343,13 @@ export const IterationRecordSchema = z
   .strict()
 export type IterationRecord = z.infer<typeof IterationRecordSchema>
 
-/** Mirrors the `kind` discriminant of the main-process observer's `IterationSettlement`. */
-export type IterationSettlementKind = 'settled' | 'crashed' | 'unverifiable' | 'aborted'
+/** The observer's `IterationSettlement` kinds, plus `unconfirmed` for a send with no known outcome. */
+export type IterationSettlementKind =
+  | 'settled'
+  | 'crashed'
+  | 'unverifiable'
+  | 'aborted'
+  | 'unconfirmed'
 
 export type IterationEvidence = IterationRecord & {
   settlement: IterationSettlementKind

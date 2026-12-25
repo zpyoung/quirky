@@ -343,6 +343,31 @@ describe('one replacement at a time', () => {
     ])
   })
 
+  it('pauses when a send cannot be confirmed, then treats that session as one that has the prompt', async () => {
+    const harness = createHandoffHarness({ policy: 'clean' }, { checks: [PASS] })
+    harness.store.addSteerNote('loop-1', 'MARKER-STEERING')
+    harness.runtime.sendTerminalAgentPrompt.mockImplementationOnce(
+      async (_handle, _prompt, options) => {
+        await options.beforeWrite?.('pty')
+        throw new Error('connection lost')
+      }
+    )
+
+    await harness.run()
+
+    expect(harness.row()).toMatchObject({ state: 'paused', pauseReason: 'unverifiable' })
+    expect(harness.state.launches).toBe(0)
+
+    harness.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+    harness.driver.resume()
+    await harness.driver.whenIdle()
+
+    const [replacement] = harness.prompts
+    expect(replacement?.handle).toBe('term-1')
+    expect(replacement?.prompt).toContain('iteration 1 was cut off')
+    expect(replacement?.prompt.match(/MARKER-STEERING/g)).toHaveLength(1)
+  })
+
   it('sends nothing beside a replaced session it could not close', async () => {
     const harness = createHandoffHarness({ policy: 'clean' }, { checks: [FAIL, PASS] })
     const close = harness.runtime.closeTerminalTab.getMockImplementation()

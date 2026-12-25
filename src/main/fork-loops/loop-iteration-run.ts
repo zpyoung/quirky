@@ -1,6 +1,5 @@
 import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { IterationPhase, NeedsYouReason } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
 import {
   awaitLaunchedAgent,
   errorMessage,
@@ -17,7 +16,11 @@ import {
   type HandoffHeld,
   type LoopSessionUse
 } from './loop-iteration-handoff'
-import { deliverIterationPrompt } from './loop-iteration-prompt'
+import {
+  deliverIterationPrompt,
+  unsentOutcome,
+  type IterationOutcome
+} from './loop-iteration-prompt'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
 
@@ -97,7 +100,7 @@ export async function runIteration(
     onHoldEnd: () => host.endHold()
   }
   const end = (
-    settlement: IterationSettlement,
+    settlement: IterationOutcome,
     failure?: string,
     paneHandle?: string
   ): Promise<void> => endIteration({ ...host, signal }, { ctx, settlement, failure, paneHandle })
@@ -176,10 +179,11 @@ export async function runIteration(
     return hold({ held: delivery.detail })
   }
   if (delivery.kind !== 'sent') {
-    return end(
-      delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
-      delivery.kind === 'failed' ? delivery.message : undefined
-    )
+    // an unconfirmed prompt may be running, so a fresh-session policy must relaunch on resume
+    if (delivery.kind === 'unconfirmed') {
+      Object.assign(session, { used: true, untouched: false })
+    }
+    return end(unsentOutcome(delivery), delivery.kind === 'aborted' ? undefined : delivery.message)
   }
   const { sentAt } = delivery
   Object.assign(session, { used: true, preambleSent: true, untouched: false, settledHere: null })

@@ -158,15 +158,15 @@ export class PipelineRunStore {
   /** Atomically writes run state, stage history projections, and resumable run event. */
   commitRun(
     run: PipelineRunRecord,
-    expectedRevision?: number,
+    expected?: number | 'absent',
     launch?: Parameters<RunEvidence['recordLaunch']>[1]
   ): PipelineRunRecord {
     return this.store.transaction(() => {
-      if (expectedRevision !== undefined) {
+      if (expected !== undefined) {
         const current = this.store.db
           .prepare('SELECT revision FROM runs WHERE project_key = ? AND run_id = ?')
           .get(run.projectKey, run.runId) as { revision: number } | undefined
-        if (!current || current.revision !== expectedRevision) {
+        if (expected === 'absent' ? current : current?.revision !== expected) {
           throw new Error('stale_run_revision')
         }
       }

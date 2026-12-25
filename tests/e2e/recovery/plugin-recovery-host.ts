@@ -79,8 +79,11 @@ function workerBundles(): Promise<string> {
           alias: {
             '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
             '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
-            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
-            '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js')
+            '@quirky/plugin-sdk/effect-receipts': resolve(
+              'src/packages/plugin-sdk/effect-receipts.js'
+            ),
+            '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
           },
           logLevel: 'silent'
         })
