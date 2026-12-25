@@ -27,6 +27,22 @@ import {
   type ScopeSnapshot,
   type ScopeStartWorkerResult
 } from './workstreams-scope-v1'
+import {
+  scopeTestMetadataParams,
+  scopeTestMetadataResult,
+  type ScopeTestMetadataResult
+} from './workstreams-test-metadata-v1'
+
+const PNPM_PROJECT: ScopeTestMetadataResult = {
+  status: 'read',
+  facts: {
+    node: { hasTestScript: true, packageManager: null },
+    python: null,
+    cargo: null,
+    lockfiles: ['pnpm-lock.yaml'],
+    unreadable: []
+  }
+}
 
 export type WorkstreamsFaults = {
   failNextAcquireWithTimeout?: boolean
@@ -44,6 +60,7 @@ export class FakeWorkstreamsProvider {
   private readonly receipts = new Map<string, unknown>()
   private readonly events: ScopeEvent[] = []
   private readonly deletedWorkspaces = new Set<string>()
+  private readonly testMetadata = new Map<string, ScopeTestMetadataResult>()
   readonly faults: WorkstreamsFaults = {}
   private seq = 0
   private readonly nowMs: () => number
@@ -101,6 +118,11 @@ export class FakeWorkstreamsProvider {
       decisions: new Map()
     })
     return structuredClone(snapshot)
+  }
+
+  /** Replaces what a workspace's manifests say; unseeded workspaces are pnpm projects. */
+  seedTestMetadata(workspaceId: string, result: ScopeTestMetadataResult): void {
+    this.testMetadata.set(workspaceId, result)
   }
 
   closeScope(scopeId: string, reason = 'closed_by_owner'): void {
@@ -222,6 +244,8 @@ export class FakeWorkstreamsProvider {
         return this.scopeReport(projectKey, rawInput)
       case 'scope.requestDecision':
         return this.scopeRequestDecision(projectKey, rawInput)
+      case 'scope.testMetadata':
+        return this.scopeTestMetadata(projectKey, rawInput)
       default:
         throw new Error(`unknown_method:${name}`)
     }
@@ -237,6 +261,23 @@ export class FakeWorkstreamsProvider {
       return scopeGetResult.parse({ found: false, reason: 'scope_denied' })
     }
     return scopeGetResult.parse({ found: true, snapshot: structuredClone(stored.snapshot) })
+  }
+
+  private scopeTestMetadata(projectKey: string, rawInput: unknown): ScopeTestMetadataResult {
+    const { target } = scopeTestMetadataParams.parse(rawInput)
+    const stored = target.kind === 'member' ? this.scopes.get(target.scopeId) : undefined
+    const member =
+      target.kind === 'member' && stored?.snapshot.projectKey === projectKey
+        ? stored.snapshot.members.find((m) => m.memberKey === target.memberKey)
+        : undefined
+    if (target.kind === 'member' && !member) {
+      return { status: 'unavailable', reason: 'not_found' }
+    }
+    if (member && member.hostId !== 'local') {
+      return { status: 'unavailable', reason: 'peer_unsupported' }
+    }
+    const workspaceId = target.kind === 'workspace' ? target.workspaceId : member!.workspaceId
+    return scopeTestMetadataResult.parse(this.testMetadata.get(workspaceId) ?? PNPM_PROJECT)
   }
 
   private scopeChanges(projectKey: string, rawInput: unknown): ScopeChangesResult {

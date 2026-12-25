@@ -151,6 +151,7 @@
           "capTime": "Plafond de temps atteint",
           "crashed": "L’agent n’a cessé de planter",
           "interruptedByRestart": "Interrompu par un redémarrage de l’app",
+          "measurementUnavailable": "L’objectif n’a pas pu être mesuré",
           "noProgress": "Aucun progrès sur les dernières itérations",
           "protectedPath": "A touché un chemin protégé",
           "queueExhausted": "La file d’attente est vide",

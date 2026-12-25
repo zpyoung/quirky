@@ -9,11 +9,17 @@ import type {
 import { redactDiagnostic } from '../history/usage-cost-rollup'
 import { sha256Hex } from '../store/pipelines-db'
 
+export const FOLDER_CHECK_UNAVAILABLE =
+  'Isolated Git snapshot checks are unavailable on folder workspaces.'
+
+/** A check command and the folder inside the workspace it runs in; null is the workspace root. */
+export type GateCommand = { command: string; cwd: string | null }
+
 /** One member's gate check result for the current attempt and round, with its output redacted. */
 export function makeResult(
   member: ScopeMember,
   check: string,
-  command: string | null,
+  command: GateCommand | null,
   outcome: GateCheckOutcome,
   reason: string,
   diagnostic: string,
@@ -25,7 +31,8 @@ export function makeResult(
     memberKey: member.memberKey,
     hostId: member.hostId,
     check,
-    command,
+    command: command?.command ?? null,
+    ...(command?.cwd ? { cwd: command.cwd } : {}),
     outcome,
     reason,
     diagnostic: redactDiagnostic(diagnostic),
@@ -71,18 +78,45 @@ export function reviewVerdictDigest(
   return sha256Hex(JSON.stringify([verdict ?? null, byAuthor]))
 }
 
-/** The command an evidence gate runs: the stage's declared or locked test, else its own. */
+type EvidenceGate = Extract<StageGate, { kind: 'evidence' }>
+
+/** True when the definition leaves the test command to each member's own manifests or override. */
+export function usesMemberTestCommands(gate: StageGate): boolean {
+  return gate.kind === 'evidence' && gate.check === 'tests-pass' && !gate.command?.trim()
+}
+
+/** The command an evidence gate runs: the stage's declared or locked test, its own, or the member's. */
 export function evidenceGateCommand(
-  gate: Extract<StageGate, { kind: 'evidence' }>,
-  stageState: StageRunState
-): string {
+  gate: EvidenceGate,
+  stageState: StageRunState,
+  memberKey: string
+): GateCommand {
   if (gate.check === 'test-fails-now') {
-    return stageState.declaredTest?.command ?? ''
+    return { command: stageState.declaredTest?.command ?? '', cwd: null }
   }
   if (gate.check === 'fails-at-base-passes-now') {
-    return stageState.lockedTest?.command ?? ''
+    return { command: stageState.lockedTest?.command ?? '', cwd: null }
   }
-  return gate.command ?? ''
+  if (usesMemberTestCommands(gate)) {
+    const chosen = stageState.testCommands?.[memberKey]
+    return chosen?.status === 'resolved'
+      ? { command: chosen.command, cwd: chosen.cwd }
+      : { command: '', cwd: null }
+  }
+  return { command: gate.command ?? '', cwd: null }
+}
+
+/** The end of each stream: test runners name what failed last, and Cargo and pytest do it on stdout. */
+export function failedCheckOutput(run: { stdout: string; stderr: string }): string {
+  const streams = [run.stderr, run.stdout].filter((text) => text.trim())
+  const maxChars = Math.floor(1000 / streams.length) - 1
+  return streams
+    .map((text) => {
+      // Redacted before it is cut, so a cut can't separate a secret from the name that marks it.
+      const clean = redactDiagnostic(text.trim(), Number.POSITIVE_INFINITY)
+      return clean.length > maxChars ? `…${clean.slice(1 - maxChars)}` : clean
+    })
+    .join('\n')
 }
 
 const SHELL_COMMAND_NOT_FOUND =
@@ -112,19 +146,20 @@ function firstLine(text: string, max: number): string {
 
 /** Card text naming, per workspace, why the check could not run, so the owner knows no test was seen. */
 export function checkCouldNotRunReason(
-  command: string,
   members: readonly ScopeMember[],
   results: readonly MemberGateCheckResult[]
 ): string {
-  const perMember = results
-    .filter((result) => result.outcome === 'unavailable')
-    .map((result) => {
-      const label =
-        members.find((member) => member.memberKey === result.memberKey)?.label ?? result.memberKey
-      return `${label}: ${firstLine(result.diagnostic, 200)}`
-    })
+  const unavailable = results.filter((result) => result.outcome === 'unavailable')
+  const commands = new Set(unavailable.flatMap((result) => result.command ?? []))
+  const [command] = commands
+  const perMember = unavailable.map((result) => {
+    const label =
+      members.find((member) => member.memberKey === result.memberKey)?.label ?? result.memberKey
+    const ran = commands.size > 1 && result.command ? ` ("${result.command}")` : ''
+    return `${label}${ran}: ${firstLine(result.diagnostic, 200)}`
+  })
   return [
-    `Quirky could not run ${command ? `"${command}"` : 'the check'} in these projects, so it did not see their tests pass.`,
+    `Quirky could not run ${command && commands.size === 1 ? `"${command}"` : 'the check'} in these projects, so it did not see their tests pass.`,
     ...perMember
   ].join(' ')
 }

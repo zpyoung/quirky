@@ -151,6 +151,7 @@
           "capTime": "시간 한도에 도달했습니다",
           "crashed": "에이전트가 계속 충돌했습니다",
           "interruptedByRestart": "앱 재시작으로 중단되었습니다",
+          "measurementUnavailable": "목표를 측정할 수 없습니다",
           "noProgress": "최근 반복에서 진전이 없습니다",
           "protectedPath": "보호된 경로를 건드렸습니다",
           "queueExhausted": "대기열이 비어 있습니다",

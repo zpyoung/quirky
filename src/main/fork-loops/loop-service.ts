@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { IterationDetail } from '../../shared/fork-loops/api'
 import {
+  COMPETING_DONE_SIGNALS,
+  hasCompetingDoneSignals,
   LOOP_RECENT_ITERATIONS_LIMIT,
   LoopConfigSchema,
   type LoopConfig,
@@ -137,6 +139,7 @@ export class LoopService {
         markers: row.markers,
         protectedPathHits: row.protectedPathHits,
         checkpointCommit: row.checkpointCommit,
+        ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
         outputTail: row.outputTail
       })
     }
@@ -227,6 +230,10 @@ export class LoopService {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
     }
     const patch: LoopPatch = { state: 'running', pauseReason: null, pauseDetail: null }
+    if (loop.pauseReason === 'protected-path') {
+      patch.reviewedHitsThrough =
+        this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
+    }
     if (opts.addIterations) {
       const base = Math.max(loop.config.caps.maxIterations ?? 0, loop.iterationsCompleted)
       patch.config = {
@@ -265,9 +272,13 @@ export class LoopService {
 
   async edit(loopId: string, patch: LoopEditPatch): Promise<LoopSnapshot> {
     const loop = this.getOpenOrThrow(loopId)
-    const { name, ...configPatch } = patch
-    const config = LoopConfigSchema.parse({ ...loop.config, ...configPatch })
-    if (configPatch.done) {
+    const { name, adaptive = loop.config.adaptive, ...configPatch } = patch
+    const config = LoopConfigSchema.parse({
+      ...loop.config,
+      ...configPatch,
+      adaptive: adaptive ?? undefined
+    })
+    if (configPatch.done || patch.adaptive) {
       this.validateConfig(loop.agent, config)
     }
     this.deps.store.updateLoop(loopId, { config, ...(name ? { name } : {}) })
@@ -347,8 +358,16 @@ export class LoopService {
   }
 
   private validateConfig(agent: LoopCreateInput['agent'], config: LoopConfig): void {
+    if (hasCompetingDoneSignals(config)) {
+      fail('loop_invalid_transition', COMPETING_DONE_SIGNALS)
+    }
+    const objective = config.adaptive?.objective
+    const evaluates =
+      config.done.evaluator !== undefined ||
+      (objective?.kind === 'complete' &&
+        objective.signals.some((signal) => signal.probe.kind === 'evaluator'))
     const available = this.deps.isEvaluatorAvailable ?? isLoopEvaluatorAvailable
-    if (config.done.evaluator && !available(agent)) {
+    if (evaluates && !available(agent)) {
       fail('loop_evaluator_unavailable', `No evaluator CLI is installed for ${agent}`)
     }
   }
@@ -440,6 +459,7 @@ export class LoopService {
     const driver = this.drivers.get(loop.id)
     const current = driver?.current()
     const unverifiableSince = driver?.unverifiableSince() ?? null
+    const decision = loop.objective ? store.listDecisions(loop.id, 1).at(-1) : undefined
     return {
       id: loop.id,
       worktreeId: loop.worktreeId,
@@ -482,7 +502,17 @@ export class LoopService {
         removed: row.diff?.removed ?? null,
         costUsd: row.costUsd
       })),
-      ...(warnings && warnings.length > 0 ? { warnings } : {})
+      ...(warnings && warnings.length > 0 ? { warnings } : {}),
+      ...(loop.objective
+        ? {
+            objective: {
+              revision: loop.objective.revision,
+              ...(decision
+                ? { decision: { at: decision.at, explanation: decision.explanation } }
+                : {})
+            }
+          }
+        : {})
     }
   }
 }
