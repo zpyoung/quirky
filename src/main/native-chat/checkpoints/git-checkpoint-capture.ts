@@ -34,7 +34,7 @@ import {
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
 import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
-import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
+import { stageCheckpointFilesLfsSafe, stageIgnoredFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { listNewlyIgnoredCheckpointPaths } from './git-checkpoint-newly-ignored-paths'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
@@ -172,7 +172,7 @@ async function captureOnce(
         await runCheckpointGit(target, readTreeArgs, { env: commitEnv })
       }
     }
-    const stageFiles = (exclusions: readonly string[], forcedPaths?: readonly string[]) =>
+    const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
         target,
         topLevel: topLevel ?? target.cwd,
@@ -180,7 +180,6 @@ async function captureOnce(
         sparseCheckout,
         updateOnly: workspaceIgnored,
         exclusions,
-        forcedPaths,
         lfsFilters,
         env: commitEnv
       })
@@ -202,7 +201,14 @@ async function captureOnce(
       await stageFiles(exclusions)
     }
     if (newlyIgnoredPaths.length > 0) {
-      await stageFiles([], newlyIgnoredPaths)
+      await stageIgnoredFilesLfsSafe({
+        target,
+        topLevel: topLevel ?? target.cwd,
+        privateLfs,
+        paths: newlyIgnoredPaths,
+        lfsFilters,
+        env: commitEnv
+      })
     }
     const treeOid = (
       await runCheckpointGit(

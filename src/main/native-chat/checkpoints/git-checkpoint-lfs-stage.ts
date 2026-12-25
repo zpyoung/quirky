@@ -91,6 +91,57 @@ function isUnmatchedPathspecError(error: unknown): boolean {
   return /pathspec .+ did not match any files/i.test(message)
 }
 
+function lfsSafeStageArgs(privateLfs: string, lfsFilters: readonly string[]): string[] {
+  return [
+    ...CHECKPOINT_INDEX_CONFIG,
+    '-c',
+    'core.autocrlf=false',
+    '-c',
+    'core.safecrlf=false',
+    '-c',
+    `lfs.storage=${privateLfs}`,
+    ...disableLfsFilterConfigArgs(lfsFilters)
+  ]
+}
+
+/** Stage exactly `paths`, relative to the repository root, even if ignored, without running LFS clean filters. */
+export async function stageIgnoredFilesLfsSafe(input: {
+  target: CheckpointGitTarget
+  topLevel: string
+  privateLfs: string
+  paths: readonly string[]
+  lfsFilters: readonly string[]
+  env: NodeJS.ProcessEnv
+}): Promise<void> {
+  const topTarget: CheckpointGitTarget = { ...input.target, cwd: input.topLevel }
+  // `git add -f` takes quadratic time in the number of pathspecs, so a newly ignored node_modules would time out.
+  const stage = async (paths: readonly string[]) => {
+    if (paths.length > 0) {
+      await runCheckpointGit(
+        topTarget,
+        [
+          ...lfsSafeStageArgs(input.privateLfs, input.lfsFilters),
+          'update-index',
+          '--add',
+          '--replace',
+          '--remove',
+          '-z',
+          '--stdin'
+        ],
+        { env: input.env, stdin: `${paths.join('\0')}\0` }
+      )
+    }
+  }
+  // Attributes go first because the LFS lookup reads them from the index.
+  await stage(input.paths.filter(isGitAttributesPath))
+  const payloadPaths = input.paths.filter((entry) => !isGitAttributesPath(entry))
+  const lfsPaths = await listLfsFilteredPaths(topTarget, payloadPaths, input.lfsFilters, {
+    cached: true,
+    env: input.env
+  })
+  await stage(payloadPaths.filter((entry) => !lfsPaths.has(entry)))
+}
+
 /**
  * Stage workspace files without running LFS clean filters or writing `.git/lfs/objects`.
  * Applies `.gitattributes` updates/deletions to the scratch index first so classification matches
@@ -104,8 +155,6 @@ export async function stageCheckpointFilesLfsSafe(input: {
   sparseCheckout: boolean
   updateOnly: boolean
   exclusions: readonly string[]
-  /** Stage exactly these files from the repository root, overriding ignore rules. */
-  forcedPaths?: readonly string[]
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   terminationBarrier?: boolean
@@ -114,23 +163,9 @@ export async function stageCheckpointFilesLfsSafe(input: {
     env: input.env,
     ...(input.terminationBarrier ? { terminationBarrier: true } : {})
   }
-  const { forcedPaths } = input
-  const addFlags = [
-    ...(input.sparseCheckout ? ['--sparse'] : []),
-    forcedPaths ? '-f' : input.updateOnly ? '-u' : '-A'
-  ]
-  if (input.lfsFilters.length === 0 && !forcedPaths) {
-    const baseArgs = [
-      ...CHECKPOINT_INDEX_CONFIG,
-      '-c',
-      'core.autocrlf=false',
-      '-c',
-      'core.safecrlf=false',
-      '-c',
-      `lfs.storage=${input.privateLfs}`,
-      'add',
-      ...addFlags
-    ]
+  const addFlags = [...(input.sparseCheckout ? ['--sparse'] : []), input.updateOnly ? '-u' : '-A']
+  if (input.lfsFilters.length === 0) {
+    const baseArgs = [...lfsSafeStageArgs(input.privateLfs, input.lfsFilters), 'add', ...addFlags]
     const args =
       input.exclusions.length === 0
         ? [...baseArgs, '--', '.']
@@ -147,25 +182,14 @@ export async function stageCheckpointFilesLfsSafe(input: {
     ...input.target,
     cwd: input.topLevel
   }
-  const noLfsArgs = [
-    ...CHECKPOINT_INDEX_CONFIG,
-    '-c',
-    'core.autocrlf=false',
-    '-c',
-    'core.safecrlf=false',
-    '-c',
-    `lfs.storage=${input.privateLfs}`,
-    ...disableLfsFilterConfigArgs(input.lfsFilters)
-  ]
+  const noLfsArgs = lfsSafeStageArgs(input.privateLfs, input.lfsFilters)
   for (let attempt = 0; attempt < 2; attempt++) {
-    const dirty = forcedPaths
-      ? forcedPaths.map((relFromTop) => ({ relFromTop, deletedInWorktree: false, untracked: true }))
-      : await streamDirtyStatusEntries({
-          target: input.target,
-          lfsFilters: input.lfsFilters,
-          env: input.env,
-          includeUntracked: !input.updateOnly
-        })
+    const dirty = await streamDirtyStatusEntries({
+      target: input.target,
+      lfsFilters: input.lfsFilters,
+      env: input.env,
+      includeUntracked: !input.updateOnly
+    })
     if (dirty.length === 0) {
       return
     }
