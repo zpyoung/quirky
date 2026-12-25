@@ -209,11 +209,7 @@ export class PluginWorkflows {
   }
   private tick() {
     void this.checks
-      .pass(
-        [...this.active.values()].filter(
-          (a) => a.plugin.manifest.requires?.checks === 1 && this.approved(a.plugin)
-        )
-      )
+      .pass([...this.active.values()].filter((a) => this.approved(a.plugin)))
       .catch(() => {})
     for (const active of this.active.values()) {
       if (active.running || !this.approved(active.plugin)) {
