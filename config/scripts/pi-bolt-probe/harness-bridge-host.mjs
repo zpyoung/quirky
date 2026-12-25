@@ -31,6 +31,7 @@ const HOST_SOURCE = `
 export { createPluginApprovals } from './src/main/plugins/plugin-approvals'
 export { installPluginAgentRegistration } from './src/main/plugins/plugin-agent-registration'
 export { pluginPiRpcRuntimeRegistration } from './src/main/pi/rpc-runtime-registration'
+export { createHostCheckPlan } from './src/main/native-chat/check-plan/host-check-plan'
 export { createStructuredAgentRoster } from './src/main/runtime/structured-agent-roster'
 export { createStructuredAgentEnvironmentResolvers } from './src/main/runtime/structured-agent-shell-environment'
 export { createStructuredAgentSessionDispatchFollowUps } from './src/main/runtime/structured-agent-session-dispatch-followups'
@@ -105,7 +106,10 @@ export async function buildExtension(source) {
     ...(source
       ? { stdin: { contents: source, resolveDir: path.join(PLUGIN_DIR, 'src/extension') } }
       : { entryPoints: [path.join(PLUGIN_DIR, 'src/extension/pi-bolt.ts')] }),
-    alias: { '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY },
+    alias: {
+      '@quirky/plugin-sdk/harness-bridge': SDK_ENTRY,
+      '@quirky/plugin-sdk/check-results': path.join(path.dirname(SDK_ENTRY), 'check-results.js')
+    },
     bundle: true,
     platform: 'neutral',
     external: ['node:*'],
@@ -155,9 +159,13 @@ export default (pi) => {
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
+ * `files` are the workspace's files, by path, before the chat opens.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  { command, extension, reply, reportedVersion, released, files = {} }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -171,6 +179,10 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   const standin = await startStandin(reply)
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(project, name)), { recursive: true })
+    writeFileSync(path.join(project, name), content)
+  }
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
   writeFileSync(
@@ -304,6 +316,19 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     },
     now: 1_800_000_000_000
   })
+  // As the real host does: told of every commit, whether or not a module is on.
+  let checks
+  const watchChecks = () => {
+    checks = host.createHostCheckPlan(() => ({
+      store,
+      journalDatabase,
+      resolveWorkspacePath: async () => project,
+      logger
+    }))
+    const observe = () => checks.observe(SESSION_ID, rig.journal)
+    rig.journal.observeCommits(observe)
+    observe()
+  }
   let chain = []
   const context = {
     deps: {
@@ -325,9 +350,10 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     }),
     deliverLifecycle: () => {},
     followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-    host: () => null
+    host: () => ({ checkPlan: checks, publishChildWorkEvidence: () => {} })
   }
   const rig = await host.openProviderTimelineRig({ agent, sessionId: SESSION_ID })
+  watchChecks()
   const adapter = roster.find(agent).createAdapter(context)
   let messages = 0
 
@@ -344,6 +370,11 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   return {
     log,
+    project,
+    /** Quirky's own reading of the chat's checks, which needs no module. */
+    checks: () => checks.of(SESSION_ID),
+    /** What a restarted Quirky does: it knows only what the last one stored. */
+    restartChecks: watchChecks,
     extensionFile,
     decide,
     statusRows,

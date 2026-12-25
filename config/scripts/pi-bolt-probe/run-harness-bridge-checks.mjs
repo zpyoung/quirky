@@ -11,13 +11,18 @@ import {
   openHost,
   packPiBolt
 } from './harness-bridge-host.mjs'
+import { checkPlanCases } from './check-plan-cases.mjs'
 
 // Allowed throughout, so the cases also run on a platform with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
 
-/** One tool call, then an answer that repeats the message it answers. */
+function toolCallIn(text) {
+  return text.startsWith('{') ? JSON.parse(text) : { name: 'bash', input: { command: 'true' } }
+}
+
+/** The tool call a message spells out as JSON, or a bare one, then an answer that repeats it. */
 function reply({ body }) {
   const said = body.messages.flatMap(({ role, content }) =>
     role === 'user'
@@ -28,7 +33,7 @@ function reply({ body }) {
   )
   return said.at(-1).type === 'tool_result'
     ? { text: `answered: ${said.findLast(({ type }) => type === 'text').text}` }
-    : { toolCalls: [{ name: 'bash', input: { command: 'true' } }] }
+    : { toolCalls: [toolCallIn(said.at(-1).text)] }
 }
 
 const SPEAKS_ANOTHER_VERSION = `
@@ -148,6 +153,7 @@ async function stillAnswers(chat) {
 }
 
 const cases = [
+  ...checkPlanCases,
   {
     title: 'the module reports each run, and its totals outlast the process',
     async run(chat) {
@@ -443,13 +449,14 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = await buildExtension()
-    for (const { title, run, reportedVersion, extension: other, releasedPlugin } of cases) {
+    for (const { title, run, files, reportedVersion, extension: other, releasedPlugin } of cases) {
       const extension = other ? await other() : shipped
       const chat = await openHost(host, {
         command,
         extension,
         reply,
         reportedVersion,
+        files,
         ...(releasedPlugin ? { released: released.piBoltManifest } : {})
       })
       try {
