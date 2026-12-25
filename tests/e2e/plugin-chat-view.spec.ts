@@ -375,9 +375,11 @@ test.describe('plugin chat views', () => {
     await expect(card.getByRole('definition')).toHaveText(['Beta', '3'])
     await expect(card.locator('[data-view-control]')).toHaveCount(0)
     await expect(composerText(chat)).toHaveText('Keep this draft')
-    const answers = () => standIn.prompts().filter((prompt) => prompt.includes('My answer to'))
-    await expect.poll(answers, { timeout: 30_000 }).toHaveLength(1)
-    expect(answers()[0]).toContain('My answer to "Release plan": Use this plan')
+    // The stand-in logs a prompt as it arrives, so a second answer sent during this turn counts too.
+    await expect(chat.getByText(/^Stand-in reply to:/)).toBeVisible({ timeout: 30_000 })
+    await expect(composerStop(chat)).toBeHidden()
+    const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to'))
+    expect(answers).toEqual([expect.stringContaining('My answer to "Release plan": Use this plan')])
   })
 
   test('a view that throws or never returns hands its chat back', async ({
