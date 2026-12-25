@@ -1087,7 +1087,8 @@
             "sequentialBetter": "At the same budget, building on earlier results did better this time.",
             "same": "At the same budget, both did equally well this time.",
             "inconclusive": "There isn't enough evidence to tell which way of working did better."
-          }
+          },
+          "exportedRemote": "Exported on the loop's host: {{path}}"
         }
       }
     }

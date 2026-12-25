@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { maintainObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSetupDraft } from '../LoopSetupAdvancedFields'
 import { createAdaptiveDraft, type AdaptiveDraft } from './adaptive-draft-state'
+import { createRaceDraft, enableRaceDraft } from './race-draft'
 import { applyObjectiveSuggestion, type ObjectiveSuggestion } from './apply-objective-suggestion'
 
 const suggestion: ObjectiveSuggestion = {
@@ -59,4 +60,10 @@ it('keeps a goal type the user chose when the suggestion has another one', () =>
 it('keeps a sampling interval the user chose before asking', () => {
   const { patch } = applyObjectiveSuggestion(setup({ sampleEveryMinutes: '15' }), suggestion, true)
   expect(patch.adaptive?.sampleEveryMinutes).toBe('15')
+})
+
+it('leaves the competing approaches a person set up as they are', () => {
+  const race = enableRaceDraft(createRaceDraft(), { agent: 'claude' })
+  const { patch } = applyObjectiveSuggestion(setup({ race }), suggestion, true)
+  expect(patch.adaptive?.race).toEqual(race)
 })

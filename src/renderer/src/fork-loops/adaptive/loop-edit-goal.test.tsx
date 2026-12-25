@@ -7,7 +7,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   completeObjective,
   improveObjective,
-  makeAdaptiveLoop
+  makeAdaptiveLoop,
+  raceOf
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { tradeoffObjective } from '../../../../shared/fork-loops/loop-result-comparison.test-fixture'
 import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
@@ -22,6 +23,10 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: { repos: [] }) => unknown) => selector({ repos: [] })
 }))
 
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: ({ ariaLabel }: { ariaLabel: string }) => <div aria-label={ariaLabel} />
+}))
+
 vi.mock('@/runtime/local-runtime-capabilities', () => ({
   readLocalRuntimeCapabilitiesOrUnknown: () => mocks.capabilities,
   subscribeLocalRuntimeCapabilityObservation: () => () => undefined
@@ -29,6 +34,7 @@ vi.mock('@/runtime/local-runtime-capabilities', () => ({
 
 const mocks = vi.hoisted(() => ({
   capabilities: [
+    'loops.races.v1',
     'loops.v1',
     'loops.adaptive.v1',
     'loops.budget.v1',
@@ -352,5 +358,61 @@ describe('editing the goal of a loop', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
     save()
     expect(onSave.mock.calls[0][0]).toEqual({ name: 'Renamed' })
+  })
+})
+
+describe('editing competing approaches', () => {
+  const racing = (config: Partial<LoopConfig> = {}): LoopSnapshot =>
+    makeAdaptiveLoop(
+      completeObjective,
+      null,
+      { worktreeId: 'repo::/work' },
+      { config: { race: raceOf(2), ...config } }
+    )
+  const turnOn = (): void => {
+    fireEvent.click(screen.getByRole('switch', { name: 'Competing approaches' }))
+  }
+
+  it('turns them on only after the work was confirmed to change files alone', () => {
+    const onSave = renderForm(racing({ race: undefined }))
+    openAdvanced()
+    turnOn()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('This work only changes files'))
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({
+      race: raceOf(2, { workerMinutes: 30, workerCostUsd: null, wallMinutes: 90, maxRaces: 3 })
+    })
+  })
+
+  it('removes them for good when they are turned off', () => {
+    const onSave = renderForm(racing())
+    openAdvanced()
+    turnOn()
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ race: null })
+  })
+
+  it('names what the goal rules out, and saves another change beside it', () => {
+    const unshared = raceOf(2, { workerCostUsd: null })
+    const onSave = renderForm(racing({ caps: { maxCostUsd: 5 }, race: unshared }))
+    openAdvanced()
+    expect(screen.getByRole('alert')).toHaveTextContent('Set the cost per worker.')
+    type('Minutes per worker', '5')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    type('Minutes per worker', '10')
+    type('Name', 'Another name')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ name: 'Another name' })
+  })
+
+  it('keeps settings from a newer version when something else is saved', () => {
+    const newer = { ...raceOf(2), version: JSON.parse('2') }
+    const onSave = renderForm(racing({ race: newer }))
+    openAdvanced()
+    expect(screen.getByText(/These settings come from a newer Quirky/)).toBeInTheDocument()
+    type('Name', 'Another name')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ name: 'Another name' })
   })
 })

@@ -103,13 +103,15 @@ vi.mock('@/components/automations/AutomationEditorPromptEditor', () => ({
 vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: ({
     value,
+    ariaLabel = 'Agent',
     onValueChange
   }: {
     value: { agent: string | null }
+    ariaLabel?: string
     onValueChange: (pick: { agent: string }) => void
   }) => (
     <select
-      aria-label="Agent"
+      aria-label={ariaLabel}
       value={value.agent ?? ''}
       onChange={(event) => onValueChange({ agent: event.currentTarget.value })}
     >
@@ -229,6 +231,62 @@ describe('LoopSetupDialog', () => {
     expect(screen.queryByLabelText('Cost (USD)')).not.toBeInTheDocument()
     const input = await submittedInput()
     expect(input.config.budget).toEqual({ finalChecks: { activeMinutes: 5 } })
+  })
+
+  describe('competing approaches', () => {
+    const start = (): HTMLElement => screen.getByRole('button', { name: 'Start loop' })
+    const change = (label: string, value: string): void => {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    }
+    const openRace = (...capabilities: string[]): void => {
+      mocks.capabilities.known = ['loops.v1', 'loops.adaptive.v1', ...capabilities]
+      renderDialog()
+      change('Prompt', 'go')
+      fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+      change('Required checks', 'pnpm test')
+      openAdvanced()
+    }
+
+    it('creates a race with other agents, and leaves out a cost whose field went away', async () => {
+      openRace('loops.races.v1')
+      fireEvent.click(screen.getByRole('switch', { name: 'Competing approaches' }))
+      change('Agent for worker 2', 'gemini')
+      change('Cost per worker (USD)', '2')
+      expect(start()).toBeDisabled()
+      fireEvent.click(screen.getByLabelText('This work only changes files'))
+      expect(screen.getByText(/Holds 2 × \$2\.00/)).toBeInTheDocument()
+      change('Agent', 'gemini')
+      expect(screen.queryByLabelText('Cost per worker (USD)')).not.toBeInTheDocument()
+      const { config } = await submittedInput()
+      expect(config.race).toMatchObject({
+        approaches: [{ agent: 'claude' }, { agent: 'gemini' }],
+        waves: 1,
+        workerCostUsd: null,
+        onStall: false,
+        filesOnly: true
+      })
+    })
+
+    it('names what is missing instead of starting', () => {
+      openRace('loops.races.v1')
+      fireEvent.click(screen.getByRole('switch', { name: 'Competing approaches' }))
+      fireEvent.click(screen.getByLabelText('This work only changes files'))
+      expect(start()).toBeEnabled()
+      change('Minutes for the race', '30')
+      expect(screen.getByText(/The workers alone may take 30 minutes/)).toBeInTheDocument()
+      expect(start()).toBeDisabled()
+    })
+
+    it.each([
+      ['a host without races', 'git' as const, [], 'Not available yet.'],
+      ['a folder workspace', 'folder' as const, ['loops.races.v1'], 'has no git repository']
+    ])('are not offered on %s, with the reason', async (_name, kind, capabilities, why) => {
+      mocks.state.repos = [{ id: 'wt-1', kind }]
+      openRace(...capabilities)
+      expect(screen.queryByRole('switch', { name: 'Competing approaches' })).toBeNull()
+      expect(screen.getByText('Competing approaches').parentElement).toHaveTextContent(why)
+      expect((await submittedInput()).config.race).toBeUndefined()
+    })
   })
 
   it('hides cost fields for Claude on a remote host', () => {

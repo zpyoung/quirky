@@ -1087,7 +1087,8 @@
             "sequentialBetter": "Con el mismo presupuesto, partir de resultados anteriores funcionó mejor esta vez.",
             "same": "Con el mismo presupuesto, ambas dieron el mismo resultado esta vez.",
             "inconclusive": "No hay pruebas suficientes para saber qué forma de trabajar fue mejor."
-          }
+          },
+          "exportedRemote": "Exportado en el host del bucle: {{path}}"
         }
       }
     }

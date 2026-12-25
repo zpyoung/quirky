@@ -25,8 +25,16 @@ import { useRaceUnavailableReason } from './use-race-unavailable-reason'
 
 type Choice = { raceId: string; checkpoint: number; lane: number }
 
-function exportText({ path, missing }: LoopCheckpointExport): string {
-  const saved = translate('fork.loops.adaptive.races.exported', 'Exported to {{path}}', { path })
+function exportText({ path, missing }: LoopCheckpointExport, isRemote: boolean): string {
+  const saved = isRemote
+    ? translate(
+        'fork.loops.adaptive.races.exportedRemote',
+        "Exported on the loop's host: {{path}}",
+        {
+          path
+        }
+      )
+    : translate('fork.loops.adaptive.races.exported', 'Exported to {{path}}', { path })
   return missing.length === 0
     ? saved
     : `${saved} ${translate(
@@ -158,7 +166,12 @@ export function LoopRacePanel({
       onExport: isRaceOpen(race)
         ? null
         : (checkpoint) =>
-            void send(async (api) => exportText(await api.exportCheckpoint(loopId, checkpoint))),
+            void send(async (api) =>
+              exportText(
+                await api.exportCheckpoint(loopId, checkpoint),
+                target?.kind === 'environment'
+              )
+            ),
       onAnswer: (answer) =>
         void send(async (api) => {
           await api.answerRace({ loopId, raceId: race.id, revision: race.revision, answer })
