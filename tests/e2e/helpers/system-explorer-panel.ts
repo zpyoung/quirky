@@ -38,6 +38,9 @@ export const names = (frame: FrameLocator) => frame.locator('#tree .name')
 export const item = (frame: FrameLocator, name: string) =>
   frame.locator('#tree').getByText(name, { exact: true }).locator('..')
 
+export const failureView = (frame: FrameLocator) =>
+  frame.getByRole('region', { name: 'What if a step fails' })
+
 /** Sends a key to the item that has the keyboard, and never moves it there first. */
 export async function key(frame: FrameLocator, name: string) {
   const current = frame.locator('#tree [tabindex="0"]')

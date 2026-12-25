@@ -32,6 +32,7 @@ import {
   expectKeyboardOn,
   expectNoSidewaysScroll,
   explorerFrame,
+  failureView,
   goTo,
   item,
   key,
@@ -110,6 +111,37 @@ async function linkSelectedStep(page: Page, frame: FrameLocator) {
   await capture(page, frame, 'system-explorer-requirements')
 }
 
+const approvedFor = (frame: FrameLocator, scenario: string) =>
+  failureView(frame).getByRole('button', { name: new RegExp(`^Show requirement: ${scenario} `) })
+
+/** Asks what happens when the linked step fails, and goes from a check to its scenario and back. */
+async function followCheckToScenario(page: Page, frame: FrameLocator) {
+  await frame.locator('#fault').selectOption('rejection')
+  await frame.getByRole('button', { name: 'Show what happens', exact: true }).press('Enter')
+  const scenario = approvedFor(frame, 'SC-6').first()
+  await expect(scenario).toBeVisible({ timeout: 30_000 })
+  await expect(failureView(frame)).toContainText('Approved for this code')
+  await expect(failureView(frame)).toContainText('Nobody approved them')
+  // An agent suggested this one for the same function, and nobody confirmed it.
+  await expect(approvedFor(frame, 'SC-3')).toHaveCount(0)
+  await scenario.scrollIntoViewIfNeeded()
+  await capture(page, frame, 'system-explorer-check-scenario')
+
+  const row = rowOf(frame, 'SC-6')
+  await scenario.press('Enter')
+  await read(frame)
+  await expectKeyboardOn(row)
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+  await row.press('Escape')
+  await expect(row).toHaveAttribute('aria-expanded', 'false')
+  await row.press('Escape')
+  await expect(requirements(frame)).toBeHidden()
+  await expectKeyboardOn(scenario)
+  await scenario.press('Enter')
+  await read(frame)
+  await expectKeyboardOn(row)
+}
+
 async function decideOnPhone(
   host: Parameters<typeof setDeviceProjects>[0],
   desktop: Page,
@@ -139,6 +171,25 @@ async function decideOnPhone(
       await expect(requirements(frame)).toContainText(
         'Confirmed in System Explorer on a paired device'
       )
+
+      await question(frame).fill('undo:file')
+      await press(frame, 'Search')
+      await expect(frame.locator('#resolved')).toContainText('undo:file')
+      await settled(frame)
+      for (const name of ['undo:file', 'Leads to', 'undoFile']) {
+        await item(frame, name).dispatchEvent('click')
+        await settled(frame)
+      }
+      await press(frame, 'Show what happens')
+      const scenario = approvedFor(frame, 'SC-3').first()
+      await expect(scenario).toBeVisible({ timeout: 30_000 })
+      await expectNoSidewaysScroll(frame)
+      await scenario.scrollIntoViewIfNeeded()
+      await capture(page, frame, 'system-explorer-check-scenario-phone')
+      await scenario.dispatchEvent('click')
+      await read(frame)
+      await expectKeyboardOn(row)
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
 
       await setDeviceProjects(host, BEHAVIOR_ANALYZER, [])
       await expect(requirements(frame)).toBeHidden(NEXT_LOOK)
@@ -197,6 +248,7 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expect(rowOf(frame, 'SC-13')).toContainText('Not linked', { timeout: 30_000 })
     await chooseWithKeyboard(page, frame)
     await linkSelectedStep(page, frame)
+    await followCheckToScenario(page, frame)
 
     const host = { app, env: { ...process.env }, userDataDir: session.userDataDir }
     await decideOnPhone(host, page, project)
