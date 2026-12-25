@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 16,
-  "sourceRevision": "fd58aab636ac9d36b055c989df06f3681170b91d",
+  "revision": 17,
+  "sourceRevision": "46ad45ca9f8fa95dccfcc661e312e93eba976601",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
