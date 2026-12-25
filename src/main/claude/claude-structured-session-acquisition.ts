@@ -199,6 +199,7 @@ export async function acquireClaudeSession({
     })
     launched = launch
     attempt.account = launch.account
+    attempt.startedFromEarlierConversation = launch.startedFromEarlierConversation === true
     observedLeafUuid = launch.resumeLeafUuid
     const open = deps.openConnection ?? openClaudeStreamJsonConnection
     const { openRelay } = deps

@@ -80,7 +80,7 @@ export async function readScopedAgentUsageSession(
   const coverage =
     samples.length === 0
       ? 'unavailable'
-      : samples.every((item) => item.quality === 'reported')
+      : samples.every(({ quality }) => quality === 'reported' || quality === 'estimated')
         ? 'complete'
         : 'partial'
   return agentUsageSessionResult.parse({

@@ -66,6 +66,15 @@ describe('a body this build reads', () => {
       { kind: 'status', text: 'Goal', threadGoal: { state: 'paused' } }
     ],
     ['a turn state it does not know', { kind: 'turn', turnId: 't', state: 'handed-off' }],
+    [
+      'a word for how sure a cost is that it does not know',
+      {
+        kind: 'turn',
+        turnId: 't',
+        state: 'completed',
+        contextUsage: { sessionCost: { usd: 1, capturedAt: 1, quality: 'billed' } }
+      }
+    ],
     ['a body kind it does not know', { kind: 'plan-card', steps: [{ text: 'by a newer build' }] }],
     [
       'a plan subject kind it does not know',

@@ -10,7 +10,8 @@ import type {
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import {
   agentSessionProviderHandleKey,
-  agentSessionProviderHandleRoot
+  agentSessionProviderHandleRoot,
+  type AgentSessionProviderHandleLink
 } from '../../shared/agent-session-provider-handle'
 import { claudeProviderHandleLeafUuid } from '../../shared/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../claude-accounts/claude-structured-auth-policy'
@@ -149,6 +150,8 @@ export type ClaudeStructuredLaunch = {
   continuesChain: boolean
   /** The head a rewind's fork leaves behind: this launch starts the session that replaces it. */
   forkedFromKey?: string
+  /** The provider conversation began outside this chat, as a resumed or copied one does. */
+  startedFromEarlierConversation?: true
   supportsPromptSuggestions?: () => Promise<boolean>
 }
 
@@ -384,6 +387,9 @@ export function claudeStructuredLaunchPart(
         continuesChain,
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
+          : {}),
+        ...(active.handleChain.findLast(isConversationStart)?.origin === 'adopted'
+          ? { startedFromEarlierConversation: true as const }
           : {})
       },
       env,
@@ -411,6 +417,10 @@ async function resolveClaudeSharedSkills(
   return delivers && !(await supportsPluginDir())
     ? basis.sharedSkills('none', homes, 'cli-version')
     : optimistic
+}
+
+function isConversationStart({ origin }: AgentSessionProviderHandleLink): boolean {
+  return origin === 'adopted' || origin === 'created'
 }
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */

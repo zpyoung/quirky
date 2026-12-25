@@ -190,6 +190,24 @@ describe('claude structured launch resolution', () => {
     expect(launch.options.sessionId).toBeUndefined()
   })
 
+  it.each([
+    ['its own conversation, resumed', ['created', 'resumed'], undefined],
+    ['its own conversation, rewound', ['created', 'forked'], undefined],
+    ['a conversation from before it', ['adopted', 'resumed'], true],
+    ['a conversation from before it, rewound', ['adopted', 'forked'], true]
+  ])('knows whether the chat runs on %s', async (_name, origins, expected) => {
+    const launch = await resolverFor(
+      record({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only each link's handle and origin.
+        providerHandleChain: origins.map((origin) => ({
+          handle: claudeProviderHandle('provider-current', null),
+          origin
+        })) as AgentSessionRecord['providerHandleChain']
+      })
+    )({ identity: identityAt(null) })
+    expect(launch.startedFromEarlierConversation).toBe(expected)
+  })
+
   it('names the child by the Quirky session id, over any id the configured overlay carries', async () => {
     // The Quirky-minted id, never the provider's: the provider id rotates on /clear.
     const launch = await resolverFor(record(), () => ({

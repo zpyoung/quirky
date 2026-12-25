@@ -479,6 +479,47 @@ describe('runPeerTurn', () => {
     expect(peerUsage({ used }, 0.5)?.costUsd).toBeNull()
   })
 
+  it('says that a cost is an estimate, and gives none while the earlier turns cost is unknown', async () => {
+    const used = {
+      kind: 'estimate' as const,
+      usage: {
+        inputTokens: 10,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        outputTokens: 5
+      },
+      capturedAt: 1
+    }
+    const turnCost = async (earlierTurn: boolean) => {
+      const rig = fakeHost()
+      if (earlierTurn) {
+        // as an older version of the app wrote it
+        rig.write('earlier-turn', { kind: 'turn', turnId: 'turn-0', state: 'completed' }, null)
+      }
+      const result = run(rig.host)
+      await settle()
+      rig.turn({})
+      rig.reply('ok')
+      rig.turn({
+        state: 'completed',
+        outcome: 'success',
+        contextUsage: { used, sessionCost: { usd: 0.75, capturedAt: 1, quality: 'estimated' } }
+      })
+      return (await result).usage
+    }
+    await expect(turnCost(false)).resolves.toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 0.75,
+      costQuality: 'estimated'
+    })
+    await expect(turnCost(true)).resolves.toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: null
+    })
+  })
+
   it('reads a refused or rejected brief as unavailable', async () => {
     const refused = fakeHost({ refuse: true })
     await expect(run(refused.host)).resolves.toMatchObject({
