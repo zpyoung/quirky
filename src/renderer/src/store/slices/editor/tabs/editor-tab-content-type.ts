@@ -17,6 +17,17 @@ export function isEditorTabContentType(
   )
 }
 
+/** Whether a tab other than `tabId` shows the file, so closing `tabId` must keep the file open. */
+export function isEditorFileShownInAnotherTab(
+  tabs: readonly Tab[] | undefined,
+  fileId: string,
+  tabId: string
+): boolean {
+  return (tabs ?? []).some(
+    (tab) => tab.id !== tabId && tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+  )
+}
+
 /** Editor tabs with no file behind them: their path is a synthetic id, never a workspace path. */
 export function isVirtualEditorFile(file: Pick<OpenFile, 'mode'>): boolean {
   return file.mode === 'check-details' || file.mode === 'git-graph' || file.mode === 'turn-changes'

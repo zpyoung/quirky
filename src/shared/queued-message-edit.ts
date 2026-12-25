@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from './agent-session-journal-types'
+import { parseScreenContextEnvelope } from './avatar/avatar-envelopes'
 import { isNativeChatPing } from './native-chat-ping-turn'
 import { MAX_BLOCKS, MAX_PROMPT_BYTES } from './rpc-contract/structured-agent-session-params'
 import { imageReferenceInsertion, imageReferenceToken } from './native-chat-image-reference'
@@ -19,9 +20,9 @@ export type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
-/** The text an in-place edit starts from, or null when the card is not editable: a command is
- *  not a draft, a ping's text is a wrapper an edit must not lose, and a block this edit cannot
- *  carry over unchanged refuses rather than drops. */
+/** A card's whole stored text, or null when the card is not editable: a command is not a draft,
+ *  a ping's text is a wrapper an edit must not lose, and a block this edit cannot carry over
+ *  unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
   if (
     body.command ||
@@ -31,6 +32,18 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
     return null
   }
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+}
+
+/** What the edit box holds: the card's text without the screen context sent ahead of it. */
+export function queuedEditWords(body: AgentJournalMessageItem): string | null {
+  const text = queuedMessageEditableText(body)
+  return text === null ? null : parseScreenContextEnvelope(text).rest
+}
+
+/** The text Save writes for edited words: the card's screen context stays ahead of them. */
+export function queuedEditTextWithContext(body: AgentJournalMessageItem, words: string): string {
+  const text = queuedMessageEditableText(body) ?? ''
+  return text.slice(0, text.length - parseScreenContextEnvelope(text).rest.length) + words
 }
 
 function byteLength(value: string): number {
@@ -99,7 +112,7 @@ export function queuedEditBaseText(
   body: AgentJournalMessageItem,
   kept: readonly { id: string }[]
 ): string | null {
-  const text = queuedMessageEditableText(body)
+  const text = queuedEditWords(body)
   return text === null
     ? null
     : queuedEditTextForKeptImages(
@@ -132,7 +145,7 @@ export function queuedEditDirty(
   body: AgentJournalMessageItem,
   draft: QueuedMessageEditDraft
 ): boolean {
-  return draft.text !== queuedMessageEditableText(body) || queuedEditImagesChanged(body, draft)
+  return draft.text !== queuedEditWords(body) || queuedEditImagesChanged(body, draft)
 }
 
 export function queuedEditImagesPending(draft: QueuedMessageEditDraft): boolean {
@@ -147,13 +160,13 @@ export function queuedEditInput(
   imagesCapable: boolean
 ): QueuedMessageEdit {
   if (!imagesCapable || !queuedEditImagesChanged(body, draft)) {
-    return { text: draft.text }
+    return { text: queuedEditTextWithContext(body, draft.text) }
   }
   const added = draft.added.flatMap((image) =>
     image.pending ? [] : [{ type: 'image-ref' as const, path: image.path }]
   )
   return {
-    text: queuedEditTextWithAddedImages(draft),
+    text: queuedEditTextWithContext(body, queuedEditTextWithAddedImages(draft)),
     images: [...draft.kept.map(({ block }) => block), ...added]
   }
 }
@@ -173,7 +186,8 @@ export function queuedMessageWithEdit(
   if (byteLength(text) > MAX_PROMPT_BYTES) {
     return { ok: false, reason: 'too-large' }
   }
-  if (!text.trim() && (images ? images.length === 0 : imageBlocks(body).length === 0)) {
+  const words = parseScreenContextEnvelope(text).rest
+  if (!words.trim() && (images ? images.length === 0 : imageBlocks(body).length === 0)) {
     return { ok: false, reason: 'empty' }
   }
   // Unchanged text and images keep their blocks, so a Save that changes nothing is a no-op.

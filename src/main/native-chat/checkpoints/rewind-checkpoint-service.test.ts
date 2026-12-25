@@ -386,6 +386,69 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  it.each([
+    { change: 'edited a file', name: 'a.txt', committed: false },
+    { change: 'edited a file after a commit', name: 'a.txt', committed: true },
+    { change: 'added a file', name: 'added.txt', committed: false }
+  ])(
+    'refuses a rewind that undo could not reverse once an untracked folder became a repository and the user $change',
+    async ({ name, committed }) => {
+      const repo = await createRepo()
+      const tracked = path.join(repo, 'tracked.txt')
+      const tool = path.join(repo, 'tool')
+      const file = path.join(tool, name)
+      await mkdir(tool)
+      await writeFile(path.join(tool, 'a.txt'), 'v1\n')
+      const { storage } = await createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      const undo = { sessionId: 'sess-new-nested-repo', isWorkspaceBusy: notBusy }
+      const rewind = { ...undo, itemId: 'quirky:send:g1' }
+      await service.captureTurnBaseline({ ...rewind, cwd: repo })
+
+      await git(tool, ['init', '-b', 'main'])
+      if (committed) {
+        await git(tool, ['add', '.'])
+        await git(tool, ['commit', '-m', 'scaffold'])
+      }
+      await writeFile(file, 'my edits\n')
+      await writeFile(tracked, 'v2\n')
+
+      expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({
+        ok: false,
+        reason: 'undo-unavailable'
+      })
+      expect(await readFile(file, 'utf8')).toBe('my edits\n')
+      expect(await readFile(tracked, 'utf8')).toBe('v2\n')
+    }
+  )
+
+  it('rewinds and undoes a folder the workspace repository tracks after it gains its own repository', async () => {
+    const repo = await createRepo()
+    const tool = path.join(repo, 'tool')
+    const edited = path.join(tool, 'a.txt')
+    const added = path.join(tool, 'added.txt')
+    await mkdir(tool)
+    await writeFile(edited, 'v1\n')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'track the folder'])
+    const { storage } = await createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    const undo = { sessionId: 'sess-tracked-nested-repo', isWorkspaceBusy: notBusy }
+    const rewind = { ...undo, itemId: 'quirky:send:g2' }
+    await service.captureTurnBaseline({ ...rewind, cwd: repo })
+
+    await git(tool, ['init', '-b', 'main'])
+    await writeFile(edited, 'my edits\n')
+    await writeFile(added, 'new\n')
+
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+    expect(await readFile(edited, 'utf8')).toBe('v1\n')
+    expect(await fileExists(added)).toBe(false)
+    expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+    expect(await readFile(edited, 'utf8')).toBe('my edits\n')
+    expect(await readFile(added, 'utf8')).toBe('new\n')
+  })
+
   it('uses only the named operation even when a newer snapshot is ready', async () => {
     const { tracked, service, rewind, undo } = await createUndoFixture()
     await writeFile(tracked, 'before first rewind\n')
@@ -493,6 +556,37 @@ describe('RewindCheckpointService', () => {
     expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
     expect(await readFile(tracked, 'utf8')).toBe('before first rewind\n')
   })
+
+  it.each([
+    { layout: 'a new .gitignore', ignoreFile: '.gitignore', laterTurn: false },
+    { layout: 'a .gitignore a later turn saw', ignoreFile: '.gitignore', laterTurn: true },
+    { layout: 'info/exclude alone', ignoreFile: '.git/info/exclude', laterTurn: false }
+  ])(
+    'undo brings back edits to a file ignored since the snapshot by $layout',
+    async ({ ignoreFile, laterTurn }) => {
+      const repo = await createRepo()
+      const envFile = path.join(repo, '.env.local')
+      await writeFile(envFile, 'template\n')
+      const { storage } = await createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      const undo = { sessionId: 'sess-newly-ignored', isWorkspaceBusy: notBusy }
+      const rewind = { ...undo, itemId: 'quirky:send:e1' }
+      await service.captureTurnBaseline({ ...rewind, cwd: repo })
+
+      await writeFile(path.join(repo, ignoreFile), '.env.local\n')
+      await writeFile(envFile, 'real values\n')
+      if (laterTurn) {
+        await service.captureTurnBaseline({ ...rewind, itemId: 'quirky:send:e2', cwd: repo })
+      }
+
+      expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+      expect(await readFile(envFile, 'utf8')).toBe('template\n')
+
+      expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+      expect(await readFile(envFile, 'utf8')).toBe('real values\n')
+      expect(await readFile(path.join(repo, ignoreFile), 'utf8')).toBe('.env.local\n')
+    }
+  )
 
   it('rolls the workspace back on a rejected journal commit and retries the same snapshot', async () => {
     const { repo, tracked, service, rewind, undo } = await createUndoFixture()

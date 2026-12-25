@@ -111,6 +111,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "An attachment on this message couldn't be read, so the message was not sent.",
   emptyMessage: 'This message is empty, so it was not sent.',
   commandUnavailable: "This command isn't available in {{agent}} chats, so it was not sent.",
+  commandRunsAlone:
+    "{{agent}} chats can't run this command as a message, so it was not sent. Run /{{command}} on its own instead.",
   queueFull: 'Too many messages were waiting for the agent, so this one was not sent.',
   writeFailed: "Quirky couldn't hand this message to the agent, so it was not sent.",
   cancelled: 'This message was withdrawn before the agent started it.',

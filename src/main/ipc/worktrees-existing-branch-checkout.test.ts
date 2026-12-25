@@ -359,6 +359,42 @@ describe('registerWorktreeHandlers', () => {
     expect(getPRForBranchMock).toHaveBeenCalledWith('/workspace/repo', 'feature/fix')
   })
 
+  it('finishes a same-repo PR create when Git refuses to set the upstream', async () => {
+    const pushTarget = { remoteName: 'origin', branchName: 'feature/fix' }
+    listWorktreesMock.mockResolvedValue([
+      {
+        path: '/workspace/fix-title',
+        head: 'abc123',
+        branch: 'refs/heads/feature/fix',
+        isBare: false,
+        isMainWorktree: false
+      }
+    ])
+    store.setWorktreeMeta.mockImplementation((_target: HostWorktreeTarget, meta) => meta)
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'branch' && args[1] === '--set-upstream-to') {
+        throw new Error("fatal: starting point 'origin/feature/fix' is not a branch")
+      }
+      return { stdout: '', stderr: '' }
+    })
+
+    await expect(
+      handlers['worktrees:create'](null, {
+        repoId: 'repo-1',
+        name: 'fix-title',
+        baseBranch: 'abc123',
+        branchNameOverride: 'feature/fix',
+        linkedPR: 42,
+        pushTarget
+      })
+    ).resolves.toMatchObject({ worktree: { path: '/workspace/fix-title', linkedPR: 42 } })
+
+    expect(store.setWorktreeMeta).toHaveBeenCalledWith(
+      hostWorktreeTarget({ id: 'repo-1::/workspace/fix-title', hostId: 'local' }),
+      expect.objectContaining({ linkedPR: 42, pushTarget })
+    )
+  })
+
   it('persists an explicit compare base ahead of the checkout remote-tracking base', async () => {
     runtimeStub.resolveRemoteTrackingBase.mockResolvedValueOnce({
       base: 'origin/source-branch',

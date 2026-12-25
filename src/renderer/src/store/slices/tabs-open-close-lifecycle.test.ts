@@ -337,6 +337,86 @@ describe('TabsSlice', () => {
       expect(buildMobileSessionTabSnapshots(store.getState())[0]?.tabs ?? []).toEqual([])
     })
 
+    describe('with one file open in two splits', () => {
+      const file = makeOpenFile({
+        id: '/tmp/feature/src/app.ts',
+        filePath: '/tmp/feature/src/app.ts',
+        relativePath: 'src/app.ts',
+        language: 'typescript',
+        worktreeId: WT
+      })
+      const publishedTabIds = () =>
+        (buildMobileSessionTabSnapshots(store.getState())[0]?.tabs ?? []).map((tab) => tab.id)
+
+      beforeEach(() => {
+        const views = [
+          { id: 'left-view', groupId: 'left-group' },
+          { id: 'right-view', groupId: 'right-group', isPinned: true }
+        ]
+        store.setState({
+          openFiles: [file],
+          unifiedTabsByWorktree: {
+            [WT]: views.map((view) =>
+              makeUnifiedTab({
+                ...view,
+                entityId: file.id,
+                contentType: 'editor',
+                label: 'app.ts',
+                worktreeId: WT
+              })
+            )
+          },
+          groupsByWorktree: {
+            [WT]: views.map(({ id, groupId }) =>
+              makeTabGroup({
+                id: groupId,
+                worktreeId: WT,
+                activeTabId: id,
+                tabOrder: [id],
+                recentTabIds: [id]
+              })
+            )
+          },
+          layoutByWorktree: {
+            [WT]: {
+              type: 'split',
+              direction: 'horizontal',
+              first: { type: 'leaf', groupId: 'left-group' },
+              second: { type: 'leaf', groupId: 'right-group' }
+            }
+          },
+          activeGroupIdByWorktree: { [WT]: 'left-group' },
+          activeFileId: file.id,
+          activeFileIdByWorktree: { [WT]: file.id },
+          activeWorktreeId: WT,
+          activeTabType: 'editor',
+          activeTabTypeByWorktree: { [WT]: 'editor' }
+        })
+        store.getState().setEditorDraft(file.id, 'unsaved')
+        expect(publishedTabIds().sort()).toEqual(['left-view', 'right-view'])
+      })
+
+      it('closes only the view a remote client names until the last one', () => {
+        expect(closeMobileSessionTabInStore(store.getState(), WT, 'left-view')).toBe(true)
+
+        expect(publishedTabIds()).toEqual(['right-view'])
+        expect(store.getState().openFiles.map((open) => open.id)).toEqual([file.id])
+        expect(store.getState().editorDrafts[file.id]).toBe('unsaved')
+
+        expect(closeMobileSessionTabInStore(store.getState(), WT, 'right-view')).toBe(true)
+
+        expect(publishedTabIds()).toEqual([])
+        expect(store.getState().openFiles).toEqual([])
+      })
+
+      it('closes every view when a remote client names the file', () => {
+        expect(closeMobileSessionTabInStore(store.getState(), WT, file.id)).toBe(true)
+
+        expect(publishedTabIds()).toEqual([])
+        expect(store.getState().openFiles).toEqual([])
+      })
+    })
+
     it('closes a mobile fallback file-id tab after the unified wrapper is already gone', () => {
       const file = makeOpenFile({
         id: '/tmp/feature/src/app.ts',

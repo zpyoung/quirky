@@ -23,6 +23,8 @@ export type AgentJournalSwitchHandoff =
       turnsTotal: number
       tokens: number
       transcriptPath: string | null
+      /** The message it went ahead of; absent on rows from older hosts. */
+      carriedBy?: string
     }
   | { state: 'fresh-fallback'; reason: 'not-resumable' | 'account-gone' | 'catch-up-too-large' }
 
@@ -60,7 +62,8 @@ const SwitchHandoff = z.discriminatedUnion('state', [
     turnsIncluded: z.number().int().nonnegative(),
     turnsTotal: z.number().int().nonnegative(),
     tokens: z.number().int().nonnegative(),
-    transcriptPath: z.string().nullable()
+    transcriptPath: z.string().nullable(),
+    carriedBy: z.string().min(1).optional()
   }),
   z.object({
     state: z.literal('fresh-fallback'),

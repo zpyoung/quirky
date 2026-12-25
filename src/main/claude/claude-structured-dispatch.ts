@@ -10,6 +10,7 @@ import type { AgentSessionDispatchOutcome } from '../native-chat/agent-session-w
 import type { ClaudeDispatchWaiter, ClaudeSession } from './claude-structured-session-state'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import {
+  claudeDispatchClearsConversation,
   claudeDispatchContentKey,
   claudeDispatchContentRejection,
   claudeDispatchInvokesSlashCommand,
@@ -129,6 +130,14 @@ export async function dispatchClaudeTurn(
     content = await claudeDispatchMessageContent(input.body)
   } catch (error) {
     return { state: 'rejected', ...claudeDispatchContentRejection(error) }
+  }
+  if (claudeDispatchClearsConversation(content, session.commands.commands)) {
+    return {
+      state: 'rejected',
+      ...claudeDispatchRejection(
+        agentSessionFailureFact('commandUnavailable', { insteadCommand: 'clear' })
+      )
+    }
   }
   if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
     return { state: 'rejected', ...claudeDispatchRejection(agentSessionFailureFact('queueFull')) }

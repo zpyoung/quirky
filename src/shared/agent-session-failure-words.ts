@@ -236,7 +236,10 @@ const FAILURE_SENTENCES = {
       : say('attachmentInvalid'),
   attachmentUnreadable: (_context, _fact, _surface, say) => say('attachmentUnreadable'),
   emptyMessage: (_context, _fact, _surface, say) => say('emptyMessage'),
-  commandUnavailable: namingAgent('commandUnavailable'),
+  commandUnavailable: (context, { insteadCommand }, _surface, say) =>
+    insteadCommand
+      ? say('commandRunsAlone', { ...agent(say, context), command: insteadCommand })
+      : say('commandUnavailable', agent(say, context)),
   queueFull: (_context, _fact, _surface, say) => say('queueFull'),
   writeFailed: (_context, _fact, _surface, say) => say('writeFailed'),
   cancelled: (_context, _fact, _surface, say) => say('cancelled'),
