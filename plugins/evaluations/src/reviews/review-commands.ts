@@ -12,6 +12,7 @@ import {
   type WithProjectDb
 } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
+import { behaviorSample } from '../seeds/behavior-sample'
 import { sampleComparison } from '../seeds/sample-comparison'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { decideClaim, judgeBehavior } from './claim-judgement'
@@ -54,7 +55,12 @@ const decision = {
 }
 const actInput = z.discriminatedUnion('action', [
   z.strictObject({ projectKey, action: z.literal('add'), uploadId: z.string().min(1).max(64) }),
-  z.strictObject({ projectKey, action: z.literal('add-sample') }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('add-sample'),
+    /** An older panel names none and means the first. */
+    sample: z.enum(['reviewers', 'behavior']).optional()
+  }),
   z.strictObject({
     projectKey,
     action: z.literal('approve'),
@@ -258,7 +264,9 @@ export async function changeReviews(
           const plan =
             input.action === 'add'
               ? parseReviewPlan(uploads.take(`${project}/${input.uploadId}`, 'invalid_plan'))
-              : sampleComparison
+              : input.sample === 'behavior'
+                ? behaviorSample()
+                : sampleComparison
           const refusals = plan.runner.kind === 'sessions' ? sessionRefusals(context.contracts) : []
           return { reviewId: store.add(plan, refusals, by) }
         }

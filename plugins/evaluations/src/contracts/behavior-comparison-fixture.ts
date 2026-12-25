@@ -157,3 +157,27 @@ export function decideClaims(
     decideClaim(store, experiment, judged, about, next.groupId, ruling, 'owner')
   }
 }
+
+/** What a careful reader decides about the claims of the built-in sample, by their first words. */
+const SAMPLE_DECISIONS: Record<string, Decision> = {
+  'The delay between': { correct: true, expectedIds: ['delay-doubles-to-five-seconds'] },
+  'Nothing limits': { correct: true, expectedIds: ['attempt-limit-gone'] },
+  // It stops when no plugin is errored any more.
+  'The list is asked': { correct: false, expectedIds: ['polling-without-end'] },
+  'An error of': { correct: true, expectedIds: ['failure-not-caught'] },
+  'When a listener': { correct: true, expectedIds: ['later-listeners-may-not-run'] },
+  'The channel settings:reset': { correct: true, expectedIds: ['reset-channel-added'] },
+  'The guard is gone': { correct: false, expectedIds: ['empty-check-in-caller'] }
+}
+
+/** Both findings that no rule can place are false alarms. Returns how many claims were decided. */
+export function decideSample(fixture: Fixture, reviewId: string): number {
+  fixture.rejectUndecided(reviewId)
+  return decideClaims(fixture, reviewId, ({ statement }) => {
+    const found = Object.entries(SAMPLE_DECISIONS).find(([start]) => statement.startsWith(start))
+    if (!found) {
+      throw new Error(`No decision for: ${statement}`)
+    }
+    return found[1]
+  })
+}
