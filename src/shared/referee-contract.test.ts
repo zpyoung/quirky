@@ -4,6 +4,7 @@ import {
   comparableFailure,
   consultReferee,
   decideReferee,
+  refereeHandoffChoice,
   settleRefereeOutcome,
   type RefereeProvider
 } from '../packages/plugin-sdk/referee'
@@ -71,6 +72,30 @@ describe('referee decision', () => {
     })
     expect({ effective: record.effective, veto: record.veto?.reason ?? null }).toEqual(expected)
     expect(record).toMatchObject({ recommendation, cost: { ms: 5, usd: 0.01 }, outcome: null })
+  })
+
+  it.each([
+    ['reset', 'evidence-only'],
+    ['continue', 'continue'],
+    ['escalate', undefined]
+  ] as const)('names the session that follows an effective %s', (action, handoffPolicy) => {
+    const consultation = {
+      source: 'provider',
+      recommendation: { ...advice, action },
+      problem: null,
+      cost: { ms: 0, usd: 0 }
+    } as const
+    const decide = (mode: 'act' | 'advise') =>
+      decideReferee({
+        consultation,
+        input: stalled,
+        policy: { ...policy, mode },
+        host: { ...host, supported: [action] }
+      })
+    expect(refereeHandoffChoice(decide('act'))).toEqual(
+      handoffPolicy ? { policy: handoffPolicy, reason: advice.reason } : null
+    )
+    expect(refereeHandoffChoice(decide('advise'))).toBeNull()
   })
 
   it('keeps how the next attempt went apart from the advice, and settles it once', () => {

@@ -1,6 +1,6 @@
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import type { Actor, DecisionReason } from '../evidence/evidence-records'
+import { configurationDigest, type Actor, type DecisionReason } from '../evidence/evidence-records'
 import { shortlistFreezeDigest, type ShortlistFreeze } from '../evidence/search-objective'
 import { findRecorded, type RecordedStore } from '../experiments/attempt-recording'
 import { draftPlan, openApprovedPlan } from '../experiments/experiment-approval'
@@ -8,6 +8,7 @@ import { experimentKey } from '../experiments/experiment-run'
 import type { RecordedPlan } from '../experiments/recorded-plan'
 import type { StateKey } from '../records/evaluation-records'
 import { rolledBack } from '../records/rolled-back'
+import { knownWithdrawal } from '../search/frontier-store'
 import { candidateName, loadManualSearch, searchState } from '../search/manual-search'
 import type { HostFacts } from './proposal-command-events'
 import { applyProposalCommand, type CommandAnswer, type CommandRequest } from './proposal-commands'
@@ -21,6 +22,8 @@ export type ComparisonPreview = {
   /** Start with this. It covers the setups and the cases that they will be compared on. */
   digest: string
   names: string[]
+  /** For each name. The result of one that was withdrawn will not count. */
+  withdrawals: ReturnType<typeof knownWithdrawal>[]
   cases: number
   families: number
   attempts: number
@@ -140,6 +143,12 @@ function open(
     preview: {
       digest,
       names: file.candidates.map(({ name }) => name),
+      withdrawals: ready.shortlist.candidates.map(({ configuration }) =>
+        knownWithdrawal(records, projectKey, {
+          basis: drafted.draft.basis,
+          result: { configurationDigest: configurationDigest(configuration) }
+        })
+      ),
       cases,
       families,
       attempts,

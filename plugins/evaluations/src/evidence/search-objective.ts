@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { allowedChangeSchema, artifactPathSchema } from './artifact-changes'
+import { allowedChangeSchema, artifactPathSchema, covers } from './artifact-changes'
 import { canonicalDigest } from './canonical-digest'
 import {
   actorSchema,
@@ -110,7 +110,7 @@ export function objectiveProblems(objective: SearchObjective, now: number): Deci
   }
   for (const { path } of allowedChanges) {
     report(
-      objective.protectedPaths.some((entry) => path === entry || path.startsWith(`${entry}/`)),
+      objective.protectedPaths.some((entry) => covers(entry, path)),
       'allowed_change_is_protected',
       path
     )

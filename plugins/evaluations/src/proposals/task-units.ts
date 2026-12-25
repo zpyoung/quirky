@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { tokenSchema } from '../evidence/evidence-records'
-import { averageRange, sumRanges, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
+import { sumRanges, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import {
   inAttemptOrder,
   inputRevisionDigest,
@@ -220,16 +220,4 @@ export function afterFirstSignal({ isWhole, readings }: TaskUnit): {
       ...later.map((attempt) => amountRange(attempt, attempt.durationMs))
     ])
   }
-}
-
-/** One range per issue family. A family with an unknown part is unknown at that end. */
-export function averageByFamily(
-  tasks: readonly TaskUnit[],
-  valueOf: (task: TaskUnit) => UnitRange
-): UnitRange[] {
-  const families = new Map<string, UnitRange[]>()
-  for (const task of tasks) {
-    families.set(task.familyKey, [...(families.get(task.familyKey) ?? []), valueOf(task)])
-  }
-  return [...families.values()].map(averageRange)
 }

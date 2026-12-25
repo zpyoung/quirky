@@ -18,3 +18,6 @@ export declare function scenariosIn(text: string): Scenario[]
 
 /** Reads texts that belong together, so an ID that two of them use names neither scenario. */
 export declare function scenariosAcross(texts: readonly string[]): Scenario[][]
+
+/** What each line is by the rules that find scenarios. Lines of a code block are `text` or `blank`. */
+export declare function lineKindsIn(text: string): ('blank' | 'break' | 'heading' | 'text')[]

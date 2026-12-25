@@ -917,7 +917,7 @@ function launchNotice(launch) {
   const text =
     launch?.state === 'unknown'
       ? t.launchUnknown
-      : launch?.state === 'pending'
+      : launch?.state === 'pending' && !runRecovery.explainsLaunch()
         ? t.launchPending
         : launch?.state === 'refused'
           ? `${t.launchRefused} ${launch.reason}`

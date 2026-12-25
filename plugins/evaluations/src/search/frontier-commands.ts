@@ -5,10 +5,11 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem } from '../dataset/case-store'
+import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
 import { sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
+import type { EvaluationsDb } from '../store/evaluations-db'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { openRecords } from '../records/sealed-records'
 import { configurationNames } from './frontier-names'
@@ -62,6 +63,10 @@ const actInput = z.discriminatedUnion('action', [
   })
 ])
 
+async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
+  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
+}
+
 function explained<T>(work: () => T): T {
   try {
     return work()
@@ -112,7 +117,7 @@ export async function readFrontiers(
   const { projectKey: project } = input
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
-      const records = openRecords(db, await EvaluatorVault.open(context.secrets))
+      const records = await openedRecords(context, db)
       if (!isEvaluator(context)) {
         if (input.view !== 'list') {
           throw new Error('scope_denied')
@@ -157,7 +162,7 @@ export async function changeFrontiers(
   const { projectKey: project } = input
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
-      const records = openRecords(db, await EvaluatorVault.open(context.secrets))
+      const records = await openedRecords(context, db)
       const key = { projectKey: project, kind: FRONTIER, stateId: input.frontierId }
       const loaded = load(records, key)
       if (input.action === 'name-candidate') {

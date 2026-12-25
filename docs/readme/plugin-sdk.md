@@ -73,7 +73,8 @@ the selected host. Only the local desktop can delete project data. Providers own
   step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
   there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
   position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
-  that belong together.
+  that belong together. `lineKindsIn(text)` tells headings, `---` and empty lines from words by the same
+  rules, so use it to show what no scenario covers.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -2155,14 +2156,17 @@ stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 session with explicit `complete`, `partial` or `unavailable` coverage.
 
 A sample's `micros` is the session's running total, not what the turn added. A total below the one
-before it means that the agent started counting again. `quality` is `estimated` when the agent calls
+before it means that the agent started counting again, so neither the newest nor the highest total is
+what a session cost. `addedCosts(samples)` from `@quirky/plugin-sdk/agent-usage` says what each sample
+added. See the [types](../../src/packages/plugin-sdk/agent-usage.d.ts). `quality` is `estimated` when the agent calls
 its amount an estimate, as Claude does. A chat whose agent gives no cost has no samples, and neither
 does a Claude chat that continues a conversation from before it, because its total counts that too.
 
 Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
 and in `session()`, `sessionId` is the lowercase hex SHA-256 of
 `JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
-returned. The derivation is part of `agentUsage@1`, so match your own sessions with it.
+returned. The derivation is part of `agentUsage@1`, and `usageSessionId(projectKey, sessionId)` from
+`@quirky/plugin-sdk/agent-usage` makes it.
 
 ### Generic workspaces, sessions, execution leases and owner approvals
 
@@ -2463,6 +2467,8 @@ give the new session, so every engine passes the same material the same way.
   limit that is spent or whose spend is unknown.
 - A `verified-failure` needs someone other than its author in `verifiedBy`, and must be about the
   current `input`. When you can't identify the files, pass `input: null`: such evidence is left out.
+- Use `handoffTextItem({ id, kind, label, text, digest })` for text you hold yourself, and redact what
+  an agent wrote first.
 - Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
   worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
   than the approved one is `content_changed`.
@@ -2512,6 +2518,7 @@ so it needs no contract, grant or minimum host. It starts, stops and stores noth
    no recommendation.
 3. `decideReferee({ consultation, input, policy, host })` returns the record to save **before** you act.
    `effective` is null unless your engine may act on it, and then `veto` says why.
+   `refereeHandoffChoice(record)` turns it into the `recommendation` of an adaptive handoff.
 4. After the next attempt, `settleRefereeOutcome(record, input)` adds how it went.
 
 A stall needs both: exploration has finished (three measured attempts, or an earlier gain), and at least
@@ -2669,7 +2676,8 @@ is never read as finished. `result: 'none'` means that nothing was required, whi
 `heldWorkspaces` can still list a finished child. Only the host can say that a session exited.
 While a plugin with this contract is on, the host also refuses to release or hand over an
 [execution lease](#generic-workspaces-sessions-execution-leases-and-owner-approvals) on a workspace
-where a child of any plugin may still write.
+where a child of any plugin may still write. While any lease holds a workspace, a writer that names no
+lease can't `attach` there and gets `workspace-busy`.
 
 ### Budget
 

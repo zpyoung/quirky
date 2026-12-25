@@ -248,8 +248,10 @@ export function sessionsOwner(
     if (outcome.kind === 'terminal') {
       // The agent already runs, so a failed listing only costs the stabler id.
       const terminals = await readTerminals(host).catch(() => [])
-      sessionId =
+      sessionId = await receipts.terminalSessionId(
+        row.launchId,
         terminals.find((t) => t.handle === outcome.handle)?.quirkySessionId ?? outcome.handle
+      )
     }
     const session: StartedSession = {
       sessionId,
@@ -326,14 +328,21 @@ export function sessionsOwner(
   }
 
   const open = async (pluginKey: string, projectKey: string, scope: ProjectWorkspaces) =>
-    openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
+    openSessions(
+      host,
+      store,
+      scope,
+      await receipts.found(await launchedBy(pluginKey, projectKey)),
+      profileDirectory
+    )
 
   return {
     receipts,
-    children: childSessions(host, evidence, async (key) => ({
-      starting: launching.has(key),
-      launch: await launches.get(key)
-    })),
+    children: childSessions(host, evidence, async (key) => {
+      const row = await launches.get(key)
+      const [launch] = row ? await receipts.found([row]) : []
+      return { starting: launching.has(key), launch }
+    }),
 
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
