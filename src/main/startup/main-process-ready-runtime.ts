@@ -25,6 +25,7 @@ import {
   configureRuntimeServices
 } from './main-process-runtime-service'
 import { initializeMainProcessAutomations } from './main-process-automations'
+import { startTraceObservation } from '../trace-observation/trace-observation-startup'
 import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { initializeMainProcessPlugins } from './main-process-plugins'
 import { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash } from '../worktree-trash'
@@ -53,6 +54,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   initializeMainProcessAutomations()
   if (state.store) {
     state.workspaceCleanupRunner = startWorkspaceCleanupRunner(runtime, state.store)
+    state.traceObservation = startTraceObservation(runtime, state.store)
   }
   configureRuntimeServices(runtime)
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))

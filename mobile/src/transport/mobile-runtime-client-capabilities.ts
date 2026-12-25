@@ -32,7 +32,10 @@ import {
   AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
   AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
 } from '../../../src/shared/native-chat-shared-skills'
-import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
+import {
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
+  AVATAR_VERIFIED_HOLD_CAPABILITY
+} from '../../../src/shared/avatar/avatar-capability'
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent-session-mention-item'
@@ -91,6 +94,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY,
   // The avatar's verified hold card shows the exact request, so the host accepts this phone's Approve.
   AVATAR_VERIFIED_HOLD_CAPABILITY,
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
   // Reads a plugin agent's icon and why it can't start.
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   // Takes the values an agent publishes beside its chat.

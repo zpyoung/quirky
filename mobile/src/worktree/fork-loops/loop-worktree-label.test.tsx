@@ -39,7 +39,27 @@ describe('formatLoopWorktreeLabel', () => {
       { state: 'paused', pauseReason: JSON.parse('"cap-future-thing"') },
       'Loop 0 · paused: cap future thing'
     ],
-    ['falls back to bare paused without a reason', { state: 'paused' }, 'Loop 0 · paused']
+    ['falls back to bare paused without a reason', { state: 'paused' }, 'Loop 0 · paused'],
+    [
+      'says where a pending decision is answered',
+      { state: 'paused', pauseReason: 'ask-before-next', goalStatus: 'decision' },
+      'Loop 0 · decision needed on your computer'
+    ],
+    [
+      'does not call an unproven end complete',
+      { state: 'completed', goalStatus: 'result-unknown' },
+      'Loop 0 · result unknown'
+    ],
+    [
+      'keeps the pause reason for a goal that is only paused',
+      { state: 'paused', pauseReason: 'user', goalStatus: 'paused' },
+      'Loop 0 · paused: paused by you'
+    ],
+    [
+      'keeps the ordinary label for a goal status this client does not know',
+      { state: 'running', goalStatus: JSON.parse('"exploring"') },
+      'Loop 0 · running'
+    ]
   ])('%s', (_name, primary, label) => {
     expect(formatLoopWorktreeLabel(summary(primary))).toBe(label)
   })
@@ -60,7 +80,8 @@ describe('formatLoopWorktreeLabel', () => {
       'unverifiable',
       'ask-before-next',
       'queue-exhausted',
-      'measurement-unavailable'
+      'measurement-unavailable',
+      'checkpoint-recovery'
     ]
     for (const reason of reasons) {
       const label = formatLoopWorktreeLabel(summary({ state: 'paused', pauseReason: reason }))

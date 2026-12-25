@@ -3,10 +3,17 @@ import type {
   CheckOutcome,
   EvaluatorVerdict,
   LoopConfig,
-  TreeSnapshot
+  TreeSnapshot,
+  UsageTotals
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
+import { LoopAttemptRecorder } from './loop-attempt-recording'
+import { LoopAttemptStore } from './loop-attempt-store'
+import { createLoopCallMeter } from './loop-budget-call-meter'
+import { LoopBudgetLedger } from './loop-budget-ledger'
+import { LoopBudgetStore } from './loop-budget-store'
+import { LoopCheckpointStore } from './loop-checkpoint-store'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
 import {
   LoopDriver,
@@ -78,6 +85,8 @@ export function createHarness(options: {
   tree?: () => string
   workspace?: 'git' | 'folder'
   flowQueries?: LoopDriverDeps['flowQueries']
+  /** Gives the host a budget ledger and attempt history, which only adaptive loops write to. */
+  paid?: boolean
 }) {
   const database = options.database ?? new LoopDatabase(':memory:')
   databases.push(database)
@@ -204,7 +213,12 @@ export function createHarness(options: {
       verdict: 'met',
       reason: 'ok'
     })),
-    readUsage: vi.fn(async () => null),
+    readUsage: vi.fn(async (): Promise<UsageTotals | null> => null),
+    readSession: vi.fn((): string | null => null),
+    readSessionUsage: vi.fn(
+      async (_sessionId: string): Promise<{ costUsd: number | null; totalTokens: number } | null> =>
+        null
+    ),
     readUsageLimit: vi.fn((): ReturnType<LoopEvidenceTools['readUsageLimit']> => null)
   } satisfies LoopEvidenceTools
 
@@ -234,7 +248,19 @@ export function createHarness(options: {
   const userInputSince = vi.fn((_ptyId: string, _since: number) => false)
   const logFiles = new Map<string, string>()
   const heldSinces: (number | null)[] = []
+  const now = (): number => state.clock
+  const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database, now), now)
+  const attempts = new LoopAttemptRecorder({
+    store,
+    attempts: new LoopAttemptStore(database),
+    ledger,
+    restores: new LoopCheckpointStore(database, now),
+    now
+  })
   const deps: LoopDriverDeps = {
+    ...(options.paid
+      ? { ledger, attempts, meterFor: (round) => createLoopCallMeter(ledger, round, now) }
+      : {}),
     store,
     runtime,
     observer: { observeIteration },
@@ -281,7 +307,7 @@ export function createHarness(options: {
       changes.push(`${row?.state}|${phase}|${row?.iterationsCompleted}`)
     },
     notify: (_loop, event, detail) => notifications.push({ event, detail }),
-    now: () => state.clock,
+    now,
     sleep: async (ms) => {
       state.clock += ms
     },
@@ -290,6 +316,9 @@ export function createHarness(options: {
   const driver = new LoopDriver('loop-1', deps)
   return {
     driver,
+    deps,
+    ledger,
+    attempts,
     database,
     store,
     state,

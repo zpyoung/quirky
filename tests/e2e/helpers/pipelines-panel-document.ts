@@ -19,6 +19,7 @@ export function openPipelinesPanel(
     'locales',
     'test-commands-view',
     'run-detail-view',
+    'replay-content-view',
     'definition-changes-view',
     'pipelines'
   ]

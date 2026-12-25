@@ -71,6 +71,8 @@ describe('v1 chat items on the phone projection', () => {
     } as const
     expect(textOf({ ...visual, title: 'Flow' })).toBe('Visual: Flow. Open on desktop.')
     expect(textOf(visual)).toBe('Visual. Open on desktop.')
+    const named = { ...SPEC, head: '{"title":"Release plan","root":{"type":"stack"}}' }
+    expect(textOf({ ...visual, spec: named })).toBe('Visual: Release plan. Open on desktop.')
     const interaction = { version: 1, mode: 'action', text: 'Ship it or wait?' } as const
     expect(textOf({ ...visual, interaction })).toBe('Visual. Open on desktop.\nShip it or wait?')
     // a newer way of asking, which this build can only repeat

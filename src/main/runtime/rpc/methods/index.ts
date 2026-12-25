@@ -80,11 +80,14 @@ import { STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS } from './structur
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { LEDGER_METHODS } from './ledger'
+import { TRACE_OBSERVATION_METHODS } from './trace-observation'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
+import { ADAPTIVE_LOOPS_METHODS } from './fork-loops/adaptive-loops'
 import { LOOPS_METHODS } from './fork-loops/loops'
+import { LOOP_CHECKPOINT_METHODS } from './fork-loops/loop-checkpoints'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
@@ -117,9 +120,12 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   QUIRKYD_TERMINAL_CENSUS_METHODS,
   AI_VAULT_METHODS,
   LEDGER_METHODS,
+  TRACE_OBSERVATION_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,
+  ADAPTIVE_LOOPS_METHODS,
+  LOOP_CHECKPOINT_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,
   AVATAR_AGENT_METHODS,

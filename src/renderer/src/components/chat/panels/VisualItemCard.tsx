@@ -18,6 +18,7 @@ import type {
   VisualRenderItem,
   VisualSpecState
 } from '../../../../../shared/view-spec/visual-item-spec'
+import { visualItemTitle } from '../../../../../shared/view-spec/visual-item-title'
 import './panels.css'
 
 export type VisualItemCardProps = {
@@ -109,7 +110,7 @@ function VisualSpecCard({
     }),
     [body, sessionId, target, viewId, viewReplies]
   )
-  const title = item.body.title ?? 'Visual'
+  const title = visualItemTitle(item.body) ?? 'Visual'
   if (state.kind === 'loading') {
     return (
       <p role="status" className="native-chat-view-muted">

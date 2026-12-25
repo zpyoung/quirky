@@ -1,4 +1,5 @@
 import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
@@ -45,6 +46,14 @@ function negotiatedParallelExecution(context: HeimdallWireProjectionContext): bo
   return (
     context.clientKind === undefined ||
     context.clientCapabilities?.includes(HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY) === true
+  )
+}
+
+function negotiatedRequirements(context: HeimdallWireProjectionContext): boolean {
+  return (
+    context.clientKind === undefined ||
+    context.clientCapabilities?.includes(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY) ===
+      true
   )
 }
 
@@ -95,14 +104,36 @@ function degradeParallelFleetEntry(entry: WatcherFleetEntry): WatcherFleetEntry 
   return listEntry === entry.entry ? legacyEntry : { ...legacyEntry, entry: listEntry }
 }
 
+/** An older reader parses the payload strictly; the owning host still enforces what it hides. */
+function degradeRequirementsListEntry(entry: WatcherListEntry): WatcherListEntry {
+  const { enrollment } = entry
+  const { kindPayload } = enrollment
+  if (
+    enrollment.kind !== 'objective' ||
+    typeof kindPayload !== 'object' ||
+    kindPayload === null ||
+    !('requirements' in kindPayload)
+  ) {
+    return entry
+  }
+  const { requirements: _requirements, ...legacyPayload } = kindPayload
+  return { ...entry, enrollment: { ...enrollment, kindPayload: legacyPayload } }
+}
+
+function degradeRequirementsFleetEntry(entry: WatcherFleetEntry): WatcherFleetEntry {
+  const listEntry = degradeRequirementsListEntry(entry.entry)
+  return listEntry === entry.entry ? entry : { ...entry, entry: listEntry }
+}
+
 /** Keeps the durable state but hides park reasons an older reader's union cannot decode. */
 export function projectWatcherListEntryForClient(
   entry: WatcherListEntry,
   context: HeimdallWireProjectionContext
 ): WatcherListEntry {
-  const projected = negotiatedTypedParkReason(context) ? entry : degradeListEntry(entry)
-  const readable = readsFlowQueries(context) ? projected : withoutFlowQueries(projected)
-  return negotiatedParallelExecution(context) ? readable : degradeParallelListEntry(readable)
+  const typed = negotiatedTypedParkReason(context) ? entry : degradeListEntry(entry)
+  const tracked = negotiatedRequirements(context) ? typed : degradeRequirementsListEntry(typed)
+  const projected = readsFlowQueries(context) ? tracked : withoutFlowQueries(tracked)
+  return negotiatedParallelExecution(context) ? projected : degradeParallelListEntry(projected)
 }
 
 export function projectHeimdallFleetSnapshotForClient(
@@ -111,13 +142,15 @@ export function projectHeimdallFleetSnapshotForClient(
 ): HeimdallFleetSnapshot {
   const typedParkReason = negotiatedTypedParkReason(context)
   const parallelExecution = negotiatedParallelExecution(context)
+  const requirements = negotiatedRequirements(context)
   const flowQueries = readsFlowQueries(context)
-  if (typedParkReason && parallelExecution && flowQueries) {
+  if (typedParkReason && parallelExecution && requirements && flowQueries) {
     return snapshot
   }
   const entries = snapshot.entries.map((entry) => {
     const typed = typedParkReason ? entry : degradeFleetEntry(entry)
-    const projected = flowQueries ? typed : withoutFleetFlowQueries(typed)
+    const tracked = requirements ? typed : degradeRequirementsFleetEntry(typed)
+    const projected = flowQueries ? tracked : withoutFleetFlowQueries(tracked)
     return parallelExecution ? projected : degradeParallelFleetEntry(projected)
   })
   return entries.some((entry, index) => entry !== snapshot.entries[index])
@@ -132,7 +165,8 @@ export function projectHeimdallDetailParkReasonForClient(
   const typed = negotiatedTypedParkReason(context)
     ? detail.watcher
     : degradeFleetEntry(detail.watcher)
-  const projected = readsFlowQueries(context) ? typed : withoutFleetFlowQueries(typed)
+  const tracked = negotiatedRequirements(context) ? typed : degradeRequirementsFleetEntry(typed)
+  const projected = readsFlowQueries(context) ? tracked : withoutFleetFlowQueries(tracked)
   const watcher = negotiatedParallelExecution(context)
     ? projected
     : degradeParallelFleetEntry(projected)
@@ -156,6 +190,20 @@ function degradeObjectiveDetailNode(
     ...legacyNode
   } = node
   return legacyNode
+}
+
+/** Hides every optional detail field the reader has not said it can decode. */
+export function projectObjectiveDetailForClient(
+  detail: ObjectiveDetail,
+  context: HeimdallWireProjectionContext
+): ObjectiveDetail {
+  const projected = projectObjectiveDetailParallelForClient(detail, context)
+  if (negotiatedRequirements(context)) {
+    return projected
+  }
+  const { requirements: _requirements, ...legacyDetail } = projected
+  const { requirements: _optIn, ...contract } = projected.contract
+  return { ...legacyDetail, contract }
 }
 
 export function projectObjectiveDetailParallelForClient(

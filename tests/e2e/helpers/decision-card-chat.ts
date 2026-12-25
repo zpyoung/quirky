@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { Locator, Page } from '@stablyai/playwright-test'
 import type { ViewSpec } from '../../../src/shared/view-spec/view-spec-types'
 import { buildFakeAgentCommandOverride } from './fake-agent-command-override'
-import { chatComposer, chatStopButton, chatView } from './native-chat-view'
+import { chatComposer, chatStopButton } from './native-chat-view'
 import { expect } from './quirky-app'
 import type { ClaudeStub } from './structured-claude-stub'
 
@@ -93,8 +93,12 @@ export async function showChatTab(
       { worktreeId, sessionId }
     )
   await expect.poll(readTabId, { timeout: 60_000 }).toBeTruthy()
-  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
-  const chat = chatView(page)
+  const tabId = await readTabId()
+  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${tabId}"]`).click()
+  // Every chat tab stays mounted while another is in front, so the root is this tab's own.
+  const chat = page
+    .locator(`[data-structured-agent-session-overlay-tab-id="${tabId}"]`)
+    .locator('[data-native-chat-root="true"]')
   await expect(composerText(chat)).toBeVisible({ timeout: 60_000 })
   return chat
 }

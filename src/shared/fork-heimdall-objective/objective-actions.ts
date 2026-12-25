@@ -12,10 +12,15 @@ import {
   ObjectiveWorkspacePathSchema,
   OBJECTIVE_PATH_MAX_LENGTH
 } from './contract-types'
+import { ApproveRequirementsActionSchema } from './approve-requirements-action'
 import { ObjectiveReviewRoleSchema } from './detail-types'
+import { ActionBase, IdSchema, ReplaySafeSchema } from './objective-action-base'
+import {
+  REQUIREMENTS_MAX,
+  RequirementIdSchema,
+  RequirementMappingReportSchema
+} from './requirement-contract'
 import { RevisionAmendmentPatchSchema } from './revision-amendment'
-
-const IdSchema = z.string().trim().min(1).max(1_024)
 
 /**
  * Marks a `skip-review` action's synthetic dispatchId, namespaced so it can never collide with a
@@ -25,13 +30,8 @@ const IdSchema = z.string().trim().min(1).max(1_024)
  */
 export const OWNER_SKIP_REVIEW_DISPATCH_PREFIX = 'owner-skip-review:'
 
-const ActionBase = {
-  capability: IdSchema,
-  visibility: z.literal('local'),
-  contentIdentity: IdSchema,
-  evidenceKey: IdSchema
-} as const
-const ReplaySafeSchema = z.literal('replay-safe')
+/** Tells whoever approves an incomplete plan which required IDs it leaves without a task. */
+const UncoveredRequirementIdsSchema = z.array(RequirementIdSchema).max(REQUIREMENTS_MAX).optional()
 const ExpectedStateSchema = z
   .object({
     target: IdSchema,
@@ -113,7 +113,8 @@ export const ActivatePlanActionSchema = z
     revisionId: IdSchema,
     digest: IdSchema,
     /** Escalation: the next gate check treats an 'on' capability as 'gated' for this action. */
-    approvalRequired: z.literal(true).optional()
+    approvalRequired: z.literal(true).optional(),
+    uncoveredRequirementIds: UncoveredRequirementIdsSchema
   })
   .strict()
 export type ActivatePlanAction = z.infer<typeof ActivatePlanActionSchema>
@@ -129,7 +130,8 @@ export const ApplyPlanPatchActionSchema = z
     patchId: IdSchema,
     digest: IdSchema,
     /** Escalation: the next gate check treats an 'on' capability as 'gated' for this action. */
-    approvalRequired: z.literal(true).optional()
+    approvalRequired: z.literal(true).optional(),
+    uncoveredRequirementIds: UncoveredRequirementIdsSchema
   })
   .strict()
 export type ApplyPlanPatchAction = z.infer<typeof ApplyPlanPatchActionSchema>
@@ -360,6 +362,7 @@ export const AmendPlanActionSchema = z
     recovery: ReplaySafeSchema,
     revisionId: IdSchema,
     patch: RevisionAmendmentPatchSchema,
+    requirements: RequirementMappingReportSchema.optional(),
     /** The owner's own rationale for the intervention; `patch.attestation` is what the store persists. */
     attestation: z.string().trim().min(1).max(OWNER_INTERVENTION_TEXT_MAX_LENGTH)
   })
@@ -416,6 +419,7 @@ export const ObjectiveActionSchema = z.discriminatedUnion('kind', [
   SkipReviewActionSchema,
   SkipCheckActionSchema,
   ApplyPlanPatchActionSchema,
+  ApproveRequirementsActionSchema,
   DispatchPlanReviewActionSchema,
   IngestPlanReviewActionSchema
 ])
@@ -479,7 +483,8 @@ export const ObjectiveActionNaturalKeySchema = z.discriminatedUnion('kind', [
     .object({ kind: z.literal('gate-attempt'), gateName: IdSchema, contentIdentity: IdSchema })
     .strict(),
   z.object({ kind: z.literal('plan-patch'), patchId: IdSchema }).strict(),
-  z.object({ kind: z.literal('plan-review'), dispatchId: IdSchema }).strict()
+  z.object({ kind: z.literal('plan-review'), dispatchId: IdSchema }).strict(),
+  z.object({ kind: z.literal('requirement-approval'), digest: IdSchema }).strict()
 ])
 export type ObjectiveActionNaturalKey = z.infer<typeof ObjectiveActionNaturalKeySchema>
 
@@ -534,6 +539,8 @@ export function objectiveActionNaturalKey(
       return { kind: 'plan-patch', patchId: action.patchId }
     case 'ingest-plan-review':
       return { kind: 'plan-review', dispatchId: action.dispatchId }
+    case 'approve-requirements':
+      return { kind: 'requirement-approval', digest: action.digest }
     case 'dispatch-planner':
     case 'dispatch-node':
     case 'dispatch-reviewer':

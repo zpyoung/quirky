@@ -454,6 +454,34 @@ describe('Needs you source navigation', () => {
       ])
     })
 
+    it('opens a reviewed change on the plugin record it saved', () => {
+      const tabKey = 'plugin:quirky.pipelines/pipelines'
+      usePluginPanelsStore.setState({
+        plugins: [
+          {
+            ...workstreams,
+            pluginKey: 'quirky.pipelines',
+            panels: [{ id: 'pipelines', title: 'Pipelines', location: 'main', tabKey }]
+          }
+        ]
+      })
+      const change = entry({
+        kind: 'approval',
+        source: { kind: 'ask', id: 'ask_1' },
+        holdKey: 'approval:local:ask_1',
+        review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
+      })
+
+      expect(goToNeedsYouSource(change)).toBe(true)
+
+      const tab = useAppStore
+        .getState()
+        .unifiedTabsByWorktree[worktree.id]?.find((candidate) => candidate.entityId === tabKey)
+      expect(sentTo(tab?.id ?? '')).toEqual([
+        { slotId: 'record', projectKey: 'project:shop', resourceId: 'fix' }
+      ])
+    })
+
     it('opens the page without a target when the hold key does not parse', () => {
       usePluginPanelsStore.setState({ plugins: [workstreams] })
 

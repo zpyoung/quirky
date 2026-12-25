@@ -103,6 +103,14 @@ describe('VisualBlock', () => {
     expect(screen.getByRole('button', { name: /Chart v2/ })).toBeTruthy()
   })
 
+  it('names the chip after the spec when the agent gave no title of its own', () => {
+    const item = visual('pane')
+    const { title: _title, ...untitled } = item.body
+    const head = '{"title":"Release plan","root":{"type":"stack"}}'
+    renderBlock({ ...item, body: { ...untitled, spec: { ...untitled.spec, head } } })
+    expect(screen.getByRole('button', { name: 'Release plan v2' })).toBeTruthy()
+  })
+
   it('draws a pane visual in place, ready to answer, in a view that has no panel', () => {
     renderBlock(visual('pane'), {
       onOpenVisual: undefined,

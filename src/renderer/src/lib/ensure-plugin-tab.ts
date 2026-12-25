@@ -113,29 +113,34 @@ function openableMainPanel(pluginKey: string, panelId?: string) {
 }
 
 /**
- * Opens a plugin's main panel, in the active workspace if there is one, and tells it which of its
- * owner approvals was opened, if known. False when the panel can't open.
+ * Opens a plugin's main panel, in the active workspace if there is one, on `target` if given. False
+ * when it can't.
  */
-export function openPluginApprovalPanel(
-  pluginKey: string,
-  approval?: { projectKey: string; correlationId: string }
-): boolean {
+export function openPluginMainPanel(pluginKey: string, target?: PanelSlotTarget): boolean {
   const openable = openableMainPanel(pluginKey)
   if (!openable) {
     return false
   }
   const tabId = showMainPluginPanel(openable.panel.tabKey)
-  if (approval) {
-    navigatePluginPanel(
-      { tabId, generation: openable.generation },
-      {
-        slotId: PLUGIN_APPROVAL_SLOT,
-        projectKey: approval.projectKey,
-        resourceId: approval.correlationId
-      }
-    )
+  if (target) {
+    navigatePluginPanel({ tabId, generation: openable.generation }, target)
   }
   return true
+}
+
+/** As `openPluginMainPanel`, telling the plugin which of its owner approvals was opened, if known. */
+export function openPluginApprovalPanel(
+  pluginKey: string,
+  approval?: { projectKey: string; correlationId: string }
+): boolean {
+  return openPluginMainPanel(
+    pluginKey,
+    approval && {
+      slotId: PLUGIN_APPROVAL_SLOT,
+      projectKey: approval.projectKey,
+      resourceId: approval.correlationId
+    }
+  )
 }
 
 export function openPluginPanelCommand(

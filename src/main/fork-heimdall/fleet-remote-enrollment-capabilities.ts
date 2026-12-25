@@ -2,11 +2,37 @@ import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
-  HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY
+  HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
 import type { EnrollInput } from '../../shared/fork-heimdall/watcher-types'
 import { HeimdallCommandCapabilityError } from './fleet-environment-transport'
 import type { HeimdallCommandSupport } from './fleet-projection'
+
+/** Refuses fields an old host would reject or ignore, where dropping one would break a promise. */
+export function assertObjectiveEnrollmentSupported(
+  input: EnrollInput,
+  support: Readonly<
+    Record<
+      'newWorktreeSupport' | 'requirementSupport' | 'flowQueriesSupport',
+      HeimdallCommandSupport
+    >
+  >
+): void {
+  const { kind, kindPayload } = input
+  if (kind !== 'objective' || typeof kindPayload !== 'object' || kindPayload === null) {
+    return
+  }
+  if ('newWorktree' in kindPayload && support.newWorktreeSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY)
+  }
+  if ('requirements' in kindPayload && support.requirementSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY)
+  }
+  if ('flowQueries' in kindPayload && support.flowQueriesSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY)
+  }
+}
 
 /** Strips `roleLaunch` from an objective enrollment when the remote host has not negotiated it. */
 export function enrollmentWithoutUnsupportedRoleLaunch(
@@ -27,22 +53,6 @@ export function enrollmentWithoutUnsupportedRoleLaunch(
   }
   const { roleLaunch: _roleLaunch, ...legacyKindPayload } = input.kindPayload
   return { ...input, kindPayload: legacyKindPayload }
-}
-
-/** These fields are refused, not stripped: without them the owner would get something else. */
-export function requireObjectiveFieldSupport(
-  { kind, kindPayload }: EnrollInput,
-  host: Record<'newWorktreeSupport' | 'flowQueriesSupport', HeimdallCommandSupport>
-): void {
-  if (kind !== 'objective' || typeof kindPayload !== 'object' || kindPayload === null) {
-    return
-  }
-  if ('newWorktree' in kindPayload && host.newWorktreeSupport !== 'supported') {
-    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY)
-  }
-  if ('flowQueries' in kindPayload && host.flowQueriesSupport !== 'supported') {
-    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY)
-  }
 }
 
 /** Only explicit `required` can degrade to a legacy host; missing scope means `all`. */

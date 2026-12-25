@@ -31,7 +31,7 @@ QUIRKY loop create --agent <agent> [--worktree <selector>] [--name <name>]
   [--evaluator <condition>]
   [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>]
   [--no-progress] [--protected-path <glob> ...] [--checkpoint-commits]
-  [--ask-before-next] [--resume-at-reset] [--flow-queries] [--json]
+  [--ask-before-next] [--resume-at-reset] [--flow-queries] [goal flags] [--json]
 ```
 
 `--worktree` defaults to the current worktree (or folder workspace). `--name` defaults to
@@ -64,6 +64,69 @@ The agent printing `LOOP_DONE` on its own line is only a claim. The loop complet
 
 Prefer a machine-checkable `--check`. Add an evaluator for what a command cannot see, such as
 "no tests were skipped or weakened".
+
+### Give the loop a goal
+
+With `--objective` the loop is Adaptive: the host measures a goal after each iteration and decides
+what happens next. Without it, nothing about a loop changes.
+
+| Goal       | Flags                                                          | Ends when                                         |
+| ---------- | -------------------------------------------------------------- | ------------------------------------------------- |
+| `complete` | `--check`, `--evaluator` or `--rubric-file`, at least one      | every required signal passes                      |
+| `improve`  | `--metric`, `--unit`, `--better higher\|lower`, `--min-change` | `--target` is reached; without one, a cap ends it |
+| `maintain` | `--metric`, `--unit`, `--healthy-min` and/or `--healthy-max`   | a cap ends it; it never completes                 |
+
+- `--metric <command>` must print one finite number and exit 0.
+- `--constraint <command>` is repeatable. A result that breaks one never counts, however good the
+  number is.
+- `--sample-every <minutes>` is how often a healthy `maintain` loop measures again, default 60.
+- `--rubric-file <path>` is a JSON rubric for a separate reviewer model. With `complete`, the result
+  must pass it. With `improve` it is optional: when the metric doesn't change enough, the model
+  compares the result with the best earlier version in a Git workspace. It never replaces the metric,
+  the target or a constraint.
+- `--objective-file <path|->` takes the whole goal as JSON. It is the same JSON that
+  `show --json` prints at `.result.config.adaptive`, so a goal can be copied between loops.
+- `--require-limit cost|time`, `--max-resets`, `--max-concurrency`, `--reserve-cost` and
+  `--reserve-minutes` set the loop's allowance and need a goal.
+
+A rubric names its criteria and the evidence they are judged on. `role` is `mandatory`, `scored` or
+`preference`. An artifact's `kind` is `diff`, `test-report` (output of the checks) or `text` with a
+`path`. A criterion reads every artifact of the kinds in its `evidence`, or only those it lists in
+`artifacts`. `maxSamples` is 1 or 3.
+
+```json
+{
+  "rubric": {
+    "version": 1,
+    "id": "brief",
+    "revision": 1,
+    "criteria": [
+      {
+        "id": "sources",
+        "name": "Every claim names a source",
+        "role": "mandatory",
+        "anchors": [
+          { "score": 0, "observable": "A claim has no source" },
+          { "score": 1, "observable": "Every claim has a source" }
+        ],
+        "passAt": 1,
+        "evidence": ["text"],
+        "artifacts": ["brief"]
+      }
+    ],
+    "minimumScored": 0
+  },
+  "artifacts": [{ "id": "brief", "kind": "text", "path": "brief.md" }],
+  "maxSamples": 1,
+  "pairwise": false
+}
+```
+
+`QUIRKY loop draft --agent <agent> --prompt <text>` suggests a goal with one short model call. It
+starts nothing and runs no suggested command. Read the commands before you use them.
+
+A host that is too old for a goal or an allowance refuses it with `incompatible_runtime` and names
+the flags to leave out. No loop is created without the settings you asked for.
 
 ### Set limits
 
@@ -98,12 +161,21 @@ QUIRKY loop create --agent claude --preset queue --queue-item "Add the endpoint"
 ```text
 QUIRKY loop list [--worktree <selector>] [--json]
 QUIRKY loop show <loopId> [--json]
+QUIRKY loop iterations <loopId> [--limit <n>] [--json]
+QUIRKY loop budget <loopId> [--json]
+QUIRKY loop attempts <loopId> [--limit <n>] [--json]
 ```
 
 - `list` shows every loop, or one worktree's loops with `--worktree`: id, name, preset, agent,
   status, and iterations against the iteration cap.
 - `show` adds the pause reason and detail, the current iteration phase, the next scheduled
   iteration, the agent's `LOOP_BLOCKED: <reason>` or `LOOP_DECIDE: <question>` message, warnings, and the latest iterations.
+- For an Adaptive loop, `show` also prints the goal, its readings, what each signal said, what the
+  loop does next, and any decision a person must make. `iterations` prints the evidence behind each
+  iteration, `budget` what was spent and what is held, and `attempts` what was tried.
+
+Read the result, not the state: only `Verified complete` means the goal is proven. `Best effort`
+means the loop ended without proof. `No reading` and `unknown` are never a pass or a zero.
 
 Loop status is one of `running`, `needs-you`, `paused: <reason>`, `completed`, `stopped`. Only a
 passing done signal produces `completed`; every other non-user stop is a resumable pause.
@@ -119,6 +191,8 @@ QUIRKY loop resume <loopId> [--add-iterations <n>] [--json]
 QUIRKY loop stop <loopId> [--now] [--json]
 QUIRKY loop steer <loopId> <text> [--json]
 QUIRKY loop edit <loopId> [setting flags] [--json]
+QUIRKY loop decide <loopId> --decision <decisionId> (--approve | --decline) [--json]
+QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>] [--assume-minutes <n>] [--json]
 ```
 
 - `pause` holds the loop after the current iteration finishes.
@@ -135,10 +209,51 @@ QUIRKY loop edit <loopId> [setting flags] [--json]
   `--no-max-iterations`, `--no-max-minutes`, `--no-max-cost`, and `--no-protected-paths`. A
   removed cap means no limit on that measure. Combining one with its setting flag (for example
   `--no-check` with `--check`) is a usage error.
+- On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the
+  command constraints. Constraints with bounds stay: change those with `--objective-file`, or remove
+  every constraint with `--no-constraints`. `--no-target`, `--no-rubric` and `--no-budget` remove one
+  setting. `--standard` removes the goal, its allowance and its checkpoint policy, but keeps the
+  `--max-*` limits and the checkpoints already taken.
+- `decide` answers a change the loop is asking about. `show` prints the command only when the host
+  accepts it. Declining changes nothing and leaves the loop paused. Approving is for a person: it
+  asks for confirmation at a terminal, and the loop's own terminal cannot do it.
+- `accept-usage` says what unmeasured usage came to, so a loop paused with `usage-unmeasured` can go
+  on. `show` and `budget` list the operation ids. A loop with a cost cap needs `--assume-cost`, and
+  one with a time cap needs `--assume-minutes`. The amount is for a person to give, never a guess.
+
+## Go back to an earlier result
+
+A loop with a checkpoint policy keeps the baseline, the best verified result and the latest state.
+
+```text
+QUIRKY loop checkpoints <loopId> [--json]
+QUIRKY loop restore <loopId> <checkpoint> [--export] [--json]
+QUIRKY loop restore <loopId> <checkpoint> --apply <token> (--path <file>... | --owned) [--include-not-owned] [--json]
+QUIRKY loop keep <loopId> [--json]
+QUIRKY loop effect <loopId> <description> [--json]
+```
+
+- `checkpoints` lists each result with what it measured and whether its files can be restored.
+- `restore` alone is a preview: it changes nothing and prints a token. `--export` copies the result
+  into a new folder instead. `--apply` writes the named files; `--owned` names every file only the
+  loop changed. The loop must be paused or ended.
+- A restore is refused, with exit code 1, when a file changed after the preview, another agent is at
+  work or an editor holds unsaved text. Preview again rather than retrying.
+- Use `--include-not-owned` only when the person asked to overwrite those files.
+- `loop show` reports `paused: checkpoint-recovery` when results kept getting worse. When it also
+  lists a restore to decide, `decide` answers it: `--approve` restores the listed files and leaves
+  the loop paused, `--decline` keeps the current ones. `keep` declines it too, and `restore --apply`
+  withdraws it. Without a listed restore, `keep` accepts the current files, and `resume` does the
+  same and continues.
+- `effect` records something a restore cannot undo, such as a deployment.
+- The own terminal of a loop with a goal cannot use `restore --apply` or `keep`. It cannot use
+  `resume` or `effect` while the loop waits for a person.
 
 ## Things to avoid
 
 - Do not poll `show` in a tight loop; iterations take minutes. Check at the pacing of the loop.
 - Do not use a loop for work that has no machine-checkable or evaluator-checkable end; use an
   interval loop with a time or cost cap instead.
+- Do not approve a decision, accept unmeasured usage, keep a worse result, or raise a limit for a
+  loop you are running in, or ask another agent to.
 - Several loops in one worktree can edit the same tree; start a second one only deliberately.

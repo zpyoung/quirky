@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/protocol-version'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../../shared/agent-session-background-task-child-views-capability'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../renderer/src/web/web-runtime-client-capabilities'
 import type { AgentSessionSubscribeInput } from '../../../native-chat/agent-session-wire/structured-agent-session-subscribers'
 import {
   call,
@@ -30,6 +31,7 @@ const CURRENT_CLIENT = {
   ...STRUCTURED_CLIENT,
   clientCapabilities: remoteRuntimeClientCapabilities(STRUCTURED_CLIENT.clientCapabilities)
 }
+const BROWSER_CLIENT = { ...STRUCTURED_CLIENT, clientCapabilities: WEB_RUNTIME_CLIENT_CAPABILITIES }
 /** Understands a stopless roster, but predates per-row stoppability. */
 const STOP_ONLY_CLIENT = {
   ...STRUCTURED_CLIENT,
@@ -55,6 +57,7 @@ describe('background-task stop capability at the RPC boundary', () => {
   it.each([
     ['legacy reader', STRUCTURED_CLIENT, null],
     ['current reader', CURRENT_CLIENT, TASKS],
+    ['paired browser', BROWSER_CLIENT, TASKS],
     ['in-process reader', undefined, TASKS]
   ] as const)('projects history for a %s', async (_label, client, expected) => {
     hostCalls.history.mockReturnValue({ ok: true, page: { items: [], backgroundTasks: TASKS } })
@@ -101,7 +104,8 @@ describe('background-task stop capability at the RPC boundary', () => {
       })
       for (const [client, expected] of [
         [STRUCTURED_CLIENT, null],
-        [CURRENT_CLIENT, TASKS]
+        [CURRENT_CLIENT, TASKS],
+        [BROWSER_CLIENT, TASKS]
       ] as const) {
         expect(await call('agentSession.subscribe', { sessionId: SESSION }, client)).toMatchObject({
           ok: true,

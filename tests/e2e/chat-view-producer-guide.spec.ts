@@ -90,6 +90,8 @@ test('the guide form reads the same from Claude and Codex, takes one answer each
       await expectAnswered(card)
       await expect(answerRows(chat)).toHaveCount(1)
       await expect(answerRows(chat)).toContainText('My answer to "Release plan": Use this plan')
+      // A quit before the agent takes the answer would test recovery, not replay.
+      await expect(card.getByRole('status')).toContainText('The agent has it.')
     }
 
     await session.close(app)

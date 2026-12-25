@@ -579,6 +579,28 @@ describe('quirky loop edit', () => {
     ])
   })
 
+  it('refuses to change flow queries on a host that would reject the edit', async () => {
+    const flags: [string, string | boolean][] = [
+      ['loop-id', 'loop-1'],
+      ['flow-queries', 'false']
+    ]
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    await expect(LOOP_HANDLERS['loop edit'](context(flags))).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(rpcCalls()).toEqual([[LOOPS_CHANNELS.get, { loopId: 'loop-1' }]])
+
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(snapshot())).mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await LOOP_HANDLERS['loop edit'](context(flags))
+    expect(rpcCalls().at(-1)).toEqual([
+      LOOPS_CHANNELS.edit,
+      { loopId: 'loop-1', patch: { flowQueries: false } }
+    ])
+  })
+
   it('clears the done signals, caps, and protected paths named by the --no- flags', async () => {
     primeCapabilities()
     const current = snapshot()

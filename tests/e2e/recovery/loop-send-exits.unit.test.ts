@@ -17,21 +17,29 @@ it('delivers a Loop prompt once when the first send fails before writing', async
   })
 })
 
-// Known exception, not a goal: docs/reference/recovery-guarantees.md lists it as a gap.
-it('delivers a Loop prompt twice when the first send writes it and then fails', async () => {
+it('pauses instead of sending a Loop prompt again when the send writes it and then fails', async () => {
   const loop = await runLoopWithFailedSend('after writing')
 
-  expect(loop.delivered).toEqual(['session-0', 'session-1'])
-  expect(loop.endings).toEqual([
-    [0, 'crashed'],
-    [1, 'settled']
-  ])
+  expect(loop.delivered).toEqual(['session-0'])
+  expect(loop.sessionsStarted).toBe(0)
+  expect(loop.endings).toEqual([[1, 0, 'interrupted']])
+  expect(loop.state).toBe('paused')
+  expect(loop.pauseReason).toBe('unverifiable')
   recordObservation({
     request: 'native Loop prompt',
     owner: 'local folder',
     exit: 'after the side effect',
     lost: 'reply',
-    outcome: 'KNOWN GAP: driver sends the prompt again in a fresh session',
+    outcome: 'driver pauses the loop and sends nothing more until a person resumes',
     counters: { sessionsStarted: loop.sessionsStarted, promptsDelivered: loop.delivered.length }
   })
+
+  const resumed = await loop.resume()
+
+  expect(resumed.delivered).toEqual(['session-0', 'session-1'])
+  expect(resumed.prompts[1]).toContain('prefer small diffs')
+  expect(resumed.endings).toEqual([
+    [1, 0, 'interrupted'],
+    [1, 1, 'settled']
+  ])
 })

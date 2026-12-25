@@ -8,17 +8,15 @@ import {
 import {
   assessRubric,
   nextAssessmentStep,
-  resolvePairwise,
   rubricMeasurements,
   rubricProblem,
   type AssessorAnswers,
   type CriterionStatus,
-  type PairwiseAnswers,
-  type PairwiseResult,
   type RubricArtifact,
   type RubricCriterion,
   type RubricDefinition
 } from './rubric-assessment'
+import { resolvePairwise, type PairwiseAnswers, type PairwiseResult } from './rubric-pairwise'
 
 const BRIEF =
   'Usage rose 12% in May [1]. The sample excludes paused accounts, so growth is a lower bound.'
@@ -274,6 +272,50 @@ describe('assessRubric', () => {
       'assessor_failed',
       'pass'
     ])
+  })
+})
+
+describe('a criterion that names its artifacts', () => {
+  const OTHER = { ...text('The table lists every figure with its source.'), id: 'table' }
+  const judge = (artifacts: RubricArtifact[], answer: unknown, named = ['brief']) =>
+    assessRubric({
+      rubric: {
+        ...BRIEF_RUBRIC,
+        criteria: [{ ...criterion('sources', 'mandatory', ['text']), artifacts: named }],
+        minimumScored: 0
+      },
+      artifacts,
+      samples: [{ sources: answer }],
+      constraints: PASSED
+    })
+  const own = cite(2, 'brief', 'Usage rose 12% in May [1]')
+
+  it("is judged on its own file and not on another criterion's", () => {
+    expect(judge([text(BRIEF), OTHER], own).outcome).toBe('pass')
+    const elsewhere = [
+      cite(2, 'table', 'every figure with its source'),
+      cite(0, 'table', null),
+      { ...own, evidence: [...own.evidence, { artifactId: 'table', quote: 'every figure' }] }
+    ]
+    for (const answer of elsewhere) {
+      expect(judge([text(BRIEF), OTHER], answer)).toMatchObject({
+        outcome: 'unknown',
+        criteria: [{ reason: 'cites_other_artifact' }]
+      })
+    }
+  })
+
+  it('needs each of them, however many other files exist', () => {
+    expect(judge([text(null, 'not_found'), OTHER], own)).toMatchObject({
+      outcome: 'unknown',
+      criteria: [{ missingEvidence: [{ kind: 'text', code: 'not_found', artifactId: 'brief' }] }]
+    })
+    expect(
+      judge([text(BRIEF), { ...OTHER, text: null, unavailable: 'too_large' }], own, [
+        'brief',
+        'table'
+      ]).outcome
+    ).toBe('unknown')
   })
 })
 

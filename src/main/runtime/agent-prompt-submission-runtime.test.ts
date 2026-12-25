@@ -114,6 +114,43 @@ describe('agent prompt submission runtime', () => {
     expect(writes.filter((data) => data === '\r')).toHaveLength(1)
   })
 
+  it('reports the accepted paste once, and not again for the Enter', async () => {
+    vi.useFakeTimers()
+    const afterWrite = vi.fn()
+    const { runtime, handle, writes } = await createPromptRuntime((runtime, data) => {
+      if (data === '\r') {
+        runtime.onPtyData('pty-prompt', '\x1b]0;Codex working\x07', Date.now())
+      }
+    })
+    const submission = runtime.sendTerminalAgentPrompt(handle, 'review\nthis\nchange', {
+      inputKind: 'driving',
+      afterWrite
+    })
+    await vi.runAllTimersAsync()
+
+    await expect(submission).resolves.toMatchObject({ accepted: true })
+    expect(writes).toHaveLength(2)
+    expect(afterWrite).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not report a refused paste as written', async () => {
+    const afterWrite = vi.fn()
+    const { runtime, handle } = await createPromptRuntime(() => undefined)
+    runtime.setPtyController({
+      write: () => false,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+
+    await expect(
+      runtime.sendTerminalAgentPrompt(handle, 'review this', {
+        inputKind: 'driving',
+        afterWrite
+      })
+    ).rejects.toThrow('terminal_not_writable')
+    expect(afterWrite).not.toHaveBeenCalled()
+  })
+
   it('does not send Enter after a permission state appears', async () => {
     vi.useFakeTimers()
     const { runtime, handle, writes } = await createPromptRuntime((runtime, data) => {

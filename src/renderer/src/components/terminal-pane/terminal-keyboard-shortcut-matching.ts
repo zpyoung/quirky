@@ -1,5 +1,6 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { safeFind } from '../terminal-search-safe-find'
+import { terminalSearchOptions } from '../terminal-search-options'
 import {
   keybindingMatchesAction,
   type KeybindingOverrides,
@@ -51,7 +52,7 @@ export function runTerminalSearchNavigation(
   direction: SearchNavigationDirection,
   searchState: SearchState
 ): boolean {
-  const options = { caseSensitive: searchState.caseSensitive, regex: searchState.regex }
+  const options = terminalSearchOptions(searchState)
   return direction === 'next'
     ? safeFind(
         (term, findOptions) => pane.searchAddon.findNext(term, findOptions),

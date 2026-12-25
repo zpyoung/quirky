@@ -19,6 +19,7 @@ import {
 import {
   PLUGIN_V2_CONTRACTS,
   captureReview,
+  contributesPluginActions,
   quirkyEngineRangeSchema,
   nativeSlot,
   pluginDataSchema,
@@ -224,11 +225,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.captureReview ||
       manifest.contributes.consultExports ||
       manifest.contributes.tools ||
-      manifest.contributes.botActions ||
-      manifest.contributes.avatarActions ||
-      manifest.contributes.avatarReadActions ||
-      manifest.contributes.avatarCreateActions ||
-      manifest.contributes.avatarStatusActions ||
+      contributesPluginActions(manifest.contributes) ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       manifest.contributes.liveResources ||

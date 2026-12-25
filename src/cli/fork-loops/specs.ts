@@ -1,4 +1,9 @@
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
+import { LOOP_GOAL_EDIT_SWITCHES, LOOP_GOAL_VALUE_FLAGS } from './adaptive-options'
+import { LOOP_BUDGET_COMMAND_SPECS } from './budget-commands'
+import { LOOP_BUDGET_FLAGS } from './budget-options'
+import { LOOP_DECISION_COMMAND_SPECS } from './decision-commands'
+import { LOOP_RUBRIC_FLAGS } from './rubric-options'
 
 const CREATE_FLAGS = [
   'worktree',
@@ -23,8 +28,16 @@ const CREATE_FLAGS = [
   'checkpoint-commits',
   'ask-before-next',
   'resume-at-reset',
-  'flow-queries'
+  'flow-queries',
+  ...LOOP_GOAL_VALUE_FLAGS,
+  ...LOOP_BUDGET_FLAGS.filter((flag) => !flag.startsWith('no-')),
+  ...LOOP_RUBRIC_FLAGS.filter((flag) => !flag.startsWith('no-'))
 ]
+
+const GOAL_USAGE =
+  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>]'
+
+const GOAL_SWITCHES = [...LOOP_GOAL_EDIT_SWITCHES, 'no-budget', 'no-rubric']
 
 const EDIT_CLEAR_FLAGS = [
   'no-check',
@@ -32,7 +45,8 @@ const EDIT_CLEAR_FLAGS = [
   'no-max-iterations',
   'no-max-minutes',
   'no-max-cost',
-  'no-protected-paths'
+  'no-protected-paths',
+  ...GOAL_SWITCHES
 ]
 
 const EDIT_FLAGS = [
@@ -45,21 +59,27 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'create'],
     summary: 'Start an agent loop in a worktree',
     usage:
-      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] [--json]',
+      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
+      `${GOAL_USAGE} [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, ...CREATE_FLAGS],
-    repeatableFlags: ['queue-item', 'protected-path'],
+    repeatableFlags: ['queue-item', 'protected-path', 'constraint', 'require-limit'],
     notes: [
       'Defaults to the current worktree. The loop runs in the Quirky app, so it keeps going after this command returns.',
       'until-done repeats --prompt whenever the agent goes idle; interval repeats it every --every minutes; queue sends each --queue-item once, in order.',
       'The check command, the evaluator condition, or both decide when the loop is done. The agent printing DONE only counts as a claim.',
       'Omit the --max-* flags and the loop has no cap on that measure.',
       '--flow-queries adds what Code Intelligence cites about the changes so far to each prompt. It decides nothing and never builds an index.',
-      'Boolean flags default to off; pass --flag=false to be explicit.'
+      'Boolean flags default to off; pass --flag=false to be explicit.',
+      'With --objective the loop measures a goal: complete needs --check, --evaluator or --rubric-file; improve needs --metric, --unit, --better and --min-change; maintain needs --metric, --unit and --healthy-min or --healthy-max.',
+      '--constraint is a command that must also pass. A result that breaks one never counts.',
+      '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
+      '--objective-file takes the JSON at .result.config.adaptive of `quirky loop show --json`, or - for stdin.'
     ],
     examples: [
       'quirky loop create --agent claude --prompt "Fix the failing tests" --check "pnpm test" --max-iterations 10',
       'quirky loop create --agent codex --preset interval --every 10 --prompt "Check the PR" --check "gh pr checks" --max-minutes 480',
-      'quirky loop create --agent claude --preset queue --queue-item "Add the endpoint" --queue-item "Write its tests"'
+      'quirky loop create --agent claude --preset queue --queue-item "Add the endpoint" --queue-item "Write its tests"',
+      'quirky loop create --agent claude --prompt "Make the parser faster" --objective improve --metric "node bench.mjs" --unit ms --better lower --min-change 5 --constraint "pnpm test" --max-iterations 10'
     ]
   },
   {
@@ -121,17 +141,22 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'edit'],
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
-      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] [--json]',
+      'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] [--flow-queries] ' +
+      `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
+    booleanFlags: GOAL_SWITCHES,
     positionalArgs: ['loop-id'],
-    repeatableFlags: ['protected-path'],
+    repeatableFlags: ['protected-path', 'constraint', 'require-limit'],
     notes: [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
-      'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.'
+      'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.',
+      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget and its checkpoint policy but keeps the --max-* limits.'
     ],
     examples: [
       'quirky loop edit loop_01J000000000000000000000 --max-iterations 20 --check "pnpm test"'
     ]
-  }
+  },
+  ...LOOP_BUDGET_COMMAND_SPECS,
+  ...LOOP_DECISION_COMMAND_SPECS
 ]

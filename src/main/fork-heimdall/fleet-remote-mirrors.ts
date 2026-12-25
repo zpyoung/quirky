@@ -23,9 +23,9 @@ import {
   type FleetEnvironmentTransport
 } from './fleet-environment-transport'
 import {
+  assertObjectiveEnrollmentSupported,
   enrollmentForMergeCheckScopeCompatibility,
-  enrollmentWithoutUnsupportedRoleLaunch,
-  requireObjectiveFieldSupport
+  enrollmentWithoutUnsupportedRoleLaunch
 } from './fleet-remote-enrollment-capabilities'
 import {
   captureRemoteDetailNotifications,
@@ -107,7 +107,7 @@ export class HeimdallRemoteFleetMirrors {
     ) {
       throw new HeimdallEnrollOwnerCapabilityError()
     }
-    requireObjectiveFieldSupport(input, mirror)
+    assertObjectiveEnrollmentSupported(input, mirror)
     const scopeCompatibleInput = enrollmentForMergeCheckScopeCompatibility(
       input,
       mirror.mergeCheckScopeSupport

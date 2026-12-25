@@ -19,7 +19,8 @@ const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
   unverifiable: 'lost contact with host',
   'ask-before-next': 'waiting for your OK',
   'queue-exhausted': 'queue is empty',
-  'measurement-unavailable': 'goal could not be measured'
+  'measurement-unavailable': 'goal could not be measured',
+  'checkpoint-recovery': 'earlier result was better'
 }
 
 const PAUSE_REASON_LOOKUP = new Map<string, string>(Object.entries(PAUSE_REASON_TEXT))
@@ -29,7 +30,27 @@ function describePauseReason(reason: string): string {
   return PAUSE_REASON_LOOKUP.get(reason) ?? reason.replaceAll('-', ' ')
 }
 
-function describeLoopState({ state, pauseReason }: LoopWorktreeSummary['primary']): string {
+// a status left out here, or one this client doesn't know, keeps the ordinary label
+const GOAL_STATUS_TEXT = new Map<string, string>([
+  ['working', 'working'],
+  ['checking', 'checking the result'],
+  ['waiting', 'waiting'],
+  ['healthy', 'healthy'],
+  ['decision', 'decision needed on your computer'],
+  ['best-effort', 'best effort'],
+  ['result-unknown', 'result unknown'],
+  ['verified', 'verified complete']
+])
+
+function describeLoopState({
+  state,
+  pauseReason,
+  goalStatus
+}: LoopWorktreeSummary['primary']): string {
+  const goal = goalStatus && GOAL_STATUS_TEXT.get(goalStatus)
+  if (goal) {
+    return goal
+  }
   if (state === 'needs-you') {
     return 'needs you'
   }

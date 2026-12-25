@@ -22,6 +22,8 @@ A Workstream shows the resources and collections that Project Resources links to
 
 The panel keeps links, observed use and verified input apart. Only links are recorded today. When Project Resources is off or not shared with the project, the section says so and everything else works.
 
+Version 2 adds `scope.consult`, `scope.consultations`, `scope.answerConsultation`, `scope.escalateConsultation` and `scope.withdrawConsultation` for [`quirky.ownership`](../ownership/README.md). A consultation is an ordinary decision that names a domain owner. That owner answers it, or it goes to you. The liaison can't answer one. Version 1 routes and events are unchanged, so a consultation settled by a domain owner sends no `scope.decision.settled` event.
+
 ## Independent Build & Verification
 
 ```sh

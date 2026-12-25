@@ -59,7 +59,10 @@
         "runEveryIteration": "매 반복 후",
         "runOnClaim": "에이전트가 끝났다고 말할 때",
         "maxActiveMinutes": "최대 활성 시간(분)",
-        "errorPrompt": "루프를 시작하려면 프롬프트를 입력하세요."
+        "errorPrompt": "루프를 시작하려면 프롬프트를 입력하세요.",
+        "editName": "이름 편집",
+        "sessionFreshShort": "새로 시작",
+        "sessionContinueShort": "이어가기"
       },
       "rail": {
         "action": {
@@ -149,6 +152,7 @@
           "capCost": "비용 한도에 도달했습니다",
           "capIterations": "반복 한도에 도달했습니다",
           "capTime": "시간 한도에 도달했습니다",
+          "checkpointRecovery": "이전 결과가 더 좋았습니다",
           "crashed": "에이전트가 계속 충돌했습니다",
           "interruptedByRestart": "앱 재시작으로 중단되었습니다",
           "measurementUnavailable": "목표를 측정할 수 없습니다",
@@ -241,6 +245,528 @@
           "stop": "루프 중지",
           "keepRunning": "계속 실행",
           "failed": "루프를 업데이트할 수 없어 탭을 열어 둡니다."
+        }
+      },
+      "host": {
+        "lost": "Quirky가 이 호스트에 연결할 수 없습니다. 다시 연결되면 작업을 사용할 수 있습니다.",
+        "unconfirmed": "이 호스트가 루프의 현재 상태를 확인할 때까지 기다리는 중입니다. 응답하면 작업을 사용할 수 있습니다.",
+        "tooOld": "이 호스트의 Quirky 버전은 이 작업을 지원하지 않습니다. 호스트의 Quirky를 업데이트하세요.",
+        "ambiguous": "이 작업 공간이 있는 호스트가 둘 이상이라 어느 호스트가 루프를 실행하는지 알 수 없습니다. 원하는 호스트에서 작업 공간을 여세요.",
+        "sshUnsupported": "SSH 호스트에서 Quirky가 실행되고 있지 않아 이 작업 공간에서는 루프를 실행할 수 없습니다.",
+        "changed": "Quirky가 보내기 전에 이 호스트가 변경되었습니다. 루프를 확인한 뒤 다시 시도하세요.",
+        "noAnswer": "호스트가 응답하기 전에 Quirky와의 연결이 끊어졌습니다. 다시 보내지 않습니다.",
+        "lastUpdated": "마지막 업데이트: {{time}}. 최신 정보가 아닐 수 있습니다.",
+        "outOfDate": "최신 아님"
+      },
+      "adaptive": {
+        "status": {
+          "resultUnknown": "결과 알 수 없음",
+          "working": "작업 중",
+          "checking": "결과 확인 중",
+          "waiting": "대기 중",
+          "healthy": "정상, 대기 중",
+          "decision": "결정 필요",
+          "blocked": "막힘",
+          "paused": "일시 중지됨",
+          "verified": "완료 검증됨",
+          "stopped": "중지됨"
+        },
+        "pauseDetail": {
+          "usageUnmeasured": "일부 사용량이 측정되지 않았습니다. 얼마로 계산할지 입력한 뒤 재개하세요.",
+          "boundUnavailable": "다음 단계가 얼마나 사용할지 Quirky가 알 수 없습니다.",
+          "finalCheckReserve": "남은 양은 최종 검사를 위해 남겨 둔 것입니다.",
+          "lowValueRetries": "최근 재시도는 결과를 개선하지 못하고 예산만 사용했습니다.",
+          "title": "일시 중지된 이유",
+          "turnStoppedAtLimit": "에이전트가 중단 요청에 응하지 않아 시간 한도에서 Quirky가 터미널을 닫았습니다.",
+          "turnDidNotStop": "시간 한도에 도달했을 때 에이전트가 아직 작업 중이었고, 중지되었는지 Quirky가 확인할 수 없었습니다. 재개하기 전에 터미널을 확인하세요."
+        },
+        "edit": {
+          "unreadable": "이 루프의 목표에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. 최신 버전의 Quirky에서 목표를 편집하세요. 여기서 저장해도 목표는 그대로 유지됩니다.",
+          "applies": "다음 반복부터 적용됩니다.",
+          "goalChanged": "이전 결과는 기록에 남습니다. 새 목표에는 새 근거가 필요합니다.",
+          "replacesDecision": "저장하면 대기 중인 결정이 대체됩니다.",
+          "changedSince": "여기서 변경한 설정이 방금 다른 곳에서 변경되었습니다. 루프를 확인한 다음 다시 저장하세요.",
+          "replacesNewer": "여기서 변경한 설정이 다른 곳에서도 변경되었습니다. 저장하면 그 변경이 대체됩니다."
+        },
+        "goal": {
+          "title": "목표",
+          "scope": "목표의 대상",
+          "scopeItem": "각 대기열 항목",
+          "scopeLoop": "루프 전체",
+          "constraints": "제약",
+          "constraintsHint": "함께 충족해야 하는 조건입니다. 한 줄에 명령 하나. 하나라도 어긴 결과는 인정되지 않습니다.",
+          "checksUnused": "필수 검사는 '완료' 목표에 속하므로 이 목표에서는 사용하지 않습니다.",
+          "complete": "완료",
+          "completeHint": "모든 필수 검사를 통과하면 중지합니다.",
+          "improve": "개선",
+          "improveHint": "숫자를 한 방향으로 움직입니다.",
+          "maintain": "유지",
+          "maintainHint": "일정에 따라 확인하고 벗어난 것이 있을 때만 작업합니다."
+        },
+        "panel": {
+          "decision": "결정 필요: {{title}}"
+        },
+        "error": {
+          "goal": "설정이 서로 모순됩니다. 목표값과 검사가 서로 맞는지 확인하세요.",
+          "checks": "필수 검사, 조건 또는 루브릭을 추가하세요.",
+          "number": "숫자를 입력하세요.",
+          "command": "명령을 입력하세요.",
+          "unit": "40자 이하의 단위를 입력하세요.",
+          "aboveZero": "0보다 큰 숫자를 입력하세요.",
+          "healthy": "하한, 상한 또는 둘 다 입력하세요.",
+          "confirmReadings": "1~10 사이의 정수를 입력하세요.",
+          "recoverySamples": "1~100 사이의 정수를 입력하세요."
+        },
+        "mode": {
+          "label": "모드",
+          "standard": "표준",
+          "adaptive": "적응형",
+          "adaptiveHint": "목표를 추적하고 매 반복을 목표에 비추어 측정합니다.",
+          "standardHint": "완료 검사를 통과하거나 한도에 도달할 때까지 프롬프트를 반복합니다.",
+          "removesGoal": "목표와 제약이 제거됩니다. 반복, 시간, 비용 한도는 유지됩니다.",
+          "hostTooOld": "이 호스트의 Quirky 버전은 적응형 루프를 지원하지 않습니다. 호스트의 Quirky를 업데이트하거나 '표준'을 사용하세요."
+        },
+        "budget": {
+          "limit": {
+            "iterations": "반복",
+            "time": "시간",
+            "cost": "비용",
+            "resets": "새로 시작",
+            "concurrency": "동시 작업"
+          },
+          "when": {
+            "before": "시작하기 전마다 확인",
+            "between": "반복 사이에 확인하므로 한 번의 반복은 초과할 수 있음",
+            "during": "실행 중인 작업을 중지"
+          },
+          "kind": {
+            "worker": "에이전트 작업",
+            "judge": "결과 판단",
+            "check": "검사 실행",
+            "retry": "재시도",
+            "reset": "새로 시작",
+            "other": "기타 작업"
+          },
+          "operation": "{{kind}}, 반복 {{n}}",
+          "leftUnknown": "남은 양 알 수 없음",
+          "leftAtMost": "최대 {{amount}} 남음",
+          "left": "{{amount}} 남음",
+          "held": "작업용으로 {{amount}} 확보됨",
+          "assumedCost": "계산할 비용(USD)",
+          "costPlaceholder": "USD",
+          "assumedMinutes": "계산할 시간(분)",
+          "minutesPlaceholder": "분",
+          "accept": "계산에 포함",
+          "quality": {
+            "unavailable": "측정되지 않음",
+            "estimated": "약 {{amount}}",
+            "partial": "최소 {{amount}}"
+          },
+          "by": {
+            "cli": "명령줄",
+            "desktop": "이 앱",
+            "paired": "페어링된 기기",
+            "avatar": "Avatar",
+            "host": "호스트",
+            "unknown": "알 수 없음"
+          },
+          "noOperations": "아직 사용한 것이 없습니다.",
+          "omitted": "이전 항목 {{count}}개는 표시되지 않음",
+          "changes": "한도 변경",
+          "refused": "거부됨: {{detail}} ({{by}})",
+          "granted": "{{detail}} ({{by}})",
+          "title": "예산",
+          "waiting": "대기 시간, 계산하지 않음",
+          "assumed": "직접 입력한 값, 측정값 아님",
+          "partialTime": "일부 실행 시간이 측정되지 않았습니다.",
+          "unmeasured": "Quirky가 이 작업을 측정할 수 없었습니다. 한도가 있는 루프는 얼마로 계산할지 입력할 때까지 기다립니다.",
+          "history": "사용 기록",
+          "unknownCost": "알 수 없음. 일부 사용량이 측정되지 않았습니다.",
+          "atLeast": "최소 {{amount}}. 일부 사용량이 측정되지 않았습니다.",
+          "problem": {
+            "codexEvaluatorCost": "비용 한도가 있는 Codex 루프는 비용을 제한할 수 없는 평가기를 사용할 수 없습니다",
+            "requiredCost": "에이전트의 턴을 특정 금액에서 멈출 방법이 없으므로 비용 한도를 필수로 지정할 수 없습니다. 턴 사이에 확인되는 비용 한도만 사용하세요",
+            "requiredTimeNeedsLimit": "필수 시간 제한에는 최대 활성 시간이 필요합니다",
+            "costReserveTooLarge": "최종 검사를 위해 남겨 두는 비용은 비용 한도보다 작아야 합니다. 그렇지 않으면 작업을 시작할 수 없습니다",
+            "timeReserveTooLarge": "최종 검사를 위해 남겨 두는 시간은 시간 한도보다 작아야 합니다. 그렇지 않으면 작업을 시작할 수 없습니다",
+            "timeReserveBelowChecks": "필수 시간 제한을 사용하면 최종 검사를 위해 남겨 두는 시간이 모든 검사의 제한 시간을 포함해야 합니다"
+          }
+        },
+        "measure": {
+          "confirmed": "확인됨",
+          "notConfirmed": "확인되지 않음",
+          "none": "측정값 없음",
+          "target": "목표값 {{target}} {{unit}}",
+          "healthy": "정상 범위: {{bounds}}",
+          "higher": "높을수록 좋음",
+          "lower": "낮을수록 좋음",
+          "baseline": "시작값",
+          "now": "현재",
+          "best": "최고"
+        },
+        "summary": {
+          "constraint": "제약",
+          "optional": "선택 사항",
+          "queueItem": "대기열 항목: {{item}}",
+          "noEvidence": "이 목표에 대한 근거가 아직 없습니다.",
+          "progress": "지난 결과 이후: {{change}}",
+          "next": "다음"
+        },
+        "judgment": {
+          "pass": "통과",
+          "fail": "실패",
+          "unknown": "판단할 수 없음",
+          "calls_one": "모델 호출 1회",
+          "calls_other": "모델 호출 {{count}}회",
+          "costUnknown": "비용 측정되지 않음",
+          "costAtLeast": "최소 {{amount}}",
+          "preference": "선호",
+          "disagreement": "반복한 호출의 판단이 서로 달랐습니다.",
+          "title": "루브릭 판단",
+          "by": "{{assessor}} 판단, 루브릭 버전 {{revision}}",
+          "reason": {
+            "mandatoryFailed": "{{name}} 기준을 통과하지 못했습니다.",
+            "mandatoryUnknown": "{{name}} 기준을 판단할 수 없었습니다.",
+            "constraintFailed": "{{name}} 제약을 충족하지 못했습니다.",
+            "constraintUnknown": "{{name}} 제약이 측정되지 않았습니다.",
+            "scoredBelowMinimum": "결과에 반영되는 기준 중 통과한 수가 부족합니다.",
+            "scoredMinimumUnknown": "결과에 반영되는 기준 중 판단할 수 있었던 수가 부족합니다.",
+            "other": "루브릭을 사용할 수 없었습니다."
+          },
+          "artifact": {
+            "text": "파일",
+            "diff": "변경된 파일",
+            "testReport": "검사 출력",
+            "screenshot": "스크린샷"
+          },
+          "score": "점수 {{score}}",
+          "read": "근거: {{artifacts}}",
+          "missing": "누락: {{artifacts}}"
+        },
+        "trend": {
+          "first": "첫 측정값",
+          "inBounds": "정상",
+          "outOfBounds": "범위 벗어남",
+          "title": "측정값"
+        },
+        "bounds": {
+          "atMost": "{{max}} {{unit}} 이하",
+          "atLeast": "{{min}} {{unit}} 이상",
+          "between": "{{min}}~{{max}} {{unit}}"
+        },
+        "evidence": {
+          "notRecorded": "기록 없음",
+          "action": {
+            "observing": "결과를 다시 측정함",
+            "iterating": "다음 반복을 시작함",
+            "waiting": "기다림",
+            "itemSucceeded": "대기열 항목을 승인함",
+            "succeeded": "루프를 완료함",
+            "capped": "한도에서 일시 중지함",
+            "bestEffort": "지금까지의 최고 결과로 일시 중지함",
+            "paused": "일시 중지함",
+            "stopped": "중지함"
+          },
+          "title": "근거",
+          "measured": "측정한 내용",
+          "recommended": "권장된 내용",
+          "did": "Quirky가 한 일",
+          "why": "이유",
+          "earlierCheck": "이전 목표의 검사"
+        },
+        "complete": {
+          "checks": "필수 검사",
+          "checksHint": "한 줄에 명령 하나. 모두 종료 코드 0으로 끝나야 합니다.",
+          "checksOnClaim": "에이전트가 끝났다고 말할 때만 검사 실행",
+          "claimHint": "에이전트가 끝났다고 말하면 검사가 시작됩니다. 그것만으로 루프가 끝나지는 않습니다.",
+          "condition": "필수 조건(선택 사항)",
+          "conditionHint": "다른 에이전트가 매 반복 후 이 조건이 충족되었는지 판단합니다."
+        },
+        "rubric": {
+          "title": "루브릭",
+          "hostTooOld": "이 호스트의 Quirky 버전은 루브릭으로 판단할 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "problem": {
+            "assessorAgent": "평가기를 도구 없이 실행할 수 없으므로 Codex 루프는 아직 루브릭을 사용할 수 없습니다.",
+            "costCapUnmetered": "이 호스트는 루브릭 자체의 비용을 루프의 비용 한도에 포함할 수 없습니다.",
+            "folderDiff": "폴더 작업 공간에는 루브릭이 읽을 diff가 없습니다.",
+            "folderProtectedPaths": "폴더 작업 공간에서는 보호할 경로를 확인할 수 없으므로 루브릭과 함께 사용할 수 없습니다.",
+            "pairwiseNeedsSnapshots": "이전 버전을 보관하는 Git 작업 공간에서 '개선' 목표를 사용할 때만 두 버전을 비교할 수 있습니다.",
+            "screenshots": "이 호스트의 평가기는 아직 스크린샷을 읽을 수 없습니다."
+          },
+          "role": {
+            "mandatory": "반드시 통과",
+            "scored": "결과에 반영",
+            "preference": "선호 사항만"
+          },
+          "source": {
+            "diff": "변경 내용",
+            "text": "파일",
+            "testReport": "검사 출력"
+          },
+          "criterion": "기준 {{n}}",
+          "remove": "기준 {{n}} 제거",
+          "name": "판단할 내용",
+          "passes": "통과한 모습",
+          "fails": "실패한 모습",
+          "weight": "비중",
+          "evidence": "판단 자료",
+          "path": "작업 공간 내 파일 경로",
+          "hint": "별도의 모델이 이 기준으로 결과를 판단합니다. 에이전트가 자신의 작업에 대해 한 말은 보지 않습니다.",
+          "stored": "이 루브릭에는 이 양식에서 표시할 수 없는 설정이 있습니다. quirky loop edit --rubric-file로 변경하세요.",
+          "removeStored": "루브릭 제거",
+          "add": "기준 추가",
+          "incomplete": "모든 기준을 입력하고 하나 이상이 결과에 반영되게 하세요.",
+          "compareTitle": "버전 비교(선택 사항)",
+          "compareHint": "숫자가 충분히 변하지 않으면 별도의 모델이 이 기준으로 결과를 이전 최고 버전과 비교합니다. 어느 쪽이 새 버전인지는 알려 주지 않습니다.",
+          "needsConstraint": "검사 출력을 판단하려면 제약을 추가하세요.",
+          "needsCheck": "검사 출력을 판단하려면 필수 검사나 제약을 추가하세요."
+        },
+        "progress": {
+          "progress": "나아짐",
+          "noMaterialChange": "실질적인 변화 없음",
+          "regression": "나빠짐",
+          "unknown": "알 수 없음"
+        },
+        "attempts": {
+          "costUnknown": "비용 측정되지 않음",
+          "finding": {
+            "stagnation": "최근 시도로 결과가 움직이지 않았습니다.",
+            "alternation": "시도가 같은 상태 사이를 오가고 있습니다.",
+            "diminishingReturns": "개선 폭이 갈수록 작아지고 있습니다.",
+            "regression": "결과가 이전보다 나빠졌습니다.",
+            "fixation": "에이전트가 같은 방식을 계속 시도하고 있습니다.",
+            "objectiveDrift": "최근 작업이 목표에서 벗어났습니다."
+          },
+          "confidence": {
+            "high": "신뢰도 높음",
+            "medium": "신뢰도 보통",
+            "low": "신뢰도 낮음"
+          },
+          "claimed": "에이전트의 말: {{approach}}",
+          "advice": "Quirky의 조언입니다. 루프는 변경되지 않습니다.",
+          "empty": "아직 기록된 시도가 없습니다",
+          "omitted": "이전 시도 {{count}}개는 표시되지 않음",
+          "title": "시도",
+          "timeUnknown": "시간 측정되지 않음",
+          "action": {
+            "none": "아직 없음",
+            "retried": "충돌 후 재시도함",
+            "paused": "일시 중지함. {{reason}}"
+          },
+          "evidence": {
+            "output": "에이전트 출력",
+            "check": "검사 결과",
+            "evaluator": "모델의 판단",
+            "tree": "당시의 파일",
+            "checkpoint": "체크포인트 커밋"
+          },
+          "verified": "Quirky 측정: {{result}}",
+          "then": "이후: {{action}}",
+          "kept": "보관됨: {{evidence}}",
+          "openLabel": "반복 {{n}}의 근거 보기",
+          "open": "근거 보기"
+        },
+        "metric": {
+          "command": "숫자를 출력하는 명령",
+          "commandHint": "작업 공간에서 실행됩니다. Quirky는 마지막 줄의 숫자를 읽습니다.",
+          "unit": "단위",
+          "unitPlaceholder": "ms"
+        },
+        "improve": {
+          "better": "더 좋은 방향",
+          "lower": "낮을수록",
+          "higher": "높을수록",
+          "minimumChange": "인정되는 최소 변화",
+          "target": "목표값(선택 사항)",
+          "noTarget": "목표값이 없으면 한도에 도달하거나 중지할 때까지 루프가 실행됩니다."
+        },
+        "maintain": {
+          "healthyMin": "정상 범위 시작",
+          "healthyMax": "정상 범위 끝",
+          "sampleEvery": "확인 간격(분)"
+        },
+        "unavailable": {
+          "hostChecking": "이 호스트가 지원하는 기능을 확인하는 중입니다.",
+          "hostLost": "Quirky가 이 호스트에 연결할 수 없습니다. 다시 연결되면 작업을 사용할 수 있습니다.",
+          "loopEnded": "이 루프는 끝났습니다.",
+          "notPaused": "루프가 이미 실행 중입니다.",
+          "alreadyPaused": "루프가 이미 일시 중지되어 있습니다.",
+          "decisionRunning": "승인된 변경을 적용하는 중입니다.",
+          "decisionRequired": "먼저 대기 중인 결정에 답하세요.",
+          "hostTooOld": "이 호스트의 Quirky 버전은 이 작업을 지원하지 않습니다. 호스트의 Quirky를 업데이트하세요.",
+          "snapshotMissing": "이 체크포인트에 저장된 파일을 더 이상 사용할 수 없습니다.",
+          "folderNoRecovery": "이 폴더 작업 공간에는 복원할 파일 기록이 없습니다.",
+          "recoveryUnsupported": "이 호스트는 루프에 이 변경을 적용할 수 없습니다."
+        },
+        "bestEffort": {
+          "targetNotMet": "최선의 결과, 목표값 미달",
+          "resultUnknown": "최선의 결과, 결과 알 수 없음",
+          "noTarget": "최선의 결과"
+        },
+        "check": {
+          "pass": "통과",
+          "fail": "실패",
+          "unknown": "측정되지 않음",
+          "unclaimed": "에이전트가 끝났다고 말하기를 기다리는 중"
+        },
+        "next": {
+          "reconnectAgent": "에이전트의 호스트가 응답하면 루프가 계속됩니다.",
+          "answerDecision": "대기 중인 결정에 답하세요.",
+          "applyingDecision": "승인한 변경을 Quirky가 적용하는 중입니다.",
+          "raiseLimit": "계속하려면 한도를 올리세요. 아니면 루프를 중지하세요.",
+          "answerAgent": "에이전트의 질문에 답하세요.",
+          "reviewPaths": "보호된 파일을 검토한 뒤 재개하세요.",
+          "fixAgent": "에이전트를 실행할 수 없는 이유를 확인한 뒤 재개하세요.",
+          "fixMeasurement": "Quirky가 실행하지 못한 검사를 고친 뒤 재개하세요.",
+          "keepFiles": "재개하면 현재 파일을 유지합니다.",
+          "resume": "준비되면 재개하세요.",
+          "measure": "Quirky가 결과를 측정하는 중입니다.",
+          "finishIteration": "에이전트가 끝나면 Quirky가 결과를 측정합니다.",
+          "sample": "Quirky가 다음 측정을 합니다.",
+          "nextIteration": "다음 반복이 시작됩니다.",
+          "none": "없습니다. 이 루프는 끝났습니다.",
+          "checkChange": "승인된 변경이 끝났는지 Quirky가 확인할 수 없습니다. 재개하기 전에 파일을 확인하세요.",
+          "acceptUsage": "측정되지 않은 사용량을 얼마로 계산할지 입력한 뒤 재개하세요."
+        },
+        "unknownGoal": "이 루프에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. Quirky를 업데이트하세요.",
+        "preview": {
+          "runs": "{{command}} 실행",
+          "judges": "다른 에이전트가 판단: {{condition}}",
+          "onClaim": "에이전트가 끝났다고 말할 때",
+          "everyIteration": "매 반복 후",
+          "required": "{{what}}, {{when}}. 반드시 통과해야 합니다.",
+          "optional": "{{what}}, {{when}}. 선택 사항입니다.",
+          "healthy": "정상 범위: {{bounds}}. 범위를 벗어날 때만 에이전트가 작업합니다.",
+          "measures": "매 반복 후 {{command}} 명령을 실행합니다.",
+          "higher": "{{unit}} 값이 높을수록 좋습니다.",
+          "lower": "{{unit}} 값이 낮을수록 좋습니다.",
+          "minimumChange": "{{change}} {{unit}} 미만의 변화는 인정하지 않습니다.",
+          "target": "{{target}} {{unit}}에 도달하면 완료됩니다.",
+          "cost": "보고된 비용 ${{amount}}",
+          "noLimit": "한도가 없습니다. 목표를 달성하거나 중지할 때까지 루프가 실행됩니다.",
+          "limits": "일시 중지 기준: {{limits}}.",
+          "title": "Quirky가 측정할 내용",
+          "eachItem": "각 대기열 항목은 다음 항목이 시작되기 전에 목표 달성을 증명해야 합니다.",
+          "constraint": "함께 충족해야 할 조건: {{command}}",
+          "boundedConstraint": "함께 충족해야 할 조건: {{command}} 값이 {{bounds}} 유지",
+          "incomplete": "목표를 입력하면 측정할 내용이 표시됩니다.",
+          "rubric_one": "별도의 모델이 루브릭 기준 1개를 판단",
+          "rubric_other": "별도의 모델이 루브릭 기준 {{count}}개를 판단",
+          "confirm_one": "한 번 측정하면 변화를 인정합니다.",
+          "confirm_other": "{{count}}번의 측정값이 일치하면 변화를 인정합니다.",
+          "samples_one": "1분마다 {{command}} 명령을 실행합니다.",
+          "samples_other": "{{minutes}}분마다 {{command}} 명령을 실행합니다.",
+          "compares": "그 숫자가 충분히 변하지 않으면 별도의 모델이 결과를 이전 최고 버전과 비교합니다.",
+          "iterations_one": "반복 1회",
+          "iterations_other": "반복 {{count}}회",
+          "minutes_one": "실행 시간 1분",
+          "minutes_other": "실행 시간 {{count}}분"
+        },
+        "read": {
+          "failed": "호스트에서 불러올 수 없습니다.",
+          "loading": "불러오는 중…"
+        },
+        "decision": {
+          "restores_one": "파일 1개를 복원합니다",
+          "restores_other": "파일 {{count}}개를 복원합니다",
+          "removes_one": "파일 1개를 제거합니다",
+          "removes_other": "파일 {{count}}개를 제거합니다",
+          "moreFiles": "{{count}}개 더 있음",
+          "file": {
+            "restore": "복원",
+            "remove": "제거",
+            "keep": "유지"
+          },
+          "hideFiles": "파일 숨기기",
+          "showFiles": "파일 보기",
+          "keeps": "유지: {{items}}",
+          "cannotUndo": "되돌릴 수 없음: {{items}}",
+          "keepWork": "현재 작업 유지",
+          "keepSession": "이 세션 유지",
+          "restore": "파일 복원",
+          "startFresh": "새로 시작",
+          "afterKeepWork": "현재 작업을 유지하면 재개할 때까지 루프가 일시 중지된 상태로 남습니다.",
+          "afterKeepSession": "이 세션을 유지하면 재개할 때까지 루프가 일시 중지된 상태로 남습니다.",
+          "keptWork": "현재 작업을 유지했습니다. 준비되면 재개하세요.",
+          "keptSession": "이 세션을 유지했습니다. 준비되면 재개하세요.",
+          "restored": "파일을 복원했습니다.",
+          "startedFresh": "새 세션을 시작했습니다.",
+          "failed": "승인된 변경이 완료되지 않았습니다. 재개하기 전에 파일을 확인하세요.",
+          "superseded": "루프가 변경되어 대기 중이던 결정이 취소되었습니다."
+        },
+        "advanced": {
+          "finalCheck": "최종 검사를 위해 남겨 두기",
+          "field": "JSON 필드(선택 사항)",
+          "fieldHint": "명령이 JSON을 출력하면 숫자까지의 점 구분 경로를 입력하세요. 예: latency.p95",
+          "confirmReadings": "일치해야 하는 측정 횟수",
+          "confirmReadingsHint": "Quirky가 변화를 인정하기 전까지의 횟수입니다. 비워 두면 2회입니다.",
+          "recoverySamples": "복구를 끝내기 위한 정상 측정 횟수",
+          "finalCheckHint": "마지막 작업도 측정할 수 있도록 설정한 한도에서 떼어 둡니다.",
+          "finalMinutes": "분",
+          "finalCost": "비용(USD)",
+          "budgetHostTooOld": "이 호스트의 Quirky 버전은 한도의 일부를 남겨 둘 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "exploration": "탐색 수준",
+          "explorationReason": "아직 사용할 수 없습니다. 각 반복은 현재 작업에서 이어지며 한 번에 한 가지 방식을 시도합니다.",
+          "agentPool": "에이전트 풀",
+          "agentPoolReason": "아직 사용할 수 없습니다. 루프는 항상 선택한 에이전트를 사용합니다.",
+          "recovery": "파일 복원 또는 다시 시작",
+          "recoveryReason": "아직 사용할 수 없습니다. 여기서 설정한 루프는 이전 결과로 돌아가지 않습니다."
+        },
+        "suggest": {
+          "setting": {
+            "goal": "목표",
+            "constraints": "제약",
+            "iterations": "최대 반복 횟수",
+            "minutes": "최대 활성 시간",
+            "cost": "최대 비용",
+            "target": "목표값"
+          },
+          "title": "제안된 설정",
+          "commandRuns": "이 명령은 작업 공간에서 실행됩니다.",
+          "missing": "제안되지 않음: {{settings}}",
+          "use": "이 설정 사용",
+          "dismiss": "닫기",
+          "ask": "프롬프트로 제안받기",
+          "askHint": "짧은 모델 호출을 한 번 사용합니다. 선택하기 전에는 아무것도 적용되지 않습니다.",
+          "failed": "설정을 제안할 수 없었습니다. 아래에 직접 입력하세요.",
+          "applied": "빈 필드를 채웠습니다. 시작하기 전에 확인하세요.",
+          "appliedKept": "빈 필드를 채웠습니다. 이미 설정한 항목은 유지했습니다: {{settings}}."
+        },
+        "comparison": {
+          "newerFailed": "이 버전은 루브릭을 통과하지 못했습니다.",
+          "newerUnknown": "이 버전은 루브릭으로 판단할 수 없었습니다.",
+          "earlierFailed": "이전 버전은 루브릭을 통과하지 못했습니다.",
+          "earlierUnknown": "이전 버전은 루브릭으로 판단할 수 없었습니다.",
+          "prefersNewer": "이 버전",
+          "prefersEarlier": "이전 버전",
+          "prefersNeither": "차이 없음",
+          "orderDecided": "순서에 따라 답이 달라짐",
+          "newerFirst": "이 버전을 먼저 보였을 때: {{reason}}",
+          "olderFirst": "이전 버전을 먼저 보였을 때: {{reason}}",
+          "with": "반복 {{n}}과(와) 비교",
+          "withStart": "루프 시작 시점과 비교",
+          "check": "이전 최고 버전과의 비교",
+          "newer": "이전 버전보다 나음",
+          "earlier": "이전 버전이 더 나음",
+          "tie": "어느 버전도 더 낫지 않음",
+          "mixed": "버전마다 나은 부분이 있음",
+          "inconclusive": "버전 간 뚜렷한 우열 없음"
+        },
+        "result": {
+          "met": "목표 달성",
+          "notYet": "아직 아님",
+          "unknown": "결과 알 수 없음"
+        },
+        "recommendation": {
+          "noRoom": "한 번 더 시도할 예산이 없습니다.",
+          "finalChecksOnly": "최종 검사를 위해 남겨 둔 양만 남았습니다.",
+          "tooFew": "판단하기에는 시도 횟수가 아직 부족합니다.",
+          "progress": "마지막으로 측정한 시도에서 검증된 진전이 있었습니다.",
+          "unmeasured": "마지막 시도가 측정되지 않아 가치가 낮았다고 볼 근거가 없습니다.",
+          "lowValue": "최근 측정한 시도들은 같은 방식을 사용했고 얻은 것이 없습니다.",
+          "notLowValue": "이 작업의 가치가 낮다는 근거는 아직 없습니다.",
+          "start": "다음 시도를 시작하세요.",
+          "hold": "다음 시도를 시작하지 마세요."
         }
       }
     }

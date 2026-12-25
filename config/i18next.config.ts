@@ -8,6 +8,7 @@ export default defineConfig({
   extract: {
     input: ['src/**/*.{js,jsx,ts,tsx,mts,cts}'],
     ignore: [
+      '**/*.d.ts',
       '**/*.test.*',
       '**/*.spec.*',
       '**/__tests__/**',

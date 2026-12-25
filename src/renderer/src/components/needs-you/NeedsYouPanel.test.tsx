@@ -566,6 +566,27 @@ describe('NeedsYouPanel', () => {
     }
   )
 
+  it('shows the whole change before offering Approve for one that is always reviewed first', () => {
+    const change = 'YAML changes:\n-name: Feature\n+name: Ship it'
+    seed(
+      ledger(LOCAL, [
+        needsYouItemView(
+          inboxItem({
+            kind: 'approval',
+            source: { kind: 'ask', id: 'ask_1' },
+            context: change,
+            review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
+          })
+        )
+      ])
+    )
+    renderPanel()
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Review before deciding' }))
+    expect(document.querySelector('[data-needs-you-row]')?.textContent).toContain(change)
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeVisible()
+  })
+
   it('counts a question while the avatar holds it and offers its answer with the other waits', () => {
     const held = needsYouItemView(
       inboxItem({

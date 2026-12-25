@@ -251,7 +251,8 @@ export async function dispatchWorkstreamTool(
         operationId: `pass_${sha256Hex(JSON.stringify([id, decisionId]))}`,
         projectKey: req.projectKey,
         workstreamId: id,
-        decisionId
+        decisionId,
+        role: 'liaison'
       })
       return toolOutcome(noteUndelivered(passed))
     }

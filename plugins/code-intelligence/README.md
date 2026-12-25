@@ -496,8 +496,8 @@ grant, the approval and its state again. Once a run is erased, the answer is `un
 while it is put together.
 
 [`src/fixtures/interrupted-loop`](src/fixtures/interrupted-loop) has two sanitized exports that the
-[recovery fixtures](../../tests/e2e/recovery) record: a Loop that recovers from a send that failed, and one whose
-prompt went out twice because an answer was lost, with one span left out on purpose. To change one, change the
+[recovery fixtures](../../tests/e2e/recovery) record: a Loop that recovers from a send that failed, and one that
+paused because an answer was lost and sent its prompt again when resumed, with one span left out on purpose. To change one, change the
 recorder and copy what CI uploads as `recovery-observations`, with the build set to 40 times `a`.
 
 The [System Explorer](#a-recorded-path) draws the answer over a flow by the step IDs, which are those of

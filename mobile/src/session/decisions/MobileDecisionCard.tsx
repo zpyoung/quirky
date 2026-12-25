@@ -10,6 +10,7 @@ import { readOnlyViewSummary } from '../../../../src/shared/view-spec/read-only-
 import { viewReplyKey } from '../../../../src/shared/view-spec/view-reply-progress'
 import type { ViewSpec } from '../../../../src/shared/view-spec/view-spec-types'
 import type { VisualRenderItem } from '../../../../src/shared/view-spec/visual-item-spec'
+import { visualItemTitle } from '../../../../src/shared/view-spec/visual-item-title'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
@@ -77,7 +78,10 @@ function DecisionInWords({
               "This card isn't all here, so it can't take an answer. Reply in a message."
             )
   return (
-    <Card title={item.body.title ?? t('session.decision.title', 'Decision')} fontScale={fontScale}>
+    <Card
+      title={visualItemTitle(item.body) ?? t('session.decision.title', 'Decision')}
+      fontScale={fontScale}
+    >
       <Text style={body}>{interaction?.text}</Text>
       {reply?.fields.map((field) => (
         <Text key={field.id} style={body}>

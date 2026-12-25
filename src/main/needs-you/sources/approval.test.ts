@@ -125,6 +125,30 @@ describe('ApprovalSource', () => {
     dispose()
   })
 
+  it('keeps a change you must review whole, and drops the claim from an ask the floor did not raise', () => {
+    const detail = Array.from({ length: 400 }, (_, line) => `+  - step ${line}`).join('\n')
+    const review = { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
+    const asked = event({
+      spec: {
+        questions: [
+          { ...SPEC.questions[0], question: `The avatar wants to: Edit pipeline “Fix”\n${detail}` }
+        ],
+        review
+      }
+    })
+    const floor = setup('avatar-floor-verified-1')
+    floor.source.observe(asked)
+    expect(detail.length).toBeGreaterThan(AVATAR_ORIGINAL_TEXT_MAX)
+    expect(floor.open()).toEqual([expect.objectContaining({ context: detail, review })])
+    floor.dispose()
+
+    const agent = setup()
+    agent.source.observe(asked)
+    expect(agent.open()[0]).not.toHaveProperty('review')
+    expect(agent.open()[0]?.context?.length).toBeLessThanOrEqual(AVATAR_ORIGINAL_TEXT_MAX)
+    agent.dispose()
+  })
+
   it('ignores an ask that is not an approval', () => {
     const { source, open, dispose } = setup('req-123')
     source.observe(event())

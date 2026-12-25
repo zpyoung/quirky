@@ -100,6 +100,7 @@ export class ApprovalSource {
     // this row is drawn by an updated client, so the old-client notice would only send you elsewhere
     const text = isAvatarFloorRequestId(requestId) ? withoutOldClientLine(asked) : asked
     const [firstLine = text, ...rest] = text.split('\n')
+    const { review } = event.spec
     const requester = APPROVAL_WANTS_TO.exec(firstLine)?.[1]
     const input: InboxItemInput = {
       kind: 'approval',
@@ -120,7 +121,8 @@ export class ApprovalSource {
         agentLabel: requester ?? null
       }),
       title: firstLine.slice(0, INBOX_ITEM_TITLE_MAX),
-      ...(rest.some((line) => line.trim() !== '') ? { context: rest.join('\n').trim() } : {})
+      ...(rest.some((line) => line.trim() !== '') ? { context: rest.join('\n').trim() } : {}),
+      ...(review !== undefined && isAvatarFloorRequestId(requestId) ? { review } : {})
     }
     this.deps.ledger()?.record(input)
   }

@@ -1,9 +1,13 @@
 import { ipcRenderer } from 'electron'
 import { callOwnRuntime as call } from '../api/own-runtime-call'
+import {
+  ADAPTIVE_LOOP_CHANNELS,
+  type AdaptiveLoopApi
+} from '../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANGED_CHANNEL, LOOPS_CHANNELS, type LoopsApi } from '../../shared/fork-loops/api'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 
-export function buildForkLoopsApi(): LoopsApi {
+export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi {
   return {
     create: (input) => call(LOOPS_CHANNELS.create, input),
     list: (filter) => call(LOOPS_CHANNELS.list, filter ?? {}),
@@ -12,12 +16,17 @@ export function buildForkLoopsApi(): LoopsApi {
     resume: (loopId, opts) => call(LOOPS_CHANNELS.resume, { loopId, ...opts }),
     stop: (loopId, mode) => call(LOOPS_CHANNELS.stop, { loopId, mode }),
     steer: (loopId, text) => call(LOOPS_CHANNELS.steer, { loopId, text }),
-    edit: (loopId, patch) => call(LOOPS_CHANNELS.edit, { loopId, patch }),
+    edit: (loopId, patch, opts) => call(LOOPS_CHANNELS.edit, { loopId, patch, ...opts }),
     queue: (loopId, op) => call(LOOPS_CHANNELS.queue, { loopId, op }),
     bindTab: (loopId, tab) => call(LOOPS_CHANNELS.bindTab, { loopId, ...tab }),
     detach: (loopId) => call(LOOPS_CHANNELS.detach, { loopId }),
     openTab: (loopId) => call(LOOPS_CHANNELS.openTab, { loopId }),
     iterations: (loopId, opts) => call(LOOPS_CHANNELS.iterations, { loopId, ...opts }),
+    budget: (loopId) => call(ADAPTIVE_LOOP_CHANNELS.budget, { loopId }),
+    acceptUnmeasured: (params) => call(ADAPTIVE_LOOP_CHANNELS.acceptUnmeasured, params),
+    attempts: (loopId, opts) => call(ADAPTIVE_LOOP_CHANNELS.attempts, { loopId, ...opts }),
+    decide: (params) => call(ADAPTIVE_LOOP_CHANNELS.decide, params),
+    draftObjective: (params) => call(ADAPTIVE_LOOP_CHANNELS.draftObjective, params),
     onChanged: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, snapshot: LoopSnapshot): void =>
         listener(snapshot)

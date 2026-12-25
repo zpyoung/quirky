@@ -10,17 +10,20 @@ import {
   workflowsFindParams,
   workflowsStatusParams
 } from './contracts/pipelines-exports-v1'
+import { runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
-import { listRecentRuns, resolveCapture } from './history/captured-records'
 import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
+import type { RunLaunchContext } from './replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+import { registerCapturedRecordProviders } from './worker-captured-records'
 import { registerLiveRunCommands } from './worker-live-runs'
+import { registerReplayProviders } from './worker-replay-providers'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
   const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
@@ -120,6 +123,10 @@ export function registerProviderCommands(
     return deps.requireProject(approved, caller.projectKeys[0]!)
   }
   registerLiveRunCommands(registry, { openContextDb: deps.openContextDb, singleProject })
+
+  registerCapturedRecordProviders(registry, { openContextDb: deps.openContextDb, singleProject })
+
+  registerReplayProviders(registry, { ...deps, singleProject })
 
   registry.command('provide.definitions.list', async (context, rawInput) => {
     const { cursor, limit } = definitionsListParams.parse(rawInput ?? {})
@@ -236,24 +243,6 @@ export function registerProviderCommands(
     }
   })
 
-  registry.command('provide.captures.resolve', async (context, rawInput) => {
-    const opened = await deps.openContextDb(context)
-    try {
-      return resolveCapture(opened.runs, singleProject(context, opened.approved), rawInput)
-    } finally {
-      opened.db.close()
-    }
-  })
-
-  registry.command('provide.runs.recent', async (context, rawInput) => {
-    const opened = await deps.openContextDb(context)
-    try {
-      return listRecentRuns(opened.runs, singleProject(context, opened.approved), rawInput)
-    } finally {
-      opened.db.close()
-    }
-  })
-
   registry.command('provide.runs.changes', async (context, rawInput) => {
     const query = runsChangesParams.parse(rawInput ?? {})
     const opened = await deps.openContextDb(context)
@@ -280,8 +269,11 @@ export function registerProviderCommands(
     }
   })
 
-  registry.command('provide.runs.start', async (context, rawInput) => {
-    const req = runsStartParams.parse(rawInput)
+  const startRun = async (
+    context: Context,
+    req: z.infer<typeof runsStartParams>,
+    launchContext?: RunLaunchContext
+  ) => {
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
@@ -326,7 +318,8 @@ export function registerProviderCommands(
             pipelineId,
             goal: req.brief,
             startedBy: 'plugin',
-            trackerRef: req.tracker
+            trackerRef: req.tracker,
+            launchContext
           })
           if (started.status !== 'started') {
             return { status: 'refused', operationId: req.operationId, reason: started.reason }
@@ -363,6 +356,15 @@ export function registerProviderCommands(
     } finally {
       opened.db.close()
     }
+  }
+
+  registry.command('provide.runs.start', (context, rawInput) =>
+    startRun(context, runsStartParams.parse(rawInput))
+  )
+  registry.command('provide.v2.runs.start', (context, rawInput) => {
+    const { acceptanceCriteria, lineage, requirements, mechanism, ...req } =
+      runsStartParamsV2.parse(rawInput)
+    return startRun(context, req, { acceptanceCriteria, lineage, requirements, mechanism })
   })
 
   registry.command('provide.runs.preflight', async (context, rawInput) => {

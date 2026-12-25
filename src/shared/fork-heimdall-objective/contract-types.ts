@@ -200,6 +200,15 @@ export const ObjectiveGateSchema = z
   .strict()
 export type ObjectiveGate = z.infer<typeof ObjectiveGateSchema>
 
+export const ObjectiveRequirementsModeSchema = z.enum(['advisory', 'enforced'])
+export type ObjectiveRequirementsMode = z.infer<typeof ObjectiveRequirementsModeSchema>
+
+/** A version this host does not know still parses, so the run can report it as unsupported. */
+export const ObjectiveRequirementsOptInSchema = z
+  .object({ version: z.number().int().min(1), mode: ObjectiveRequirementsModeSchema })
+  .strict()
+export type ObjectiveRequirementsOptIn = z.infer<typeof ObjectiveRequirementsOptInSchema>
+
 export const ObjectiveEnrollmentPayloadSchema = z
   .object({
     objectiveText: BoundedTextSchema(OBJECTIVE_TEXT_MAX_LENGTH),
@@ -226,7 +235,9 @@ export const ObjectiveEnrollmentPayloadSchema = z
         (values) => new Set(values.map((gate) => gate.name)).size === values.length,
         'Gate names must be unique'
       )
-      .optional()
+      .optional(),
+    /** Absent means requirements are not tracked for this objective. */
+    requirements: ObjectiveRequirementsOptInSchema.optional()
   })
   .strict()
 export type ObjectiveEnrollmentPayload = z.infer<typeof ObjectiveEnrollmentPayloadSchema>

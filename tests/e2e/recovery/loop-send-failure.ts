@@ -29,7 +29,7 @@ export async function runLoopWithFailedSend(
     config: {
       promptSource: { kind: 'repeat', body: 'tidy the notes' },
       pacing: { kind: 'on-idle' },
-      sessionPolicy: 'continue',
+      sessionPolicy: failure === 'after writing' ? 'fresh' : 'continue',
       done: { check: { command: 'true', timeoutSeconds: 60, runWhen: 'every-iteration' } },
       caps: {},
       noProgress: false,
@@ -42,9 +42,11 @@ export async function runLoopWithFailedSend(
     paneKey: 'tab-0:leaf-0',
     ptyId: 'pty-0'
   })
+  store.addSteerNote(LOOP, 'prefer small diffs')
 
   const panes = new Map([['tab-0:leaf-0', { handle: 'session-0', ptyId: 'pty-0' }]])
   const delivered: string[] = []
+  const prompts: string[] = []
   const files = new Map<string, string>()
   let sends = 0
   const runtime: LoopDriverDeps['runtime'] = {
@@ -67,7 +69,7 @@ export async function runLoopWithFailedSend(
       closeMode: 'tab',
       ptyKilled: true
     }),
-    sendTerminalAgentPrompt: (handle, _prompt, options) =>
+    sendTerminalAgentPrompt: (handle, prompt, options) =>
       record('loop.send-prompt', async () => {
         sends += 1
         const first = sends === 1
@@ -75,7 +77,10 @@ export async function runLoopWithFailedSend(
           throw new Error('terminal_not_writable')
         }
         await options.beforeWrite?.('pty')
-        await record('agent.write-prompt', async () => void delivered.push(handle))
+        await record('agent.write-prompt', async () => {
+          delivered.push(handle)
+          prompts.push(prompt)
+        })
         if (first) {
           throw new Error('terminal_handle_stale')
         }
@@ -138,12 +143,22 @@ export async function runLoopWithFailedSend(
     },
     pollMs: 10
   })
+  const observe = () => ({
+    delivered: [...delivered],
+    prompts: [...prompts],
+    sessionsStarted: panes.size - 1,
+    endings: store.listIterations(LOOP).map(({ n, attempt, endReason }) => [n, attempt, endReason]),
+    state: store.getLoop(LOOP)?.state,
+    pauseReason: store.getLoop(LOOP)?.pauseReason
+  })
   driver.start()
   await driver.whenIdle()
   return {
-    delivered,
-    sessionsStarted: panes.size - 1,
-    endings: store.listIterations(LOOP).map(({ attempt, endReason }) => [attempt, endReason]),
-    state: store.getLoop(LOOP)?.state
+    ...observe(),
+    resume: async () => {
+      driver.resume()
+      await driver.whenIdle()
+      return observe()
+    }
   }
 }
