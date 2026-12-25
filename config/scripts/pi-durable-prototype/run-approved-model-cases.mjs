@@ -250,6 +250,7 @@ cases['spending record not writable'] = async (check) => {
   await host.ask('hello', MODEL)
   check('it answers once approved', provider.requests.length, 1)
   record.exec('BEGIN IMMEDIATE')
+  const killedAt = Date.now()
   host.killWorker()
   await eventually(
     () => host.lifecycle,
@@ -257,6 +258,7 @@ cases['spending record not writable'] = async (check) => {
     'the end of the worker'
   )
   check('the end of a killed worker is still told', host.lifecycle, ['ended: unexpected-exit'])
+  check('without holding up the app for long', Date.now() - killedAt < 5_000, true)
   await host.adapter.drainObservedExits()
   record.exec('ROLLBACK')
   record.close()

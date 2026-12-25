@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { vanishedSpendHolders } from './mercury-spend-holder-process'
+import { newProcessSpendHolder, vanishedSpendHolders } from './mercury-spend-holder-process'
 import {
   MERCURY_SPEND_HOLDER_STALE_MS,
   MercurySpendLedger,
@@ -291,10 +291,15 @@ describe('MercurySpendLedger', () => {
     const lost = mint(gone, { launchId: 'launch-3' })
     expect(gone.reserve(attempt(lost, { launchId: 'launch-3' })).ok).toBe(true)
 
+    const leftBehind = ledgerAt(clock, { directory, holder: newProcessSpendHolder() })
+    const unreleased = mint(leftBehind, { launchId: 'launch-4' })
+    expect(leftBehind.reserve(attempt(unreleased, { launchId: 'launch-4' })).ok).toBe(true)
+
     clock.now += MERCURY_SPEND_HOLDER_STALE_MS + 1
     first.heartbeat(await vanishedSpendHolders(first.lateProcessHolders()))
     running.heartbeat()
-    expect(first.unresolved('profile-a')).toMatchObject({ inFlightCalls: 1, uncertainCalls: 1 })
+    expect(first.unresolved('profile-a')).toMatchObject({ inFlightCalls: 1, uncertainCalls: 2 })
+    expect(leftBehind.reserve(attempt(unreleased, { launchId: 'launch-4' })).ok).toBe(false)
     expect(running.reserve(attempt(kept, { launchId: 'launch-2' })).ok).toBe(true)
     expect(gone.reserve(attempt(lost, { launchId: 'launch-3' })).ok).toBe(false)
   })

@@ -7,15 +7,18 @@ import { areSelfNamedProcessesRunning, thisProcess } from '../runtime/self-named
 const PROCESS_SUFFIX = /@(\d+)\.(\d+)$/
 
 /** Names this process for as long as it runs, and never another one that gets its id later. */
-export function newProcessSpendHolder(): string {
+export const newProcessSpendHolder = (): string => `${randomUUID()}${ownSuffix()}`
+
+const ownSuffix = (): string => {
   const { pid, startedBy } = thisProcess()
-  return `${randomUUID()}@${pid}.${startedBy}`
+  return `@${pid}.${startedBy}`
 }
 
 /** False for a holder of an older Quirky, which only its lateness can judge. */
 export const namesSpendHolderProcess = (holder: string): boolean => PROCESS_SUFFIX.test(holder)
 
-/** The ones whose process is proven gone; one that cannot be told stays. */
+/** The ones whose process is proven gone; one that cannot be told stays. This process keeps one
+ *  holder and renews it, so a late one of its own is what a busy record kept it from giving up. */
 export async function vanishedSpendHolders(holders: readonly string[]): Promise<Set<string>> {
   const named = holders.filter(namesSpendHolderProcess)
   const areRunning = await areSelfNamedProcessesRunning(
@@ -24,5 +27,7 @@ export async function vanishedSpendHolders(holders: readonly string[]): Promise<
       return { pid: Number(pid), startedBy: Number(startedBy) }
     })
   )
-  return new Set(named.filter((_, index) => !areRunning[index]))
+  return new Set(
+    named.filter((holder, index) => !areRunning[index] || holder.endsWith(ownSuffix()))
+  )
 }

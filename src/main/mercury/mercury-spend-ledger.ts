@@ -69,6 +69,8 @@ export {
 } from './mercury-spend-schema'
 
 const BUSY_TIMEOUT_MS = 5_000
+/** The wait holds up the whole app, so what a later heartbeat can finish waits only this long. */
+const CLOSING_BUSY_TIMEOUT_MS = 250
 
 export type MercurySpendLedgerOptions = {
   /** The Mercury root; ':memory:' for tests. */
@@ -183,7 +185,7 @@ export class MercurySpendLedger {
           )
           .run(this.holder)
         this.sql().prepare('DELETE FROM spend_holders WHERE holder = ?').run(this.holder)
-      })
+      }, CLOSING_BUSY_TIMEOUT_MS)
     } finally {
       this.database.close()
     }
@@ -438,7 +440,7 @@ export class MercurySpendLedger {
           "UPDATE spend_grants SET state = 'closed', closed_ms = ? WHERE launch_id = ? AND state = 'open'"
         )
         .run(this.now(), launchId)
-    })
+    }, CLOSING_BUSY_TIMEOUT_MS)
   }
 
   /** Reserves one attempt's worst-case cost against every limit it falls under, or refuses it. An
@@ -564,8 +566,9 @@ export class MercurySpendLedger {
     return this.database.connection()
   }
 
-  private write<T>(operation: () => T): T {
+  private write<T>(operation: () => T, busyTimeoutMs = BUSY_TIMEOUT_MS): T {
     this.database.assertWritable()
+    this.sql().pragma(`busy_timeout = ${busyTimeoutMs}`)
     return withImmediateTransaction(this.sql(), operation)
   }
 }
