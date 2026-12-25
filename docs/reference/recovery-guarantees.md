@@ -188,6 +188,48 @@ back: then the loop asks for you and waits. Any other failed send pauses the
 loop as `unverifiable`, and resuming sends the prompt again. **Test**: "after %s, %s leaves the outcome unknown" in
 [loop-agent-session.test.ts](../../src/main/fork-loops/loop-agent-session.test.ts).
 
+An adaptive loop also keeps a [budget ledger](../../src/main/fork-loops/loop-budget-ledger.ts) and its
+[attempts](../../src/main/fork-loops/loop-attempt-recording.ts) in the same database. A Standard loop writes
+neither.
+
+- **Order**: budget reserved → prompt built → budget checked again and marked sent → prompt written →
+  iteration, cost and attempt saved in one transaction. The budget is reserved before an agent is launched.
+- **Two connections**: each step loads and saves the ledger in one immediate transaction, so only one of
+  them can take the last allowance.
+- **After a restart**: `start` gives back what was only reserved. What was sent becomes `uncertain`. It keeps
+  its iteration, frees its slot and is never sent again. Its cost and time stay unknown until a later
+  reading or a person's answer. An unknown amount is never counted as zero, and a cap on it pauses the loop.
+- **After a failed write**: the loop pauses as crashed. If what it held couldn't be let go either, resuming
+  the loop does what `start` does after a restart.
+- **Late usage**: every reading is a session's running total, so reading one twice charges it once, also
+  after the loop has stopped. The newest turn is read again even when it was already measured. A total
+  that leaves out an unpriced model, or work outside the workspace, is stored as partial and never closes
+  a cost.
+- **Earlier spending**: a loop that gets a budget after it has run keeps its known cost. Each iteration
+  nobody could price is listed on its own, and a cost cap asks about it before the next turn.
+- **Limits**: iterations are checked before a prompt is sent. Cost is checked between turns, so one turn can
+  pass the cap. Time is too, unless it's required: the turn is then interrupted 30 seconds before the
+  limit, and its terminal is closed if it goes on. When the host can't confirm that the process ended, the
+  loop pauses with `turn-did-not-stop` and keeps the turn's budget held. The agent may then still be
+  running past the limit. Resuming or stopping the loop lets go of the hold and leaves the time unknown.
+  A host that can't end a turn refuses a required time limit.
+- **Unknown time**: a required time limit holds everything a lost turn was allowed. When that leaves no
+  room for another turn, the loop asks for the turn's time before it goes on.
+- **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
+  decision, restore a checkpoint, keep a worse result over one, or, while the loop waits for a person, such as
+  after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
+  a usage limit or a failed measurement, because that only tries the same step again under the same limits.
+  A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
+  This is not a security boundary. A process that hides which terminal it runs in, calls between
+  iterations, and an agent the loop's agent started in another terminal aren't detected.
+
+**Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
+"charges usage read after a stop once, and starts nothing" in
+[loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
+whose agent may still be running, and asks about it on resume" in
+[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), and "gives the last allowance to one of two connections" in
+[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts).
+
 #### Loop checkpoints
 
 An adaptive loop with `config.checkpoints` files a checkpoint for each state it measures, and names three
@@ -209,7 +251,8 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
 - **When it stops.** A file that someone else shares, a protected path, unsaved editor text, or anyone at
-  work in the workspace means nothing is written, and the restore is filed as `conflict` with its diff. An
+  work in the workspace means nothing is written, and the restore is filed as `conflict` with its diff. The
+  loop's own agent counts as at work while the loop is paused with `turn-did-not-stop`. An
   automatic restore also stops if the loop was paused, stopped or edited while it waited for the fence. A
   failure part-way puts every file back.
 - **After an exit.** A restore still `applying` is undone, except in files edited since. Those are listed in
@@ -218,12 +261,21 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   iterations, time and money still count. If the same files no longer measure as well, that checkpoint is
   withdrawn, and later results are compared with the best one that is left. Commits and reported effects are
   listed, not undone.
+- **Asking first.** With `recovery: 'ask'`, the loop pauses and proposes a restore of the files only it changed.
+  The host keeps the preview's token with the proposal, so approving restores exactly what was shown, and a
+  file changed since then makes it fail with nothing written. An approval while anyone is at work in the
+  workspace is refused, and the question stays open. The approval is saved before the restore starts.
+  After an exit the restore's own row says how it ended: `applied`, `failed` when it was put back or never
+  began, or `unknown` until that is settled. A person's own restore withdraws the proposal in the same
+  transaction, and neither can start while the other runs. The loop stays paused either way. Needs you
+  offers only to stop such a loop, and the avatar never resumes past a question or a worse result by itself.
 - **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
   checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
   files. The record of who changed what covers the last 500 iterations; going back further asks first.
   `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
 
-**Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts) and
+**Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts),
+[loop-restore-decision.test.ts](../../src/main/fork-loops/loop-restore-decision.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 
 ## What providers can do

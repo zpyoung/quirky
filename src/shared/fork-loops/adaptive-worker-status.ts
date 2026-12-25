@@ -6,6 +6,7 @@ import type {
   UnmetItem
 } from './adaptive-observation'
 import { lastLines, PREVIOUS_CHECK_TAIL_LINES } from './loop-prompt'
+import { withoutMetCriteria } from './loop-rubric-feedback'
 
 function labelsById(adaptive: AdaptiveLoopConfig): Map<string, string | undefined> {
   const { objective } = adaptive
@@ -18,12 +19,19 @@ function unmetLines(
   label: string,
   observations: readonly LoopObservation[]
 ): string[] {
+  const observed = observations.findLast((observation) => observation.signalId === item.id)
+  // a rubric's output is feedback already written for the worker, so it is never cut
+  const feedback = observed?.source.kind === 'rubric' ? observed.outputTail : null
   if (item.status === 'unavailable') {
-    return [`Could not be checked: ${label}`]
+    return [
+      `Could not be checked: ${label}`,
+      ...(feedback ? ['Nothing below counts as passing.', withoutMetCriteria(feedback)] : [])
+    ]
   }
-  const output = observations.findLast(
-    (observation) => observation.signalId === item.id
-  )?.outputTail
+  if (feedback) {
+    return [`Not passing yet: ${label}`, feedback]
+  }
+  const output = observed?.outputTail
   return [
     `Not passing yet: ${label}${item.detail ? ` (${item.detail})` : ''}`,
     ...(output?.trim() ? [lastLines(output, PREVIOUS_CHECK_TAIL_LINES)] : [])

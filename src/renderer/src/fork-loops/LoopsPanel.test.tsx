@@ -5,6 +5,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { useAppStore } from '@/store'
+import {
+  maintainObjective,
+  makeAdaptiveLoop,
+  makeExplanation,
+  makeReading
+} from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import LoopsPanel from './LoopsPanel'
 import {
@@ -64,6 +70,31 @@ it('asks nothing of a lost host when a loop has no tab to show', async () => {
 
   act(() => setPairedContact('env-a', 'lost'))
   expect(row).toBeDisabled()
+})
+
+it('stops calling a goal healthy once its next sample is overdue', async () => {
+  vi.useFakeTimers({ now: 10_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const explanation = makeExplanation({
+      outcome: 'waiting',
+      reason: 'healthy',
+      current: makeReading(140),
+      nextObservationAt: 70_000
+    })
+    useAppStore.getState().applyLoopSnapshot(
+      makeAdaptiveLoop(maintainObjective, explanation, {
+        nextIterationAt: 70_000,
+        currentIteration: undefined
+      })
+    )
+    render(<LoopsPanel visible />)
+    const row = screen.getByRole('button', { name: /Fix the parser/ })
+    expect(row).toHaveTextContent('Healthy, waiting')
+    act(() => vi.advanceTimersByTime(61_000))
+    expect(row).not.toHaveTextContent('Healthy, waiting')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('opens the mirrored tab of a paired loop and marks the row when its host is lost', async () => {

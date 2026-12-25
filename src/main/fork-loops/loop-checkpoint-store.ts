@@ -11,9 +11,10 @@ import {
   type LoopExternalEffect
 } from '../../shared/fork-loops/loop-checkpoint'
 import type Database from '../sqlite/sync-database'
-import { nullableJson, type LoopDatabase } from './loop-database'
+import { nullableJson, patchAssignments, type LoopDatabase } from './loop-database'
 import { writeLoopRecords } from './loop-database-write'
 import { OutputManifestSchema } from './loop-output-files'
+import { supersedePendingDecision } from './loop-owner-decision-store'
 
 /** Checkpoints whose files are kept besides the baseline, the best and the latest. */
 export const RECENT_CHECKPOINTS_KEPT = 20
@@ -375,8 +376,17 @@ export class LoopCheckpointStore {
         "UPDATE restores SET state = 'applied', ended_at = ? WHERE loop_id = ? AND seq = ?"
       ).run(this.now(), loopId, seq)
       db.prepare(
-        'UPDATE loops SET restore_epoch = restore_epoch + 1, explored_through = ? WHERE id = ?'
+        `UPDATE loops SET restore_epoch = restore_epoch + 1, explored_through = ?,
+           action_revision = action_revision + 1 WHERE id = ?`
       ).run(exploredThrough, loopId)
+      // the question is answered, and resuming no longer keeps the worse result
+      const settled = patchAssignments({ pauseReason: 'ask-before-next', pauseDetail: null })
+      db.prepare(
+        `UPDATE loops SET ${settled.map(([column]) => `${column} = ?`).join(', ')}, updated_at = ?
+         WHERE id = ? AND state = 'paused' AND checkpoint_pause_reason = 'checkpoint-recovery'`
+      ).run(...settled.map(([, value]) => value), this.now(), loopId)
+      // a proposal was about the files as they were
+      supersedePendingDecision(db, loopId, this.now())
       this.insertStep(db, loopId, step)
     })
   }

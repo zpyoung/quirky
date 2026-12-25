@@ -5,8 +5,7 @@ import { build } from 'esbuild'
 import { isDirectInvocation } from './script-entry-detection.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-export async function buildPluginSdk() {
-  const out = join(root, 'out/packages/plugin-sdk')
+export async function buildPluginSdk(out = join(root, 'out/packages/plugin-sdk')) {
   await cp(join(root, 'src/packages/plugin-sdk'), out, {
     recursive: true,
     filter: (path) => !path.endsWith('node_modules')

@@ -58,24 +58,32 @@ function makeStatus(capabilities: string[]): RuntimeStatus {
 
 export type PairedContact = 'live' | 'lost' | 'older-host' | 'refused'
 
-function contactEntry(environmentId: string, contact: PairedContact): RuntimeEnvironmentStatus {
+function contactEntry(
+  environmentId: string,
+  contact: PairedContact,
+  capabilities: string[]
+): RuntimeEnvironmentStatus {
   const snapshot: RuntimeHostStatusSnapshot = {
     environmentId,
     pairingRevision: 1,
     sequence: 1,
     checkedAt: 0,
-    status: makeStatus(contact === 'older-host' ? [] : ['loops.v1']),
+    status: makeStatus(contact === 'older-host' ? [] : capabilities),
     verification: contact === 'refused' ? 'blocked' : 'verified',
     transport: contact === 'lost' ? 'disconnected' : 'ready'
   }
   return runtimeEnvironmentStatusFromSnapshot(snapshot)
 }
 
-export function setPairedContact(environmentId: string, contact: PairedContact): void {
+export function setPairedContact(
+  environmentId: string,
+  contact: PairedContact,
+  capabilities: string[] = ['loops.v1']
+): void {
   useAppStore.setState((state) => ({
     runtimeStatusByEnvironmentId: new Map(state.runtimeStatusByEnvironmentId).set(
       environmentId,
-      contactEntry(environmentId, contact)
+      contactEntry(environmentId, contact, capabilities)
     )
   }))
 }

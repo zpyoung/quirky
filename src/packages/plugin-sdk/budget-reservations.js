@@ -192,8 +192,8 @@ function applyReading(state, sourceKey, reading) {
   const record = state.operations[opId]
   const previous = record.readings[sourceKey]
   const rise = cumulativeMicros - source.highWaterMicros
-  // An unnamed repeat of the baseline may belong to an earlier turn, so it can't prove a zero cost.
-  const provesNothing = rise === 0 && previous.costMicros === null && !named
+  // A repeat proves a zero cost only from a known baseline, and unnamed it may be an earlier turn's.
+  const provesNothing = rise === 0 && previous.costMicros === null && !(named && previous.based)
   if (rise < 0 || provesNothing || (rise === 0 && record.state === 'released')) {
     return accept(state, { chargedMicros: 0 })
   }
@@ -261,10 +261,13 @@ function bind(state, event) {
     final: false,
     based: highWaterMicros !== null
   }
+  const wasReleased = record.state === 'released'
+  // Another session makes the cost unknown again, unless the user has accepted it.
+  const reopens = wasReleased || (record.state === 'settled' && record.assumed === null)
   const bound = withRecord(settledSource.state, {
     ...record,
-    // Another session makes the cost unknown again, unless the user has accepted it.
-    state: record.state === 'settled' && record.assumed === null ? 'uncertain' : record.state,
+    state: reopens ? 'uncertain' : record.state,
+    ...(wasReleased ? { anomaly: 'charged-after-release' } : {}),
     readings: { ...record.readings, [sourceKey]: reading }
   })
   return accept(
