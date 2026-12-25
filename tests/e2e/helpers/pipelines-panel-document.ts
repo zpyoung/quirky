@@ -5,9 +5,16 @@ const read = (name: string) => readFileSync(`plugins/pipelines/src/ui/${name}`, 
 type Invoke = (command: string, input: never) => unknown
 type Navigate = (target: Record<string, string>) => Promise<void>
 type Restore = (saved: Record<string, string>) => void
+type SavePlace = {
+  title: string
+  offer: (offer: { projectKey: string; title: string; record: object }) => Promise<boolean>
+}
 
 /** Runs the real panel script in the test document, as the packed bundle does. */
-export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restore: Restore } {
+export function openPipelinesPanel(
+  invoke: Invoke,
+  savePlace?: SavePlace
+): { navigate: Navigate; restore: Restore } {
   const source = [
     'locales',
     'test-commands-view',
@@ -28,8 +35,18 @@ export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restor
   let navigate: Navigate = async () => {}
   let restore: Restore = () => {}
   document.body.innerHTML = read('pipelines.html')
-  new Function('invoke', 'onPanelSlot', 'registerView', 'onPanelShown', source)(
+  new Function(
+    'invoke',
+    'captureDestination',
+    'offerCapture',
+    'onPanelSlot',
+    'registerView',
+    'onPanelShown',
+    source
+  )(
     invoke,
+    async () => (savePlace ? { title: savePlace.title } : null),
+    savePlace?.offer,
     (handler: Navigate) => {
       navigate = handler
     },

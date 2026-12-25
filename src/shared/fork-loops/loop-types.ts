@@ -91,7 +91,9 @@ export const LoopConfigSchema = z
     /** Chooses what each new worker inherits; absent, `sessionPolicy` decides as before. */
     handoff: LoopHandoffConfigSchema.optional(),
     /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
-    referee: LoopRefereeConfigSchema.optional()
+    referee: LoopRefereeConfigSchema.optional(),
+    /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
+    flowQueries: z.boolean().optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>

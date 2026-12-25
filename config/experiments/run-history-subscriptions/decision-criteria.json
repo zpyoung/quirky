@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "reference": "native-subscription",
   "decisions": [
     {
@@ -55,6 +55,34 @@
         { "metric": "cpuMs", "kind": "gain", "ratio": 0.7, "runs": [0] },
         { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.1, "runs": [0] },
         { "metric": "gzipBytes", "kind": "limit", "addedBytes": 4096 }
+      ]
+    },
+    {
+      "id": "live-run",
+      "question": "Follow the visible run through the shipped provider instead of re-reading the whole list?",
+      "candidate": "live-run",
+      "reference": "cursor-reads",
+      "outcomes": { "adopt": "follow the visible run", "keep": "keep cursor reads" },
+      "rules": [
+        { "metric": "phoneDownlinkBytes", "kind": "gain", "ratio": 0.5, "runs": [100, 1000] },
+        { "metric": "cpuMs", "kind": "limit", "ratio": 1, "runs": [100, 1000] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.5, "runs": [1000] }
+      ]
+    },
+    {
+      "id": "live-visible-run",
+      "question": "Does the provider still win when cursor reads also refresh only the visible run?",
+      "candidate": "live-run",
+      "reference": "cursor-visible-run",
+      "outcomes": {
+        "adopt": "the provider itself is better",
+        "keep": "the gain comes from reading only the visible run"
+      },
+      "rules": [
+        { "metric": "desktopLatencyP95Ms", "kind": "gain", "ratio": 0.5, "runs": [10, 100, 1000] },
+        { "metric": "phoneDownlinkBytes", "kind": "gain", "ratio": 0.5, "runs": [100, 1000] },
+        { "metric": "cpuMs", "kind": "limit", "ratio": 1, "runs": [100, 1000] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.5, "runs": [1000] }
       ]
     }
   ]

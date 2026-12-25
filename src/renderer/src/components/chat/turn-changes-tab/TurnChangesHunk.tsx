@@ -1,7 +1,9 @@
+import type { RefObject } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { PatchContentLine, UnifiedPatchHunk } from '../../../../../shared/unified-patch-hunks'
+import { isCitedLine, type CitedPassages } from '../cards/cited-patch-lines'
 import { positionKeyed } from '../position-keyed'
 import { hunkRangeWords, revertRangeWords } from './turn-changes-wording'
 
@@ -20,20 +22,28 @@ function changedRange(hunk: UnifiedPatchHunk): { first: number; last: number } {
 }
 
 /** Diff lines marked by a sign and a spoken word as well as by color. */
-export function TurnChangesLines({
-  lines
+export function TurnChangesLines<Line extends Pick<PatchContentLine, 'kind' | 'text'>>({
+  lines,
+  isMarked,
+  target
 }: {
-  lines: readonly { kind: PatchContentLine['kind']; text: string }[]
+  lines: readonly Line[]
+  isMarked?: (line: Line) => boolean
+  /** The line to be able to scroll to. */
+  target?: { line: Line | undefined; ref: RefObject<HTMLDivElement | null> }
 }): React.JSX.Element {
   return (
     <div className="chat-diff max-h-96 overflow-auto font-mono text-chat-code scrollbar-sleek">
       {positionKeyed(lines).map(({ key, item: line }) => (
         <div
           key={key}
+          ref={line === target?.line ? target.ref : undefined}
+          aria-current={target && line === target.line ? 'true' : undefined}
           className={cn(
             'flex min-w-0 items-start pr-3',
             line.kind === 'added' && 'chat-diff-added',
-            line.kind === 'removed' && 'chat-diff-removed'
+            line.kind === 'removed' && 'chat-diff-removed',
+            isMarked?.(line) && 'chat-diff-cited'
           )}
         >
           <span aria-hidden="true" className="w-6 shrink-0 select-none text-center">
@@ -62,6 +72,8 @@ export function TurnChangesHunk({
   selectable,
   selected,
   reverted,
+  cited,
+  target,
   onToggle
 }: {
   path: string
@@ -69,6 +81,8 @@ export function TurnChangesHunk({
   selectable: boolean
   selected: boolean
   reverted: boolean
+  cited: CitedPassages | null
+  target: { line: PatchContentLine | undefined; ref: RefObject<HTMLDivElement | null> }
   onToggle: (hunkId: string, on: boolean) => void
 }): React.JSX.Element {
   const { first, last } = changedRange(hunk)
@@ -103,7 +117,11 @@ export function TurnChangesHunk({
           </p>
         )}
       </div>
-      <TurnChangesLines lines={hunk.lines} />
+      <TurnChangesLines
+        lines={hunk.lines}
+        isMarked={(line) => isCitedLine(cited, line)}
+        target={target}
+      />
     </div>
   )
 }

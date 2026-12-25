@@ -42,7 +42,14 @@ export function moduleContract(facts: ModuleFacts): ModuleContract {
   })
   const kept: ModuleSymbol[] = []
   for (let symbol = queue.shift(); symbol !== undefined; symbol = queue.shift()) {
-    const { range: _range, digest: _digest, async: _async, ...visible } = facts.symbols[symbol]!
+    const {
+      range: _range,
+      digest: _digest,
+      code: _code,
+      async: _async,
+      numbers: _numbers,
+      ...visible
+    } = facts.symbols[symbol]!
     kept.push({
       ...visible,
       ...(visible.alias ? { alias: reference(visible.alias) } : {}),

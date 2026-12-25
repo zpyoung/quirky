@@ -9,21 +9,22 @@ a Node 24 project. The example source archives include the SDK under `sdk/`. The
 
 ## Compatibility
 
-| Host                | Caller                          | Behavior                                                                                                                                         |
-| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                                                                       |
-| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                                                                  |
-| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                                                              |
-| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                                                                      |
-| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.                                               |
-| Plugin system on    | Paired phone                    | Main panels over a leased connection. `read`, `project` and `projects` panel commands, never `preferences`. No plugin consent or grant approval. |
+| Host                | Caller                          | Behavior                                                                                                                                                                                                            |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                                                                                                                                          |
+| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                                                                                                                                     |
+| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                                                                                                                                 |
+| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                                                                                                                                         |
+| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.                                                                                                                  |
+| Plugin system on    | Paired phone                    | Main panels over a leased connection. `project`, `projects` and `search` panel commands, never `preferences`. `read` ones only from a plugin without `invocation` and `tools`. No plugin consent or grant approval. |
 
 The stock v2026.1212.0 release (6110134a) supports API 1 only. The
 [qualification record](../reference/plugin-platform-qualification.md) lists which pairings
 CI exercises. Check `plugins.protocol` for majors, contracts, slots,
 reload and bridge limits. A missing method means API 1. A remote caller advertises
-`plugins.catalog.v2` to receive the expanded catalog. Execution and data stay on the
-selected host. Only the local desktop can delete project data. Providers own approval decisions.
+`plugins.catalog.v2` to receive the expanded catalog, as paired desktops and browsers do. Phones
+don't, so a main panel reaches them only when it declares `clientApi: 1`. Execution and data stay on
+the selected host. Only the local desktop can delete project data. Providers own approval decisions.
 
 ## Entry points
 
@@ -43,9 +44,12 @@ selected host. Only the local desktop can delete project data. Providers own app
 - `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
   Inline HTML can call `window.quirky.commands.invoke` and subscribe with
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
-  on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
+  on the desktop's `quirky.resync` notification, which `onPanelResync(handler)` receives.
+  `onPanelShown(handler)` runs when the
   panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
-  can catch up; older hosts never send it. Keep a versioned view in preferences
+  can catch up; older hosts never send it. `onPanelHidden(handler)` (the `quirky.hidden` topic) runs
+  when the tab is hidden, so the panel can stop following what nobody sees. Older hosts don't
+  send that either, and no message tells a panel that its tab was closed. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
   To transfer transient view state between open desktop documents, call
   `registerView(1, capture, restore)` from the panel entry point or use
@@ -54,6 +58,13 @@ selected host. Only the local desktop can delete project data. Providers own app
   The new document receives the value only for the same version, host, source,
   project, panel and grant. Validate the value in `restore`. Always support
   a cold start, including on older clients, phones and host reconnects.
+- `@quirky/plugin-sdk/paired-text` exports `forPairedDevice(value)`. A panel with `"clientApi": 1` also
+  opens on paired phones and desktops. When `ctx.invocation.kind` is `paired-device`, answer for
+  `ctx.invocation.projectKeys` only, and pass the answer through this function. It replaces each host path
+  in any text with `[redacted-path]`, including one inside a workspace ID, so don't use the replaced ID
+  in a later call. `withoutHostPaths(text)` does it for one text. Neither function removes secrets.
+  Do the same in your tools command, which a paired device can call too. The host removes the paths it
+  recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
@@ -101,6 +112,9 @@ These contracts also have major 1. The
 - `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
   the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
   differs from the file on disk.
+- `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
+- `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
+  [Project activity](#project-activity).
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -221,15 +235,23 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+`quirky.project-resources` can only call `runs.recent`, version 1. It takes `{ limit? }`, up to 10, and
+answers with the last runs and the files they declared as outputs, without costs, sessions or check
+results. A run that is `completed` there has ended. Whether it was verified is in `run-delivery`.
+
 To follow one run instead of polling, declare a `liveResourceReads` entry for
 `quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
 stopping work still goes through `runs.start`, `operations.get` and the other request routes.
 
-| Type         | Key                 | Holds                                        | Consumer                   |
-| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
-| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
-| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
-| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+| Type               | Key                 | Holds                                                                     | Consumer                                      |
+| ------------------ | ------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `run`              | the run ID          | The run and a summary of each stage, costs                                | `lab.run-history`                             |
+| `run-status`       | the run ID          | The same without costs                                                    | `lab.run-history`, `quirky.project-resources` |
+| `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
+| `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
+| `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`, `quirky.project-resources` |
+| `recent-runs`      | `recent`            | The project's 20 newest runs with stage and progress, without costs       | `lab.run-history`                             |
+| `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
   change carries only the records that changed. `totals` counts everything a stage has.
@@ -242,8 +264,16 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   that costs exist.
 - While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
   for five minutes, `health` is `degraded` with the reason `usage_late`.
-- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
-  output can name files on the host.
+- `run-delivery` has a `summary` record and one `stage.<ordinal>` per stage. `delivery` is `running`,
+  `stopped`, `verified`, `unverified` or `unknown`. Only `verified` means that the run completed and
+  every required check passed on the attempt, round and newest commit of its stage, with no agent at
+  work after the last check. An owner's approval is `unverified`. Anything missing, stale, withheld or
+  read from another revision of the run makes it `unknown`. `sources` gives the state and revision
+  behind each part.
+- `recent-runs` has one record per place in the list, `recent.0` for the run that changed last. The
+  phone and paired browser use it to pick a run, then follow that run's `run-delivery`.
+- Paired devices can read all of these except `run-stage`, because check output can name files on
+  the host.
 
 ### Reading ownership
 
@@ -377,7 +407,7 @@ that main panel in a modal over the current view instead of in a tab.
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
-pages from the executing host. Restart pagination on `cursor_expired`. A result may
+pages from the executing host and follows the open run live. Restart pagination on `cursor_expired`. A result may
 cover the current state, saved history or degraded storage. Use `quality` with
 `currency` and decimal-string `micros`. Missing usage has no numeric value. A
 partial sum omits unknown usage and mixed currencies cannot be added.
@@ -831,8 +861,9 @@ The `present` module lets the model show one short report in its own chat. Its t
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
 the sections with the same nodes as `quirky view`, in the built-in view and plugin views. A phone
-shows the summary and says to open the view on desktop. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
-nothing is written to the workspace.
+shows the summary and says to open the view on desktop, unless the report asks for a choice: that one
+it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
+anything that runs, and nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
@@ -862,7 +893,22 @@ nothing is written to the workspace.
   says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused
   anywhere but in quoted code.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
-  question and the ids of the rows shown. The report itself never shows a control for it.
+  question and the ids of the rows shown. With `ask: true` beside the report, Quirky adds one form
+  under it: a single choice, or as many rows as wanted, with a box for changes or another answer.
+  Nothing is chosen at first, and choosing nothing is an answer too. The result then says
+  `asks: true`, and the agent ends its turn.
+- **The answer** is the person's next message, sent once by the same path as any other view's, also
+  after a restart or from two devices. When it reaches the model, the extension asks Quirky for its
+  record of it (`answer`) and puts that behind the message. Quirky reads the chosen ids from the
+  question it stored, and names the rows that weren't chosen. It has the agent ask first, in ordinary
+  text, when a chosen row needs one that wasn't chosen, when another agent asked, or when files or the
+  report changed since it was shown. Only a new order of the rows doesn't count as a change. Quirky
+  keeps what it said and repeats it for later requests, also after a restart. A tool's output or the agent's own words are never an answer.
+  A choice marks no check as passed and answers no permission request. Pi-Bolt's tools run with full
+  access and Quirky doesn't hold them to the choice, which the record says as well.
+- **Without a form**, the report stays as it is without `ask`, and the tool tells the model to ask
+  once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
+  cards, and for more rows than one form can hold.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
   chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
@@ -1176,6 +1222,18 @@ ignored or behind a link is `unavailable` in each case, and naming a file that i
 design also makes the snapshot incomplete. Treat an incomplete snapshot as partial
 proof.
 
+#### Pinned trees
+
+`sourceSnapshots.pinned@1` lets a provider read a tree that the host chose, such as a workspace's
+files as a turn started or left them. The host passes a `pin` in a request to a provider that lists
+`quirky.host` as a consumer. Open it with `{ tree: 'pinned', pin }`. A pin works only for the project and
+workspace it was made for, and no plugin can make one. The same tree always has the same pin, so an
+index of it can be reused. `headCommit` and `baseCommit` are null, because HEAD doesn't identify a
+pinned tree. A plain folder inside a repository can have one too.
+
+A pin that is foreign, invented or whose tree Git has removed answers `pin_unavailable`. So does
+every pin after the host restarts, until the host makes it again.
+
 #### Hosts that can't serve it
 
 A host without the contract refuses the manifest with `unsupported_contract: sourceSnapshots@1`
@@ -1377,7 +1435,9 @@ builds up a queue. If it missed more than the host keeps, it gets a snapshot wit
 `reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
 subscribe again. If `next` throws, drop the view and subscribe again without `since`.
 
-Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
+Call `release({ projectKey, subscription })` once the view is hidden (`onPanelHidden`) or shows something
+else. A closed tab or a lost connection can't call it, and then the host ends the subscription a minute
+after the last `next`. A subscription belongs
 to the plugin generation, project and caller that opened it, so keep one for each caller. A plugin can
 hold 32 at once. After that, `subscribe` returns `too_many_subscriptions`.
 
@@ -1438,6 +1498,58 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Deriving from other resources
+
+A resource can combine up to four others instead of reading its own data, such as one summary from a
+run's progress, cost and checks. Declare what it reads in `sources`:
+
+```json
+{
+  "type": "run-summary",
+  "keyspace": 1,
+  "handler": "live.run-summary",
+  "versions": [{ "schema": 1, "fields": ["status", "cost.currency", "cost.micros"] }],
+  "sources": [
+    { "id": "run", "pluginKey": "lab.runs", "type": "run", "schemas": [1], "fields": ["status"] },
+    { "id": "cost", "pluginKey": "lab.runs", "type": "cost", "schemas": [1], "fields": ["cost"] }
+  ],
+  "consumers": ["lab.board"]
+}
+```
+
+A source has the same key and project as the derived resource. It is another type of your own, or one
+of another plugin that you name in `liveResourceReads`. `fields` lists the derived paths that take data
+from it. A source can't be derived itself, so there are no cycles.
+
+The host reads the sources for one reader at a time, with **that reader's own rights**. The reader needs
+its own `liveResourceReads` entry, a place in each source's `consumers` and the project. For another
+plugin's source, you need all three as well. Your handler gets a `ResourceDerivationRequest`, which
+`readDerivationRequest` checks, with one state per source:
+
+| State         | What it means                                                                    |
+| ------------- | -------------------------------------------------------------------------------- |
+| `current`     | Has `records`, `revision`, `coverage` and `freshness`                            |
+| `stale`       | The same, but its provider can't vouch for the data now                          |
+| `withheld`    | The reader or your plugin may not read it. It doesn't say if there is anything   |
+| `missing`     | Its provider has no such resource                                                |
+| `unavailable` | Its plugin is off, failed or offers no version you know. The host tries it again |
+
+Return `{ records, missing }`, built from the request alone. Never turn a gap into a result: say
+`unknown` instead of success, and add costs up only in one currency. The host does the rest:
+
+- It refuses a field whose source is withheld, and names the fields of every unread source in
+  `coverage.missing`. The view is `complete` only when every source is.
+- `health` is `degraded` with `source_not_current` while a source is stale or unavailable. The view
+  expires with the first of its sources.
+- It counts the revisions, so a reader without a source sees no sign of its changes.
+- When a right is lost, nothing from before goes out any more. The next frame is a snapshot without
+  that source. If a reader loses all of them, it gets `scope_denied`.
+- Your own `changed` calls for a derived type aren't needed. A change to a source is enough, and a burst
+  across several sources becomes one derivation.
+
+Readers with equal rights and the same caller share the source reads. They end with the last reader.
+Each source counts as one of the reader's 32 subscriptions. A single `open` reads every source once.
+
 #### Paired phones and desktops
 
 A paired device can follow the same resource over its existing connection to the host. No plugin
@@ -1455,6 +1567,10 @@ and the provider share. Without a `paired` version it gets `no_paired_version` a
 none it can show, `unsupported_version`. Put no local paths or
 secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
 and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+A command that a paired device runs reads only `paired` versions too, and `open` and `subscribe` answer
+`unsupported_version` without one. The worker gets those fields as the provider wrote them, so pass the
+answer through `forPairedDevice`.
 
 The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
 checks both plugins' access, that the device is still paired with the same credential, and that the
@@ -1478,7 +1594,11 @@ gives access.
 
 `PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
 reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
-use the read path it had before.
+use the read path it had before. It keeps asking at a slower pace, so the view returns by itself once
+access or an approved version does, except after `replaced`, `too_large` and `unsupported_client`.
+Call `pause` when nobody can see the view and `resume` when they can again: a paused follower has no
+stream, and the host decides whether the held view may continue. A view is `live` only while the host
+answers.
 
 #### Saving a reference
 
@@ -1504,6 +1624,184 @@ your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
 
+#### Agent catalogs
+
+`resourceCatalog@1` lets the agents that use your plugin's tools find and read live resources, without
+a list of all of them in every prompt. It works on top of `liveResourceReads` and gives an agent nothing
+that your plugin can't read. Add these to a reader that has a [tool catalog](plugin-development.md):
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }]
+```
+
+A provider opts each type in. Without `catalog`, no agent is told that the type exists:
+
+```json
+"catalog": {
+  "description": "One build and how far it came",
+  "key": { "description": "The build's ID, from recent-builds" }
+}
+```
+
+Both texts are one line of up to 200 characters. Everyone who may read any part of the type sees them,
+so name no optional field or source. If a type has a fixed set of keys, name them in `key.only`.
+
+`@quirky/plugin-sdk/resource-catalog` has the tools to add to your own:
+
+```ts
+import {
+  RESOURCE_TOOLS,
+  RESOURCE_TOOL_INSTRUCTIONS,
+  runResourceTool
+} from '@quirky/plugin-sdk/resource-catalog'
+
+const answer = await runResourceTool(ctx, request, { projectKey })
+if (answer) return answer
+```
+
+It answers `resources_list`, `resources_describe` and `resources_read`, and returns `null` for your own
+tools. It calls these, which you can also use yourself:
+
+| Call                           | Answer                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `ctx.resourceCatalog.list`     | One page of entries that match `query`, with `total` and `next`. Up to 50 entries and `maxBytes` (4 KiB, at most 16 KiB) |
+| `ctx.resourceCatalog.describe` | One entry with a JSON schema for its key, its permitted fields and how long an answer is valid, in 8 KiB                 |
+| `ctx.resourceCatalog.read`     | One resource with its `revision`, `state`, coverage and records, up to `maxBytes` (8 KiB, at most 32 KiB)                |
+
+`maxBytes` counts UTF-8 bytes of JSON. A token is at least one byte, so an answer never has more tokens
+than that. If records are left over, pass `next` as `from`. A record too large for an answer of its own
+is named in `oversized` with its size, so ask for fewer `fields`.
+
+A handle isn't access. The host works out what the caller may read again on each call, and answers
+`stale_handle` unless the handle still stands for exactly the same thing. That happens after either plugin
+reloads or loses a grant, when the fields change, for another agent session and after a restart. A
+handle that never existed gets the same answer, and a forbidden field gets the same `unknown_field` as a
+misspelled one, so an agent can't find out what it isn't shown.
+
+Other `unavailable` reasons are those of `open`, `stale_cursor`, `invalid_key`, `unknown_record`,
+`revision_changed` and `rate_limited`. Each caller gets 60 calls a minute, and 10 that were refused.
+`retryAfterMs` says when to try again. The host's audit log notes the plugin, kind of caller, session
+digest, resource type, reason and size of each call, but no key, query, project or content.
+
+Only a command that runs for the owner, a paired device or one of their agents has a catalog. A job or
+another plugin's request gets `scope_denied` or `stale_generation`. Records can hold text that anyone wrote, so
+`RESOURCE_TOOL_INSTRUCTIONS` tells the agent to treat them as data. Keep it in your instructions.
+
+##### Limiting a task to some resources
+
+If your plugin has a policy for what a task may use, pass `eligible` with every call:
+
+```ts
+const eligible = [
+  { resource: { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' } },
+  { resource: savedAddress, fields: ['status'], at: { schema: 1, epoch: 'e1', revision: 3 } }
+]
+```
+
+- The catalog then has only these, each with its key. The host leaves out what your plugin may not read
+  before it ranks, counts or describes anything. So the list can only narrow, never add.
+- `fields` narrows an entry further. `at` allows one revision, and a read says `revision_changed` once the
+  resource moved on. The host keeps no old revisions. A derived type can't have `at`, because the host
+  numbers each derived view for itself, so such an entry is left out.
+- Get the list from your own policy for the active task, never from the agent. `runResourceTool` refuses
+  `eligible` and `projectKey` in the agent's input.
+- Taking an entry off the list, or changing it, ends its handle. An empty list gives an empty catalog.
+  Without `eligible`, the catalog has every type that your plugin may read.
+
+`@quirky/plugin-sdk/resource-catalog-fixtures` has a task with a resource read on demand, one held to a
+revision, and one kept out with a marker that no answer may contain.
+
+#### Agent-authored views
+
+`resourceViews@1` lets the agents that use your plugin's tools compose a read-only view from live
+resources, such as a cost and progress dashboard for one run. The agent proposes it, and **only the owner
+can save, change or remove it**. No worker call does any of these.
+
+```json
+"requires": { "liveResources": 1, "resourceCatalog": 1, "resourceViews": 1, "tools": 1, "toolSource": 1 },
+"capabilities": [{ "kind": "liveResources:read" }, { "kind": "toolSource:read" }, { "kind": "resourceViews:propose" }],
+"contributes": { "resourceViews": { "consumers": ["quirky.project-resources"] } }
+```
+
+Add `RESOURCE_VIEW_TOOLS`, `RESOURCE_VIEW_TOOL_INSTRUCTIONS` and `runResourceViewTool` from
+`@quirky/plugin-sdk/resource-views` to your tools, after those of the [agent catalog](#agent-catalogs).
+
+A definition is data in fixed templates: `note`, `metric`, `progress`, `facts`, `table`, `columns` and
+`section`. Each value names a source, a record and a declared field. `RUN_COST_VIEW` in
+`@quirky/plugin-sdk/resource-views-fixtures` is a whole one. The host refuses:
+
+- unknown keys and templates, markup, links, local paths and text that looks like a secret
+- more than 16 KiB, 4 sources, 12 levels or 12 blocks in a row, and an object that contains itself
+- a missing title, description or label, since these are what a screen reader and an older app get
+- a resource without a `catalog`, or a field, that your plugin may not read. It never says which others exist
+
+| Call                        | Answer                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| `ctx.resourceViews.preview` | `previewed` with an opaque `viewId`, or `refused` with the problems. Nothing is saved |
+| `ctx.resourceViews.list`    | The views of your plugin that the owner saved in the project                          |
+| `ctx.resourceViews.open`    | A saved view with today's data, with what each source gives and what it withholds     |
+
+The preview opens in the chat of the agent that asked, and under Saved views in the workspace's `+` menu
+and on a paired phone. It lists every source and field. With `sample: true` it reads nothing and says that
+its values are placeholders. It is gone after a day, a restart or a newer proposal for the same view.
+Pass `revises` to propose the next version of a saved view.
+
+A review fits one definition, the rights that both plugins have at that moment and one reviewer. If any
+of these changed, saving answers `stale_review` and the owner looks again. The host keeps the definition,
+the address of each source and up to 10 versions. It keeps no data, secret or right, so every opening asks
+for today's data under today's rights. A withdrawn field disappears from open views within about 15 seconds.
+
+Hosts that support this advertise `plugins.resource-views.v1`. An app without it shows a description of the
+view in the chat, with no data and no way to approve it.
+
+##### Pinning a view
+
+A view that was saved can be kept by another plugin as `{ pluginKey, viewId }`. The reference holds no
+definition and gives no access.
+
+1. The plugin that proposed the view names yours in `contributes.resourceViews.consumers`.
+2. You declare `"resourceViews": 1` and your own `liveResourceReads` for what the view reads.
+3. `ctx.resourceViews.open({ projectKey, view })` then gives only what **both** plugins may read.
+
+A view that was removed, never saved or isn't shared with you gives the same `unavailable`, `missing`.
+Dropping your reference changes nothing about the view. `PINNED_VIEW` in the fixtures has a pin and the
+answers before a field is revoked, after it, and once the view is gone. Run your consumer against it.
+
+Provide [`captures.resolve`](#captures) for the record type `view` as well, and **Saved views** offers to
+save each view you proposed to a plugin that requests that route. A proposal is never offered.
+[`saved-view-references.ts`](../../examples/plugins/run-history/src/saved-view-references.ts) answers it.
+
+#### Moving an existing panel
+
+The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen once
+someone turns its live updates on, and keeps its older reads.
+`@quirky/plugin-sdk/resource-follower` has both halves of this:
+
+- **Worker.** `followResource(ctx, input)` answers one turn for each call and keeps nothing between calls, so
+  any number of panels can use it. It waits 12 seconds, because a paired desktop gives up on a panel command
+  after 15. Validate `input` in your command first, as
+  [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) does. A second command calls
+  `ctx.liveResources.release`.
+- **Panel.** `new ResourceFollower({ projectKey, resource, schemas }, { follow, unfollow }, onState)` calls those
+  two commands. It holds the view of one resource, resumes from its cursor and reports one phase to show:
+  loading, live, stale, reconnecting, fallback or unavailable. Call `start()` when the view is on screen,
+  `pause()` when it isn't and `close()` when it is gone. Start it again in `onPanelResync`, because the host
+  drops the answer to a running call when it gives the panel a new session.
+- **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
+  opens the resource that the panel follows, so both show the same facts, coverage and revisions.
+  [`agent-tools.ts`](../../examples/plugins/run-history/src/agent-tools.ts) adds the
+  [agent catalog](#agent-catalogs) for everything else that the plugin may read.
+- **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
+  `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
+- **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker
+  adds its own time to each answer for this.
+
+To upgrade users, raise the plugin's version and add `liveResources: 1`, `liveResources:read` and the
+`liveResourceReads` entry. The new capability needs their approval again. A host without the contract
+refuses that version, so keep the previous release available for older hosts. The provider can
+be updated before or after the reader.
+
 ### File references
 
 `fileReferences@1` lets an API 2 worker keep a reference to a file, some lines or a folder, and open
@@ -1521,24 +1819,142 @@ each time.
 - `inspect({ projectKey, references })` checks up to 50 references and returns a state for each.
 - `open({ projectKey, reference })` checks the reference again, then opens a file in the editor at
   its first line, selects a folder in the explorer, or shows an external item in Finder. It never
-  runs anything.
+  runs anything, and never opens something that `replaced` the item.
 
-A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }` means the same path
+A reference is `{ place, item?, lines?, known? }`. The place `{ kind: "project", path }` means the same path
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
 out to learn the one they have now, then store it to find out later whether they changed.
 
-| State         | Meaning                                                                                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `available`   | It is there, and any lines read as they did.                                                                                                                                      |
-| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.                                                                                            |
-| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                                                                                                         |
-| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                                                                            |
-| `offline`     | Its disk isn't connected, or didn't answer.                                                                                                                                       |
-| `unsupported` | It is on another computer or can't be opened here. With `lines`: over 1 MiB (`too_large`), or a name that [source snapshots](#source-snapshots) leave out as a secret (`secret`). |
+An inspection of something that is there also returns `seen`, an opaque note of which item it was,
+and a `revision` digest for a file of up to 1 MiB. A file whose name
+[source snapshots](#source-snapshots) leave out as a secret has no `revision` and no digest of its
+lines. Pass `seen` back as `known` and the host compares the two. When the item was renamed within its workspace, the answer names the new place in `moved`.
+The host recognizes the item itself, never a similar name or the same contents, and looks through a
+limited number of paths. It answers without `moved` when it isn't certain.
+
+| State         | Meaning                                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`   | It is there, any lines read as they did, and it matches any `known`.                                                                                |
+| `changed`     | See the reasons below.                                                                                                                              |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone, and `branch` that another branch or commit is checked out.                |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.                                                              |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                                                                         |
+| `unsupported` | It is on another computer, can't be opened here, or can't have its `lines` compared: it is over 1 MiB (`too_large`) or may hold secrets (`secret`). |
+
+| Reason for `changed` | Meaning                                                                        |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `lines`              | The lines differ or are gone.                                                  |
+| `edited`             | The same item has other contents.                                              |
+| `branch`             | It differs, and another branch or commit is checked out.                       |
+| `rewritten`          | Another item has the path: the same one saved again, or an unrelated new one.  |
+| `replaced`           | Something else took its place. `moved` says where the original went, if known. |
+| `outside`            | The path now leads out of the workspace.                                       |
 
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
 without a window answers `unsupported`, and a paired device can only `inspect`.
+
+#### Cited source lines
+
+`fileReferences.source@1` extends the contract for a plugin that shows where it read something, such
+as an index. Read-only commands can cite, and only the desktop app can open.
+
+- `cite({ projectKey, citations })` checks up to 20 citations. Each is `{ workspaceId, path,
+  contentDigest, lines: { start, end }, revision, diff? }`. Take the digest and the commit from the
+  [source snapshot](#source-snapshots) you read. An `available` citation comes back with a
+  `reference`, a sealed string that names nothing.
+- `openCited({ projectKey, reference })` checks the grant, the workspace, the revision, the file and
+  what the lines say again. Then it opens the editor at the first line.
+
+A `revision` is `{ tree: "working" }` or `{ tree: "commit", commit }`. With `diff: { side, other }`,
+the lines open on the `original` or `modified` side of a diff with the `other` revision. Lines of a
+commit without a `diff` open in that commit's own diff.
+
+The states are `available`, `changed`, `missing`, `offline` and `unsupported`. On top of the reasons
+above, `revision` means that the commit is gone or has no such file, and `diff` that the editor has
+no diff of the two revisions. A changed or deleted range never opens somewhere else.
+
+### Review notes
+
+`reviewNotes@1` lets an API 2 worker put a suggestion among the review notes of a worktree or a
+folder. The user finds it in Source Control on the desktop and decides whether to send it to an agent
+or remove it. A Git worktree also shows it at its line in the diff, and in the review on a phone.
+The phone has no review for a folder, so there the note waits for the desktop. Declare
+`reviewNotes@1`, `projects@1` and `invocation@1` with `reviewNotes:add` and `projects:read`.
+
+- `ctx.reviewNotes.add({ projectKey, workspaceId, key, path, lines, body })` adds one note. Choose a
+  `key` that stays the same for the same suggestion: a note that is still there answers
+  `already_added` and keeps what the user changed. The host puts the name of your plugin above the
+  text. Only a command that the user started in the desktop app or on a paired device can add one. A
+  job, an agent, another plugin or a read-only command can't.
+- `ctx.reviewNotes.status({ projectKey, workspaceId, keys })` says which of your own notes are still
+  `open` or already `sent`. It never tells you about the notes of the user or of other plugins.
+
+One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
+
+### Captures
+
+`captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
+web page, an issue or pull request, part of a chat, a selection in a terminal, an artifact or
+another plugin's record. Declare it with `projects@1`, `invocation@1`, `captures:review` and
+`projects:read`, and name a main panel:
+
+```json
+"captureReview": { "panel": "library", "title": "Save to Library" }
+```
+
+The title becomes the button. Pressing it opens your panel in a dialog, and `onCaptureReview` in
+`@quirky/plugin-sdk/panel` passes it a `captureId`. The host holds one capture at a time, in memory
+only. It ends when the dialog closes, after an hour, or when your plugin loses its approval.
+
+- `read({ projectKey, captureId })` returns the draft: `version`, `title`, `source`, the only
+  `projectKey` it can be saved to if there is one, and up to 2,000 characters of the text the owner
+  selected. The host has removed terminal control sequences, hidden characters and credentials in
+  addresses. Refuse a `version` your plugin doesn't know.
+- `confirm({ projectKey, captureId })` checks the project and the source again when the owner
+  saves. Store nothing unless it answers `ready`. It answers `source_changed`, `source_missing`,
+  `other_project` or `gone` instead of returning a different selection. Its `handle` leads back to a
+  chat or an artifact, and works only for your plugin and that project.
+- `open({ projectKey, source })` shows what a stored handle or record came from.
+
+These calls need the desktop app on the Mac that owns the plugin. Ask before you keep the selected
+text: the default should be the reference alone. Treat the text as text, and never run it.
+
+A plugin offers its own records with two calls in its panel. `captureDestination()` returns the
+title for a button, or null when nothing can take the record. `offerCapture({ projectKey, title,
+record: { type, id } })` opens the review, and works only after a click or a key press. Both plugins
+must declare the route below. The host asks it for the record before it opens the review.
+
+| Side     | Declaration                                                                                              |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| Provider | `"provides": [{ "name": "captures.resolve", "version": 1, "handler": …, "consumers": ["lab.library"] }]` |
+| Reviewer | `"requests": [{ "pluginKey": "lab.index", "name": "captures.resolve", "version": 1 }]`                   |
+
+The route takes `{ type, id }` and answers `{ state: "found", title, revision }`, where `revision`
+can be null, or `{ state: "missing" }`. Answer `missing` for a record of another project too. When
+another record of the same type replaced this one, add `supersededBy: { id, title }`. A plugin that
+saved the record asks again to find out whether it changed, so keep `revision` the same until the
+record does. Opening
+a saved record shows the panel of the provider's first workspace slot, with `<type>:<id>` as its
+`resourceId`. A provider without that slot has a record of type `view` opened under **Saved views**.
+
+### Project activity
+
+`projectActivity@1` tells an API 2 plugin what is going on in one approved project or folder. Declare it
+with `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. The host reads the sessions
+and the Needs you list it already keeps. Your plugin can't answer, stop or change anything with it.
+
+- `sessions({ projectKey })` lists the open agent sessions in the project's workspaces. Each has an `id`,
+  a `title`, the `agent`, a `workspaceName` and a `state`: `active`, `idle`, `waiting`, or `unknown` when the
+  computer that runs it can't be reached.
+- `decisions({ projectKey })` lists what waits for the owner, oldest first, with a one-line `title`, who it
+  is `from` and `since` when. The host has removed paths and credentials from these lines.
+- `open({ projectKey, item: { kind, id } })` shows a `session` or a `decision` on the surface that owns it.
+  It answers `opened`, `missing` or `unavailable`, and never answers the decision.
+
+Each list has up to 50 rows and the `total`. IDs only work for the same project, so read them again
+instead of storing them. Nothing reports a change, so say when you asked. A host without the desktop app
+answers `unsupported_contract`, which doesn't mean that nothing is going on.
 
 ### Durable session usage
 
@@ -2219,7 +2635,12 @@ whose `launch` names its parent in `origin`.
 Identifiers are at most 128 characters with no spaces or slashes. When yours is a path or longer,
 send a project-local fingerprint. Extra fields make the event unreadable, so prompts, commands and
 output have no place to go. The validator can't tell whether an identifier is itself secret. Redact
-before you create the event.
+before you create the event. `isTrajectoryIdentifier(value)` applies the same rule elsewhere.
+
+What an application did in a test run isn't an agent trajectory. The
+[Code Intelligence plugin](../../plugins/code-intelligence/README.md#recorded-spans) imports application
+spans under an approval, a retention and a store of their own. It shares the identifier rule, the explicit
+unknowns, the coverage shape and the receipt names of this contract, and no data.
 
 ### Reading and versions
 

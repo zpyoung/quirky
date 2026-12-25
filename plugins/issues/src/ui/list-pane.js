@@ -1,5 +1,6 @@
 import { issueBoard, layoutPicker } from './board.js'
 import { openBatchStart } from './batch-start.js'
+import { captureButton } from './capture-button.js'
 import {
   button,
   details,
@@ -114,7 +115,8 @@ export function createListPane({ state, call, save, perform, go, render, open, m
               button(view.name, () => listPage(view.filter)),
               button(t('Remove {name}', { name: view.name }), () =>
                 save('view.delete', { id: view.id })
-              )
+              ),
+              captureButton(context(), { type: 'view', id: view.id, title: view.name })
             )
           )
         )

@@ -8,6 +8,7 @@ import {
   viewInteractionSupport,
   type ViewInteractionSupport
 } from '../../shared/agent-session-view-reply-capabilities'
+import { PLUGIN_RESOURCE_VIEWS_CAPABILITY } from '../../shared/host-runtime-capabilities'
 import type { AgentSessionViewReport } from '../../shared/rpc-contract/agent-session-view-results'
 import {
   createStructuredAgentSessionOperationId,
@@ -17,9 +18,8 @@ import { readOnlyViewSummary } from '../../shared/view-spec/read-only-view-summa
 import { splitViewSpec } from '../../shared/view-spec/stored-view-spec'
 import { listViewErrors } from '../../shared/view-spec/view-error-listing'
 import {
-  isViewProducerExampleName,
-  VIEW_PRODUCER_EXAMPLES,
-  type ViewProducerExample
+  VIEW_GUIDE_EXAMPLE_NAMES,
+  viewGuideExample
 } from '../../shared/view-spec/view-producer-examples'
 import { viewProducerGuide } from '../../shared/view-spec/view-producer-guide'
 import { MAX_TITLE_LENGTH, type ViewSpec } from '../../shared/view-spec/view-spec-types'
@@ -153,12 +153,16 @@ function readPlacement(ctx: HandlerContext): 'inline' | 'pane' | undefined {
   return known
 }
 
-async function readHostSupport(ctx: HandlerContext): Promise<ViewInteractionSupport> {
+async function readHostCapabilities(ctx: HandlerContext): Promise<readonly string[]> {
   const { capabilities } = (await ctx.client.call<{ capabilities?: string[] }>('status.get')).result
   if (!capabilities?.includes(AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', HOST_TOO_OLD)
   }
-  return viewInteractionSupport(capabilities)
+  return capabilities
+}
+
+async function readHostSupport(ctx: HandlerContext): Promise<ViewInteractionSupport> {
+  return viewInteractionSupport(await readHostCapabilities(ctx))
 }
 
 /** Flags an older host would refuse as unknown fields, or silently not honor. */
@@ -298,26 +302,31 @@ function standingWords({ version, closed, interaction }: ViewStanding): string {
   return `v${version}${closed ? ', closed' : ''}${status}`
 }
 
-function readExample(name: string): ViewProducerExample {
-  if (!isViewProducerExampleName(name)) {
+function readExample(name: string): object {
+  const example = viewGuideExample(name)
+  if (!example) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--example must be one of ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}`
+      `--example must be one of ${VIEW_GUIDE_EXAMPLE_NAMES.join(', ')}`
     )
   }
-  return VIEW_PRODUCER_EXAMPLES[name]
+  return example
 }
 
 export const VIEW_HANDLERS: Record<string, CommandHandler> = {
   'view guide': async (ctx) => {
     if (ctx.flags.has('example')) {
-      // The bare spec even with --json, which agent shells set by default: it is piped to a file.
+      // The bare example even with --json, which agent shells set by default: it is piped to a file.
       const example = readExample(getRequiredStringFlag(ctx.flags, 'example'))
-      console.log(JSON.stringify(example.spec, null, 2))
+      console.log(JSON.stringify(example, null, 2))
       return
     }
-    const support = await readHostSupport(ctx)
-    const guide = viewProducerGuide(support)
+    const capabilities = await readHostCapabilities(ctx)
+    const support = viewInteractionSupport(capabilities)
+    const guide = viewProducerGuide(
+      support,
+      capabilities.includes(PLUGIN_RESOURCE_VIEWS_CAPABILITY)
+    )
     console.log(ctx.json ? JSON.stringify({ support, guide }, null, 2) : guide)
   },
   'view open': async (ctx) => {

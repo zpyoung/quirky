@@ -16,6 +16,7 @@ import {
   type EnrollmentDeleteCommit,
   type PendingKindPurge
 } from './enrollment-deletion'
+import { joinFlowQueries, splitFlowQueries } from './enrollment-flow-queries'
 import type { EnrollmentRow } from './enrollment-row'
 import { withImmediateTransaction } from './transaction-scope'
 
@@ -105,7 +106,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
                 workspace_path, scheduler_owner, enabled, paused, command_revision,
                 capabilities_json, budget_json, kind_payload_json, coordinator_handle,
                 coordinator_pane_key, orchestration_run_id, created_at_ms, terminal_at_ms,
-                owner_json
+                owner_json, flow_queries
            FROM heimdall_enrollment
           WHERE watcher_id = ?`
       )
@@ -122,7 +123,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
                 workspace_path, scheduler_owner, enabled, paused, command_revision,
                 capabilities_json, budget_json, kind_payload_json, coordinator_handle,
                 coordinator_pane_key, orchestration_run_id, created_at_ms, terminal_at_ms,
-                owner_json
+                owner_json, flow_queries
            FROM heimdall_enrollment
           ORDER BY created_at_ms, watcher_id`
       )
@@ -139,7 +140,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
                 workspace_path, scheduler_owner, enabled, paused, command_revision,
                 capabilities_json, budget_json, kind_payload_json, coordinator_handle,
                 coordinator_pane_key, orchestration_run_id, created_at_ms, terminal_at_ms,
-                owner_json
+                owner_json, flow_queries
            FROM heimdall_enrollment
           WHERE workspace_key = ? AND terminal_at_ms IS NULL`
       )
@@ -149,6 +150,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
 
   insert(enrollment: WatcherEnrollment): WatcherEnrollment {
     const parsed = WatcherEnrollmentSchema.parse(enrollment)
+    const { kindPayload, flowQueries } = splitFlowQueries(parsed.kindPayload)
     this.database.assertWritable()
     this.database
       .connection()
@@ -157,8 +159,8 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
            watcher_id, kind, workspace_key, execution_host_id, repo_id, worktree_id,
            workspace_path, scheduler_owner, enabled, paused, command_revision, capabilities_json,
            budget_json, kind_payload_json, coordinator_handle, coordinator_pane_key,
-           orchestration_run_id, created_at_ms, terminal_at_ms, owner_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           orchestration_run_id, created_at_ms, terminal_at_ms, owner_json, flow_queries
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         parsed.watcherId,
@@ -174,13 +176,14 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         parsed.commandRevision,
         this.serializeJson('capabilities', parsed.capabilities),
         this.serializeJson('budget', parsed.budget),
-        this.serializeJson('kind payload', parsed.kindPayload),
+        this.serializeJson('kind payload', kindPayload),
         parsed.coordinatorIdentity.handle,
         parsed.coordinatorIdentity.paneKey,
         parsed.orchestrationRunId,
         parsed.createdAtMs,
         parsed.terminalAtMs,
-        this.serializeOwner(parsed.owner)
+        this.serializeOwner(parsed.owner),
+        flowQueries
       )
     return parsed
   }
@@ -208,7 +211,8 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
     const parsed = EnrollmentRearmConfigurationSchema.parse(configuration)
     const capabilities = this.serializeJson('capabilities', parsed.capabilities)
     const budget = this.serializeJson('budget', parsed.budget)
-    const kindPayload = this.serializeJson('kind payload', parsed.kindPayload)
+    const { kindPayload, flowQueries } = splitFlowQueries(parsed.kindPayload)
+    const kindPayloadJson = this.serializeJson('kind payload', kindPayload)
     const owner = this.serializeOwner(parsed.owner)
     this.database.assertWritable()
     const connection = this.database.connection()
@@ -222,13 +226,14 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
                   capabilities_json = ?,
                   budget_json = ?,
                   kind_payload_json = ?,
-                  owner_json = ?
+                  owner_json = ?,
+                  flow_queries = ?
             WHERE watcher_id = ?
               AND terminal_at_ms IS NULL
               AND enabled = 0
               AND json_valid(kind_payload_json)`
         )
-        .run(capabilities, budget, kindPayload, owner, watcherId)
+        .run(capabilities, budget, kindPayloadJson, owner, flowQueries, watcherId)
       if (Number(result.changes) !== 1) {
         throw new Error(`Unknown or immutable Heimdall watcher: ${watcherId}`)
       }
@@ -283,11 +288,13 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
           detail: `Heimdall watcher ${watcherId} is terminal`
         }
       }
-      const kindPayload = Object.hasOwn(change, 'kindPayload')
-        ? change.kindPayload
-        : 'kindPayload' in current
-          ? current.kindPayload
-          : null
+      const { kindPayload, flowQueries } = splitFlowQueries(
+        Object.hasOwn(change, 'kindPayload')
+          ? change.kindPayload
+          : 'kindPayload' in current
+            ? current.kindPayload
+            : null
+      )
 
       const result = connection
         .prepare(
@@ -296,6 +303,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
                   paused = ?,
                   budget_json = ?,
                   kind_payload_json = ?,
+                  flow_queries = ?,
                   command_revision = command_revision + 1
             WHERE watcher_id = ? AND command_revision = ? AND terminal_at_ms IS NULL`
         )
@@ -304,6 +312,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
           (change.paused ?? current.paused) ? 1 : 0,
           this.serializeJson('budget', change.budget ?? current.budget),
           this.serializeJson('kind payload', kindPayload),
+          flowQueries,
           watcherId,
           expectedOwner.revision
         )
@@ -439,7 +448,7 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         }
       }
     }
-    return this.parseRow(row, kindPayload)
+    return this.parseRow(row, joinFlowQueries(kindPayload, row.flow_queries))
   }
 
   private parseRow(row: EnrollmentRow, kindPayload: unknown): WatcherEnrollment {

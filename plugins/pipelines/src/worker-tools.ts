@@ -15,6 +15,7 @@ import {
 import { PIPELINE_TOOL_DEFINITIONS } from './pipeline-tool-definitions'
 import { mayUseTool, readDefinition, runDefinitionChangeTool } from './worker-definition-tools'
 import { advanceStageFromRequest } from './stage-advance-request'
+import { readStageBehavior } from './stage-behavior'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { recheckPage } from './replay/recheck-records'
 import { recheckReport } from './replay/recheck-report'
@@ -56,7 +57,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. Its recovery part says why the run is waiting: use runs_recover to check an item again, and leave what needs a person to the owner. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. Its recovery part says why the run is waiting: use runs_recover to check an item again, and leave what needs a person to the owner. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. A reviewer can read cited evidence of what the work changed with stage_behavior; it is optional and decides nothing. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
@@ -235,6 +236,13 @@ export async function dispatchPipelineTools(
             reviewedCommit: input.reviewedCommit,
             handoffId: input.handoffId
           })
+        }
+      }
+      case 'stage_behavior': {
+        const { scope } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await readStageBehavior(context, { runs: opened.runs, scope }, projectKey, args)
         }
       }
       case 'runs_stop': {

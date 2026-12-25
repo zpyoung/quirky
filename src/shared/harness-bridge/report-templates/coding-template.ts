@@ -43,11 +43,13 @@ export type DrawnTemplate =
     }
   | { ok: false; issues: { path: PropertyKey[]; message: string }[] }
 
-/** `standing` is there for a card that Quirky keeps current, and null for a report that stays. */
+/** `standing` is there for a card that Quirky keeps current, and null for a report that stays.
+ *  `asks` says that a form below the rows puts the question, so nothing else repeats it. */
 export type CodingTemplate = (
   data: unknown,
   recorded: RecordedChecks,
-  standing: RequestStanding | null
+  standing: RequestStanding | null,
+  asks: boolean
 ) => DrawnTemplate
 
 const CAUTIONS = {
@@ -89,15 +91,15 @@ function withoutNulls(value: unknown): unknown {
 
 export function codingTemplate<T extends TemplateEvidence>(
   schema: z.ZodType<T>,
-  drawRows: (data: T) => TemplateRows
+  drawRows: (data: T, asks: boolean) => TemplateRows
 ): CodingTemplate {
-  return (raw, recorded, standing) => {
+  return (raw, recorded, standing, asks) => {
     const read = schema.safeParse(withoutNulls(raw))
     if (!read.success) {
       return { ok: false, issues: read.error.issues }
     }
     const { coverage, risks, gaps, checks, revision } = read.data
-    const rows = drawRows(read.data)
+    const rows = drawRows(read.data, asks)
     const caution =
       coverage && coverage !== 'complete'
         ? [CAUTIONS[coverage]]

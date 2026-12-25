@@ -13,6 +13,7 @@ import type { ViewReplySurface } from '../../../../shared/view-spec/view-answer-
 import type { AgentsCardWatch } from '../chat/turn/use-agents-cards-on-screen'
 import type { ChatForkActions } from '../chat/session/use-chat-fork'
 import type { ChatReplyTarget } from '../chat/turn/ChatReply'
+import type { ChatCapture } from '../chat/turn/use-chat-capture'
 
 /** What the blocks of a turn need from the chat around them, supplied once by `ChatView`. */
 export type ChatTurnEnv = {
@@ -41,6 +42,8 @@ export type ChatTurnEnv = {
   viewReplies?: ViewReplySurface
   /** The host serves `agentSession.turnDiff` and `agentSession.fork`. */
   hostServesV1ChatMethods: boolean
+  /** The turn with the newest Changes card, the one whose behavior is compared without asking. */
+  newestChangesTurnId?: string | null
   fork?: ChatForkActions
   /** Lets an Agents card report when it is on screen, so the agent dock can step aside. */
   watchAgentsCard?: AgentsCardWatch
@@ -51,6 +54,8 @@ export type ChatTurnEnv = {
   /** Opens the chat a fork made, on the harness that made the turn it forked from. */
   onForked?: (sessionId: string, agent: string) => void
   onReply?: ((reply: ChatReplyTarget) => void) | undefined
+  /** Saves a part of this chat; absent where no plugin can take it. */
+  capture?: ChatCapture | undefined
   /** Ids of user items Quirky itself sent, by their submission's origin; only these may draw as
    *  Quirky's quiet note instead of the person's bubble. Absent: every message is the person's. */
   hostSentItemIds?: ReadonlySet<string>

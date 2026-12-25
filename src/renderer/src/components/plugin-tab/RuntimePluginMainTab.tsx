@@ -33,6 +33,7 @@ function createPluginPanelConnection(environmentId: string) {
   const pushes = new Set<Parameters<PluginPanelClient['onPanelPush']>[0]>()
   const options = { expectedEnvironmentPairingRevision: pairing }
   let retired = false
+  let opensLinks = false
   const panelAction: PluginPanelClient['panelAction'] = async (call) => {
     if (retired) {
       return { ok: false, code: 'unavailable', error: 'The panel host changed.' }
@@ -55,13 +56,19 @@ function createPluginPanelConnection(environmentId: string) {
       const entry = runtimePluginPanelEntrySchema
         .nullable()
         .parse(await callRuntimeRpc(target, 'plugins.readPanelEntry', params, options))
+      opensLinks = entry?.opensLinks === true
       return entry && !retired
         ? { ...entry, html: containRuntimePluginPanelHtml(entry.html) }
         : null
     },
     panelAction,
-    openLink: (sessionToken, href) =>
-      panelAction({ sessionToken, action: 'shell.openExternal', params: { url: href } }),
+    openLink: async (sessionToken, href) => {
+      if (opensLinks && !retired && /^https?:/i.test(href)) {
+        await window.api.shell.openUrl(href)
+        return { ok: true, value: { opened: true } }
+      }
+      return panelAction({ sessionToken, action: 'shell.openExternal', params: { url: href } })
+    },
     onChanged(callback) {
       changed.add(callback)
       return () => changed.delete(callback)

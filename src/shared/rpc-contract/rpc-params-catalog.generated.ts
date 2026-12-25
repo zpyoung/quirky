@@ -746,6 +746,10 @@ import {
   PluginReadExportParams,
   PluginReadPanelEntryParams,
   PluginReadProviderParams,
+  PluginResourceViewChangeParams,
+  PluginResourceViewDecideParams,
+  PluginResourceViewListParams,
+  PluginResourceViewOpenParams,
   PluginRestartServiceParams,
   PluginRunActionParams,
   PluginSetEnabledParams,
@@ -788,6 +792,7 @@ import {
   RepoSparsePresetSave,
   RepoUpdate
 } from './repo-params'
+import { GitReviewBehaviorParams, GitReviewSourceParams } from './review-behavior-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { ClientCapabilitiesUpdate } from './runtime-client-capabilities-params'
 import { SessionTabsUnsubscribeAllParams } from './session-tabs-params'
@@ -875,6 +880,10 @@ import {
   QueuedMessageUpdateParams
 } from './structured-agent-session-queued-edit-params'
 import { AgentSessionSwitchHarnessParams } from './structured-agent-session-switch-params'
+import {
+  AgentSessionTurnBehaviorParams,
+  AgentSessionTurnSourceParams
+} from './structured-agent-session-turn-behavior'
 import { AgentSessionTurnRevertParams } from './structured-agent-session-turn-revert-params'
 import {
   TerminalDaemonRestartSeveredParams,
@@ -1103,8 +1112,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeSubagentTranscript': subagentTranscriptParamsSchema,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
+  'agentSession.turnBehavior': AgentSessionTurnBehaviorParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
   'agentSession.turnRevert': AgentSessionTurnRevertParams,
+  'agentSession.turnSource': AgentSessionTurnSourceParams,
   'agentSession.undoRewind': UndoRewindParams,
   'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1460,6 +1471,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.reviewBehavior': GitReviewBehaviorParams,
+  'git.reviewSource': GitReviewSourceParams,
   'git.scm': GitScmParams,
   'git.scmMutate': GitScmMutateParams,
   'git.stage': GitFilePath,
@@ -1829,6 +1842,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
   'plugins.readProvider': PluginReadProviderParams,
   'plugins.removeAgentModel': pluginAgentModelRemovalSchema,
+  'plugins.resourceViews.change': PluginResourceViewChangeParams,
+  'plugins.resourceViews.decide': PluginResourceViewDecideParams,
+  'plugins.resourceViews.list': PluginResourceViewListParams,
+  'plugins.resourceViews.open': PluginResourceViewOpenParams,
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.runAction': PluginRunActionParams,
   'plugins.setEnabled': PluginSetEnabledParams,

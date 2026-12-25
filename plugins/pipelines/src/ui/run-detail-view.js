@@ -179,7 +179,7 @@ function stageStatusText(t, stage) {
 
 /** One stage of a run: when it ran, who worked on it, what its checks found and what it cost. */
 export function renderRunStage(view, stage) {
-  const { el, t, stages = [], rechecks = [], wait } = view
+  const { el, t, stages = [], rechecks = [], wait, outputs, saveButton } = view
   const span = timeSpan(stage.openedAt, stage.finishedAt)
   return el('div', { className: 'stage-pill run-stage' }, [
     el('div', {
@@ -193,6 +193,14 @@ export function renderRunStage(view, stage) {
       .filter(({ stageId }) => stageId === stage.stageId)
       .map((recheck) => recheckRow(view, stages, recheck)),
     ...(stage.advice || []).map((advice) => adviceRow(view, advice)),
-    ...(stage.decisions || []).map((decision) => decisionRow(view, decision))
+    ...(stage.decisions || []).map((decision) => decisionRow(view, decision)),
+    ...outputs
+      .filter(({ stageId }) => stageId === stage.stageId)
+      .map(({ id, path }) =>
+        el('div', { className: 'row-actions' }, [
+          el('code', { text: path }),
+          saveButton({ type: 'output', id, title: path })
+        ])
+      )
   ])
 }

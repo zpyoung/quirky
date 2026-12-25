@@ -1,18 +1,20 @@
 import type {
   ResourceChange,
   ResourceCloseReason,
-  ResourceCursor,
-  ResourceSnapshot
+  ResourceSnapshot,
+  ResourceView
 } from '../../packages/plugin-sdk/live-resources'
 import type { LiveResourceOpenResult } from '../../shared/plugins/live-resources'
+import { SOURCE_EXPIRY_MARGIN_MS } from './derived-live-resource'
 import { LiveResourceChanges } from './live-resource-changes'
 import {
   isScopeDenied,
-  LIVE_RESOURCE_READ_TTL_MS,
-  refuseProvider,
+  pluginsBehind,
   type LiveResourceGrant,
   type LiveResourceUnavailable
-} from './plugin-live-resources'
+} from './live-resource-grants'
+import { refuseProvider } from './live-resource-provider-call'
+import { LIVE_RESOURCE_READ_TTL_MS } from './plugin-live-resources'
 import { SERVICE_RESTART_DELAYS_MS } from './plugin-service-backoff'
 
 /** A burst of changes becomes one read. */
@@ -21,9 +23,10 @@ export const LIVE_READ_MIN_GAP_MS = 100
 export const LIVE_READ_STALE_FLOOR_MS = 5_000
 
 type SharedLiveResourcePorts = {
-  read: (grant: LiveResourceGrant, since: ResourceCursor | null) => Promise<LiveResourceOpenResult>
+  read: (grant: LiveResourceGrant, held: ResourceView | null) => Promise<LiveResourceOpenResult>
   onChange: () => void
   onEnd: (reason: ResourceCloseReason) => void
+  onClose: () => void
 }
 
 /** Keeps one view of one resource current for every reader with the same rights to it. */
@@ -40,6 +43,7 @@ export class SharedLiveResource {
   private dueAt = 0
   private failures = 0
   private hasSignal = false
+  private signalledAt = 0
   private isInterrupted = false
   private isClosed = false
 
@@ -52,15 +56,19 @@ export class SharedLiveResource {
 
   /** The provider committed a change. One that lands during a read is picked up by the next. */
   signal(): void {
-    this.hasSignal = true
+    if (!this.hasSignal) {
+      this.hasSignal = true
+      this.signalledAt = Date.now()
+    }
     this.plan()
   }
 
   /** Continues the view under the current plugins, whose rights the caller has just checked. */
   rebind(grant: LiveResourceGrant): void {
-    const isReloaded =
-      grant.provider.generation !== this.grant.provider.generation ||
-      grant.reader.generation !== this.grant.reader.generation
+    const before = pluginsBehind(this.grant)
+    const isReloaded = pluginsBehind(grant).some(
+      ({ generation }, index) => generation !== before[index]?.generation
+    )
     this.grant = grant
     if (this.isClosed || !(isReloaded || this.isInterrupted)) {
       return
@@ -76,6 +84,7 @@ export class SharedLiveResource {
     this.reading = null
     clearTimeout(this.timer)
     this.opening.resolve(null)
+    this.ports.onClose()
   }
 
   private async read(): Promise<void> {
@@ -87,7 +96,7 @@ export class SharedLiveResource {
     let result: LiveResourceOpenResult | null = null
     let refusal: unknown
     try {
-      result = await this.ports.read(this.grant, this.changes.view?.cursor ?? null)
+      result = await this.ports.read(this.grant, this.changes.view)
     } catch (error) {
       refusal = error
     }
@@ -115,10 +124,14 @@ export class SharedLiveResource {
       return
     }
     const { expiresAt, freshness } = frame
-    const renewAt = expiresAt - LIVE_RESOURCE_READ_TTL_MS / 2
-    this.dueAt = Math.min(
-      renewAt,
-      Math.max(freshness.staleAt ?? renewAt, Date.now() + LIVE_READ_STALE_FLOOR_MS)
+    const now = Date.now()
+    // The sources of a derived view renew themselves, so it only drops one that couldn't.
+    const lead = this.grant.sources ? SOURCE_EXPIRY_MARGIN_MS : LIVE_RESOURCE_READ_TTL_MS / 2
+    const staleAt = freshness.staleAt ?? Infinity
+    const isLongStale = this.grant.sources && staleAt <= now
+    this.dueAt = Math.max(
+      Math.min(expiresAt - lead, isLongStale ? Infinity : staleAt),
+      now + LIVE_READ_STALE_FLOOR_MS
     )
     this.failures = 0
     this.isInterrupted = false
@@ -171,8 +184,9 @@ export class SharedLiveResource {
     clearTimeout(this.timer)
     const expiresAt = this.changes.view?.expiresAt ?? Infinity
     // A failing provider can't use change signals to skip its backoff.
-    const readAt =
-      this.hasSignal && !this.failures ? this.startedAt + LIVE_READ_MIN_GAP_MS : this.dueAt
+    // One commit can reach the sources of a derived view one after the other.
+    const gapFrom = this.grant.sources ? Math.max(this.startedAt, this.signalledAt) : this.startedAt
+    const readAt = this.hasSignal && !this.failures ? gapFrom + LIVE_READ_MIN_GAP_MS : this.dueAt
     this.timer = setTimeout(
       () => {
         if (Date.now() >= expiresAt) {

@@ -2,24 +2,25 @@
 
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { renderNode, unmountRendered } from '../settings/plugin-approval-test-dom'
+import {
+  clickElement,
+  findButton,
+  renderNode,
+  unmountRendered
+} from '../settings/plugin-approval-test-dom'
 
-const callRuntimeRpc = vi.hoisted(() => vi.fn())
-const stream = vi.hoisted((): { emit: (frame: unknown) => void } => ({ emit: () => {} }))
+const host = vi.hoisted(() => ({
+  callRuntimeRpc: vi.fn(),
+  runtimeEnvironmentSupportsCapability: vi.fn(),
+  subscribeRuntimeRpc: vi.fn(),
+  emit: (_frame: unknown): void => {}
+}))
 vi.mock('@/runtime/runtime-rpc-client', () => ({
-  callRuntimeRpc,
-  runtimeEnvironmentSupportsCapability: async () => true
+  callRuntimeRpc: host.callRuntimeRpc,
+  runtimeEnvironmentSupportsCapability: host.runtimeEnvironmentSupportsCapability
 }))
 vi.mock('@/runtime/runtime-rpc-subscribe', () => ({
-  subscribeRuntimeRpc: async (
-    _target: unknown,
-    _method: string,
-    _params: unknown,
-    handlers: { onEvent: (frame: unknown) => void }
-  ) => {
-    stream.emit = handlers.onEvent
-    return { unsubscribe: () => {} }
-  }
+  subscribeRuntimeRpc: host.subscribeRuntimeRpc
 }))
 
 import { RuntimePluginMainTab } from './RuntimePluginMainTab'
@@ -32,7 +33,21 @@ let sessionToken = FIRST
 
 beforeEach(() => {
   sessionToken = FIRST
-  callRuntimeRpc.mockReset().mockImplementation(async (_target: unknown, method: string) => {
+  host.runtimeEnvironmentSupportsCapability.mockReset().mockResolvedValue(true)
+  host.subscribeRuntimeRpc
+    .mockReset()
+    .mockImplementation(
+      async (
+        _target: unknown,
+        _method: string,
+        _params: unknown,
+        handlers: { onEvent: (frame: unknown) => void }
+      ) => {
+        host.emit = handlers.onEvent
+        return { unsubscribe: () => {} }
+      }
+    )
+  host.callRuntimeRpc.mockReset().mockImplementation(async (_target: unknown, method: string) => {
     if (method === 'plugins.list') {
       return [
         {
@@ -53,27 +68,30 @@ beforeEach(() => {
 })
 afterEach(unmountRendered)
 
-it('keeps the open panel and gives it a working session after its host reconnects', async () => {
-  await renderNode(
+const renderTab = () =>
+  renderNode(
     <RuntimePluginMainTab
       tabKey="runtime-plugin:plugin:lab.flows/main"
       tabId="tab-1"
       hostId="runtime:laptop"
     />
   )
-  await act(async () => stream.emit({ type: 'ready' }))
+
+it('keeps the open panel and gives it a working session after its host reconnects', async () => {
+  await renderTab()
+  await act(async () => host.emit({ type: 'ready' }))
   const frame = await vi.waitFor(() => {
     const found = document.querySelector('iframe')
     expect(found).not.toBeNull()
     return found!
   })
   const reads = () =>
-    callRuntimeRpc.mock.calls.filter(([, method]) => method === 'plugins.readPanelEntry')
+    host.callRuntimeRpc.mock.calls.filter(([, method]) => method === 'plugins.readPanelEntry')
   expect(reads()).toHaveLength(1)
 
   // The host drops a panel's session with the connection that opened it.
   sessionToken = AFTER_RECONNECT
-  await act(async () => stream.emit({ type: 'ready' }))
+  await act(async () => host.emit({ type: 'ready' }))
   await act(async () => {
     const pressed = new MessageEvent('message', {
       data: {
@@ -88,10 +106,25 @@ it('keeps the open panel and gives it a working session after its host reconnect
   })
 
   expect(document.querySelector('iframe')).toBe(frame)
-  expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+  expect(host.callRuntimeRpc).toHaveBeenLastCalledWith(
     expect.anything(),
     'plugins.panelAction',
     expect.objectContaining({ sessionToken: AFTER_RECONNECT }),
     expect.anything()
   )
+})
+
+it('asks an older host for no panel until that host is updated', async () => {
+  host.runtimeEnvironmentSupportsCapability.mockResolvedValue(false)
+  const container = await renderTab()
+  await vi.waitFor(() =>
+    expect(container.textContent).toContain('Update Quirky on this host to see its plugin panels.')
+  )
+  expect(host.callRuntimeRpc).not.toHaveBeenCalled()
+  expect(host.subscribeRuntimeRpc).not.toHaveBeenCalled()
+
+  host.runtimeEnvironmentSupportsCapability.mockResolvedValue(true)
+  await clickElement(findButton('Reload'))
+  await vi.waitFor(() => expect(host.subscribeRuntimeRpc).toHaveBeenCalledOnce())
+  expect(container.textContent).not.toContain('Update Quirky on this host')
 })

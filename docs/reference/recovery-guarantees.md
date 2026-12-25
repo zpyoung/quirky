@@ -440,6 +440,8 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 - **Trade-offs.** The referee and the adaptive handoff read a result as the loop's comparison ranks it: better or
   worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
   neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
+- **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
   number for another.
@@ -450,6 +452,7 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 
 **Test**: [loop-referee.test.ts](../../src/main/fork-loops/loop-referee.test.ts),
 [loop-result-progress.test.ts](../../src/main/fork-loops/loop-result-progress.test.ts),
+[loop-unread-limit.test.ts](../../src/main/fork-loops/loop-unread-limit.test.ts),
 [loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
 [progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 
@@ -595,7 +598,9 @@ and no agent started. A branch force-pushed while the host was off got no wake. 
 Two results sit outside the table:
 
 - **Loops.** A send that fails after writing delivers one prompt and pauses the loop. One that fails before writing
-  is retried and delivers one.
+  is retried and delivers one. Both also [record spans](../../tests/e2e/recovery/loop-send-spans.unit.test.ts),
+  including those after the paused loop is resumed. The
+  [Code Intelligence plugin](../../plugins/code-intelligence/README.md#observed-paths) matches them to the source.
 - **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
 

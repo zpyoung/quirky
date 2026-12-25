@@ -29,9 +29,21 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
     'For the repair comparison in Evaluations, which does not ask yet. Agents and Run History do.',
     ['runs.rechecks@1', 'rechecks.report@1']
   ),
-  ...uncalled('quirky.code-intelligence', 'Answers people through the host, not another plugin.', [
+  ...uncalled('quirky.code-intelligence', 'Answers the host and its people, not another plugin.', [
     'trace_flow@1',
-    'change_impact@1'
+    'change_impact@1',
+    'compare_behavior@1',
+    'analyze_failure@1',
+    'observation_status@1',
+    'read_observations@1',
+    'match_observations@1',
+    'index_pinned_tree@1',
+    'saved_indexes@1',
+    'open_context@1'
+  ]),
+  ...uncalled('quirky.project-resources', 'Read by the phone, through the host.', [
+    'resources.summaries@1',
+    'resources.detail@1'
   ]),
   ...uncalled('quirky.ownership', 'The lookup pilot names consumers that do not ask yet.', [
     'lookup@1'

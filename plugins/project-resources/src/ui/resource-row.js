@@ -1,10 +1,27 @@
-import { fileKind, fileProblem, isFile, repairLabel } from './file-description.js'
+import { affectedWork } from './affected-work.js'
+import { isOrigin, recordKind } from './capture-description.js'
+import { fileKind, isFile } from './file-description.js'
+import {
+  checkedNote,
+  healthProblem,
+  isOpenable,
+  needsAttention,
+  repairLabel
+} from './health-description.js'
 import { button, element } from './panel-element.js'
 import { routeTo } from '../resource-route'
 import { titleOf } from './resource-name.js'
 import { isForm } from './row-changes.js'
 import { dragToReorder } from './row-drag.js'
 import { rowForm, rowQuestion } from './row-prompts.js'
+
+const KINDS = {
+  link: 'Link',
+  live: 'Live resource',
+  snippet: 'Text snippet',
+  chat: 'Part of a chat',
+  artifact: 'Artifact'
+}
 
 export function kindOf(entry, t) {
   const { source } = entry
@@ -14,13 +31,35 @@ export function kindOf(entry, t) {
   if (source.kind === 'tracker') {
     return t({ issue: 'Issue', pr: 'Pull request', mr: 'Merge request' }[source.itemType])
   }
-  return t({ link: 'Link', live: 'Live resource', snippet: 'Text snippet' }[source.kind])
+  if (source.kind === 'record') {
+    return t(recordKind(source.recordType))
+  }
+  return t(KINDS[source.kind])
 }
 
-function fileState(row, { t, stateOf }) {
-  const known = isFile(row.entry) ? stateOf(row) : null
-  const problem = known && fileProblem(known)
-  return problem ? element('p', { class: 'meta', 'data-state': known.state }, t(problem)) : null
+/** A paired device can't open what only the owning computer can reach. */
+export const desktopHandoff = ({ source }, { t, canEdit }) =>
+  canEdit || source.url || source.kind === 'snippet'
+    ? null
+    : element('p', { class: 'meta' }, t('Open this in Quirky on the computer that has it.'))
+
+export function sourceState(row, actions) {
+  const { t, stateOf } = actions
+  const { health, movedTo } = stateOf(row)
+  if (!health) {
+    return null
+  }
+  const problem = healthProblem(health, t, movedTo)
+  const note = checkedNote(health, row.entry.binding.sourceRevision, actions)
+  return problem || note
+    ? element(
+        'p',
+        { class: 'meta', 'data-state': health.state },
+        problem ? element('span', {}, problem) : null,
+        problem && note ? ' ' : null,
+        note
+      )
+    : null
 }
 
 const detail = (name, text) =>
@@ -59,14 +98,34 @@ function otherCollections({ membership, placements }, { t, showCollection }) {
   )
 }
 
+function linkedPlaces({ associations }, { t, language }) {
+  return associations.length > 0
+    ? element(
+        'p',
+        { class: 'meta', 'data-links': '' },
+        t('Linked to {places}', {
+          places: new Intl.ListFormat(language).format(associations.map(({ name }) => name))
+        })
+      )
+    : null
+}
+
+/** The text of a snippet, or what the user kept of a source. */
+const textOf = ({ source, excerpt }) => source.text ?? excerpt ?? null
+
 function contentOf(row, actions) {
   const { t } = actions
   const { entry, membership } = row
-  const { url, text, name: sourceName } = entry.source
+  const { url, name: sourceName } = entry.source
+  const { health } = actions.stateOf(row)
+  const affected = health && needsAttention(health) ? affectedWork(row, actions) : null
+  const text = textOf(entry)
   const title = titleOf(row)
   const facts = [
     entry.pinnedAt === null ? null : t('Pinned'),
     kindOf(entry, t),
+    entry.provenance?.capturedFrom === 'terminal' ? t('Terminal output') : null,
+    entry.visibility === 'agents' ? t('Agents can use this') : null,
     membership?.label && entry.user.label ? entry.user.label : null,
     title === sourceName ? null : sourceName
   ]
@@ -76,16 +135,18 @@ function contentOf(row, actions) {
     url ? element('a', { href: url }, title) : element('strong', {}, title),
     membership ? element('p', { class: 'purpose' }, membership.purpose) : null,
     element('p', { class: 'meta' }, facts.filter(Boolean).join(' · ')),
-    fileState(row, actions),
+    sourceState(row, actions),
+    affected,
+    desktopHandoff(entry, actions),
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),
-    otherCollections(row, actions)
+    ...(affected ? [] : [otherCollections(row, actions), linkedPlaces(row, actions)])
   )
 }
 
 function rowButtons(row, actions) {
-  const { t, canEdit, canReorder, begin, copy, pin } = actions
+  const { t, canEdit, canReorder, begin, copy, pin, keepToPeople, linksOpen, toggleLinks } = actions
   const { entry, membership } = row
   const name = titleOf(row)
   const quiet = (label, control, click, describe, more = {}) =>
@@ -94,7 +155,8 @@ function rowButtons(row, actions) {
       'aria-label': t(describe, { name }),
       ...more
     })
-  const { url, text } = entry.source
+  const { url } = entry.source
+  const text = textOf(entry)
   const copying = [
     url ? quiet('Copy link', 'copy', () => copy(url), 'Copy link to {name}') : null,
     text ? quiet('Copy text', 'copy', () => copy(text), 'Copy text of {name}') : null,
@@ -105,19 +167,44 @@ function rowButtons(row, actions) {
       'Copy Quirky link to {name}'
     )
   ]
+  const subject = { kind: 'resource', id: entry.id }
+  const links = quiet(
+    'Linked work',
+    'linked',
+    () => toggleLinks(subject),
+    'What {name} is linked to',
+    { 'aria-expanded': String(linksOpen(subject)) }
+  )
+  const earlier =
+    entry.binding.revision > 1
+      ? quiet(
+          'Earlier sources',
+          'earlier',
+          () => actions.toggleEarlier(entry),
+          'What {name} pointed to before',
+          { 'aria-expanded': String(actions.earlierOpen(entry)) }
+        )
+      : null
   if (!canEdit) {
-    return copying
+    return [...copying, links, earlier]
   }
   return [
     ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
+    ...repairButtons(row, actions),
     ...(isFile(entry) ? fileButtons(row, actions, quiet) : []),
+    isOrigin(entry) ? openButton(row, actions, quiet, entry.source.kind === 'artifact') : null,
     ...copying,
     quiet('Pin', 'pin', () => pin(row), 'Pin {name}', {
       'aria-pressed': String(entry.pinnedAt !== null)
     }),
+    entry.visibility === 'agents'
+      ? quiet('Keep to people', 'share', () => keepToPeople(row), 'Stop letting agents use {name}')
+      : null,
     membership
       ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
+    links,
+    earlier,
     quiet('Shared note', 'note', () => begin(row, 'note'), 'Shared note for {name}'),
     membership
       ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
@@ -125,14 +212,21 @@ function rowButtons(row, actions) {
   ]
 }
 
+function repairButtons(row, { t, stateOf, repairSource }) {
+  const { repairs, health } = stateOf(row)
+  return repairs.map((repair) => {
+    const label = t(repairLabel(repair, health, row.entry))
+    return button(label, `repair-${repair}`, () => repairSource(row, repair), {
+      class: 'quiet',
+      'aria-label': `${label}: ${titleOf(row)}`
+    })
+  })
+}
+
 function fileButtons(row, actions, quiet) {
-  const { t, stateOf, checkoutOf, chooseCheckout, openFile, repairFile } = actions
+  const { t, stateOf, checkoutOf, chooseCheckout } = actions
   const known = stateOf(row)
-  const repair = known && repairLabel(known)
-  const checkouts = known?.checkouts ?? []
-  // The current lines of a changed file can still be opened. Nothing else can until it is fixed.
-  const opens =
-    !known || ['available', 'ambiguous'].includes(known.state) || known.repair === 'accept'
+  const { checkouts, health } = known
   const checkout =
     checkouts.length > 0
       ? element(
@@ -150,25 +244,21 @@ function fileButtons(row, actions, quiet) {
   if (checkout) {
     checkout.value = checkoutOf(known)
   }
-  const outside = row.entry.source.kind === 'external-item'
   return [
-    repair
-      ? button(t(repair), 'repair', () => repairFile(row), {
-          class: 'quiet',
-          'aria-label': `${t(repair)}: ${titleOf(row)}`
-        })
-      : null,
     checkout,
-    opens
-      ? quiet(
-          outside ? 'Show in Finder' : 'Open',
-          'open',
-          () => openFile(row),
-          outside ? 'Show {name} in Finder' : 'Open {name}'
-        )
+    !health || isOpenable(health)
+      ? openButton(row, actions, quiet, row.entry.source.kind === 'external-item')
       : null
   ]
 }
+
+const openButton = (row, { openSource }, quiet, inFinder) =>
+  quiet(
+    inFinder ? 'Show in Finder' : 'Open',
+    'open',
+    () => openSource(row),
+    inFinder ? 'Show {name} in Finder' : 'Open {name}'
+  )
 
 /** The same moves as dragging, for a keyboard or a screen reader. */
 function orderButtons(row, { neighbors, move, moveDown }, quiet) {
@@ -193,8 +283,12 @@ export function resourceRow(row, open, actions) {
   }
   const line = element('div', { class: 'row' }, contentOf(row, actions))
   item.append(line)
+  const links = actions.linksOf({ kind: 'resource', id: entry.id })
   if (open) {
     item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
+  }
+  item.append(...[links, actions.earlierOf(entry)].filter(Boolean))
+  if (open) {
     return item
   }
   if (membership && actions.canReorder) {

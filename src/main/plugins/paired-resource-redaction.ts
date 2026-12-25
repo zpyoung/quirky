@@ -20,7 +20,7 @@ function redactLine(line: string): string {
   )
 }
 
-function redactText(text: string): string {
+export function redactPathsAndSecrets(text: string): string {
   return text
     .replace(PRIVATE_KEY_PATTERN, '[redacted-secret]')
     .split('\n')
@@ -30,7 +30,7 @@ function redactText(text: string): string {
 
 function redactValue(value: unknown): unknown {
   if (typeof value === 'string') {
-    return redactText(value)
+    return redactPathsAndSecrets(value)
   }
   if (Array.isArray(value)) {
     return value.map(redactValue)
@@ -58,4 +58,11 @@ export function redactFrame(frame: ResourceFrame): ResourceFrame {
     case 'closed':
       return frame
   }
+}
+
+/** What a plugin throws reaches its caller with the worker's stack, which names files on this host. */
+export function pairedDeviceError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : String(error)
+  const shown = redactPathsAndSecrets(message)
+  return error instanceof Error && shown === message ? error : new Error(shown)
 }

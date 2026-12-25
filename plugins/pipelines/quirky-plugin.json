@@ -193,6 +193,12 @@
     ],
     "provides": [
       {
+        "name": "captures.resolve",
+        "version": 1,
+        "handler": "provide.captures.resolve",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "definitions.list",
         "version": 1,
         "handler": "provide.definitions.list",
@@ -257,6 +263,12 @@
           "quirky.avatar",
           "quirky.evaluations"
         ]
+      },
+      {
+        "name": "runs.recent",
+        "version": 1,
+        "handler": "provide.runs.recent",
+        "consumers": ["quirky.project-resources"]
       },
       {
         "name": "runs.get",
@@ -404,7 +416,13 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "One pipeline run and each of its stages, in the order they run",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       },
       {
         "type": "run-status",
@@ -446,7 +464,13 @@
             "paired": true
           }
         ],
-        "consumers": ["quirky.project-resources"]
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "How far one pipeline run and each of its stages came",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       },
       {
         "type": "run-stage",
@@ -502,7 +526,191 @@
             ]
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "One page of one stage: its gates, checks, sessions and decisions",
+          "key": {
+            "description": "<run ID>.<stage ordinal>, then .1 for the second page and so on"
+          }
+        }
+      },
+      {
+        "type": "run-cost",
+        "keyspace": 1,
+        "handler": "live.run-cost",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality",
+              "stages.stageId",
+              "stages.cost.currency",
+              "stages.cost.micros",
+              "stages.cost.quality"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "What one pipeline run cost and how that splits between its stages",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
+      },
+      {
+        "type": "run-verification",
+        "keyspace": 1,
+        "handler": "live.run-verification",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "stageId",
+              "ordinal",
+              "check",
+              "testsBaseline",
+              "passedBy",
+              "hasNewerWork",
+              "checks.memberId",
+              "checks.hostId",
+              "checks.outcome",
+              "checks.attempt",
+              "checks.round",
+              "checks.digest",
+              "checks.at"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "Each stage's required check in one pipeline run and what it found on which commit",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
+      },
+      {
+        "type": "recent-runs",
+        "keyspace": 1,
+        "handler": "live.recent-runs",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "pipelineName",
+              "oneOff",
+              "status",
+              "stageName",
+              "pendingDecision",
+              "progress.done",
+              "progress.total",
+              "startedAt",
+              "updatedAt",
+              "finishedAt"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"],
+        "catalog": {
+          "description": "The project's 20 pipeline runs that changed last. Start here to get a run ID",
+          "key": {
+            "description": "Always recent",
+            "only": ["recent"]
+          }
+        }
+      },
+      {
+        "type": "run-delivery",
+        "keyspace": 1,
+        "handler": "live.run-delivery",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "delivery",
+              "status",
+              "currentStageId",
+              "startedAt",
+              "finishedAt",
+              "progress.done",
+              "progress.total",
+              "stageId",
+              "ordinal",
+              "name",
+              "attempt",
+              "round",
+              "pendingDecision",
+              "verification.state",
+              "verification.verified",
+              "verification.required",
+              "verification.check",
+              "verification.passedBy",
+              "verification.checks.memberId",
+              "verification.checks.hostId",
+              "verification.checks.state",
+              "verification.checks.attempt",
+              "verification.checks.round",
+              "verification.checks.digest",
+              "verification.checks.at",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality",
+              "sources.id",
+              "sources.state",
+              "sources.revision"
+            ],
+            "paired": true
+          }
+        ],
+        "sources": [
+          {
+            "id": "run",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-status",
+            "schemas": [1],
+            "fields": [
+              "status",
+              "currentStageId",
+              "startedAt",
+              "finishedAt",
+              "progress",
+              "name",
+              "attempt",
+              "round",
+              "pendingDecision"
+            ]
+          },
+          {
+            "id": "cost",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-cost",
+            "schemas": [1],
+            "fields": ["cost"]
+          },
+          {
+            "id": "verification",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-verification",
+            "schemas": [1],
+            "fields": ["verification"]
+          }
+        ],
+        "consumers": ["lab.run-history", "quirky.project-resources"],
+        "catalog": {
+          "description": "Whether one pipeline run was delivered. Only verified means that it completed and every required check passed",
+          "key": {
+            "description": "The run's ID, from recent-runs"
+          }
+        }
       }
     ],
     "requests": [
@@ -516,6 +724,7 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.startWorker", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 },
+      { "pluginKey": "quirky.code-intelligence", "name": "cited_summary", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 }
     ]
   }

@@ -27,9 +27,10 @@ import {
   foldSavedChildTasks,
   purgeChildTasks
 } from './plugin-child-task-store'
+import { operationDigest } from './plugin-operation-digest'
 import { authorizeJobEffect, settleJobEffect } from './plugin-effect-receipts'
 import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
-import { randomUUID, createHash } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   jobSchema,
@@ -40,6 +41,8 @@ import {
   type PluginJob
 } from '../../shared/plugins/plugin-workflows'
 import { ScopedSqliteDatabase } from '../fork-heimdall/scoped-sqlite-database'
+
+export { operationDigest }
 
 const migration = `
 CREATE TABLE owners(scope TEXT PRIMARY KEY,plugin TEXT NOT NULL);
@@ -61,9 +64,6 @@ export type WorkflowIdentity = {
   handlers: { id: string; version: number }[]
   waits?: { owner: string; projects: string[] }
   checks?: boolean
-}
-export function operationDigest(value: unknown) {
-  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
 function decode(value: unknown) {
   return z.json().parse(JSON.parse(z.string().parse(value)))

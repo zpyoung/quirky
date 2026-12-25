@@ -7,7 +7,8 @@ type DiffViewerFirstChangeAutoScrollInput = {
   diffEditorRef: RefObject<editor.IStandaloneDiffEditor | null>
   modifiedEditor: editor.ICodeEditor | null
   modelKey: string
-  pendingScrollCommentId: string | null
+  /** Something asked for another place, which must win over the first change. */
+  hasOtherTarget: boolean
 }
 
 /**
@@ -20,7 +21,7 @@ export function useDiffViewerFirstChangeAutoScroll({
   diffEditorRef,
   modifiedEditor,
   modelKey,
-  pendingScrollCommentId
+  hasOtherTarget
 }: DiffViewerFirstChangeAutoScrollInput): void {
   const didAutoScrollFirstDiffRef = useRef(false)
   const didAutoScrollModelKeyRef = useRef(modelKey)
@@ -40,7 +41,7 @@ export function useDiffViewerFirstChangeAutoScroll({
     if (diffViewStateCache.get(modelKey)) {
       return
     }
-    if (pendingScrollCommentId) {
+    if (hasOtherTarget) {
       // Why: decorator owns this scroll, so set the one-shot flag; else we'd re-run and overwrite it when pendingScroll flips back to null.
       didAutoScrollFirstDiffRef.current = true
       return
@@ -82,5 +83,5 @@ export function useDiffViewerFirstChangeAutoScroll({
         cancelAnimationFrame(rafId)
       }
     }
-  }, [diffEditorRef, modifiedEditor, modelKey, pendingScrollCommentId])
+  }, [diffEditorRef, modifiedEditor, modelKey, hasOtherTarget])
 }

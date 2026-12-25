@@ -1,5 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { stageAdviceSummary } from './engine/stage-referee'
+import { runOutputs } from './history/captured-records'
 import { withStageCompletions } from './history/stage-completion'
 import { oneOffLaunchState } from './one-off/one-off-launch-state'
 import { recheckSummary } from './replay/recheck-records'
@@ -28,6 +29,7 @@ export async function readRunDetailPanel(
       ...detail,
       launch: oneOffLaunchState(runs, run),
       handoffs: runs.replay.handoffs(projectKey, runId),
+      ...(run ? { outputs: runOutputs(run) } : {}),
       ...(run && recheckSummary(run, () => runs.replay.ledger.records(projectKey, runId))),
       wait,
       recovery,

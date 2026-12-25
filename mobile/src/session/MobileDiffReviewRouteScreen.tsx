@@ -115,5 +115,11 @@ function MobileTargetDiffReview({
     onReconnect: forceReconnect
   })
 
-  return <MobileDiffReviewScreenView controller={controller} onBack={() => router.back()} />
+  return (
+    <MobileDiffReviewScreenView
+      hostId={hostId}
+      controller={controller}
+      onBack={() => router.back()}
+    />
+  )
 }

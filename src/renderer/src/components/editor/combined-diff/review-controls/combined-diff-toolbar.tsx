@@ -11,6 +11,7 @@ import { DiffNotesPreviewPopover } from './combined-diff-notes-popover'
 
 export function CombinedDiffToolbar({
   activeGroupId,
+  behaviorToggle,
   allSectionsCollapsed,
   branchCompare,
   commitCompare,
@@ -37,6 +38,7 @@ export function CombinedDiffToolbar({
   toggleSideBySide
 }: {
   activeGroupId: string | undefined
+  behaviorToggle: React.ReactNode
   allSectionsCollapsed: boolean
   branchCompare: NonNullable<OpenFile['branchCompare']> | null
   commitCompare: NonNullable<OpenFile['commitCompare']> | null
@@ -147,6 +149,7 @@ export function CombinedDiffToolbar({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {behaviorToggle}
         {file.combinedAlternate && (
           <button
             className="text-xs text-muted-foreground hover:text-foreground transition-colors"

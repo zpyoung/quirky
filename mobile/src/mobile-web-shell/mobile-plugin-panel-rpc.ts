@@ -51,7 +51,12 @@ export async function callMobilePluginPanel(
 }
 
 type PanelAddress = { pluginKey: string; panelId: string }
-export type OpenMobilePluginPanel = { html: string; sessionToken: string; handle: string }
+export type OpenMobilePluginPanel = {
+  html: string
+  sessionToken: string
+  handle: string
+  opensLinks: boolean
+}
 type PanelHandlers = {
   onReady: (value: OpenMobilePluginPanel) => void
   onPush: (event: PluginPanelPush) => void
@@ -151,7 +156,8 @@ function subscribeMobilePluginPanel(
             handlers.onReady({
               html: sections.join(''),
               sessionToken: frame.sessionToken,
-              handle: params.handle
+              handle: params.handle,
+              opensLinks: frame.opensLinks === true
             })
           }
         })().catch(() => {

@@ -1,4 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { PipelineRunStore } from './engine/run-store'
 import { recheckProjectUsage } from './history/usage-recheck'
@@ -196,6 +197,14 @@ async function handleTools(context: Context, rawInput: unknown) {
   return dispatchPipelineTools(context, rawInput, { ...contextDeps, syncProjectUsage, recovery })
 }
 
+/** Check output, member keys and workspace IDs can name a path on the host. */
+function forCaller(handle: (context: Context, input: unknown) => Promise<unknown>) {
+  return async (context: Context, input: unknown) => {
+    const answer = await handle(context, input)
+    return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+  }
+}
+
 export default definePlugin({
   prepare(registry) {
     disposed = false
@@ -205,11 +214,12 @@ export default definePlugin({
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
     registry.command('slot.badge', async () => ({ panelId: 'pipelines' }))
     registry.command('panel.projects', readPanelProjects)
-    registry.command('panel.read', handlePanelRead)
-    registry.command('panel.action', (context, input) =>
-      handlePanelAction(context, input, { ...contextDeps, recovery })
+    registry.command('panel.read', forCaller(handlePanelRead))
+    registry.command(
+      'panel.action',
+      forCaller((context, input) => handlePanelAction(context, input, { ...contextDeps, recovery }))
     )
-    registry.command('tools.dispatch', handleTools)
+    registry.command('tools.dispatch', forCaller(handleTools))
     // when this worker last finished trying the running stages again.
     let resumedAt: number | null = null
     registry.command('job.tick', async (context, rawInput) => {

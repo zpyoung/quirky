@@ -50,13 +50,13 @@ it('gives no verdict on a worse number while a constraint could not be read', ()
       attemptsSince: 1
     }
   )
-  expect(outcomes.get(current)).toMatchObject({ verdict: 'regression', measured: false })
+  expect(outcomes.get(current)).toMatchObject({ verdict: 'regression', known: 'unknown' })
 })
 
 it.each([
-  ['passed', { kind: 'pass' }, { advanced: true, measured: true }],
-  ['failed', { kind: 'fail' }, { advanced: false, measured: true }],
-  ['could not be read', { kind: 'unknown', reason: 'timed out' }, { measured: false }]
+  ['passed', { kind: 'pass' }, { advanced: true, known: 'progress' }],
+  ['failed', { kind: 'fail' }, { advanced: false, known: 'progress' }],
+  ['could not be read', { kind: 'unknown', reason: 'timed out' }, { known: 'unknown' }]
 ] satisfies [string, ObservationValue, object][])(
   'counts a better number whose constraint %s as far as it is known',
   (_name, value, expected) => {

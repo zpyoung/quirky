@@ -14,7 +14,7 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from './local-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
-import { subscribeRuntimeHostContactRegained } from './runtime-host-contact-regained'
+import { useRuntimeHostContact } from './use-runtime-host-contact'
 
 export function structuredAgentSessionHostKey(target: RuntimeClientTarget): string {
   return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
@@ -39,13 +39,7 @@ export function useStructuredAgentSessionHostCapabilityState(
     state: target?.kind === 'local' ? localCapabilityState(capability) : 'unknown'
   }))
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const [contact, setContact] = useState(0)
-  useEffect(() => {
-    if (environmentId === null) {
-      return
-    }
-    return subscribeRuntimeHostContactRegained(environmentId, () => setContact((n) => n + 1))
-  }, [environmentId])
+  const contact = useRuntimeHostContact(target)
   useEffect(() => {
     if (key === null) {
       return

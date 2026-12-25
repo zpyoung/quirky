@@ -9,7 +9,7 @@ import {
 } from './helpers/headless-paired-runtime-host'
 import { interruptStageCheck, pipelinesDataDirectory } from './helpers/interrupted-stage-check'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { grantEveryDevice } from './helpers/paired-device-grants'
+import { grantEveryDevice, setDeviceGrants } from './helpers/paired-device-grants'
 import {
   launchPairedElectronClient,
   launchPairedWebClient,
@@ -147,7 +147,8 @@ test('a check a restart cut off is retried once by three devices, and every surf
     // The desktop's process holds the browser window, so it outlives the host's restart.
     const browser = await launchPairedWebClient(desktop.app, await offer('runtime'))
     cleanups.push(browser.dispose)
-    await grantEveryDevice(host, PIPELINES, [projectKey])
+    // The host's own client and the desktop share a pairing. A browser adds its code and its key.
+    await grantEveryDevice(host, PIPELINES, [projectKey], 3)
     const onDesktop = await openHostPipelines(desktop.page)
     const inBrowser = await openHostPipelines(browser.page)
     for (const panel of [onDesktop, inBrowser]) {
@@ -161,7 +162,7 @@ test('a check a restart cut off is retried once by three devices, and every surf
     })
     const phone = pairMobileClient(await offer('mobile'))
     cleanups.push(async () => phone.dispose())
-    await grantEveryDevice(host, PIPELINES, [projectKey])
+    await grantEveryDevice(host, PIPELINES, [projectKey], 4)
     const phonePage = await openPhonePipelines(host.app, phone)
     const panels = [onDesktop, inBrowser, pipelinesPanel(phonePage)]
     for (const panel of panels) {
@@ -209,7 +210,7 @@ test('a check a restart cut off is retried once by three devices, and every surf
     }
     expect(await openApprovals(phone)).toEqual([])
 
-    await grantEveryDevice(host, PIPELINES, [])
+    await setDeviceGrants(host, {})
     for (const panel of panels) {
       await expectRunClosed(panel, 'You no longer have access to this run.')
       await expect(panel.locator('main')).not.toContainText(runId)

@@ -16,6 +16,18 @@ describe('compiled operation code', () => {
     expect(compiledOperationModule('original.ts', source, '')).toBe(original)
   })
 
+  it('reads a generic arrow as a function in a .ts file and still reads JSX in a .tsx file', () => {
+    const exports: Record<string, (value: unknown) => unknown> = {}
+    const generic = 'export const same = <T>(value: T): T => value'
+    compiledOperationModule('generic.ts', generic, '')(() => undefined, exports)
+    expect(exports.same!(42)).toBe(42)
+
+    const jsx = (type: string) => ({ type })
+    const element = 'export const badge = () => <b />'
+    compiledOperationModule('badge.tsx', element, '')(() => ({ jsx }), exports)
+    expect(exports.badge!(undefined)).toEqual({ type: 'b' })
+  })
+
   it('bounds retained code and still evaluates an evicted module correctly', () => {
     const source = 'export const value = 42'
     const original = compiledOperationModule('evicted.ts', source, '')

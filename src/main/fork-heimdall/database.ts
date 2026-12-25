@@ -1,11 +1,12 @@
 import type Database from '../sqlite/sync-database'
+import { HEIMDALL_SCHEMA_V5_SQL } from './enrollment-flow-queries'
 import {
   ScopedSqliteDatabase,
   type ScopedDatabaseDirectoryProvider,
   type ScopedDatabaseDirectorySource
 } from './scoped-sqlite-database'
 
-export const HEIMDALL_DATABASE_SCHEMA_VERSION = 4
+export const HEIMDALL_DATABASE_SCHEMA_VERSION = 5
 export const HEIMDALL_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export type HeimdallProfileDirectoryProvider = ScopedDatabaseDirectoryProvider
@@ -97,7 +98,8 @@ const HEIMDALL_MIGRATIONS = [
   HEIMDALL_SCHEMA_V1_SQL,
   HEIMDALL_SCHEMA_V2_SQL,
   HEIMDALL_SCHEMA_V3_SQL,
-  HEIMDALL_SCHEMA_V4_SQL
+  HEIMDALL_SCHEMA_V4_SQL,
+  HEIMDALL_SCHEMA_V5_SQL
 ]
 
 /** Lazily owns the single profile-scoped Heimdall registry database. */
