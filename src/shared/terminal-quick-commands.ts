@@ -284,8 +284,12 @@ export function buildTerminalQuickCommandInput(command: TerminalCommandQuickComm
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
+// Why: consuming escapes as pairs keeps `\\` before a break from reading as a continuation.
+const COMMENT_LINE_OR_ESCAPE_RE = /(^|[\r\n])[ \t]*#[^\r\n]*|\\(?:\r\n|[\s\S])/g
+// Why: trimming an escaped trailing space would leave a backslash that escapes the joining `;`.
+const LINE_END_PADDING_RE = /(\\\s)?\s*$/
 
-// Why: quick-command lines are independent shell commands; one shell command
+// Why: logical quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand
@@ -293,12 +297,14 @@ export function flattenTerminalQuickCommand(
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
-  return {
-    ...command,
-    command: command.command
-      .split(LINE_BREAK_RE)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0)
-      .join('; ')
-  }
+  const flattened = command.command
+    .replace(COMMENT_LINE_OR_ESCAPE_RE, (match: string, commentLead: string | undefined) =>
+      commentLead === undefined ? match.replace(/^\\[\r\n]+$/, '') : commentLead
+    )
+    .split(LINE_BREAK_RE)
+    .map((line) => line.trimStart().replace(LINE_END_PADDING_RE, '$1'))
+    .filter((line) => line.length > 0)
+    .join('; ')
+  // Why: a comments-only body has nothing to run; send it as saved, not as a blank command.
+  return flattened ? { ...command, command: flattened } : command
 }

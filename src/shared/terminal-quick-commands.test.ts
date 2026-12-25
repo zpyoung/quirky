@@ -410,4 +410,52 @@ describe('flattenTerminalQuickCommand', () => {
     })
     expect(result.command).toBe('echo one; echo two')
   })
+
+  it.each([
+    ['LF', '\n'],
+    ['CR', '\r'],
+    ['CRLF', '\r\n']
+  ])('joins backslash-continued lines into one command with %s endings', (_name, lineBreak) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: ['docker run \\', '  --rm \\', '  my-image', 'echo done'].join(lineBreak),
+      appendEnter: true
+    })
+    expect(result.command).toBe('docker run   --rm   my-image; echo done')
+  })
+
+  it.each([
+    ['an escaped backslash', 'echo one\\\\\necho two', 'echo one\\\\; echo two'],
+    ['an escaped backslash and a continuation', 'echo one\\\\\\\n--two', 'echo one\\\\--two'],
+    ['an escaped trailing space', 'echo one\\ \necho two', 'echo one\\ ; echo two']
+  ])('separates or continues lines ending in %s as the shell would', (_name, body, expected) => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: body,
+      appendEnter: true
+    })
+    expect(result.command).toBe(expected)
+  })
+
+  it('drops comment lines without letting them swallow later commands', () => {
+    const result = flattenTerminalQuickCommand({
+      id: 'test',
+      label: 'Test',
+      command: '#!/bin/sh\r\n# build \\\r\npnpm build\r\n  # test\r\npnpm test # all',
+      appendEnter: true
+    })
+    expect(result.command).toBe('pnpm build; pnpm test # all')
+  })
+
+  it('leaves a comments-only command as saved', () => {
+    const command = {
+      id: 'test',
+      label: 'Test',
+      command: '# one\n# two',
+      appendEnter: true
+    } as const
+    expect(flattenTerminalQuickCommand(command)).toBe(command)
+  })
 })
