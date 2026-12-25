@@ -2,9 +2,6 @@
 // whether a profile may take a turn. Launch eligibility, the relay's per-request admission and the
 // settings Quirky shows all read the same readiness, so no client can start what main refuses.
 
-import { readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import {
   MERCURY_API_CONSENT_REVISION,
   mercuryBlockText,
@@ -43,9 +40,8 @@ import {
 } from './mercury-profile-stop'
 import type { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
-import { soulHash } from '../bots/bot-home'
-
-const SOUL_FILE = 'SOUL.md'
+import { readSoul, soulHash } from '../bots/bot-home'
+import { writeMercurySoul } from './mercury-soul-file'
 
 export type MercuryProfileServiceDeps = {
   registry: MercuryProfileRegistry
@@ -433,8 +429,7 @@ export class MercuryProfileService {
       throw new MercuryProfileRefusedError({ state: 'blocked', reason: 'archived' })
     }
     const record = this.deps.registry.get(slot)
-    const file = await readOptional(join(paths.dataDir, SOUL_FILE))
-    const current = file === null ? null : soulHash(file)
+    const current = (await readSoul(paths.dataDir))?.hash ?? null
     const wanted = soulHash(confirmed)
     if (current === wanted) {
       this.deps.registry.update(slot, () => ({ soulAppliedHash: wanted, soulConflictHash: null }))
@@ -444,7 +439,7 @@ export class MercuryProfileService {
       this.deps.registry.update(slot, () => ({ soulConflictHash: current }))
       throw new MercuryProfileRefusedError({ state: 'blocked', reason: 'soul-conflict' })
     }
-    await writeWhole(join(paths.dataDir, SOUL_FILE), confirmed)
+    await writeMercurySoul(paths.dataDir, confirmed)
     this.deps.registry.update(slot, () => ({ soulAppliedHash: wanted, soulConflictHash: null }))
   }
 
@@ -455,11 +450,11 @@ export class MercuryProfileService {
     if (record.soulConflictHash === null || confirmed === null) {
       return null
     }
-    const mercury = await readOptional(join(this.deps.dataPaths(this.ref(slot)).dataDir, SOUL_FILE))
+    const mercury = await readSoul(this.deps.dataPaths(this.ref(slot)).dataDir)
     if (mercury === null) {
       return null
     }
-    return { botId, hash: soulHash(mercury), confirmed, mercury }
+    return { botId, hash: mercury.hash, confirmed, mercury: mercury.text }
   }
 
   /** Settles a changed Mercury SOUL.md you reviewed: Mercury goes back to the confirmed text, and
@@ -478,7 +473,7 @@ export class MercuryProfileService {
       throw new Error('Another SOUL.md edit already waits for you. Settle that one first.')
     }
     const slot: MercuryProfileSlot = { quirkyProfileId, role: 'bot', botId }
-    await writeWhole(join(this.deps.dataPaths(this.ref(slot)).dataDir, SOUL_FILE), review.confirmed)
+    await writeMercurySoul(this.deps.dataPaths(this.ref(slot)).dataDir, review.confirmed)
     this.deps.registry.update(slot, () => ({
       soulAppliedHash: soulHash(review.confirmed),
       soulConflictHash: null
@@ -562,21 +557,4 @@ export function slotOf(ref: MercuryProfileRef): MercuryProfileSlot {
   return ref.role === 'bot'
     ? { quirkyProfileId: ref.quirkyProfileId, role: 'bot', botId: ref.botId }
     : { quirkyProfileId: ref.quirkyProfileId, role: 'avatar' }
-}
-
-async function readOptional(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-}
-
-async function writeWhole(path: string, text: string): Promise<void> {
-  const temporary = `${path}.${randomUUID()}`
-  await writeFile(temporary, text, { mode: 0o600 })
-  await rename(temporary, path)
 }
