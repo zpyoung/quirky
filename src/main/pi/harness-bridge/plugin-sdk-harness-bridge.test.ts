@@ -10,7 +10,10 @@ import {
 } from '@quirky/plugin-sdk/harness-bridge'
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import type { z } from 'zod'
-import type { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import type {
+  PINNED_CONTEXT_CONTRACT,
+  RUN_SUMMARY_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
@@ -50,14 +53,20 @@ class Pi {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
   }
 
-  async emit(name: string, event: Record<string, unknown> = {}): Promise<void> {
+  /** The last handler's answer, as Pi takes it. */
+  async emit(name: string, event: Record<string, unknown> = {}): Promise<unknown> {
+    let answer: unknown
     const context = {
+      cwd: '/work',
+      model: { contextWindow: 1000 },
+      getContextUsage: () => ({ tokens: 12.4 }),
       sessionManager: { getSessionFile: () => SESSION_FILE },
       ui: { setStatus: (key: string, text?: string) => this.statuses.set(key, text) }
     }
     for (const listener of this.listeners.get(name) ?? []) {
-      await listener(event, context)
+      answer = await listener(event, context)
     }
+    return answer
   }
 }
 
@@ -114,6 +123,37 @@ it('keeps the socket from the programs the agent runs', async () => {
   await openHost()
   await load(() => {})
   expect(process.env.QUIRKY_HARNESS_BRIDGE).toBeUndefined()
+})
+
+it('answers a Pi hook only while the module is on, and never with a failure', async () => {
+  const host = await openHost()
+  let connected = false
+  let fail = false
+  const pi = await load((bridge) => {
+    bridge.onConnected(() => {
+      connected = true
+    })
+    bridge.hook('context', ({ messages }, run) => {
+      if (fail) {
+        throw new Error('broken')
+      }
+      return { messages: [run, ...messages] }
+    })
+  })
+  await vi.waitFor(() => expect(connected).toBe(true))
+  await expect(pi.emit('context', { messages: [] })).resolves.toEqual({
+    messages: [{ workspace: '/work', windowTokens: 1000, conversationTokens: 12 }]
+  })
+
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  fail = true
+  await expect(pi.emit('context', { messages: [] })).resolves.toBeUndefined()
+  errors.mockRestore()
+
+  fail = false
+  host.on.clear()
+  host.bridge.modulesChanged()
+  await vi.waitFor(async () => expect(await pi.emit('context', { messages: [] })).toBeUndefined())
 })
 
 it('carries a request, a report and the command that follows it', async () => {
@@ -264,5 +304,17 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<Sdk['commands']['show-totals']['params']>().toEqualTypeOf<
     z.infer<Host['commands']['show-totals']['params']>
+  >()
+
+  type SdkContext = HarnessModuleMessages['pinned-context']
+  type HostContext = typeof PINNED_CONTEXT_CONTRACT
+  expectTypeOf<SdkContext['requests']['effective']['params']>().toEqualTypeOf<
+    z.infer<HostContext['requests']['effective']['params']>
+  >()
+  expectTypeOf<SdkContext['requests']['effective']['result']>().toEqualTypeOf<
+    z.infer<HostContext['requests']['effective']['result']>
+  >()
+  expectTypeOf<SdkContext['events']['request-sent']>().toEqualTypeOf<
+    z.infer<HostContext['events']['request-sent']>
   >()
 })

@@ -100,7 +100,7 @@ export class PiRpcSession {
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
     readonly resolvesConfig = false,
-    private readonly harness?: HarnessSession
+    readonly harness?: HarnessSession
   ) {
     this.profile = deps.profile ?? builtInPiRpcProfile()
     const name = this.profile.displayName

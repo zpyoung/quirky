@@ -19,6 +19,7 @@ import {
   sessionId,
   setup
 } from '../rpc-session-adapter.test-fixture'
+import { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { extensionDigest } from './approved-extension-copy'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { planHarnessExtension } from './harness-extension-plan'
@@ -197,6 +198,7 @@ async function openedAfter(earlier: string) {
     scope: { host: 'local', workspace: 'folder-1', session: sessionId, generation: 'process-2' },
     agentName: 'Pi',
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
+    chatContext: new ChatContext(() => openTestJournalHostDatabase(stateDirectory)),
     logger: { warn: () => {}, error: () => {} }
   })
   const chat = { latest: earlier, cleared: [] as string[] }
@@ -231,6 +233,23 @@ it('says that a decision made after the start waits for the next one', async () 
   expect(chat.latest).toContain('the extension changed since you allowed it')
   decide({ changed: undefined })
   expect(chat.latest).toBe('Pi modules are off. Your changes apply when this chat next starts.')
+  session.close()
+})
+
+it('never runs a module that changes requests on an untested build, and names the build', async () => {
+  approved = approved && { ...approved, modules: ['run-summary', 'pinned-context'] }
+  const { session, chat, open } = await openedAfter('')
+  open()
+  expect(session.standing('pinned-context')).toEqual({
+    state: 'off',
+    reason: 'not-tested',
+    build: 'Pi-Bolt 99.0.0 on linux-x64'
+  })
+  expect(chat.latest).toContain(
+    'Pinned context is off because Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
+  )
+  decide({ modules: ['run-summary'] })
+  expect(session.standing('pinned-context')).toEqual({ state: 'off', reason: 'turned-off' })
   session.close()
 })
 

@@ -31,7 +31,7 @@
         "install": "brew install opensec-git/tap/pi-bolt",
         "extension": {
           "entry": "extension/index.mjs",
-          "modules": ["run-summary"]
+          "modules": ["run-summary", "pinned-context"]
         }
       }
     ],

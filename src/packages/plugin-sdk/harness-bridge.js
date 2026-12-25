@@ -47,6 +47,17 @@ const later = (work, delayMs) => {
   return timer
 }
 
+/** What Pi knows about the run; a build that can't say answers null. */
+const runFacts = (context) => {
+  const usage = context?.getContextUsage?.()
+  const whole = (value) => (Number.isFinite(value) && value >= 0 ? Math.round(value) : null)
+  return {
+    workspace: context?.cwd ?? '',
+    windowTokens: whole(context?.model?.contextWindow ?? usage?.contextWindow),
+    conversationTokens: whole(usage?.tokens ?? undefined)
+  }
+}
+
 class HostLink {
   constructor(modules) {
     this.state = processState()
@@ -378,6 +389,15 @@ export function harnessExtension(modules) {
               pi.on(name, (event) => {
                 if (link.isOn(id)) {
                   quietly(() => listener(event))
+                }
+              }),
+            hook: (name, handler) =>
+              pi.on(name, async (event, context) => {
+                try {
+                  return link.isOn(id) ? await handler(event, runFacts(context)) : undefined
+                } catch (error) {
+                  console.error('[quirky] a harness module failed:', error)
+                  return undefined
                 }
               }),
             onConnected: (listener) => link.connected.get(id).push(listener),

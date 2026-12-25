@@ -2,7 +2,10 @@
 // only ever sees values its contract allows.
 
 import type { z } from 'zod'
-import type { HarnessBridgeErrorCode } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type {
+  HarnessBridgeErrorCode,
+  HarnessBridgeScope
+} from '../../../shared/harness-bridge/harness-bridge-frames'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -23,12 +26,16 @@ export class HarnessBridgeError extends Error {
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {
   turnId: string | null
+  scope: HarnessBridgeScope
   /** Aborted when the extension cancels, runs out of time or disconnects. */
   signal: AbortSignal
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
   command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
+  /** One row in the chat that says what the module did last. Every client shows it, phones too;
+   *  null adds none, and corrects one that is there. */
+  note(text: string | null): void
 }
 
 type HostRequest = (params: unknown, call: HostModuleCall) => Promise<unknown>

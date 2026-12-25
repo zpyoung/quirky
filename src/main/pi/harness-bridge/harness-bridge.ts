@@ -42,6 +42,7 @@ export type HarnessBridgeOptions = {
   /** How many of a module's commands nobody has confirmed, whenever that changes. */
   onUnconfirmed: (module: string, waiting: number) => void
   onCommandRefused: (module: string, code: string) => void
+  onNote?: (module: string, text: string | null) => void
   log: (message: string, error?: unknown) => void
   commandDeadlineMs?: number
   connectDeadlineMs?: number
@@ -364,13 +365,11 @@ export class HarnessBridge {
     }
     const { id, name } = frame
     const payload = event.parse(frame.payload)
-    const added = this.options.records.addEvent(this.options.scope.session, {
-      id,
-      module: module.contract.id,
-      name,
-      turnId,
-      payload
-    })
+    const added = this.options.records.addEvent(
+      this.options.scope.session,
+      { id, module: module.contract.id, name, turnId, payload },
+      module.contract.keepLatest?.[name]
+    )
     switch (added) {
       case 'stored':
         this.settleStored(() => event.stored(payload, call))
@@ -404,6 +403,7 @@ export class HarnessBridge {
     const { records, scope } = this.options
     return {
       turnId,
+      scope,
       signal,
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
@@ -411,7 +411,8 @@ export class HarnessBridge {
         this.command(
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
           run
-        )
+        ),
+      note: (text) => this.options.onNote?.(contract.id, text)
     }
   }
 

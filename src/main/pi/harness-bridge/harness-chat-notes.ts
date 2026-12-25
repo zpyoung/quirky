@@ -44,9 +44,9 @@ export class HarnessChatNotes {
       ? [problem]
       : standings.flatMap((standing) => this.standingNote(standing, plan) ?? [])
     if (standings.length === 0) {
-      this.correct(modulesOffNote(agentName))
+      this.correct('harness-modules', modulesOffNote(agentName))
     } else if (notes.length === 0) {
-      this.correct(`${agentName} modules are running.`)
+      this.correct('harness-modules', `${agentName} modules are running.`)
     } else {
       this.write('harness-modules', notes.join(' '))
     }
@@ -56,6 +56,7 @@ export class HarnessChatNotes {
   waitForNextStart(): void {
     this.clearStatusesExcept(new Set())
     this.correct(
+      'harness-modules',
       `${modulesOffNote(this.deps.agentName)} Your changes apply when this chat next starts.`
     )
   }
@@ -78,6 +79,16 @@ export class HarnessChatNotes {
       `harness-refused-${module}`,
       `${name}: ${this.deps.agentName} couldn’t apply an update from Quirky (${code}).`
     )
+  }
+
+  /** A module's own words about what it did last; null only corrects what it said before. */
+  said(module: string, text: string | null): void {
+    const name = harnessModuleContract(module)?.name ?? module
+    if (text === null) {
+      this.correct(`harness-${module}`, `${name}: nothing to add now.`)
+    } else {
+      this.write(`harness-${module}`, `${name}: ${text}`)
+    }
   }
 
   private standingNote(
@@ -103,16 +114,18 @@ export class HarnessChatNotes {
   }
 
   private clearStatusesExcept(running: ReadonlySet<string>): void {
-    for (const { id } of HARNESS_MODULE_CONTRACTS) {
+    for (const { id, name } of HARNESS_MODULE_CONTRACTS) {
       if (!running.has(id)) {
         this.deps.clearStatus(id)
+        this.correct(`harness-${id}`, `${name}: off, so it adds nothing now.`)
       }
     }
   }
 
-  private correct(text: string): void {
-    if (this.written.has('harness-modules')) {
-      this.write('harness-modules', text)
+  /** Says something else in a row that is already there. */
+  private correct(topic: string, text: string): void {
+    if (this.written.has(topic)) {
+      this.write(topic, text)
     }
   }
 

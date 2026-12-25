@@ -3,6 +3,7 @@
 // its message types in the plugin SDK, and its own code in the plugin's extension.
 
 import { z } from 'zod'
+import { contextRequestReportSchema } from '../chat-context/chat-context'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
@@ -31,6 +32,8 @@ export type HarnessModuleContract = {
   requests: Readonly<Record<string, HarnessRequestContract>>
   /** Facts the extension reports; each is stored before it is acknowledged. */
   events: Readonly<Record<string, z.ZodType>>
+  /** How many of an event a chat keeps, for one whose older reports say nothing more. */
+  keepLatest?: Readonly<Record<string, number>>
   commands: Readonly<Record<string, HarnessCommandContract>>
 }
 
@@ -51,7 +54,32 @@ export const RUN_SUMMARY_CONTRACT = {
   }
 } as const satisfies HarnessModuleContract
 
-export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [RUN_SUMMARY_CONTRACT]
+const tokens = count.nullable()
+
+export const PINNED_CONTEXT_CONTRACT = {
+  id: 'pinned-context',
+  name: 'Pinned context',
+  access: 'write',
+  needs: ['turn-context', 'request-options'],
+  requests: {
+    /** The text for the request about to be sent, asked for each one so a change is never late. */
+    effective: {
+      params: z.object({ windowTokens: tokens, conversationTokens: tokens }),
+      result: z.object({
+        text: z.string().nullable(),
+        entries: z.array(z.object({ id: z.string(), revision: z.string() }))
+      })
+    }
+  },
+  events: { 'request-sent': contextRequestReportSchema },
+  keepLatest: { 'request-sent': 20 },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
+  RUN_SUMMARY_CONTRACT,
+  PINNED_CONTEXT_CONTRACT
+]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
   return HARNESS_MODULE_CONTRACTS.find((contract) => contract.id === id)
