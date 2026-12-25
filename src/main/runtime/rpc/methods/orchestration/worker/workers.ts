@@ -5,6 +5,7 @@ import { startLocalWorker } from './local-worker-start'
 import { decideWorkerStartMode } from '../../orchestration-worker-start-mode'
 import { resolveHostChatStart } from '../../agent-launch-chat-engine'
 import { isChatProviderAgent } from '../../../../../../shared/chat-provider'
+import { chargeWorkerStart } from './worker-start-loop-charge'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import { assertHelperStartScope, resolveWorkerStartRun } from './worker-start-authority'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
@@ -37,10 +38,13 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     name: 'orchestration.workerStart',
     permission: 'workspace',
     params: WorkerStartParams,
-    handler: async (
-      requested,
-      { runtime, orchestrationMutation, orchestrationCompatibilityEvidence, orchestrationCaller }
-    ) => {
+    handler: async (requested, context) => {
+      const {
+        runtime,
+        orchestrationMutation,
+        orchestrationCompatibilityEvidence,
+        orchestrationCaller
+      } = context
       const db = runtime.getOrchestrationDb()
       const prior = requested.retryOf ? db.getWorkerDispatch(requested.retryOf) : null
       const priorContext = requested.retryOf ? db.getDispatchContextById(requested.retryOf) : null
@@ -127,7 +131,8 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
         })
         return receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
       }
-      const receipt = await startLocalWorker({
+      const charge = await chargeWorkerStart(context, db, params)
+      const receipt = await charge(startLocalWorker, {
         params: { ...params, timeoutMs: readinessTimeoutMs },
         runtime,
         db,

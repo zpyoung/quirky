@@ -19,6 +19,7 @@
  * harmless, and does nothing to reunite a caller with a surface a dead attempt left behind.
  */
 
+import { randomUUID } from 'node:crypto'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch-runtime-capability'
 import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../shared/agent-launch-operation'
@@ -37,6 +38,12 @@ import { currentBotSession } from '../../../avatar/avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from '../../../avatar/avatar-rpc-port'
 import { getBotServices } from '../../../bots/bot-services'
 import { recordBotWorkerLaunch } from '../../../bots/bot-worker-launch'
+import {
+  chargeDirectStart,
+  launchedAddress,
+  noteStarted
+} from '../../../fork-loops/loop-direct-starts'
+import type { NestedRun } from '../../../fork-loops/loop-nested-work'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
@@ -145,6 +152,7 @@ async function runAgentLaunch(
   intent: ExecutableAgentLaunchIntent,
   context: RpcContext,
   view: AgentLaunchView,
+  charge: NestedRun | null,
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
   const callerNavigationId = agentLaunchCallerNavigationId(intent.target, context)
@@ -171,6 +179,9 @@ async function runAgentLaunch(
     ...(callerRendersLaunchedChat(context, intent.agent) ? {} : { callerRendersStructured: false }),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: (surface) => {
+      if (charge) {
+        noteStarted(charge, launchedAddress(surface))
+      }
       if (botSession !== null) {
         const bots = getBotServices(context.runtime)?.runtime
         if (bots !== undefined) {
@@ -213,11 +224,21 @@ function runLegacyAgentLaunch(
   context: RpcContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(await resolveUnlaunchedAgentIntent(params, context.runtime, null), context, {
-      early: null,
-      presentation: params.presentation
-    })
+  const execute = async () => {
+    const intent = await resolveUnlaunchedAgentIntent(params, context.runtime, null)
+    const charge = await chargeLaunch(context, randomUUID(), intent, params)
+    try {
+      return await runAgentLaunch(
+        intent,
+        context,
+        { early: null, presentation: params.presentation },
+        charge
+      )
+    } catch (error) {
+      releaseCharge(charge, launchFailureWithoutEffectsCode(error, intent.target.kind))
+      throw error
+    }
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const { repo, repoHostId } = params.target.create
     return context.runtime.dedupeWorktreeCreate(
@@ -227,6 +248,24 @@ function runLegacyAgentLaunch(
     )
   }
   return execute()
+}
+
+function chargeLaunch(
+  context: RpcContext,
+  launchId: string,
+  intent: ExecutableAgentLaunchIntent,
+  { sessionOptions }: AgentLaunchWireParams
+): Promise<NestedRun | null> {
+  const model = sessionOptions?.model ?? null
+  return chargeDirectStart(context, { launchId, agent: intent.agent, model })
+}
+
+function releaseCharge(charge: NestedRun | null, failedWithoutEffects: string | null): void {
+  if (failedWithoutEffects === null) {
+    charge?.lost()
+  } else {
+    charge?.notStarted()
+  }
 }
 
 type ActiveAgentLaunch = {
@@ -300,16 +339,18 @@ async function executeAdmittedAgentLaunch(
   view: AgentLaunchView
 ): Promise<AgentLaunchResult> {
   let intent: ExecutableAgentLaunchIntent
+  let charge: NestedRun | null
   try {
     intent = await resolveUnlaunchedAgentIntent(params, context.runtime, view.early)
+    charge = await chargeLaunch(context, params.operationId, intent, params)
   } catch (error) {
-    await settleQuietly(admission.fail(agentLaunchFailureCode(error)))
+    await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
   let result: AgentLaunchResult
   try {
-    result = await runAgentLaunch(intent, context, view, {
+    result = await runAgentLaunch(intent, context, view, charge, {
       attachOperationId: admission.attachOperationId,
       callerKey: admission.callerKey,
       terminalSpawn,
@@ -324,6 +365,7 @@ async function executeAdmittedAgentLaunch(
       intent.target.kind,
       terminalSpawn
     )
+    releaseCharge(charge, failedWithoutEffects)
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))
     }
