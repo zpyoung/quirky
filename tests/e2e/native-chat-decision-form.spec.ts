@@ -10,7 +10,7 @@ import {
   showChatTab,
   tabTo
 } from './helpers/decision-card-chat'
-import { capture } from './helpers/plugin-agent-chat-steps'
+import { capture, expectReply } from './helpers/plugin-agent-chat-steps'
 import { expect } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForSessionReady } from './helpers/store'
@@ -120,6 +120,8 @@ test('a form in the panel is filled in, corrected and submitted once by keyboard
     await expect(answerRows(chat)).toContainText('My answer to "Latest plan": Use this plan')
     await expect(composerText(chat)).toHaveText('Keep this draft')
     await capture(page, testInfo, 'decision-form-answered')
+    // A quit in the middle of a turn opens the offer to resume it over the restored chat.
+    await expectReply(chat, 'Stub reply.')
 
     await session.close(app)
     app = undefined

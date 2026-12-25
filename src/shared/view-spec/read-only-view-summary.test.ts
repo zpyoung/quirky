@@ -140,7 +140,7 @@ describe('readOnlyViewSummary', () => {
     })
   })
 
-  it('still names the choices of a card with a kind of content this build does not know', () => {
+  it('still names a card and its choices with a kind of content this build does not know', () => {
     const newer = ({ title, root }: ViewSpec) => ({
       title,
       root: { type: 'stack', children: [{ type: 'hologram', children: [root] }] }
@@ -150,6 +150,7 @@ describe('readOnlyViewSummary', () => {
       content: newer(action),
       interaction: stored(action).interaction
     })
+    expect(choice.title).toBe(action.title)
     expect(choice.root.children).toEqual([
       callout(action.interaction?.text ?? ''),
       { type: 'kv', props: { items: [{ key: 'Options', value: 'Lazy-load zxcvbn / Keep it' }] } },

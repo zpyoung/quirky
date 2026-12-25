@@ -1,7 +1,13 @@
 import type { StoredViewInteraction, ViewReplyField } from './view-interaction-types'
 import { asFieldQuestion, viewControls, type ViewControls } from './view-reply-validation'
 import { isPlainObject } from './view-spec-check-state'
-import { MAX_NODES, type ViewFieldQuestion, type ViewNode, type ViewSpec } from './view-spec-types'
+import {
+  MAX_NODES,
+  MAX_TITLE_LENGTH,
+  type ViewFieldQuestion,
+  type ViewNode,
+  type ViewSpec
+} from './view-spec-types'
 import { checkViewSpec } from './view-spec-validation'
 
 const ANSWER_IN_CHAT = 'Answer in a message. This card cannot take an answer here.'
@@ -9,7 +15,7 @@ const CLOSED = 'This question is closed.'
 const NO_TITLE = 'Decision'
 
 export type InteractiveViewSummaryInput = {
-  /** The stored spec payload, parsed; of one this build cannot check, only its choices are read. */
+  /** The stored spec payload, parsed. Unchecked content gives only its title and choices. */
   content: unknown
   interaction: StoredViewInteraction
   title?: string
@@ -76,6 +82,12 @@ function rowsNode(items: KeyValue[]): ViewNode {
   return { type: 'kv', props: { items } }
 }
 
+/** The title of content this build cannot check, unless it is one no spec may have. */
+function legibleTitle(content: unknown): string | undefined {
+  const title = isPlainObject(content) ? content.title : undefined
+  return typeof title === 'string' && title.length <= MAX_TITLE_LENGTH ? title.trim() : undefined
+}
+
 /** The choices named in content this build cannot check, such as a card with a newer kind of node. */
 function legibleControls(content: unknown): ViewControls {
   const found: ViewControls = { actions: [], questions: [] }
@@ -108,7 +120,9 @@ export function readOnlyViewSummary(input: InteractiveViewSummaryInput): ViewSpe
   const { interaction } = input
   const { reply } = interaction
   const checked = checkViewSpec(input.content)
-  const title = checked.ok ? checked.spec.title : input.title?.trim() || NO_TITLE
+  const title = checked.ok
+    ? checked.spec.title
+    : input.title?.trim() || legibleTitle(input.content) || NO_TITLE
   const standing = callout(input.closed ? CLOSED : ANSWER_IN_CHAT)
   const textOnly: ViewSpec = {
     title,

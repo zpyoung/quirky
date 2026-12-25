@@ -10,6 +10,7 @@ import type { PanelLinkOpener } from './panel-link-opening'
 import type { WorkspaceImage } from './view-render/view-runtime'
 import { VisualItemCard } from './VisualItemCard'
 import { latestVisualsNewestFirst } from '../../../../../shared/view-spec/visual-item-spec'
+import { visualItemTitle } from '../../../../../shared/view-spec/visual-item-title'
 import './panels.css'
 
 export type VisualPanelProps = {
@@ -91,7 +92,7 @@ export function VisualPanel({
                   onClick={() => setPicked(item.body.viewId)}
                 >
                   <span className="native-chat-panel-clip">
-                    {item.body.title ?? item.body.viewId}
+                    {visualItemTitle(item.body) ?? item.body.viewId}
                   </span>
                   {item.body.closed === true && (
                     <Badge variant="outline">

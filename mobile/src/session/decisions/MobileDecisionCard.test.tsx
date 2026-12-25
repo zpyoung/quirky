@@ -264,7 +264,7 @@ describe('a decision this phone cannot answer', () => {
   it.each([
     ['the summary a host sends a client without the controls', undefined],
     ['content a newer host wrote', 'hologram']
-  ])('reads %s with its question and choices, and draws no control', (_label, wrapper) => {
+  ])('reads %s with its title, question and choices, and draws no control', (_label, wrapper) => {
     const { connected } = decisionHost()
     const { interaction, spec } = decisionItem(ACTION).body
     const content = JSON.parse(spec.head)
@@ -280,6 +280,7 @@ describe('a decision this phone cannot answer', () => {
     expect(card.controls()).toEqual([])
     expect(card.words()).toEqual(
       expect.arrayContaining([
+        ACTION.title,
         ACTION.interaction!.text,
         'Lazy-load zxcvbn / Keep it',
         'Answer in a message. This card cannot take an answer here.'
@@ -346,7 +347,7 @@ describe('a decision sent shortened', () => {
     )
     expect(card.controls()).toEqual([])
     expect(card.words()).toEqual(
-      expect.arrayContaining([ACTION.interaction!.text, 'Loading the whole card…'])
+      expect.arrayContaining([ACTION.title, ACTION.interaction!.text, 'Loading the whole card…'])
     )
 
     await act(async () => deliver(whole))
