@@ -4,9 +4,17 @@ import {
   decisionReasonSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import { CALL_WINDOW_MS, isDue, LONGEST_WAIT_MS } from '../experiments/experiment-run'
+import { CALL_WINDOW_MS, isDue } from '../experiments/experiment-run'
 import type { LaunchReply } from '../experiments/trial-ports'
 import { brokenTrialLimit } from '../experiments/trial-result'
+import {
+  amountOrNull,
+  answerOr,
+  ENDED_WAIT_MS,
+  isGivenUp,
+  POLL_MS,
+  retryAfter
+} from '../experiments/trial-settlement'
 import type { SendChange } from '../records/evaluation-records'
 import { draftDigestOf } from './attempt-events'
 import { NO_USAGE, type OperationUsage } from './search-budget'
@@ -37,12 +45,6 @@ import {
 import type { SearchState } from './search-state'
 import { isJudgedByWorker, sessionProblem } from './worker-independence'
 
-const POLL_MS = 15_000
-const FIRST_RETRY_MS = 10_000
-/** How long ended work may go without its whole usage. */
-const ENDED_WAIT_MS = 86_400_000
-/** After a night asleep the time is long over, and one failed look proves little. */
-const LOOKS_BEFORE_GIVING_UP = 3
 /** An objective counts in millionths of this. A charge in anything else is unknown. */
 const CURRENCY = 'USD'
 
@@ -51,22 +53,6 @@ type Progress = SearchProgress<SearchOutput>
 export type PreparedRequest = { request: SearchRequest; artifact: JsonValue }
 
 const UNKNOWN = { status: 'unknown' } as const
-
-async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
-  try {
-    return await call()
-  } catch {
-    return otherwise
-  }
-}
-
-function retryAfter(failures: number): number {
-  return Math.min(LONGEST_WAIT_MS, FIRST_RETRY_MS * 2 ** Math.max(0, failures - 1))
-}
-
-function isGivenUp(now: number, giveUpAt: number, failures: number): boolean {
-  return now >= giveUpAt && failures >= LOOKS_BEFORE_GIVING_UP
-}
 
 function start(
   { worker, scorer }: SearchPorts,
@@ -253,9 +239,6 @@ async function lookUpStart(
     }
   })
 }
-
-const amountOrNull = (value: number | null): number | null =>
-  value !== null && Number.isSafeInteger(value) && value >= 0 ? value : null
 
 function usageOf(progress: Progress): OperationUsage {
   const cost = progress.status === 'unknown' ? null : progress.cost
