@@ -28,6 +28,8 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'reviewNotes.status',
   'approvedRequirements.list',
   'approvedRequirements.read',
+  'workEvidence.list',
+  'workEvidence.read',
   'workspaceTabs.find',
   ...LIVE_RESOURCE_READS,
   'resourceCatalog.list',

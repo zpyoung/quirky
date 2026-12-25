@@ -12629,6 +12629,7 @@
             "agentHarnessRun": "Add a chat agent that runs a program on this computer, once you allow it",
             "chatViewAppCode": "Add a chat view that runs as Quirky app code with full access, once you allow it",
             "approvedRequirementsRead": "Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything",
+            "workEvidenceRead": "Read what became of the work in every chat of approved projects: which checks passed, the pull requests, how each attempt ended and, where you allow it in Observe, cost and activity. It gets no messages, prompts, commands or file names",
             "workspaceTabsOpen": "Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",

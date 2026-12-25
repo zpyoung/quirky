@@ -125,6 +125,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.approvedRequirementsRead',
         'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything'
       )
+    case 'workEvidence:read':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.workEvidenceRead',
+        'Read what became of the work in every chat of approved projects: which checks passed, the pull requests, how each attempt ended and, where you allow it in Observe, cost and activity. It gets no messages, prompts, commands or file names'
+      )
     case 'workspaceTabs:open':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.workspaceTabsOpen',

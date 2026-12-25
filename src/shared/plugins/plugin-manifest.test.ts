@@ -315,6 +315,7 @@ it('lets a plugin review picked items only with the contract, the permission and
 it.each([
   ['read what a project is doing', 'projectActivity', 'projectActivity:read'],
   ['read approved requirements', 'approvedRequirements', 'approvedRequirements:read'],
+  ['read what became of chats', 'workEvidence', 'workEvidence:read'],
   ['open tabs in a workspace', 'workspaceTabs', 'workspaceTabs:open']
 ])('lets a plugin %s only with the contract and the permission', (_name, contract, kind) => {
   const reader = {

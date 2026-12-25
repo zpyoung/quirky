@@ -11,6 +11,7 @@ import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { ApprovedRequirementsPort } from './plugin-approved-requirements'
+import type { WorkEvidencePort } from './plugin-work-evidence'
 import type { ReviewNotesPort } from './plugin-review-notes'
 import type { LoopStartsPort } from './plugin-reviewed-starts'
 import type { SessionsPort } from './plugin-sessions'
@@ -69,6 +70,7 @@ export type PluginServiceOptions = {
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
   approvedRequirements?: ApprovedRequirementsPort
+  workEvidence?: WorkEvidencePort
   workspaceTabs?: WorkspaceTabsPort
   agentUsage?: AgentUsagePort
   checkRuns?: CheckRunsPort

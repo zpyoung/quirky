@@ -57,6 +57,7 @@
     "./test": "./test.js",
     "./trajectory": "./trajectory.js",
     "./trajectory-fingerprint": "./trajectory-fingerprint.js",
-    "./trajectory-fixtures": "./trajectory-fixtures.js"
+    "./trajectory-fixtures": "./trajectory-fixtures.js",
+    "./work-evidence-fixtures": "./work-evidence-fixtures.js"
   }
 }

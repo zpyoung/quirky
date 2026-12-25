@@ -18,6 +18,7 @@ const SOURCE_CAPABILITIES = {
   projectActivity: 'projectActivity:read',
   reviewNotes: 'reviewNotes:add',
   approvedRequirements: 'approvedRequirements:read',
+  workEvidence: 'workEvidence:read',
   workspaceTabs: 'workspaceTabs:open'
 } as const satisfies Record<string, PluginCapabilityKind>
 

@@ -481,6 +481,7 @@ describe('admitted plugin host calls', () => {
     ['plugin', 'reviewNotes.status'],
     ['paired-device', 'approvedRequirements.read'],
     ['plugin', 'approvedRequirements.list'],
+    ['paired-device', 'workEvidence.read'],
     ['paired-device', 'workspaceTabs.find']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()
@@ -508,6 +509,7 @@ describe('admitted plugin host calls', () => {
           languageNavigation: 1,
           reviewNotes: 1,
           approvedRequirements: 1,
+          workEvidence: 1,
           workspaceTabs: 1
         }
       },

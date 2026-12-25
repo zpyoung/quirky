@@ -3,6 +3,11 @@ import {
   type ApprovedRequirementsMethod,
   type ApprovedRequirementsPort
 } from './plugin-approved-requirements'
+import {
+  PluginWorkEvidence,
+  type WorkEvidenceMethod,
+  type WorkEvidencePort
+} from './plugin-work-evidence'
 import type { PluginAuditLog } from './plugin-audit-log'
 import { type CaptureMethod, PluginCaptures } from './plugin-captures'
 import { PluginChildTasks } from './plugin-child-task-owner'
@@ -222,6 +227,16 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
   }
 }
 
+function asWorkEvidenceMethod(method: string): WorkEvidenceMethod | null {
+  switch (method) {
+    case 'workEvidence.list':
+    case 'workEvidence.read':
+      return method
+    default:
+      return null
+  }
+}
+
 function asWorkspaceTabsMethod(method: string): WorkspaceTabsMethod | null {
   switch (method) {
     case 'workspaceTabs.find':
@@ -247,6 +262,7 @@ export type GenericHostPorts = {
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
   approvedRequirements?: ApprovedRequirementsPort
+  workEvidence?: WorkEvidencePort
   workspaceTabs?: WorkspaceTabsPort
   projectGrants?: ProjectGrantsSource
   projectWithdrawals?: () => ProjectWithdrawals
@@ -277,6 +293,7 @@ export type WorkspaceSourceOwners = {
   activity: PluginProjectActivity
   notes: PluginReviewNotes
   requirements: PluginApprovedRequirements
+  evidence: PluginWorkEvidence
   tabs: PluginWorkspaceTabs
 }
 
@@ -291,6 +308,7 @@ export const workspaceSourceOwners = (
   activity: ports?.projectActivity ?? new PluginProjectActivity(),
   notes: new PluginReviewNotes(catalog, ports),
   requirements: new PluginApprovedRequirements(catalog, ports),
+  evidence: new PluginWorkEvidence(catalog, ports),
   tabs: new PluginWorkspaceTabs(catalog, ports)
 })
 
@@ -329,6 +347,7 @@ export function isGenericHostContractMethod(method: string): boolean {
     asLanguageMethod(method) !== null ||
     asReviewNoteMethod(method) !== null ||
     asApprovedRequirementsMethod(method) !== null ||
+    asWorkEvidenceMethod(method) !== null ||
     asWorkspaceTabsMethod(method) !== null
   )
 }
@@ -430,6 +449,10 @@ export function dispatchGenericHostContractMethod(
   const requirementsMethod = asApprovedRequirementsMethod(method)
   if (requirementsMethod) {
     return deps.requirements.dispatch(plugin, requirementsMethod, input, check)
+  }
+  const evidenceMethod = asWorkEvidenceMethod(method)
+  if (evidenceMethod) {
+    return deps.evidence.dispatch(plugin, evidenceMethod, input, check)
   }
   const tabsMethod = asWorkspaceTabsMethod(method)
   if (tabsMethod) {
