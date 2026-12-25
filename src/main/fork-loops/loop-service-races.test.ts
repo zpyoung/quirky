@@ -15,6 +15,7 @@ import {
   type WorkerScript
 } from './loop-race.test-support'
 import { heldBack, PERSON, serve } from './loop-racing-service.test-support'
+import { scriptedAssessor } from './loop-rubric.test-support'
 import { codeOf } from './loop-service.test-support'
 
 afterEach(() => {
@@ -86,6 +87,55 @@ describe('a race someone asks for', () => {
     // once while it competed, and once more in the loop's own files
     expect(own.map(({ request }) => request.kind)).toEqual(['check', 'check'])
     expect(h.service.get(LOOP)?.race).toMatchObject({ id: race?.id, state: 'applied' })
+  })
+
+  it('leaves its result to the critic, and asks before the loop works on an objection', async () => {
+    const agents: LoopConfig['agents'] = {
+      version: 1,
+      exploration: 'keep-going',
+      pool: [],
+      maxChanges: 4,
+      critic: {
+        agent: 'claude',
+        model: 'opus',
+        artifacts: [{ id: 'diff', kind: 'diff' }],
+        maxRounds: 2
+      }
+    }
+    const requirement = 'Explain the answer'
+    const critic = scriptedAssessor([
+      {
+        objections: [
+          { claim: 'No reason.', requirement, artifact: 'diff', quote: '+without a reason' }
+        ]
+      },
+      {
+        objections: [],
+        earlier: [
+          { finding: 'r1-1', state: 'fixed', artifact: 'diff', quote: '+because it adds up' }
+        ]
+      }
+    ])
+    const world = aimingWorld(
+      [triesSomething, ({ write }) => write('goal.txt', 'yes\nwithout a reason\n')],
+      { agents }
+    )
+    const h = serve(world, { actsOnPlans: { critic } })
+    await h.workOnce()
+    await h.ask()
+    await h.until(() => h.row().state === 'paused' && h.latestRace()?.state === 'applied')
+    expect(world.workspace.read('goal.txt')).toContain('without a reason')
+    expect(h.row().pauseReason).toBe('ask-before-next')
+
+    h.steps.push(() => {
+      world.workspace.write('goal.txt', 'yes\nbecause it adds up\n')
+      return { kind: 'settled', settledAt: h.evidence.now() }
+    })
+    await h.service.resume(LOOP, {}, PERSON)
+    await h.until(() => h.row().state === 'completed')
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[1]?.prompt).toContain('No reason.')
+    expect(critic.run).toHaveBeenCalledTimes(2)
   })
 
   it('takes its turn at once while the loop waits for its interval', async () => {

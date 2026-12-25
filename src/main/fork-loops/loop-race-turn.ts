@@ -17,7 +17,7 @@ import type { LoopRaces, RacePausedFor } from './loop-races'
 
 type LoopRaceDecision = { loop: StoredLoop; input: DecideNextInput; action: LoopAction }
 
-export type LoopRaceHold = Extract<LoopAction, { kind: 'wait' }>
+export type LoopRaceHold = Extract<LoopAction, { kind: 'wait' | 'pause' }>
 
 type RacePause = { kind: 'pause'; reason: PauseReason; detail?: string }
 
@@ -35,7 +35,7 @@ export type LoopRaceTurnEnd =
   { kind: 'go-on'; hasNewFiles: boolean } | RacePause
 
 const PROCEED = { kind: 'proceed' } as const
-const WAITS_FOR_ANSWER = { kind: 'pause', reason: 'ask-before-next' } as const
+const ASKS_BEFORE_NEXT = { kind: 'pause', reason: 'ask-before-next' } as const
 
 function pauseOf(paused: RacePausedFor | null): RacePause | null {
   return paused?.pauseReason
@@ -67,6 +67,9 @@ function leavesRoomForRace(action: LoopAction): boolean {
 
 /** Takes a loop's races at the boundary between two of its iterations. */
 export class LoopRaceTurns {
+  /** Loops whose last turn was a race that changed their files. */
+  private readonly hasNewFiles = new Set<string>()
+
   constructor(
     private readonly deps: {
       races: Pick<
@@ -90,16 +93,27 @@ export class LoopRaceTurns {
   concerns({ id, config }: StoredLoop): boolean {
     const { races } = this.deps
     return (
-      config.race !== undefined || races.openRace(id) !== null || races.takenBackFrom(id) !== null
+      config.race !== undefined ||
+      races.openRace(id) !== null ||
+      races.takenBackFrom(id) !== null ||
+      this.hasNewFiles.has(id)
     )
   }
 
   /**
-   * The wait that keeps a due race from starting while someone uses the loop's terminal, as an
-   * iteration would wait: the files they change meanwhile would keep its result from being applied.
+   * What keeps the next turn from starting. A race was the turn a person had agreed to, so a loop that
+   * asks before each one asks again after it. And a due race waits while someone uses the loop's
+   * terminal, as an iteration would: files they change meanwhile keep its result from being applied.
    */
   holdBefore({ loop, input, action }: LoopRaceDecision): LoopRaceHold | null {
     const { races } = this.deps
+    if (
+      action.kind === 'start-iteration' &&
+      loop.config.askBeforeNext &&
+      this.hasNewFiles.has(loop.id)
+    ) {
+      return ASKS_BEFORE_NEXT
+    }
     const mayStart =
       races.nextToRun(loop.id) !== null ||
       (stallOf(action) !== null && races.mayRaceOnStall(loop.id) && this.isMeasuredStall(loop))
@@ -117,6 +131,7 @@ export class LoopRaceTurns {
 
   /** Puts down a race that the loop could not take up before it paused. */
   loopPaused(loopId: string): void {
+    this.hasNewFiles.delete(loopId)
     this.deps.races.putDown(loopId, RACE_REASONS['loop-paused'])
   }
 
@@ -126,7 +141,7 @@ export class LoopRaceTurns {
     const open = races.openRace(loop.id)
     if (open && isRaceWaiting(open)) {
       const startsWork = action.kind === 'start-iteration' || action.kind === 'retry-crashed'
-      return startsWork ? WAITS_FOR_ANSWER : PROCEED
+      return startsWork ? ASKS_BEFORE_NEXT : PROCEED
     }
     const next = races.nextToRun(loop.id)
     const race =
@@ -164,6 +179,7 @@ export class LoopRaceTurns {
   ): Promise<LoopRaceTurnEnd> {
     const ended = await this.deps.races.run(race.id, { ...control, source })
     if (ended.state === 'applied') {
+      this.hasNewFiles.add(race.loopId)
       return { kind: 'go-on', hasNewFiles: true }
     }
     // a stop, a pause or the app closing decides what comes next, whatever the race came to
@@ -171,7 +187,7 @@ export class LoopRaceTurns {
       return { kind: 'go-on', hasNewFiles: false }
     }
     if (isRaceWaiting(ended)) {
-      return WAITS_FOR_ANSWER
+      return ASKS_BEFORE_NEXT
     }
     // a person cancelled it, so the loop stays paused even if it ran before
     const isCancelled = ended.state === 'cancelled'
