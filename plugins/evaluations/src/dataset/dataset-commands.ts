@@ -448,11 +448,11 @@ export async function changeDatasets(
           return { number: partitions.freeze(input.partitions, by).number }
         case 'delete-unreadable': {
           // Asked again with nothing to wait for in between, because the key may be back.
-          const { keyIsLost } = await EvaluatorVault.open(context.secrets, holdsSealedCases(db))
-          if (!keyIsLost) {
+          const lostVault = await EvaluatorVault.open(context.secrets, holdsSealedCases(db))
+          if (!lostVault.keyIsLost) {
             throw new DatasetProblem('key_not_lost')
           }
-          for (const id of deleteUnreadableCases(db)) {
+          for (const id of deleteUnreadableCases(db, lostVault)) {
             await workspaces.close(id)
           }
           return { ok: true }

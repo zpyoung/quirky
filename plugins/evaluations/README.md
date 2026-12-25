@@ -713,8 +713,10 @@ project, so it deletes in all of them:
 - private case revisions, with their checks, history and exposures,
 - freezes that held one,
 - experiments that used one, with their results,
-- experiments and trade-offs that were added or changed while any project had one, with their recorded
-  attempts and open folders, including work in a folder that wasn't taken,
+- experiments, searches, improvements and trade-offs that were added or changed while any project had
+  one, with their recorded attempts and open folders, including work in a folder that wasn't taken,
+- proposals that wait for a search or an experiment deleted this way,
+- all analyses of a project where one of them can't be read, because looking for patterns makes new ones,
 - unfinished experiments of a project whose sealed withdrawals can't be read, because one may be about
   them, and
 - comparisons that used one or were added while any project had one, with their reviews, decisions and
