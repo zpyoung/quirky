@@ -18,6 +18,7 @@ import {
   registerProviderCommands,
   type OpenedPluginContext
 } from './worker-providers'
+import { readCopyChoices, saveStageCopies } from './worker-frozen-inputs'
 import { reportRunChanges } from './worker-live-runs'
 import { dispatchPipelineTools } from './worker-tools'
 import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
@@ -103,7 +104,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'runs',
         'run-detail',
         'settings',
-        'test-commands'
+        'test-commands',
+        'exact-copies'
       ]),
       id: z.string().optional(),
       scopeId: z.string().optional(),
@@ -126,6 +128,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         scopeId: input.scopeId,
         workspaceId: input.workspaceId
       })
+    }
+    if (input.view === 'exact-copies') {
+      return await readCopyChoices(context, projectKey)
     }
     if (input.view === 'overview') {
       const workstreams = await checkWorkstreamsAvailable(context, projectKey)
@@ -212,6 +217,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.saveYaml',
         'definition.saveDefinition',
         'definition.setHandoff',
+        'definition.setHandoffCopies',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
@@ -275,10 +281,12 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           id: z.string().parse(p.id),
           stageId: z.string().parse(p.stageId),
           side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
-          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          change: { policy: stageHandoffPolicySchema.nullable().parse(p.policy) },
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject
         })
+      case 'definition.setHandoffCopies':
+        return saveStageCopies(library, projectKey, p, caller.subject)
       case 'definition.archive':
         return library.archive(projectKey, {
           id: z.string().parse(p.id),

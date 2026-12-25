@@ -2,8 +2,7 @@ import {
   PIPELINE_ID_REGEX,
   validateLibraryDefaults,
   type PipelineDefinition,
-  type PipelineValidationIssue,
-  type StageHandoff
+  type PipelineValidationIssue
 } from '../domain/pipeline-schema'
 import {
   definitionYamlPath,
@@ -18,7 +17,8 @@ import {
   applyPipelinePatchToYaml,
   diffYamlRevisions,
   parsePipelineYaml,
-  withStageHandoffPolicy,
+  withStageHandoffChange,
+  type StageHandoffChange,
   type StageHandoffPlace
 } from '../domain/pipeline-yaml'
 import type { TierOverrides } from '../domain/model-families'
@@ -295,13 +295,13 @@ export class DefinitionLibrary {
     projectKey: string,
     input: StageHandoffPlace & {
       id: string
-      policy: StageHandoff['policy'] | null
+      change: StageHandoffChange
       expectedRevision: number
       actor: string
     }
   ): StoredDefinition {
     const current = this.get(projectKey, input.id)
-    const rawYaml = current && withStageHandoffPolicy(current.rawYaml, input, input.policy)
+    const rawYaml = current && withStageHandoffChange(current.rawYaml, input, input.change)
     if (!rawYaml) {
       throw new LibraryError('not_found', `Stage "${input.stageId}" not found.`)
     }

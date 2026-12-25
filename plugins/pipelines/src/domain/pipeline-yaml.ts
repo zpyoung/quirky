@@ -1,6 +1,8 @@
 import { Document, isMap, isNode, isSeq, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
+import type { HandoffResourceRef } from '@quirky/plugin-sdk/handoff'
 import {
   pipelineDefinitionSchema,
+  stageHandoffResourceSchema,
   validatePipelineDefinition,
   type PipelineDefinition,
   type StageHandoff,
@@ -193,13 +195,8 @@ export function withPipelineFields(
 
 export type StageHandoffPlace = { stageId: string; side: 'stage' | 'agent' | 'check' | 'fix' }
 
-/** Changes only one stage's handoff policy, and keeps the inputs approved beside it. */
-export function withStageHandoffPolicy(
-  rawYaml: string,
-  { stageId, side }: StageHandoffPlace,
-  policy: StageHandoff['policy'] | null
-): string | null {
-  const doc = parseDocument(rawYaml)
+/** Where one side of a stage is in the file, or null when the file doesn't write it out. */
+function placeOf(doc: Document, { stageId, side }: StageHandoffPlace): (string | number)[] | null {
   const stages = doc.get('stages', true)
   const index = isSeq(stages)
     ? stages.items.findIndex(
@@ -207,7 +204,18 @@ export function withStageHandoffPolicy(
       )
     : -1
   const place = ['stages', index, ...(side === 'stage' ? [] : ['rounds', side])]
-  if (index === -1 || !isMap(doc.getIn(place, true))) {
+  return index !== -1 && isMap(doc.getIn(place, true)) ? place : null
+}
+
+/** Changes only one stage's handoff policy, and keeps the inputs approved beside it. */
+function withStageHandoffPolicy(
+  rawYaml: string,
+  side: StageHandoffPlace,
+  policy: StageHandoff['policy'] | null
+): string | null {
+  const doc = parseDocument(rawYaml)
+  const place = placeOf(doc, side)
+  if (!place) {
     return null
   }
   if (policy === null) {
@@ -218,6 +226,63 @@ export function withStageHandoffPolicy(
     doc.setIn([...place, 'handoff'], doc.createNode({ policy }))
   }
   return doc.toString({ lineWidth: 0 })
+}
+
+const nameOf = ({ provider, id, revision, digest }: HandoffResourceRef): string =>
+  JSON.stringify([provider, id, revision, digest])
+
+/** Changes only the inputs approved for one stage. What stays keeps its place and its comments. */
+function withStageHandoffResources(
+  rawYaml: string,
+  side: StageHandoffPlace,
+  resources: readonly HandoffResourceRef[]
+): string | null {
+  const doc = parseDocument(rawYaml)
+  const stage = placeOf(doc, side)
+  if (!stage || !isMap(doc.getIn([...stage, 'handoff'], true))) {
+    return null
+  }
+  const place = [...stage, 'handoff', 'resources']
+  if (resources.length === 0) {
+    doc.deleteIn(place)
+    return doc.toString({ lineWidth: 0 })
+  }
+  const list = doc.getIn(place, true)
+  if (!isSeq(list)) {
+    doc.setIn(place, doc.createNode(resources))
+    return doc.toString({ lineWidth: 0 })
+  }
+  const added = new Map(resources.map((resource) => [nameOf(resource), resource]))
+  list.items = list.items.filter((item) => {
+    const before = isMap(item)
+      ? stageHandoffResourceSchema.safeParse(nodeToJs(doc, item)).data
+      : undefined
+    const kept = before && added.get(nameOf(before))
+    if (!isMap(item) || !kept) {
+      return false
+    }
+    if (kept.required !== before.required) {
+      item.set('required', kept.required)
+    }
+    return added.delete(nameOf(kept))
+  })
+  list.items.push(...[...added.values()].map((resource) => doc.createNode(resource)))
+  return doc.toString({ lineWidth: 0 })
+}
+
+export type StageHandoffChange =
+  | { policy: StageHandoff['policy'] | null }
+  | { resources: readonly HandoffResourceRef[] }
+
+/** Null when the file has no such stage, or no handoff there that could name inputs. */
+export function withStageHandoffChange(
+  rawYaml: string,
+  side: StageHandoffPlace,
+  change: StageHandoffChange
+): string | null {
+  return 'policy' in change
+    ? withStageHandoffPolicy(rawYaml, side, change.policy)
+    : withStageHandoffResources(rawYaml, side, change.resources)
 }
 
 const CONTEXT_LINES = 3

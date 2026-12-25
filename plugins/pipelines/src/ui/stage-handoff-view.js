@@ -21,7 +21,12 @@ function handoffRows(stage) {
       ]
 }
 
-function handoffRow({ el, t, busy, onChange }, stage, { side, label, own }) {
+/** Whether a pipeline has a stage that could name exact copies. */
+export function usesHandoffs({ definition }) {
+  return Boolean(definition?.stages.some((stage) => handoffRows(stage).some(({ own }) => own)))
+}
+
+function handoffRow({ el, t, busy, onChange, renderCopies }, stage, { side, label, own }) {
   const inherited = side === 'stage' ? undefined : stage.handoff
   const policy = (own ?? inherited)?.policy ?? ''
   const select = el('select', { disabled: busy || undefined }, [
@@ -34,14 +39,19 @@ function handoffRow({ el, t, busy, onChange }, stage, { side, label, own }) {
   select.addEventListener('change', () => {
     void onChange({ stageId: stage.id, side, policy: select.value || null })
   })
-  return el('label', {}, [
-    fillText(t[label] ?? label, { stage: stage.name }),
+  const name = fillText(t[label] ?? label, { stage: stage.name })
+  const choice = el('label', {}, [
+    name,
     select,
     el('span', {
       className: 'status-line',
       text: t[HANDOFF_POLICIES[policy]?.[1] ?? 'handoffNotSetHint']
     })
   ])
+  // A side that follows its stage's setting names no copies of its own.
+  return own
+    ? [choice, renderCopies({ stageId: stage.id, side, label: name, saved: own.resources ?? [] })]
+    : [choice]
 }
 
 /** What each stage's new agent sessions inherit. Every choice saves a new revision at once. */
@@ -50,7 +60,7 @@ export function renderStageHandoffs(view, stages) {
   return el('section', { className: 'launch-form', 'aria-label': t.handoffTitle }, [
     el('strong', { text: t.handoffTitle }),
     el('p', { className: 'status-line', text: t.handoffExplained }),
-    ...stages.flatMap((stage) => handoffRows(stage).map((row) => handoffRow(view, stage, row)))
+    ...stages.flatMap((stage) => handoffRows(stage).flatMap((row) => handoffRow(view, stage, row)))
   ])
 }
 
