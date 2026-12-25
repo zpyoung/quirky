@@ -40,6 +40,7 @@ type Snapshot = {
   source?: 'headless' | 'renderer'
   oscLinks?: { row: number; startCol: number; endCol: number; uri: string }[]
   terminalOwner?: 'shell'
+  pendingEscapeTailAnsi?: string
 }
 
 afterEach(() => {
@@ -378,6 +379,87 @@ describe('terminal subscribe buffering', () => {
     expect(outputText(stream.binaryFrames)).toBe('')
     await stream.close()
   })
+})
+
+describe('phone snapshot that ends inside an escape sequence', () => {
+  const colorPrefix = '\x1b[38;5;'
+
+  it.each([
+    {
+      name: 'completes the split sequence from the next chunk',
+      chunks: [`red ${colorPrefix}`, '196mtext'],
+      snapshot: { data: 'red ', seq: 11, pendingEscapeTailAnsi: colorPrefix },
+      expected: `${colorPrefix}196mtext`
+    },
+    {
+      name: 'delivers a split query once, after the queries the snapshot covers',
+      chunks: ['ok\x1b[c\x1b[6', 'n$ '],
+      snapshot: { data: 'ok', seq: 8, pendingEscapeTailAnsi: '\x1b[6' },
+      expected: '\x1b[c\x1b[6n$ '
+    },
+    {
+      name: 'adds no prefix when a snapshot without a seq replays the buffer in full',
+      chunks: [`red ${colorPrefix}`, '196mtext'],
+      snapshot: { data: 'red ', pendingEscapeTailAnsi: colorPrefix },
+      expected: `red ${colorPrefix}196mtext`
+    }
+  ])('$name', async ({ chunks, snapshot, expected }) => {
+    vi.useFakeTimers()
+    const held = heldSnapshots<Snapshot>()
+    const { runtime, listeners } = stubSubscribeRuntime({ serializeTerminalBuffer: held.serialize })
+    const stream = startSubscribe(runtime)
+    await vi.waitFor(() => expect(held.serialize).toHaveBeenCalled())
+    let seq = 0
+    for (const data of chunks) {
+      seq += data.length
+      listeners[0]?.(data, { seq, rawLength: data.length })
+    }
+    held.pending[0]?.({ cols: 80, rows: 24, ...snapshot })
+    await waitForResult(stream.messages, 'subscribed')
+    runtime.cleanupSubscription(PHONE_ID)
+    await stream.done
+
+    expect(snapshotText(stream.binaryFrames)).toBe(snapshot.data)
+    expect(outputText(stream.binaryFrames)).toBe(expected)
+  })
+
+  it.each([
+    { state: 'current', outputSequence: 11, expected: `${colorPrefix}196mtext` },
+    { state: 'stale', outputSequence: 12, expected: '196mtext' }
+  ])(
+    'after a width change, sends the prefix only with a current snapshot: $state',
+    async ({ outputSequence, expected }) => {
+      let resize: ((event: Record<string, unknown>) => void) | undefined
+      const { runtime, listeners } = stubSubscribeRuntime({
+        serializeTerminalBuffer: vi
+          .fn()
+          .mockResolvedValueOnce({ data: 'initial', cols: 80, rows: 24, seq: 0 })
+          .mockResolvedValue({
+            data: 'red ',
+            cols: 90,
+            rows: 24,
+            seq: 11,
+            pendingEscapeTailAnsi: colorPrefix
+          }),
+        getPtyOutputSequence: vi.fn(() => outputSequence),
+        subscribeToTerminalResize: vi.fn((_ptyId: string, listener: typeof resize) => {
+          resize = listener
+          return vi.fn()
+        })
+      })
+      const stream = startSubscribe(runtime)
+      await vi.waitFor(() => expect(resize).toBeDefined())
+      stream.binaryFrames.splice(0)
+
+      resize?.({ cols: 90, rows: 24, displayMode: 'auto', reason: 'apply-layout' })
+      await vi.waitFor(() => expect(snapshotText(stream.binaryFrames)).toBe('red '))
+      listeners[0]?.('196mtext', { seq: outputSequence + 8, rawLength: 8 })
+      runtime.cleanupSubscription(PHONE_ID)
+      await stream.done
+
+      expect(outputText(stream.binaryFrames)).toBe(expected)
+    }
+  )
 })
 
 describe('mobile subscribe residual metadata', () => {
