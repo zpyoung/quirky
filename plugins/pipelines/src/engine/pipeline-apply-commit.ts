@@ -112,9 +112,11 @@ export async function commitAppliedPipelineRun(
     nowIso
   )
   const committed = deps.runs.commitRun(run, 'absent', {
-    members: snapshot.members,
-    brief: input.oneOff?.goal ?? input.goal ?? null,
-    context: input.launchContext ?? {}
+    launch: {
+      members: snapshot.members,
+      brief: input.oneOff?.goal ?? input.goal ?? null,
+      context: input.launchContext ?? {}
+    }
   })
   deps.runs.saveReceipt(
     projectKey,

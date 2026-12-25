@@ -84,12 +84,20 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
-`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
+`runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
 - A finding reported again has the same `findingId`, and `firstReported` points at the first one.
 - Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
+
+## Stage Agent Launches
+
+A stage's launch is saved before it is sent and settled together with the session it binds. An unanswered
+launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
+A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`.
+`operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
+[recovery guarantees](../../docs/reference/recovery-guarantees.md).
 
 ## Independent Build & Verification
 

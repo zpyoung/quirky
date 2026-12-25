@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 6,
-  "sourceRevision": "8c80fcf0ccd2b9ccdf64b7fe88618354f167af26",
+  "sourceRevision": "68334a190c615c03ebd4ef2e3cbcaea01bd023d4",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "c303db70b5b4e49b4e494004e38e31ebd973891dc6a9c94155e372c725a6b1ea"
+            "digest": "eb630bcdaa3bcce2dcc31d707234c2230d6cfe06e440a5c6797fec35aa137a9a"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "fde7aaf1b01530841ab69f3e52432fbae473313125516fc1ed5d04fb86caed6c"
+            "digest": "980ab7d8f1c3d63ab371895325d06b29a34e758fdaf3ab75b93d5a3e3d428ca8"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -108,7 +108,9 @@
       ],
       "constraints": [
         "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
-        "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
+        "A missing receipt after a dispatch is an unknown outcome, not a failed launch.",
+        "One operation ID starts one input. Other input under it is refused.",
+        "A saved run does not say its agent started. Version 2 of operations.get reports that apart, as launch."
       ],
       "reviewRule": {
         "id": "rule:launch-receipt",
@@ -127,7 +129,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
+            "digest": "3e8e5887b3782266a28e950eb4d77b2ebee6ee7112bece9ea047ed01754dbe0a"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -137,7 +139,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
+            "digest": "8a1304c2f6945ec8578bc370b4e23d4bc61802ec4e79bee1fb6f0fd55939f160"
           }
         ],
         "provider": {
@@ -164,6 +166,7 @@
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
             "plugins/workstreams/src/providers/scope-lease-renewal.ts",
+            "plugins/workstreams/src/providers/scope-worker-start.ts",
             "plugins/workstreams/src/domain/workstream-close.ts",
             "plugins/workstreams/src/domain/workstream-completion.ts"
           ]
@@ -177,7 +180,8 @@
         "One active lease per scope.",
         "The host refuses a workspace that another active lease holds.",
         "A repeated operation ID returns the saved answer.",
-        "A lease that could not be saved is released on the host."
+        "A lease that could not be saved is released on the host.",
+        "A stopped one-off keeps its workspace until its agents are confirmed stopped."
       ],
       "reviewRule": {
         "id": "rule:workspace-lease",
@@ -271,7 +275,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "1effc3e8487816afefab46f743f9c806658a89389c42ecdff422f255a6743d46"
+            "digest": "f85a90a83a517e3e980e2ef0e633517cd909c9a4b7d6ae065104ad350ad951c1"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -280,7 +284,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "4b9dd527ee010f9074a215e57ed4ec7804ddaabd730f63943de5df9d68060519"
+            "digest": "4814a1cc94a152f734d633e2cf6539c95f4745bd98f90b8acedb74c68c81a284"
           }
         ],
         "provider": {

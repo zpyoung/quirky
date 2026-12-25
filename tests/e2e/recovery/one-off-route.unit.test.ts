@@ -44,7 +44,7 @@ it('starts one bound worker for an Issues one-off in a folder', async () => {
   })
 })
 
-it('reports an Issues one-off as active with no session after the launch answer is lost', async () => {
+it('binds the one session of an Issues one-off after the launch answer is lost', async () => {
   const host = await openHost()
   const { projectKey, name: owner } = LOCAL_FOLDER
   await createPipeline(host, projectKey)
@@ -57,15 +57,14 @@ it('reports an Issues one-off as active with no session after the launch answer 
 
   expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })
   const counters = countWork(host, projectKey)
-  expect(() => assertStartedWorkHasOneSession('started', counters)).toThrow(
-    'Reported started with 1 run, 0 bound and 1 started sessions'
-  )
+  expect(() => assertStartedWorkHasOneSession('started', counters)).not.toThrow()
+  expect(counters).toMatchObject({ runsCreated: 1, launchRequests: 1 })
   recordObservation({
     request: 'Issues one-off',
     owner,
     exit: 'before acknowledgement',
     lost: 'reply',
-    outcome: 'reported active, one session runs unbound',
+    outcome: 'reported active, one bound session',
     counters
   })
 })

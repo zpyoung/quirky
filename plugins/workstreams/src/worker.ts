@@ -16,6 +16,7 @@ import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
 import { recordResourceChange } from './providers/linked-resource-changes'
+import { retryOwedWorkerStops } from './providers/scope-worker-stop'
 import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
@@ -307,6 +308,14 @@ export default definePlugin({
           status: 'queued',
           dueAt: Date.now() + (pagesRemain ? 1_000 : 60_000)
         })
+        const stopDeadline = Math.min(deadline, Date.now() + 5_000)
+        await Promise.all(
+          projects.map((projectKey) =>
+            retryOwedWorkerStops(services.db, context.sessions, projectKey, stopDeadline).catch(
+              (error: unknown) => console.error('Could not stop owed agents', projectKey, error)
+            )
+          )
+        )
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)
         }
