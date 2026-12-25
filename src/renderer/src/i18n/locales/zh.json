@@ -20116,6 +20116,9 @@
         "toolCalls": "带输出的工具调用：{{count}}",
         "unsent": "尚未发送的消息：{{count}}",
         "older": "你较早的消息：{{count}}",
+        "cut": "从你的长消息中截去的字符数：{{count}}",
+        "showMore": "显示更多",
+        "showLess": "收起",
         "suggested": "智能体建议的固定项：{{count}}",
         "unfinished": "未完成的工具调用：{{count}}",
         "stop": {

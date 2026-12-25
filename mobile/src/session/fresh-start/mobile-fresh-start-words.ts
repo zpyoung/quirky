@@ -66,6 +66,10 @@ export function mobileFreshStartLeft({ kind, count }: FreshStartLeft, t: Transla
       return t('session.freshStart.unsent', 'Messages not sent yet: {{count}}', { count })
     case 'older-messages':
       return t('session.freshStart.older', 'Your older messages: {{count}}', { count })
+    case 'cut-characters':
+      return t('session.freshStart.cut', 'Characters cut from your long messages: {{count}}', {
+        count
+      })
     case 'suggested-pins':
       return t('session.freshStart.suggested', 'Pins the agent suggested: {{count}}', { count })
     case 'unfinished-calls':

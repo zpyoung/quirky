@@ -20116,6 +20116,9 @@
         "toolCalls": "出力付きのツール呼び出し: {{count}}",
         "unsent": "未送信のメッセージ: {{count}}",
         "older": "あなたの古いメッセージ: {{count}}",
+        "cut": "長いメッセージから省いた文字数: {{count}}",
+        "showMore": "さらに表示",
+        "showLess": "折りたたむ",
         "suggested": "Agent が提案したピン: {{count}}",
         "unfinished": "完了していないツール呼び出し: {{count}}",
         "stop": {

@@ -20117,6 +20117,9 @@
         "toolCalls": "Llamadas a herramientas con su salida: {{count}}",
         "unsent": "Mensajes aún sin enviar: {{count}}",
         "older": "Tus mensajes más antiguos: {{count}}",
+        "cut": "Caracteres recortados de tus mensajes largos: {{count}}",
+        "showMore": "Mostrar más",
+        "showLess": "Mostrar menos",
         "suggested": "Fijaciones sugeridas por el agente: {{count}}",
         "unfinished": "Llamadas a herramientas sin terminar: {{count}}",
         "stop": {

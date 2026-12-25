@@ -20129,6 +20129,9 @@
         "toolCalls": "출력이 있는 도구 호출: {{count}}",
         "unsent": "아직 보내지 않은 메시지: {{count}}",
         "older": "내 오래된 메시지: {{count}}",
+        "cut": "긴 메시지에서 잘라낸 글자 수: {{count}}",
+        "showMore": "더 보기",
+        "showLess": "접기",
         "suggested": "에이전트가 제안한 고정 항목: {{count}}",
         "unfinished": "끝나지 않은 도구 호출: {{count}}",
         "stop": {

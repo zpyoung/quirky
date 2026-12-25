@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { FRESH_START_NOTE_LIMIT, type FreshStartItem } from '../../../../src/shared/fresh-start'
+import {
+  FRESH_START_NOTE_LIMIT,
+  isLongFreshStartItem,
+  type FreshStartItem
+} from '../../../../src/shared/fresh-start'
 import type {
   FreshStartFlow,
   FreshStartStep,
@@ -22,14 +26,30 @@ import {
 
 function KeptItem({ item }: { item: FreshStartItem }): React.JSX.Element {
   const t = useMobileTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const isLong = isLongFreshStartItem(item)
   const standing = mobileFreshStartStanding(item.standing, t)
   const label = mobileFreshStartItemLabel(item, t)
   return (
     <View testID={`fresh-start-${item.kind}`}>
       <Text style={styles.label}>{standing ? `${label} · ${standing}` : label}</Text>
-      <Text style={styles.text} numberOfLines={3}>
+      <Text style={styles.text} numberOfLines={isLong && !expanded ? 3 : undefined}>
         {item.text}
       </Text>
+      {isLong ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          hitSlop={spacing.sm}
+          onPress={() => setExpanded(!expanded)}
+        >
+          <Text style={styles.label}>
+            {expanded
+              ? t('session.freshStart.showLess', 'Show less')
+              : t('session.freshStart.showMore', 'Show more')}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }

@@ -176,6 +176,41 @@ it('keeps the first message and the newest when they don’t all fit', async () 
   expect(material?.olderMessages).toBe(9)
 })
 
+it('cuts the middle out of a request too long to carry, and says so', async () => {
+  const chat = await openChat()
+  await chat.ask('one', `Fix this log.\n${'x'.repeat(150_000)}\nKeep the public names.`)
+  const material = chat.material()
+  const [request] = material?.words ?? []
+  const [, cut] = request?.text.match(/\[Quirky cut (\d+) characters here\./) ?? []
+  expect(request?.text.length).toBeLessThanOrEqual(48_000)
+  expect(request?.text).toMatch(/^Fix this log\./)
+  expect(request?.text).toMatch(/Keep the public names\.$/)
+  expect(Number(cut)).toBeGreaterThan(102_000)
+  expect(material?.left).toContainEqual({ kind: 'cut-characters', count: Number(cut) })
+  // Starting once more on the same request cuts nothing twice.
+  const again = await openChat()
+  await again.ask('first', FRESH_START_FIRST_MESSAGE)
+  expect(wordsIn(again.material(begunWith([['request', request?.text ?? '']])))).toEqual([
+    `request: ${request?.text}`
+  ])
+})
+
+it('keeps the newest of what the person added when it doesn’t all fit', async () => {
+  const chat = await openChat()
+  await chat.ask('one', 'Fix the timeout.')
+  for (let index = 0; index < 6; index += 1) {
+    await chat.say(`s-${index}`, `Step ${index} ${'x'.repeat(9_990)}`)
+  }
+  const material = chat.material()
+  expect(material?.words.map(({ text }) => text.slice(0, 6))).toEqual([
+    'Fix th',
+    'Step 3',
+    'Step 4',
+    'Step 5'
+  ])
+  expect(material?.olderMessages).toBe(3)
+})
+
 it('has nothing to go on with before the person asked', async () => {
   const chat = await openChat()
   expect(chat.material()).toBeNull()

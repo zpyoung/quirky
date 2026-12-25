@@ -45,11 +45,17 @@ export type FreshStartItem = {
   required?: boolean
 }
 
+/** Whether a client shows an item's start and lets the person open the rest. */
+export const isLongFreshStartItem = ({ text }: FreshStartItem): boolean =>
+  text.length > 240 || text.split('\n', 4).length > 3
+
 const FRESH_START_LEFT_KINDS = [
   'agent-messages',
   'tool-calls',
   'unsent-messages',
   'older-messages',
+  /** Of messages too long to carry whole. */
+  'cut-characters',
   'suggested-pins',
   'unfinished-calls'
 ] as const

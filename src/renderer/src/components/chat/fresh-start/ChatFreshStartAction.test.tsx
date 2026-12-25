@@ -116,6 +116,27 @@ it('shows what is kept and left, and changes nothing when it is closed', async (
   expect(starts).toEqual([])
 })
 
+it('lets the person read a long message whole before they agree', async () => {
+  const text = `Fix the timeout.\n${'log line\n'.repeat(60)}Keep the public names.`
+  await show({
+    preview: {
+      ...PREVIEW,
+      kept: [{ id: 'm', kind: 'request', text, standing: 'approved' }, ...PREVIEW.kept.slice(1)],
+      left: [{ kind: 'cut-characters', count: 7 }]
+    }
+  })
+  fireEvent.click(button('Start fresh'))
+  const dialog = await screen.findByRole('dialog', { name: 'Start this request fresh?' })
+  expect(dialog).toHaveTextContent('Characters cut from your long messages: 7')
+  const words = screen.getByText(/Keep the public names\./)
+  expect(words).toHaveClass('line-clamp-3')
+  // Only the long item has something more to show.
+  fireEvent.click(button('Show more'))
+  expect(words).not.toHaveClass('line-clamp-3')
+  fireEvent.click(button('Show less'))
+  expect(words).toHaveClass('line-clamp-3')
+})
+
 it('asks about a lost answer with the same press, then opens the new chat', async () => {
   const { starts, onStarted } = await show({
     start: [new Error('lost'), { ok: true, sessionId: 'chat-2', agent: AGENT }]

@@ -71,6 +71,12 @@ export function freshStartLeftWords({ kind, count }: FreshStartLeft): string {
       return translate('components.chat.freshStart.older', 'Your older messages: {{count}}', {
         count
       })
+    case 'cut-characters':
+      return translate(
+        'components.chat.freshStart.cut',
+        'Characters cut from your long messages: {{count}}',
+        { count }
+      )
     case 'suggested-pins':
       return translate(
         'components.chat.freshStart.suggested',

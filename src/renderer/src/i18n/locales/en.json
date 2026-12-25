@@ -22413,6 +22413,9 @@
         "toolCalls": "Tool calls with output: {{count}}",
         "unsent": "Messages not sent yet: {{count}}",
         "older": "Your older messages: {{count}}",
+        "cut": "Characters cut from your long messages: {{count}}",
+        "showMore": "Show more",
+        "showLess": "Show less",
         "suggested": "Pins the agent suggested: {{count}}",
         "unfinished": "Unfinished tool calls: {{count}}",
         "stop": {

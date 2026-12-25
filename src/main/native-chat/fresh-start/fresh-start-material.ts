@@ -20,11 +20,12 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import { userRequests, type RequestTurns } from '../check-plan/user-requests'
 import type { ApprovedWords, FreshStartApproval, StoredFreshStart } from './fresh-start-records'
 
-const EARLIER_MESSAGES_MAX = 20
-const EARLIER_CHARS_MAX = 24_000
-const MESSAGE_CHARS_MAX = 8_000
 const CHANGED_FILES_MAX = 30
-const CUT = '\n[Cut here; the rest is in the earlier chat]'
+/** The request is one message, so it alone may take this much. */
+const REQUEST_CHARS_MAX = 48_000
+/** `each` bounds one message, `total` all of them. */
+const EARLIER = { count: 20, each: 8_000, total: 24_000 }
+const STEERING = { count: 200, each: 16_000, total: 32_000 }
 
 type FreshStartJournal = Pick<
   AgentSessionJournal,
@@ -59,31 +60,62 @@ function wordsOf({ blocks }: AgentJournalMessageItem): { text: string; attached:
   }
 }
 
-const cut = (text: string, limit: number): string =>
-  text.length <= limit ? text : `${text.slice(0, limit)}${CUT}`
-
-/** Keeps the first message, which says what the chat is about, and the newest that fit. */
-function boundedEarlier(earlier: readonly ApprovedWords[]): {
-  kept: ApprovedWords[]
-  leftOut: number
-} {
-  const [first, ...rest] = earlier.map((words) => ({
-    ...words,
-    text: cut(words.text, MESSAGE_CHARS_MAX)
-  }))
-  if (!first) {
-    return { kept: [], leftOut: 0 }
+/** Cuts the middle out, since a message can say what it wants before or after what it quotes. */
+function cut(words: ApprovedWords, limit: number): ApprovedWords {
+  const { text } = words
+  if (text.length <= limit) {
+    return words
   }
+  const mark = (count: number): string =>
+    `\n[Quirky cut ${count} characters here. They are only in the earlier chat.]\n`
+  const kept = limit - mark(text.length).length
+  const start = text.slice(0, Math.ceil(kept / 2)).replace(/[\uD800-\uDBFF]$/, '')
+  const end = text.slice(text.length - Math.floor(kept / 2)).replace(/^[\uDC00-\uDFFF]/, '')
+  const gone = text.length - start.length - end.length
+  return { ...words, text: `${start}${mark(gone)}${end}`, cut: (words.cut ?? 0) + gone }
+}
+
+/** The newest that fit, oldest first, and how many didn't. */
+function newestWithin(
+  said: readonly ApprovedWords[],
+  { count, each, total }: typeof EARLIER
+): { kept: ApprovedWords[]; leftOut: number } {
   const newest: ApprovedWords[] = []
-  let chars = first.text.length
-  for (const words of rest.toReversed()) {
+  let chars = 0
+  for (const words of said.toReversed().map((one) => cut(one, each))) {
     chars += words.text.length
-    if (chars > EARLIER_CHARS_MAX || newest.length + 1 >= EARLIER_MESSAGES_MAX) {
+    if (chars > total || newest.length >= count) {
       break
     }
     newest.unshift(words)
   }
-  return { kept: [first, ...newest], leftOut: rest.length - newest.length }
+  return { kept: newest, leftOut: said.length - newest.length }
+}
+
+/** Bounds what the person said by what it is. Of the earlier messages, the first also stays: it says
+ *  what the chat is about. */
+function bounded(words: readonly ApprovedWords[]): { kept: ApprovedWords[]; leftOut: number } {
+  const [first, ...rest] = words
+    .filter(({ kind }) => kind === 'message')
+    .map((one) => cut(one, EARLIER.each))
+  const earlier = newestWithin(rest, {
+    count: EARLIER.count - 1,
+    each: EARLIER.each,
+    total: EARLIER.total - (first?.text.length ?? 0)
+  })
+  const steering = newestWithin(
+    words.filter(({ kind }) => kind === 'steering'),
+    STEERING
+  )
+  return {
+    kept: [
+      ...(first ? [first] : []),
+      ...earlier.kept,
+      ...words.filter(({ kind }) => kind === 'request').map((one) => cut(one, REQUEST_CHARS_MAX)),
+      ...steering.kept
+    ],
+    leftOut: earlier.leftOut + steering.leftOut
+  }
 }
 
 function howItEnded({ turns }: RequestTurns): string {
@@ -202,7 +234,7 @@ export function freshStartMaterial(
     ),
     ...own
   ]
-  const { kept, leftOut } = boundedEarlier(words.filter(({ kind }) => kind === 'message'))
+  const { kept, leftOut } = bounded(words)
   const olderMessages = leftOut + (goesOn ? begun.approval.olderMessages : 0)
   const paths = [...new Set(changed)].slice(-CHANGED_FILES_MAX)
   const worked = minutes(request, now)
@@ -210,7 +242,7 @@ export function freshStartMaterial(
   const earlier = isSameRequest ? begun.approval : { attempts: [], facts: [], claimed: [] }
   return {
     requestId: request.id,
-    words: [...kept, ...words.filter(({ kind }) => kind !== 'message')],
+    words: kept,
     olderMessages,
     attempts: earlier.attempts,
     claimed: earlier.claimed,
@@ -234,7 +266,11 @@ export function freshStartMaterial(
       { kind: 'tool-calls' as const, count: count.calls },
       { kind: 'unfinished-calls' as const, count: count.unfinished },
       { kind: 'unsent-messages' as const, count: count.unsent },
-      { kind: 'older-messages' as const, count: olderMessages }
+      { kind: 'older-messages' as const, count: olderMessages },
+      {
+        kind: 'cut-characters' as const,
+        count: kept.reduce((total, { cut: gone = 0 }) => total + gone, 0)
+      }
     ].filter((left) => left.count > 0)
   }
 }

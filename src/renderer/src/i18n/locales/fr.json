@@ -20250,6 +20250,9 @@
         "toolCalls": "Appels d’outils avec leur sortie : {{count}}",
         "unsent": "Messages pas encore envoyés : {{count}}",
         "older": "Vos messages plus anciens : {{count}}",
+        "cut": "Caractères coupés dans vos longs messages : {{count}}",
+        "showMore": "Afficher plus",
+        "showLess": "Afficher moins",
         "suggested": "Épingles proposées par l’agent : {{count}}",
         "unfinished": "Appels d’outils inachevés : {{count}}",
         "stop": {

@@ -12,7 +12,12 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
-import { FRESH_START_NOTE_LIMIT, type FreshStartItem } from '../../../../../shared/fresh-start'
+import { cn } from '@/lib/utils'
+import {
+  FRESH_START_NOTE_LIMIT,
+  isLongFreshStartItem,
+  type FreshStartItem
+} from '../../../../../shared/fresh-start'
 import type {
   FreshStartFlow,
   FreshStartStep,
@@ -27,6 +32,9 @@ import {
 } from './fresh-start-words'
 
 function KeptItem({ item }: { item: FreshStartItem }): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false)
+  const textId = useId()
+  const isLong = isLongFreshStartItem(item)
   const standing = freshStartStandingWords(item.standing)
   return (
     <li className="min-w-0" data-fresh-start-item={item.kind}>
@@ -34,9 +42,30 @@ function KeptItem({ item }: { item: FreshStartItem }): React.JSX.Element {
         <span>{freshStartItemLabel(item)}</span>
         {standing ? <Badge variant="outline">{standing}</Badge> : null}
       </div>
-      <p className="line-clamp-3 text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+      <p
+        id={textId}
+        className={cn(
+          'text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]',
+          isLong && !expanded && 'line-clamp-3'
+        )}
+      >
         {item.text}
       </p>
+      {isLong ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="-ml-2"
+          aria-expanded={expanded}
+          aria-controls={textId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded
+            ? translate('components.chat.freshStart.showLess', 'Show less')
+            : translate('components.chat.freshStart.showMore', 'Show more')}
+        </Button>
+      ) : null}
     </li>
   )
 }

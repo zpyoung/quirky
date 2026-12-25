@@ -89,6 +89,20 @@ it('shows what is kept and left before it starts anything', async () => {
   expect(starts).toEqual([])
 })
 
+it('lets the person read a long message whole before they agree', async () => {
+  const text = 'Fix the timeout. '.repeat(40)
+  const { root } = await openChat([
+    { ...PREVIEW, kept: [{ id: 'm', kind: 'request', text, standing: 'approved' }] }
+  ])
+  await press(root, 'Start fresh')
+  const linesShown = () =>
+    hostNodes(root, 'Text').find((node) => textIn(node).includes(text))!.props.numberOfLines
+  expect(linesShown()).toBe(3)
+  await press(root, 'Show more')
+  expect(linesShown()).toBeUndefined()
+  expect(pressableWithText(root, 'Show less')).toBeDefined()
+})
+
 it('asks about a lost answer with the same press, then moves to the new chat', async () => {
   const { root, starts, tab, switchTab } = await openChat([
     PREVIEW,

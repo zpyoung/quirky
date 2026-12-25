@@ -28,14 +28,16 @@ CREATE TABLE IF NOT EXISTS journal_fresh_starts (
 const WordsSchema = z.object({
   id: z.string(),
   kind: z.enum(['request', 'steering', 'message']),
-  text: z.string()
+  text: z.string(),
+  /** How many characters of it were too many to carry. */
+  cut: z.number().optional()
 })
 const FileSchema = z.object({ path: z.string(), digest: z.string() })
 
 const ApprovalSchema = z.object({
   /** What the person said, oldest first, as they approved it. */
   words: z.array(WordsSchema),
-  /** Their earlier messages that didn't fit. */
+  /** Their messages that didn't fit. */
   olderMessages: z.number(),
   /** Files the person named; the handoff waits when one changes. */
   files: z.array(FileSchema),
@@ -67,9 +69,9 @@ const RowSchema = z.object({
   message_id: z.string(),
   state: z.enum(['preparing', 'started', 'sent', 'gone']),
   told: z.number(),
+  repeats: z.number(),
   approval: z.string().transform((json) => ApprovalSchema.parse(JSON.parse(json)))
 })
-  repeats: z.number(),
 
 export type StoredFreshStart = {
   parentId: string
@@ -84,10 +86,10 @@ export type StoredFreshStart = {
   state: 'preparing' | 'started' | 'sent' | 'gone'
   /** Whether the old chat says so. */
   told: boolean
-  approval: FreshStartApproval
-}
   /** An earlier new chat of this request was deleted, and what was used there isn't known any more. */
   isRepeat: boolean
+  approval: FreshStartApproval
+}
 
 function storedStart(value: unknown): StoredFreshStart {
   const row = RowSchema.parse(value)
@@ -99,9 +101,9 @@ function storedStart(value: unknown): StoredFreshStart {
     messageId: row.message_id,
     state: row.state,
     told: row.told === 1,
+    isRepeat: row.repeats === 1 || row.state === 'gone',
     approval: row.approval
   }
-    isRepeat: row.repeats === 1 || row.state === 'gone',
 }
 
 export class FreshStartRecords {

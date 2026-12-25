@@ -4654,6 +4654,27 @@
     "ko": "내 오래된 메시지: {{count}}",
     "zh": "你较早的消息：{{count}}"
   },
+  "session.freshStart.cut": {
+    "es": "Caracteres recortados de tus mensajes largos: {{count}}",
+    "fr": "Caractères coupés dans vos longs messages : {{count}}",
+    "ja": "長いメッセージから省いた文字数: {{count}}",
+    "ko": "긴 메시지에서 잘라낸 글자 수: {{count}}",
+    "zh": "从你的长消息中截去的字符数：{{count}}"
+  },
+  "session.freshStart.showMore": {
+    "es": "Mostrar más",
+    "fr": "Afficher plus",
+    "ja": "さらに表示",
+    "ko": "더 보기",
+    "zh": "显示更多"
+  },
+  "session.freshStart.showLess": {
+    "es": "Mostrar menos",
+    "fr": "Afficher moins",
+    "ja": "折りたたむ",
+    "ko": "접기",
+    "zh": "收起"
+  },
   "session.freshStart.suggested": {
     "es": "Fijaciones sugeridas por el agente: {{count}}",
     "fr": "Épingles proposées par l’agent : {{count}}",
