@@ -311,7 +311,7 @@ Persistence keeps to existing patterns:
 - Workspace options sheet (`mobile/src/host-screen/workspace-options-sheet.tsx`, `workspace-option-controls.tsx:281-324`):
   - a Views section that switches among All, Needs you (with its count) and saved views, from `savedWorkspaceViews` read through `ui.get`
   - a Tags filter, which needs a new `WorkspaceViewOptionKey` and control
-  - the note "Create and edit tags on desktop" (`workspace-options-copy.ts`)
+  - the note "Touch and hold a workspace to edit its tags" (`workspace-options-copy.ts`; FAB-188 replaced "Create and edit tags on desktop")
 
   The phone's active view lives in local phone state (`MobileViewState`, `workspace-view-settings.ts:49-69`) and is never written to the host.
 
