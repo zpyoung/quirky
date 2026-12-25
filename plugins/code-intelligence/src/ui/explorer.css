@@ -322,6 +322,9 @@ h3 {
 #failure li li {
   padding-left: 0.75rem;
 }
+#failure .approved button {
+  text-align: start;
+}
 #requirements h2:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -385,6 +388,34 @@ fieldset {
 }
 #requirements dd + dt {
   margin-top: 0.375rem;
+}
+.proof,
+.runs {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+@media (min-width: 36rem) {
+  #requirements :is(.proof, .runs) dl {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.375rem 0.75rem;
+  }
+  #requirements :is(.proof, .runs) dd + dt {
+    margin-top: 0;
+  }
+}
+.proof dd .about {
+  display: block;
+}
+.runs dd,
+.runs dd > div:not(.actions) {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.copy-source {
+  position: fixed;
+  opacity: 0;
 }
 fieldset {
   margin: 0;

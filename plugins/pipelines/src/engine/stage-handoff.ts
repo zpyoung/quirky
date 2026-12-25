@@ -37,7 +37,13 @@ type StageStart = {
 
 /** Read again at every start. A source that is missing never counts as a yes. */
 export type StageHandoffSources = {
-  readResource?(ref: HandoffResourceRef, member: ScopeMember): Promise<HandoffResourceFound | null>
+  readResource?(
+    ref: HandoffResourceRef,
+    worker: {
+      run: Pick<PipelineRunRecord, 'projectKey' | 'runId' | 'pipelineName'>
+      memberKey: string
+    }
+  ): Promise<HandoffResourceFound | null>
   /** Writes outside the workspace whose outcome is still unknown, or already applied. */
   effects?(run: PipelineRunRecord, member: ScopeMember): Promise<HandoffEffect[]>
   /** Replaces the stage's own referee as the source of advice. */
@@ -159,7 +165,8 @@ export async function createStageHandoff(
       ...start,
       input,
       uncommitted: workspace.state === 'git' && workspace.dirty,
-      readResource: async (ref) => (await sources.readResource?.(ref, member)) ?? null
+      readResource: async (ref) =>
+        (await sources.readResource?.(ref, { run, memberKey: member.memberKey })) ?? null
     }),
     authority: {
       permissions: [run.scopeId, `epoch:${run.scopeEpoch}`],
@@ -196,11 +203,27 @@ export async function createStageHandoff(
 
 const PAUSED: Record<string, string> = {
   goal_missing: 'The run has no goal to pass on.',
-  required_grant_withdrawn: 'An input the stage requires is no longer allowed.',
-  required_grant_unknown: 'Quirky could not confirm that an input the stage requires is allowed.',
-  required_content_changed: 'An input the stage requires has changed since it was approved.',
-  required_content_unavailable: 'An input the stage requires could not be read.',
-  too_long_for_one_worker: 'The goal, criteria and evidence are too long for one agent.'
+  too_long_for_one_worker:
+    'The goal, criteria, evidence and exact copies are too long for one agent.'
+}
+
+const COPY_PROBLEM: Record<string, (copy: string) => string> = {
+  required_grant_withdrawn: (copy) => `${copy} is no longer allowed.`,
+  required_grant_unknown: (copy) =>
+    `Quirky couldn't confirm that ${copy.toLowerCase()} is allowed.`,
+  required_expired: (copy) => `${copy} has expired.`,
+  required_deleted: (copy) => `${copy} was deleted.`,
+  required_content_changed: (copy) => `${copy} doesn't match what was approved.`,
+  required_content_unavailable: (copy) => `${copy} isn't available.`
+}
+
+/** By its place in the stage's list: a card reaches devices that must not see the copy's name. */
+function pausedCopy(config: StageHandoff, reason: string, subject: string | null): string | null {
+  const index = config.resources?.findIndex((_, place) => subject === `resource-${place}`) ?? -1
+  const copy = `Exact copy ${index + 1}`
+  return index === -1
+    ? null
+    : (COPY_PROBLEM[reason]?.(copy) ?? `${copy} can't be passed on (${reason}).`)
 }
 
 /** Card text for a start that was held back. */
@@ -209,10 +232,9 @@ export function handoffPausedBody(
   config: StageHandoff,
   { reason, subject }: Extract<Handoff, { status: 'paused' }>
 ): string {
-  const resource = config.resources?.find((_, index) => subject === `resource-${index}`)
-  const about = resource ? `${resource.provider} ${resource.id} at ${resource.revision}` : subject
   return [
     `No new agent was started on ${stage.name}.`,
-    `${PAUSED[reason] ?? 'What it would be given is not valid.'} (${about ? `${reason}: ${about}` : reason})`
+    pausedCopy(config, reason, subject) ??
+      `${PAUSED[reason] ?? 'What it would be given is not valid.'} (${subject ? `${reason}: ${subject}` : reason})`
   ].join('\n')
 }

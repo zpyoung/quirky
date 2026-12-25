@@ -228,11 +228,12 @@ it('gives an owner cited consumers and no names or source', async () => {
   expect(denied).toMatchObject({ status: 'unavailable', consumers: [], generation: null })
 })
 
-it('declares no held-out evaluator as a consumer', () => {
+it('lets the evaluator ask for drift counts and nothing else', () => {
   const routes = new Map(
     manifest.contributes.provides.map(({ name, consumers }) => [name, consumers])
   )
   expect(routes.get('cited_summary')).toEqual(['quirky.host', 'quirky.pipelines'])
   expect(routes.get('affected_consumers')).toEqual(['quirky.host', 'quirky.ownership'])
-  expect([...routes.values()].flat()).not.toContain('quirky.evaluations')
+  const evaluated = [...routes].filter(([, consumers]) => consumers.includes('quirky.evaluations'))
+  expect(evaluated).toEqual([['behavior_drift_counts', ['quirky.evaluations']]])
 })

@@ -24,9 +24,10 @@ import {
   type LinkView,
   type ProposalInput,
   type Proposer,
+  type RunRule,
   type StoredTargets
 } from './mapping-contract'
-import { closersIn, evaluate, linkView, type Approved } from './mapping-currency'
+import { evaluate, linkView, otherLinks, type Approved } from './mapping-currency'
 import type { NewMapping, StoredMapping } from './mapping-store'
 import { evidenceKey, placeKey, resolveTargets } from './mapping-targets'
 import { ApprovedObligations, type Obligation } from './obligations'
@@ -71,6 +72,26 @@ function obligationOf(
   return obligations.knowsRequirement(requirementId) ? 'scenario_unknown' : 'requirement_unknown'
 }
 
+/** Said in one way, so that another order of environments isn't another version of the link. */
+function ruleOf({ rule, environments, steps }: RunRule): RunRule {
+  const sorted = [...new Set(environments)].sort()
+  return { rule, environments: sorted, ...(steps === undefined ? {} : { steps }) }
+}
+
+/** Runs can be held against one function, and a rule is one reading of one scenario. */
+function ruleRefusal(
+  { expects, scenarioId }: ProposalInput,
+  { kind, alternatives }: StoredTargets
+): string | null {
+  if (!expects) {
+    return null
+  }
+  if (scenarioId === null) {
+    return 'rule_needs_scenario'
+  }
+  return kind === 'range' && alternatives.length === 1 ? null : 'rule_needs_one_function'
+}
+
 function mappingFrom(
   { projectKey }: MappingQuestion,
   input: ProposalInput,
@@ -89,6 +110,7 @@ function mappingFrom(
   const { workspaceId, generationId, objectiveId, requirementId, scenarioId } = input
   const { kind, alternatives } = targets
   const replaces = input.replaces ?? null
+  const expects = input.expects ? ruleOf(input.expects) : null
   // A scenario keeps its links when the approval puts it under another requirement.
   const identity = [projectKey, objectiveId, scenarioId === null ? [requirementId] : scenarioId]
   const linkId = digestOf([identity, kind, placeKey(alternatives[0]!)])
@@ -99,7 +121,9 @@ function mappingFrom(
       obligation.digest,
       workspaceId,
       replaces,
-      alternatives.map(evidenceKey)
+      alternatives.map(evidenceKey),
+      // Links from before there were rules keep their IDs.
+      ...(expects ? [expects] : [])
     ]),
     linkId,
     projectKey,
@@ -116,6 +140,7 @@ function mappingFrom(
     proposer,
     confidence: input.confidence,
     rationale: input.rationale,
+    expects,
     kind,
     alternatives
   }
@@ -127,8 +152,9 @@ function linkOf(
   { code, all }: { code: IndexedCode; all: readonly StoredMapping[] }
 ): LinkView {
   const link = evaluate(mapping, approved, code)
-  const naming = all.filter(({ replaces }) => replaces === mapping.linkId)
-  return linkView(link, closersIn(naming.map((one) => evaluate(one, approved, code))))
+  const { linkId } = mapping
+  const near = all.filter((one) => one.linkId === linkId || one.replaces === linkId)
+  return linkView(link, otherLinks(near.map((one) => evaluate(one, approved, code))))
 }
 
 /** Checks again, right before a write, what the answer to a question can have outlived. */
@@ -183,6 +209,10 @@ export function proposeMapping(
     const targets = await resolveTargets(input.targets, found, open, code)
     if (typeof targets === 'string') {
       return refused(targets)
+    }
+    const unfit = ruleRefusal(input, targets)
+    if (unfit) {
+      return refused(unfit)
     }
     const mapping = mappingFrom(question, input, { scope, obligation, targets, proposer })
     const approved = { obligations, sourceDigest: scope.sourceDigest }

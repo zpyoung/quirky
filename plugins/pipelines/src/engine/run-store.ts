@@ -300,7 +300,8 @@ export class PipelineRunStore {
 
   /**
    * A start that was answered, or given up and asked for once more, lets go of its launch. What that
-   * asked for can hold text that nothing else keeps, so it goes as soon as it can't be sent again.
+   * asked for can hold text that nothing else keeps, so it goes as soon as it can't be sent again. For
+   * one with a refused copy that is once the owner has its card, however the reply to it came in.
    */
   private releaseSettledStarts(run: PipelineRunRecord): void {
     for (const [stageId, state] of Object.entries(run.stages)) {
@@ -316,9 +317,15 @@ export class PipelineRunStore {
         this.dropLaunchText(run.projectKey, givenUpStart.launch)
         delete state.givenUpStart
       }
+      for (const { startAsked } of state.decisions) {
+        if (startAsked?.copiesRefused) {
+          this.dropLaunchText(run.projectKey, startAsked.launch)
+        }
+      }
     }
   }
 
+  /** Without its text a launch can't be sent again. */
   private dropLaunchText(projectKey: string, launch: string): void {
     this.store.db
       .prepare(

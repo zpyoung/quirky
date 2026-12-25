@@ -6,6 +6,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { parsePipelineYaml } from '../../plugins/pipelines/src/domain/pipeline-yaml'
 import { definitionYamlPath } from '../../plugins/pipelines/src/library/definition-yaml-files'
 import plugin from '../../plugins/pipelines/src/worker'
 import { openPipelinesPanel } from './helpers/pipelines-panel-document'
@@ -37,7 +38,9 @@ const definition = z.object({
   archivedAt: z.number().nullable()
 })
 
-async function open() {
+type Send = Context['requests']['send']
+
+async function open(send: Send = async () => ({ available: false, reason: 'not_enabled' })) {
   const directory = mkdtempSync(join(tmpdir(), 'pipeline-library-panel-'))
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
   // SAFETY: the library commands use only these host capabilities.
@@ -51,7 +54,7 @@ async function open() {
         folders: []
       })
     },
-    requests: { send: async () => ({ available: false, reason: 'provider_unavailable' }) }
+    requests: { send }
   } as unknown as Context
   const command = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((entry) => entry.id),
@@ -68,7 +71,22 @@ async function open() {
   const { navigate } = openPipelinesPanel((name, input) => command(name, context, input))
   await vi.waitFor(() => expect(shown(/^Feature \(r1\)$/)).toBeTruthy())
   shown(/^Feature \(r1\)$/)!.click()
-  return { act, read, navigate, file: definitionYamlPath(directory, projectKey, 'feature') }
+  const fromPhone = (id: string, input: object) =>
+    command(
+      id,
+      {
+        ...context,
+        invocation: { kind: 'paired-device', subject: 'phone', projectKeys: [projectKey] }
+      },
+      { projectKey, ...input }
+    )
+  return {
+    act,
+    read,
+    navigate,
+    fromPhone,
+    file: definitionYamlPath(directory, projectKey, 'feature')
+  }
 }
 
 function shown(text: RegExp) {
@@ -184,6 +202,75 @@ it('opens on the pipeline a Needs you card was about, archived or not', async ()
   // a declined creation left no record to open
   await f.navigate({ slotId: 'record', projectKey, resourceId: 'never-saved' })
   await vi.waitFor(() => expect(document.querySelector('button[aria-current="true"]')).toBeTruthy())
+})
+
+it('approves exact copies for one stage at once, on the computer that has the project', async () => {
+  const copy = { id: 'copy-1', revision: 'git:1', digest: 'd'.repeat(64) }
+  const asked: unknown[] = []
+  const f = await open(async (request) => {
+    asked.push(request)
+    return {
+      available: true,
+      result: {
+        ok: true,
+        value: {
+          items: [
+            {
+              ...copy,
+              label: 'limits.ts',
+              origin: { kind: 'project-path', workspace: 'app', lines: null, uncommitted: true },
+              characters: 24_000,
+              capturedAt: 1
+            }
+          ],
+          total: 1,
+          nextCursor: null
+        }
+      }
+    }
+  })
+  await f.act('definition.setHandoff', {
+    id: 'feature',
+    stageId: 'discovery',
+    side: 'stage',
+    policy: 'clean',
+    expectedRevision: 1
+  })
+  expect(asked).toEqual([])
+  await press(/^Refresh$/)
+  const block = () =>
+    document.querySelector<HTMLElement>(
+      '[aria-label="Discovery: Exact copies to give each new agent session"]'
+    )
+  const box = (text: string) =>
+    [...(block()?.querySelectorAll('label') ?? [])]
+      .find((label) => label.textContent === text)
+      ?.querySelector('input')
+  await vi.waitFor(() => expect(box('limits.ts')?.checked).toBe(false))
+  expect(asked[0]).toMatchObject({ name: 'inputs.list', projectKey, input: {} })
+  expect(shown(/^Save exact copies$/)!.disabled).toBe(true)
+
+  box('limits.ts')!.checked = true
+  box('limits.ts')!.dispatchEvent(new Event('change'))
+  expect(block()!.textContent).toContain('24,000 characters')
+  await press(/^Save exact copies$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r3\)$/)).toBeTruthy())
+  await vi.waitFor(() => expect(document.activeElement).toBe(block()))
+  expect(box('limits.ts')!.checked).toBe(true)
+  const saved = parsePipelineYaml('feature', (await f.read('feature')).rawYaml).definition
+  expect(saved?.stages.find(({ id }) => id === 'discovery')?.handoff).toEqual({
+    policy: 'clean',
+    resources: [{ provider: 'quirky.project-resources', ...copy, required: true }]
+  })
+
+  const before = asked.length
+  expect(await f.fromPhone('panel.read', { view: 'exact-copies' })).toEqual({
+    status: 'other-computer'
+  })
+  await expect(
+    f.fromPhone('panel.action', { action: 'definition.setHandoffCopies', payload: {} })
+  ).rejects.toThrow('scope_denied')
+  expect(asked).toHaveLength(before)
 })
 
 it('saves what new agents inherit for one stage, and changes nothing else in the file', async () => {

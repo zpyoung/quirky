@@ -12,11 +12,22 @@ import {
   type ApprovedRequirement,
   type ListedObjective
 } from '../../shared/plugins/approved-requirements'
+import {
+  REQUIREMENT_VERDICT_LIMITS,
+  requirementVerdictsParams,
+  requirementVerdictsResult,
+  type JudgedRequirements,
+  type RequirementVerdictsResult
+} from '../../shared/plugins/requirement-verdicts'
+import type { RequirementFiles } from '../fork-heimdall-objective/requirement-files'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { ProjectSourceAccess, type ProjectWorkspaces } from './plugin-project-source-access'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 
-export type ApprovedRequirementsMethod = 'approvedRequirements.list' | 'approvedRequirements.read'
+export type ApprovedRequirementsMethod =
+  | 'approvedRequirements.list'
+  | 'approvedRequirements.read'
+  | 'approvedRequirements.verdicts'
 
 export type ObjectiveApproval =
   | { status: 'not-tracked' | 'unreadable' }
@@ -41,6 +52,16 @@ export type EnrolledObjective = {
   approval: () => ObjectiveApproval
   /** The current revision, or an older one. Null when that one was never approved. */
   revision: (revision?: number) => RequirementRevision | null
+  verification: ObjectiveVerification
+}
+
+/** Heimdall's own verifier. Only it compares a review with the files, checks and approved text. */
+export type ObjectiveVerification = {
+  /** Without any recorded review there is nothing the files could change. */
+  hasReviews: () => boolean
+  readFiles: (deadlineMs: number) => Promise<RequirementFiles>
+  /** Judges at once by what is stored now. Null when nothing is approved. */
+  judge: (files: RequirementFiles | null, requirementId?: string) => JudgedRequirements | null
 }
 
 export type ApprovedRequirementsPort = {
@@ -82,15 +103,14 @@ export class PluginApprovedRequirements {
         objectives ? { state: 'ok', ...listPage(objectives, cursor) } : { state: 'unavailable' }
       )
     }
+    if (method === 'approvedRequirements.verdicts') {
+      return requirementVerdictsResult.parse(await this.verdicts(plugin, input, check))
+    }
     const { projectKey, objectiveId, revision, cursor } =
       approvedRequirementsReadParams.parse(input)
-    const objectives = await this.projectObjectives(plugin, projectKey, check)
-    if (!objectives) {
-      return approvedRequirementsReadResult.parse({ state: 'unavailable' })
-    }
-    const objective = objectives.find((each) => each.objectiveId === objectiveId)
+    const objective = await this.projectObjective(plugin, projectKey, objectiveId, check)
     if (!objective) {
-      throw new Error('scope_denied')
+      return approvedRequirementsReadResult.parse({ state: 'unavailable' })
     }
     return approvedRequirementsReadResult.parse({
       state: 'ok',
@@ -101,6 +121,56 @@ export class PluginApprovedRequirements {
 
   /** Every call checks the grant itself, so there is nothing to end. */
   revokePlugin(_pluginKey: string): void {}
+
+  private async verdicts(
+    plugin: ValidDiscoveredPlugin,
+    input: unknown,
+    check: () => void
+  ): Promise<RequirementVerdictsResult> {
+    if (plugin.manifest.requires?.['approvedRequirements.verdicts'] !== 1) {
+      throw new Error('unsupported_contract')
+    }
+    const { projectKey, objectiveId, requirementId } = requirementVerdictsParams.parse(input)
+    let read: { files: RequirementFiles; workspaceId: string | null } | null = null
+    for (;;) {
+      const objective = await this.projectObjective(plugin, projectKey, objectiveId, check)
+      if (!objective) {
+        return { state: 'unavailable' }
+      }
+      const { workspaceId, verification } = objective
+      if (read || objective.approval().status !== 'approved' || !verification.hasReviews()) {
+        // These files say nothing about a workspace the objective doesn't have any more.
+        const files = read && read.workspaceId !== workspaceId ? unreadFiles() : read?.files
+        return {
+          state: 'ok',
+          objectiveId,
+          workspaceId,
+          ...judgedNow(objective, files ?? null, requirementId)
+        }
+      }
+      const files =
+        workspaceId === null
+          ? unreadFiles()
+          : await verification.readFiles(REQUIREMENT_VERDICT_LIMITS.readMs)
+      // Reading took time, so the grant, the approval and the reviews are looked up again.
+      read = { files, workspaceId }
+    }
+  }
+
+  /** Null while Heimdall isn't running here. Unknown and foreign objectives are refused alike. */
+  private async projectObjective(
+    plugin: ValidDiscoveredPlugin,
+    projectKey: string,
+    objectiveId: string,
+    check: () => void
+  ): Promise<PlacedObjective | null> {
+    const objectives = await this.projectObjectives(plugin, projectKey, check)
+    const objective = objectives?.find((each) => each.objectiveId === objectiveId)
+    if (objectives && !objective) {
+      throw new Error('scope_denied')
+    }
+    return objective ?? null
+  }
 
   /** The project's objectives, newest first. Nothing awaits between the last check and the answer. */
   private async projectObjectives(
@@ -183,6 +253,34 @@ function approvalFields(approval: ObjectiveApproval) {
     sourceDigest: approval.status === 'approved' ? approval.sourceDigest : null,
     changePending: 'changePending' in approval && approval.changePending,
     sourceChanged: approval.status === 'approved' && approval.sourceChanged
+  }
+}
+
+const unreadFiles = (): RequirementFiles => ({ tree: null, read: 'failed', asOfMs: Date.now() })
+
+/** Without a wait, so nothing can land between what was looked up and the answer. */
+function judgedNow(
+  { approval: readApproval, verification }: PlacedObjective,
+  files: RequirementFiles | null,
+  requirementId: string | undefined
+) {
+  const read = {
+    asOfMs: files?.asOfMs ?? Date.now(),
+    workspaceRead: files?.read ?? ('not_needed' as const)
+  }
+  const nothing: JudgedRequirements = {
+    requirements: [],
+    ...(requirementId === undefined ? {} : { history: { entries: [], earlierOmitted: 0 } })
+  }
+  const approval = readApproval()
+  if (approval.status !== 'approved') {
+    return { ...approvalFields(approval), ...read, ...nothing }
+  }
+  try {
+    const judged = verification.judge(files, requirementId) ?? nothing
+    return { ...approvalFields(approval), ...read, ...judged }
+  } catch {
+    return { ...approvalFields({ status: 'unreadable' }), ...read, ...nothing }
   }
 }
 

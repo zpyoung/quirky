@@ -44,6 +44,14 @@ const MESSAGES = {
   people_only: 'Only people can use one of these. Choose Let agents use this first.',
   other_workspace:
     'One of these files is in another workspace. Start there, or save the project file.',
+  copy_too_large: 'This is too large for an exact copy. Save the lines you need instead.',
+  copy_unreadable: 'Only plain text can be copied exactly.',
+  copy_protected: "This file may hold secrets, so it can't be copied.",
+  copy_changed: 'This changed while Quirky was copying it. Try again.',
+  copy_remote: "This file is on another computer, so Quirky can't copy it exactly yet.",
+  copy_reference_only: "Quirky can only link to this. It can't keep an exact copy of it.",
+  copy_limit: 'This project already has 200 exact copies. Delete one first.',
+  copy_failed: "Quirky couldn't copy this now. Try again.",
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }

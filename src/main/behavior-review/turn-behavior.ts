@@ -6,6 +6,7 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { withRequirementText } from '../../shared/behavior-review/requirement-text'
 import { sameTurnTrees, turnTreesOf } from '../../shared/behavior-review/turn-behavior-answer'
 import type {
   AgentSessionTurnBehaviorResult,
@@ -177,5 +178,6 @@ export async function readTurnBehavior(
     start: start && sameTurnTrees(pair, shown),
     retry
   })
-  return answer(withTurnNotes(state, turnNotes(review, pair !== null)))
+  // Last, so that a client can take exactly these lines off again.
+  return answer(withRequirementText(withTurnNotes(state, turnNotes(review, pair !== null))))
 }

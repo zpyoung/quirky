@@ -6,6 +6,7 @@ import {
   EVIDENCE_VERSION,
   MAPPING_LIMITS,
   mappingKind,
+  runRule,
   storedTargets,
   type Alternative,
   type MappingKind,
@@ -44,6 +45,7 @@ const mappingRow = z
     rationale: text,
     created_at: number,
     decided_at: number.nullable(),
+    expects: text.nullable(),
     rejection: text.nullable()
   })
   .transform((row) => {
@@ -76,6 +78,7 @@ const mappingRow = z
       rationale: row.rationale,
       createdAt: row.created_at,
       decidedAt: row.decided_at,
+      expects: row.expects === null ? null : runRule.parse(JSON.parse(row.expects)),
       rejectionReason: row.rejection
     }
   })
@@ -107,6 +110,7 @@ export type NewMapping = Pick<
   | 'proposer'
   | 'confidence'
   | 'rationale'
+  | 'expects'
 > & { kind: MappingKind; alternatives: Alternative[] }
 
 export type Decision = {
@@ -145,9 +149,13 @@ function placesOf(one: Alternative): { path: string; symbol: string; code: strin
   return [one.at, ...led].map(({ path, symbol, code }) => ({ path, symbol, code }))
 }
 
-/** Whether two versions of a link rest on the same words and code, whatever gap they would close. */
-function saysTheSame(one: StoredMapping, other: NewMapping): boolean {
+/**
+ * Whether a proposal says again what a person rejected: the same words and code, whatever gap it would
+ * close. A rule doesn't bring a rejected link back, and a rejected rule doesn't block the link itself.
+ */
+function repeats(one: StoredMapping, other: NewMapping): boolean {
   return (
+    (one.expects === null || one.expects.rule === other.expects?.rule) &&
     one.obligationDigest === other.obligationDigest &&
     one.workspaceId === other.workspaceId &&
     isDeepStrictEqual(one.alternatives.map(evidenceKey), other.alternatives.map(evidenceKey))
@@ -218,7 +226,7 @@ export class MappingStore {
           return { mapping: known, created: false }
         }
         const isRefused = (one: StoredMapping) =>
-          one.decision === 'rejected' && saysTheSame(one, mapping)
+          one.decision === 'rejected' && repeats(one, mapping)
         if (mapping.proposer === 'agent' && versions.some(isRefused)) {
           return 'rejected_before'
         }
@@ -335,8 +343,8 @@ export class MappingStore {
         `INSERT INTO mappings (id, link_id, project_key, objective_id, requirement_id, scenario_id,
            requirement_revision, requirement_digest, obligation_digest, source_digest, generation_id,
            workspace_id, evidence_version, targets, replaces, decision, revision, proposer,
-           confidence, rationale, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', 1, ?, ?, ?, ?)`
+           confidence, rationale, created_at, expects)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed', 1, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -357,7 +365,8 @@ export class MappingStore {
         mapping.proposer,
         mapping.confidence,
         mapping.rationale,
-        now
+        now,
+        mapping.expects && JSON.stringify(mapping.expects)
       )
     const place = this.db.prepare('INSERT INTO places VALUES (?, ?, ?, ?)')
     for (const { path, symbol, code } of alternatives.flatMap(placesOf)) {

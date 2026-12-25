@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { openContext } from '../explorer/review-context'
 import { comparedCommits } from '../fixtures/compared-sources'
 import {
+  answered,
   button,
   calls,
   feedback,
@@ -591,6 +592,8 @@ async function openLostLaunch() {
   find<HTMLSelectElement>('#fault').value = 'lost_acknowledgement'
   showFailure()
   await vi.waitFor(() => expect(addButtons()).toHaveLength(4))
+  // The approved scenarios are asked for after the checks are shown.
+  await answered()
   return workspace
 }
 

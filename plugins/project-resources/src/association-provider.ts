@@ -6,15 +6,8 @@ import { forPairedReader, readableBy } from './paired-text'
 import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import type { ResourceEntry } from './resource-entry'
-import {
-  expectedRevision,
-  id,
-  operationId,
-  pageInput,
-  providedRead,
-  providedWrite,
-  type Command
-} from './scoped-command'
+import { providedRead, providedWrite } from './provided-command'
+import { expectedRevision, id, operationId, pageInput, type Command } from './scoped-command'
 import { fold, wordsOf } from './search-text'
 import { healthForReader } from './source-health'
 import { localNoteSchema, purposeSchema, refuseCredentials } from './user-text'

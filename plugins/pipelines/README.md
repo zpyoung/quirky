@@ -52,14 +52,14 @@ stages:
     handoff:
       policy: evidence-only
       resources: # optional, up to 20
-        - provider: example.resources
-          id: schema
-          revision: r2
+        - provider: quirky.project-resources
+          id: inp_4c1d…
+          revision: <revision>
           digest: <sha-256>
           required: true
 ```
 
-A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy, but not the resources, can also be chosen in the visual editor.
+A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy can also be chosen in the visual editor, and then which exact copies a new agent gets.
 
 | Policy          | A new session gets                                                                                                   |
 | --------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -76,8 +76,10 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
 - **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
 - **What counts as lost:** Workstreams found the agent's session gone in two checks a minute apart, so a replacement starts about two to three minutes after the agent ends. Closing its tab counts; stopping the run doesn't. A chat that is still open is not lost, even if its agent crashed or went quiet. See [When a worker is gone](../workstreams/README.md#when-a-worker-is-gone).
-- **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
-- **When no repeat is answered:** after five asks, about a minute apart, the owner is asked. **Try again** starts another agent in its place with the current settings. Pipelines asks for the earlier start once more first, so that agent is stopped if it is found. If it isn't, only the owner can close it, in Agent sessions, and the card says so.
+- **Resources:** each is an [exact copy](../project-resources/README.md#exact-copies) in Project Resources, named by its ID, revision and digest. Pipelines asks for it before every start and waits up to five seconds. Any other `provider` counts as no answer. An optional copy that can't be used is left out, and Run History says why. In the visual editor, only Quirky on the computer that has the project lists the copies: the panel reads the `exact-copies` view and saves with `definition.setHandoffCopies`, which keeps the policy and the comments in the file. A copy that is no longer offered stays, marked "Not available", until someone removes it.
+- **When it pauses:** a required resource that is withdrawn, expired, deleted, changed or can't be read asks the owner instead of starting. The card names it by its place in the list. A start whose reply was lost is repeated as it was, because its agent may be at work.
+- **Copies in a repeated start:** the repeat can be the first time an agent gets them, so each is asked for again first, required or not. If one can't be used any more, nothing is sent. The owner is asked, and the saved text is erased once the question is delivered. If Project Resources doesn't answer, that counts as an unanswered ask, also for an earlier stage's start that the next stage waits on. Run History then says to check Project Resources.
+- **When no repeat is answered:** after five tries, about a minute apart, the owner is asked. **Try again** starts another agent in its place with the current settings. Pipelines asks for the earlier start once more first, unless its copies can't be used, so that agent is stopped if it is found. If it isn't, only the owner can close it, in Agent sessions, and the card says so.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 
@@ -164,7 +166,7 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 
 ### Which reviewer reported
 
-Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
+Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. The ID replaces a placeholder in the saved instructions when they are sent, except in the text of an exact copy. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
 
 - It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no approval or round reads it. A review gate reads it only to refuse: a pass from an agent that gives an author's ID fails as `verdict_from_author`.
 - Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents of a one-off run that an earlier release started.
