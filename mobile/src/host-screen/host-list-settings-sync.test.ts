@@ -286,7 +286,7 @@ describe("this phone's own Auto card layout", () => {
       choose: (layout: 'detailed' | 'compact' | 'auto') =>
         act(async () => {
           hook.current.setCardLayout(layout)
-          await new Promise((resolve) => setImmediate(resolve))
+          await new Promise<void>((resolve) => setImmediate(() => resolve()))
         })
     }
   }
