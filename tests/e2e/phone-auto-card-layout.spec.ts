@@ -119,20 +119,25 @@ async function waitForReread(phone: PhonePage): Promise<void> {
   await expect.poll(reads, { timeout: 20_000 }).toBeGreaterThanOrEqual(before + 2)
 }
 
-/** Reads until two agree 700 ms apart, longer than the three 150 ms passes a change can take. */
+/** A correction needs the cards drawn, then 150 ms; a hidden window may draw only once a second. */
+const waitForCorrection = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(() => resolve(), 700)))
+  )
+
+/** Reads until two agree with time for a correction between them. */
 async function settledCards(page: Page): Promise<string[]> {
-  let cards: string[] = []
-  // The poll's first read comes at once, so it must have nothing to agree with.
-  let previous: string | undefined
+  let cards = await expandedCards(page)
   await expect
     .poll(
       async () => {
+        const previous = cards
+        await waitForCorrection(page)
         cards = await expandedCards(page)
-        const same = cards.join() === previous
-        previous = cards.join()
-        return same
+        return cards.join() === previous.join()
       },
-      { intervals: [700], timeout: 10_000 }
+      { timeout: 20_000 }
     )
     .toBe(true)
   return cards

@@ -55,7 +55,7 @@ Whole cards on screen without scrolling, on the 393 × 852 phone:
 
 Cards fit again when a workspace arrives or leaves, a group folds, the view, its filters or sort changes, the card properties change, the window changes, or the text size changes. They do not when an agent changes state, another workspace is selected, a banner appears, or the search bar and its keyboard open. Tag edits never do on their own: chips sit on the title line, and only an edit that moves a workspace in or out of the list changes the fit.
 
-Each change is fitted at once from known or estimated heights, then corrected from measured heights at most three times.
+Each change is fitted at once from known or estimated heights, then corrected from measured heights at most three times. A correction waits for the cards to be drawn, however late, because their heights arrive only then.
 
 ## Limits
 
@@ -86,5 +86,5 @@ Each change is fitted at once from known or estimated heights, then corrected fr
 
 ## Not yet verified
 
-- The spec stopped at the turn back to portrait, because it had recorded the cards before the fit settled. That step and larger text still need a passing run.
+- The spec failed at the turn back to portrait. The hidden window draws about once a second, and the fit had stopped waiting before the 13th workspace's list was drawn, so it kept 8 cards expanded where 7 fit; the turn corrected it. The fit now waits for that drawing. The turn back and larger text still need a passing run.
 - No phone or simulator has rendered this, so real safe areas, system fonts, Android's text zoom and touch are unchecked. Waiting for a finger to lift is covered by unit tests only.
