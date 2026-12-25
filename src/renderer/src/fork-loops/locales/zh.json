@@ -1241,7 +1241,6 @@
           "compareAtOnce": "与同时进行比较",
           "compareOneAtATime": "与逐个进行比较",
           "compareHint": "从同一起点再次运行相同的智能体，费用可能与之前相当。绝不会更改您的文件。",
-          "notHere": "暂不可用。循环一次只采用一种方法。",
           "hostTooOld": "请更新此主机上的 Quirky，以便让多种方法竞争。",
           "namedHostTooOld": "请更新 {{host}} 上的 Quirky，以便让多种方法竞争。",
           "change": "{{from}} → {{to}} · {{relation}}",

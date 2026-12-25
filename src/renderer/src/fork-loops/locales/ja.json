@@ -1241,7 +1241,6 @@
           "compareAtOnce": "すべて同時の場合と比較",
           "compareOneAtATime": "1 つずつの場合と比較",
           "compareHint": "同じ Agent を同じ開始点からもう一度実行します。同じだけコストがかかることがあります。ファイルは変更しません。",
-          "notHere": "まだ利用できません。ループは一度に 1 つの方法で作業します。",
           "hostTooOld": "複数の方法を競わせるには、このホストの Quirky を更新してください。",
           "namedHostTooOld": "複数の方法を競わせるには、{{host}} の Quirky を更新してください。",
           "change": "{{from}} → {{to}} · {{relation}}",

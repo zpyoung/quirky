@@ -40,12 +40,6 @@ export function useRaceUnavailableReason(
   if (capabilities.includes(LOOPS_RACES_RUNTIME_CAPABILITY)) {
     return null
   }
-  if (environmentId === null) {
-    return translate(
-      'fork.loops.adaptive.races.notHere',
-      'Not available yet. The loop works on one approach at a time.'
-    )
-  }
   return hostName === null
     ? translate(
         'fork.loops.adaptive.races.hostTooOld',

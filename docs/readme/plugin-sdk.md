@@ -2520,7 +2520,7 @@ Each engine keeps its own code and runs these cases against it.
   within a tenth of each other. One pair is one observation, so don't derive a default from it.
 
 The loop rules that run them are `src/shared/fork-loops/loop-race-results.ts` and
-`loop-race-comparison.ts`. Loops can't race approaches yet.
+`loop-race-comparison.ts`.
 
 ## Shared budget reservations
 

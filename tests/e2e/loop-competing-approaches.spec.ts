@@ -4,7 +4,6 @@
  * applies the one a person picks. When a file changed in the meantime nothing is applied until the
  * person has seen it, and that file is never written.
  *
- * Needs a host that announces `loops.races.v1`.
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
 import { execFileSync } from 'node:child_process'

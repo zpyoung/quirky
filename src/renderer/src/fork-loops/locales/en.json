@@ -1241,7 +1241,6 @@
           "compareAtOnce": "Compare with all at once",
           "compareOneAtATime": "Compare with one at a time",
           "compareHint": "Runs the same agents again from the same start and may cost as much. It never changes your files.",
-          "notHere": "Not available yet. The loop works on one approach at a time.",
           "hostTooOld": "Update Quirky on this host to race approaches.",
           "namedHostTooOld": "Update Quirky on {{host}} to race approaches.",
           "change": "{{from}} → {{to}} · {{relation}}",

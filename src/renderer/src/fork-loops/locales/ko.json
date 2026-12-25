@@ -1241,7 +1241,6 @@
           "compareAtOnce": "모두 동시에 할 때와 비교",
           "compareOneAtATime": "하나씩 할 때와 비교",
           "compareHint": "같은 에이전트를 같은 시작점에서 다시 실행하며 비용이 그만큼 더 들 수 있습니다. 파일은 절대 바꾸지 않습니다.",
-          "notHere": "아직 사용할 수 없습니다. 루프는 한 번에 한 가지 접근 방식으로 작업합니다.",
           "hostTooOld": "접근 방식을 경쟁시키려면 이 호스트의 Quirky를 업데이트하세요.",
           "namedHostTooOld": "접근 방식을 경쟁시키려면 {{host}}의 Quirky를 업데이트하세요.",
           "change": "{{from}} → {{to}} · {{relation}}",

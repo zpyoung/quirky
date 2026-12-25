@@ -1241,7 +1241,6 @@
           "compareAtOnce": "Comparer avec tous à la fois",
           "compareOneAtATime": "Comparer avec un par un",
           "compareHint": "Relance les mêmes agents depuis le même point de départ et peut coûter autant. Ne modifie jamais vos fichiers.",
-          "notHere": "Pas encore disponible. La boucle travaille sur une approche à la fois.",
           "hostTooOld": "Mettez Quirky à jour sur cet hôte pour mettre des approches en concurrence.",
           "namedHostTooOld": "Mettez Quirky à jour sur {{host}} pour mettre des approches en concurrence.",
           "change": "{{from}} → {{to}} · {{relation}}",

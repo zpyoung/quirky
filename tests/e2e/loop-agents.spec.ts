@@ -3,8 +3,6 @@
  * tries one new approach, then pauses and says why. Then the Agents section for a handover, a pause
  * nobody can take over from and an open finding, in both themes.
  *
- * Needs a host that announces `loops.agents.v1` and `loops.agent-rotation.v1`.
- *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
 import { mkdir } from 'node:fs/promises'
@@ -14,26 +12,14 @@ import {
   makeAdaptiveLoop,
   makeExplanation
 } from '../../src/shared/fork-loops/adaptive-loop.test-fixture'
-import {
-  LOOPS_AGENTS_RUNTIME_CAPABILITY,
-  LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY
-} from '../../src/shared/fork-loops/capability'
 import type { LoopAgentPlan } from '../../src/shared/fork-loops/loop-agent-plan'
 import type { LoopAgentsReport } from '../../src/shared/fork-loops/loop-agent-report'
 import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
-import { RUNTIME_CAPABILITIES, type RuntimeCapability } from '../../src/shared/protocol-version'
 import { setupAskPane } from './helpers/ask-card-page'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { expect, test } from './helpers/quirky-app'
 import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-
-const announced: readonly RuntimeCapability[] = RUNTIME_CAPABILITIES
-test.skip(
-  !announced.includes(LOOPS_AGENTS_RUNTIME_CAPABILITY) ||
-    !announced.includes(LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY),
-  'This host does not run agent plans yet'
-)
 
 // it finishes every turn and changes nothing, so progress stalls
 const agent = createMeasuredLoopAgent([])

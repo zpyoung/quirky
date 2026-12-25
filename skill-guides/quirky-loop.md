@@ -321,9 +321,9 @@ QUIRKY loop race-answer <loopId> <raceId> (--keep | --stop | --check-saved) [--j
   it. `--compare` repeats an earlier race with another number of waves, to see which way of working did
   better. It costs as much as the first and applies nothing.
 - `races` lists what each worker did, measured and cost, newest first, and the commands an open race
-  takes an answer with. A cost nobody measured is unknown, not free. The last race keeps every
-  different result, also one that couldn't be applied; `restore <loopId> <checkpoint> --export` copies
-  it out.
+  takes an answer with. A cost nobody measured is unknown, not free. The last race, and the one
+  it was compared with, keep every different result, also one that couldn't be applied;
+  `restore <loopId> <checkpoint> --export` copies it out.
 - `race-answer` settles a race that waits for a person. `restore <loopId> <checkpoint>` shows what a
   result would change and prints the token for `--apply`. It exits with code 1 when nothing was
   applied. `--keep` leaves the files as they are, `--stop` stops the race, and `--check-saved`

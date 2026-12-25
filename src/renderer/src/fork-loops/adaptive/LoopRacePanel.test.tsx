@@ -207,7 +207,7 @@ describe('starting a race', () => {
   })
 
   it.each<[string, () => void, readonly string[], string]>([
-    ['a host without races', () => undefined, ['loops.v1'], 'Not available yet.'],
+    ['a host without races', () => undefined, ['loops.v1'], 'Update Quirky on this host'],
     [
       'a workspace over SSH',
       () => {
