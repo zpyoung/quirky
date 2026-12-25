@@ -117,6 +117,27 @@ export async function capture(page: Page, testInfo: TestInfo, name: string): Pro
   }
 }
 
+export async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.evaluate((next) => window.__store?.getState().updateSettings({ theme: next }), theme)
+  const dark = /(^|\s)dark(\s|$)/
+  const root = expect(page.locator('html'))
+  await (theme === 'dark' ? root.toHaveClass(dark) : root.not.toHaveClass(dark))
+}
+
+export async function captureThemes(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  shown: Locator
+): Promise<void> {
+  await setTheme(page, 'dark')
+  await shown.scrollIntoViewIfNeeded()
+  await capture(page, testInfo, `${name}-dark`)
+  await setTheme(page, 'light')
+  await shown.scrollIntoViewIfNeeded()
+  await capture(page, testInfo, name)
+}
+
 export async function openPluginSettings(page: Page): Promise<Locator> {
   await page.evaluate(() => {
     window.__store?.getState().openSettingsTarget({ pane: 'plugins', repoId: null })
