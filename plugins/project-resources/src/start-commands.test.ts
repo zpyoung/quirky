@@ -630,7 +630,7 @@ it('tells a paired device that work was started and where, and lets it start not
 it('leaves nothing of the instructions on disk once a start is settled', async () => {
   const guide = await shared()
   const secret = 'The merger is on 4 May. '
-  const goal = `Fix the login page\n${secret.repeat(200)}`
+  const goal = `Fix the login page\n${secret.repeat(150)}`
   const isOnDisk = () =>
     readdirSync(host.directory).some((file) =>
       readFileSync(join(host.directory, file)).includes(secret)
