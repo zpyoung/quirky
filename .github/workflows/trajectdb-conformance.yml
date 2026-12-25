@@ -15,6 +15,7 @@ on:
       - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/fetch-response-body.ts'
+      - 'src/shared/retry-after-header.ts'
       - 'src/shared/trajectdb-release.json'
       - 'src/shared/trajectory-store-status.ts'
   workflow_dispatch:
