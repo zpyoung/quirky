@@ -21,7 +21,10 @@ function rpcError(code: string): RuntimeRpcCallError {
   })
 }
 
-beforeEach(() => call.mockReset())
+// Vitest calls a function that a hook returns, so the mock must not be returned.
+beforeEach(() => {
+  call.mockReset()
+})
 
 describe('viewAnswererFor', () => {
   it('asks the owning host with the operation id it was given', async () => {
