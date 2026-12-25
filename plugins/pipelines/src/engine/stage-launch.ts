@@ -2,6 +2,7 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { WorkerAttempt } from '../replay/run-evidence'
 import type { EffectSettlement } from './effect-receipt-rows'
+import { askAboutRefusedCopies, checkLaunchCopies, COPIES_UNCONFIRMED } from './launch-copies'
 import { sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -89,7 +90,10 @@ export async function launchStageWorkerForRun(
     if (!member) {
       throw new Error('member_not_in_scope')
     }
-    await settleGivenUpStarts(deps, run)
+    const held = await settleGivenUpStarts(deps, run, stage)
+    if (held) {
+      return held
+    }
     run = unmovedRun(deps.runs, run, stage)
     const prepared = await prepareStageLaunch(deps, run, stage, input, member, checkpoint)
     if (prepared.status !== 'ready') {
@@ -125,6 +129,13 @@ export async function launchStageWorkerForRun(
     const nowIso = deps.nowIso()
     const reportId = sentReportId(deps.runs, run, intent.request, nowIso)
     before = saveStart(deps.runs, run, intent, { steering, reportId, nowIso })
+  }
+  if (mayHaveStarted && intent.copies?.length) {
+    const held = await heldByCopies(deps, run, stage, intent)
+    if (held) {
+      return held
+    }
+    run = unmovedRun(deps.runs, run, stage)
   }
   const settlement = (
     status: 'failed' | 'unknown',
@@ -178,6 +189,35 @@ export async function launchStageWorkerForRun(
     )
   }
   throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
+}
+
+/** What a repeat comes to when it isn't sent, or null while its exact copies are still allowed. */
+async function heldByCopies(
+  deps: StageLaunchDeps,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  intent: StageLaunchIntent
+): Promise<StageLaunchResult | null> {
+  const copies = await checkLaunchCopies(deps, run, intent)
+  // another ask may have been answered while the copies were read.
+  const answered = settledLaunchResult(deps.runs, run.projectKey, intent)
+  if (answered || copies === 'allowed') {
+    return answered
+  }
+  if (copies === 'refused') {
+    return askAboutRefusedCopies(deps, run, stage, intent)
+  }
+  deps.runs.settleEffect(run.projectKey, {
+    operationId: intent.request.operationId,
+    kind: STAGE_LAUNCH,
+    status: 'unknown',
+    result: { code: 'copies_unconfirmed', reason: COPIES_UNCONFIRMED }
+  })
+  const concluded = await concludeWithoutAnswer(deps, run, stage, intent, COPIES_UNCONFIRMED)
+  if (concluded) {
+    return concluded
+  }
+  throw new Error('stage_launch_held:copies_unconfirmed')
 }
 
 /** What a launch comes to although this ask of it got no session, or null while it is to be asked again. */

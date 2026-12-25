@@ -1,4 +1,3 @@
-import { HANDOFF_SCENARIO } from '@quirky/plugin-sdk/handoff-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sha256Hex } from '../../plugins/pipelines/src/store/pipelines-db'
 import {
@@ -57,33 +56,6 @@ async function ticks(f: OneOffPipelineRun, count: number): Promise<void> {
 }
 
 describe('a start whose reply was lost on a stage with a handoff', () => {
-  it.each(['withdrawn', 'unreadable'] as const)(
-    'is repeated although an input it was given is now %s',
-    async (problem) => {
-      const f = new OneOffPipelineRun()
-      const [required] = HANDOFF_SCENARIO.resources
-      if (!required) {
-        throw new Error('The scenario has a required input')
-      }
-      f.sources.readResource = async () => required.found
-      await f.start({
-        handoff: { policy: 'clean', resources: [required.ref] },
-        gate: { ...shellGate, attempts: 5 }
-      })
-      f.output = 'one failure'
-      await f.handOver(0)
-      await f.tickWithLostReply()
-      f.sources.readResource = async () =>
-        problem === 'withdrawn' ? { ...required.found, grant: 'withdrawn' } : null
-      await f.tick()
-      expect(f.starts[2]).toEqual(f.starts[1])
-      expect(f.pendingDecision).toBeUndefined()
-      expect(f.stage.sessions).toHaveLength(2)
-      f.output = ''
-      expect((await f.handOver(1)).outcome).toBe('passed')
-    }
-  )
-
   it('is repeated for the agent it asked for although the tier settings changed', async () => {
     const f = new OneOffPipelineRun()
     f.library.setTierOverrides(projectKey, { strong: [{ agent: 'claude', model: 'one' }] })

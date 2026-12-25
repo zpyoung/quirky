@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest'
+import { asSavedData } from '@quirky/plugin-sdk/handoff'
+import { describe, expect, it } from 'vitest'
+import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
+import { saveExactCopy } from './exact-copy'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
   answerOnlyDecision,
@@ -14,17 +17,17 @@ import { countWork } from './work-counters'
 
 const openHost = recoveryHosts()
 const { projectKey, caller } = LOCAL_WORKTREE
+const COPIED = 'Keep the limit at 40.\nAsk before raising it.'
 
-/** Two owner-approved stages with a handoff. The first one's agent starts, but its reply is lost. */
-async function startUnrecorded(boundary: string): Promise<PluginRecoveryHost> {
-  const host = await openHost()
+/** Two owner-approved stages with a handoff. */
+async function saveStages(host: PluginRecoveryHost, handoff: object): Promise<void> {
   await createPipeline(host, projectKey)
   const stage = (id: string) => ({
     id,
     name: id,
     prompt: `Do the ${id}.`,
     gate: { kind: 'approval' },
-    handoff: { policy: 'evidence-only' }
+    handoff
   })
   await host.invoke('pipelines', 'panel.action', {
     projectKey,
@@ -38,6 +41,12 @@ async function startUnrecorded(boundary: string): Promise<PluginRecoveryHost> {
       }
     }
   })
+}
+
+/** The first stage's agent starts, but its reply is lost. */
+async function startUnrecorded(boundary: string): Promise<PluginRecoveryHost> {
+  const host = await openHost()
+  await saveStages(host, { policy: 'evidence-only' })
   const lost = host.boundaries.arm(boundary, 'reply')
   expect(await startOneOff(host, LOCAL_WORKTREE, 'start-1')).toMatchObject({
     status: 'unconfirmed'
@@ -141,3 +150,79 @@ it.each([
     expect(open(host)).toEqual([false, false])
   }
 )
+
+describe('a start with an exact copy that was saved right before the host exited', () => {
+  async function exitBeforeLaunch() {
+    const host = await openHost()
+    const copy = await saveExactCopy(host, LOCAL_WORKTREE, COPIED)
+    const resources = [{ ...copy.ref, required: false }]
+    await saveStages(host, { policy: 'clean', resources })
+    const exited = host.boundaries.arm(
+      'quirky.pipelines requests.send scope.startWorker requested',
+      'host'
+    )
+    void startOneOff(host, LOCAL_WORKTREE, 'start-1').catch(() => undefined)
+    await exited
+    host.restart()
+    expect(keepsText(host)).toBe(true)
+    return { host, copy }
+  }
+
+  const prompts = (host: PluginRecoveryHost) => host.agents.started.map(({ prompt }) => prompt)
+  const cards = (host: PluginRecoveryHost) =>
+    onlyRun(host, projectKey).stages.plan?.decisions.map(({ kind, state, degradedReasons }) => ({
+      kind,
+      state,
+      degradedReasons
+    }))
+  const CARD = { kind: 'handoff-paused', degradedReasons: ['start_not_confirmed'] }
+
+  function keepsText(host: PluginRecoveryHost): boolean {
+    const { db } = new PipelinesDb(host.dataDirectory('pipelines'))
+    try {
+      const rows = db.prepare('SELECT payload_json, result_json FROM effect_receipts').all()
+      return JSON.stringify(rows).includes('Keep the limit at 40.')
+    } finally {
+      db.close()
+    }
+  }
+
+  it('is sent again, once, while the copy is still allowed', async () => {
+    const { host } = await exitBeforeLaunch()
+    await pass(host, 2)
+    expect(prompts(host)).toEqual([expect.stringContaining(asSavedData(COPIED))])
+    expect(cards(host)).toEqual([])
+    expect(keepsText(host)).toBe(false)
+  })
+
+  it('reaches no agent once the copy is deleted, and asks before another one starts', async () => {
+    const { host, copy } = await exitBeforeLaunch()
+    expect(await copy.remove()).toMatchObject({ ok: true })
+    await pass(host, 2)
+    expect(prompts(host)).toEqual([])
+    expect(cards(host)).toEqual([{ ...CARD, state: 'pending' }])
+    expect(keepsText(host)).toBe(false)
+
+    await answerOnlyDecision(host, projectKey, 'try-again')
+    await pass(host)
+    expect(prompts(host)).toEqual([expect.not.stringContaining('Keep the limit at 40.')])
+    expect(onlyRun(host, projectKey).stages.plan?.sessions).toHaveLength(1)
+  })
+
+  it('waits for Project Resources, then asks, and keeps what it was given until then', async () => {
+    const { host } = await exitBeforeLaunch()
+    const restore = host.disable('project-resources')
+    await pass(host, 3)
+    expect(cards(host)).toEqual([])
+    await pass(host)
+    expect(cards(host)).toEqual([{ ...CARD, state: 'pending' }])
+    expect(prompts(host)).toEqual([])
+    expect(keepsText(host)).toBe(true)
+
+    restore()
+    await answerOnlyDecision(host, projectKey, 'try-again')
+    await pass(host)
+    expect(open(host)).toEqual([false, true])
+    expect(keepsText(host)).toBe(false)
+  })
+})

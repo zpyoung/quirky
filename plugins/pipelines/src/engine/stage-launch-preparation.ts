@@ -62,7 +62,8 @@ export type StageLaunchInput = {
   canKeepSession?: boolean
 }
 
-type NotLaunched = { status: 'decision-filed'; decisionId: string } | { status: 'kept' }
+export type FiledLaunchDecision = { status: 'decision-filed'; decisionId: string }
+type NotLaunched = FiledLaunchDecision | { status: 'kept' }
 
 type PreparedLaunch = {
   status: 'ready'
@@ -109,13 +110,13 @@ export function unmovedRun(
 
 /** Asks only about a run that hasn't moved, so a card can't discard a check that has started. */
 export async function fileLaunchDecision(
-  { runs, scope, nowIso }: StageLaunchDeps,
+  { runs, scope, nowIso }: Pick<StageLaunchDeps, 'runs' | 'scope' | 'nowIso'>,
   seen: PipelineRunRecord,
   stage: PipelineStage,
   kind: StageDecisionKind,
   body: string,
   degradedReasons: string[]
-): Promise<{ status: 'decision-filed'; decisionId: string }> {
+): Promise<FiledLaunchDecision> {
   const run = unmovedRun(runs, seen, stage)
   const at = nowIso()
   return {
@@ -226,6 +227,7 @@ export async function prepareStageLaunch(
     family: cast.family,
     castReason: cast.reason,
     relaunchOf: input.relaunchOf ?? null,
+    ...(manifest ? { copies: approvedCopies(manifest) } : {}),
     request
   }
   return {
@@ -331,19 +333,21 @@ async function planHandoff(
   return fileLaunchDecision(deps, run, stage, kind, body, reasons)
 }
 
-function approvedResources({ inputs }: HandoffManifest): SuppliedResource[] {
-  return inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
+function approvedCopies({ inputs }: HandoffManifest) {
+  return inputs.flatMap(({ kind, source, digest }) =>
     kind === 'resource' && source?.revision
-      ? [
-          {
-            source: { provider: source.provider, id: source.id },
-            role: 'approved-input',
-            revision: source.revision,
-            range: null,
-            manifestDigest: digest,
-            content: { state: 'held-by-provider', id: source.id, digest }
-          }
-        ]
+      ? [{ provider: source.provider, id: source.id, revision: source.revision, digest }]
       : []
   )
+}
+
+function approvedResources(manifest: HandoffManifest): SuppliedResource[] {
+  return approvedCopies(manifest).map(({ provider, id, revision, digest }) => ({
+    source: { provider, id },
+    role: 'approved-input',
+    revision,
+    range: null,
+    manifestDigest: digest,
+    content: { state: 'held-by-provider', id, digest }
+  }))
 }

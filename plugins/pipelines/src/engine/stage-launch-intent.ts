@@ -52,6 +52,12 @@ const stageLaunchIntent = z.object({
   relaunchOf: z.string().nullable(),
   /** Its replay record; the sent request doesn't carry it. */
   attemptKey: z.string().optional(),
+  /** The exact copies in its text, whose owners are asked again before a repeat. */
+  copies: z
+    .array(
+      z.object({ provider: z.string(), id: z.string(), revision: z.string(), digest: z.string() })
+    )
+    .optional(),
   request: scopeStartWorkerParams.omit({ leaseId: true, token: true })
 })
 
