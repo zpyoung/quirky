@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cpus, loadavg, release, tmpdir } from 'node:os'
@@ -31,30 +31,29 @@ const git = (...args) =>
 
 /** Product files that could start a trace. An empty list means that there is nothing to disable. */
 function productTraceImporters() {
-  const found = git(
-    'grep',
-    '--untracked',
-    '-lE',
-    'plugin-sdk/trajectory|(createMemory|project)Trajectory|readTrajectoryEvent',
-    '--',
-    'src',
-    'mobile',
-    'plugins',
-    ':!src/packages/plugin-sdk',
-    ':!*.test.*'
+  const { status, stdout, stderr } = spawnSync(
+    'git',
+    [
+      '-C',
+      repository,
+      'grep',
+      '--untracked',
+      '-lE',
+      'plugin-sdk/trajectory|(createMemory|project)Trajectory|readTrajectoryEvent',
+      '--',
+      'src',
+      'mobile',
+      'plugins',
+      ':!src/packages/plugin-sdk',
+      ':!*.test.*'
+    ],
+    { encoding: 'utf8' }
   )
-  return found.split('\n').filter(Boolean)
-}
-
-const productTraceState = () => {
-  try {
-    return productTraceImporters()
-  } catch (error) {
-    if (error.status === 1) {
-      return []
-    }
-    throw error
+  // Git answers 1 when nothing matches.
+  if (status !== 0 && status !== 1) {
+    throw new Error(stderr)
   }
+  return stdout.split('\n').filter(Boolean)
 }
 
 async function main() {
@@ -64,21 +63,18 @@ async function main() {
   }
   mkdirSync(outputFolder, { recursive: true })
   const root = mkdtempSync(join(tmpdir(), 'trace-storage-trial-'))
+  process.once('exit', () => rmSync(root, { recursive: true, force: true }))
   const started = Date.now()
-  try {
-    const run = await runTrial({ root, candidatesFolder })
-    rmSync(root, { recursive: true, force: true })
-    const results = { ...run, seconds: Math.round((Date.now() - started) / 1000) }
-    results.teardown.temporaryFolderRemoved = !existsSync(root)
-    writeFileSync(join(outputFolder, 'trial-results.json'), `${JSON.stringify(results)}\n`)
-    writeFileSync(join(outputFolder, 'trial-report.md'), renderTrialReport(results, rules))
-    const { outcome, adapter, reason } = results.decision
-    console.log(JSON.stringify({ outcome, adapter, reason, teardown: results.teardown }))
-    if (!results.teardown.temporaryFolderRemoved || results.teardown.leftovers > 0) {
-      process.exitCode = 1
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true })
+  const run = await runTrial({ root, candidatesFolder })
+  rmSync(root, { recursive: true, force: true })
+  const results = { ...run, seconds: Math.round((Date.now() - started) / 1000) }
+  results.teardown.temporaryFolderRemoved = !existsSync(root)
+  writeFileSync(join(outputFolder, 'trial-results.json'), `${JSON.stringify(results)}\n`)
+  writeFileSync(join(outputFolder, 'trial-report.md'), renderTrialReport(results, rules))
+  const { outcome, adapter, reason } = results.decision
+  console.log(JSON.stringify({ outcome, adapter, reason, teardown: results.teardown }))
+  if (!results.teardown.temporaryFolderRemoved || results.teardown.leftovers > 0) {
+    process.exitCode = 1
   }
 }
 
@@ -239,7 +235,7 @@ async function runTrial({ root, candidatesFolder }) {
       kernel: release(),
       runner: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local'
     },
-    product: { started: false, traceImporters: productTraceState() },
+    product: { started: false, traceImporters: productTraceImporters() },
     corpus: {
       sha256: digestOf(corpus.deliveries),
       deliveries: corpus.deliveries.length,
@@ -257,11 +253,14 @@ async function runTrial({ root, candidatesFolder }) {
 }
 
 /** A sensitivity check, never the decision: one gate concerns the adapter's own query text. */
-const summarizeDecision = ({ outcome, adapter, reason, comparisons }) => ({
+const summarizeDecision = ({ outcome, adapter, reason, comparisons, candidates }) => ({
   outcome,
   adapter,
   reason,
-  comparisons
+  comparisons,
+  candidates: Object.fromEntries(
+    Object.entries(candidates).map(([name, { summary: _summary, ...judged }]) => [name, judged])
+  )
 })
 
 await main()

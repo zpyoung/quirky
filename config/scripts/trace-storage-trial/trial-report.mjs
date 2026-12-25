@@ -97,10 +97,10 @@ export function renderTrialReport(
       ? `Noise: two identical SQLite arms differ by a factor of ${decision.noise.medianRatio} at the median and ${decision.noise.largestRatio} at most, over ${decision.noise.rounds} rounds.`
       : 'Noise: the control arm did not run.',
     '## Comparisons',
-    ...[
-      ['By the rules', decision.comparisons],
-      ['Without the erasedText gate, for information only', withoutErasedTextGate.comparisons]
-    ].map(([label, comparisons]) => `${label}: ${describeComparisons(comparisons)}`),
+    `By the rules: ${describeComparisons(decision.comparisons)}`,
+    `If the erasedText gate did not count, for information only: ${names
+      .map((name) => `${name} ${statusText(withoutErasedTextGate.candidates[name])}`)
+      .join('; ')}. ${describeComparisons(withoutErasedTextGate.comparisons)}`,
     '## Operations a candidate does not implement',
     table(
       ['Operation', ...names],
