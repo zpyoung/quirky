@@ -1,6 +1,7 @@
+import { isRootInitFrame } from '../claude/claude-reported-tools'
 import type { AvatarToolProfile } from './avatar-engine-launch'
 
-// kept free of runtime imports: the Claude launch path loads this on every start, and the gate's graph imports that path
+// kept free of heavy runtime imports: the Claude launch path loads this on every start, and the gate's graph imports that path
 
 /** The one tool Claude reports for the avatar's in-process `quirky` server. */
 export const AVATAR_TOOL_FULL_NAME = 'mcp__quirky__quirky'
@@ -73,11 +74,7 @@ export function isAvatarSession(sessionId: string): boolean {
 
 /** Hands a root `system/init` frame of a gated session to its probe. Any other frame is ignored. */
 export function observeAvatarInitFrame(sessionId: string, message: Record<string, unknown>): void {
-  if (
-    message.type !== 'system' ||
-    message.subtype !== 'init' ||
-    typeof message.parent_tool_use_id === 'string'
-  ) {
+  if (!isRootInitFrame(message)) {
     return
   }
   liveBindings()

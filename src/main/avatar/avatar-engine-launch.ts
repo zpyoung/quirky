@@ -1,4 +1,5 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
+import { verifyReportedTools, type ReportedToolsVerdict } from '../claude/claude-reported-tools'
 import { createAvatarToolServer, createBotToolServer } from './avatar-tool'
 import type { AvatarGate } from './avatar-gate'
 import { AVATAR_TOOL_FULL_NAME } from './avatar-launch-binding'
@@ -14,8 +15,6 @@ export type AvatarToolProfile = {
   strictMcpConfig: true
   settingSources: []
 }
-
-export type AvatarToolsVerdict = { ok: true } | { ok: false; extra: string[]; missing: string[] }
 
 /** Whether the avatar may run on this engine. v1 runs only on Claude: no other engine meets the probe. */
 export function engineEligible(agent: string): boolean {
@@ -53,19 +52,7 @@ export function toolFreeProfile(): AvatarToolProfile {
   return { tools: [], mcpServers: {}, strictMcpConfig: true, settingSources: [] }
 }
 
-/**
- * The init probe: the tools Claude's `system/init` reports must be exactly the avatar's one tool.
- * A missing or malformed list fails, as does any extra tool.
- */
-export function verifyAvatarTools(reportedTools: unknown): AvatarToolsVerdict {
-  if (!Array.isArray(reportedTools)) {
-    return { ok: false, extra: [], missing: [AVATAR_TOOL_FULL_NAME] }
-  }
-  const names = reportedTools.filter((name): name is string => typeof name === 'string')
-  const extra = names.filter((name) => name !== AVATAR_TOOL_FULL_NAME)
-  if (names.length !== reportedTools.length) {
-    extra.push('<non-string tool entry>')
-  }
-  const missing = names.includes(AVATAR_TOOL_FULL_NAME) ? [] : [AVATAR_TOOL_FULL_NAME]
-  return extra.length === 0 && missing.length === 0 ? { ok: true } : { ok: false, extra, missing }
+/** The init probe: the tools Claude reports must be exactly the avatar's one tool. */
+export function verifyAvatarTools(reportedTools: unknown): ReportedToolsVerdict {
+  return verifyReportedTools([AVATAR_TOOL_FULL_NAME], reportedTools)
 }
