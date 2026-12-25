@@ -11,6 +11,10 @@ import type {
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type { ChatContextResources } from '../chat-context/chat-context'
+import type {
+  KnowledgeSources,
+  WorkspaceProject
+} from '../project-knowledge/host-project-knowledge'
 import type { AgentSessionRecoveryCapsule } from '../../runtime/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../runtime/agent-session-spawn-token-process-scan'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
@@ -149,6 +153,12 @@ export type StructuredAgentSessionHostDeps = {
   journalDatabase: JournalHostDatabase
   /** What Project Resources adds to a chat's context; absent, nothing. */
   contextResources?: ChatContextResources
+  /** Which project's knowledge a workspace shares; absent, its chats have none. */
+  resolveWorkspaceProject?: (
+    workspaceId: string
+  ) => WorkspaceProject | null | Promise<WorkspaceProject | null>
+  /** What the owner of a linked resource says about it now; absent, each stays as it was. */
+  knowledgeSources?: KnowledgeSources
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
   claimKeyId: string

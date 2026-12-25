@@ -20,6 +20,7 @@ import type {
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
+import type { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/project-knowledge-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
 import {
@@ -635,6 +636,24 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkShorter['events']['request-shortened']>().toEqualTypeOf<
     z.infer<HostShorter['events']['request-shortened']>
+  >()
+
+  type SdkKnowledge = HarnessModuleMessages['project-knowledge']
+  type HostKnowledge = typeof PROJECT_KNOWLEDGE_CONTRACT
+  expectTypeOf<SdkKnowledge['requests']['propose']['params']>().toExtend<
+    z.input<HostKnowledge['requests']['propose']['params']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['propose']['result']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['propose']['result']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['report-conflict']['params']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['report-conflict']['params']>
+  >()
+  expectTypeOf<SdkKnowledge['requests']['report-conflict']['result']>().toEqualTypeOf<
+    z.infer<HostKnowledge['requests']['report-conflict']['result']>
+  >()
+  expectTypeOf<SdkKnowledge['events']['focus']>().toEqualTypeOf<
+    z.infer<HostKnowledge['events']['focus']>
   >()
 })
 

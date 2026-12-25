@@ -83,6 +83,7 @@ import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
+import { workspaceKnowledgeProject } from './workspace-knowledge-project'
 import {
   chatWorkerDispatches,
   chatWorkerTurnStopReporter
@@ -416,6 +417,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // in a plain folder lands in the folder rather than failing to resolve.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      resolveWorkspaceProject: (workspaceId) =>
+        workspaceKnowledgeProject(this.requireStore(), workspaceId),
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
       unsavedText: createUnsavedTextGateway({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this layer only runs as part of QuirkyRuntimeService, and windows are keyed by that object.

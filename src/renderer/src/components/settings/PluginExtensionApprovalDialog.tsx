@@ -60,6 +60,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.modulePresent',
         'Lets the agent show a short report with tables and numbers in the chat.'
       )
+    case 'project-knowledge':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleProjectKnowledge',
+        'Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context.'
+      )
     default:
       return null
   }

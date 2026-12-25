@@ -3,6 +3,7 @@ import { checkCorrection } from './check-correction'
 import { checkPlan } from './check-plan'
 import { pinnedContext } from './pinned-context'
 import { present } from './present'
+import { projectKnowledge } from './project-knowledge'
 import { runSummary } from './run-summary'
 import { shorterOutput } from './shorter-output'
 import { toolSelection } from './tool-selection'
@@ -17,5 +18,6 @@ export default harnessExtension([
   shorterOutput,
   pinnedContext,
   toolSelection,
-  present
+  present,
+  projectKnowledge
 ])

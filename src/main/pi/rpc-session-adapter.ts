@@ -15,6 +15,7 @@ import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisit
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
 import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
+import type { ChatKnowledge } from '../native-chat/project-knowledge/host-project-knowledge'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
@@ -38,6 +39,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     chatContext: ChatContext
     /** What a chat's changes still need checked. */
     checkPlan: (sessionId: string) => ChatCheckPlan | null
+    /** What a chat's project has learned. */
+    projectKnowledge: (sessionId: string) => ChatKnowledge | null
     /** What this host can let a chat read through its extension. */
     capabilities: HarnessCapabilitySources
     /** The reports of a chat, for the module that shows them; null while no host can. */
@@ -180,18 +183,22 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       records: harness.records,
       chatContext: harness.chatContext,
       checks: () => harness.checkPlan(session),
+      knowledge: () => harness.projectKnowledge(session),
       capabilities: harness.capabilities,
       views: () => harness.reportViews(session),
       logger
     })
   }
 
-  contextStanding: NonNullable<StructuredAgentSessionAdapter['contextStanding']> = (sessionId) => {
+  contextStanding: NonNullable<StructuredAgentSessionAdapter['contextStanding']> = (
+    sessionId,
+    _agent,
+    id: string = PINNED_CONTEXT_CONTRACT.id
+  ) => {
     const extension = this.deps.profile?.harnessExtension
     if (!extension) {
       return { state: 'unsupported' }
     }
-    const { id } = PINNED_CONTEXT_CONTRACT
     if (!extension.approved()?.modules.includes(id)) {
       return { state: 'off', reason: 'turned-off' }
     }

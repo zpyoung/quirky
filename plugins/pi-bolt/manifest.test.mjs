@@ -28,7 +28,8 @@ test('the manifest declares the Pi-Bolt agent, its extension and its view, and n
           'shorter-output',
           'pinned-context',
           'tool-selection',
-          'present'
+          'present',
+          'project-knowledge'
         ]
       }
     }

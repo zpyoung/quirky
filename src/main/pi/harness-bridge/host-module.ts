@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { CorrectionRun } from '../../native-chat/check-plan/check-corrections'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -42,6 +43,8 @@ export type HostModuleCall = {
   checks: ChatCheckPlan | null
   /** Settles once the chat has every tool call the run made. Null while no agent runs. */
   runBoundary: (() => Promise<RunBoundary>) | null
+  /** What the chat's project has learned; null while that module is off. */
+  knowledge: ChatKnowledge | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */

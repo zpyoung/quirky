@@ -12504,6 +12504,7 @@
           "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
           "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告。",
           "moduleShorterOutput": "缩短发送过长的构建日志和已过时的文件读取内容。Quirky 会将原文保留一周，模型可以重新读取。",
+          "moduleProjectKnowledge": "让智能体提出后续聊天应了解的内容，并将与工作相关的已批准条目随你固定的内容一起发送。需要开启固定的上下文。",
           "moduleRunSummary": "统计每次运行的工具调用，并显示聊天的总数。",
           "modulePinnedContext": "将你固定的内容添加到每个请求，并检查已发送的内容。",
           "moduleToolSelection": "只向模型显示你用 /quirky-tools 选择的任务所需的工具。模型可以查找其余工具，并读取你的插件为该聊天所属项目提供的内容。",

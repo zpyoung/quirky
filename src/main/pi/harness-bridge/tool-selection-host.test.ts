@@ -62,6 +62,7 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     signal: new AbortController().signal,
     turnOf: async () => null,
     checks: null,
+    knowledge: null,
     capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
     reported: () => [],
     command: () => {},

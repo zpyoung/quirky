@@ -32,6 +32,7 @@ function destructive(category: DestructiveSpec['category']): MethodClass {
 
 const DESKTOP_VIEW_SYNC = 'desktop and mobile view synchronization'
 const CHAT_STREAM = 'desktop and mobile chat view subscription'
+const KNOWLEDGE_REVIEW = 'a person’s review of what a project has learned'
 const UI_PREFERENCE_SYNC = 'renderer UI preference sync'
 
 /** Exact names win over namespace defaults. Public specs are never listed here. */
@@ -64,6 +65,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   // of the read-only gate: none can be taken back once the agent has them.
   'agentSession.workflow.act': destructive('permission-answers'),
   'agentSession.workflow.exit': destructive('permission-answers'),
+  'agentSession.knowledge': internal(KNOWLEDGE_REVIEW),
+  'agentSession.knowledgeChange': internal(KNOWLEDGE_REVIEW),
   'agentSession.subscribe': internal(CHAT_STREAM),
   'agentSession.subscribeAvailability': internal(CHAT_STREAM),
   'agentSession.subscribeStatus': internal(CHAT_STREAM),

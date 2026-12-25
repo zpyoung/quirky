@@ -192,7 +192,7 @@ const everyModuleTogether = (title, options) => {
       await turnOn(ALL_MODULES)
       await chat.start()
       const pin = { kind: 'pin', id: 'pin-1', text: PIN, scope: 'chat' }
-      const pinned = chat.change({ ...pin, section: 'working', required: false })
+      const pinned = await chat.change({ ...pin, section: 'working', required: false })
       assert.equal(pinned.ok, true)
       await sends([...PI_TOOLS, 'present', RECALL], 1)
       await chooses('explore', /Tools for: explore\. Held back: bash, edit, write\./)
