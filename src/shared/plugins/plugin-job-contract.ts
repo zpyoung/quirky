@@ -15,6 +15,12 @@ export const jobSchema = z.strictObject({
   dueAt: count
 })
 export type PluginJob = z.infer<typeof jobSchema>
+export const jobCheckpointParams = z.strictObject({
+  lease,
+  checkpoint: z.json(),
+  status: z.enum(['queued', 'done', 'paused']),
+  dueAt: count.optional()
+})
 export const documentSchema = z
   .record(z.string(), z.json())
   .refine(
