@@ -91,11 +91,14 @@ export async function copyLocalFileNoFollow(
     ) {
       throw new Error(`File changed during import: '${basename(srcPath)}'`)
     }
+    const mode = openedStat.mode & 0o777
     // Why: copyFile(path, path) would follow a source symlink if the source is
     // swapped after validation. Streaming from an O_NOFOLLOW handle keeps the
     // authorized file identity pinned for the copy.
-    destinationHandle = await open(dstPath, 'wx')
+    destinationHandle = await open(dstPath, 'wx', mode)
     destinationCreated = true
+    // Restores bits the umask cleared; a filesystem without modes still keeps the copy.
+    await destinationHandle.chmod(mode).catch(() => {})
     await pipeline(sourceHandle.createReadStream(), destinationHandle.createWriteStream())
   } catch (error) {
     if (destinationCreated) {
