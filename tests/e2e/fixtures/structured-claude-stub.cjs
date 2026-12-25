@@ -70,12 +70,27 @@ let questionRequestId = null
 let approvalRequestId = null
 let promptSuggestions = false
 
+/** A `turn-cost.json` beside the launch log gives each turn that usage and cost. */
+function turnCost() {
+  const file = join(dirname(launchLog), 'turn-cost.json')
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
+}
+
+/** The conversation's running total, which a resumed process continues. */
+function conversationCost({ usd }) {
+  const file = `${launchLog}.${sessionId}.cost`
+  const total = (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0) + usd
+  fs.writeFileSync(file, String(total))
+  return total
+}
+
 function finishTurn(reply) {
   writeAssistant(reply)
   writeResult(reply)
 }
 
 function writeAssistant(text, recordedEvent) {
+  const cost = turnCost()
   write(
     {
       type: 'assistant',
@@ -86,7 +101,10 @@ function writeAssistant(text, recordedEvent) {
         id: randomUUID(),
         role: 'assistant',
         model: 'claude-fake',
-        content: [{ type: 'text', text }]
+        content: [{ type: 'text', text }],
+        ...(cost && {
+          usage: { input_tokens: cost.inputTokens, output_tokens: cost.outputTokens }
+        })
       }
     },
     recordedEvent
@@ -94,6 +112,7 @@ function writeAssistant(text, recordedEvent) {
 }
 
 function writeResult(text, recordedEvent) {
+  const cost = turnCost()
   write(
     {
       type: 'result',
@@ -102,7 +121,8 @@ function writeResult(text, recordedEvent) {
       session_id: sessionId,
       is_error: false,
       terminal_reason: 'completed',
-      result: text
+      result: text,
+      ...(cost && { total_cost_usd: conversationCost(cost) })
     },
     recordedEvent
   )
