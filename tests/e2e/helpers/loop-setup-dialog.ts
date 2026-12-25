@@ -1,0 +1,90 @@
+import { mkdir } from 'node:fs/promises'
+import { expect, type Locator, type Page, type TestInfo } from '@stablyai/playwright-test'
+import type { LoopSnapshot } from '../../../src/shared/fork-loops/loop-types'
+import type { FakeLoopAgent } from './idle-loop-agent'
+
+export async function setAppearance(page: Page, theme: 'dark' | 'light'): Promise<void> {
+  await page.evaluate(
+    (value) => window.__store?.getState().updateSettingsOrThrow({ theme: value, uiLanguage: 'en' }),
+    theme
+  )
+  const root = expect(page.locator('html'))
+  await (theme === 'dark' ? root : root.not).toHaveClass(/\bdark\b/)
+}
+
+export async function captureThemes(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
+  for (const theme of ['dark', 'light'] as const) {
+    await setAppearance(page, theme)
+    await page.screenshot({
+      path: testInfo.outputPath('appearance-screenshots', `${name}-${theme}.png`),
+      animations: 'disabled'
+    })
+  }
+}
+
+export async function press(control: Locator, key: string): Promise<void> {
+  await control.focus()
+  await control.press(key)
+}
+
+export async function enter(form: Locator, label: string, text: string): Promise<void> {
+  const field = form.getByLabel(label, { exact: true })
+  await field.focus()
+  await field.pressSequentially(text)
+}
+
+export async function choose(form: Locator, label: string, option: string): Promise<void> {
+  await press(form.getByRole('combobox', { name: label }), 'Enter')
+  await press(form.page().getByRole('option', { name: option, exact: true }), 'Enter')
+}
+
+/** Makes the app start `agent` for Claude, and for Codex when it stands in for that too. */
+export async function setFakeLoopAgent(page: Page, agent: FakeLoopAgent): Promise<void> {
+  await page.evaluate(
+    ({ claude, codex }) =>
+      window.__store?.getState().updateSettingsOrThrow({
+        uiLanguage: 'en',
+        defaultTuiAgent: 'claude',
+        agentCmdOverrides: { claude, ...(codex === undefined ? {} : { codex }) }
+      }),
+    { claude: agent.command, codex: agent.codexCommand }
+  )
+}
+
+export async function openLoopSetup(page: Page, worktreeId: string): Promise<Locator> {
+  await page.evaluate(
+    (id) => window.__store?.getState().openLoopSetup({ worktreeId: id }),
+    worktreeId
+  )
+  const dialog = page.getByRole('dialog', { name: 'New loop' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+/** Starts what the dialog holds, named after its prompt, and returns the loop's rail. */
+export async function startLoopFromSetup(page: Page, dialog: Locator): Promise<Locator> {
+  const prompt = await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).inputValue()
+  await press(dialog.getByRole('button', { name: 'Start loop' }), 'Enter')
+  await expect(dialog).toBeHidden({ timeout: 60_000 })
+  // a new loop opens its tab in the background
+  await page.getByRole('button', { name: new RegExp(`^${prompt}`) }).click()
+  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+  await expect(rail).toBeVisible({ timeout: 60_000 })
+  return rail
+}
+
+/** The loop of a worktree as the app shows it. */
+export async function shownLoop(page: Page, worktreeId: string): Promise<LoopSnapshot> {
+  const loop = await page.evaluate(
+    (id) =>
+      Object.values(window.__store?.getState().loopsById ?? {}).find(
+        ({ worktreeId: owner }) => owner === id
+      ),
+    worktreeId
+  )
+  if (!loop) {
+    throw new Error('The app shows no loop for this worktree')
+  }
+  return loop
+}
