@@ -530,6 +530,56 @@ describe('PermissionSource', () => {
     dispose()
   })
 
+  it('keeps a question you stopped ended until the agent asks in a new turn', () => {
+    const { source, ledger, state, open, ended, dispose } = setup()
+    const askedAt = (stateStartedAt: number) =>
+      row({
+        state: 'waiting',
+        stateStartedAt,
+        mainAgent: { state: 'done', stateStartedAt },
+        toolName: undefined,
+        toolInput: undefined,
+        lastAssistantMessage: 'Should I also update the docs?'
+      })
+    state.row = askedAt(5_000)
+    source.observe(moved('needs-you'))
+    const stopped = open()[0]!
+    ledger.resolve(stopped.holdKey, {
+      by: 'you',
+      surface: 'desktop',
+      reason: 'withdrawn',
+      at: 9_000
+    })
+
+    source.refreshNames()
+
+    expect(open()).toEqual([])
+    expect(ended().map((item) => item.id)).toEqual([stopped.id])
+
+    state.row = askedAt(6_000)
+    source.observe(moved('needs-you', 6_000))
+
+    expect(open()).toEqual([expect.objectContaining({ title: 'Should I also update the docs?' })])
+    dispose()
+  })
+
+  it('shows another command the same wait moves on to after you stopped the first', () => {
+    const { source, ledger, state, open, dispose } = setup()
+    source.observe(moved('needs-you'))
+    ledger.resolve(open()[0]!.holdKey, {
+      by: 'you',
+      surface: 'phone',
+      reason: 'withdrawn',
+      at: 9_000
+    })
+    state.row = row({ toolInput: 'pnpm test' })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([expect.objectContaining({ command: 'pnpm test' })])
+    dispose()
+  })
+
   it.each(['done', 'rest'] as const)('ends as withdrawn when the agent stops at %s', (phase) => {
     const { source, state, open, ended, dispose } = setup()
     source.observe(moved('needs-you'))
