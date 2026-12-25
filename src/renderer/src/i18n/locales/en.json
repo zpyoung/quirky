@@ -22192,6 +22192,11 @@
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
     },
     "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "Close without saving?",
+        "closeDescription": "These files have unsaved edits in View all changes. Closing the window discards them.",
+        "discardEdits": "Discard edits"
+      },
       "pdf": {
         "retryWithFormDraft": "Retry with unsaved edits",
         "saveConflict": "The PDF changed on disk. Your form edits are still open and can be saved to a copy.",
