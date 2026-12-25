@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Archive, FolderInput, Kanban, Moon, Tag, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +16,7 @@ import { useAppStore } from '@/store'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status'
 import { TagsPopover } from '../../worktree-tags/TagsPopover'
+import type { TagSubject } from '../../worktree-tags/use-tag-targets'
 import { archiveWorktrees, setWorktreesProjectGroup, sleepWorktrees } from './bulk-worktree-actions'
 
 type WorktreeBulkBarProps = {
@@ -49,6 +50,7 @@ export function WorktreeBulkBar({
   const workspaceStatuses = useAppStore((state) => state.workspaceStatuses)
   const tagButtonRef = useRef<HTMLButtonElement>(null)
   const [tagsAnchor, setTagsAnchor] = useState<DOMRect | null>(null)
+  const tagSubject = useMemo((): TagSubject => ({ kind: 'workspaces', worktrees }), [worktrees])
   if (worktrees.length < 2) {
     return null
   }
@@ -182,7 +184,7 @@ export function WorktreeBulkBar({
           }
         }}
         anchorRect={tagsAnchor}
-        worktrees={worktrees}
+        subject={tagSubject}
       />
     </div>
   )

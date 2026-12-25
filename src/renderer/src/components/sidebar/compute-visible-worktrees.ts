@@ -5,6 +5,7 @@ import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId, ExecutionHostScope } from '../../../../shared/execution-host'
+import type { WorkspaceTagReader } from '../../../../shared/worktree-tags/inherited-tags'
 import { getIndexedAllWorktrees } from '@/store/worktree-repo-index'
 import { selectVisibleSidebarWorktrees } from '../../../../shared/sidebar-list/visible-worktrees'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
@@ -42,6 +43,7 @@ export type VisibleWorktreeOptions = {
   forcedVisibleWorktreeIds?: readonly string[]
   repos?: readonly Repo[]
   workspaceTagFilter?: readonly string[]
+  workspaceTags?: WorkspaceTagReader
   showArchivedWorkspaces?: boolean
   onlyWorktreeKeys?: ReadonlySet<string> | null
   workspaceActivity?: WorkspaceActivityFilterContext

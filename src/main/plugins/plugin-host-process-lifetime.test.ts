@@ -18,7 +18,11 @@ import { dispatchScopedSessionOperation, type SessionsPort } from './plugin-sess
 const processMocks = vi.hoisted(() => ({ fork: vi.fn() }))
 vi.mock('node:child_process', () => ({ fork: processMocks.fork }))
 
-import { startPluginWorker, type StartPluginWorkerOptions } from './plugin-host-process'
+import {
+  startPluginWorker,
+  type PluginWorkerHostCallExecutor,
+  type StartPluginWorkerOptions
+} from './plugin-host-process'
 
 class FakeChild extends EventEmitter {
   connected = true
@@ -48,7 +52,66 @@ beforeEach(() => {
   processMocks.fork.mockReset()
 })
 
+const acceptHostCalls = () =>
+  vi.fn<PluginWorkerHostCallExecutor>(async () => ({ ok: true, value: null }))
+
 describe('admitted plugin host calls', () => {
+  it('refuses a job wait or signal for a project outside the caller', async () => {
+    const child = new FakeChild()
+    const executeHostCall = acceptHostCalls()
+    const pending = start(child, { executeHostCall })
+    child.emit('message', { type: 'ready', commands: ['run'] })
+    const worker = await pending
+    const caller = { kind: 'plugin' as const, subject: 'lab.a', projectKeys: ['project:a'] }
+    void worker.invokeCommand('run', {}, caller).catch(() => {})
+    const key = { operationId: 'op', occurrence: 'done', attempt: 1 }
+    const call = (method: string, projectKey: string) => {
+      const signal = { name: 'result', version: 1 }
+      const params =
+        method === 'jobs.signal'
+          ? { ...key, projectKey, signal, payload: {} }
+          : {
+              lease: { jobId: crypto.randomUUID(), token: crypto.randomUUID() },
+              checkpoint: null,
+              wait: { ...key, projectKey, signal }
+            }
+      child.emit('message', { type: 'hostCall', callId: 1, invocationId: 0, method, params })
+    }
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      call(method, 'project:b')
+      expect(child.send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: false, error: 'scope_denied' })
+      )
+    }
+    expect(executeHostCall).not.toHaveBeenCalled()
+    call('jobs.signal', 'project:a')
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    child.emit('exit', 0)
+  })
+
+  it('lets a live event handler signal a job but not park one', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const events = ['agent.session.completed' as const]
+    const executeHostCall = acceptHostCalls()
+    const pending = start(child, {
+      prepare: { activationId, commands: [], events, contracts: {} },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands: [], events })
+    const worker = await pending
+    worker.deliverEvent('agent.session.completed', {})
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      child.emit('message', { type: 'hostCall', callId: 1, eventId: 0, method, params: {} })
+    }
+    expect(child.send).toHaveBeenCalledWith(
+      expect.objectContaining({ ok: false, error: 'no active command' })
+    )
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    expect(executeHostCall.mock.calls[0]?.[0]).toBe('jobs.signal')
+    child.emit('exit', 0)
+  })
+
   it.each(['catalog pending', 'launch pending', 'disposed', 'exited', 'grant removed'] as const)(
     'settles a Workstream launch after create returns (%s)',
     async (boundary) => {
@@ -399,59 +462,106 @@ describe('admitted plugin host calls', () => {
     worker.kill()
   })
 
-  it.each(['paired-device', 'plugin'] as const)(
-    'lets a %s caller read source only while its command runs',
-    async (kind) => {
-      const child = new FakeChild()
-      const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
-      const commands = ['read']
-      const projectKey = 'project:service'
-      const response = Promise.withResolvers<PluginWorkerParentMessage>()
-      const reached = Promise.withResolvers<void>()
-      const gate = Promise.withResolvers<void>()
-      child.send.mockImplementation((message: PluginWorkerParentMessage) => {
-        if (message.type === 'hostResult') {
-          response.resolve(message)
+  it.each([
+    ['paired-device', 'sourceSnapshots.read'],
+    ['plugin', 'sourceSnapshots.read'],
+    ['paired-device', 'liveResources.open'],
+    ['paired-device', 'liveResources.next'],
+    ['paired-device', 'fileReferences.inspect'],
+    ['paired-device', 'languageNavigation.query'],
+    ['plugin', 'languageNavigation.query']
+  ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['read']
+    const projectKey = 'project:service'
+    const response = Promise.withResolvers<PluginWorkerParentMessage>()
+    const reached = Promise.withResolvers<unknown>()
+    const gate = Promise.withResolvers<void>()
+    const caller = { kind, subject: 'reader', projectKeys: [projectKey] }
+    child.send.mockImplementation((message: PluginWorkerParentMessage) => {
+      if (message.type === 'hostResult') {
+        response.resolve(message)
+      }
+    })
+    const ready = start(child, {
+      prepare: {
+        activationId,
+        commands,
+        events: [],
+        contracts: {
+          sourceSnapshots: 1,
+          liveResources: 1,
+          fileReferences: 1,
+          languageNavigation: 1
         }
-      })
-      const ready = start(child, {
-        prepare: { activationId, commands, events: [], contracts: { sourceSnapshots: 1 } },
-        executeHostCall: async (_method, _params, scope) => {
+      },
+      executeHostCall: async (_method, _params, scope) => {
+        scope?.check()
+        reached.resolve(scope?.caller)
+        await gate.promise
+        try {
           scope?.check()
-          reached.resolve()
-          await gate.promise
-          try {
-            scope?.check()
-            return { ok: true, value: 'source text' }
-          } catch (error) {
-            return { ok: false, code: 'capability_denied', error: String(error) }
-          }
+          return { ok: true, value: 'source text' }
+        } catch (error) {
+          return { ok: false, code: 'capability_denied', error: String(error) }
         }
-      })
-      child.emit('message', { type: 'ready', activationId, commands })
-      const worker = await ready
-      const command = worker.invokeCommand(
-        'read',
+      }
+    })
+    child.emit('message', { type: 'ready', activationId, commands })
+    const worker = await ready
+    const command = worker.invokeCommand('read', {}, caller)
+    child.emit('message', {
+      type: 'hostCall',
+      callId: 10,
+      invocationId: 0,
+      method,
+      params: { projectKey }
+    })
+    expect(await reached.promise).toEqual(caller)
+    child.emit('message', { type: 'commandResult', callId: 0, ok: true })
+    await command
+    gate.resolve()
+    expect(await response.promise).toMatchObject({
+      callId: 10,
+      ok: false,
+      error: 'Error: stale_generation'
+    })
+    worker.kill()
+  })
+
+  it('takes a change signal from any running work, whoever started it', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['job', 'provide']
+    const events = ['agent.session.completed' as const]
+    const executeHostCall = vi.fn(async () => ({ ok: true as const, value: null }))
+    const ready = start(child, {
+      prepare: { activationId, commands, events, contracts: { liveResources: 1 } },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands, events })
+    const worker = await ready
+    const running = [
+      worker.invokeCommand('job'),
+      worker.invokeCommand(
+        'provide',
         {},
-        { kind, subject: 'reader', projectKeys: [projectKey] }
+        { kind: 'plugin', subject: 'lab.board', projectKeys: ['project:service'] }
       )
-      child.emit('message', {
-        type: 'hostCall',
-        callId: 10,
-        invocationId: 0,
-        method: 'sourceSnapshots.read',
-        params: { projectKey }
-      })
-      await reached.promise
-      child.emit('message', { type: 'commandResult', callId: 0, ok: true })
-      await command
-      gate.resolve()
-      expect(await response.promise).toMatchObject({
-        callId: 10,
-        ok: false,
-        error: 'Error: stale_generation'
-      })
-      worker.kill()
+    ]
+    worker.deliverEvent('agent.session.completed', {})
+    const params = { projectKey: 'project:other', type: 'build', key: 'bld_1' }
+    for (const source of [{ invocationId: 0 }, { invocationId: 1 }, { eventId: 0 }]) {
+      const call = { type: 'hostCall', callId: 10, method: 'liveResources.changed', params }
+      child.emit('message', { ...call, ...source })
     }
-  )
+    expect(executeHostCall).toHaveBeenCalledTimes(3)
+    for (const callId of [0, 1]) {
+      child.emit('message', { type: 'commandResult', callId, ok: true })
+    }
+    child.emit('message', { type: 'eventAck', eventId: 0 })
+    await Promise.all(running)
+    worker.kill()
+  })
 })

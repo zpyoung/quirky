@@ -8,6 +8,10 @@ import type {
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/desktop-renderer-runtime-capabilities'
+import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from '../../../../shared/agent-session-view-reply-capabilities'
+import { storedVisual } from '../../../../shared/view-spec/view-interaction.test-fixture'
+import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
+import { validateViewSpec } from '../../../../shared/view-spec/view-spec-validation'
 import { STRUCTURED_CLIENT } from './structured-agent-session-rpc.test-fixture'
 import {
   projectV1Item,
@@ -97,7 +101,69 @@ describe('v1 chat item capability at the RPC boundary', () => {
       ...PLACEHOLDER_ITEM.body,
       text: 'Ship it or wait?\nUpdate the app to see this.'
     })
-    expect(projectV1Item(CURRENT_CLIENT, visual)).toBe(visual)
+  })
+
+  describe('a view that asks for a decision', () => {
+    const DECISION = INTERACTIVE_VIEW_EXAMPLES.action
+    const visual: AgentJournalRenderItem = { ...PLAN_ITEM, body: storedVisual(DECISION) }
+    const passive: AgentJournalRenderItem = {
+      ...PLAN_ITEM,
+      body: storedVisual({
+        title: 'Plan',
+        root: { type: 'button', props: { label: 'Ship', action: 'go' } }
+      })
+    }
+    const shown = (item: AgentJournalRenderItem | null | undefined) => {
+      if (item?.body.kind !== 'visual') {
+        throw new Error('expected a visual item')
+      }
+      return item.body
+    }
+
+    it.each([
+      ['an older client', CURRENT_CLIENT],
+      [
+        'this desktop build',
+        { clientKind: 'runtime', clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES }
+      ]
+    ] as const)('reaches %s as a read-only summary on every read', (_label, ctx) => {
+      const event = projectV1ItemEvent(ctx, {
+        ...batch,
+        batch: { ...batch.batch, items: [visual] }
+      })
+      const reads = [
+        projectV1Item(ctx, visual),
+        projectV1ItemHistory(ctx, { ok: true, page: page([visual]) }).page.items[0],
+        event.type === 'batch' ? event.batch.items[0] : null
+      ]
+
+      for (const read of reads) {
+        const { spec, ...body } = shown(read)
+        const { spec: _stored, ...kept } = shown(visual)
+        expect(body).toEqual(kept)
+        expect(spec.byteLength).toBe(Buffer.byteLength(spec.head))
+        expect(validateViewSpec(JSON.parse(spec.head)).ok).toBe(true)
+        expect(spec.head).toContain(DECISION.interaction?.text)
+        expect(spec.head).not.toContain('"button"')
+      }
+    })
+
+    it('reaches a client that draws the controls untouched', () => {
+      const ctx = {
+        ...CURRENT_CLIENT,
+        clientCapabilities: [
+          ...CURRENT_CLIENT.clientCapabilities,
+          AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+        ]
+      }
+      expect(projectV1Item(ctx, visual)).toBe(visual)
+    })
+
+    it('leaves a passive view and a shortened one, which is read again whole, as they are', () => {
+      const shortened = { ...visual, shortened: true as const }
+      expect(projectV1Item(CURRENT_CLIENT, passive)).toBe(passive)
+      expect(projectV1Item(CURRENT_CLIENT, shortened)).toBe(shortened)
+    })
   })
 
   it.each([

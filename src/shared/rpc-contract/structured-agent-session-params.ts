@@ -362,6 +362,13 @@ export type AgentSessionTurnDiffResult =
   | { ok: false; reason: 'gone' | 'not-git' | 'failed' }
 
 const ViewId = Identifier('Invalid view id')
+const ViewRevision = {
+  envelope: MutationEnvelope,
+  viewId: ViewId,
+  /** Compare-and-set, required for a view with an `interaction`. Only a host advertising
+   *  interactive-views takes it. */
+  expectedVersion: z.number().int().positive().optional()
+}
 
 // spec and patch stay unknown here; the view-spec validator owns their shape
 /** `agentSession.view.open`: writes a `visual` item at version 1. */
@@ -373,29 +380,23 @@ export const AgentSessionViewOpenParams = z
     placement: z.enum(['inline', 'pane']).optional()
   })
   .strict()
-export type AgentSessionViewOpenResult = { viewId: string; version: number }
 
 /** `agentSession.view.update`: replaces a view's spec as the next version. */
 export const AgentSessionViewUpdateParams = z
-  .object({ envelope: MutationEnvelope, viewId: ViewId, spec: z.unknown() })
+  .object({ ...ViewRevision, spec: z.unknown() })
   .strict()
-export type AgentSessionViewUpdateResult = { version: number }
 
 /** `agentSession.view.patch`: applies a patch to a view's spec as the next version. */
 export const AgentSessionViewPatchParams = z
-  .object({ envelope: MutationEnvelope, viewId: ViewId, patch: z.unknown() })
+  .object({ ...ViewRevision, patch: z.unknown() })
   .strict()
-export type AgentSessionViewPatchResult = { version: number }
 
 /** `agentSession.view.close`: marks a view closed; closing a closed view succeeds. */
-export const AgentSessionViewCloseParams = z
-  .object({ envelope: MutationEnvelope, viewId: ViewId })
-  .strict()
-export type AgentSessionViewCloseResult = { ok: true }
+export const AgentSessionViewCloseParams = z.object(ViewRevision).strict()
 
 /** `agentSession.view.get`: a view's whole spec, closed or not. */
 export const AgentSessionViewGetParams = OptionsParams.extend({ viewId: ViewId }).strict()
-export type AgentSessionViewGetResult = { spec: unknown; version: number; closed: boolean }
+
 // Why optional: only a host advertising the workspace-sleep-mark capability is sent `markAsleep`.
 export const SleepWorkspaceParams = z
   .object({ workspaceId: z.string().min(1), markAsleep: z.literal(true).optional() })

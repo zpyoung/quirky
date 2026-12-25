@@ -157,17 +157,13 @@ function projectServices(
   }))
 }
 
-function projectSlots(slots: PluginSlot[] | undefined, includeSidebar: boolean) {
-  if (includeSidebar || !slots?.some((slot) => slot.sidebar)) {
-    return slots
-  }
-  return slots.map((slot) => {
-    if (!slot.sidebar) {
-      return slot
-    }
-    const { sidebar: _sidebar, ...ordinarySlot } = slot
-    return ordinarySlot
-  })
+/** `readable` is whether its commands can run. Only this desktop shows sidebar items. */
+function projectSlots(slots: PluginSlot[] | undefined, readable: boolean, localSettings: boolean) {
+  return slots?.map(({ sidebar, search, ...slot }) => ({
+    ...slot,
+    ...(sidebar && readable && localSettings ? { sidebar } : {}),
+    ...(search && readable ? { search } : {})
+  }))
 }
 
 export async function buildPluginList(
@@ -249,10 +245,8 @@ export async function buildPluginList(
         ...(localSettings && plugin.devPath ? { developmentFolder: plugin.devPath } : {}),
         slots: projectSlots(
           plugin.manifest.contributes.slots,
-          localSettings &&
-            activation === 'approved' &&
-            status !== 'errored' &&
-            !!plugin.projectScopes?.length
+          activation === 'approved' && status !== 'errored' && !!plugin.projectScopes?.length,
+          localSettings
         ),
         projectId: plugin.projectId,
         ...(localSettings && plugin.projectScopes ? { projectScopes: plugin.projectScopes } : {}),

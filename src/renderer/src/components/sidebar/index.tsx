@@ -23,6 +23,7 @@ import { StalledTerminalDaemonBanner } from './StalledTerminalDaemonBanner'
 import BotsSidebarSection from '@/components/bots/BotsSidebarSection'
 import { PluginSidebarSections } from './PluginSidebarSections'
 import { WorkspaceViewTabs } from './workspace-views/WorkspaceViewTabs'
+import { WindowSaveViewDialog } from './workspace-views/WindowSaveViewDialog'
 import { useTagCatalogSync } from './worktree-tags/tag-catalog-store'
 import { HiddenProjectsSection } from './HiddenProjectsSection'
 
@@ -290,6 +291,7 @@ function Sidebar({
         {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
         {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
       </React.Suspense>
+      {sidebarOpen ? <WindowSaveViewDialog /> : null}
       {sidebarOpen ? (
         <WorkspaceKanbanDrawer
           leftSidebarStyle={leftSidebarStyle}

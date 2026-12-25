@@ -1,0 +1,20 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "language-probe",
+  "publisher": "lab",
+  "version": "1.0.0",
+  "name": "Language probe",
+  "main": "worker.mjs",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "invocation": 1,
+    "languageNavigation": 1
+  },
+  "capabilities": [{ "kind": "projects:read" }, { "kind": "languageNavigation:read" }],
+  "contributes": {
+    "commands": [{ "id": "language.locate", "title": "Locate a symbol", "internal": true }]
+  }
+}

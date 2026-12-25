@@ -62,3 +62,13 @@ export function plainFolderExclusion(
   }
   return sourcePathExclusion(relativePath) ?? (isRegenerablePath(relativePath) ? 'generated' : null)
 }
+
+/** Why a file nobody listed is withheld, going by its name in that kind of workspace. */
+export function exclusionByName(
+  kind: 'git' | 'folder',
+  relativePath: string
+): SourceOmission | null {
+  return kind === 'git'
+    ? sourcePathExclusion(relativePath)
+    : plainFolderExclusion(relativePath, false)
+}
