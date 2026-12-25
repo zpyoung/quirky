@@ -45,6 +45,7 @@ export type CommittedLocalBranchObservation =
       treeOid: string
       contentIdentity: string
       worktreeContentDigest: string
+      uncommittedTerritoryPaths: string[]
       insideTerritoryPaths: string[]
       outsideTerritoryPaths: string[]
     }
@@ -142,10 +143,19 @@ export async function observeCommittedLocalBranch(
       outsideTerritoryPaths: paths.outside
     }
   }
-  const [treeOid, contentIdentity, worktreeContentDigest] = await Promise.all([
+  const [treeOid, contentIdentity, worktreeContentDigest, uncommittedStatus] = await Promise.all([
     runGit(['rev-parse', '--verify', 'HEAD^{tree}']).then((result) => result.stdout.trim()),
     computeWorkspaceContentIdentity(binding.target),
-    computeObjectiveWorktreeContentDigest(binding.target)
+    computeObjectiveWorktreeContentDigest(binding.target),
+    // The digest cannot see a partial commit; edits inside a submodule never belong to this commit.
+    runGit([
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--untracked-files=all',
+      '--ignore-submodules=dirty',
+      '--'
+    ]).then((result) => result.stdout)
   ])
   return {
     effect: 'landed',
@@ -154,6 +164,7 @@ export async function observeCommittedLocalBranch(
     treeOid,
     contentIdentity,
     worktreeContentDigest,
+    uncommittedTerritoryPaths: objectiveDirtyPathsByTerritory(uncommittedStatus, binding).inside,
     insideTerritoryPaths: paths.inside,
     outsideTerritoryPaths: paths.outside
   }
@@ -166,7 +177,10 @@ export async function probeCommittedLocalBranch(
   if (observation.effect !== 'landed') {
     return observation.effect
   }
-  if (observation.worktreeContentDigest !== args.action.worktreeContentDigest) {
+  if (
+    observation.worktreeContentDigest !== args.action.worktreeContentDigest ||
+    observation.uncommittedTerritoryPaths.length > 0
+  ) {
     return 'landed'
   }
   await recordRecoveryLanding(args, observation.contentIdentity, {

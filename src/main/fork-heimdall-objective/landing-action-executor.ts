@@ -2,7 +2,6 @@ import type { HostedReviewInfo } from '../../shared/hosted-review'
 import type { ActionOutcome } from '../../shared/fork-heimdall/effect-certainty'
 import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
-import { OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE } from '../../shared/fork-heimdall/objective-git-exec-shapes'
 import {
   objectiveActionNaturalKey,
   type CommitLocalBranchAction,
@@ -30,6 +29,7 @@ import {
   type CommittedLocalBranchObservation
 } from './landing-recovery'
 import { objectiveDirtyPathsByTerritory } from './landing-territory'
+import { stageObjectiveTerritoryPaths } from './landing-territory-staging'
 import type { ObjectiveStore } from './objective-store'
 import type { RecordLandingArgs } from './objective-store-data'
 import { computeObjectiveWorktreeContentDigest } from './objective-workspace-manifest'
@@ -169,22 +169,9 @@ export async function executeCommitLocalBranch(
     }
   }
   await args.context.lease.assertHeld()
-  for (let index = 0; index < paths.inside.length; index += OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE) {
-    const batch = paths.inside.slice(index, index + OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE)
-    const listed = await runGit([
-      'ls-files',
-      '--cached',
-      '--others',
-      '-z',
-      '--',
-      ...batch.map((path) => `:(literal)${path}`)
-    ])
-    // git add rejects the whole batch if a path left both the index and the disk (git rm, git mv).
-    const addable = new Set(listed.stdout.split('\0'))
-    const pathspecs = batch.filter((path) => addable.has(path)).map((path) => `:(literal)${path}`)
-    if (pathspecs.length > 0) {
-      await runGit(['add', '--', ...pathspecs])
-    }
+  const restorablePath = await stageObjectiveTerritoryPaths(args.binding.target, paths.inside)
+  if (restorablePath !== null) {
+    return invalid('removed-path-still-on-disk', { path: restorablePath })
   }
   await args.context.lease.assertHeld()
   const message = `${revisionTitle(args.binding)}\n\n${ATTEMPT_TRAILER}: ${args.action.attemptTrailer}`
@@ -235,6 +222,19 @@ export async function executeCommitLocalBranch(
         reason: 'worktree-content-changed',
         commitSha: observation.commitSha,
         observedContentIdentity: observation.contentIdentity,
+        outsideTerritoryPaths
+      }
+    }
+  }
+  if (observation.uncommittedTerritoryPaths.length > 0) {
+    return {
+      effect: 'landed',
+      result: {
+        kind: 'commit-attribution-skipped',
+        reason: 'territory-not-fully-committed',
+        commitSha: observation.commitSha,
+        observedContentIdentity: observation.contentIdentity,
+        uncommittedTerritoryPaths: observation.uncommittedTerritoryPaths.slice(0, 256),
         outsideTerritoryPaths
       }
     }
