@@ -30,7 +30,7 @@ function reviewNote(waiting: number, verified: number): string | null {
       ? [`${waiting === 1 ? '1 proposal waits' : `${waiting} proposals wait`} for your review.`]
       : [])
   ]
-  return parts.length === 0 ? null : ['Project knowledge:', ...parts].join(' ')
+  return parts.length === 0 ? null : parts.join(' ')
 }
 
 /** Keeps what the agent proposes, and looks at it again once the run's checks have ended. */
