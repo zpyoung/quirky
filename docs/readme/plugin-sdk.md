@@ -1097,6 +1097,8 @@ A `TrajectoryConsumer` takes up to 256 values per `accept` and returns one recei
 | `rejected`   | `malformed_event`, or `revision_conflict` when one revision arrives with two contents. The first is kept.           |
 | `dropped`    | `batch_limit`: send it again in another batch. `capacity`: the consumer is full and still takes revisions it holds. |
 
+`trajectoryFact(event)` returns the content that `duplicate` compares, as text.
+
 `coverage()` counts what was not kept and lists missing sequences. A lost tail doesn't show there.
 
 A `TrajectoryHistoryReader` is optional. Without one, everything before you subscribed is unknown.
