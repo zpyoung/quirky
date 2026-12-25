@@ -26,11 +26,14 @@ on:
       - 'src/main/native-chat/check-plan/**'
       - 'src/main/native-chat/checkpoints/**'
       - 'src/main/native-chat/evidence-cards/**'
+      - 'src/main/native-chat/fresh-start/**'
       - 'src/main/native-chat/project-knowledge/**'
       - 'src/main/native-chat/turn-review/**'
       - 'src/main/pi/harness-bridge/**'
       - 'src/main/pi/rpc-*.ts'
       - 'src/main/plugins/**'
+      - 'src/main/runtime/rpc/methods/structured-agent-session-fork*.ts'
+      - 'src/main/runtime/rpc/methods/structured-agent-session-fresh-start.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
       - 'src/main/runtime/workspaces/workspace-knowledge-project.ts'
       - 'src/main/trace-observation/**'
@@ -38,6 +41,7 @@ on:
       - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/change-impact.d.ts'
       - 'src/packages/plugin-sdk/check-results.*'
+      - 'src/packages/plugin-sdk/handoff*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/language-tools.d.ts'
       - 'src/packages/plugin-sdk/ownership.*'
@@ -47,6 +51,7 @@ on:
       - 'src/shared/chat-context/**'
       - 'src/shared/credential-like-text.ts'
       - 'src/shared/fetch-response-body.ts'
+      - 'src/shared/fresh-start*.ts'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/native-chat-review.ts'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
@@ -129,6 +134,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-completion-claim-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Start stalled chats fresh, with the host killed at every step
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-fresh-start-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}
