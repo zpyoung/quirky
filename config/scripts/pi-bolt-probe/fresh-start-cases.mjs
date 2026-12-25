@@ -326,7 +326,7 @@ const editedAfter = {
     const before = chat.requests.length
     await chat.post(sessionId, 'Go on.')
     const [why] = await holdsBack(chat, sessionId, 1)
-    assert.match(why, /Changed: "src\/retry\.js"\. Missing: "docs\/plan\.md"\./)
+    assert.match(why, /Changed: "src\/retry\.js"\. Missing or unreadable: "docs\/plan\.md"\./)
     assert.equal(chat.requests.length, before)
 
     await chat.post(sessionId, 'Go on with them as they are.')
@@ -334,12 +334,91 @@ const editedAfter = {
     holds(
       first,
       'Go on with them as they are.',
-      'aren’t there: \\"docs/plan.md\\"',
+      'can’t find or read them: \\"docs/plan.md\\"',
       'Fix the retries in'
     )
     lacks(first, 'passed on the files as they are now')
     assert.equal(contents(chat, EDITED), 'edited by hand\n')
     assert.equal(existsSync(path.join(chat.project, 'docs/plan.md')), false)
+  }
+}
+
+/** A new chat that exists while its first message was never sent. */
+const startedButKilled = async (chat) => {
+  await chat.create(OLD, REQUEST)
+  await chat.settled(OLD, 1)
+  const { previewId } = await preview(chat)
+  await chat.stop()
+  await chat.start({ killAt: 'before:markStarted' })
+  await assert.rejects(start(chat, previewId), /SIGKILL/)
+  await chat.start()
+  await chat.rows(OLD)
+  return (await chat.chats()).find((id) => id !== OLD)
+}
+
+const restoredAfter = {
+  title: 'a named file that was missing and is back is one the new agent is told to open',
+  files: FILES,
+  reply: answers([
+    ['on with', ['Read them.']],
+    ['Fix the retries in', ['Nothing done.']]
+  ]),
+  async run(chat) {
+    const sessionId = await startedButKilled(chat)
+    const plan = path.join(chat.project, 'docs/plan.md')
+    rmSync(plan)
+    const before = chat.requests.length
+    await chat.post(sessionId, 'Go on.')
+    const [missing] = await holdsBack(chat, sessionId, 1)
+    assert.match(missing, /Missing or unreadable: "docs\/plan\.md"\./)
+
+    // Back as it was, and from then on a file whose change waits for the person like any other.
+    writeFileSync(plan, FILES['docs/plan.md'])
+    writeFileSync(path.join(chat.project, EDITED), 'edited by hand\n')
+    await chat.post(sessionId, 'It is back.')
+    await holdsBack(chat, sessionId, 2)
+    writeFileSync(plan, 'Never retry.\n')
+    await chat.post(sessionId, 'Go on now.')
+    const why = (await holdsBack(chat, sessionId, 3)).at(-1)
+    assert.match(why, /Changed: "docs\/plan\.md"\. Send/)
+    assert.equal(chat.requests.length, before)
+
+    await chat.post(sessionId, 'Go on with them as they are.')
+    const first = await firstRequestOf(chat, before)
+    holds(first, 'Named by the user: open docs/plan.md', `Named by the user: open ${EDITED}`)
+    lacks(first, 'can’t find or read')
+  }
+}
+
+const longRequest = {
+  title: 'a request too long to carry is cut where the person sees it, and names files as they are',
+  files: { ...FILES, 'docs/my plan.md': 'Retry twice.\n' },
+  reply: answers([['Update @types/node', ['Nothing done.']]]),
+  async run(chat) {
+    const asked =
+      'Update @types/node and @"docs/my plan.md" and `src/gone.ts` for the retries. Ask @acme/reviewers.'
+    await chat.create(OLD, `${asked}\n${'log line\n'.repeat(16_000)}Keep the public API.`)
+    await chat.settled(OLD, 1)
+    const shown = await preview(chat)
+    assert.deepEqual(
+      shown.kept.flatMap(({ kind, text, standing }) => (kind === 'file' ? [[text, standing]] : [])),
+      [
+        ['docs/my plan.md', 'approved'],
+        ['src/gone.ts', 'missing']
+      ]
+    )
+    const { count } = shown.left.find(({ kind }) => kind === 'cut-characters')
+    const mark = `[Quirky cut ${count} characters here.`
+    holds(shown, mark)
+
+    const before = chat.requests.length
+    await start(chat, shown.previewId)
+    const first = await firstRequestOf(chat, before)
+    const given = askedText(first)
+    assert.ok(given.length < 60_000, `${given.length} characters`)
+    holds(first, '@types/node', mark, 'Keep the public API.')
+    holds(first, 'Named by the user: open docs/my plan.md')
+    holds(first, 'can’t find or read them: \\"src/gone.ts\\".')
   }
 }
 
@@ -454,13 +533,48 @@ const unspentAllowance = {
   }
 }
 
+const deletedSuccessor = {
+  title: 'a request whose new chat was deleted can be started again, with no allowance left',
+  files: FILES,
+  modules: ['check-plan', 'check-correction'],
+  reply: answers([
+    [ASKS, [[CHECK], 'Still broken.']],
+    ['Break it.', [[write('broken')], [CHECK], 'Broken.']],
+    ['Fix the retries in', [[write('fixed')], [CHECK], 'Fixed.']]
+  ]),
+  async run(chat) {
+    await chat.create(OLD, REQUEST)
+    await chat.settled(OLD, 1)
+    const shown = await preview(chat)
+    assert.equal(shown.corrections.remaining, 1)
+    const { sessionId: deleted } = await start(chat, shown.previewId)
+    await chat.settled(deleted, 1)
+    await chat.purge(deleted)
+    assert.deepEqual(await chat.chats(), [OLD])
+
+    const again = await preview(chat)
+    assert.equal(again.startedAs, undefined)
+    assert.equal(again.corrections.remaining, 0)
+    const before = chat.requests.length
+    const { sessionId } = await start(chat, again.previewId, { note: 'Break it.' })
+    assert.notEqual(sessionId, deleted)
+    await chat.settled(sessionId, 1)
+    assert.equal(contents(chat, EDITED), 'broken\n')
+    assert.equal(corrections(chat, before), 0)
+    assert.equal((await preview(chat, sessionId)).corrections.remaining, 0)
+  }
+}
+
 export const freshStartCases = [
   poisoned,
   inGitWorktree,
   cancelled,
   editedAfter,
+  restoredAfter,
+  longRequest,
   lateAnswer(),
   spentAllowance,
   unspentAllowance,
+  deletedSuccessor,
   ...STEPS.map(killedAt)
 ]

@@ -86,6 +86,8 @@ const parts = {
       .peekOpenedAgentSessionRecordStore()
       .listRecords()
       .map(({ sessionId }) => sessionId),
+  purge: ({ sessionId }) =>
+    host.getStructuredAgentSessionHost().purgeConversation(sessionId, async () => undefined),
   rows: async ({ sessionId }) => {
     const chats = host.getStructuredAgentSessionHost()
     await chats.flushStreamedEvents(sessionId)

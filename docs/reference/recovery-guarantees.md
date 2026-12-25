@@ -106,8 +106,11 @@ of the preview it was shown.
 - **What the new agent gets.** One [handoff](../../src/packages/plugin-sdk/handoff.js) ahead of the first
   message, made from the files as they are when it goes out. A check result for other files is left out. Claims
   nobody verified are labelled, and what the old agent wrote is never quoted.
-- **When it holds.** A file the person named has changed or is missing: nothing is sent, the chat names the file,
-  and sending again accepts the files as they are.
+- **How much of it.** 48,000 characters of the request, 32,000 of what the person added to it and 24,000 of their
+  earlier messages, with the newest kept. A longer message loses its middle, with a mark there. The preview counts
+  what is cut and what is left out. Pins and the goal keep the limits they have in every chat.
+- **When it holds.** A file the person named has changed, is missing or can't be read: nothing is sent, the chat
+  names the file, and sending again accepts the files as they are. A missing file is looked for again each time.
 - **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
   cost already used stay used, also when the new chat is deleted and the request is started once more.
 - **After an exit.** Before the chat was created, the next press goes on with the same ids. After it, a first

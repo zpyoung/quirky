@@ -297,6 +297,8 @@ export async function openChatServer(
     rows: (sessionId) => ask({ part: 'rows', sessionId }),
     record: (sessionId) => ask({ part: 'record', sessionId }),
     chats: () => ask({ part: 'chats' }),
+    /** Deletes a chat for good. */
+    purge: (sessionId) => ask({ part: 'purge', sessionId }),
     queue: (sessionId) => ask({ part: 'queue', sessionId }),
     sendQueued: (sessionId, messageId) =>
       mutate('agentSession.queuedMessageSend', sessionId, { messageId }),
