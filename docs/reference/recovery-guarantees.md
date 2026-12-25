@@ -468,8 +468,8 @@ neither.
   an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
   worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
-  Another loop that an agent starts has its own allowance. After a restart the loop is paused, and what its
-  interrupted turn still starts isn't counted until the loop is resumed.
+  Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
+  that its interrupted turn starts before the loop is resumed aren't counted.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
