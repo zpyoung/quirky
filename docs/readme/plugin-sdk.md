@@ -906,6 +906,8 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
   Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
   counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
   `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **A release isn't final.** If a session turns up afterwards, `bind` it: the work holds its bound again
+  until its cost is known.
 - **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
   readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
   it, a reading can't show that work was free or end work that is still running. `bind` also takes
