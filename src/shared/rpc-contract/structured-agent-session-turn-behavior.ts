@@ -9,8 +9,6 @@ import { Identifier, SessionId } from './structured-agent-session-identifiers'
 export const AGENT_SESSION_TURN_BEHAVIOR_METHOD = 'agentSession.turnBehavior'
 export const AGENT_SESSION_TURN_SOURCE_METHOD = 'agentSession.turnSource'
 
-export const TURN_SOURCE_MAX_LINES = 200
-
 const Tree = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
 const TurnTrees = z.object({ fromTree: Tree, toTree: Tree })
 export type TurnTrees = z.infer<typeof TurnTrees>
@@ -50,10 +48,3 @@ export const AgentSessionTurnSourceParams = z
   .strict()
   .refine(({ line, endLine }) => endLine >= line, 'endLine must not come before line')
 export type AgentSessionTurnSourceParams = z.infer<typeof AgentSessionTurnSourceParams>
-
-export const AgentSessionTurnSourceResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), firstLine: z.number(), lines: z.array(z.string()) }),
-  /** One reason for a missing, withheld or unreadable file, so asking never confirms one exists. */
-  z.object({ ok: z.literal(false) })
-])
-export type AgentSessionTurnSourceResult = z.infer<typeof AgentSessionTurnSourceResultSchema>

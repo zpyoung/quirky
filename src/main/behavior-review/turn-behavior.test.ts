@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalTurnChangesItem } from '../../shared/agent-session-journal-v1-items'
 import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
+import type { AnalyzerPluginHost } from './analyzed-workspace'
 import { analyzerStandIn } from './analyzer-stand-in.test-fixture'
 import { BehaviorReviews } from './behavior-reviews'
-import { readTurnBehavior, type TurnPluginHost } from './turn-behavior'
+import { readTurnBehavior } from './turn-behavior'
 
 const pair = { fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) }
 const other = { fromTree: 'c'.repeat(40), toTree: 'd'.repeat(40) }
@@ -52,7 +53,7 @@ function harness({
   const projectKey = workspace === 'folder' ? 'folder:notes' : 'project:app'
   const workspaceId = workspace === 'folder' ? 'folder:notes' : 'worktree:tree-1'
   const state = { body, expired: false, scopes: [projectKey] as string[] | undefined }
-  const plugins: TurnPluginHost = {
+  const plugins: AnalyzerPluginHost = {
     ...analyzer.port,
     findValidPlugin: () => (state.scopes ? { projectScopes: state.scopes } : null),
     options: {
@@ -77,7 +78,7 @@ function harness({
   const read = (
     asked: { pair?: typeof pair | null; start?: boolean } = {},
     reader: Parameters<BehaviorReviews['read']>[1] | null = { kind: 'desktop', subject: 'desktop' },
-    host: TurnPluginHost | null = plugins
+    host: AnalyzerPluginHost | null = plugins
   ) =>
     readTurnBehavior(
       {

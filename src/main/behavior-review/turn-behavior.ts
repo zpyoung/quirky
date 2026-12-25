@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { posix, relative } from 'node:path'
 import type { AgentJournalTurnChangesItem } from '../../shared/agent-session-journal-v1-items'
@@ -13,19 +12,9 @@ import type {
 } from '../../shared/rpc-contract/structured-agent-session-turn-behavior'
 import { readTurnChangesReview, type TurnChangesReview } from '../../shared/turn-changes-review'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
-import { approvedCatalog, projectWorkspaceIds } from '../plugins/plugin-project-scopes'
-import type { PluginService } from '../plugins/plugin-service'
-import {
-  BEHAVIOR_ANALYZER,
-  type AnalyzerPort,
-  type BehaviorReviews,
-  type ReviewRequest
-} from './behavior-reviews'
-
-export type TurnPluginHost = AnalyzerPort & {
-  findValidPlugin: (key: string) => { projectScopes?: string[] } | null
-  options: Pick<PluginService['options'], 'projectCatalog' | 'sourceSnapshots'>
-}
+import { analyzedWorkspace, type AnalyzerPluginHost } from './analyzed-workspace'
+import type { BehaviorReviews, ReviewRequest } from './behavior-reviews'
+import { pinnedTreesRequest, reviewKey } from './pinned-trees-request'
 
 export type TurnChangesSource = {
   sessionId: string
@@ -84,75 +73,50 @@ function withTurnNotes(state: BehaviorReviewState, notes: readonly string[]): Be
 /** The approved project and workspace a session runs in, and the part of it that is the session's. */
 async function placeOf(
   source: TurnChangesSource,
-  plugins: TurnPluginHost
+  plugins: AnalyzerPluginHost
 ): Promise<Placed | BehaviorReviewUnavailable> {
-  const { projectCatalog, sourceSnapshots } = plugins.options
-  const scopes = plugins.findValidPlugin(BEHAVIOR_ANALYZER)?.projectScopes
-  if (!scopes || !projectCatalog || !sourceSnapshots) {
-    return 'not-enabled'
+  const workspace = await analyzedWorkspace(source.location(), plugins)
+  if (typeof workspace === 'string') {
+    return workspace
   }
-  const location = source.location()
-  if (!location) {
-    return 'failed'
-  }
-  const { workspaceId: id } = location
-  const names = /^(?:folder|worktree):/.test(id) ? [id] : [`worktree:${id}`, `folder:${id}`]
-  const catalog = approvedCatalog(await projectCatalog(), scopes)
-  const [found] = scopes.flatMap((projectKey) =>
-    projectWorkspaceIds(catalog, projectKey)
-      .filter((workspaceId) => names.includes(workspaceId))
-      .map((workspaceId) => ({ projectKey, workspaceId }))
-  )
-  if (!found) {
-    return 'not-granted'
-  }
-  const workspace = await sourceSnapshots.resolveWorkspace(found.workspaceId)
+  const { projectKey, workspaceId, path } = workspace
   const launched = await source.directory()
-  if (!workspace || workspace.remote || launched === null) {
-    return workspace?.remote ? 'remote' : 'failed'
-  }
-  const folder = await Promise.all([realpath(workspace.path), realpath(launched)]).then(
-    ([root, inside]) => relative(root, inside),
-    () => null
-  )
+  const folder =
+    launched === null
+      ? null
+      : await Promise.all([realpath(path), realpath(launched)]).then(
+          ([root, inside]) => relative(root, inside),
+          () => null
+        )
   if (folder === null || folder.startsWith('..')) {
     return 'failed'
   }
-  return { ...found, folder: folder || null }
+  return { projectKey, workspaceId, folder: folder || null }
 }
 
 function requestFor(
   sessionId: string,
   body: AgentJournalTurnChangesItem,
   writtenAt: number,
-  { projectKey, workspaceId, folder }: Placed,
-  plugins: TurnPluginHost
+  place: Placed,
+  plugins: AnalyzerPluginHost
 ): ReviewRequest | null {
+  const { projectKey, workspaceId, folder } = place
   const pair = turnTreesOf(body)
-  const pins = plugins.options.sourceSnapshots?.pinnedTrees
-  if (pair && !pins) {
-    return null
-  }
-  const pinned = (tree: string) => () => pins?.pin({ projectKey, workspaceId, tree }) ?? ''
   const paths = body.files
     .flatMap(({ path, oldPath }) => (oldPath ? [path, oldPath] : [path]))
     .filter((path) => !path.startsWith('/') && !path.split('/').includes('..'))
     .map((path) => posix.join(folder ?? '', path))
-  const versions = pair ?? { sessionId, turnId: body.turnId, writtenAt, paths }
+  if (pair) {
+    const pins = plugins.options.sourceSnapshots?.pinnedTrees
+    return pins ? pinnedTreesRequest(place, pair, paths, pins) : null
+  }
   return {
-    // Two turns or sessions that look at the same trees share one comparison.
-    key: createHash('sha256')
-      .update(JSON.stringify([projectKey, workspaceId, folder, versions]))
-      .digest('hex'),
+    key: reviewKey([projectKey, workspaceId, folder, sessionId, body.turnId, writtenAt, paths]),
     projectKey,
     comparison: {
       workspaceId,
-      versions: pair
-        ? {
-            basis: 'pinned-trees',
-            pins: { before: pinned(pair.fromTree), after: pinned(pair.toTree) }
-          }
-        : { basis: 'folder-captures', changedUntil: writtenAt },
+      versions: { basis: 'folder-captures', changedUntil: writtenAt },
       paths,
       folder
     }
@@ -177,7 +141,7 @@ export async function readTurnBehavior(
     reviews,
     reader
   }: {
-    plugins: TurnPluginHost | null
+    plugins: AnalyzerPluginHost | null
     reviews: BehaviorReviews
     /** Null for a caller the transport couldn't name, which has no grants. */
     reader: ProviderReader | null

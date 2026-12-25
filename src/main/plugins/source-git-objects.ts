@@ -101,6 +101,21 @@ export async function listGitTree(
     })
 }
 
+/** Files that differ between two trees, a renamed one by both of its names. */
+export async function listChangedTreePaths(
+  cwd: string,
+  before: string,
+  after: string,
+  signal: AbortSignal
+): Promise<string[]> {
+  const listed = await gitText(
+    cwd,
+    ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after],
+    signal
+  )
+  return listed.split('\0').filter(Boolean)
+}
+
 /** What each name stands for, such as `HEAD:src/app.ts`, or `:src/app.ts` in the index. */
 export async function findGitObjects(
   cwd: string,

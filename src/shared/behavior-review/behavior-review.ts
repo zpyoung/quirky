@@ -159,6 +159,10 @@ export const BEHAVIOR_REVIEW_UNAVAILABLE = [
   'versions-gone',
   /** A folder without Git, with no two captures to compare. */
   'no-versions',
+  /** This repository doesn't have the commits. The host never fetches them on its own. */
+  'not-fetched',
+  /** The two commits share no history, so there is no version that both came from. */
+  'no-common-base',
   'remote',
   'too-large',
   'failed'

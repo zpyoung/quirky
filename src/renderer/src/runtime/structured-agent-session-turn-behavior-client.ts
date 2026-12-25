@@ -5,11 +5,13 @@ import type {
 } from '../../../shared/behavior-review/behavior-review'
 import type { BehaviorReviewAsk } from '../../../shared/behavior-review/follow-behavior-review'
 import {
+  SOURCE_EXCERPT_MAX_LINES,
+  SourceExcerptSchema
+} from '../../../shared/behavior-review/source-excerpt'
+import {
   AGENT_SESSION_TURN_BEHAVIOR_METHOD,
   AGENT_SESSION_TURN_SOURCE_METHOD,
   AgentSessionTurnBehaviorResultSchema,
-  AgentSessionTurnSourceResultSchema,
-  TURN_SOURCE_MAX_LINES,
   type TurnTrees
 } from '../../../shared/rpc-contract/structured-agent-session-turn-behavior'
 import { callStructuredAgentSession } from './structured-agent-session-client'
@@ -58,7 +60,7 @@ export async function readTurnSource(
   if (pair === null) {
     return null
   }
-  const reply = AgentSessionTurnSourceResultSchema.safeParse(
+  const reply = SourceExcerptSchema.safeParse(
     await callStructuredAgentSession<unknown>(target, AGENT_SESSION_TURN_SOURCE_METHOD, {
       sessionId,
       turnId,
@@ -66,7 +68,7 @@ export async function readTurnSource(
       side,
       path,
       line,
-      endLine: Math.min(endLine, line + TURN_SOURCE_MAX_LINES - 1)
+      endLine: Math.min(endLine, line + SOURCE_EXCERPT_MAX_LINES - 1)
     })
   )
   return reply.data?.ok ? { firstLine: reply.data.firstLine, lines: reply.data.lines } : null
