@@ -12,7 +12,9 @@ import type {
   TurnTrees
 } from '../../shared/rpc-contract/structured-agent-session-turn-behavior'
 import { readTurnChangesReview, type TurnChangesReview } from '../../shared/turn-changes-review'
+import type { PinnedSourceTree } from '../plugins/pinned-source-trees'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
+import { nestedRepository } from '../plugins/source-workspace-listing'
 import { analyzedWorkspace, type AnalyzerPluginHost } from './analyzed-workspace'
 import type { BehaviorReviews, ReviewRequest } from './behavior-reviews'
 import { pinnedTreesRequest, reviewKey } from './pinned-trees-request'
@@ -29,7 +31,7 @@ export type TurnChangesSource = {
   expired: () => Promise<boolean>
 }
 
-type Placed = { projectKey: string; workspaceId: string; folder: string | null }
+type Placed = Omit<PinnedSourceTree, 'tree'> & { folder: string | null }
 
 function unavailable(reason: BehaviorReviewUnavailable): BehaviorReviewState {
   return { state: 'unavailable', reason }
@@ -84,7 +86,9 @@ async function placeOf(
   if (folder === null || folder.startsWith('..')) {
     return 'failed'
   }
-  return { projectKey, workspaceId, folder: folder || null }
+  // Git ran in the chat's folder, so its trees are in the closest repository.
+  const repository = await nestedRepository(path, folder)
+  return { projectKey, workspaceId, folder: folder || null, repository }
 }
 
 function requestFor(

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { isUtf8 } from 'node:buffer'
+import { join } from 'node:path'
 import { isBinaryBuffer } from '../../shared/binary-buffer'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
 import {
@@ -20,6 +21,7 @@ import {
   sourceBaseCommit,
   sourceHeadCommit
 } from './source-git-objects'
+import type { PinnedSourceTree } from './pinned-source-trees'
 import { exclusionByName } from './source-path-exclusion'
 import { sourceLineCount } from './source-text-range'
 import {
@@ -50,6 +52,8 @@ export type SourceCapture = {
   kind: 'git' | 'folder'
   root: string
   rootIdentity: string
+  /** Where Git finds the captured blobs: the root, or a repository inside it. */
+  blobRoot: string
   tree: SourceSnapshotOpenRequest['tree']
   headCommit: string | null
   baseCommit: string | null
@@ -220,7 +224,7 @@ async function captureWorkingFiles(
 }
 
 async function captureCommittedFiles(
-  root: string,
+  blobRoot: string,
   candidates: readonly ListedSource[],
   tally: CoverageTally,
   { signal, admit }: CaptureContext
@@ -246,7 +250,7 @@ async function captureCommittedFiles(
     }
   }
   const files: CapturedSource[] = []
-  for await (const blobs of readGitBlobs(root, objects, signal)) {
+  for await (const blobs of readGitBlobs(blobRoot, objects, signal)) {
     admit()
     for (const [oid, bytes] of blobs) {
       for (const relativePath of pathsByOid.get(oid) ?? []) {
@@ -389,24 +393,29 @@ export async function captureSource(
   request: SourceSnapshotOpenRequest,
   context: CaptureContext,
   /** The tree behind `request.pin`, which the host resolved. */
-  pinnedTree?: string
+  pinned?: Pick<PinnedSourceTree, 'tree' | 'repository'>
 ): Promise<SourceCapture> {
   const { signal, admit } = context
   const { kind } = workspace
   const { tree } = request
-  if (kind === 'folder' && !pinnedTree && (tree !== 'working' || request.base)) {
+  if (kind === 'folder' && !pinned && (tree !== 'working' || request.base)) {
     throw new SourceUnavailable('no_revisions')
   }
   const root = await realpath(workspace.path)
   const identity = await sourceRootIdentity(root)
+  const repository = pinned?.repository ?? ''
+  const blobRoot = join(root, repository)
   const tally = new CoverageTally()
   let headCommit: string | null = null
   let baseCommit: string | null = null
   let files: CapturedSource[]
   try {
-    if (pinnedTree) {
+    if (pinned) {
+      if ((await sourceDirectoryCheck(root)(repository)) !== 'directory') {
+        throw new SourceUnavailable('pin_unavailable')
+      }
       // HEAD stays out of the identity: it moves while a pinned tree never does.
-      const [object] = await findGitObjects(root, [pinnedTree], signal)
+      const [object] = await findGitObjects(blobRoot, [pinned.tree], signal)
       if (object?.type !== 'tree') {
         throw new SourceUnavailable('pin_unavailable')
       }
@@ -423,14 +432,14 @@ export async function captureSource(
       }
     }
     const revision =
-      pinnedTree ?? (tree === 'base' ? baseCommit : tree === 'head' ? headCommit : null)
+      pinned?.tree ?? (tree === 'base' ? baseCommit : tree === 'head' ? headCommit : null)
     const listed = revision
-      ? await listCommittedSources(root, revision, signal)
+      ? await listCommittedSources(root, revision, signal, repository)
       : await listWorkingSources(kind, root, signal)
     admit()
     const candidates = chooseCandidates(request, kind, listed, tally)
     if (revision) {
-      files = await captureCommittedFiles(root, candidates, tally, context)
+      files = await captureCommittedFiles(blobRoot, candidates, tally, context)
     } else {
       const selected = selectedFiles(request) !== null
       const working = await captureWorkingFiles(root, candidates, selected, tally, context)
@@ -441,7 +450,7 @@ export async function captureSource(
     }
   } catch (error) {
     signal.throwIfAborted()
-    throw (kind === 'git' || pinnedTree) && !(error instanceof SourceUnavailable)
+    throw (kind === 'git' || pinned) && !(error instanceof SourceUnavailable)
       ? new SourceUnavailable('git_unreadable')
       : error
   }
@@ -451,6 +460,7 @@ export async function captureSource(
     kind,
     root,
     rootIdentity: identity,
+    blobRoot,
     tree,
     headCommit,
     baseCommit,
