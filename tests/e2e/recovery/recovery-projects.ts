@@ -37,10 +37,11 @@ export class RecoveryProjectGrants {
   }
 
   constructor(pluginKeys: string[]) {
-    const projectKeys = [FOLDER_PROJECT, GIT_PROJECT]
     this.settings = {
       disabledTuiAgents: [],
-      pluginProjectGrants: Object.fromEntries(pluginKeys.map((key) => [key, projectKeys])),
+      pluginProjectGrants: Object.fromEntries(
+        pluginKeys.map((key) => [key, [FOLDER_PROJECT, GIT_PROJECT]])
+      ),
       pluginProjectWithdrawals: {}
     }
   }
