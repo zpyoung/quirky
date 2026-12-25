@@ -15,11 +15,10 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { CaptureButtons } from '../../plugin-capture/CaptureButtons'
 import { ChatTurnEnvContext } from '../turn/chat-turn-env'
-import type { ChatCapture } from '../turn/use-chat-capture'
 import { HtmlFrame } from '../panels/view-render/HtmlFrame'
 import { WorkflowMarkdown } from './WorkflowMarkdown'
+import { WorkflowRailCaptures } from './WorkflowRailCaptures'
 import { useRequiredWorkflowEnv, useWorkflowEnv } from './workflow-env'
 import type { ChatView } from '../../../../../shared/plugins/chat-workflow'
 import '../panels/panels.css'
@@ -107,7 +106,7 @@ function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
   )
 }
 
-function Controls({ block: b, capture }: { block: Block; capture?: ChatCapture }) {
+function Controls({ block: b }: { block: Block }) {
   const { values, update, act, busy, snapshot } = useRequiredWorkflowEnv()
   const [confirmation, set] = useState<string>()
   const content = (
@@ -236,24 +235,7 @@ function Controls({ block: b, capture }: { block: Block; capture?: ChatCapture }
   }
   return (
     <section className={cn('grid min-w-0 gap-2', b.layout !== 'compact' && 'py-1')}>
-      {b.title && (
-        <div className="flex min-w-0 items-start gap-1">
-          <h4 className="min-w-0 flex-1 text-sm font-semibold">{b.title}</h4>
-          {capture && snapshot ? (
-            <CaptureButtons
-              reviewers={capture.reviewers}
-              size="icon-xs"
-              offer={() =>
-                capture.offerOf(
-                  { kind: 'card', id: `${snapshot.instanceId}:${b.id}` },
-                  [b.title, b.body].filter(Boolean).join('\n'),
-                  b.title
-                )
-              }
-            />
-          ) : null}
-        </div>
-      )}
+      {b.title && <h4 className="text-sm font-semibold">{b.title}</h4>}
       {content}
     </section>
   )
@@ -263,7 +245,6 @@ type BlocksProps = { blocks: Block[]; surface: WorkflowPanelSurface; children?: 
 
 function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
   const { snapshot } = useRequiredWorkflowEnv()
-  const capture = useRailCapture(surface)
   if (!snapshot || snapshot.suspended) {
     return null
   }
@@ -275,7 +256,6 @@ function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
           <Controls
             key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
             block={block}
-            capture={capture}
           />
         ))}
       </>
@@ -288,14 +268,7 @@ function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
   )
 }
 
-/** The side panel holds what was decided. The transcript below it holds open questions. */
-function useRailCapture(surface: WorkflowPanelSurface): ChatCapture | undefined {
-  const env = useContext(ChatTurnEnvContext)
-  return surface === 'sidePanel' ? env?.capture : undefined
-}
-
 function PanelBlocks({ blocks, surface, children }: BlocksProps) {
-  const capture = useRailCapture(surface)
   const { snapshot, values, busy, update, act } = useRequiredWorkflowEnv()
   const themeRevision = usePluginPanelThemeRevision()
   const groups = useMemo(() => panelGroups(blocks), [blocks])
@@ -318,7 +291,6 @@ function PanelBlocks({ blocks, surface, children }: BlocksProps) {
           <Controls
             key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
             block={block}
-            capture={capture}
           />
         ))
         if (!group.panel) {
@@ -403,6 +375,7 @@ export function WorkflowTranscriptFooter() {
 }
 export function WorkflowPanel({ onClose }: { onClose: () => void }) {
   const { state, snapshot } = useRequiredWorkflowEnv()
+  const capture = useContext(ChatTurnEnvContext)?.capture
   if (!state || !snapshot?.active || !state.rail) {
     return null
   }
@@ -410,9 +383,18 @@ export function WorkflowPanel({ onClose }: { onClose: () => void }) {
     <aside className="native-chat-panel-panel native-chat-workflow-panel" aria-label={state.title}>
       <header className="native-chat-panel-panel-header">
         <h3 className="native-chat-panel-panel-title">{state.title}</h3>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={onClose} aria-label="Close">
-          <X size={14} />
-        </Button>
+        <div className="ml-auto flex items-center">
+          {capture && !snapshot.suspended ? (
+            <WorkflowRailCaptures
+              instanceId={snapshot.instanceId}
+              rail={state.rail}
+              capture={capture}
+            />
+          ) : null}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close">
+            <X size={14} />
+          </Button>
+        </div>
       </header>
       <div className="grid min-h-0 gap-4 overflow-y-auto scrollbar-sleek p-3 text-sm">
         <WorkflowBlocks blocks={state.rail} surface="sidePanel">

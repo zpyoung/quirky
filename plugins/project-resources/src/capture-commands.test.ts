@@ -121,6 +121,16 @@ it('keeps the text, the reason and the audience when the user chooses them', asy
   ).toMatchObject({ visibility: 'people', revision: 2 })
 })
 
+it('stores a chat under the name the user gave it, never the one they removed', async () => {
+  const secret = `ghp_${'a1B2'.repeat(9)}`
+  picked({ title: `Rotate ${secret}` }, HANDLE)
+  expect(await save({ title: 'Rotate the token' })).toMatchObject({ ok: true })
+  expect((await list(APP)).items).toMatchObject([
+    { source: { name: 'Rotate the token' }, user: { label: null } }
+  ])
+  expect(onDisk()).not.toContain(secret)
+})
+
 it('saves terminal output only as a copy the user asked for', async () => {
   picked({ source: { kind: 'terminal' }, excerpt: { text: 'pnpm build', shortened: false } })
   expect(await save()).toMatchObject({ code: 'invalid_argument' })

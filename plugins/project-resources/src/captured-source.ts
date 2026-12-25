@@ -72,15 +72,15 @@ export async function confirmCapture(
 
 const digestOf = (text: string) => createHash('sha256').update(text).digest('hex')
 
-/** What to save, and the text to keep beside it when the user chose to. */
+/** What to save under the reviewed title, and the text to keep when the user chose to. */
 export function capturedSource(
   { draft, handle, record }: Capture,
-  keepText: boolean,
+  { title, keepText }: { title: string; keepText: boolean },
   catalog: ProjectCatalog,
   projectKey: string
 ): { source: ResourceSource; excerpt: string | null } {
   const excerpt = keepText ? (draft.excerpt?.text ?? null) : null
-  refuseCredentials(draft.title, excerpt, record?.title ?? null)
+  refuseCredentials(title, excerpt, record?.title ?? null)
   const { source } = draft
   switch (source.kind) {
     case 'page':
@@ -105,7 +105,7 @@ export function capturedSource(
         source: {
           kind: source.kind,
           identity: JSON.stringify([source.kind, digestOf(handle)]),
-          name: draft.title,
+          name: title,
           handle
         },
         excerpt
@@ -116,7 +116,7 @@ export function capturedSource(
         source: {
           kind: 'record',
           identity: JSON.stringify(['record', pluginKey, type, id]),
-          name: record?.title ?? draft.title,
+          name: record?.title ?? title,
           pluginKey,
           recordType: type,
           recordId: id,
