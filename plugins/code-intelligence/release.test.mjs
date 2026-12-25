@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { TWIN_WORKSPACE } from './src/fixtures/explorer-workspace.ts'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'
 import { sourceHost } from './src/fixtures/source-host.ts'
 
@@ -16,6 +17,52 @@ const commands = [
   ...manifest.contributes.commands.map(({ id }) => id),
   ...manifest.contributes.provides.map(({ handler }) => handler)
 ]
+
+test('the packed panel explores an index and opens what the host sent it', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-panel-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const [panel] = manifest.contributes.panels
+  const html = readFileSync(join(path, panel.entry), 'utf8')
+  assert.doesNotMatch(html, /quirky:inline|https?:\/\/(?!www\.w3\.org\/)/)
+  for (const { id } of manifest.contributes.panelCommands) {
+    assert.ok(html.includes(id), `${id} is offered to a panel that never asks for it`)
+  }
+
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => plugin.dispose())
+  const host = sourceHost(TWIN_WORKSPACE)
+  const { projectKey, workspaceId } = host
+  const invoke = await preparePlugin(plugin, commands)
+  const ask = (command, input = {}) =>
+    invoke(command, host.context(directory, 'desktop'), { projectKey, ...input })
+
+  assert.deepEqual(await invoke('explorer.projects', host.context(directory, 'desktop'), {}), {
+    projects: [{ key: projectKey, label: 'Test' }]
+  })
+  const { status, index } = await ask('explorer.refresh', {
+    operationId: 'release-panel',
+    workspaceId,
+    tree: 'working'
+  })
+  assert.equal(status, 'ready')
+  const { generationId } = index
+  const { items } = await ask('explorer.capabilities', {
+    generationId,
+    query: { text: 'items:save' }
+  })
+  assert.deepEqual(
+    items.map(({ name, answers }) => [name, answers]),
+    [['items:save', 2]]
+  )
+  const { resourceId } = await invoke('context.open', host.context(directory, 'desktop'), {
+    kind: 'turn',
+    subject: 'turn-1',
+    index: { generationId },
+    starts: [items[0].start]
+  })
+  const context = await ask('explorer.context', { contextId: resourceId.replace('context:', '') })
+  assert.deepEqual(context.starts, [items[0].start])
+})
 
 test('the packed plugin keeps its index across a restart and removes it with the grant', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-release-'))

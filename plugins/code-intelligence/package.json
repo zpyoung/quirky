@@ -9,6 +9,7 @@
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev",
     "benchmark:index": "node index-benchmark.mjs",
+    "benchmark:explorer": "node explorer-benchmark.mjs",
     "trace:repository": "node repository-trace.mjs"
   },
   "devDependencies": {

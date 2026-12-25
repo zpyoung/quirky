@@ -109,7 +109,8 @@ it('goes from a search to the handler of a channel and back with the keyboard al
   expect(focused()).toBe('Used by')
   press('Enter')
   await settled()
-  press('ArrowRight')
+  // A letter goes to the next item that starts with it.
+  press('p')
   expect(focused()).toBe('pluginsApi.list')
   press('Escape')
   expect(focused()).toBe('Used by')
@@ -177,7 +178,7 @@ it('loads one page at a time and nothing before it is asked for', async () => {
 
 it('drops the answer to a search that a later one replaced', async () => {
   const { ask } = await openPanel(APP_WORKSPACE)
-  let release = () => {}
+  let release: (() => void) | undefined
   panel.invoke.mockImplementationOnce(async (command, input) => {
     const answer = await ask(command, input)
     await new Promise<void>((resolve) => {
@@ -189,7 +190,8 @@ it('drops the answer to a search that a later one replaced', async () => {
   find<HTMLFormElement>('#search').dispatchEvent(new Event('submit', { cancelable: true }))
   await search('plugins.list')
   const shown = names()
-  release()
+  await vi.waitFor(() => expect(release).toBeDefined())
+  release?.()
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(names()).toEqual(shown)
   expect(names()).not.toContain('plugins:list')
@@ -242,10 +244,10 @@ it('clears everything when the grant is gone', async () => {
   expect(document.body.textContent).not.toContain('plugins:list')
 })
 
-it('shows the same items and keys in the diagram, and reads no name as markup', async () => {
-  const channel = '<a href="https://example.com">open:it</a>'
+it('shows the same items and keys in the diagram, and reads no path as markup', async () => {
+  const channel = 'open:it'
   await openPanel({
-    'src/main/open.ts': `import { ipcMain } from 'electron'
+    'src/main/<b>open.ts': `import { ipcMain } from 'electron'
 ipcMain.handle('${channel}', () => run())
 function run() {}
 `
@@ -258,7 +260,8 @@ function run() {}
   expect(nameOf(find('[aria-selected="true"]'))).toBe(channel)
   // One line for every item but the system itself.
   expect(document.querySelectorAll('#lines path')).toHaveLength(items().length - 1)
-  expect(document.querySelectorAll('main a')).toHaveLength(0)
+  expect(find('#tree').textContent).toContain('src/main/<b>open.ts')
+  expect(document.querySelectorAll('main b')).toHaveLength(0)
   press('ArrowRight')
   expect(focused()).toBe('@handle')
 })
@@ -318,7 +321,7 @@ it('opens a review by ID with only what it points at', async () => {
     {
       kind: 'review',
       subject: 'review-7',
-      label: 'Fix the list',
+      label: '<a href="https://example.com">Fix the list</a>',
       index: { workspaceId: 'worktree:w1' },
       starts: [
         { path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' },
@@ -330,7 +333,10 @@ it('opens a review by ID with only what it points at', async () => {
   panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
   await vi.waitFor(() => expect(names()).toEqual(['listPlugins', 'items:save']))
   await settled()
-  expect(find('#context').textContent).toContain('Opened from a review. Fix the list')
+  expect(find('#context').textContent).toContain(
+    'Opened from a review. <a href="https://example.com">Fix the list</a>'
+  )
+  expect(document.querySelectorAll('main a')).toHaveLength(0)
   button('Show all capabilities').click()
   await settled()
   expect(names()).toContain('plugins:list')
