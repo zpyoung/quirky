@@ -3,6 +3,7 @@ import {
   ADAPTIVE_PAUSE_DETAIL_TEXT,
   adaptivePauseDetailCode
 } from '../../shared/fork-loops/adaptive-loop-text'
+import { personNeededIn, personNeededText } from '../../shared/fork-loops/person-needed-text'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import type { StoredLoop } from './loop-database'
 import type { LoopNotifyEvent } from './loop-notify'
@@ -21,5 +22,9 @@ export function pauseNotice(
     return null
   }
   const shown = shownPauseDetail(loop)
-  return { event: 'paused', detail: explained ?? (shown ? `${reason}: ${shown}` : reason) }
+  const needed = loop.config.adaptive ? personNeededIn(shown, personNeededText) : null
+  return {
+    event: 'paused',
+    detail: explained ?? needed ?? (shown ? `${reason}: ${shown}` : reason)
+  }
 }

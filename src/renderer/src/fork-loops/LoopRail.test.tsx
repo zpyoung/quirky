@@ -193,6 +193,25 @@ describe('LoopRail', () => {
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
   })
 
+  it('says what a person has to do for a rubric, and never shows its code', () => {
+    installApi()
+    const detail =
+      '0 of 1 required signals pass; missing tests unavailable (person_needed:assessors_disagree)'
+    seed(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ detail }), {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'measurement-unavailable',
+        pauseDetail: detail
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText(/^The judge gave different answers/)).toBeInTheDocument()
+    expect(screen.getByText(/^0 of 1 required .*The judge gave different/)).toBeInTheDocument()
+    expect(screen.queryByText(/person_needed/)).not.toBeInTheDocument()
+  })
+
   it.each([
     ['agent-did-not-stop', /^Quirky couldn't confirm that the old agent stopped\./],
     ['own-agent-did-not-start', /^The loop's own agent didn't start\./]

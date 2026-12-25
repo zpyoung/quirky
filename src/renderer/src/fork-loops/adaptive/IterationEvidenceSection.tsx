@@ -14,8 +14,10 @@ import type {
   ObjectiveExplanation,
   ObservationValue
 } from '../../../../shared/fork-loops/adaptive-observation'
+import { withPersonNeededText } from '../../../../shared/fork-loops/person-needed-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
 import { checkResultLabel, recommendationLabel } from './adaptive-status-labels'
+import { personNeededLabel } from './person-needed-label'
 import { versionComparisonLabel } from './version-comparison-label'
 
 function notRecorded(): string {
@@ -60,7 +62,7 @@ function valueText(value: ObservationValue): string {
     case 'comparison':
       return versionComparisonLabel(value.result)
     case 'unknown':
-      return `${checkResultLabel('unknown')} · ${value.reason}`
+      return `${checkResultLabel('unknown')} · ${withPersonNeededText(value.reason, personNeededLabel)}`
   }
 }
 
@@ -122,7 +124,10 @@ export function IterationEvidenceSection({
   const { observations } = detail
   const explanation = detail.decision && redactObjectiveExplanation(detail.decision.explanation)
   const reason = explanation
-    ? iterationReason(adaptive, explanation, observations, goalRevision)
+    ? withPersonNeededText(
+        iterationReason(adaptive, explanation, observations, goalRevision),
+        personNeededLabel
+      )
     : ''
   const title = translate('fork.loops.adaptive.evidence.title', 'Evidence')
   return (

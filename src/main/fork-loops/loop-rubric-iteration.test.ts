@@ -383,6 +383,10 @@ describe('a rubric for an interface', () => {
       pauseDetail: expect.stringContaining('evidence_missing:screenshot:unreadable'),
       iterationsCompleted: 1
     })
+    expect(h.notifications.at(-1)).toEqual({
+      event: 'paused',
+      detail: expect.stringMatching(/^A screenshot: Quirky couldn't read this evidence\./)
+    })
     expect(cli.run).not.toHaveBeenCalled()
   })
 })

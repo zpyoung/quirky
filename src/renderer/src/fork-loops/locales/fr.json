@@ -407,6 +407,19 @@
           "criticRoundsUsed": "Le critique a encore des constats ouverts après la dernière revue autorisée.",
           "criticUnavailable": "Le critique n’a pas pu donner de réponse utilisable. Ouvrez Agents pour voir pourquoi."
         },
+        "personNeeded": {
+          "notChosen": "{{source}} : un critère a besoin de cet élément, mais la grille d’évaluation ne le contient pas. Ajoutez-le, puis reprenez.",
+          "tooLarge": "{{source}} : cet élément est trop volumineux pour l’évaluateur. Réduisez-le ou choisissez-en un autre, puis reprenez.",
+          "notPicture": "Une capture d’écran n’est pas une image PNG, JPEG ou WebP. Remplacez-la, puis reprenez.",
+          "unreadable": "{{source}} : Quirky n’a pas pu lire cet élément. Réparez-le ou choisissez-en un autre, puis reprenez.",
+          "notFile": "{{source}} : le chemin ne mène pas à un fichier ordinaire. Placez-y un fichier ou changez le chemin, puis reprenez.",
+          "notText": "Un fichier n’est pas du texte brut, donc l’évaluateur ne peut pas le lire. Remplacez-le ou changez le chemin, puis reprenez.",
+          "outsideWorkspace": "{{source}} : le chemin mène hors de l’espace de travail ou dans son dossier .git. Choisissez un fichier de l’espace de travail, puis reprenez.",
+          "loopNotes": "{{source}} : c’est l’une des notes de la boucle, que l’évaluateur ne lit jamais. Choisissez un autre fichier, puis reprenez.",
+          "judgeDisagrees": "L’évaluateur a donné des réponses différentes sur le même travail. Vérifiez-le vous-même, modifiez le travail ou la grille d’évaluation, puis reprenez.",
+          "picturesMissed": "L’évaluateur n’a pas vu toutes les captures d’écran. Utilisez-en moins ou de plus petites, puis reprenez.",
+          "other": "La grille d’évaluation ne peut pas être utilisée tant que vous n’avez pas réglé ceci : {{words}}. Reprenez ensuite."
+        },
         "edit": {
           "unreadable": "L’objectif de cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Modifiez-le dans une version plus récente de Quirky. Enregistrer ici le laisse tel quel.",
           "applies": "S’applique à partir de la prochaine itération.",

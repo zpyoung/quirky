@@ -141,6 +141,22 @@ describe('loop show for a loop with a goal', () => {
     expect(text).not.toContain('Detail: usage-unmeasured')
   })
 
+  it('says what a person has to do for a rubric, in the pause and in the reason', () => {
+    const code = 'person_needed:evidence_missing:text:too_large'
+    const detail = `0 of 1 required signals pass; missing tests unavailable (${code})`
+    const paused = {
+      state: 'paused' as const,
+      pauseReason: 'measurement-unavailable' as const,
+      pauseDetail: detail
+    }
+    const text = formatLoopDetail(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ detail }), paused)
+    )
+    expect(text).toContain('Detail: A file: this evidence is too large for the judge.')
+    expect(text).toMatch(/Why: 0 of 1 required signals pass; .*this evidence is too large/)
+    expect(text).not.toContain('person_needed')
+  })
+
   it('lists every protected path that paused a loop', () => {
     const pauseDetail = Array.from({ length: 30 }, (_, n) => `secrets/file-${n}.pem`).join(', ')
     const loop = makeAdaptiveLoop(completeObjective, null, {

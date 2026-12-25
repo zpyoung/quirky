@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/fork-loops/adaptive-objective'
 import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
 import { currentReason } from '../../../../shared/fork-loops/adaptive-signal-name'
+import { withPersonNeededText } from '../../../../shared/fork-loops/person-needed-text'
 import type { IterationDetail } from '../../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
@@ -22,6 +23,7 @@ import { LoopBudgetPanel } from './LoopBudgetPanel'
 import { loopNamesAgents } from './loop-agent-names'
 import { LoopRacePanel } from './LoopRacePanel'
 import { LoopResults } from './LoopResults'
+import { personNeededLabel } from './person-needed-label'
 
 export function AdaptiveGoalPanel({
   loop,
@@ -48,7 +50,12 @@ export function AdaptiveGoalPanel({
   const { objective } = adaptive
   const revision = loop.objective?.revision
   const explanation = view.evidenceIsCurrent ? loop.objective?.decision?.explanation : undefined
-  const reason = explanation ? currentReason(adaptive, redactObjectiveExplanation(explanation)) : ''
+  const reason = explanation
+    ? withPersonNeededText(
+        currentReason(adaptive, redactObjectiveExplanation(explanation)),
+        personNeededLabel
+      )
+    : ''
   return (
     <div className="space-y-3">
       <AdaptiveSummary

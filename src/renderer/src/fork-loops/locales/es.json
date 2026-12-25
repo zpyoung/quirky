@@ -407,6 +407,19 @@
           "criticRoundsUsed": "El crítico aún tiene hallazgos abiertos tras la última revisión permitida.",
           "criticUnavailable": "El crítico no pudo dar una respuesta utilizable. Abre Agentes para ver por qué."
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: un criterio necesita esta evidencia, pero la rúbrica no la incluye. Añádela y luego reanuda.",
+          "tooLarge": "{{source}}: esta evidencia es demasiado grande para el evaluador. Redúcela o elige otra y luego reanuda.",
+          "notPicture": "Una captura de pantalla no es una imagen PNG, JPEG o WebP. Sustitúyela y luego reanuda.",
+          "unreadable": "{{source}}: Quirky no pudo leer esta evidencia. Repárala o elige otra y luego reanuda.",
+          "notFile": "{{source}}: la ruta no lleva a un archivo normal. Pon un archivo ahí o cambia la ruta y luego reanuda.",
+          "notText": "Un archivo no es texto sin formato, así que el evaluador no puede leerlo. Sustitúyelo o cambia la ruta y luego reanuda.",
+          "outsideWorkspace": "{{source}}: la ruta lleva fuera del espacio de trabajo o a su carpeta .git. Elige un archivo del espacio de trabajo y luego reanuda.",
+          "loopNotes": "{{source}}: es una de las notas del propio bucle, que el evaluador nunca lee. Elige otro archivo y luego reanuda.",
+          "judgeDisagrees": "El evaluador dio respuestas distintas sobre el mismo trabajo. Revísalo, cambia el trabajo o la rúbrica y luego reanuda.",
+          "picturesMissed": "El evaluador no vio todas las capturas de pantalla. Usa menos o más pequeñas y luego reanuda.",
+          "other": "No se puede juzgar la rúbrica hasta que resuelvas esto: {{words}}. Luego reanuda."
+        },
         "edit": {
           "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",
           "applies": "Se aplica a partir de la siguiente iteración.",

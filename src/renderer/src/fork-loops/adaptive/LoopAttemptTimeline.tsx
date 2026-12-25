@@ -17,6 +17,7 @@ import type {
   LoopSignalConfidence
 } from '../../../../shared/fork-loops/loop-attempt-signals'
 import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
+import { withPersonNeededText } from '../../../../shared/fork-loops/person-needed-text'
 import { PauseReasonSchema, type IterationSummary } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
@@ -25,6 +26,7 @@ import { checkResultLabel } from './adaptive-status-labels'
 import { agentAndModelText } from './loop-agents-text'
 import { observedCheckLabel } from './IterationEvidenceSection'
 import { LoopReadSection } from './LoopReadSection'
+import { personNeededLabel } from './person-needed-label'
 
 const SHOWN_ATTEMPTS = 20
 
@@ -212,7 +214,9 @@ function verifiedText(
       .map((observation) =>
         [
           `${nameOf(observation)}: ${checkResultLabel(OUTCOME[observation.outcome])}`,
-          ...(observation.summary ? [observation.summary] : [])
+          ...(observation.summary
+            ? [withPersonNeededText(observation.summary, personNeededLabel)]
+            : [])
         ].join(' · ')
       )
   ]

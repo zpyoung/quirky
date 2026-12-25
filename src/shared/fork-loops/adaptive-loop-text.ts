@@ -1,4 +1,5 @@
 import { shownPauseDetail } from './adaptive-iteration-detail'
+import { personNeededIn, personNeededText } from './person-needed-text'
 import type { ProgressVerdict } from './adaptive-observation'
 import type { AdaptiveLoopStatus } from './adaptive-loop-status'
 import type {
@@ -158,5 +159,9 @@ export function adaptivePauseDetailCode({
 
 export function pauseDetailText(loop: PausedLoop): string | undefined {
   const code = adaptivePauseDetailCode(loop)
-  return code === null ? shownPauseDetail(loop) : ADAPTIVE_PAUSE_DETAIL_TEXT[code]
+  if (code !== null) {
+    return ADAPTIVE_PAUSE_DETAIL_TEXT[code]
+  }
+  const shown = shownPauseDetail(loop)
+  return loop.config.adaptive ? (personNeededIn(shown, personNeededText) ?? shown) : shown
 }

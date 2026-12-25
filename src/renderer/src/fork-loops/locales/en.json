@@ -407,6 +407,19 @@
           "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
           "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: a criterion needs this evidence, but the rubric doesn't include it. Add it, then resume.",
+          "tooLarge": "{{source}}: this evidence is too large for the judge. Make it smaller or choose other evidence, then resume.",
+          "notPicture": "A screenshot isn't a PNG, JPEG or WebP picture. Replace it, then resume.",
+          "unreadable": "{{source}}: Quirky couldn't read this evidence. Repair it or choose other evidence, then resume.",
+          "notFile": "{{source}}: the path doesn't lead to an ordinary file. Put a file there or change the path, then resume.",
+          "notText": "A file isn't plain text, so the judge can't read it. Replace it or change the path, then resume.",
+          "outsideWorkspace": "{{source}}: the path leads outside the workspace or into its .git folder. Choose a file in the workspace, then resume.",
+          "loopNotes": "{{source}}: this is one of the loop's own notes, which the judge never reads. Choose another file, then resume.",
+          "judgeDisagrees": "The judge gave different answers about the same work. Check the work yourself, then change it or the rubric and resume.",
+          "picturesMissed": "The judge didn't see every screenshot. Use fewer or smaller ones, then resume.",
+          "other": "The rubric can't be judged until you settle this: {{words}}. Then resume."
+        },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",
           "applies": "Applies from the next iteration.",

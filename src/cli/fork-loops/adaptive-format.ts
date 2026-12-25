@@ -36,6 +36,7 @@ import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-re
 import type { PendingLoopDecision } from '../../shared/fork-loops/loop-owner-decision'
 import { resultQuestionText } from '../../shared/fork-loops/loop-result-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { personNeededText, withPersonNeededText } from '../../shared/fork-loops/person-needed-text'
 import { formatAttemptAgent } from './attempt-agents'
 import { formatRubricJudgment } from './rubric-format'
 
@@ -124,7 +125,12 @@ export function formatAdaptiveLines(
   const explanation = view.evidenceIsCurrent ? loop.objective?.decision?.explanation : undefined
   const { adaptive } = loop.config
   const why =
-    adaptive && explanation ? currentReason(adaptive, redactObjectiveExplanation(explanation)) : ''
+    adaptive && explanation
+      ? withPersonNeededText(
+          currentReason(adaptive, redactObjectiveExplanation(explanation)),
+          personNeededText
+        )
+      : ''
   const { next } = view
   return [
     `Goal: ${view.kind}  Result: ${adaptiveStatusText(view)}`,
@@ -162,7 +168,7 @@ export function formatValue(value: ObservationValue): string {
     case 'comparison':
       return VERSION_COMPARISON_TEXT[shown.result]
     case 'unknown':
-      return `${ADAPTIVE_CHECK_TEXT.unknown}: ${shown.reason}`
+      return `${ADAPTIVE_CHECK_TEXT.unknown}: ${withPersonNeededText(shown.reason, personNeededText)}`
   }
 }
 
@@ -182,7 +188,12 @@ function formatIteration(
   }
   const { observations, decision } = adaptive
   const explanation = decision && redactObjectiveExplanation(decision.explanation)
-  const reason = explanation ? iterationReason(goal, explanation, observations, goalRevision) : ''
+  const reason = explanation
+    ? withPersonNeededText(
+        iterationReason(goal, explanation, observations, goalRevision),
+        personNeededText
+      )
+    : ''
   return [
     head,
     ...formatAttemptAgent(endedAt, sessions),

@@ -18,11 +18,13 @@ import {
 import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-detail'
 import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
 import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
+import { personNeededIn } from '../../../shared/fork-loops/person-needed-text'
 import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
 import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
+import { personNeededLabel } from './adaptive/person-needed-label'
 import { formatLoopDuration } from './loop-duration-text'
 
 export const PILL_BASE =
@@ -462,8 +464,10 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
         'fork.loops.adaptive.pauseDetail.criticUnavailable',
         "The critic couldn't give a usable answer. Open Agents to see why."
       )
-    case null:
-      return shownPauseDetail(loop)
+    case null: {
+      const shown = shownPauseDetail(loop)
+      return loop.config.adaptive ? (personNeededIn(shown, personNeededLabel) ?? shown) : shown
+    }
   }
 }
 
