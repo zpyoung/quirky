@@ -143,6 +143,7 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:prepareSshWorkspacePartition',
   'browser:repairGuestRegistration',
   'browser:isGuestRegistered',
+  'browser:listEvictionProtectedGuests',
   'browser:unregisterGuest',
   'browser:respondWebAuthnAccount',
   'browser:respondPagePrompt',
