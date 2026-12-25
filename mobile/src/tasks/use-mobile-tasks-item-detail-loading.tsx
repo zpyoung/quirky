@@ -94,6 +94,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           throw new Error('Details not found')
         }
         if (!stale) {
+          const mergeTarget = details.item ?? actionItem.source
           setDetailPayload({
             provider: 'github',
             body: details.body ?? '',
@@ -103,6 +104,10 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
+            ...(mergeTarget.baseRefName ? { baseRefName: mergeTarget.baseRefName } : {}),
+            ...(mergeTarget.mergeDependency
+              ? { mergeDependency: mergeTarget.mergeDependency }
+              : {}),
             reviewDecision: details.item?.reviewDecision ?? actionItem.source.reviewDecision,
             reviewRequests: details.item?.reviewRequests ?? actionItem.source.reviewRequests ?? [],
             latestReviews: details.item?.latestReviews ?? actionItem.source.latestReviews ?? [],

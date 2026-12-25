@@ -448,4 +448,32 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     }
     db.close()
   })
+
+  it('releases a removed worktree with the same outcome when the lost release is stopped again', async () => {
+    const { db, coordinator, engine, scope, ws, runs } = setupOneOff()
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-rm-lost',
+      workspaceId: 'worktree:wt-rm-lost',
+      workspaceLabel: 'temp-branch',
+      pipelineId: 'feature',
+      goal: 'Watch worktree removal',
+      startedBy: 'user'
+    })
+    if (started.status !== 'started') {
+      throw new Error(started.reason)
+    }
+    const release = vi.spyOn(scope, 'release').mockRejectedValueOnce(new Error('reply lost'))
+    ws.removeMember(started.run.scopeId, 'primary')
+    const { events } = await scope.changes('project:p1', { scopeId: started.run.scopeId })
+    await engine.handleScopeEvent('project:p1', events.at(-1)!)
+    expect(runs.listPendingFinalizations('project:p1')).toHaveLength(1)
+
+    await coordinator.stop('project:p1', started.run.runId)
+
+    const [first, retried] = release.mock.calls.map(([, request]) => request)
+    expect(first).toMatchObject({ outcome: 'worktree-removed' })
+    expect(retried).toEqual(first)
+    expect(runs.listPendingFinalizations('project:p1')).toEqual([])
+    db.close()
+  })
 })

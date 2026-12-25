@@ -6,7 +6,7 @@ import type { GitHubRepositoryMergeMetadata } from './repository-merge-metadata-
 
 /** Identify a dependency only when its head lives in the PR's target repository. */
 export function workItemMergeDependency(
-  item: MainWorkItem,
+  item: Pick<MainWorkItem, 'number' | 'baseRefName'>,
   metadata: GitHubRepositoryMergeMetadata
 ): Pick<MainWorkItem, 'mergeDependency'> {
   if (!metadata.defaultBranchName || item.baseRefName === metadata.defaultBranchName) {

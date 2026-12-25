@@ -50,6 +50,23 @@ describe('the provider lists require items, and a row requires its labels', () =
     expect(reads(taskGitLabWorkItemListSchema, { items: [row] })).toMatchObject({ items: [row] })
   })
 
+  it('keeps a row whether or not its host names a PR to merge first', () => {
+    const waiting = {
+      ...githubRow,
+      type: 'pr',
+      baseRefName: 'feature/parent',
+      mergeDependency: { number: 37, headRefName: 'feature/parent' }
+    }
+    const [present, absent, malformed] = github([
+      waiting,
+      without(waiting, 'mergeDependency'),
+      { ...waiting, mergeDependency: 37 }
+    ]).items
+    expect(present).toMatchObject(waiting)
+    expect(absent).not.toHaveProperty('mergeDependency')
+    expect(malformed?.mergeDependency).toBeUndefined()
+  })
+
   it('names a list with no items, which the task screen mapped unguarded', () => {
     expect(refuses(taskGitHubWorkItemListSchema, {})).toBe(true)
     expect(refuses(taskGitLabWorkItemListSchema, { error: { type: 'quota' } })).toBe(true)
