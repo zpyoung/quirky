@@ -20,15 +20,26 @@ export const findingSchema = z
     message: 'needs a reproduction or a place that shows the failure'
   })
 
+/** What a reviewer says that the change does. It isn't an objection. */
+export const claimSchema = z.strictObject({
+  ...place,
+  /** `conditional` when it depends on something that the code doesn't show. */
+  basis: z.enum(['observed', 'conditional']),
+  statement
+})
+
 const reportSchema = z.strictObject({
   version: z.literal(1),
-  findings: z.array(findingSchema).max(100)
+  findings: z.array(findingSchema).max(100),
+  claims: z.array(claimSchema).max(50).optional()
 })
 
 export type Finding = z.infer<typeof findingSchema>
+export type Claim = z.infer<typeof claimSchema>
+export type Report = Omit<z.infer<typeof reportSchema>, 'version'>
 
-/** One bad finding makes the report unusable: dropping it would hide an objection. */
-export function parseReport(text: string): { findings: Finding[] } | { problem: string } {
+/** One bad finding or claim makes the report unusable: dropping it would hide what was said. */
+export function parseReport(text: string): Report | { problem: string } {
   let raw: unknown
   try {
     raw = JSON.parse(text)
@@ -36,7 +47,9 @@ export function parseReport(text: string): { findings: Finding[] } | { problem: 
     return { problem: 'not JSON' }
   }
   const parsed = reportSchema.safeParse(raw)
-  return parsed.success
-    ? { findings: parsed.data.findings }
-    : { problem: z.prettifyError(parsed.error).slice(0, 2000) }
+  if (!parsed.success) {
+    return { problem: z.prettifyError(parsed.error).slice(0, 2000) }
+  }
+  const { version: _version, ...report } = parsed.data
+  return report
 }

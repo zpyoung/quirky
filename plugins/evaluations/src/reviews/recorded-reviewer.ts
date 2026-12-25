@@ -33,7 +33,8 @@ export function recordedReviewer(recordings: ReadonlyMap<number, Recording>): Re
         : { state: 'incomplete', reason: 'timed_out', durationMs }
     },
     async stop(sessionId) {
-      return find(sessionId)?.spend ?? null
+      const { spend = null, tokens = null } = find(sessionId) ?? {}
+      return { spend, tokens }
     }
   }
 }

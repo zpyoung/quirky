@@ -2,13 +2,7 @@ import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
 import { contentDigest } from '../dataset/evaluation-case'
 import { groupFindings, type KnownDefect, type ReportedFinding } from './finding-groups'
-import type {
-  ReviewExperiment,
-  ReviewStore,
-  Ruling,
-  StoredReview,
-  StoredRuling
-} from './review-store'
+import type { FindingRuling, ReviewExperiment, ReviewStore, StoredReview } from './review-store'
 import type { Judged, ScoredCase, ScoredReview } from './review-scoring'
 
 export type JudgedGroup = {
@@ -60,7 +54,7 @@ function scoredReview(review: StoredReview, findings: Judged[]): ScoredReview {
 function decide(
   groupId: string,
   defectId: string | null,
-  ruling: StoredRuling | undefined
+  ruling: FindingRuling | undefined
 ): Pick<JudgedGroup, 'verdict' | 'target' | 'decidedBy'> {
   if (defectId !== null) {
     return { verdict: 'defect', target: defectId, decidedBy: 'rule' }
@@ -87,7 +81,11 @@ export function judgeExperiment(
     return { cases: [], reviews: [], groups: [] }
   }
   const reviews = store.reviews(reviewId)
-  const rulings = new Map(store.rulings(reviewId).map((ruling) => [ruling.groupId, ruling]))
+  const rulings = new Map(
+    store
+      .rulings(reviewId)
+      .flatMap((ruling) => (ruling.verdict === 'claim' ? [] : [[ruling.groupId, ruling] as const]))
+  )
   const judged = new Map<number, Judged[]>(reviews.map(({ position }) => [position, []]))
   const groups: JudgedGroup[] = []
   const cases = experiments.evaluatorTasks(experimentId).map((task): JudgedCase => {
@@ -195,7 +193,7 @@ export function decideFinding(
   experiment: ReviewExperiment,
   judged: JudgedExperiment,
   groupId: string,
-  ruling: Ruling,
+  ruling: FindingRuling,
   by: string
 ): void {
   const { reviewId, experimentId } = experiment

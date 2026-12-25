@@ -10,7 +10,7 @@ import { ReviewStore } from '../reviews/review-store'
 import type { Reviewer } from '../reviews/reviewer'
 import { openDatasetFixture } from './dataset-fixture'
 
-const arm = (id: string, prompt: string) => ({
+export const reviewerArm = (id: string, prompt: string) => ({
   id,
   name: `Reviewer ${id}`,
   prompt,
@@ -28,7 +28,7 @@ export function comparisonPlan(changes: Partial<ReviewPlan> = {}): ReviewPlan {
     version: 1,
     name: 'Prompt a or prompt b',
     purpose: 'search',
-    arms: [arm('a', 'Review the change.'), arm('b', 'Review the change twice.')],
+    arms: [reviewerArm('a', 'Review the change.'), reviewerArm('b', 'Review the change twice.')],
     change: { setting: 'prompt', why: 'Does looking twice help?' },
     repeats: 1,
     eligible: null,
@@ -66,9 +66,9 @@ export const recorded = (recordings: Recording[]): ReviewPlan['runner'] => ({
 /** Frozen cases and the code that compares reviewers on them. */
 export async function openComparisonFixture(
   cases: readonly [EvaluationCase, Partition][],
-  { reviewer, now }: { reviewer?: Reviewer; now?: () => number } = {}
+  { reviewer, now, directory }: { reviewer?: Reviewer; now?: () => number; directory?: string } = {}
 ) {
-  const datasets = await openDatasetFixture()
+  const datasets = await openDatasetFixture(directory)
   for (const [value] of cases) {
     datasets.admit(value)
   }

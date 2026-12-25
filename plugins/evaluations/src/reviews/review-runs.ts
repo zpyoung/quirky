@@ -3,7 +3,7 @@ import type { DatasetExperiments } from '../dataset/dataset-experiments'
 import { newWorkspaceId, type EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
 import type { FamilyPartitions } from '../dataset/family-partitions'
 import { isolatedGit } from '../dataset/participant-repository'
-import { armSubject, budgetReached, randomOrder } from './review-plan'
+import { budgetReached, planSubjects, randomOrder } from './review-plan'
 import { parseReport } from './review-report'
 import type {
   ReviewEnd,
@@ -37,7 +37,8 @@ export class ReviewRuns {
   /** The owner approves exactly the plan they were shown, with its budget. Then the order is set. */
   approve(reviewId: string, shownDigest: string, by: string): void {
     const { partitions, experiments } = this.datasets
-    const { plan, planDigest, state } = this.store.get(reviewId)
+    const experiment = this.store.get(reviewId)
+    const { plan, planDigest, state } = experiment
     if (state !== 'planned') {
       throw new DatasetProblem(state === 'refused' ? 'arms_refused' : 'already_approved')
     }
@@ -52,7 +53,7 @@ export class ReviewRuns {
       const { experimentId } = experiments.register(
         freeze.freezeId,
         plan.purpose,
-        plan.arms.map(armSubject)
+        planSubjects(experiment)
       )
       const tasks = experiments.evaluatorTasks(experimentId)
       if (tasks.some(({ body }) => !body?.participant.change)) {
@@ -220,7 +221,7 @@ export class ReviewRuns {
         : {
             ...notRun(started.problem),
             ran: true,
-            spend: await reviewer.stop(started.sessionId, operationId)
+            ...(await reviewer.stop(started.sessionId, operationId))
           }
     this.store.finish(reviewId, position, end, isPublic)
     await workspaces.close(workspaceId)
@@ -275,7 +276,9 @@ export class ReviewRuns {
       return 'waiting'
     }
     // Before anything is read or deleted, so the agent can't write in between.
-    const spend = sessionId ? await reviewer.stop(sessionId, operationOf(reviewId, position)) : null
+    const used = sessionId
+      ? await reviewer.stop(sessionId, operationOf(reviewId, position))
+      : { spend: null, tokens: null }
     const durationMs = progress.state === 'running' ? elapsed : progress.durationMs
     const end: ReviewEnd = {
       state: 'incomplete',
@@ -283,7 +286,7 @@ export class ReviewRuns {
       ran: true,
       report: null,
       durationMs,
-      spend
+      ...used
     }
     if (progress.state === 'incomplete') {
       end.reason = progress.reason
@@ -323,20 +326,22 @@ export class ReviewRuns {
     if ('problem' in report) {
       return report
     }
-    const places = report.findings.flatMap((finding) => [finding, ...finding.evidence])
+    const { findings, claims } = report
+    const places = findings.flatMap((finding) => [finding, ...finding.evidence])
     const lines = await experiments.givenLines(
       experimentId,
       taskId,
       workspaceId ?? '',
-      places.map(({ path }) => path)
+      [...places, ...(claims ?? [])].map(({ path }) => path)
     )
     const exists = ({ path, line }: { path: string; line: number | null }) =>
       (lines.get(path) ?? 0) >= (line ?? 1)
     return {
-      findings: report.findings.map((finding) => ({
+      findings: findings.map((finding) => ({
         ...finding,
         located: [finding, ...finding.evidence].every(exists)
-      }))
+      })),
+      ...(claims && { claims: claims.map((claim) => ({ ...claim, located: exists(claim) })) })
     }
   }
 
@@ -358,5 +363,6 @@ const notRun = (reason: string | null): ReviewEnd => ({
   ran: false,
   report: null,
   durationMs: null,
-  spend: null
+  spend: null,
+  tokens: null
 })

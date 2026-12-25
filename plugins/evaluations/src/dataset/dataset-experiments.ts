@@ -203,6 +203,33 @@ export class DatasetExperiments {
     })
   }
 
+  /** How many experiments registered before this one already have reviews of one of its cases. */
+  earlierComparisons(experimentId: string): number {
+    const row = this.cases.store.db
+      .prepare(
+        `SELECT COUNT(DISTINCT earlier.experiment_id) AS count FROM dataset_experiments asked
+           JOIN dataset_experiment_cases chosen
+             ON chosen.project_key = asked.project_key
+             AND chosen.experiment_id = asked.experiment_id
+           JOIN dataset_experiment_cases used
+             ON used.project_key = chosen.project_key AND used.case_key = chosen.case_key
+           JOIN dataset_experiments earlier
+             ON earlier.project_key = used.project_key
+             AND earlier.experiment_id = used.experiment_id
+             AND earlier.rowid < asked.rowid
+           WHERE asked.project_key = ? AND asked.experiment_id = ?
+             AND EXISTS (
+               SELECT 1 FROM reviewer_reviews review
+               WHERE review.project_key = used.project_key
+                 AND review.experiment_id = used.experiment_id
+                 AND review.task_id = used.task_id
+                 AND review.state IN ('completed', 'incomplete')
+             )`
+      )
+      .get(this.cases.projectKey, experimentId)
+    return z.object({ count: z.number() }).parse(row).count
+  }
+
   /** Takes what the participant left, deletes its workspace, then runs the hidden tests. */
   async scoreWorkspace(
     experimentId: string,
