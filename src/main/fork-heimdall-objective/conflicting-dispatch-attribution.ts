@@ -1,4 +1,5 @@
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
+import { parseGitChangeList } from '../../shared/git-change-list'
 import {
   isObjectiveMetadataPath,
   objectiveGitCommandForTarget,
@@ -23,6 +24,28 @@ async function commitPaths(
   ).stdout
   return new Set(
     stdout.split('\0').filter((path) => path.length > 0 && !isObjectiveMetadataPath(path))
+  )
+}
+
+/** Git reports a rename conflict under the new name only, while an earlier edit is under the old one. */
+async function conflictRenameSources(
+  target: ObjectiveWorkspaceTarget,
+  commitSha: string,
+  conflictPaths: ReadonlySet<string>
+): Promise<string[]> {
+  const { stdout } = await objectiveGitCommandForTarget(target)([
+    'diff-tree',
+    '--no-commit-id',
+    '--name-status',
+    '-M',
+    '--diff-filter=R',
+    '-r',
+    '-z',
+    `${commitSha}^`,
+    commitSha
+  ])
+  return parseGitChangeList(stdout, 'name-status').flatMap(({ path, oldPath }) =>
+    oldPath !== undefined && conflictPaths.has(path) ? [oldPath] : []
   )
 }
 
@@ -67,6 +90,11 @@ export async function conflictingAppliedDispatches(args: {
   conflictPaths: readonly string[]
 }): Promise<ObjectiveDispatchRecord[]> {
   const conflicts = new Set(args.conflictPaths)
+  if (args.record.commitSha !== null) {
+    for (const path of await conflictRenameSources(args.target, args.record.commitSha, conflicts)) {
+      conflicts.add(path)
+    }
+  }
   const matches: ObjectiveDispatchRecord[] = []
   for (const candidate of args.dispatches) {
     if (

@@ -10,7 +10,7 @@ import { abortableSleep, errorMessage } from './loop-agent-session'
 import type { StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput } from './loop-decision-input'
 import type { LoopDriverDeps } from './loop-driver-types'
-import type { HandoffHeld, LoopSessionUse } from './loop-iteration-handoff'
+import { LAUNCHED_SESSION, type HandoffHeld, type LoopSessionUse } from './loop-iteration-handoff'
 import { runIteration, type IterationRequest } from './loop-iteration-run'
 import { LoopObjectiveRunner, type Attempt } from './loop-objective-runner'
 import { LoopPromptHold } from './loop-prompt-hold'
@@ -37,6 +37,7 @@ export class LoopDriver {
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
   private readonly session: LoopSessionUse = {
+    starting: false,
     used: false,
     preambleSent: false,
     untouched: false,
@@ -75,14 +76,20 @@ export class LoopDriver {
     return this.running
   }
 
-  /** Starts the decide-act loop if it is not already running. */
-  start(reviewed: Attempt | null = null): void {
+  /**
+   * Starts the decide-act loop if it is not already running. With `paneJustLaunched`, the first
+   * prompt waits for the composer. `reviewed` is the attempt a person just approved by resuming.
+   */
+  start(options: { paneJustLaunched?: boolean; reviewed?: Attempt | null } = {}): void {
     if (this.running || this.disposed) {
       return
     }
+    if (options.paneJustLaunched) {
+      this.session.starting = true
+    }
     this.running = true
     this.runningSince = this.now()
-    this.objective.begin(reviewed)
+    this.objective.begin(options.reviewed ?? null)
     this.finished = this.run()
       .catch((error: unknown) => this.crashLoop(error))
       .finally(() => {
@@ -98,7 +105,7 @@ export class LoopDriver {
     this.latestDone = null
     // the workspace was unwatched while the loop was paused
     this.session.settledHere = null
-    this.start(reviewed)
+    this.start({ reviewed })
   }
 
   requestPause(): void {
@@ -135,7 +142,7 @@ export class LoopDriver {
       return false
     }
     const pending = launch().then(() => {
-      Object.assign(this.session, { used: false, preambleSent: false, untouched: true })
+      Object.assign(this.session, LAUNCHED_SESSION)
     })
     this.reopening = pending.catch(() => undefined)
     try {

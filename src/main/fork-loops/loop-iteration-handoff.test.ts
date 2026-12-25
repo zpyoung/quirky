@@ -10,6 +10,7 @@ import {
   removeCheckpointDirectories
 } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
+import type { LoopDriverRuntime } from './loop-driver-types'
 
 const NOTES_PATH = '/work/.quirky/loops/fix-tests-1/notes.md'
 
@@ -330,6 +331,9 @@ describe('one replacement at a time', () => {
         }
         return waitForTerminal(handle)
       }
+      const runtime: LoopDriverRuntime = harness.runtime
+      runtime.readLaunchedAgentForeground = async (ptyId) =>
+        ptyId === 'pty-1' || ptyId === 'pty-2' ? 'shell' : 'agent'
       harness.runtime.sendTerminalAgentPrompt.mockImplementation(async (handle, ...rest) => {
         if (fault === 'refuses every write' && isBroken(handle)) {
           throw new Error('terminal_not_writable')

@@ -117,20 +117,23 @@ async function persistNonAppliedResult(args: {
     await discardObsoleteDispatch(args)
     return
   }
+  if (args.result.allConflictPaths.length === 0) {
+    // a failing commit hook also stops the pick; that is the host's fault, so keep retrying the node
+    throw new Error('Objective node cherry-pick stopped without conflicting paths')
+  }
   const conflictingDispatches = await conflictingAppliedDispatches({
     target: args.binding.target,
     record: args.record,
     dispatches: args.objectiveStore.listDispatches(args.record.watcherId),
     conflictPaths: args.result.allConflictPaths
   })
-  if (conflictingDispatches.length === 0) {
-    throw new Error('Objective node conflict could not be attributed to an applied dispatch')
-  }
   await args.lease.assertHeld()
   args.objectiveStore.saveDispatch({
     ...args.record,
-    state: 'resolving-conflict',
+    // resolution needs the other node's spec and report; an operator's own commit has neither
+    state: conflictingDispatches.length === 0 ? 'failed' : 'resolving-conflict',
     setupState: 'retained',
+    completedAtMs: args.record.completedAtMs ?? Date.now(),
     conflictPaths: args.result.paths,
     conflictingTaskKeys: [...new Set(conflictingDispatches.map((record) => record.taskKey))],
     conflictingDispatchIds: conflictingDispatches.map((record) => record.dispatchId!)

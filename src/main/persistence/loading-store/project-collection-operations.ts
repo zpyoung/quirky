@@ -163,7 +163,9 @@ export function getProjectHostOperations(
 ): ProjectHostPersistenceOperations {
   owner[projectCollectionOperationsContext].runtime.projectHostOperations ??=
     new ProjectHostPersistenceOperations({
-      state: owner[projectCollectionOperationsContext].runtime.state,
+      get state() {
+        return owner[projectCollectionOperationsContext].runtime.state
+      },
       gitUsernameCache: owner[projectCollectionOperationsContext].runtime.gitUsernameCache,
       bumpLocalWorktreeScanGeneration,
       hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo),
@@ -192,7 +194,9 @@ export function getProjectGroupOperations(
 ): ProjectGroupPersistenceOperations {
   owner[projectCollectionOperationsContext].runtime.projectGroupOperations ??=
     new ProjectGroupPersistenceOperations({
-      state: owner[projectCollectionOperationsContext].runtime.state,
+      get state() {
+        return owner[projectCollectionOperationsContext].runtime.state
+      },
       scheduleSave: () => scheduleSave(owner[projectCollectionOperationsContext].scheduling),
       removeWorkspaceLineageForFolderParent: (folderWorkspaceId) =>
         removeWorkspaceLineageForFolderParent(
@@ -213,7 +217,9 @@ export function getFolderWorkspaceOperations(
 ): FolderWorkspacePersistenceOperations {
   owner[projectCollectionOperationsContext].runtime.folderWorkspaceOperations ??=
     new FolderWorkspacePersistenceOperations({
-      state: owner[projectCollectionOperationsContext].runtime.state,
+      get state() {
+        return owner[projectCollectionOperationsContext].runtime.state
+      },
       scheduleSave: () => scheduleSave(owner[projectCollectionOperationsContext].scheduling),
       removeWorkspaceLineageForFolderParent: (folderWorkspaceId) =>
         removeWorkspaceLineageForFolderParent(

@@ -13,6 +13,7 @@ import { readHistory } from './loop-decision-input'
 import type { IterationContext } from './loop-driver-types'
 import { endIteration, type IterationEndHost } from './loop-iteration-end'
 import {
+  LAUNCHED_SESSION,
   LoopIterationHandoff,
   type HandoffHeld,
   type LoopSessionUse
@@ -145,7 +146,7 @@ export async function runIteration(
       ctx.error = launched.closeError
       loop = host.row()
       ctx.loop = loop
-      Object.assign(session, { used: false, preambleSent: false, untouched: true })
+      Object.assign(session, LAUNCHED_SESSION)
       const open = handoff?.launched(launched.paneKey, replaced, launched.closeError)
       if (open) {
         return hold(open)
@@ -153,8 +154,11 @@ export async function runIteration(
     } catch (error) {
       return end({ kind: 'crashed', exitCode: null }, errorMessage(error))
     }
+  }
+  if (session.starting) {
     const ready = await awaitLaunchedAgent({
       pane,
+      agent: loop.agent,
       ...paneWatch,
       now: host.now,
       onBlocked: (reason) => host.enterNeedsYou(reason),
@@ -163,6 +167,7 @@ export async function runIteration(
     if (ready !== 'ready') {
       return end({ kind: ready === 'aborted' ? 'aborted' : 'crashed', exitCode: null })
     }
+    session.starting = false
   }
 
   const freshForUsage = !session.used

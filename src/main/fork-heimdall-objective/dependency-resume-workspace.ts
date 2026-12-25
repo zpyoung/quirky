@@ -149,7 +149,7 @@ export async function restoreSuspendedEdits(args: {
   }
   const conflicting = await conflictingAppliedDispatches({
     target: args.enrolledTarget,
-    record: { ...record, baseCommit: wait.baseCommit },
+    record: { ...record, baseCommit: wait.baseCommit, commitSha: wait.parkedCommit },
     dispatches: objectiveStore.listDispatches(record.watcherId),
     conflictPaths: result.allConflictPaths
   })

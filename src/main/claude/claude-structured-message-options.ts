@@ -11,6 +11,11 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import { listedModels } from './claude-structured-model-catalog'
 import { setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeModelEffortLevels,
+  claudeShownEffort,
+  readClaudeListedModels
+} from './claude-structured-session-options'
 import type { ClaudeSession } from './claude-structured-session-state'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 
@@ -24,6 +29,9 @@ export async function applyClaudeMessageOptions(
   signal?: AbortSignal
 ): Promise<void> {
   throwIfSignalAborted(signal)
+  // Read before the model write, which retires the applied effort a client may still carry.
+  const carriedEfforts = [claudeShownEffort(session), session.configuredDefaults?.effort]
+  const picksEffort = options.effort !== undefined && !carriedEfforts.includes(options.effort)
   const model = options.model ?? (await defaultModelForMessage(session, timeoutMs, signal))
   if (model && session.appliedInputOptions.get('model') !== model) {
     await waitForPromiseWithSignal(
@@ -34,14 +42,22 @@ export async function applyClaudeMessageOptions(
 
   throwIfSignalAborted(signal)
   const effort = options.effort ?? session.configuredDefaults?.effort
-  if (effort && session.appliedInputOptions.get('effort') !== effort) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs),
-      signal
-    )
-  } else if (!effort && session.options.has('effort')) {
-    // Omission restores configuration; without its value a live control cannot clear the override.
-    throw new AgentSessionOptionRejectedError('Claude did not report its configured effort')
+  if (effort) {
+    if (
+      session.appliedInputOptions.get('effort') !== effort &&
+      (await effortConcernsCurrentModel(session, effort, picksEffort, timeoutMs, signal))
+    ) {
+      await waitForPromiseWithSignal(
+        setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs),
+        signal
+      )
+    }
+  } else {
+    const held = session.options.get('effort')
+    if (held && (await effortConcernsCurrentModel(session, held, picksEffort, timeoutMs, signal))) {
+      // Omission restores configuration; without its value a live control cannot clear the override.
+      throw new AgentSessionOptionRejectedError('Claude did not report its configured effort')
+    }
   }
 
   throwIfSignalAborted(signal)
@@ -67,6 +83,25 @@ export async function applyClaudeMessageOptions(
     session.appliedInputOptions.set(AGENT_SESSION_INTERACTION_MODE_OPTION_ID, interactionMode)
   }
   throwIfSignalAborted(signal)
+}
+
+/** False when a model switch left the effort behind: the model has no effort control, or lacks a
+ *  level this message did not pick (clients send back the one they were shown). A picked level the
+ *  model lacks still reaches the write's refusal. */
+async function effortConcernsCurrentModel(
+  session: ClaudeSession,
+  effort: string,
+  picked: boolean,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const listed = await waitForPromiseWithSignal(readClaudeListedModels(session, timeoutMs), signal)
+  throwIfSignalAborted(signal)
+  const { levels } = claudeModelEffortLevels(session, listed)
+  if (!levels) {
+    return true
+  }
+  return levels.has(effort) || (picked && levels.size > 0)
 }
 
 async function defaultModelForMessage(

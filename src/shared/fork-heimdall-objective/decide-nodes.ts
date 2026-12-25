@@ -37,7 +37,8 @@ import {
   decideObjectiveNodeFailure,
   decideObjectiveReportRejection,
   projectedObjectiveReportRejection,
-  rejectedObjectiveReportResult
+  rejectedObjectiveReportResult,
+  unattributedConflictSummary
 } from './node-failure-context'
 import type { ObjectiveAction } from './objective-actions'
 import { retriedNodeDispatch } from './node-dispatch-retry'
@@ -351,7 +352,14 @@ export function decideObjectiveNodes(
     }
     const disposition = objectiveAttemptDisposition(dispatch.attempt, ledger)
     if (durableDispatch?.state === 'failed' && disposition !== 'not-landed') {
-      failureOutcomes.push(decideObjectiveNodeFailure({ ...failureContext, node, dispatch }))
+      failureOutcomes.push(
+        decideObjectiveNodeFailure({
+          ...failureContext,
+          node,
+          dispatch,
+          summary: unattributedConflictSummary(durableDispatch)
+        })
+      )
       unavailableTaskKeys.add(node.taskKey)
       failedTaskKeys.add(node.taskKey)
       continue

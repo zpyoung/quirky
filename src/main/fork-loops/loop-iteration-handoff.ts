@@ -30,6 +30,8 @@ const EFFECT_TEXT_LIMIT = 500
 
 /** What the agent session in the loop's pane has already been given by this driver. */
 export type LoopSessionUse = {
+  /** Just launched, and its composer has not been seen yet. */
+  starting: boolean
   used: boolean
   preambleSent: boolean
   /** This driver saw the pane start and nothing was sent to it since. */
@@ -37,6 +39,13 @@ export type LoopSessionUse = {
   /** The last attempt that ended while this driver watched the workspace. */
   settledHere: string | null
 }
+
+export const LAUNCHED_SESSION = {
+  starting: true,
+  used: false,
+  preambleSent: false,
+  untouched: true
+} satisfies Partial<LoopSessionUse>
 
 export type HandoffHeld = { held: string }
 

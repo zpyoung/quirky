@@ -213,6 +213,74 @@ describe('RateLimitService', () => {
     expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
   })
 
+  it('runs a refresh requested during a Codex-only follow-up', async () => {
+    const service = new RateLimitService()
+    const queued: Promise<unknown>[] = []
+    vi.mocked(fetchClaudeRateLimits).mockResolvedValue(okProvider('claude', 18))
+    vi.mocked(fetchCodexRateLimits)
+      .mockImplementationOnce(async () => {
+        queued.push(service.refreshForCodexAccountChange())
+        return okProvider('codex', 10)
+      })
+      .mockImplementationOnce(async () => {
+        queued.push(service.refresh())
+        return okProvider('codex', 20)
+      })
+      .mockResolvedValueOnce(okProvider('codex', 30))
+
+    await service.refresh()
+
+    expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(2)
+    expect(service.getState().codex?.session?.usedPercent).toBe(30)
+    await Promise.all(queued)
+  })
+
+  it('fetches the newest account when Codex switches again during the follow-up', async () => {
+    const service = new RateLimitService()
+    const queued: Promise<unknown>[] = []
+    vi.mocked(fetchClaudeRateLimits).mockResolvedValue(okProvider('claude', 18))
+    vi.mocked(fetchCodexRateLimits)
+      .mockImplementationOnce(async () => {
+        queued.push(service.refreshForCodexAccountChange())
+        return okProvider('codex', 10)
+      })
+      .mockImplementationOnce(async () => {
+        queued.push(service.refreshForCodexAccountChange())
+        return okProvider('codex', 20)
+      })
+      .mockResolvedValueOnce(okProvider('codex', 30))
+
+    await service.refresh()
+
+    expect(service.getState().codex?.status).toBe('ok')
+    expect(service.getState().codex?.session?.usedPercent).toBe(30)
+    expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(1)
+    await Promise.all(queued)
+  })
+
+  it('runs a Codex switch requested during a full follow-up of a Codex-only fetch', async () => {
+    const service = new RateLimitService()
+    const queued: Promise<unknown>[] = []
+    vi.mocked(fetchClaudeRateLimits).mockResolvedValue(okProvider('claude', 18))
+    vi.mocked(fetchCodexRateLimits)
+      .mockImplementationOnce(async () => {
+        queued.push(service.refresh())
+        return okProvider('codex', 10)
+      })
+      .mockImplementationOnce(async () => {
+        queued.push(service.refreshForCodexAccountChange())
+        return okProvider('codex', 20)
+      })
+      .mockResolvedValueOnce(okProvider('codex', 30))
+
+    await service.refreshForCodexAccountChange()
+
+    expect(service.getState().codex?.status).toBe('ok')
+    expect(service.getState().codex?.session?.usedPercent).toBe(30)
+    expect(fetchClaudeRateLimits).toHaveBeenCalledTimes(1)
+    await Promise.all(queued)
+  })
+
   it('keeps recent stale data across repeated failures', async () => {
     const service = new RateLimitService()
     const internal = serviceInternals(service)
