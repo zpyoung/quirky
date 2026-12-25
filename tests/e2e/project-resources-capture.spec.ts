@@ -30,7 +30,7 @@ import {
 import { expect } from './helpers/quirky-app'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, test, type ClaudeStub } from './helpers/structured-claude-stub'
-import { execInTerminal, waitForActivePanePtyId, waitForTerminalOutput } from './helpers/terminal'
+import { execInTerminal, waitForActivePanePtyId } from './helpers/terminal'
 
 const present = [resources, tracker].every((key) =>
   existsSync(resolve('plugins', key.slice('quirky.'.length), 'quirky-plugin.json'))
@@ -65,24 +65,24 @@ async function saveAndClose(page: Page, frame: FrameLocator, outcome: string) {
 
 /** Selects the whole line that says `text`, then opens the pane's menu on it. */
 async function openMenuOnLine(page: Page, text: string) {
-  const row = await page.evaluate((wanted) => {
-    const state = window.__store!.getState()
-    const { terminal } = window.__paneManagers!.get(state.activeTabId!)!.getActivePane()!
-    const { active } = terminal.buffer
-    for (let line = active.length - 1; line >= 0; line -= 1) {
-      if (active.getLine(line)?.translateToString(true) === wanted) {
-        terminal.select(0, line, wanted.length)
-        return { middle: line - active.viewportY + 0.5, rows: terminal.rows }
+  const select = () =>
+    page.evaluate((wanted) => {
+      const state = window.__store!.getState()
+      const { terminal } = window.__paneManagers!.get(state.activeTabId!)!.getActivePane()!
+      const { active } = terminal.buffer
+      for (let line = active.length - 1; line >= 0; line -= 1) {
+        if (active.getLine(line)?.translateToString(true) === wanted) {
+          terminal.select(0, line, wanted.length)
+          return { middle: line - active.viewportY + 0.5, rows: terminal.rows }
+        }
       }
-    }
-    return null
-  }, text)
-  if (!row) {
-    throw new Error('The terminal does not show the expected line')
-  }
+      return null
+    }, text)
+  await expect.poll(select).not.toBeNull()
+  const row = await select()
   const screen = page.locator('.xterm-screen:visible').first()
   const box = await screen.boundingBox()
-  if (!box) {
+  if (!box || !row) {
     throw new Error('The terminal is not on screen')
   }
   await screen.click({
@@ -225,7 +225,6 @@ async function saveFromWorkspace(
     await ensureTerminalVisible(page)
     const ptyId = await waitForActivePanePtyId(page)
     await execInTerminal(page, ptyId, `printf '${history}\\n\\033[31m${chosenLine}\\033[0m\\n'`)
-    await waitForTerminalOutput(page, `\n${chosenLine}`)
     await openMenuOnLine(page, chosenLine)
     await page.getByRole('menuitem', { name: saveTo, exact: true }).click()
     let frame = await reviewOf(page, 'Terminal output')
