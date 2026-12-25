@@ -1523,6 +1523,13 @@
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-live-cards",
+      "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
+      "runId": 51780569364,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

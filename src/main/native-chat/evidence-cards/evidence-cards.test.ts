@@ -196,12 +196,13 @@ async function openChat(sessionId = 'chat') {
       await turnIs('completed', says)
       turn = before
     },
-    show: async (report: object = PROGRESS, callId = `call-${turn}`) => {
+    /** `more` stands beside the report in what the agent wrote. */
+    show: async (report: object = PROGRESS, callId = `call-${turn}`, more: object = {}) => {
       await append(callId, {
         kind: 'tool-call',
         name: 'present',
         callId,
-        input: report,
+        input: { ...report, ...more },
         state: 'completed'
       })
       const shown = cards.of(sessionId).show({ callId, report }, new AbortController().signal)
@@ -362,7 +363,7 @@ it('goes on with the same card after a restart during CI, and leaves other chats
   for (const each of [chat, other]) {
     await each.ask('fix')
     await each.checked(100, [PENDING])
-    await each.show()
+    await each.show(PROGRESS, 'call-1', { ask: true })
     await each.finish()
     await elapse(600)
   }

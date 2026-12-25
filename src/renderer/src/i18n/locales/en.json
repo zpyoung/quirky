@@ -13749,7 +13749,7 @@
           "viewWhere": "Where it shows",
           "waiting": "Waiting",
           "viewKitNeeded": "This view needs chat-view@{{value0}}. This Quirky has chat-view@{{value1}}. {{value2}} will use the built-in view until you update Quirky.",
-          "modulePresent": "Lets the agent show a short report with tables and numbers in the chat.",
+          "modulePresent": "Lets the agent show a short report with tables and numbers in the chat, and ask you to choose from it.",
           "moduleLanguageTools": "Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.",
           "moduleShorterOutput": "Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.",
           "moduleRunSummary": "Counts each run’s tool calls and shows the chat’s totals.",
