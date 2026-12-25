@@ -1,5 +1,6 @@
 import { responseSchema, verifyRequest } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { holdsProjectGrant, type ProjectGrantsSource } from './plugin-project-scopes'
 import { verifyPluginRequest } from './plugin-requests'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { operationDigest } from './plugin-workflow-store'
@@ -16,6 +17,7 @@ export type HostRequest = {
   name: string
   version: number
   projectKey: string
+  projectGrants?: ProjectGrantsSource
   input: unknown
 }
 
@@ -44,14 +46,14 @@ function hostAuthority(
 
 function hostRoute(
   provider: ValidDiscoveredPlugin | undefined,
-  { consumer, projectKey, name, version }: Route,
+  { consumer, projectKey, projectGrants, name, version }: Route,
   find: Find,
   approved: Approved
 ) {
   if (
     !provider ||
     !approved(provider) ||
-    !provider.projectScopes?.includes(projectKey) ||
+    !holdsProjectGrant(provider, projectKey, projectGrants) ||
     find(consumer)
   ) {
     return undefined

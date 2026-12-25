@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import { sendHostRequest, verifyConsumerRequest, type HostRequest } from './plugin-host-requests'
-import { workspaceProviderScope } from './workspace-provider-request'
+import {
+  installHostRequestOwner,
+  requestForWorkspace,
+  workspaceProviderScope
+} from './workspace-provider-request'
 
 const projectKey = 'folder:notes'
 const manifest = pluginManifestSchema.parse({
@@ -104,6 +108,40 @@ it('rejects an answer from a generation that was replaced while it ran', async (
     return { status: 'answered' }
   })
   await expect(running.send()).rejects.toThrow('stale_generation')
+})
+
+it('stops at once when the owner withdraws the project, before the plugin is refreshed', async () => {
+  const running = host()
+  const grants: Record<string, string[]> = { [ownership.pluginKey]: [projectKey] }
+  installHostRequestOwner({
+    whenReady: async () => {},
+    options: {
+      isPluginSystemEnabled: () => true,
+      projectGrants: () => grants,
+      projectCatalog: async () => ({
+        projects: [],
+        repos: [],
+        groups: [],
+        folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+        worktrees: []
+      })
+    },
+    workflows: { requestForHost: running.send }
+  })
+  onTestFinished(() => installHostRequestOwner(null))
+  const ask = () =>
+    requestForWorkspace('quirky.heimdall', lookup, { worktreeId: projectKey, repoId: '' }, () => ({
+      version: 1
+    }))
+  await expect(ask()).resolves.toEqual({ result: { status: 'answered' } })
+
+  running.invokeCommand.mockImplementationOnce(async () => {
+    grants[ownership.pluginKey] = []
+    return { status: 'answered' }
+  })
+  await expect(ask()).rejects.toThrow('stale_generation')
+  await expect(ask()).resolves.toBeNull()
+  expect(running.invokeCommand).toHaveBeenCalledTimes(2)
 })
 
 it('names folder workspaces, grouped repositories and unknown workspaces', () => {

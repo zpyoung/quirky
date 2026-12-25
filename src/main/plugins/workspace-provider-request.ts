@@ -3,7 +3,13 @@ import type { HostConsumer, HostRequest } from './plugin-host-requests'
 import { worktreeProjectKey, type ProjectIdentities } from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 
-type RequestHost = Pick<PluginService, 'whenReady' | 'workflows' | 'options'>
+type RequestHost = Pick<PluginService, 'whenReady'> & {
+  options: Pick<
+    PluginService['options'],
+    'isPluginSystemEnabled' | 'projectCatalog' | 'projectGrants'
+  >
+  workflows: Pick<PluginService['workflows'], 'requestForHost'>
+}
 let owner: RequestHost | null = null
 
 export function installHostRequestOwner(service: RequestHost | null): void {
@@ -48,6 +54,7 @@ export async function requestForWorkspace(
         ...target,
         consumer,
         projectKey: scope.projectKey,
+        projectGrants: host.options.projectGrants,
         input: input(scope.memberKey)
       })
     : null
