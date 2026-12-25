@@ -355,6 +355,42 @@ test('the packed plugin keeps entries and collections per scope across a restart
   })
   assert.deepEqual(checked, { ready: false })
 
+  const opened = []
+  const withTabs = {
+    ...withAgents,
+    workspaceTabs: {
+      find: async ({ items }) => ({
+        neverOpened: false,
+        items: items.map(() => ({ state: opened.length > 0 ? 'open' : 'absent' }))
+      }),
+      open: async ({ item }) => {
+        opened.push(item)
+        return { status: opened.length > 1 ? 'reused' : 'opened' }
+      }
+    }
+  }
+  const step = {
+    kind: 'resource',
+    id: 'step_00000000-0000-4000-8000-000000000001',
+    required: true,
+    resourceId: reviewed.id,
+    bindingRevision: reviewed.binding.revision
+  }
+  const { value: savedPreset } = await call('presets.save', scopes[1], {
+    name: 'Release review',
+    definition: { version: 1, steps: [step] }
+  })
+  const presetId = savedPreset.preset.id
+  for (const status of ['opened', 'reused']) {
+    const where = { projectKey: scopes[1], presetId, place: scopes[1] }
+    const { value: preview } = await invoke('presets.preview', withTabs, where)
+    const { runId, revision, digest } = preview
+    const agreed = { ...where, runId, revision, digest }
+    const { value: result } = await invoke('presets.open', withTabs, agreed)
+    assert.deepEqual([result.isComplete, result.steps.map((one) => one.status)], [true, [status]])
+  }
+  assert.equal(new Set(opened.map(({ url }) => url)).size, 1)
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }
