@@ -178,6 +178,63 @@ test('chat edit cancellation restores an unanswered batch and its open decisions
   assert.deepEqual(cancel.state.decisions, result.state.decisions)
 })
 
+test('an answer over the limit is refused before saving and the card stays answerable', async () => {
+  const { step, action, send } = await create()
+  const asked = await step('questions', {
+    questions: [
+      { ...question, id: 'format' },
+      { id: 'config', type: 'text', prompt: 'x'.repeat(5000) }
+    ]
+  })
+  for (const values of [
+    { 'q.config': 'x'.repeat(4097) },
+    { 'q.format': 'all', 'other.format': 'x'.repeat(4096) }
+  ]) {
+    await assert.rejects(action('submit', values), /Enter an answer up to 4096 characters/)
+  }
+  const settle = { kind: 'settled', outcome: 'success', changed: false }
+  assert.deepEqual((await send(settle)).state.open, asked.state.open)
+  await action('submit', { 'q.config': 'x'.repeat(4096) })
+  await send(settle)
+  const resumed = await send({ kind: 'resume' })
+  assert.equal(resumed.state.decisions[1].value.length, 4096)
+})
+
+test('a chat that already saved an oversized answer continues', () => {
+  const saved = {
+    id: 'config',
+    stage: 'questions',
+    area: 'Setup',
+    label: 'Config',
+    value: 'x'.repeat(5000),
+    status: 'confirmed'
+  }
+  let state = { v: 1, idea: 'Export', decisions: [saved] }
+  const send = (event) => {
+    const next = transition({
+      version: 1,
+      schemaVersion: 1,
+      operationId: 'recover',
+      revision: 2,
+      state,
+      event,
+      preferences: {},
+      locale: 'en',
+      provider: 'claude',
+      workspace: 'git',
+      skills: []
+    })
+    state = next.state
+    return next
+  }
+  const decide = (input) => send({ kind: 'tool', id: 'decide', input })
+  send({ kind: 'settled', outcome: 'success', changed: false })
+  assert.equal(send({ kind: 'action', id: 'pause', values: {} }).policy, 'paused')
+  assert.equal(send({ kind: 'resume' }).policy, 'restricted')
+  assert.deepEqual(decide([saved]).state.decisions, [saved])
+  assert.throws(() => decide([saved, { ...saved, id: 'other' }]), /4096/)
+})
+
 test('review points identify a version, screen, state and component after resume', async () => {
   const { step, action, tool, send } = await create()
   const screen = {
