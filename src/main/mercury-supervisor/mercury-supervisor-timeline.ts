@@ -30,8 +30,12 @@ export function mercuryTimelineEvents(
       const { itemId, turnId, body } = update.item
       const join = turnId ? { join: { turn: turnId } } : {}
       if (body.kind === 'turn') {
-        return body.state === 'running' && turnId
-          ? [{ type: 'turn.open', turn: turnId, at: body.startedAt ?? now }]
+        if (body.state === 'running' && turnId) {
+          return [{ type: 'turn.open', turn: turnId, at: body.startedAt ?? now }]
+        }
+        // a failed end also holds queued messages until a person has seen the turn
+        return body.state === 'unverifiable' && turnId
+          ? [{ type: 'turn.end', turn: turnId, at: now, state: 'interrupted', outcome: 'failure' }]
           : []
       }
       if (body.kind === 'approval' || body.kind === 'question') {
@@ -61,6 +65,18 @@ export function mercuryTimelineEvents(
     case 'policy':
       return []
   }
+}
+
+/** The turn an update leaves with nothing running: one that ended, or one Mercury lost track of. */
+export function mercuryTurnOver(update: MercuryChatUpdate): string | null {
+  if (update.kind === 'turn-ended') {
+    return update.admissionId
+  }
+  return update.kind === 'item' &&
+    update.item.body.kind === 'turn' &&
+    update.item.body.state === 'unverifiable'
+    ? update.item.turnId
+    : null
 }
 
 /** The request key a Mercury prompt's card is written under. */
