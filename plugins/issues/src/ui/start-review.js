@@ -24,6 +24,7 @@ export function startReason(provider, reason) {
     active_run: t('This workspace already has an active Pipeline run.'),
     invalid: t('This pipeline definition is invalid.'),
     'needs-git': t('This pipeline needs a Git repository.'),
+    outcome_unknown: t('Quirky could not confirm the start.'),
     agent_unconfirmed: t(
       'Quirky could not confirm the agent started. Check Agent sessions, or stop this run in Pipelines.'
     )

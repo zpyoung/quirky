@@ -60,9 +60,11 @@ async function unavailablePipelines(context: Context, projectKey: string) {
   const workstreams = await missingRoute(context, projectKey, 'quirky.workstreams', [
     ['work.create', 1]
   ])
-  return workstreams === 'not_enabled' || workstreams === 'unavailable'
-    ? 'workstreams_required'
-    : null
+  if (workstreams === 'not_enabled') {
+    return 'workstreams_required'
+  }
+  // a missing project grant reads as unavailable, which enabling Workstreams can't fix.
+  return workstreams === 'unavailable' ? workstreams : null
 }
 
 export async function startProviderOptions(context: Context, projectKey: string) {

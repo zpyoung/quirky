@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { panelMessages } from '../../plugins/issues/src/ui/messages.js'
 import { providerStart } from '../../plugins/issues/src/ui/provider-start.js'
-import { startReview } from '../../plugins/issues/src/ui/start-review.js'
+import { startReason, startReview } from '../../plugins/issues/src/ui/start-review.js'
 
 type Input = Record<string, unknown>
 const definition = (id: string, title: string) => ({
@@ -151,5 +151,11 @@ it.each(['es', 'fr', 'ja', 'ko', 'zh'])('names a workstream one way in %s', (lan
 
   expect(t('Workstream or pipeline').toLocaleLowerCase()).toContain(
     t('Workstream').toLocaleLowerCase()
+  )
+})
+
+it('says an unconfirmed start in words', () => {
+  expect(startReason('quirky.pipelines', 'outcome_unknown')).toBe(
+    'Quirky could not confirm the start.'
   )
 })

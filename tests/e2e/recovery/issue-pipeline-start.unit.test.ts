@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { z } from 'zod'
 import { approvedCatalog } from '../../../src/main/plugins/plugin-project-scopes'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
@@ -242,4 +243,38 @@ it('says Workstreams is the cause when it is turned off before approval', async 
 
   expect(await approve()).toMatchObject({ status: 'refused', reason: 'workstreams_required' })
   expect(countWork(host, LOCAL_WORKTREE.projectKey)).toMatchObject({ runsCreated: 0 })
+})
+
+it('points to project access when Workstreams lacks the project grant', async () => {
+  const host = await openHost()
+  await createPipeline(host, LOCAL_WORKTREE.projectKey)
+  const filed = await fileIssue(host, LOCAL_WORKTREE)
+  const scopes = host.plugin('workstreams').projectScopes!
+  scopes.splice(scopes.indexOf(LOCAL_WORKTREE.projectKey), 1)
+
+  expect(await issues(host, LOCAL_WORKTREE, 'start.options')).toMatchObject({
+    value: { pipelines: 'unavailable' }
+  })
+  expect(await plan(host, LOCAL_WORKTREE, filed)).toMatchObject({
+    ok: false,
+    details: { reason: 'unavailable' }
+  })
+})
+
+it('does not tell a held Pipeline start to wait for its approval to expire', async () => {
+  const host = await openHost()
+  const { filed, approve } = await reviewed(host, LOCAL_WORKTREE)
+  const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
+  expect(await approve()).toMatchObject({ status: 'uncertain' })
+  await lost
+  const planned = await plan(host, LOCAL_WORKTREE, filed, {
+    operationId: 'start-2',
+    provider: 'quirky.workstreams'
+  })
+  const { digest } = z.object({ value: z.object({ digest: z.string() }) }).parse(planned).value
+
+  const refusal = JSON.stringify(await issues(host, LOCAL_WORKTREE, 'start.approve', { digest }))
+
+  expect(refusal).toContain('check Agent sessions or stop the run in Pipelines')
+  expect(refusal).not.toContain('runs out')
 })
