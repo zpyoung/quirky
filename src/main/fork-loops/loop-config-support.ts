@@ -8,6 +8,10 @@ import {
   rubricSetupProblem
 } from '../../shared/fork-loops/loop-rubric-setup'
 import {
+  TRADEOFF_SETUP_PROBLEM_TEXT,
+  tradeoffSetupProblem
+} from '../../shared/fork-loops/loop-tradeoff-setup'
+import {
   COMPETING_DONE_SIGNALS,
   hasCompetingDoneSignals,
   type LoopConfig,
@@ -58,6 +62,10 @@ export function assertLoopSupported(
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
+  }
+  const tradeoffProblem = tradeoffSetupProblem({ config, workspaceKind })
+  if (tradeoffProblem) {
+    refuse(TRADEOFF_SETUP_PROBLEM_TEXT[tradeoffProblem])
   }
   const budgetProblem = driverDeps.ledger && loopBudgetSetupProblem({ config, agent }, stored)
   if (budgetProblem) {

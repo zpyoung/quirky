@@ -4,6 +4,7 @@ import {
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
   normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections,
   omitUiFieldsUnsupportedByOlderHost,
   PENDING_TAG_OP_MAX_AGE_MS,
   SAVED_VIEW_NAME_MAX,
@@ -118,6 +119,17 @@ describe('SavedWorkspaceViewParam', () => {
   })
 })
 
+describe('normalizeWorkspaceViewSections', () => {
+  it('keeps the first entry per view in order and drops what it cannot read', () => {
+    const urgent = { viewId: 'v1', name: 'Urgent' }
+    const docs = { viewId: 'v2', name: 'Docs' }
+    expect(
+      normalizeWorkspaceViewSections([urgent, docs, { viewId: 'v1', name: 'Again' }, { name: 'x' }])
+    ).toEqual([urgent, docs])
+    expect(normalizeWorkspaceViewSections(undefined)).toEqual([])
+  })
+})
+
 describe('normalizeWorkspaceTagFilter', () => {
   it('keeps distinct normalized names in first-seen order', () => {
     expect(normalizeWorkspaceTagFilter(['Urgent', ' urgent ', 'Docs', '', 3])).toEqual([
@@ -177,6 +189,14 @@ describe('omitUiFieldsUnsupportedByOlderHost', () => {
       sidebarWidth: 280
     })
     expect(omitUiFieldsUnsupportedByOlderHost(withMute, true, true, true)).toEqual(withMute)
+  })
+
+  it('drops the section list for a host without the sections capability', () => {
+    const withSections = { sidebarWidth: 280, workspaceViewSections: [{ viewId: 'a', name: 'A' }] }
+    expect(omitUiFieldsUnsupportedByOlderHost(withSections, true, true, true, false)).toEqual({
+      sidebarWidth: 280
+    })
+    expect(omitUiFieldsUnsupportedByOlderHost(withSections, true)).toEqual(withSections)
   })
 
   describe('activity filters', () => {

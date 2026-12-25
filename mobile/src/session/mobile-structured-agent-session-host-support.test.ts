@@ -14,6 +14,7 @@ import {
 } from '../../../src/shared/protocol-version'
 import {
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
@@ -23,10 +24,17 @@ import {
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
-import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import {
+  relayedAgentSessionHostSupport,
+  structuredAgentSessionHostSupport
+} from './mobile-structured-agent-session-host-support'
 
 describe('structuredAgentSessionHostSupport', () => {
   it('reads each structured-session feature from the host capability list', () => {
@@ -92,5 +100,39 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])
     ).toEqual(none)
+    // A host that only shows decisions takes no answer to one.
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY])
+    ).toEqual(none)
+    expect(
+      structuredAgentSessionHostSupport([
+        AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+        AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+      ])
+    ).toEqual({ ...none, viewReplies: true })
+  })
+
+  it('offers no call through a desktop that would refuse it', () => {
+    const answers = [
+      AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
+      AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+    ]
+    const server = structuredAgentSessionHostSupport([
+      ...answers,
+      AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
+      AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+    ])
+    expect(relayedAgentSessionHostSupport(server, [])).toEqual(
+      structuredAgentSessionHostSupport([AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY])
+    )
+    // the desktop stopped answers to its own chats, which says nothing of the server's
+    for (const desktop of [answers, [AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY]]) {
+      expect(relayedAgentSessionHostSupport(server, desktop)).toEqual(
+        structuredAgentSessionHostSupport([
+          ...answers,
+          AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+        ])
+      )
+    }
   })
 })

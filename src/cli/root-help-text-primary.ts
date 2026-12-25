@@ -104,6 +104,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  loop decide               Answer a change a loop is asking about',
   '  loop draft                Suggest a goal for a prompt without starting anything',
   '  loop checkpoints          Compare the results a loop can go back to',
+  "  loop choose               Pick which of a loop's results you prefer",
   '  loop restore              Preview, copy out or apply an earlier result',
   '  loop keep                 Keep the current files over a better earlier result',
   '  loop effect               Record something restoring files cannot undo',

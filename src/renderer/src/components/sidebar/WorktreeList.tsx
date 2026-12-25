@@ -2,7 +2,7 @@ import React, { useCallback, useMemo } from 'react'
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { isProjectOrPinnedSectionKey } from '../../../../shared/sidebar-list/group-keys'
+import { isCollapseAllSectionKey } from '../../../../shared/sidebar-list/group-keys'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -34,6 +34,7 @@ import { useSidebarWorktreeFilters } from './worktree-list/listing/use-filters'
 import { useSidebarWorktreeSelection } from './worktree-list/navigation/use-selection'
 import { useWindowSidebarListModel } from './worktree-list/listing/use-window-list-model'
 import { useMainSidebarListModel } from './worktree-list/listing/use-main-list-model'
+import { useSidebarViewSections } from './worktree-list/listing/use-view-sections'
 import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
@@ -134,6 +135,14 @@ const WorktreeList = React.memo(function WorktreeList({
     () => buildWorktreeManualOrderCatalog({ worktrees: allWorktrees, folderWorkspaces }),
     [allWorktrees, folderWorkspaces]
   )
+  const viewSections = useSidebarViewSections({
+    enabled: view.kind === 'all',
+    worktrees: allWorktrees,
+    repoMap,
+    folderWorkspaces,
+    projectGroups,
+    defaultHostId
+  })
   const useSidebarListModel = selectSidebarListModelHook()
   const {
     visibleWorktrees,
@@ -161,7 +170,8 @@ const WorktreeList = React.memo(function WorktreeList({
     projectGrouping,
     detectedWorktreesByRepo,
     prCache,
-    agentSendTargetWorktreeId
+    agentSendTargetWorktreeId,
+    viewSections
   })
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
@@ -171,7 +181,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectCollapseKeys = useMemo(
     () =>
       rowModel.sectionRows.flatMap((row) =>
-        row.type === 'header' && isProjectOrPinnedSectionKey(row.key)
+        row.type === 'header' && isCollapseAllSectionKey(row.key)
           ? [row.collapseKey ?? row.key]
           : []
       ),
@@ -183,7 +193,7 @@ const WorktreeList = React.memo(function WorktreeList({
     setCollapsedGroups(
       new Set(
         allProjectsCollapsed
-          ? [...current].filter((key) => !isProjectOrPinnedSectionKey(key))
+          ? [...current].filter((key) => !isCollapseAllSectionKey(key))
           : [...current, ...projectCollapseKeys]
       )
     )

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { UnmetItemSchema } from '../../shared/fork-loops/adaptive-observation'
 import {
   CheckpointCostSchema,
+  CheckpointMeasuresSchema,
   CheckpointMetricsSchema,
   CheckpointStandingSchema,
   LoopAttemptSchema,
@@ -51,6 +52,8 @@ const StoredCheckpointSchema = z.object({
   tree: HeldTreeSchema.nullable(),
   outputs: OutputManifestSchema.nullable(),
   metrics: CheckpointMetricsSchema.nullable(),
+  /** Null for a goal without trade-offs, and for a row an older build filed. */
+  measures: CheckpointMeasuresSchema.nullable(),
   standing: CheckpointStandingSchema,
   leads: z.boolean(),
   eligible: z.boolean(),
@@ -121,6 +124,7 @@ function toCheckpoint(raw: unknown): StoredCheckpoint {
     tree: parsed(row.tree_json),
     outputs: parsed(row.outputs_json),
     metrics: parsed(row.metrics_json),
+    measures: parsed(row.measures_json),
     leads: row.leads === 1,
     eligible: row.eligible === 1,
     ineligibleReason: row.ineligible_reason,
@@ -462,6 +466,7 @@ export class LoopCheckpointStore {
   private judgementColumns(checkpoint: NewCheckpoint): Record<string, Database.BindValue> {
     return {
       metrics_json: nullableJson(checkpoint.metrics),
+      measures_json: nullableJson(checkpoint.measures),
       standing: checkpoint.standing,
       leads: checkpoint.leads ? 1 : 0,
       eligible: checkpoint.eligible ? 1 : 0,

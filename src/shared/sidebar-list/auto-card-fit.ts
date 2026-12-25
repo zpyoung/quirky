@@ -6,6 +6,12 @@ export type AutoFitUnit = {
   expandedHeight: number
 }
 
+/** Kept empty below the last card, so a row that grows a little does not make the list scroll. */
+export const AUTO_LAYOUT_VIEWPORT_MARGIN = 24
+
+/** How long a resize has to stand still before the cards are fitted again. */
+export const AUTO_LAYOUT_SETTLE_MS = 150
+
 type AutoFitInput = {
   /** Cards in list order; a key repeats when one workspace renders in several sections. */
   units: readonly AutoFitUnit[]

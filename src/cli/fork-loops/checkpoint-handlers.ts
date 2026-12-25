@@ -2,7 +2,12 @@ import {
   LOOP_CHECKPOINT_CHANNELS,
   type LoopCheckpointResults
 } from '../../shared/fork-loops/loop-checkpoint-api'
-import { LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
+import {
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
+import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
@@ -20,30 +25,76 @@ import {
   formatRestorePreview,
   formatRestoreRecord
 } from './checkpoint-format'
+import { formatChoice, formatResultComparison } from './comparison-format'
 import { getBooleanFlag } from './handlers'
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-async function requireCheckpointsCapability(context: HandlerContext): Promise<void> {
+async function requireCapability(
+  context: HandlerContext,
+  capability: string,
+  missing: string
+): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)) {
+  if (!status.result.capabilities?.includes(capability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'The running Quirky runtime does not keep loop checkpoints. Update or restart Quirky and try again.'
+      `The running Quirky runtime ${missing}. Update or restart Quirky and try again.`
     )
   }
 }
 
+const requireCheckpointsCapability = (context: HandlerContext): Promise<void> =>
+  requireCapability(context, LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY, 'does not keep loop checkpoints')
+
 export const LOOP_CHECKPOINT_HANDLERS: Record<string, CommandHandler> = {
   'loop checkpoints': async (context) => {
+    const { client, flags, json } = context
     await requireCheckpointsCapability(context)
-    const response = await context.client.call<LoopCheckpointResults['list']>(
+    const loopId = getRequiredStringFlag(flags, 'loop-id')
+    const response = await client.call<LoopCheckpointResults['list']>(
       LOOP_CHECKPOINT_CHANNELS.list,
-      { loopId: getRequiredStringFlag(context.flags, 'loop-id') }
+      { loopId }
     )
-    printResult(response, context.json, formatCheckpointList)
+    const { comparison } = response.result
+    // the goal names what the comparison only knows by id
+    const adaptive =
+      comparison && !json
+        ? (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result.config.adaptive
+        : undefined
+    printResult(response, json, (list) =>
+      comparison && adaptive
+        ? [
+            formatCheckpointList(list),
+            '',
+            formatResultComparison(comparison, list, { loopId, adaptive })
+          ].join('\n')
+        : formatCheckpointList(list)
+    )
+  },
+  'loop choose': async (context) => {
+    const { client, flags, json } = context
+    const loopId = getRequiredStringFlag(flags, 'loop-id')
+    const checkpoint = getOptionalPositiveIntegerFlag(flags, 'checkpoint')
+    const clears = getBooleanFlag(flags, 'clear') === true
+    if (clears === (checkpoint !== undefined)) {
+      throw invalid(
+        'Name the checkpoint number that `quirky loop checkpoints` lists, or pass --clear'
+      )
+    }
+    await requireCapability(
+      context,
+      LOOPS_TRADEOFFS_RUNTIME_CAPABILITY,
+      "can't compare results on several numbers"
+    )
+    const choice = checkpoint ?? null
+    const chosen = await client.call<LoopCheckpointResults['choose']>(
+      LOOP_CHECKPOINT_CHANNELS.choose,
+      { loopId, checkpoint: choice }
+    )
+    printResult(chosen, json, (list) => formatChoice(choice, list))
   },
   'loop restore': async (context) => {
     const { client, flags, json } = context

@@ -69,7 +69,8 @@ import {
   normalizeHiddenBuiltinViews,
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
-  normalizeWorkspaceTagFilter
+  normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections
 } from '../../../../../shared/workspace-view/workspace-view-ui'
 
 const MAX_LEFT_SIDEBAR_WIDTH = 500
@@ -150,6 +151,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           savedWorkspaceViews: normalizeSavedWorkspaceViews(ui.savedWorkspaceViews),
           workspaceTagFilter: normalizeWorkspaceTagFilter(ui.workspaceTagFilter),
           hiddenBuiltinViews: normalizeHiddenBuiltinViews(ui.hiddenBuiltinViews),
+          workspaceViewSections: normalizeWorkspaceViewSections(ui.workspaceViewSections),
           pendingTagCatalogOps: normalizePendingTagCatalogOps(ui.pendingTagCatalogOps),
           filterRepoIds:
             validRepoIds.size === 0

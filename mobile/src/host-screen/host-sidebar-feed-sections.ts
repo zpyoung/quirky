@@ -11,6 +11,7 @@ import type { GroupHeaderRow } from '../../../src/shared/sidebar-list/row-types'
 import { PR_GROUP_LABELS } from '../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
+import { mobileViewSectionNote } from '../worktree/mobile-view-section-rows'
 import type { Section, Worktree } from '../worktree/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { filterWorktrees } from '../worktree/workspace-list-sections'
@@ -40,6 +41,7 @@ function headerTitle(row: GroupHeaderRow): string {
     case 'project':
     case 'workspace-status':
     case 'tag':
+    case 'saved-view':
       return row.label ?? ''
   }
 }
@@ -134,16 +136,20 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
       case 'host-header':
         push({ key: row.key, title: row.label, count: row.count, data: [] })
         break
-      case 'header':
+      case 'header': {
+        const note = row.viewSection && mobileViewSectionNote(row.viewSection.problem, row.count)
         push({
           key: row.collapseKey ?? row.key,
           title: headerTitle(row),
           count: row.count,
           ...(row.icon.kind === 'pinned' ? { icon: 'pin' as const } : {}),
+          ...(row.viewSection ? { icon: 'saved-view' as const } : {}),
+          ...(note ? { note } : {}),
           ...(row.repo ? { repo: row.repo } : {}),
           data: []
         })
         break
+      }
       case 'item': {
         // Local as the fallback, as the phone resolves its own rows: the desktop's focus is not an owner.
         const hostId = getWorktreeExecutionHostId(row.worktree, row.repo, LOCAL_EXECUTION_HOST_ID)

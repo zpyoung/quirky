@@ -1,4 +1,5 @@
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { median } from './adaptive-evidence-groups'
+import { tradeoffMetrics, type AdaptiveLoopConfig, type TradeoffMetric } from './adaptive-objective'
 import type {
   LoopObservation,
   ObjectiveExplanation,
@@ -11,7 +12,25 @@ import { withoutMetCriteria } from './loop-rubric-feedback'
 function labelsById(adaptive: AdaptiveLoopConfig): Map<string, string | undefined> {
   const { objective } = adaptive
   const signals = objective.kind === 'complete' ? objective.signals : []
-  return new Map([...signals, ...(adaptive.constraints ?? [])].map(({ id, label }) => [id, label]))
+  return new Map(
+    [...signals, ...tradeoffMetrics(objective), ...(adaptive.constraints ?? [])].map(
+      ({ id, label }) => [id, label]
+    )
+  )
+}
+
+function tradeoffLine(metric: TradeoffMetric, observations: readonly LoopObservation[]): string {
+  const { id, label = 'another value', unit, direction, limit } = metric
+  const readings = observations.flatMap(({ signalId, value }) =>
+    signalId === id && value.kind === 'reading' ? [value.value] : []
+  )
+  const isHigherBetter = direction === 'increase'
+  const terms = [
+    `${isHigherBetter ? 'higher' : 'lower'} is better`,
+    ...(limit === undefined ? [] : [`at ${isHigherBetter ? 'least' : 'most'} ${limit} ${unit}`])
+  ].join(', ')
+  const value = readings.length === 0 ? 'unknown' : `${median(readings)} ${unit}`
+  return `Also measured: ${label} ${value} (${terms}).`
 }
 
 function unmetLines(
@@ -60,6 +79,7 @@ export function describeObjectiveForWorker(
         : `Goal: bring ${name} back to its healthy range. Latest ${show(explanation.current)}.`
     )
   }
+  lines.push(...tradeoffMetrics(objective).map((metric) => tradeoffLine(metric, observations)))
   const labels = labelsById(adaptive)
   for (const item of explanation.unmet) {
     if (

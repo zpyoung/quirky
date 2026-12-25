@@ -27,6 +27,7 @@ import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
 import type { RunLaunchContext } from './replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+import { registerLiveRunCommands } from './worker-live-runs'
 import { registerReplayProviders } from './worker-replay-providers'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
@@ -127,6 +128,7 @@ export function registerProviderCommands(
     }
     return deps.requireProject(approved, caller.projectKeys[0]!)
   }
+  registerLiveRunCommands(registry, { openContextDb: deps.openContextDb, singleProject })
 
   registerDefinitionProviders(registry, deps.openContextDb, singleProject)
   registerReplayProviders(registry, { ...deps, singleProject })

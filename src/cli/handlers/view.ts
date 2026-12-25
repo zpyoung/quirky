@@ -16,6 +16,12 @@ import {
 import { readOnlyViewSummary } from '../../shared/view-spec/read-only-view-summary'
 import { splitViewSpec } from '../../shared/view-spec/stored-view-spec'
 import { listViewErrors } from '../../shared/view-spec/view-error-listing'
+import {
+  isViewProducerExampleName,
+  VIEW_PRODUCER_EXAMPLES,
+  type ViewProducerExample
+} from '../../shared/view-spec/view-producer-examples'
+import { viewProducerGuide } from '../../shared/view-spec/view-producer-guide'
 import { MAX_TITLE_LENGTH, type ViewSpec } from '../../shared/view-spec/view-spec-types'
 import { parseViewPatch, validateViewSpec } from '../../shared/view-spec/view-spec-validation'
 import type { CommandHandler, HandlerContext } from '../dispatch'
@@ -292,7 +298,28 @@ function standingWords({ version, closed, interaction }: ViewStanding): string {
   return `v${version}${closed ? ', closed' : ''}${status}`
 }
 
+function readExample(name: string): ViewProducerExample {
+  if (!isViewProducerExampleName(name)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--example must be one of ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}`
+    )
+  }
+  return VIEW_PRODUCER_EXAMPLES[name]
+}
+
 export const VIEW_HANDLERS: Record<string, CommandHandler> = {
+  'view guide': async (ctx) => {
+    if (ctx.flags.has('example')) {
+      // The bare spec even with --json, which agent shells set by default: it is piped to a file.
+      const example = readExample(getRequiredStringFlag(ctx.flags, 'example'))
+      console.log(JSON.stringify(example.spec, null, 2))
+      return
+    }
+    const support = await readHostSupport(ctx)
+    const guide = viewProducerGuide(support)
+    console.log(ctx.json ? JSON.stringify({ support, guide }, null, 2) : guide)
+  },
   'view open': async (ctx) => {
     requireChatSessionId()
     const checked = await readCheckedSpec(ctx)

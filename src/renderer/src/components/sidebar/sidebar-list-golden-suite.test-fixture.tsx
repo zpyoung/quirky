@@ -18,6 +18,7 @@ import { selectWorktreeListReviewCacheInputs } from './worktree-list/listing/rev
 import { useAgentSendTargetWorktreeId } from './worktree-list/listing/use-agent-send-target'
 import { useSidebarWorktreeFilters } from './worktree-list/listing/use-filters'
 import { useSidebarWorktreeSelection } from './worktree-list/navigation/use-selection'
+import { useSidebarViewSections } from './worktree-list/listing/use-view-sections'
 import { useWindowSidebarListModel } from './worktree-list/listing/use-window-list-model'
 import type {
   SidebarListModel,
@@ -79,6 +80,14 @@ export function useGoldenSidebarPipeline(
   )
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const { filterState } = useSidebarWorktreeFilters()
+  const viewSections = useSidebarViewSections({
+    enabled: true,
+    worktrees: allWorktrees,
+    repoMap,
+    folderWorkspaces,
+    projectGroups,
+    defaultHostId
+  })
   const { visibleWorktrees, rowModel } = useListModel({
     filterState,
     sortBy,
@@ -99,7 +108,8 @@ export function useGoldenSidebarPipeline(
     projectGrouping,
     detectedWorktreesByRepo,
     prCache,
-    agentSendTargetWorktreeId
+    agentSendTargetWorktreeId,
+    viewSections
   })
   const selection = useSidebarWorktreeSelection({
     sectionRows: rowModel.sectionRows,

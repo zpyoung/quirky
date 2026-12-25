@@ -242,7 +242,7 @@ neither.
 - **Unknown time**: a required time limit holds everything a lost turn was allowed. When that leaves no
   room for another turn, the loop asks for the turn's time before it goes on.
 - **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
-  decision, restore a checkpoint, keep a worse result over one, or, while the loop waits for a person, such as
+  decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
@@ -296,11 +296,14 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   transaction, and neither can start while the other runs. The loop stays paused either way. Needs you
   offers only to stop such a loop, and the avatar never resumes past a question or a worse result by itself.
 - **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
-  checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
-  files. The record of who changed what covers the last 500 iterations; going back further asks first.
+  checkpoints. A goal with trade-offs also keeps the preferred result and the newest 50 a person could still
+  prefer. Thirty days after a loop ends, its files go and the records stay. The result a person chose is the
+  exception: its files stay, also when it no longer qualifies, until they choose another or clear the choice.
+  A loop left paused keeps its files. The record of who changed what covers the last 500 iterations; going back further asks first.
   `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
 
 **Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts),
+[loop-result-comparison.test.ts](../../src/main/fork-loops/loop-result-comparison.test.ts),
 [loop-restore-decision.test.ts](../../src/main/fork-loops/loop-restore-decision.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 

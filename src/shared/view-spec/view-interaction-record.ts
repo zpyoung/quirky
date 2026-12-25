@@ -42,6 +42,13 @@ export function readStoredViewInteraction(value: unknown): StoredViewInteraction
   return StoredViewInteractionSchema.safeParse(value).data
 }
 
+const AskedTextSchema = z.object({ text: z.string().min(1) })
+
+/** What an interaction asks in words, even one of a version this build cannot answer. */
+export function viewInteractionText(value: unknown): string | undefined {
+  return AskedTextSchema.safeParse(value).data?.text
+}
+
 /** Whether a `visual` item can be answered; null for a passive view. */
 export function viewInteractionState(item: {
   version: number

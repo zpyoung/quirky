@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { WorkspaceStatusDefinition } from '../../../src/shared/worktree/types'
+import type { SidebarViewSection } from '../../../src/shared/sidebar-list/view-section-rows'
 import type { ExecutionHostId } from '../../../src/shared/execution-host'
 import type {
   WorkspaceGroupBy,
@@ -31,6 +32,7 @@ export function useWorkspaceSections(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   /** Each repo's host, for rows that predate their own hostId. */
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
+  viewSections: readonly SidebarViewSection[]
 }): {
   sections: Section[]
   rawSections: Section[]
@@ -50,7 +52,8 @@ export function useWorkspaceSections(args: {
     filterCatalogRepos,
     collapsedGroups,
     workspaceStatuses,
-    repoHostIdByRepoId
+    repoHostIdByRepoId,
+    viewSections
   } = args
 
   const uniqueRepos = useMemo(
@@ -76,9 +79,11 @@ export function useWorkspaceSections(args: {
         workspaceStatuses,
         undefined,
         showPinnedInGroups,
-        repoHostIdByRepoId
+        repoHostIdByRepoId,
+        viewSections
       ),
     [
+      viewSections,
       repoHostIdByRepoId,
       displayWorktrees,
       sortMode,

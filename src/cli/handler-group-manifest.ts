@@ -50,7 +50,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'view',
-    keys: ['view open', 'view update', 'view patch', 'view get', 'view close'],
+    keys: ['view guide', 'view open', 'view update', 'view patch', 'view get', 'view close'],
     load: async () => (await import('./handlers/view.js')).VIEW_HANDLERS
   },
   {
@@ -130,7 +130,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'loop checkpoints',
-    keys: ['loop checkpoints', 'loop restore', 'loop keep', 'loop effect'],
+    keys: ['loop checkpoints', 'loop choose', 'loop restore', 'loop keep', 'loop effect'],
     load: async () => (await import('./fork-loops/checkpoint-handlers.js')).LOOP_CHECKPOINT_HANDLERS
   },
   {

@@ -4,15 +4,17 @@
   "family": "host.view-settings",
   "namedDeltas": [],
   "values": {
-    "0f6111cce1d0": {
-      "view": {
+    "0502e8016407": {
+      "name": "view",
+      "ordinal": 7,
+      "value": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
         "allViewLayout": {
           "$rpc": "null"
         },
         "collapsedGroups": [],
-        "compactWorktreeCards": false,
+        "compactWorktreeCards": true,
         "filters": {
           "alwaysShowDefaultBranchWorkspace": true,
           "filterRepoIds": [],
@@ -20,7 +22,7 @@
           "hideCliCreatedWorkspaces": false,
           "hideDefaultBranchWorkspace": false,
           "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": false,
+          "hideSleepingWorkspaces": true,
           "hideWorkspacesFromOtherDevices": false,
           "tags": [],
           "visibleHostIds": {
@@ -34,10 +36,9 @@
           "$rpc": "null"
         },
         "savedViews": [],
-        "sharesOtherClientFilter": {
-          "$rpc": "null"
-        },
-        "sortBy": "recent",
+        "sharesOtherClientFilter": false,
+        "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -86,33 +87,7 @@
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"settings.get\"}"
     },
-    "51d4cb56be85": {
-      "name": "settings.get#1",
-      "ordinal": 2,
-      "args": [
-        {
-          "name": "method",
-          "value": "settings.get"
-        },
-        {
-          "name": "params",
-          "value": {
-            "$rpc": "absent"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "5ae016a89e0c": {
+    "2907d0fa617b": {
       "view": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
@@ -120,7 +95,7 @@
           "$rpc": "null"
         },
         "collapsedGroups": [],
-        "compactWorktreeCards": true,
+        "compactWorktreeCards": false,
         "filters": {
           "alwaysShowDefaultBranchWorkspace": true,
           "filterRepoIds": [],
@@ -128,7 +103,7 @@
           "hideCliCreatedWorkspaces": false,
           "hideDefaultBranchWorkspace": false,
           "hideDetachedHeadWorkspaces": false,
-          "hideSleepingWorkspaces": true,
+          "hideSleepingWorkspaces": false,
           "hideWorkspacesFromOtherDevices": false,
           "tags": [],
           "visibleHostIds": {
@@ -142,8 +117,11 @@
           "$rpc": "null"
         },
         "savedViews": [],
-        "sharesOtherClientFilter": false,
-        "sortBy": "name",
+        "sharesOtherClientFilter": {
+          "$rpc": "null"
+        },
+        "sortBy": "recent",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -187,10 +165,34 @@
         ]
       }
     },
-    "61797b9af5ea": {
-      "name": "view",
-      "ordinal": 7,
-      "value": {
+    "51d4cb56be85": {
+      "name": "settings.get#1",
+      "ordinal": 2,
+      "args": [
+        {
+          "name": "method",
+          "value": "settings.get"
+        },
+        {
+          "name": "params",
+          "value": {
+            "$rpc": "absent"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "57a678a7ce86": {
+      "view": {
         "activeViewId": "all",
         "agentActivityDisplayMode": "compact",
         "allViewLayout": {
@@ -221,6 +223,7 @@
         "savedViews": [],
         "sharesOtherClientFilter": false,
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -307,7 +310,7 @@
       "ordinal": 5,
       "value": false
     },
-    "7d2829ffc77d": {
+    "779657d028a6": {
       "name": "view",
       "ordinal": 6,
       "value": {
@@ -341,6 +344,7 @@
         "savedViews": [],
         "sharesOtherClientFilter": false,
         "sortBy": "name",
+        "viewSections": [],
         "workspaceStatuses": [
           {
             "color": "neutral",
@@ -515,7 +519,7 @@
             "mount": "eb79a9b3682a",
             "sync": "9270aeb7d9c6"
           },
-          "state": "0f6111cce1d0",
+          "state": "2907d0fa617b",
           "effects": []
         }
       },
@@ -529,8 +533,8 @@
             "sync": "eb79a9b3682a",
             "sort": "eb79a9b3682a"
           },
-          "state": "5ae016a89e0c",
-          "effects": ["6bab186637b0", "7d2829ffc77d", "61797b9af5ea"]
+          "state": "57a678a7ce86",
+          "effects": ["6bab186637b0", "779657d028a6", "0502e8016407"]
         }
       }
     ]

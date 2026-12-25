@@ -25,7 +25,8 @@ import {
   normalizeHiddenBuiltinViews,
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
-  normalizeWorkspaceTagFilter
+  normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections
 } from '../../../shared/workspace-view/workspace-view-ui'
 import { preserveSavedViewActivityFilters } from '../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
 import { normalizeBrowserPageZoomLevel } from '../../../shared/browser-page-zoom'
@@ -218,6 +219,9 @@ export function updatePersistedUI(
     ),
     hiddenBuiltinViews: normalizeHiddenBuiltinViews(
       sanitizedUpdates.hiddenBuiltinViews ?? operations.state.ui?.hiddenBuiltinViews
+    ),
+    workspaceViewSections: normalizeWorkspaceViewSections(
+      sanitizedUpdates.workspaceViewSections ?? operations.state.ui?.workspaceViewSections
     ),
     pendingTagCatalogOps: normalizePendingTagCatalogOps(
       sanitizedUpdates.pendingTagCatalogOps ?? operations.state.ui?.pendingTagCatalogOps

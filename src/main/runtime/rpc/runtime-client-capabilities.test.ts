@@ -8,6 +8,7 @@ import {
 import { DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES } from '../../../shared/desktop-browser-bridge-client-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime-client-capabilities'
+import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../shared/workspace-unread-raise-capability'
 import { parseRuntimeClientCapabilities } from './runtime-client-capabilities'
 
 describe('parseRuntimeClientCapabilities', () => {
@@ -34,7 +35,11 @@ describe('parseRuntimeClientCapabilities', () => {
     ['desktop', ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES],
     ['desktop browser bridge', DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES]
   ])('accepts everything the %s socket declares', (_socket, additional) => {
-    const declared = remoteRuntimeClientCapabilities(additional)
+    // QUIRKY_SIDEBAR_INPUTS=main builds declare one more than this test build does.
+    const declared = remoteRuntimeClientCapabilities([
+      ...additional,
+      WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY
+    ])
     expect(parseRuntimeClientCapabilities(declared)).toEqual(declared)
   })
 })

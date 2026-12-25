@@ -3,10 +3,12 @@ import {
   ADAPTIVE_LOOP_VERSION,
   AdaptiveLoopConfigSchema,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AcceptanceSignal,
   type AdaptiveLoopConfig,
   type HardConstraint,
   type LoopObjective,
+  type LoopTradeoffs,
   type ObjectiveMetric
 } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
@@ -21,6 +23,7 @@ import {
 } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
 import { LOOP_RUBRIC_FLAGS, readRubricOption } from './rubric-options'
+import { LOOP_TRADEOFF_FLAGS, readTradeoffsOption } from './tradeoff-options'
 
 type Flags = Map<string, string | boolean>
 type GoalKind = LoopObjective['kind']
@@ -29,7 +32,15 @@ const GOALS: readonly GoalKind[] = ['complete', 'improve', 'maintain']
 const METRIC_FLAGS = ['metric', 'unit']
 const GOAL_ONLY_FLAGS: Record<GoalKind, readonly string[]> = {
   complete: LOOP_RUBRIC_FLAGS,
-  improve: [...METRIC_FLAGS, 'better', 'min-change', 'target', 'no-target', ...LOOP_RUBRIC_FLAGS],
+  improve: [
+    ...METRIC_FLAGS,
+    'better',
+    'min-change',
+    'target',
+    'no-target',
+    ...LOOP_RUBRIC_FLAGS,
+    ...LOOP_TRADEOFF_FLAGS
+  ],
   maintain: [...METRIC_FLAGS, 'healthy-min', 'healthy-max', 'sample-every']
 }
 
@@ -129,7 +140,8 @@ function metricFrom(flags: Flags, stored: ObjectiveMetric | undefined): Objectiv
 function improveFrom(
   flags: Flags,
   stored: LoopObjective | undefined,
-  rubric: LoopRubric | null | undefined
+  rubric: LoopRubric | null | undefined,
+  requestedTradeoffs: LoopTradeoffs | null | undefined
 ): LoopObjective {
   const before = stored?.kind === 'improve' ? stored : undefined
   const better = getOptionalStringFlag(flags, 'better')
@@ -149,12 +161,14 @@ function improveFrom(
   }
   const nextTarget = clearsTarget ? undefined : (target ?? before?.target)
   const comparison = rubric === undefined ? before?.comparison : rubric
+  const tradeoffs = requestedTradeoffs === undefined ? before?.tradeoffs : requestedTradeoffs
   return {
     kind: 'improve',
     metric: metricFrom(flags, before?.metric),
     direction,
     minimumChange,
     ...(nextTarget === undefined ? {} : { target: nextTarget }),
+    ...(tradeoffs ? { tradeoffs } : {}),
     ...(comparison ? { comparison: { ...comparison, pairwise: true } } : {})
   }
 }
@@ -391,7 +405,8 @@ export async function readAdaptiveOptions(
     ...LOOP_GOAL_VALUE_FLAGS,
     'no-target',
     'no-constraints',
-    ...LOOP_RUBRIC_FLAGS
+    ...LOOP_RUBRIC_FLAGS,
+    ...LOOP_TRADEOFF_FLAGS
   ].filter((flag) => flags.has(flag))
   if (readSwitch(flags, 'standard')) {
     if (goalFlags.length > 0) {
@@ -429,6 +444,7 @@ export async function readAdaptiveOptions(
   const taken = new Set([
     OBJECTIVE_METRIC_ID,
     ...(stored?.objective.kind === 'complete' ? stored.objective.signals : []).map(({ id }) => id),
+    ...tradeoffMetrics(stored?.objective).map(({ id }) => id),
     ...(stored?.constraints ?? []).map(({ id }) => id)
   ])
   const constraints = constraintsFrom(flags, stored?.constraints ?? [], taken)
@@ -446,13 +462,15 @@ export async function readAdaptiveOptions(
   } else {
     objective =
       kind === 'improve'
-        ? improveFrom(flags, stored?.objective, rubric)
+        ? improveFrom(flags, stored?.objective, rubric, await readTradeoffsOption(flags, cwd))
         : maintainFrom(flags, stored?.objective)
   }
   const canFinish =
     objective.kind === 'complete' ||
     (objective.kind === 'improve' && objective.target !== undefined)
-  const wantsItems = stored ? stored.evidenceScope === 'queue-item' : isQueue
+  const wantsItems = stored
+    ? stored.evidenceScope === 'queue-item'
+    : isQueue && tradeoffMetrics(objective).length === 0
   return parseGoal(
     {
       version: ADAPTIVE_LOOP_VERSION,

@@ -7,6 +7,7 @@ import {
 } from './remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
 import { openRemoteRuntimeWebSocket } from './remote-runtime-request-websocket'
+import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 import { closeRemoteRuntimeSocket } from './remote-runtime-socket-close'
 import {
   startRemoteRuntimeSocketLiveness,
@@ -29,8 +30,9 @@ export type RemoteRuntimePassthroughCallbacks = {
 
 /**
  * An authenticated E2EE socket that carries any number of requests and streams and hands every
- * decrypted frame back untouched. Why not the subscription transport: it owns one request id per
- * socket and fails on any other, while a relay forwards whatever its client multiplexes.
+ * frame back as the host wrote it, decrypted and inflated. Why not the subscription transport: it
+ * owns one request id per socket and fails on any other, while a relay forwards whatever its client
+ * multiplexes.
  */
 export function openRemoteRuntimePassthroughSocket(
   connection: PairedRuntimeConnection,
@@ -111,15 +113,20 @@ export function openRemoteRuntimePassthroughSocket(
       return new RemoteRuntimeClientError('invalid_runtime_response', message)
     }
 
-    // No inflate: callers of this socket never ask for compressed frames, so the host sends none.
     function onBinaryFrame(frame: Uint8Array<ArrayBufferLike>): void {
       liveness.noteActivity()
-      const bytes = state === 'ready' ? handshake.channel.openBinary(frame) : null
-      if (!bytes) {
-        end(protocolError('Remote Quirky runtime returned an unreadable binary frame.'))
+      if (state !== 'ready') {
+        end(protocolError(SEALED_FRAME_FAILURE_MESSAGES.unexpected_binary))
         return
       }
-      callbacks.onBinary(bytes)
+      const opened = openSealedFrame(handshake, frame)
+      if (opened.kind === 'failed') {
+        end(protocolError(SEALED_FRAME_FAILURE_MESSAGES[opened.failure]))
+      } else if (opened.kind === 'text') {
+        callbacks.onText(opened.text)
+      } else {
+        callbacks.onBinary(opened.bytes)
+      }
     }
 
     function onTextFrame(frame: string): void {
