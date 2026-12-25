@@ -59,6 +59,7 @@ export { WorkspaceLanguageServers } from './src/main/language-navigation/workspa
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
+export { traceCostReport } from './src/main/trace-observation/trace-cost-report'
 export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
 export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
 export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
