@@ -250,6 +250,7 @@ it('packs Run History with only the public SDK and queries quirky.pipelines v1 e
       'panel.stages',
       'panel.unfollow',
       'tools.dispatch',
+      'provide.captures.resolve',
       'history.filter',
       'history.save'
     ])
