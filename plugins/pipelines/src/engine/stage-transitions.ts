@@ -157,7 +157,7 @@ export function applySettledDecisionToRun(
     dec.startWhenSettled = stageState.startingHandoff.id
   }
   if (dec.kind === 'handoff-paused') {
-    abandonUnconfirmedStart(stageState)
+    abandonUnconfirmedStart(stageState, 'owner-told')
   }
   const reply = event.text?.trim()
   if (reply) {
@@ -363,7 +363,7 @@ export async function commitGateEvaluation(deps: {
   }
 
   // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
-  const atWork = st.startingHandoff?.unanswered ? st.startingHandoff : st.sessions.at(-1)
+  const atWork = st.sessions.at(-1)
   const asksForReviewer =
     run.oneOff !== null &&
     atWork?.role !== 'check' &&

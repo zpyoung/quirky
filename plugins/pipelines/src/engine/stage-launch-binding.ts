@@ -2,10 +2,10 @@ import { z } from 'zod'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
 import { reportKey, sentReportId } from './reviewer-report-id'
-import type { StageSessionBinding } from './run-state'
+import type { PipelineRunRecord, StageSessionBinding } from './run-state'
 import type { EffectSettlement, PipelineRunStore } from './run-store'
 import { launchRound, STAGE_LAUNCH, type StageLaunchIntent } from './stage-launch-intent'
-import { dropEarlierTest, isUnnamedSession, settleStart, startOf } from './unconfirmed-start'
+import { dropEarlierTest, settleStart, startOf } from './unconfirmed-start'
 
 export type SessionLaunchResult =
   | { status: 'started'; sessionId: string }
@@ -34,6 +34,43 @@ export function settledLaunchResult(
   return { status: bound ? 'started' : 'superseded', sessionId }
 }
 
+/** Later reviewers are chosen by which model families did the work. */
+export function recordAuthor(
+  run: PipelineRunRecord,
+  {
+    family,
+    request
+  }: {
+    family: StageLaunchIntent['family']
+    request: Pick<StageLaunchIntent['request'], 'role' | 'memberKey'>
+  },
+  sessionId?: string
+): void {
+  if (request.role === 'check') {
+    return
+  }
+  if (sessionId && !run.authorSessionIds.includes(sessionId)) {
+    run.authorSessionIds.push(sessionId)
+  }
+  const families = (run.authorFamiliesByMember[request.memberKey] ??= [])
+  if (!families.includes(family)) {
+    families.push(family)
+  }
+}
+
+export function startedLaunch(
+  { identity, request }: StageLaunchIntent,
+  sessionId: string,
+  bound: 'bound' | 'superseded'
+): EffectSettlement {
+  return {
+    operationId: request.operationId,
+    kind: STAGE_LAUNCH,
+    status: 'succeeded',
+    result: { sessionId, workspaceId: identity.workspaceId, hostId: request.hostId, bound }
+  }
+}
+
 /** Binds the session and settles its receipt in one write, unless the stage has moved on. */
 export function bindStageSession(
   { runs, nowIso }: { runs: PipelineRunStore; nowIso: () => string },
@@ -45,27 +82,15 @@ export function bindStageSession(
   const { memberKey, hostId, role, operationId, expectedEpoch } = intent.request
   const { sessionId } = started
   const usesHandoffs = stageUsesHandoffs(stage)
-  // no answer ever named this session, so its receipt goes on saying that.
-  const isUnnamed = isUnnamedSession(sessionId)
-  const settlement = (bound: 'bound' | 'superseded'): EffectSettlement => ({
-    operationId,
-    kind: STAGE_LAUNCH,
-    status: 'succeeded',
-    result: { sessionId, workspaceId: intent.identity.workspaceId, hostId, bound }
-  })
-  const settle = (bound: 'bound' | 'superseded') => {
-    if (!isUnnamed) {
-      runs.settleEffect(projectKey, settlement(bound))
-    }
-  }
+  const settlement = (bound: 'bound' | 'superseded') => startedLaunch(intent, sessionId, bound)
   for (let tries = 1; ; tries += 1) {
     const fresh = runs.getRun(projectKey, intent.runId)
     const state = fresh?.stages[stage.id]
     if (state?.sessions.some((s) => s.sessionId === sessionId)) {
-      settle('bound')
+      runs.settleEffect(projectKey, settlement('bound'))
       return { status: 'started', sessionId }
     }
-    // an agent's own report can end the attempt or the round before its start is answered.
+    // a start that was given up names this launch no more.
     const start = startOf(fresh, intent)
     if (
       !fresh ||
@@ -75,7 +100,7 @@ export function bindStageSession(
       fresh.scopeEpoch !== expectedEpoch ||
       (usesHandoffs ? !start : state.attempts !== intent.attempts || state.round !== intent.round)
     ) {
-      settle('superseded')
+      runs.settleEffect(projectKey, settlement('superseded'))
       return { status: 'superseded', sessionId }
     }
     const round = launchRound(intent)
@@ -83,8 +108,8 @@ export function bindStageSession(
       state.round = round
       dropEarlierTest(fresh, state, role)
     }
-    const { ended = [], awaitsReview, id, steering = [] } = start ?? {}
-    const end = isUnnamed ? ended.at(-1) : ended.find((entry) => entry.sessionId === sessionId)
+    const { ended = [], id, steering = [] } = start ?? {}
+    const end = ended.find((entry) => entry.sessionId === sessionId)
     const reportId = sentReportId(runs, fresh, intent.request, nowIso())
     state.sessions.push({
       sessionId,
@@ -106,31 +131,18 @@ export function bindStageSession(
       launchOperationId: operationId,
       attemptKey: intent.attemptKey,
       ...(reportId ? { reportKey: reportKey(reportId) } : {}),
-      ...(awaitsReview ? { awaitsReview } : {}),
       ...(id ? { handoff: { id, steering } } : {})
     })
     if (start) {
       settleStart(start)
       state.relaunches += intent.relaunchOf ? 1 : 0
     }
-    if (role === 'work' || role === 'fix') {
-      if (!fresh.authorSessionIds.includes(sessionId)) {
-        fresh.authorSessionIds.push(sessionId)
-      }
-      const famList = fresh.authorFamiliesByMember[memberKey] ?? []
-      if (!famList.includes(intent.family)) {
-        famList.push(intent.family)
-        fresh.authorFamiliesByMember[memberKey] = famList
-      }
-    }
+    recordAuthor(fresh, intent, sessionId)
     const expectedRevision = fresh.revision
-    // raising it would discard the check of an agent that handed over before its start was answered.
-    if (!start || state.status !== 'checking-gate') {
-      fresh.revision += 1
-    }
+    fresh.revision += 1
     fresh.updatedAt = nowIso()
     try {
-      runs.commitRun(fresh, expectedRevision, isUnnamed ? {} : { settle: settlement('bound') })
+      runs.commitRun(fresh, expectedRevision, { settle: settlement('bound') })
       return { status: 'started', sessionId }
     } catch (error) {
       if (tries >= 3 || !(error instanceof Error) || error.message !== 'stale_run_revision') {

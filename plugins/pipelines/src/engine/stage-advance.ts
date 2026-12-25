@@ -10,7 +10,6 @@ import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { sendStageFiling } from './stage-decision-filing'
-import { provesUnansweredStart } from './stage-handoff-late-results'
 import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
   applyStageProof,
@@ -19,7 +18,6 @@ import {
   type StageObservations
 } from './stage-proof'
 import { commitGateEvaluation } from './stage-transitions'
-import { noteReport } from './unconfirmed-start'
 
 export type StageAdvanceInput = {
   runId: string
@@ -68,13 +66,9 @@ function releaseGate(
 function requireConfirmedAgent(
   runs: PipelineRunStore,
   run: PipelineRunRecord,
-  { stageId, handoffId }: StageAdvanceInput
+  stageId: string
 ): void {
-  if (
-    run.oneOff &&
-    unresolvedStageLaunch(runs, run, stageId) &&
-    !provesUnansweredStart(run.stages[stageId], handoffId)
-  ) {
+  if (run.oneOff && unresolvedStageLaunch(runs, run, stageId)) {
     throw new Error(
       'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
     )
@@ -117,7 +111,7 @@ export async function advanceCurrentStage(
     releaseGate(runs, initial, stage, deps.nowIso())
     return advanceCurrentStage(deps, current()!, stage, input)
   }
-  requireConfirmedAgent(runs, initial, input)
+  requireConfirmedAgent(runs, initial, stage.id)
 
   const fetched = await scope.get(projectKey, initial.scopeId)
   const testCommands =
@@ -148,7 +142,7 @@ export async function advanceCurrentStage(
     return { outcome: 'stale-discarded', run }
   }
   // saving a launch leaves the run's revision alone, so look again now that nothing awaits.
-  requireConfirmedAgent(runs, run, input)
+  requireConfirmedAgent(runs, run, stage.id)
 
   const state = run.stages[stage.id]!
   const preRevision = run.revision
@@ -175,7 +169,6 @@ export async function advanceCurrentStage(
     state.testCommands = testCommands
   }
   state.handoffNote = input.handoffNote ?? null
-  noteReport(state, input.handoffId)
   state.status = 'checking-gate'
   run.revision += 1
   run.updatedAt = deps.nowIso()

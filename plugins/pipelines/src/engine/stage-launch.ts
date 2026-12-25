@@ -1,7 +1,7 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { WorkerAttempt } from '../replay/run-evidence'
-import { HIDDEN_REPORT_ID, sentReportId } from './reviewer-report-id'
+import { sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord } from './run-state'
 import type { EffectSettlement } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -17,6 +17,7 @@ import {
   unresolvedStageLaunch,
   type StageLaunchIntent
 } from './stage-launch-intent'
+import { sendLaunch, settleGivenUpStarts } from './stage-launch-repeat'
 import {
   fileLaunchDecision,
   prepareStageLaunch,
@@ -29,7 +30,6 @@ import {
   countAsk,
   releaseRefusedStart,
   saveStart,
-  sessionWithoutAnswer,
   START_ASK_LIMIT,
   startOf,
   unconfirmedStartBody,
@@ -89,6 +89,8 @@ export async function launchStageWorkerForRun(
     if (!member) {
       throw new Error('member_not_in_scope')
     }
+    await settleGivenUpStarts(deps, run)
+    run = unmovedRun(deps.runs, run, stage)
     const prepared = await prepareStageLaunch(deps, run, stage, input, member, checkpoint)
     if (prepared.status !== 'ready') {
       return prepared
@@ -114,14 +116,15 @@ export async function launchStageWorkerForRun(
     intent = { ...intent, attemptKey }
   }
   const mayHaveStarted = stored?.status === 'executing' || stored?.status === 'unknown'
-  const reportId = sentReportId(deps.runs, run, intent.request, deps.nowIso())
   let before: ReturnType<typeof saveStart> | undefined
   if (!usesHandoffs) {
     deps.runs.beginEffect(projectKey, operationId, STAGE_LAUNCH, intent)
   } else if (mayHaveStarted) {
     countAsk(deps.runs, run, stage.id)
   } else {
-    before = saveStart(deps.runs, run, intent, { steering, reportId, nowIso: deps.nowIso() })
+    const nowIso = deps.nowIso()
+    const reportId = sentReportId(deps.runs, run, intent.request, nowIso)
+    before = saveStart(deps.runs, run, intent, { steering, reportId, nowIso })
   }
   const settlement = (
     status: 'failed' | 'unknown',
@@ -136,15 +139,7 @@ export async function launchStageWorkerForRun(
 
   let started: Awaited<ReturnType<WorkstreamsScopePort['startWorker']>>
   try {
-    started = await deps.scope.startWorker(projectKey, {
-      ...intent.request,
-      prompt: reportId
-        ? intent.request.prompt.replaceAll(HIDDEN_REPORT_ID, reportId)
-        : intent.request.prompt,
-      expectedMembershipRevision: run.membershipRevision,
-      leaseId: initial.lease.leaseId,
-      token: initial.lease.token
-    })
+    started = await sendLaunch(deps, run, intent)
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     deps.runs.settleEffect(projectKey, settlement('unknown', 'no_answer', reason))
@@ -159,8 +154,9 @@ export async function launchStageWorkerForRun(
   }
 
   // a refusal says nothing about another ask, before this one or beside it, that got no answer.
-  const asks = startOf(deps.runs.getRun(projectKey, run.runId), intent)?.asks ?? 1
-  const isProvenUnstarted = !mayHaveStarted && asks === 1
+  const start = startOf(deps.runs.getRun(projectKey, run.runId), intent)
+  const isOnlyAsk = usesHandoffs ? start?.asks === 1 && !start.reported : true
+  const isProvenUnstarted = !mayHaveStarted && isOnlyAsk
   const refusal = settlement(isProvenUnstarted ? 'failed' : 'unknown', started.code, started.reason)
   if (isProvenUnstarted && before) {
     releaseRefusedStart(deps.runs, run, intent, before, refusal)
@@ -202,10 +198,8 @@ async function concludeWithoutAnswer(
   if (!run || !start || start.asks < START_ASK_LIMIT) {
     return null
   }
-  const session = sessionWithoutAnswer(stage, run.stages[stage.id]!, start, intent)
-  return session
-    ? bindStageSession(deps, asked.projectKey, stage, intent, session)
-    : askOwner(deps, asked, stage, unconfirmedStartBody(stage, reason))
+  const body = unconfirmedStartBody(stage, reason, start.reported === true)
+  return askOwner(deps, asked, stage, body)
 }
 
 function askOwner(

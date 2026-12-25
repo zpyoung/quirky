@@ -173,13 +173,13 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
     await f.start({ gate: { kind: 'reviewer' }, handoff: { policy: 'evidence-only' } })
     await f.handOver(0)
     await f.tickWithLostReply()
-    await f.reject(1, REJECTION)
-    await f.handOver(1)
     refuseNextStart(f)
     await f.tick()
     expect(f.stage.startingHandoff).toHaveProperty('unanswered')
     await f.tick()
     expect(f.starts[2]).toEqual(f.starts[1])
+    await f.reject(1, REJECTION)
+    await f.handOver(1)
     const reviewer = f.attempts.find(({ role }) => role === 'check')
     expect(f.attempts).toHaveLength(2)
     expect(reviewer?.attempt).toBe(1)
@@ -198,7 +198,6 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
     await f.tickWithLostReply()
     f.commit += 1
     await f.handOver(1)
-    await f.tick()
     expect(f.stage.sessions).toHaveLength(2)
     expect(launches(f).map(({ outcome, attempt }) => [outcome, attempt])).toEqual([
       ['started', 1],
@@ -210,7 +209,7 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
   })
 
   it.each(['refused', 'unknown'] as const)(
-    'asks the owner once every repeat is %s, and then starts another agent with the settings of today',
+    'asks the owner once every repeat is %s, and then asks once more before another agent starts with the settings of today',
     async (answer) => {
       const f = new OneOffPipelineRun()
       f.library.setTierOverrides(projectKey, { strong: [{ agent: 'claude', model: 'one' }] })
@@ -232,27 +231,28 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
       expect(asked).toBeLessThan(10)
       await f.answer('try-again')
       await ticks(f, 2)
-      expect(f.starts).toHaveLength(asked + 1)
+      expect(f.starts).toHaveLength(asked + 2)
+      expect(f.starts[asked]).toEqual(f.starts[1])
       expect(f.starts.at(-1)?.model).toBe('two')
       expect(f.starts.at(-1)?.operationId).not.toBe(f.starts[1]?.operationId)
       expect(roles(f)).toEqual(['work', 'work'])
       f.output = ''
       expect((await f.handOver(1)).outcome).toBe('stale-discarded')
-      expect((await f.handOver(asked)).outcome).toBe('passed')
+      expect((await f.handOver(asked + 1)).outcome).toBe('passed')
     }
   )
 
-  it('goes on without the owner when the agent reported although no repeat is answered', async () => {
+  it('counts no report of an agent that Quirky still cannot stop, and asks the owner', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ gate: { kind: 'reviewer' }, handoff: { policy: 'evidence-only' } })
     await f.handOver(0)
     await tickUnheard(f, 'unknown')
-    await f.reject(1, REJECTION)
-    await f.handOver(1)
-    await ticks(f, 10)
-    expect(f.pendingDecision).toBeUndefined()
-    expect(roles(f)).toEqual(['work', 'check', 'work'])
-    expect(f.starts.at(-1)?.prompt).toContain(REJECTION)
+    await expect(f.reject(1, REJECTION)).rejects.toThrow('stage_worker_unconfirmed')
+    await expect(f.handOver(1)).rejects.toThrow('stage_worker_unconfirmed')
+    expect(f.stage).toMatchObject({ verdicts: [], startingHandoff: { reported: true } })
+    await ticks(f, 4)
+    expect(f.pendingDecision).toMatchObject({ degradedReasons: ['start_not_confirmed'] })
+    expect(roles(f)).toEqual(['work'])
   })
 
   it.each(['passed', 'stopped', 'confirmed'] as const)(
@@ -299,8 +299,13 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
     f.workstreams.faults.failNextStartWorkerWithTimeout = true
     await f.answer('send-back', 'Rename the flag')
     await f.handOver(1)
-    await f.answer('send-back', 'Add a test')
-    expect(f.stage.sessions).toHaveLength(2)
+    f.workstreams.settleDecision({
+      scopeId: f.run.scopeId,
+      decisionId: f.pendingDecision?.decisionId ?? '',
+      optionId: 'send-back',
+      text: 'Add a test',
+      settledBy: 'owner'
+    })
     f.loseSession()
     await f.tick()
     expect(f.stage.sessions).toHaveLength(3)
@@ -322,8 +327,9 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
 })
 
 describe('the test an agent declares when a later start is not confirmed', () => {
-  const declare = (f: OneOffPipelineRun, startIndex: number, testFilePath: string) =>
-    f.engine.advanceStage(projectKey, {
+  const declare = async (f: OneOffPipelineRun, startIndex: number, testFilePath: string) => {
+    await f.admit(startIndex)
+    return f.engine.advanceStage(projectKey, {
       runId: f.runId,
       stageId: 'build',
       handoffId: f.handoffId(startIndex),
@@ -334,6 +340,7 @@ describe('the test an agent declares when a later start is not confirmed', () =>
       },
       lockedTestContents: 'process.exit(1)'
     })
+  }
 
   /** Its first agent declares a test that passes without the fix, which fails the check. */
   async function afterFirstTest() {
@@ -353,12 +360,11 @@ describe('the test an agent declares when a later start is not confirmed', () =>
     expect(f.stage.gateResults.at(-1)?.reason).toBe('missing_locked_test')
   })
 
-  it('stays declared when the start of its own agent is confirmed', async () => {
+  it('stays declared when its declaration is what confirmed the start', async () => {
     const f = await afterFirstTest()
     await f.tickWithLostReply()
     f.checkTimesOut = true
     await declare(f, 1, 'b.js')
-    await f.tick()
     expect(f.stage.sessions).toHaveLength(2)
     expect(f.stage).toMatchObject({
       declaredTest: { testFilePath: 'b.js' },
