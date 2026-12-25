@@ -135,7 +135,10 @@ describe('scenarios in requirement text', () => {
       'heading',
       'blank',
       'break',
-      ...['text', 'text', 'text', 'text'],
+      'text',
+      'text',
+      'text',
+      'text',
       'blank',
       'text',
       'break'
