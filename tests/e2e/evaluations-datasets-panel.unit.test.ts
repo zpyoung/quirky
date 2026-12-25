@@ -85,6 +85,30 @@ async function open(kind: string, profile: string, secrets = noSecretStore) {
   return callAs
 }
 
+const recordedPlan = {
+  format: 'quirky.recorded-experiment',
+  version: 1,
+  name: 'Shorter prompt',
+  purpose: 'search',
+  scope: 'pipeline',
+  intendedChange: 'Does a shorter prompt fix as much?',
+  author: { kind: 'agent', id: 'proposer' },
+  taskClass: 'review',
+  risk: 'high',
+  baseline: { id: 'long', name: 'Long prompt', setup: 'Use the long prompt.' },
+  candidates: [{ id: 'short', name: 'Short prompt', setup: 'Use the short prompt.' }],
+  sharedSettings: 'The same model.',
+  metrics: [{ id: 'hidden-tests-passed', role: 'primary', tolerance: 0.1 }],
+  constraints: ['clean-controls-pass'],
+  repetitions: 1,
+  minimumEvidence: { units: 1, maximumOmittedShare: 0 },
+  limits: { costMicros: 5_000_000 },
+  trialTimeoutMs: 600_000,
+  environment: 'macOS 26',
+  providers: 'Model 5',
+  seed: 'seed'
+}
+
 const text = () => document.body.textContent ?? ''
 const status = () => document.getElementById('status-line')?.textContent
 const buttons = () => [...document.querySelectorAll('button')]
@@ -267,6 +291,48 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
     )
     return added.reviewId
   }
+  const experiments = (action: string, input: object = {}) =>
+    owner('experiments.act', { projectKey: PROJECT, action, ...input })
+  const experimentIn = (value: unknown) =>
+    z.object({ experimentId: z.string() }).parse(value).experimentId
+  const experimentNow = (experimentId: string) =>
+    owner('experiments.read', { projectKey: PROJECT, view: 'experiment', experimentId })
+  const foldersOf = async (experimentId: string) =>
+    z
+      .object({ folders: z.array(z.object({ workspaceId: z.string() })) })
+      .parse(
+        await owner('experiments.read', { projectKey: PROJECT, view: 'folders', experimentId })
+      )
+      .folders.map(({ workspaceId }) => workspaceId)
+  /** Has one attempt's result and folders for the others. */
+  const startExperiment = async () => {
+    await owner('datasets.upload', {
+      projectKey: PROJECT,
+      uploadId: 'plan',
+      index: 0,
+      text: JSON.stringify(recordedPlan)
+    })
+    const experimentId = experimentIn(await experiments('add', { uploadId: 'plan' }))
+    const { preview } = z
+      .object({ preview: z.object({ digest: z.string() }) })
+      .parse(await experimentNow(experimentId))
+    await experiments('approve', { experimentId, shownDigest: preview.digest })
+    await experiments('open-folders', { experimentId })
+    const [workspaceId] = await foldersOf(experimentId)
+    const statement = {
+      ended: 'answered',
+      durationMs: null,
+      spend: null,
+      isNewSession: true,
+      environment: null,
+      providers: null,
+      repair: null
+    }
+    expect(
+      await experiments('take-results', { experimentId, results: [{ workspaceId, ...statement }] })
+    ).toMatchObject({ taken: 1 })
+    return experimentId
+  }
   const withDb = <T>(work: (db: DatabaseSync) => T): T => {
     const db = new DatabaseSync(join(profile, 'evaluations.db'))
     try {
@@ -286,11 +352,14 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
     )
   const files = () =>
     readdirSync(profile)
+      .filter((file) => file.startsWith('evaluations.db'))
       .map((file) => readFileSync(join(profile, file), 'latin1'))
       .join('')
   const historyIn = (stored: ReturnType<typeof tables>) =>
     Object.fromEntries(
-      Object.entries(stored).filter(([name]) => !/^(dataset|reviewer|sqlite)_/.test(name))
+      Object.entries(stored).filter(
+        ([name]) => !/^(dataset|evaluation|reviewer|sqlite)_/.test(name)
+      )
     )
 
   await act({ action: 'add-seeds' })
@@ -302,11 +371,17 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
   const publicOnly = { 'issue-1012-stale-completion': 'development' }
   await act({ action: 'freeze', partitions: publicOnly })
   const publicReview = await compare()
+  const publicExperiment = await startExperiment()
+  for (const workspaceId of await foldersOf(publicExperiment)) {
+    await experiments('close-folder', { workspaceId })
+  }
   const privateKey = caseKeyOf(await importPrivate(1))
   await admit(privateKey)
   await act({ action: 'freeze', partitions: { ...publicOnly, total: 'development' } })
   const sealedReview = await compare()
   const draftKey = caseKeyOf(await importPrivate(2))
+  const sealedExperiment = await startExperiment()
+  expect(await foldersOf(sealedExperiment)).toHaveLength(3)
   withDb((db) => {
     db.exec(`INSERT INTO observed_events VALUES ('${PROJECT}', 'event-1', 'run-1', 1, 'completed', '');
       INSERT INTO outcome_issues VALUES ('${PROJECT}', 'issue-1', 'quirky', 'SHOP-1', NULL, 1)`)
@@ -332,6 +407,9 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
   keys.clear()
   expect(await list()).toMatchObject({ problem: 'vault_key_lost' })
   expect(await list(OTHER_PROJECT)).toMatchObject({ keyIsLost: true, total: 6 })
+  expect(await owner('experiments.read', { projectKey: PROJECT, view: 'list' })).toMatchObject({
+    problem: 'vault_key_lost'
+  })
   expect(await importPrivate(3)).toMatchObject({ problem: 'vault_key_lost' })
   for (const caller of ['paired-device', 'local-cli', 'plugin']) {
     await expect(
@@ -351,19 +429,39 @@ it('deletes only what a lost key sealed, and never because the secret store canâ
 
   const after = tables()
   expect(historyIn(after)).toEqual(historyIn(before))
-  for (const gone of [privateKey, draftKey, sealedReview, '\\"kind\\":\\"sealed\\"']) {
+  for (const gone of [
+    privateKey,
+    draftKey,
+    sealedReview,
+    sealedExperiment,
+    '\\"kind\\":\\"sealed\\"'
+  ]) {
     expect(JSON.stringify(before)).toContain(gone)
     expect(JSON.stringify(after)).not.toContain(gone)
   }
   expect(files()).not.toContain('"kind":"sealed"')
   expect(after.dataset_workspaces.filter((row) => row.removed_at === null)).toEqual([])
+  expect(readdirSync(join(profile, 'attempts'))).toEqual([])
   expect((await list()).cases).toEqual(seeds)
   expect(await list(OTHER_PROJECT)).toMatchObject({ keyIsLost: false, total: 6 })
   expect(
     await owner('reviews.read', { projectKey: PROJECT, view: 'experiment', reviewId: publicReview })
   ).toMatchObject({ experiment: { state: 'finished', done: 8 } })
+  expect(await owner('experiments.read', { projectKey: PROJECT, view: 'list' })).toMatchObject({
+    folders: 0,
+    experiments: [{ experimentId: publicExperiment, state: 'attempts', done: 1 }]
+  })
 
   const added = caseKeyOf(await importPrivate(3))
   expect((await list()).cases.map(({ caseKey }) => caseKey)).toContain(added)
   expect(await act(remove)).toMatchObject({ problem: 'key_not_lost' })
-})
+
+  // A withdrawal that can't be read any more could be about what this one would still add.
+  withDb((db) =>
+    db.exec(`INSERT INTO evaluation_states VALUES
+      ('${PROJECT}', 'frontier-event', 'event-1', NULL, 1, 1, '{"kind":"sealed"}', 1, 1)`)
+  )
+  keys.clear()
+  await act(remove)
+  expect(await experimentNow(publicExperiment)).toMatchObject({ problem: 'experiment_not_found' })
+}, 60_000)
