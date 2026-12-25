@@ -264,12 +264,23 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
   expect(shown).toContain('Hidden tests passed100%')
   expect(region('Results')).toContain('Costs and times are what you entered.')
 
+  await click('Trade-offs')
+  await until(() => expect(region('Trade-offs')).toContain('Short prompt'))
+  expect(region('Trade-offs')).toContain('Development cases can’t choose a candidate.')
+  expect(region('Conditions')).toContain('Must always holdCheck “replacement-untouched” passes')
+  expect(text()).toContain('A candidate chosen from them can’t go into live use.')
+  await click('All trade-offs')
+  await click('Back to experiments')
+  await until(() => expect(text()).toContain('Shorter prompt'))
+
   evaluations.dispose?.()
   vi.resetModules()
   await start('paired-device', profile)
   await openExperiments()
   await until(() => expect(text()).toContain('only in the desktop app'))
   expect(text()).toContain('Ended1')
+  await click('Trade-offs')
+  await until(() => expect(text()).toContain('Trade-offs1'))
   expect(text()).not.toMatch(/Shorter prompt|Short prompt|attempts\//)
 }, 180_000)
 

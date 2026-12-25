@@ -38,7 +38,7 @@ import { launchTrial, settleTrial } from './trial-settlement'
 const SEND_LIFETIME_MS = 300_000
 
 type OpenRequest = { projectKey: string; operationId: string; draft: unknown }
-type ExperimentPorts = {
+export type ExperimentPorts = {
   launcher: TrialLauncher
   scorer: TrialScorer
   evaluator: Actor

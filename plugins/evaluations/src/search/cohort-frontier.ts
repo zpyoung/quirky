@@ -8,8 +8,13 @@ import {
   type ObjectiveComparison,
   type SelectionPolicy
 } from '@quirky/plugin-sdk/objective-comparison'
-import { decisionReason, toSdkMetric, type DecisionReason } from '../evidence/evidence-records'
-import { withUnknownSpread } from './search-score'
+import {
+  decisionReason,
+  toSdkMetric,
+  withUnknownSpread,
+  type Actor,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import {
   basisOf,
   frontierDigest,
@@ -90,7 +95,7 @@ function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   }
 }
 
-function isWithdrawnBy(entry: FrontierEntry, { kind, subject }: FrontierEvent): boolean {
+export function isWithdrawnBy(entry: FrontierEntry, { kind, subject }: FrontierEvent): boolean {
   return (
     subject ===
     (kind === 'provider-drift'
@@ -389,21 +394,26 @@ export function buildCohortFrontier(input: {
   }
 }
 
-/** A new record with more results. What was withdrawn before stays withdrawn. */
+/**
+ * A new record with more results. What was withdrawn before stays withdrawn. `fixedAt` is when the
+ * plan behind the new results set these rules, which may be before the first plan did.
+ */
 export function extendFrontier(
   record: FrontierRecord,
-  entries: readonly FrontierEntry[],
+  { entries, fixedAt }: { entries: readonly FrontierEntry[]; fixedAt: number },
   events: readonly FrontierEvent[],
   builtAt: number
 ): FrontierRecord {
   const settled = settledEntries([...record.entries, ...entries])
   const isKnown =
+    fixedAt >= record.rules.fixedAt &&
     settled.length === record.entries.length &&
     settled.every((entry, index) => entry === record.entries[index])
   return isKnown
     ? record
     : assemble({
         ...record,
+        rules: { ...record.rules, fixedAt: Math.min(fixedAt, record.rules.fixedAt) },
         entries: settled,
         events: eventsFor(settled, record.events, events),
         previousDigest: frontierDigest(record),
@@ -422,16 +432,10 @@ export function invalidateFrontier(record: FrontierRecord, event: FrontierEvent)
     : record
 }
 
-/** Names what goes on to final qualification. That and an approval still have to follow. */
-export function intendedCandidate(
-  record: FrontierRecord,
-  choice: SelectionPolicy,
-  frozenAt: number
-): { ok: true; intended: IntendedCandidate } | { ok: false; reasons: DecisionReason[] } {
-  const { rules, baselineDigest } = record
-  const comparison = comparisonOf(rules)
-  const early = record.advisories.filter(({ code }) => code === 'rules_fixed_after_results')
-  const problems = [
+/** Why no candidate can be named from these results, whichever one it is. */
+export function choiceProblems(record: FrontierRecord): DecisionReason[] {
+  const { rules } = record
+  return [
     // picking on the holdout would use it up as another tuning set
     ...(rules.basis.partition === 'validation'
       ? []
@@ -443,8 +447,27 @@ export function intendedCandidate(
     ...(rules.metrics.some(({ category }) => category === 'quality')
       ? []
       : [decisionReason('quality_not_compared', rules.id)]),
-    ...early
+    ...record.advisories.filter(({ code }) => code === 'rules_fixed_after_results')
   ]
+}
+
+/** Without a settled baseline nobody can say that a candidate is better than what is in use. */
+export function baselineProblems({ rows, baselineDigest }: FrontierRecord): DecisionReason[] {
+  const baseline = rows.find(({ isBaseline }) => isBaseline)
+  return baseline && MEASURED.has(baseline.standing)
+    ? []
+    : [decisionReason('baseline_not_settled', baselineDigest), ...(baseline?.reasons ?? [])]
+}
+
+/** Names what goes on to final qualification. That and an approval still have to follow. */
+export function intendedCandidate(
+  record: FrontierRecord,
+  choice: SelectionPolicy,
+  { namedBy, frozenAt }: { namedBy: Actor; frozenAt: number }
+): { ok: true; intended: IntendedCandidate } | { ok: false; reasons: DecisionReason[] } {
+  const { rules, baselineDigest } = record
+  const comparison = comparisonOf(rules)
+  const problems = choiceProblems(record)
   if (!comparison || problems.length > 0) {
     return { ok: false, reasons: problems }
   }
@@ -469,15 +492,9 @@ export function intendedCandidate(
   if (selection.id === baselineDigest) {
     return { ok: false, reasons: [decisionReason('baseline_kept', baselineDigest)] }
   }
-  const baseline = record.rows.find(({ isBaseline }) => isBaseline)
-  if (!baseline || !MEASURED.has(baseline.standing)) {
-    return {
-      ok: false,
-      reasons: [
-        decisionReason('baseline_not_settled', baselineDigest),
-        ...(baseline?.reasons ?? [])
-      ]
-    }
+  const unsettled = baselineProblems(record)
+  if (unsettled.length > 0) {
+    return { ok: false, reasons: unsettled }
   }
   const row = record.rows.find(({ configurationDigest }) => configurationDigest === selection.id)
   if (row?.standing === 'inconclusive') {
@@ -489,9 +506,11 @@ export function intendedCandidate(
       version: 1,
       frontierDigest: frontierDigest(record),
       cohort: rules.basis.cohort,
+      origin: rules.origin,
       configurationDigest: selection.id,
       selection: selection.reason,
       evidenceIds: contenders.map(({ entry }) => entry.evidenceId),
+      namedBy,
       frozenAt
     }
   }

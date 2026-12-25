@@ -14,7 +14,7 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       : t(`experiments.state.${state}`)
 
 export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open } = context
+  const { t, values, addPlan, addSample, open, openTradeoffs } = context
   return [
     el(
       'section',
@@ -25,7 +25,8 @@ export function experimentList({ experiments, folders }, reasons, context) {
         'div',
         { class: 'actions' },
         fileButton('add-experiment', t('experiments.new'), addPlan),
-        button('add-experiment-sample', t('experiments.sample'), addSample)
+        button('add-experiment-sample', t('experiments.sample'), addSample),
+        button('tradeoffs', t('tradeoffs'), openTradeoffs)
       ),
       reasons.length > 0
         ? [
@@ -62,7 +63,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
-export function experimentCounts({ counts }, { t }) {
+export function experimentCounts({ counts }, { t, openTradeoffs }) {
   return [
     el(
       'section',
@@ -74,7 +75,8 @@ export function experimentCounts({ counts }, { t }) {
           String(counts[key])
         ])
       ),
-      muted(t('experiments.onDesktop'))
+      muted(t('experiments.onDesktop')),
+      el('div', { class: 'actions' }, button('tradeoffs', t('tradeoffs'), openTradeoffs))
     )
   ]
 }
@@ -305,14 +307,17 @@ function candidateSection(candidate, context) {
   )
 }
 
-const conditionText = ({ t }, id) =>
-  id === 'clean-controls-pass'
-    ? t('experiments.cleanControls')
-    : t('experiments.check', { name: id.slice('check:'.length) })
+/** Another kind of plan may have conditions of its own, which go by their ID. */
+export function conditionText({ t }, id) {
+  if (id === 'clean-controls-pass') {
+    return t('experiments.cleanControls')
+  }
+  return id.startsWith('check:') ? t('experiments.check', { name: id.slice('check:'.length) }) : id
+}
 
 function resultsSection({ experiment, results }, context) {
-  const { t, plan } = context
-  const { unscored, candidates, arms, repairs } = results
+  const { t, plan, openTradeoffs } = context
+  const { unscored, candidates, arms, repairs, frontierId } = results
   return el(
     'section',
     { 'aria-label': t('results') },
@@ -321,6 +326,13 @@ function resultsSection({ experiment, results }, context) {
     muted(t('experiments.rangeNote', { percent: Math.round(plan.confidence * 100) })),
     unscored > 0 ? el('p', {}, t('experiments.unscored', { count: unscored })) : null,
     candidates.map((candidate) => candidateSection(candidate, context)),
+    frontierId
+      ? el(
+          'div',
+          { class: 'actions' },
+          button('tradeoffs', t('tradeoffs'), () => openTradeoffs(frontierId))
+        )
+      : null,
     table(
       t('experiments.attempts'),
       [

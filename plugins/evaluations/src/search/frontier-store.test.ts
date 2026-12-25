@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
@@ -10,6 +10,7 @@ import {
   baseline,
   C,
   D,
+  digest,
   entry,
   rules,
   specExample
@@ -21,7 +22,6 @@ import {
   publishFrontier,
   readFrontier
 } from './frontier-store'
-import { digest } from './search-scenario.fixture'
 
 const PROJECT = 'folder:/work/project'
 
@@ -57,6 +57,7 @@ const choose = (chosenId: string) => ({
   chosenId,
   incumbentId: null
 })
+const namedBy = { kind: 'user', id: 'owner' } as const
 const withdrawal = { kind: 'candidate-withdrawn', subject: B, at: 25 } as const
 const codesOf = (result: ReturnType<typeof freezeIntendedCandidate>) =>
   result.ok ? [] : result.reasons.map(({ code }) => code)
@@ -105,7 +106,9 @@ it('applies a withdrawal to frontiers and results that come after it', () => {
     expect(record.events).toEqual([withdrawal])
     expect([A, B].map((id) => standingOf(record, id))).toEqual(['frontier', 'withdrawn'])
     expect(
-      codesOf(freezeIntendedCandidate(records, key, { digest: seen, choice: choose(B) }, 32))
+      codesOf(
+        freezeIntendedCandidate(records, key, { digest: seen, choice: choose(B), namedBy }, 32)
+      )
     ).toContain('choice_no_longer_valid')
   }
   expect(current(late.key).record.previousDigest).toBeNull()
@@ -128,16 +131,38 @@ it.each([
 })
 
 it('changes no frontier when one of them can not be replaced', () => {
-  const [first, second] = [publish(), publish(specExample, 21, { id: 'frontier-2' })]
-  db.db.prepare('DELETE FROM evaluation_documents WHERE digest = ?').run(second.digest)
-  expect(() => invalidateFrontiers(records, PROJECT, withdrawal)).toThrow('frontier_missing')
+  const [first] = [publish(), publish(specExample, 21, { id: 'frontier-2' })]
+  const save = records.saveState.bind(records)
+  let saved = 0
+  vi.spyOn(records, 'saveState').mockImplementation((...args) => {
+    saved += 1
+    if (saved > 1) {
+      throw new Error('worker_stopped')
+    }
+    save(...args)
+  })
+  expect(() => invalidateFrontiers(records, PROJECT, withdrawal)).toThrow('worker_stopped')
   expect(current(first.key).digest).toBe(first.digest)
+})
+
+it('lets a damaged frontier hold up neither a withdrawal nor other results', () => {
+  const damaged = publish()
+  const other = publish(specExample, 21, { id: 'frontier-2' })
+  db.db.prepare('DELETE FROM evaluation_documents WHERE digest = ?').run(damaged.digest)
+  expect(invalidateFrontiers(records, PROJECT, withdrawal)).toEqual([other.key])
+  expect(standingOf(current(other.key).record, B)).toBe('withdrawn')
+  const again = { rules, entries: specExample, baselineDigest: BASELINE }
+  expect(publishFrontier(records, PROJECT, again, 30)).toMatchObject({
+    ok: false,
+    reasons: [{ code: 'frontier_changed_in_store' }]
+  })
+  expect(() => loadFrontier(records, damaged.key)).toThrow('frontier_missing')
 })
 
 it('names one candidate for the record that was seen, and none for a replaced one', () => {
   const { key, digest: seen } = publish()
   const freeze = (shown: string, chosenId: string, now = 30) =>
-    freezeIntendedCandidate(records, key, { digest: shown, choice: choose(chosenId) }, now)
+    freezeIntendedCandidate(records, key, { digest: shown, choice: choose(chosenId), namedBy }, now)
 
   const named = freeze(seen, B)
   expect(named).toMatchObject({ ok: true, intended: { configurationDigest: B, frozenAt: 30 } })
@@ -145,7 +170,7 @@ it('names one candidate for the record that was seen, and none for a replaced on
   expect(codesOf(freeze(seen, C))).toEqual(['intended_already_frozen'])
 
   invalidateFrontiers(records, PROJECT, withdrawal)
-  expect(current(key).intended).toBeNull()
+  expect(current(key)).toMatchObject({ intended: null, isChoiceOutdated: true })
   expect(codesOf(freeze(seen, C))).toEqual(['frontier_replaced'])
   expect(codesOf(freeze(current(key).digest, B))).toContain('choice_no_longer_valid')
   expect(freeze(current(key).digest, C)).toMatchObject({ ok: true })

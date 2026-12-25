@@ -5,6 +5,8 @@ import { experimentsPanel } from './experiments-panel.js'
 import { runValues } from './run-values.js'
 import runTexts from './translations.json'
 import experimentTexts from './translations-experiments.json'
+import frontierTexts from './translations-frontier.json'
+import outcomeTexts from './translations-outcomes.json'
 import reasonTexts from './translations-reasons.json'
 
 const host = vi.hoisted(() => ({
@@ -15,7 +17,13 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
 }))
 
 const messages = new Map(
-  Object.entries({ ...runTexts.en, ...reasonTexts.en, ...experimentTexts.en })
+  Object.entries({
+    ...runTexts.en,
+    ...outcomeTexts.en,
+    ...reasonTexts.en,
+    ...frontierTexts.en,
+    ...experimentTexts.en
+  })
 )
 const t = (key: string, values: Record<string, unknown> = {}) =>
   (messages.get(key) ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(values[name]))
@@ -126,7 +134,7 @@ const valueOf = (id: string) => {
   return control instanceof HTMLInputElement ? control.value : null
 }
 
-async function openFolderPage() {
+async function openPanel() {
   const panel = experimentsPanel({
     t,
     has,
@@ -143,6 +151,11 @@ async function openFolderPage() {
     openCase: () => {}
   })
   await panel.show()
+  return panel
+}
+
+async function openFolderPage() {
+  await openPanel()
   press('Shorter prompt')
   await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
   press('Show folders')
@@ -249,4 +262,183 @@ it('copies the whole task, the folder and the setup of each attempt', async () =
   expect(copied).toContain('How to work: Use a.')
   expect(copied).toContain('Task: Fix every caller.')
   expect(document.querySelector('textarea')).toBeNull()
+})
+
+const conditions = {
+  taskClass: 'bug-fix',
+  risk: 'low',
+  partition: 'validation',
+  dataset: { id: 'freeze', revision: 2 },
+  nature: 'measured',
+  origin: 'recorded'
+}
+const passed = {
+  id: 'hidden-tests-passed',
+  unit: 'share',
+  direction: 'maximize',
+  category: 'quality',
+  tolerance: 0,
+  limit: 0.9,
+  range: { min: 0, max: 1 }
+}
+const candidateRow = {
+  configuration: 'c1',
+  name: 'Setup b',
+  isBaseline: false,
+  standing: 'infeasible',
+  canChoose: false,
+  reasons: [{ code: 'constraint_failed', subject: 'check:builds' }],
+  beatenBy: [],
+  tiedWith: [],
+  unclearAgainst: [],
+  withdrawal: null,
+  measurements: { 'hidden-tests-passed': { value: 1, low: 1, high: 1, samples: 8 } },
+  decidedAt: 1
+}
+const measures = { metrics: [passed], constraints: ['check:builds'] }
+const tradeoffAnswers: Record<string, Record<string, unknown>> = {
+  list: {
+    count: 1,
+    frontiers: [
+      {
+        frontierId: 'f1',
+        ...conditions,
+        limited: [passed],
+        builtAt: 1,
+        candidates: 1,
+        best: 0,
+        candidate: null,
+        isChoiceOutdated: false
+      }
+    ]
+  },
+  frontier: {
+    frontierId: 'f1',
+    digest: 'd1',
+    ...conditions,
+    ...measures,
+    minimumUnits: 2,
+    providers: 'p',
+    fixedAt: 1,
+    builtAt: 1,
+    problems: [],
+    advisories: [],
+    candidate: null,
+    isChoiceOutdated: false,
+    offset: 0,
+    pageSize: 10,
+    rowCount: 1,
+    best: 0,
+    rows: [candidateRow]
+  },
+  entry: {
+    frontierId: 'f1',
+    ...conditions,
+    ...measures,
+    row: candidateRow,
+    parent: null,
+    resultCount: 1,
+    results: [
+      {
+        evidenceId: 'e1',
+        experimentId: 'one',
+        intendedChange: 'Shorter?',
+        decidedAt: 1,
+        outcome: 'rejected',
+        measurements: candidateRow.measurements,
+        constraints: [{ id: 'check:builds', status: 'failed' }],
+        coverage: null,
+        reasons: []
+      }
+    ]
+  }
+}
+/** Answers the trade-offs as the worker does, and the rest as before. */
+function withTradeoffs(asked: Record<string, unknown>[] = []) {
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    if (command !== 'frontiers.read') {
+      return invoke(command, input)
+    }
+    asked.push(input)
+    return tradeoffAnswers[String(input.view)]
+  }
+  return asked
+}
+
+it('leads from the experiments to the trade-offs, to a result and to the experiment behind it', async () => {
+  withTradeoffs()
+  await openPanel()
+  press('Trade-offs')
+  await vi.waitFor(() => expect(text()).toContain('Hidden tests passed at least 90%'))
+  press('Back to experiments')
+  await vi.waitFor(() => expect(buttons('Try the sample')).toHaveLength(1))
+
+  press('Trade-offs')
+  await vi.waitFor(() => expect(buttons('Bug fix · Risk: Low')).toHaveLength(1))
+  press('Bug fix · Risk: Low')
+  await vi.waitFor(() => expect(text()).toContain('Setup b'))
+  expect(text()).toContain('Check “builds” passes')
+  expect(text()).not.toMatch(/hidden-tests-passed|check:/)
+  press('Setup b')
+  await vi.waitFor(() => expect(buttons('Open the experiment')).toHaveLength(1))
+  press('Open the experiment')
+  await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
+  press('Back to Experiments')
+  await vi.waitFor(() => expect(buttons('Shorter prompt')).toHaveLength(1))
+})
+
+it('opens the comparison that a verdict went into, and starts from the list the next time', async () => {
+  const asked = withTradeoffs()
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    const answer = await invoke(command, input)
+    return input.view === 'experiment' && typeof answer === 'object'
+      ? {
+          ...answer,
+          results: { unscored: 0, candidates: [], arms: [], repairs: [], frontierId: 'f1' }
+        }
+      : answer
+  }
+  const panel = await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
+  press('Trade-offs')
+  await vi.waitFor(() => expect(text()).toContain('Hidden tests passed at least 90%'))
+  expect(asked).toMatchObject([{ view: 'frontier', frontierId: 'f1' }])
+
+  panel.reset()
+  await panel.show()
+  expect(buttons('Shorter prompt')).toHaveLength(1)
+  press('Trade-offs')
+  await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ view: 'list' }))
+})
+
+it('doesn’t draw an experiment over the trade-offs when its answer comes late', async () => {
+  withTradeoffs()
+  const { invoke } = host
+  let answer = () => {}
+  await openPanel()
+  const openTradeoffs = buttons('Trade-offs')[0]
+  host.invoke = async (command, input) => {
+    if (input.view === 'experiment') {
+      await new Promise<void>((resolve) => (answer = resolve))
+    }
+    return invoke(command, input)
+  }
+  press('Shorter prompt')
+  openTradeoffs.click()
+  await vi.waitFor(() => expect(buttons('Bug fix · Risk: Low')).toHaveLength(1))
+  answer()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(buttons('Bug fix · Risk: Low')).toHaveLength(1)
+  expect(text()).not.toContain('Open folders in other projects')
+})
+
+it('gives a paired device a way to the number of trade-offs', async () => {
+  host.invoke = async (command) =>
+    command === 'frontiers.read' ? { count: 7 } : { counts: { open: 0, ended: 1, folders: 0 } }
+  await openPanel()
+  press('Trade-offs')
+  await vi.waitFor(() => expect(text()).toContain('Trade-offs7'))
 })

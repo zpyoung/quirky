@@ -3,12 +3,13 @@ import { experimentsPanel } from './experiments-panel.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import experimentTexts from './translations-experiments.json'
+import frontierTexts from './translations-frontier.json'
 import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
 import verificationTexts from './translations-verification.json'
 
 /** Texts that more than one section shows. */
-export const SHARED_TEXTS = [reasonTexts]
+export const SHARED_TEXTS = [reasonTexts, frontierTexts]
 
 /**
  * The tabs after Runs, in their order. `panel(parts)` returns `show(focus)`, `reset(opened)` and,

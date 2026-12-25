@@ -1,8 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { decisionReason } from '../evidence/evidence-records'
-import { publishSettled } from '../search/frontier-publishing'
+import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
 import type { BackgroundStep } from '../section-commands'
 import {
   attemptHostFolders,
@@ -22,9 +21,8 @@ import {
   type AttemptRecording,
   type RecordedStore
 } from './attempt-recording'
-import { frontierRulesOf } from './experiment-approval'
 import { changeExperiment, foldOrThrow } from './experiment-run'
-import { advanceExperiment } from './experiment-runner'
+import { advanceExperiment, type ExperimentPorts } from './experiment-runner'
 import {
   forgetTestPasses,
   HIDDEN_TESTS,
@@ -140,13 +138,20 @@ async function pass(
     }
     return last.recording
   }
-  const ports = {
+  const ports: ExperimentPorts = {
     launcher: recordedLauncher(find),
     scorer: hiddenTestScorer(store, approved, find, startTests),
     evaluator: HIDDEN_TESTS,
-    onDecided: (verdicts: readonly EvaluationVerdict[], now: number) => {
-      const rules = frontierRulesOf(records, run.frozen, now)
-      verdicts.forEach((verdict) => publishSettled(records, projectKey, verdict, rules, now))
+    onDecided: (verdicts, now) => {
+      const rules = frontierRulesFrom(run.frozen.plan, value.approval?.at ?? now)
+      for (const verdict of verdicts) {
+        const published = publishSettled(records, projectKey, verdict, rules, now)
+        if (!published.ok) {
+          // The verdict stays, because a comparison that can't take it must not undo it.
+          const codes = published.reasons.map(({ code }) => code).join(' ')
+          console.error('Could not add a verdict to the trade-offs', experimentId, codes)
+        }
+      }
     }
   }
   if ((await advanceExperiment(records, ports, run.key, clock)) === 'closed') {

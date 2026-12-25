@@ -40,10 +40,11 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   // Tests go on by themselves only when the job and its command are both in the packed manifest.
   const { commands, jobs, panelCommands } = manifest.contributes
   assert.ok(jobs.some(({ id, command }) => id === 'evaluations.work' && command === 'work.tick'))
-  for (const id of ['experiments.read', 'experiments.act', 'work.tick']) {
+  const forPanel = ['experiments.read', 'experiments.act', 'frontiers.read', 'frontiers.act']
+  for (const id of [...forPanel, 'work.tick']) {
     assert.ok(commands.some((command) => command.id === id))
   }
-  for (const id of ['experiments.read', 'experiments.act']) {
+  for (const id of forPanel) {
     assert.ok(panelCommands.some((command) => command.id === id))
   }
 

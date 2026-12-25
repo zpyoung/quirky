@@ -23,6 +23,20 @@ const { contributes } = z
 const foldersSchema = z.object({
   folders: z.array(z.object({ workspaceId: z.string(), arm: z.string(), path: z.string() }))
 })
+const frontierSchema = z.object({
+  digest: z.string(),
+  origin: z.string(),
+  problems: z.array(z.unknown()),
+  candidate: z.object({ name: z.string(), namedBy: z.string() }).nullable(),
+  rows: z.array(
+    z.object({
+      configuration: z.string(),
+      name: z.string(),
+      standing: z.string(),
+      canChoose: z.boolean()
+    })
+  )
+})
 const experimentSchema = z.object({
   experiment: z.object({ state: z.string(), done: z.number(), folders: z.number() }),
   preview: z.object({ digest: z.string(), reasons: z.array(z.unknown()) }).nullable(),
@@ -36,7 +50,8 @@ const experimentSchema = z.object({
           leftOut: z.array(z.object({ code: z.string(), count: z.number() }))
         })
       ),
-      arms: z.array(z.object({ armId: z.string(), planned: z.number(), timedOut: z.number() }))
+      arms: z.array(z.object({ armId: z.string(), planned: z.number(), timedOut: z.number() })),
+      frontierId: z.string().nullable()
     })
     .nullable()
 })
@@ -114,7 +129,8 @@ async function tick() {
   await send('work.tick', { lease: { jobId: 'evaluations.work', token: 'token' } })
 }
 
-async function freezeCases(families: readonly string[]) {
+async function freezeCases(families: readonly string[], partition = 'development') {
+  const caseKeys: string[] = []
   for (const family of families) {
     const added = await send('datasets.act', {
       action: 'import',
@@ -123,11 +139,13 @@ async function freezeCases(families: readonly string[]) {
     const { caseKey, revision } = z
       .object({ caseKey: z.string(), revision: z.number() })
       .parse(added)
+    caseKeys.push(caseKey)
     await send('datasets.act', { action: 'verify', caseKey, revision })
     await send('datasets.act', { action: 'admitted', caseKey, revision, note: 'Read it.' })
   }
-  const partitions = Object.fromEntries(families.map((family) => [family, 'development']))
+  const partitions = Object.fromEntries(families.map((family) => [family, partition]))
   await send('datasets.act', { action: 'freeze', partitions })
+  return caseKeys
 }
 
 async function approve(change: Record<string, unknown>) {
@@ -158,6 +176,20 @@ const said = ({ workspaceId, arm: used }: Folder) => ({
   })
 })
 
+async function makeAttempts(experimentId: string) {
+  for (;;) {
+    await act({ action: 'open-folders', experimentId })
+    const folders = await foldersOf(experimentId)
+    if (folders.length === 0) {
+      return
+    }
+    await Promise.all(folders.map(work))
+    expect(
+      await act({ action: 'take-results', experimentId, results: folders.map(said) })
+    ).toMatchObject({ taken: folders.length, refused: [] })
+  }
+}
+
 it('judges a cheaper candidate that breaks a check, one that changes nothing and one that runs out of time, across restarts', async () => {
   await freezeCases(FAMILIES)
   const experimentId = await approve({
@@ -177,17 +209,7 @@ it('judges a cheaper candidate that breaks a check, one that changes nothing and
   expect((await foldersOf(experimentId)).map(({ workspaceId }) => workspaceId)).toEqual(
     others.map(({ workspaceId }) => workspaceId)
   )
-  for (;;) {
-    const folders = await foldersOf(experimentId)
-    if (folders.length === 0) {
-      break
-    }
-    await Promise.all(folders.map(work))
-    expect(
-      await act({ action: 'take-results', experimentId, results: folders.map(said) })
-    ).toMatchObject({ taken: folders.length, refused: [] })
-    await act({ action: 'open-folders', experimentId })
-  }
+  await makeAttempts(experimentId)
   await tick()
   await startWorker()
   await tick()
@@ -204,6 +226,61 @@ it('judges a cheaper candidate that breaks a check, one that changes nothing and
   ])
   expect(results?.candidates.every(({ leftOut }) => leftOut.length === 0)).toBe(true)
   expect(results?.arms.find(({ armId }) => armId === 'slow')).toMatchObject({ timedOut: 8 })
+}, 120_000)
+
+it('puts settled verdicts into the trade-offs once, where a person names a candidate that an erased case withdraws', async () => {
+  const [caseKey] = await freezeCases(FAMILIES, 'validation')
+  const experimentId = await approve({
+    purpose: 'shortlist',
+    baseline: { ...arm('cheaper'), name: 'In use' },
+    candidates: [{ ...arm('careful'), name: 'Careful prompt' }],
+    constraints: ['check:right'],
+    metrics: [
+      { id: 'hidden-tests-passed', role: 'primary', tolerance: 0.1 },
+      { id: 'cost', role: 'observed', tolerance: 0 }
+    ],
+    confidence: 0.8
+  })
+  await makeAttempts(experimentId)
+  expect(await send('frontiers.read', { view: 'list' })).toEqual({ count: 0, frontiers: [] })
+  await tick()
+  await tick()
+  const { results } = await read(experimentId)
+  expect(results?.candidates).toMatchObject([{ armId: 'careful', outcome: 'eligible' }])
+  const frontierId = results?.frontierId
+  expect(await send('frontiers.read', { view: 'list' })).toMatchObject({
+    count: 1,
+    frontiers: [{ frontierId, best: 1, candidates: 1 }]
+  })
+  const frontier = async () =>
+    frontierSchema.parse(await send('frontiers.read', { view: 'frontier', frontierId }))
+
+  const shown = await frontier()
+  // The rules were set at the approval, so they can't have been chosen to suit the results.
+  expect(shown).toMatchObject({ origin: 'recorded', problems: [], candidate: null })
+  expect(shown.rows.map(({ name, standing, canChoose }) => [name, standing, canChoose])).toEqual([
+    ['In use', 'infeasible', false],
+    ['Careful prompt', 'frontier', true]
+  ])
+  const [, { configuration: choice }] = shown.rows
+  expect(
+    await send('frontiers.read', { view: 'entry', frontierId, configuration: choice })
+  ).toMatchObject({ results: [{ experimentId }] })
+  const name = { action: 'name-candidate', frontierId, digest: shown.digest, choice }
+  expect(await send('frontiers.act', name)).toEqual({ ok: true })
+
+  await startWorker()
+  await tick()
+  await tick()
+  const later = await frontier()
+  expect(later.digest).toBe(shown.digest)
+  expect(later.candidate).toEqual({ name: 'Careful prompt', namedBy: 'owner' })
+
+  await send('datasets.act', { action: 'withdraw', caseKey, note: 'It was wrong.' })
+  const erased = await frontier()
+  expect(erased.candidate).toBeNull()
+  expect(erased.rows.map(({ standing }) => standing)).toEqual(['withdrawn', 'withdrawn'])
+  expect(await send('frontiers.act', { ...name, digest: erased.digest })).toHaveProperty('reasons')
 }, 120_000)
 
 it('says that a small sample decides nothing', async () => {

@@ -15,10 +15,10 @@ import {
   sha256Schema,
   tokenSchema,
   toSdkMetric,
+  withUnknownSpread,
   type Actor,
   type DecisionReason,
-  type EvaluationMetric,
-  type Measurement
+  type EvaluationMetric
 } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 
@@ -78,20 +78,6 @@ function hasMinimumUnits(objective: SearchObjective, score: DevelopmentScore): b
       ({ id }) =>
         Object.hasOwn(measurements, id) && (measurements[id].samples ?? 0) >= objective.minimumUnits
     )
-}
-
-/** The SDK takes a value without a recorded spread as exact. Here it supports nothing. */
-export function withUnknownSpread(
-  measurements: Readonly<Record<string, Measurement>>
-): Record<string, Measurement> {
-  return Object.fromEntries(
-    Object.entries(measurements).map(([id, measurement]) => [
-      id,
-      measurement.value !== null && measurement.uncertainty === null
-        ? { ...measurement, uncertainty: { low: null, high: null } }
-        : measurement
-    ])
-  )
 }
 
 /** The ID is the configuration digest. */

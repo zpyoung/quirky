@@ -6,8 +6,6 @@ import {
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
-import { frontierRulesSchema, type FrontierRules } from '../search/frontier-records'
-import type { EvaluationRecords } from '../records/evaluation-records'
 import {
   loadRecorded,
   recordedKey,
@@ -27,8 +25,6 @@ import {
   type RecordedCase,
   type RecordedPlan
 } from './recorded-plan'
-
-const FRONTIER_RULES = 'frontier-rules'
 
 /** What the person who approves has to see, because it can't change afterwards. */
 export type PlanPreview = {
@@ -63,33 +59,6 @@ export function evaluatorCases(
     }))
 }
 
-/** Reused by every later plan with the same conditions, so that their results share a frontier. */
-export function frontierRulesOf(
-  records: EvaluationRecords,
-  { plan }: FrozenPlan,
-  now: number
-): FrontierRules {
-  const { basis, nature, metrics, constraints, minimumEvidence } = plan
-  const shared = {
-    basis,
-    nature,
-    metrics: metrics.map(({ definition }) => definition),
-    constraints,
-    minimumUnits: minimumEvidence.units
-  }
-  const id = `recorded-${canonicalDigest(FRONTIER_RULES, shared).slice(0, 40)}`
-  const key = { projectKey: basis.cohort.projectKey, kind: FRONTIER_RULES, stateId: id }
-  const rules: FrontierRules = {
-    version: 1,
-    id,
-    ...shared,
-    uncertainty: 'supported-only',
-    fixedAt: now
-  }
-  records.openState(key, { documentDigest: null, state: rules, at: now })
-  return frontierRulesSchema.parse(records.state(key)?.state)
-}
-
 /** Call it in a transaction: it registers the cases, which can't be taken back on its own. */
 function openPlan(
   { datasets, records, projectKey }: RecordedStore,
@@ -121,9 +90,6 @@ function openPlan(
   )
   const opened = result.ok ? openRun(records, result.key) : null
   const frozen = opened?.run.frozen ?? null
-  if (frozen) {
-    frontierRulesOf(records, frozen, now)
-  }
   return {
     digest: planDigest(file, dataset, cases),
     cases: cases.length,

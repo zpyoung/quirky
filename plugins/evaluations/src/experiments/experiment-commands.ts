@@ -5,6 +5,7 @@ import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason, type Actor } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
+import { frontierIdOf } from '../search/frontier-publishing'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
   attemptPlan,
@@ -130,7 +131,13 @@ function resultsOf(store: RecordedStore, wanted: string) {
     stateId: wanted
   })
   const results = opened && experimentResults(opened.run, opened.stored)
-  return results && { ...results, repairs: repairResults(store, wanted, opened.run, opened.stored) }
+  return (
+    results && {
+      ...results,
+      repairs: repairResults(store, wanted, opened.run, opened.stored),
+      frontierId: frontierIdOf(store.records, store.projectKey, opened.run.frozen.plan)
+    }
+  )
 }
 
 async function readExperiment(store: RecordedStore, wanted: string) {

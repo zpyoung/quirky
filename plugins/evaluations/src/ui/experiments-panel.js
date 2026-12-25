@@ -1,6 +1,7 @@
 import { emptyStatement, folderList, foldersPage, statementOf } from './attempt-folders-view.js'
 import { copyText } from './copy-text.js'
 import { experimentCounts, experimentList, experimentPage } from './experiment-view.js'
+import { frontierPanel } from './frontier-panel.js'
 import { panelRequests } from './panel-requests.js'
 
 const LOOK_AGAIN_MS = 2000
@@ -11,8 +12,8 @@ const LOOK_AGAIN_MS = 2000
  */
 export function experimentsPanel(parts) {
   const { t, state, say, draw, explain } = parts
-  /** @type {{ experimentId: string | null, inFolders: boolean }} */
-  const start = { experimentId: null, inFolders: false }
+  /** @type {{ experimentId: string | null, inFolders: boolean, inTradeoffs: boolean }} */
+  const start = { experimentId: null, inFolders: false, inTradeoffs: false }
   const view = { ...start }
   /** @type {Map<string, ReturnType<typeof emptyStatement>>} */
   const drafts = new Map()
@@ -25,12 +26,25 @@ export function experimentsPanel(parts) {
   let following = null
   const { call, complain, upload } = panelRequests(parts)
   const isShown = (experimentId) =>
-    state.section === 'experiments' && view.experimentId === experimentId && !view.inFolders
+    state.section === 'experiments' &&
+    view.experimentId === experimentId &&
+    !view.inFolders &&
+    !view.inTradeoffs
 
   function navigate(changes, focus) {
     refusal = []
     Object.assign(view, changes)
     show(focus).catch(explain)
+  }
+
+  const tradeoffs = frontierPanel({
+    ...parts,
+    back: () => navigate({ ...start }, 'tradeoffs'),
+    openExperiment: (experimentId) => navigate({ ...start, experimentId }, 'heading')
+  })
+  function openTradeoffs(opened) {
+    tradeoffs.reset(opened)
+    navigate({ ...start, inTradeoffs: true }, 'heading')
   }
 
   /** Returns null once it has explained why the worker refused. */
@@ -224,6 +238,7 @@ export function experimentsPanel(parts) {
         scoreAvailable: only('score-available'),
         cancel: only('cancel'),
         remove: only('cancel'),
+        openTradeoffs: (frontierId) => openTradeoffs({ frontierId }),
         back: () => navigate({ ...start }, `experiment:${experimentId}`)
       })
     }
@@ -232,14 +247,19 @@ export function experimentsPanel(parts) {
           ...parts,
           addSample: () => begin({ action: 'add-sample' }),
           addPlan: (file) => void addFromFile(file).catch(explain),
-          open: (wanted) => navigate({ ...start, experimentId: wanted }, 'heading')
+          open: (wanted) => navigate({ ...start, experimentId: wanted }, 'heading'),
+          openTradeoffs: () => openTradeoffs()
         })
-      : experimentCounts(data, parts)
+      : experimentCounts(data, { ...parts, openTradeoffs: () => openTradeoffs() })
   }
 
   /** Anything asked for later wins. */
   async function show(focus, mayFollow = true) {
     const current = (version += 1)
+    if (view.inTradeoffs) {
+      await tradeoffs.show(focus)
+      return
+    }
     const data = await call('experiments.read', request())
     if (current !== version || state.section !== 'experiments') {
       return
@@ -260,6 +280,7 @@ export function experimentsPanel(parts) {
     show,
     reset() {
       Object.assign(view, start)
+      tradeoffs.reset()
       refusal = []
     }
   }

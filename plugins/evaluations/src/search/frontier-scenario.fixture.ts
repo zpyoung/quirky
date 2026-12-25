@@ -1,6 +1,6 @@
 import type { FrontierEntry, FrontierRules } from './frontier-records'
-import { digest } from './search-scenario.fixture'
 
+export const digest = (character: string): string => character.repeat(64)
 const revision = (id: string, character: string) => ({ id, revision: 1, digest: digest(character) })
 const metric = { tolerance: 0, limit: null, range: null }
 export const rules: FrontierRules = {
@@ -16,6 +16,7 @@ export const rules: FrontierRules = {
     resourceLimits: digest('6')
   },
   nature: 'measured',
+  origin: 'launched',
   metrics: [
     {
       ...metric,
@@ -56,6 +57,7 @@ export const entry = (
     evidenceDigest: digest('8'),
     basis: rules.basis,
     nature: 'measured',
+    origin: 'launched',
     outcome: 'eligible',
     startedAt: 6,
     decidedAt: 10,

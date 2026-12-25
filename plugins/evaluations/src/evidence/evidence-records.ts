@@ -154,6 +154,20 @@ export function toSdkMetric(metric: EvaluationMetric): MetricDefinition {
   return { id, unit, direction, tolerance, limit }
 }
 
+/** The SDK takes a value without a recorded spread as exact. Compared through this, it supports nothing. */
+export function withUnknownSpread(
+  measurements: Readonly<Record<string, Measurement>>
+): Record<string, Measurement> {
+  return Object.fromEntries(
+    Object.entries(measurements).map(([id, measurement]) => [
+      id,
+      measurement.value !== null && measurement.uncertainty === null
+        ? { ...measurement, uncertainty: { low: null, high: null } }
+        : measurement
+    ])
+  )
+}
+
 export function isCompleteQuality(
   quality: z.infer<typeof evidenceQualitySchema> | 'none'
 ): boolean {

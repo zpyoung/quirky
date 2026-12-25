@@ -1,7 +1,12 @@
 import type { SelectionPolicy } from '@quirky/plugin-sdk/objective-comparison'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import { decisionReason, sha256Schema, type DecisionReason } from '../evidence/evidence-records'
+import {
+  decisionReason,
+  sha256Schema,
+  type Actor,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import {
   buildCohortFrontier,
@@ -15,19 +20,20 @@ import {
   frontierEntrySchema,
   frontierEventSchema,
   frontierRecordSchema,
-  frontierRulesDigest,
+  frontierRulesKey,
   intendedCandidateDigest,
   intendedCandidateSchema,
   storedFrontierSchema,
   type FrontierEvent,
   type FrontierRecord,
+  type FrontierRules,
   type IntendedCandidate
 } from './frontier-records'
 
 const FRONTIER_DOCUMENT = 'frontier'
 const ENTRY_DOCUMENT = 'frontier-entry'
 const INTENDED_DOCUMENT = 'intended-candidate'
-const STATE_KIND = 'frontier'
+export const FRONTIER = 'frontier'
 /** One never-changing state for each withdrawal, because documents can't be listed. */
 const EVENT_KIND = 'frontier-event'
 
@@ -82,6 +88,36 @@ function currentFrontier(records: EvaluationRecords, key: StateKey): Current | n
     throw new Error('frontier_missing')
   }
   return { state, revision: stored.revision, record }
+}
+
+/** A stored one that no longer matches its digest, or lacks a part. */
+export function isDamaged(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    ['frontier_changed_in_store', 'frontier_missing'].includes(error.message)
+  )
+}
+
+/** For work that has to go on without the damaged one, such as a verdict or erasing a case. */
+function currentOrDamaged(records: EvaluationRecords, key: StateKey): Current | null | 'damaged' {
+  try {
+    return currentFrontier(records, key)
+  } catch (error) {
+    if (isDamaged(error)) {
+      return 'damaged'
+    }
+    throw error
+  }
+}
+
+/** Equal rules and an equal baseline always lead to the same one. */
+export function frontierKey(
+  projectKey: string,
+  rules: FrontierRules,
+  baselineDigest: string
+): StateKey {
+  const identity = canonicalDigest('frontier', [frontierRulesKey(rules), baselineDigest])
+  return { projectKey, kind: FRONTIER, stateId: `frontier_${identity.slice(0, 40)}` }
 }
 
 function putFrontier(
@@ -147,16 +183,18 @@ export function publishFrontier(
       return refuse('frontier_malformed', frontier.rules.id)
     }
     const { rules, baselineDigest, entries } = frontier
-    const identity = canonicalDigest('frontier', [frontierRulesDigest(rules), baselineDigest])
-    const key = { projectKey, kind: STATE_KIND, stateId: `frontier_${identity.slice(0, 40)}` }
-    const current = currentFrontier(records, key)
+    const key = frontierKey(projectKey, rules, baselineDigest)
+    const current = currentOrDamaged(records, key)
+    if (current === 'damaged') {
+      return refuse('frontier_changed_in_store', key.stateId)
+    }
     if (current === null) {
       const digest = putFrontier(records, projectKey, frontier, null, now)
       const state: FrontierState = { version: 1, currentDigest: digest, intended: {} }
       records.openState(key, { documentDigest: null, state, at: now })
       return { ok: true, key, digest }
     }
-    const next = extendFrontier(current.record, entries, events, now)
+    const next = extendFrontier(current.record, { entries, fixedAt: rules.fixedAt }, events, now)
     replaceFrontier(records, key, current, next, now)
     return { ok: true, key, digest: frontierDigest(next) }
   })
@@ -179,10 +217,11 @@ export function invalidateFrontiers(
       { projectKey, kind: EVENT_KIND, stateId: `event_${identity}` },
       { documentDigest: null, state: event, at }
     )
-    return records.openStates(projectKey, STATE_KIND).filter((key) => {
-      const current = currentFrontier(records, key)
+    return records.openStates(projectKey, FRONTIER).filter((key) => {
+      const current = currentOrDamaged(records, key)
       return (
         current !== null &&
+        current !== 'damaged' &&
         replaceFrontier(records, key, current, invalidateFrontier(current.record, event), at)
       )
     })
@@ -200,18 +239,27 @@ function intendedFor(
   return intendedCandidateSchema.nullable().parse(document)
 }
 
-export function loadFrontier(
-  records: EvaluationRecords,
-  key: StateKey
-): { digest: string; record: FrontierRecord; intended: IntendedCandidate | null } | null {
+export type LoadedFrontier = {
+  digest: string
+  record: FrontierRecord
+  intended: IntendedCandidate | null
+  /** Somebody named a candidate, and then other results came in. It has to be named again. */
+  isChoiceOutdated: boolean
+}
+
+export function loadFrontier(records: EvaluationRecords, key: StateKey): LoadedFrontier | null {
   const current = currentFrontier(records, key)
-  return (
-    current && {
-      digest: current.state.currentDigest,
-      record: current.record,
-      intended: intendedFor(records, key, current.state)
-    }
-  )
+  if (current === null) {
+    return null
+  }
+  const { state, record } = current
+  const intended = intendedFor(records, key, state)
+  return {
+    digest: state.currentDigest,
+    record,
+    intended,
+    isChoiceOutdated: intended === null && Object.keys(state.intended).length > 0
+  }
 }
 
 /**
@@ -221,7 +269,7 @@ export function loadFrontier(
 export function freezeIntendedCandidate(
   records: EvaluationRecords,
   key: StateKey,
-  { digest, choice }: { digest: string; choice: SelectionPolicy },
+  { digest, choice, namedBy }: { digest: string; choice: SelectionPolicy; namedBy: Actor },
   now: number
 ): { ok: true; intended: IntendedCandidate } | Refusal {
   return records.transaction(() => {
@@ -234,14 +282,14 @@ export function freezeIntendedCandidate(
       return refuse('frontier_replaced', state.currentDigest)
     }
     const earlier = intendedFor(records, key, state)
-    const named = intendedCandidate(record, choice, earlier?.frozenAt ?? now)
+    const named = intendedCandidate(record, choice, { namedBy, frozenAt: now })
     if (!named.ok) {
       return named
     }
     const intendedDigest = intendedCandidateDigest(named.intended)
     if (earlier !== null) {
-      return intendedCandidateDigest(earlier) === intendedDigest
-        ? named
+      return earlier.configurationDigest === named.intended.configurationDigest
+        ? { ok: true, intended: earlier }
         : refuse('intended_already_frozen', earlier.configurationDigest)
     }
     records.putDocument(key.projectKey, INTENDED_DOCUMENT, intendedDigest, named.intended, now)

@@ -2,13 +2,14 @@ import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
 import { configurationDigest, type CandidateRef } from '../evidence/evidence-records'
 import { searchObjectiveSchema, type SearchObjective } from '../evidence/search-objective'
 import type { DevelopmentScore } from './search-score'
+import { digest } from './frontier-scenario.fixture'
 import { planDispatch } from './parallel-dispatch'
 import type { OperationUsage } from './search-budget'
 import { foldSearch, openSearch, type SearchEvent } from './search-fold'
 import type { SearchInputs } from './search-outcome'
 import type { SearchState } from './search-state'
 
-export const digest = (character: string): string => character.repeat(64)
+export { digest }
 
 const revision = (id: string, content: string) => ({ id, revision: 1, digest: content })
 

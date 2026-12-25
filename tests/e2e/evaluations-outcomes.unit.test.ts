@@ -23,7 +23,8 @@ const COMMIT = 'c'.repeat(40)
 const host = vi.hoisted(() => ({
   invoke: async (_command: string, _input: unknown): Promise<unknown> => null
 }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({
+vi.mock('@quirky/plugin-sdk/panel', async (load) => ({
+  ...(await load<object>()),
   invoke: (command: string, input: unknown) => host.invoke(command, input),
   onPanelShown: () => {},
   onPanelSlot: () => {},

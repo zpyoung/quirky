@@ -4,9 +4,11 @@ import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   armResultSchema,
   evaluationVerdictDigest,
+  trialOriginSchema,
   type EvaluationVerdict
 } from '../evidence/evaluation-verdict'
 import {
+  actorSchema,
   comparisonBasis,
   decisionReasonSchema,
   epochMsSchema,
@@ -14,8 +16,7 @@ import {
   metricDefinitionSchema,
   sha256Schema,
   taskCohortSchema,
-  tokenSchema,
-  type EvidenceBasis
+  tokenSchema
 } from '../evidence/evidence-records'
 
 const natureSchema = z.enum(['measured', 'simulated'])
@@ -26,6 +27,7 @@ export const frontierRulesSchema = z.strictObject({
   id: tokenSchema,
   basis: evidenceBasisSchema,
   nature: natureSchema,
+  origin: trialOriginSchema,
   metrics: z.array(metricDefinitionSchema).min(1).max(16),
   constraints: z.array(tokenSchema).min(1).max(32),
   /** Independent units that every quality or limited metric needs. */
@@ -39,6 +41,7 @@ export const frontierEntrySchema = z.strictObject({
   evidenceDigest: sha256Schema,
   basis: evidenceBasisSchema,
   nature: natureSchema,
+  origin: trialOriginSchema,
   /** What the evaluation concluded. Only an `eligible` one ranks. */
   outcome: z.enum(['eligible', 'rejected', 'inconclusive']),
   startedAt: epochMsSchema,
@@ -52,7 +55,10 @@ export const frontierEventSchema = z.strictObject({
   kind: z.enum(['provider-drift', 'dataset-withdrawn', 'candidate-withdrawn']),
   /** Digest of the providers, dataset or configuration whose results no longer count. */
   subject: sha256Schema,
-  at: epochMsSchema
+  at: epochMsSchema,
+  /** Who withdrew it and why. Absent when Quirky did it, because a case was erased. */
+  by: actorSchema.optional(),
+  note: z.string().min(1).max(2000).optional()
 })
 
 export type FrontierRules = z.infer<typeof frontierRulesSchema>
@@ -106,9 +112,12 @@ export const intendedCandidateSchema = z.strictObject({
   version: z.literal(1),
   frontierDigest: sha256Schema,
   cohort: taskCohortSchema,
+  /** With `recorded` results it can't go on to live use. */
+  origin: trialOriginSchema,
   configurationDigest: sha256Schema,
   selection: tokenSchema,
   evidenceIds: z.array(tokenSchema),
+  namedBy: actorSchema,
   frozenAt: epochMsSchema
 })
 
@@ -121,6 +130,23 @@ export type IntendedCandidate = z.infer<typeof intendedCandidateSchema>
 
 export function frontierRulesDigest(rules: FrontierRules): string {
   return canonicalDigest('frontier-rules', rules)
+}
+
+/**
+ * The same for equal rules, whenever they were fixed and whatever the dataset is called. Otherwise a
+ * repeated experiment would get a comparison of its own, without the results it contradicts.
+ */
+export function frontierRulesKey(rules: Omit<FrontierRules, 'fixedAt'>): string {
+  const { version, id, metrics, constraints, minimumUnits, uncertainty } = rules
+  return canonicalDigest('frontier-rules-key', {
+    version,
+    id,
+    basis: basisOf(rules),
+    metrics,
+    constraints,
+    minimumUnits,
+    uncertainty
+  })
 }
 
 export function frontierEntryDigest(entry: FrontierEntry): string {
@@ -145,6 +171,7 @@ export function frontierEntriesFrom(
     evidenceDigest: evaluationVerdictDigest(verdict),
     basis: verdict.basis,
     nature: verdict.nature,
+    origin: verdict.origin,
     outcome: verdict.outcome,
     startedAt: verdict.startedAt,
     decidedAt: verdict.decidedAt,
@@ -168,7 +195,7 @@ export function frontierEntriesFrom(
 
 /** Results that may share a frontier. Any unrecorded condition leaves a result `ungrouped`. */
 export function groupByConditions(entries: readonly FrontierEntry[]): {
-  groups: { basis: EvidenceBasis; nature: FrontierEntry['nature']; entries: FrontierEntry[] }[]
+  groups: (Pick<FrontierEntry, 'basis' | 'nature' | 'origin'> & { entries: FrontierEntry[] })[]
   ungrouped: FrontierEntry[]
 } {
   const groups = new Map<string, FrontierEntry[]>()
@@ -185,6 +212,7 @@ export function groupByConditions(entries: readonly FrontierEntry[]): {
     groups: [...groups.values()].map((group) => ({
       basis: group[0].basis,
       nature: group[0].nature,
+      origin: group[0].origin,
       entries: group
     })),
     ungrouped
@@ -193,7 +221,8 @@ export function groupByConditions(entries: readonly FrontierEntry[]): {
 
 export function basisOf({
   basis,
-  nature
-}: Pick<FrontierEntry, 'basis' | 'nature'>): Record<string, string | null> {
-  return { ...comparisonBasis(basis), nature }
+  nature,
+  origin
+}: Pick<FrontierEntry, 'basis' | 'nature' | 'origin'>): Record<string, string | null> {
+  return { ...comparisonBasis(basis), nature, origin }
 }

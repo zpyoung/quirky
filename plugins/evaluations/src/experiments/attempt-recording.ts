@@ -68,13 +68,19 @@ export function recordedStore(datasets: RecordedStore['datasets']): RecordedStor
   return { datasets, records: openRecords(store, datasets.vault), projectKey }
 }
 
-export const recordedKey = ({ projectKey }: RecordedStore, stateId: string): StateKey => ({
+export const recordedKey = (
+  { projectKey }: Pick<RecordedStore, 'projectKey'>,
+  stateId: string
+): StateKey => ({
   projectKey,
   kind: RECORDED_EXPERIMENT,
   stateId
 })
 
-export function findRecorded(store: RecordedStore, stateId: string) {
+export function findRecorded(
+  store: { records: Pick<EvaluationRecords, 'state'>; projectKey: string },
+  stateId: string
+) {
   const stored = store.records.state(recordedKey(store, stateId))
   return stored && { ...stored, value: recordedExperimentSchema.parse(stored.state) }
 }
