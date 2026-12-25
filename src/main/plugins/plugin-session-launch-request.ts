@@ -32,6 +32,14 @@ export function refused(code: LaunchRefusal['code'], reason: string): LaunchRefu
   return { status: 'refused', code, reason: reason.slice(0, 1000) }
 }
 
+/** The first message a launch sends its agent. */
+export function launchPrompt({
+  systemPrompt,
+  prompt
+}: Pick<SessionLaunchParams, 'systemPrompt' | 'prompt'>): string {
+  return [systemPrompt, prompt].filter(Boolean).join('\n\n')
+}
+
 /** Works out what a launch with some params runs, or why it cannot be made. */
 export function sessionLaunchRequests(
   store: Pick<Store, 'getFolderWorkspaces' | 'getSettings'>,
@@ -66,7 +74,7 @@ export function sessionLaunchRequests(
     if (!workspace) {
       return refused('workspace_not_found', 'Workspace not found.')
     }
-    const prompt = [params.systemPrompt, params.prompt].filter(Boolean).join('\n\n')
+    const prompt = launchPrompt(params)
     const sessionOptions = {
       ...(params.model ? { model: params.model } : {}),
       ...(params.effort ? { effort: params.effort } : {}),

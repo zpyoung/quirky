@@ -4,7 +4,10 @@ import {
 } from '../../shared/agent-session-launch-bounds'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { isSlashCommandDraft } from '../../shared/native-chat-slash-commands'
-import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
+import {
+  agentSessionSendBodyFingerprint,
+  structuredAgentSessionSendBody
+} from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
 import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
@@ -19,7 +22,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
 import { chatAccessProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
-import type { SessionLaunchRequest } from './plugin-session-launch-request'
+import { launchPrompt, type SessionLaunchRequest } from './plugin-session-launch-request'
 import {
   chatLaunchMessageId,
   isChatLaunch,
@@ -83,25 +86,32 @@ function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentS
   }
 }
 
-/** A repeat answers the first chat, which keeps the limits, isolation and access it was started with. */
-function refuseOtherBounds(
-  params: ChatLaunch['params'],
-  result: SessionStartChatResult
-): SessionStartChatResult {
+function hasBounds(
+  record: Parameters<typeof readAgentSessionLaunchBounds>[0],
+  params: ChatLaunch['params']
+): boolean {
   const { limits, access } = params
-  const record =
-    result.status === 'started'
-      ? getStructuredAgentSessionHost()?.deps.store.getRecord(result.sessionId)
-      : null
-  const bounds = record && readAgentSessionLaunchBounds(record)
-  return !record ||
-    (bounds !== 'unreadable' &&
-      (bounds?.askedCostMicros ?? bounds?.costMicros) === limits?.costMicros &&
-      bounds?.activeMs === limits?.activeMs &&
-      (bounds?.isIsolated === true) === isIsolatedChat(params) &&
-      bounds?.access === access)
-    ? result
-    : refused('operation_reused', OTHER_SETTINGS)
+  const bounds = readAgentSessionLaunchBounds(record)
+  return (
+    bounds !== 'unreadable' &&
+    (bounds?.askedCostMicros ?? bounds?.costMicros) === limits?.costMicros &&
+    bounds?.activeMs === limits?.activeMs &&
+    (bounds?.isIsolated === true) === isIsolatedChat(params) &&
+    bounds?.access === access
+  )
+}
+
+/** Whether the chat's saved first message is this one. A chat that no longer has it can't tell. */
+async function hasPrompt(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  row: LaunchRow,
+  params: ChatLaunch['params']
+): Promise<boolean> {
+  const journal = await host.conversationJournal(sessionId)
+  const first = journal.submission(chatLaunchMessageId(row))
+  const body = structuredAgentSessionSendBody(launchPrompt(params), [])
+  return !first || first.payloadFingerprint === agentSessionSendBodyFingerprint(sessionId, body)
 }
 
 /** Why this chat can't be held to its cost limit, or null when it can. */
@@ -189,6 +199,23 @@ export function chatSessionLauncher(
     return null
   }
 
+  /** A repeat answers the first chat, which keeps the prompt and bounds it was started with. */
+  const refuseOtherStart = async (
+    { key, params }: ChatLaunch,
+    result: SessionStartChatResult
+  ): Promise<SessionStartChatResult> => {
+    const host = result.status === 'started' ? getStructuredAgentSessionHost() : null
+    const row = host ? await launches.get(key) : undefined
+    if (result.status !== 'started' || !host || !row) {
+      return result
+    }
+    const record = host.deps.store.getRecord(result.sessionId)
+    return !record ||
+      (hasBounds(record, params) && (await hasPrompt(host, result.sessionId, row, params)))
+      ? result
+      : refused('operation_reused', OTHER_SETTINGS)
+  }
+
   /** What an earlier attempt of this launch came to, or null when it founded no chat. */
   const startedEarlier = async (
     launch: ChatLaunch,
@@ -247,7 +274,7 @@ export function chatSessionLauncher(
     if (exposed) {
       return refuse('access_unsupported', exposed)
     }
-    const prompt = request.wire.prompt?.text ?? ''
+    const prompt = launchPrompt(params)
     const body = SendBody.safeParse(structuredAgentSessionSendBody(prompt, []))
     if (!body.success) {
       return refuse('launch_failed', 'The prompt is empty or too large for a chat.')
@@ -328,15 +355,13 @@ export function chatSessionLauncher(
     settled: async (key: string) => {
       await starting.get(key)?.catch(() => {})
     },
-    start(launch: ChatLaunch): Promise<ChatStart> {
+    async start(launch: ChatLaunch): Promise<ChatStart> {
       const active =
         starting.get(launch.key) ??
         run(launch, Date.now()).finally(() => starting.delete(launch.key))
       starting.set(launch.key, active)
-      return active.then(({ result, isRepeat }) => ({
-        result: refuseOtherBounds(launch.params, result),
-        isRepeat
-      }))
+      const { result, isRepeat } = await active
+      return { result: await refuseOtherStart(launch, result), isRepeat }
     }
   }
 }

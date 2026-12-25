@@ -227,7 +227,9 @@ describe('sessions.startChat', () => {
 
   it.each([
     { name: 'another agent', other: { agent: 'claude' } },
-    { name: 'another model', other: { model: 'gpt-5' } }
+    { name: 'another model', other: { model: 'gpt-5' } },
+    { name: 'another prompt', other: { prompt: 'Fix something else' } },
+    { name: 'another system prompt', other: { systemPrompt: 'Be brief.' } }
   ])('refuses a repeat that asks for $name', async ({ other }) => {
     const first = await started()
 

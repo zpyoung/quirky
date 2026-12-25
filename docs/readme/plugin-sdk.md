@@ -574,7 +574,7 @@ With `sessions.chats@1`:
   crash or a restart, after its cost limit was lowered, and after it was stopped, even when it was
   stopped because your plugin lost access. A repeat never stops that chat. If it asks for something else,
   it is refused with `operation_reused`. If you get `operation_reused`, your plugin used one
-  operation ID for two different starts.
+  operation ID for two different starts. Another `title` or `effort` is ignored.
 - Repeating a start tells you in `promptDelivered: false` that the agent never received its
   prompt, as when Quirky quit before handing it over. Quirky doesn't send it again.
 - `ctx.sessions.readChat({ projectKey, sessionId })` reads a chat that your plugin started in
