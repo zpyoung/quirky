@@ -24,6 +24,7 @@ const LESSON = {
   text: 'retryImport loops for ever without a limit.',
   scope: { paths: ['src/retry.ts'], symbols: ['retryImport'] }
 }
+const TOKEN = `ghp_${'hunter2secret'.padEnd(36, '0')}`
 const IMPORTING = { words: 'why does the import loop', symbols: ['retryImport'] }
 const words = (text: string) => ({
   kind: 'guidance' as const,
@@ -162,6 +163,24 @@ describe('learning', () => {
     })
   })
 
+  it.each(['reject', 'delete'] as const)(
+    'puts back what an entry replaced once a person %ss that entry',
+    async (kind) => {
+      const { chat, id } = await openLearned()
+      const text = 'retryImport stops after three tries.'
+      const next = kept(await chat.propose({ ...LESSON, text, supersedes: id }))
+      await chat.decide('approve', next)
+      await expect(chat.selected()).resolves.toEqual([next])
+      await (kind === 'delete' ? chat.change({ kind, id: next }) : chat.decide(kind, next))
+      await expect(chat.selected()).resolves.toEqual([id])
+      const old = await chat.entry(id)
+      expect(old).toMatchObject({ status: 'active', basis: 'approved', text: LESSON.text })
+      expect(old).not.toHaveProperty('supersededBy')
+      const { history } = await chat.read(id)
+      expect(history?.events.at(-1)).toMatchObject({ by: 'person', what: 'restored' })
+    }
+  )
+
   it.each([
     ['looks-like-credential', { text: 'Use postgres://admin:hunter2secret@db.internal/prod' }],
     [
@@ -174,6 +193,11 @@ describe('learning', () => {
         }
       }
     ],
+    ['looks-like-credential', { conditions: [{ kind: 'file-changed', path: `conf/${TOKEN}` }] }],
+    ['looks-like-credential', { checkId: TOKEN }],
+    ['cannot-watch', { conditions: [{ kind: 'file-changed', path: 'src/**' }] }],
+    ['cannot-watch', { conditions: [{ kind: 'file-changed', path: 'src' }] }],
+    ['cannot-watch', { conditions: [{ kind: 'file-changed', path: 'src/nope.ts' }] }],
     ['looks-like-reasoning', { text: '<thinking>maybe the loop</thinking> It loops.' }],
     ['too-long', { text: 'é'.repeat(700) }],
     ['unknown-entry', { supersedes: 'kn_not-there-at-all' }]
@@ -292,6 +316,62 @@ describe('doubt', () => {
     expect(history?.events.map(({ what }) => what)).toEqual(['proposed', 'approved', 'confirmed'])
   })
 
+  it('takes a branch’s Still true for that branch, and goes on watching the others', async () => {
+    const { host, first, chat } = await openLearned()
+    const id = kept(
+      await chat.propose({
+        ...LESSON,
+        text: 'retryImport reads the other file first.',
+        conditions: [{ kind: 'file-changed', path: 'src/other.ts' }]
+      })
+    )
+    await chat.decide('approve', id)
+    const branch = host.beside(first, 'branch')
+    const other = host.chat('chat-2', branch)
+    const holdsOf = async ({ entry }: typeof chat) =>
+      (await entry(id)).holds.map(({ reason }) => reason)
+    writeIn(branch.directory, 'src/retry.ts', 'renamed\n')
+    writeIn(branch.directory, 'src/other.ts', 'edited there\n')
+    await expect(holdsOf(other)).resolves.toEqual(['file-changed', 'symbol-gone'])
+    await other.decide('confirm', id)
+    await expect(holdsOf(other)).resolves.toEqual([])
+    await expect(holdsOf(chat)).resolves.toEqual([])
+
+    writeIn(first.directory, 'src/retry.ts', 'renamed\n')
+    writeIn(first.directory, 'src/other.ts', 'edited here\n')
+    await expect(holdsOf(chat)).resolves.toEqual(['file-changed', 'symbol-gone'])
+    writeIn(branch.directory, 'src/other.ts', 'edited there again\n')
+    await expect(holdsOf(other)).resolves.toEqual(['file-changed'])
+  })
+
+  it('keeps a branch’s conflict when a person elsewhere says it is still true', async () => {
+    const { host, first, chat, id } = await openLearned()
+    const branch = host.beside(first, 'branch')
+    const rule = 'Never put a limit on retryImport here.'
+    writeIn(branch.directory, 'AGENTS.md', rule)
+    const other = host.chat('chat-2', branch)
+    await expect(other.conflict(id, 'AGENTS.md', rule)).resolves.toBe('held')
+    await chat.decide('confirm', id)
+    expect((await other.entry(id)).holds).toEqual([
+      { reason: 'conflicts', where: 'AGENTS.md', quote: rule }
+    ])
+    await other.decide('confirm', id)
+    expect((await other.entry(id)).holds).toEqual([])
+  })
+
+  it('stops watching for a name that a correction leaves out', async () => {
+    const { first, chat, id } = await openLearned()
+    writeIn(first.directory, 'src/retry.ts', 'export const importAgain = 1\n')
+    const { revision } = await chat.entry(id)
+    const { conditions: _none, ...entry } = words('importAgain loops for ever without a limit.')
+    const scope = { paths: ['src/retry.ts'], symbols: ['importAgain'] }
+    await chat.change({ kind: 'correct', id, revision, entry: { ...entry, scope } })
+    await expect(chat.entry(id)).resolves.toMatchObject({
+      holds: [],
+      conditions: [{ kind: 'symbol-gone', path: 'src/retry.ts', symbol: 'importAgain' }]
+    })
+  })
+
   it('watches a file it names until that changes', async () => {
     const { first, chat } = await openLearned()
     const id = 'kn_watching-1'
@@ -372,13 +452,60 @@ describe('a linked resource', () => {
         text: before.text,
         status: 'active',
         basis: 'approved',
-        revision: before.revision,
         holds: [{ reason: 'source', state }]
       })
+      // Nobody decides about it from a view that didn't show that.
+      await expect(
+        chat.change({ kind: 'confirm', id: APPROVED, revision: before.revision })
+      ).resolves.toEqual({ ok: false, reason: 'changed' })
+      await expect(chat.selected()).resolves.toEqual([])
       await chat.decide('confirm', APPROVED)
       await expect(chat.selected()).resolves.toEqual([APPROVED])
     }
   )
+
+  it('is up for review again when its source changes a second time', async () => {
+    const { chat, says } = await openLinked()
+    await chat.decide('approve', APPROVED)
+    for (const digest of ['b', 'c']) {
+      says('current', 'r1', digest.repeat(64))
+      await expect(chat.selected()).resolves.toEqual([])
+      await chat.decide('confirm', APPROVED)
+      await expect(chat.selected()).resolves.toEqual([APPROVED])
+    }
+  })
+
+  it('notices other content of a revision whose reader kept no digest', async () => {
+    const { host, chat } = await openLinked()
+    const source = { state: 'current' as const, revision: 'r1' }
+    host.sources.set('resource:plain', { ...source, digest: 'a'.repeat(64) })
+    const { id, entry, kind } = linked('plain', 'retryImport reads the plain guide.')
+    await chat.change({
+      kind,
+      id,
+      entry: { ...entry, resource: { ...entry.resource, digest: null } }
+    })
+    await chat.read()
+    await chat.decide('approve', id)
+    await expect(chat.selected()).resolves.toEqual([id])
+    host.sources.set('resource:plain', { ...source, digest: 'b'.repeat(64) })
+    await expect(chat.selected()).resolves.toEqual([])
+  })
+
+  it('can’t be approved from a view that is older than its source’s withdrawal', async () => {
+    const { chat, says } = await openLinked()
+    const { revision } = await chat.entry(APPROVED)
+    says('revoked', null, null)
+    await expect(chat.selected()).resolves.toEqual([])
+    await expect(chat.change({ kind: 'approve', id: APPROVED, revision })).resolves.toEqual({
+      ok: false,
+      reason: 'changed'
+    })
+    await expect(chat.entry(APPROVED)).resolves.toMatchObject({
+      status: 'provisional',
+      resource: { state: 'revoked' }
+    })
+  })
 
   it('keeps an approved entry and its history when only the bookmark is deleted', async () => {
     const { host, chat, says } = await openLinked()
@@ -407,6 +534,21 @@ describe('a linked resource', () => {
 })
 
 describe('a person’s say', () => {
+  it.each(['correct', 'confirm'] as const)(
+    'can’t %s an entry from a view that is older than a conflict',
+    async (kind) => {
+      const { chat, id } = await openLearned()
+      const { revision } = await chat.entry(id)
+      await chat.pin('This time retryImport must go on without a limit.')
+      await chat.conflict(id, 'pinned', 'retryImport must go on without a limit')
+      const { conditions: _none, ...entry } = words('retryImport stops after three tries.')
+      await expect(
+        chat.change(kind === 'correct' ? { kind, id, revision, entry } : { kind, id, revision })
+      ).resolves.toEqual({ ok: false, reason: 'changed' })
+      expect((await chat.entry(id)).holds).toMatchObject([{ reason: 'conflicts' }])
+    }
+  )
+
   it('corrects the revision on screen, and keeps the old words in the history alone', async () => {
     const { chat, id } = await openLearned()
     const { conditions: _none, ...entry } = words('retryImport stops after three tries.')

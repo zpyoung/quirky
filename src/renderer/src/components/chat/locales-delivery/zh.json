@@ -147,7 +147,7 @@
         "untilFileChanged": "在 {{path}} 更改前有效",
         "eventProposed": "由智能体提出",
         "eventAdded": "由你添加",
-        "eventVerified": "由检查 {{check}} 证实",
+        "eventVerified": "检查 {{check}} 在更改后通过",
         "eventApproved": "由你批准",
         "eventCorrected": "由你更正。之前：“{{before}}”",
         "eventRejected": "由你拒绝",
@@ -194,7 +194,14 @@
         "sourceRevoked": "其来源已撤回",
         "sourceSuperseded": "其来源已被取代",
         "sourceMissing": "指向其来源的链接已删除",
-        "sourceCurrent": "其来源未更改"
+        "sourceCurrent": "其来源未更改",
+        "replacedBy": "已被“{{text}}”取代",
+        "replacedByDeleted": "已被另一条目取代，该条目后来被删除",
+        "replaced": "它取代了“{{text}}”；如果你拒绝或删除此条目，原条目会恢复",
+        "replaces": "它将取代“{{text}}”",
+        "wordingUnchecked": "此措辞由智能体撰写，检查并不验证它",
+        "eventRestored": "已恢复，因为取代它的条目被拒绝或删除",
+        "problemCannotWatch": "Quirky 只能监视现有的单个文件，不能监视文件夹或通配模式。"
       }
     }
   }

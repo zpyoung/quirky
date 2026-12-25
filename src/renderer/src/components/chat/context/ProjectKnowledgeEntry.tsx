@@ -57,11 +57,14 @@ function EntryHistory({
 /** One entry with where it came from, whether the agent gets it, and what a person can do with it. */
 export function ProjectKnowledgeEntry({
   entry,
+  entries,
   changing,
   change,
   readHistory
 }: {
   entry: KnowledgeEntryView
+  /** All of the project's, to show what this one replaces. */
+  entries: readonly KnowledgeEntryView[]
   readHistory: (id: string) => Promise<readonly KnowledgeEvent[]>
 } & Pick<ProjectKnowledgeController, 'changing' | 'change'>): React.JSX.Element {
   const { id, revision, status, use, holds } = entry
@@ -116,7 +119,7 @@ export function ProjectKnowledgeEntry({
         </ul>
       ) : null}
       <ul className="text-xs break-words text-muted-foreground">
-        {provenanceWords(translate, entry).map((line) => (
+        {provenanceWords(translate, entry, entries).map((line) => (
           <li key={line}>{line}</li>
         ))}
         {entry.resource?.provenance.url ? (

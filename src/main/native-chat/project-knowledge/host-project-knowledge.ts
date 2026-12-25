@@ -27,11 +27,8 @@ import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import { KnowledgeRecords, type KnowledgeProject, type StoredKnowledge } from './knowledge-records'
 import { boundedKnowledge, relevantKnowledge } from './knowledge-selection'
 import { KnowledgeWorkspaceFiles } from './knowledge-workspace-files'
-import {
-  ProjectKnowledge,
-  type KnowledgeChat,
-  type KnowledgeSourceReport
-} from './project-knowledge'
+import type { KnowledgeSourceReport } from './knowledge-source-state'
+import { ProjectKnowledge, type KnowledgeChat } from './project-knowledge'
 
 /** Less than an extension waits for its pinned text, so slow files can't cost a request its pins. */
 const SELECTION_LIMIT_MS = 1_000
@@ -229,7 +226,15 @@ export function createHostProjectKnowledge(
       const relevance = about.find((each) => each.entry.id === entry.id)
       const holds =
         relevance?.holds ?? (entry.status === 'active' ? await knowledge.holds(chat, entry) : [])
-      const { origin, checkId, resource, source, conflicts: _conflicts, ...shown } = entry
+      const {
+        origin,
+        checkId,
+        resource,
+        source,
+        conflicts: _conflicts,
+        confirmations: _confirmations,
+        ...shown
+      } = entry
       return {
         ...shown,
         origin: {

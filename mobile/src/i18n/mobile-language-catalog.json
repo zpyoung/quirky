@@ -1448,6 +1448,13 @@
     "ko": "직접 거부함",
     "zh": "由你拒绝"
   },
+  "components.chat.knowledge.eventRestored": {
+    "es": "Restablecida, porque se rechazó o eliminó la que la sustituía",
+    "fr": "Rétablie, car celle qui la remplaçait a été rejetée ou supprimée",
+    "ja": "置き換えた項目が却下または削除されたため、元に戻しました",
+    "ko": "이를 대체한 항목이 거부되거나 삭제되어 다시 적용됨",
+    "zh": "已恢复，因为取代它的条目被拒绝或删除"
+  },
   "components.chat.knowledge.eventSource": {
     "es": "Se volvió a mirar su fuente",
     "fr": "Sa source a été réexaminée",
@@ -1463,11 +1470,11 @@
     "zh": "已被另一条目取代"
   },
   "components.chat.knowledge.eventVerified": {
-    "es": "Demostrada por la comprobación {{check}}",
-    "fr": "Démontrée par la vérification {{check}}",
-    "ja": "チェック {{check}} で確認",
-    "ko": "검사 {{check}}(으)로 확인됨",
-    "zh": "由检查 {{check}} 证实"
+    "es": "La comprobación {{check}} pasó después del cambio",
+    "fr": "La vérification {{check}} a réussi après la modification",
+    "ja": "変更後にチェック {{check}} が成功",
+    "ko": "변경 후 검사 {{check}} 통과",
+    "zh": "检查 {{check}} 在更改后通过"
   },
   "components.chat.knowledge.history": {
     "es": "Historial",
@@ -1616,6 +1623,13 @@
     "ko": "직접 추가함",
     "zh": "由你添加"
   },
+  "components.chat.knowledge.problemCannotWatch": {
+    "es": "Quirky solo puede vigilar un archivo existente, no una carpeta ni un patrón.",
+    "fr": "Quirky ne peut surveiller qu’un seul fichier existant, pas un dossier ni un motif.",
+    "ja": "Quirky が監視できるのは存在する単一のファイルだけで、フォルダーやパターンは監視できません。",
+    "ko": "Quirky는 폴더나 패턴이 아니라 실제로 있는 단일 파일만 감시할 수 있습니다.",
+    "zh": "Quirky 只能监视现有的单个文件，不能监视文件夹或通配模式。"
+  },
   "components.chat.knowledge.problemFull": {
     "es": "No caben más entradas. Elimina alguna primero.",
     "fr": "Il n’y a plus de place. Supprimez d’abord des entrées.",
@@ -1664,6 +1678,34 @@
     "ja": "却下",
     "ko": "거부",
     "zh": "拒绝"
+  },
+  "components.chat.knowledge.replaced": {
+    "es": "Sustituyó a «{{text}}», que vuelve si rechazas o eliminas esta",
+    "fr": "Elle a remplacé « {{text}} », qui revient si vous rejetez ou supprimez celle-ci",
+    "ja": "「{{text}}」を置き換えました。これを却下または削除すると元に戻ります",
+    "ko": "“{{text}}”을(를) 대체했습니다. 이 항목을 거부하거나 삭제하면 다시 적용됩니다",
+    "zh": "它取代了“{{text}}”；如果你拒绝或删除此条目，原条目会恢复"
+  },
+  "components.chat.knowledge.replacedBy": {
+    "es": "Sustituida por «{{text}}»",
+    "fr": "Remplacée par « {{text}} »",
+    "ja": "「{{text}}」に置き換え",
+    "ko": "“{{text}}”(으)로 대체됨",
+    "zh": "已被“{{text}}”取代"
+  },
+  "components.chat.knowledge.replacedByDeleted": {
+    "es": "Sustituida por una entrada que después se eliminó",
+    "fr": "Remplacée par une entrée supprimée depuis",
+    "ja": "その後削除された項目に置き換え",
+    "ko": "이후 삭제된 항목으로 대체됨",
+    "zh": "已被另一条目取代，该条目后来被删除"
+  },
+  "components.chat.knowledge.replaces": {
+    "es": "Sustituiría a «{{text}}»",
+    "fr": "Elle remplacerait « {{text}} »",
+    "ja": "「{{text}}」を置き換えます",
+    "ko": "“{{text}}”을(를) 대체하게 됩니다",
+    "zh": "它将取代“{{text}}”"
   },
   "components.chat.knowledge.resource": {
     "es": "De {{label}}, revisión {{revision}}",
@@ -1818,6 +1860,13 @@
     "ja": "あなたの確認待ち",
     "ko": "확인 대기 중",
     "zh": "等待你确认"
+  },
+  "components.chat.knowledge.wordingUnchecked": {
+    "es": "La comprobación no verifica este texto, que es del propio agente",
+    "fr": "La vérification ne porte pas sur ce texte, rédigé par l’agent",
+    "ja": "この文章は Agent が書いたもので、チェックの対象ではありません",
+    "ko": "이 문구는 에이전트가 작성한 것으로, 검사가 확인하지 않습니다",
+    "zh": "此措辞由智能体撰写，检查并不验证它"
   },
   "session.chat.knowledge.empty": {
     "es": "Todavía nada. El agente puede proponer entradas para que las apruebes.",

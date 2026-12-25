@@ -147,7 +147,7 @@
         "untilFileChanged": "Válida hasta que cambie {{path}}",
         "eventProposed": "Propuesta por un agente",
         "eventAdded": "La añadiste tú",
-        "eventVerified": "Demostrada por la comprobación {{check}}",
+        "eventVerified": "La comprobación {{check}} pasó después del cambio",
         "eventApproved": "La aprobaste tú",
         "eventCorrected": "La corregiste. Antes: «{{before}}»",
         "eventRejected": "La rechazaste",
@@ -194,7 +194,14 @@
         "sourceRevoked": "Su fuente fue retirada",
         "sourceSuperseded": "Su fuente fue sustituida",
         "sourceMissing": "Se eliminó el enlace a su fuente",
-        "sourceCurrent": "Su fuente no ha cambiado"
+        "sourceCurrent": "Su fuente no ha cambiado",
+        "replacedBy": "Sustituida por «{{text}}»",
+        "replacedByDeleted": "Sustituida por una entrada que después se eliminó",
+        "replaced": "Sustituyó a «{{text}}», que vuelve si rechazas o eliminas esta",
+        "replaces": "Sustituiría a «{{text}}»",
+        "wordingUnchecked": "La comprobación no verifica este texto, que es del propio agente",
+        "eventRestored": "Restablecida, porque se rechazó o eliminó la que la sustituía",
+        "problemCannotWatch": "Quirky solo puede vigilar un archivo existente, no una carpeta ni un patrón."
       }
     }
   }

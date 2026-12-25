@@ -94,6 +94,7 @@ function KnowledgeList(chat: Chat): React.JSX.Element {
             <ProjectKnowledgeEntry
               key={entry.id}
               entry={entry}
+              entries={entries}
               changing={changing}
               change={change}
               readHistory={readHistory}

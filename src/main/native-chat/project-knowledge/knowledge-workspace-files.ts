@@ -16,7 +16,6 @@ import {
 import type { StoredCondition } from './knowledge-records'
 
 const INSTRUCTION_FILE = /(?:^|\/)(?:AGENTS|CLAUDE)(?:\.local)?\.md$/
-const isGlob = (path: string): boolean => /[*?[{]/.test(path)
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 function holdsSymbol(content: string, symbol: string): boolean {
@@ -54,9 +53,10 @@ export class KnowledgeWorkspaceFiles {
     return read
   }
 
-  private async digest(path: string): Promise<string | null> {
+  /** The file as it is now: its content's digest, or why there is none. */
+  private async stateOf(path: string): Promise<string> {
     const read = await this.file(path)
-    return read.kind === 'file' ? createHash('sha256').update(read.bytes).digest('hex') : null
+    return read.kind === 'file' ? createHash('sha256').update(read.bytes).digest('hex') : read.kind
   }
 
   /** The conditions as they are kept, with each file as it is now. A symbol the entry is about is
@@ -66,7 +66,7 @@ export class KnowledgeWorkspaceFiles {
     scope: KnowledgeScope
   ): Promise<StoredCondition[]> {
     const asked: KnowledgeCondition[] = [...conditions]
-    for (const path of scope.paths.filter((each) => !isGlob(each))) {
+    for (const path of scope.paths) {
       const read = await this.file(path)
       const content = read.kind === 'file' ? read.bytes.toString('utf8') : ''
       for (const symbol of scope.symbols) {
@@ -84,36 +84,76 @@ export class KnowledgeWorkspaceFiles {
         .map(async (condition) =>
           condition.kind === 'symbol-gone'
             ? condition
-            : { ...condition, digest: await this.digest(condition.path) }
+            : { ...condition, digest: await this.stateOf(condition.path) }
         )
     )
   }
 
-  /** The conditions that no longer hold here. */
-  async broken(conditions: readonly StoredCondition[]): Promise<KnowledgeHold[]> {
-    const holds = await Promise.all(
-      conditions.map(async (condition): Promise<KnowledgeHold | null> => {
-        const { kind, path } = condition
-        const read = await this.file(path)
-        if (read.kind === 'absent') {
-          return kind === 'file-changed' && condition.digest === null
-            ? null
-            : { reason: 'file-gone', path }
-        }
-        if (read.kind !== 'file') {
-          return { reason: 'file-unreadable', path }
-        }
-        if (kind === 'symbol-gone') {
-          return holdsSymbol(read.bytes.toString('utf8'), condition.symbol)
-            ? null
-            : { reason: 'symbol-gone', path, symbol: condition.symbol }
-        }
-        return (await this.digest(path)) === condition.digest
-          ? null
-          : { reason: 'file-changed', path }
+  /** Whether each condition is about a file that is there. A folder or a glob can't be watched, and
+   *  taking one would promise that a change to it is noticed. */
+  async canWatch(conditions: readonly KnowledgeCondition[]): Promise<boolean> {
+    const watchable = await Promise.all(
+      conditions.map(async (condition) => {
+        const read = await this.file(condition.path)
+        return (
+          read.kind === 'file' &&
+          (condition.kind === 'file-changed' ||
+            holdsSymbol(read.bytes.toString('utf8'), condition.symbol))
+        )
       })
     )
-    return holds.filter((hold) => hold !== null)
+    return watchable.every(Boolean)
+  }
+
+  /** The conditions that no longer hold here, but for what a person has `accepted`. */
+  async broken(
+    conditions: readonly StoredCondition[],
+    accepted: Readonly<Record<string, string>> = {}
+  ): Promise<KnowledgeHold[]> {
+    const broken = await this.brokenAsSeen(conditions)
+    return broken.flatMap(({ key, seen, hold }) => (accepted[key] === seen ? [] : [hold]))
+  }
+
+  /** What a person who stands behind the entry now agrees to: these files, not later ones. */
+  async acceptable(conditions: readonly StoredCondition[]): Promise<Record<string, string>> {
+    const broken = await this.brokenAsSeen(conditions)
+    return Object.fromEntries(broken.map(({ key, seen }) => [key, seen]))
+  }
+
+  private async brokenAsSeen(conditions: readonly StoredCondition[]) {
+    const broken = await Promise.all(
+      conditions.map(async (condition) => {
+        const hold = await this.holdOf(condition)
+        const { kind, path } = condition
+        const isSymbol = kind === 'symbol-gone'
+        return (
+          hold && {
+            hold,
+            key: JSON.stringify([kind, path, ...(isSymbol ? [condition.symbol] : [])]),
+            // A file without the symbol may change further; one that is watched itself may not.
+            seen: isSymbol ? hold.reason : await this.stateOf(path)
+          }
+        )
+      })
+    )
+    return broken.filter((each) => each !== null)
+  }
+
+  private async holdOf(condition: StoredCondition): Promise<KnowledgeHold | null> {
+    const { kind, path } = condition
+    const read = await this.file(path)
+    if (kind === 'file-changed' && (await this.stateOf(path)) === condition.digest) {
+      return null
+    }
+    if (read.kind !== 'file') {
+      return { reason: read.kind === 'absent' ? 'file-gone' : 'file-unreadable', path }
+    }
+    if (kind === 'file-changed') {
+      return { reason: 'file-changed', path }
+    }
+    return holdsSymbol(read.bytes.toString('utf8'), condition.symbol)
+      ? null
+      : { reason: 'symbol-gone', path, symbol: condition.symbol }
   }
 
   /** Whether `path` is one of the project's instruction files and says `quote`. */

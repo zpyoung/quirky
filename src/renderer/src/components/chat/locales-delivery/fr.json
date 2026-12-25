@@ -147,7 +147,7 @@
         "untilFileChanged": "Fiable jusqu’à ce que {{path}} change",
         "eventProposed": "Proposée par un agent",
         "eventAdded": "Ajoutée par vous",
-        "eventVerified": "Démontrée par la vérification {{check}}",
+        "eventVerified": "La vérification {{check}} a réussi après la modification",
         "eventApproved": "Approuvée par vous",
         "eventCorrected": "Corrigée par vous. Avant : « {{before}} »",
         "eventRejected": "Rejetée par vous",
@@ -194,7 +194,14 @@
         "sourceRevoked": "Sa source a été retirée",
         "sourceSuperseded": "Sa source a été remplacée",
         "sourceMissing": "Le lien vers sa source a été supprimé",
-        "sourceCurrent": "Sa source est inchangée"
+        "sourceCurrent": "Sa source est inchangée",
+        "replacedBy": "Remplacée par « {{text}} »",
+        "replacedByDeleted": "Remplacée par une entrée supprimée depuis",
+        "replaced": "Elle a remplacé « {{text}} », qui revient si vous rejetez ou supprimez celle-ci",
+        "replaces": "Elle remplacerait « {{text}} »",
+        "wordingUnchecked": "La vérification ne porte pas sur ce texte, rédigé par l’agent",
+        "eventRestored": "Rétablie, car celle qui la remplaçait a été rejetée ou supprimée",
+        "problemCannotWatch": "Quirky ne peut surveiller qu’un seul fichier existant, pas un dossier ni un motif."
       }
     }
   }

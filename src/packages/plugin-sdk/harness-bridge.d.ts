@@ -90,7 +90,7 @@ export type KnowledgeProposal = {
   text: string
   scope: { paths: string[]; symbols: string[] }
   confidence: 'low' | 'medium' | 'high'
-  /** When to stop trusting it. */
+  /** When to stop trusting it. Each path is one file that is there, not a folder or a glob. */
   conditions?: (
     | { kind: 'symbol-gone'; path: string; symbol: string }
     | { kind: 'file-changed'; path: string }
@@ -107,6 +107,7 @@ export type KnowledgeProposal = {
 }
 export type KnowledgeRefusal =
   | 'changed'
+  | 'cannot-watch'
   | 'looks-like-credential'
   | 'looks-like-reasoning'
   | 'too-long'

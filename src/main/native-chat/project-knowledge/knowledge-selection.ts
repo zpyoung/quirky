@@ -21,7 +21,10 @@ const PREFERENCE_SCORE = 5
 type Scored = { entry: StoredKnowledge; score: number; matched: string[] }
 
 export function isInScope(path: string, scope: readonly string[]): boolean {
-  return scope.some((each) => path.startsWith(`${each}/`)) || matchesAnyGlob(path, scope)
+  return (
+    scope.some((each) => path === each || path.startsWith(`${each}/`)) ||
+    matchesAnyGlob(path, scope)
+  )
 }
 
 function scored(entry: StoredKnowledge, focus: KnowledgeFocus, objective: Set<string>): Scored {

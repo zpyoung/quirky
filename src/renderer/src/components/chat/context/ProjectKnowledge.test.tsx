@@ -147,9 +147,29 @@ it('shows where each entry came from and why one is held back, with what to deci
   expect(held).toHaveTextContent('retryImport is no longer in src/retry.ts')
   expect(held).toHaveTextContent('Proposed by an agent in another workspace of this project')
   expect(sent).toHaveTextContent('The check “Unit tests” failed before the change and passed after')
+  expect(sent).toHaveTextContent('The check doesn’t test this wording')
+  expect(held).not.toHaveTextContent('The check doesn’t test this wording')
   expect(sent).toHaveTextContent('Fits this chat because of retryImport')
   expect(sent).toHaveTextContent('Was in the last request')
   expect(within(sent).queryByRole('button', { name: 'Still true' })).toBeNull()
+})
+
+it('shows what an entry would replace, has replaced and was replaced by', async () => {
+  host(
+    inspection([
+      entry('next', { status: 'provisional', basis: null, use: 'waiting', supersedes: 'now' }),
+      entry('now', { supersedes: 'before' }),
+      entry('before', { status: 'superseded', use: 'superseded', supersededBy: 'now' }),
+      entry('orphan', { status: 'superseded', use: 'superseded', supersededBy: 'deleted' })
+    ])
+  )
+  const section = show()
+  expect(await rowOf(section, 'next')).toHaveTextContent('It would replace “text of now”')
+  expect(await rowOf(section, 'now')).toHaveTextContent(
+    'It replaced “text of before”, which comes back if you reject or delete this one'
+  )
+  expect(await rowOf(section, 'before')).toHaveTextContent('Replaced by “text of now”')
+  expect(await rowOf(section, 'orphan')).toHaveTextContent('Replaced by an entry that was deleted')
 })
 
 it('decides about the revision on screen, and deletes only once that is confirmed', async () => {

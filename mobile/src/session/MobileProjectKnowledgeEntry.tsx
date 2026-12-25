@@ -23,13 +23,15 @@ import type { MobileProjectKnowledge } from './use-mobile-project-knowledge'
 /** One entry with where it came from, whether the agent gets it, and what a person can do with it. */
 export function MobileProjectKnowledgeEntry({
   entry,
+  entries,
   changing,
   change,
   history
-}: { entry: KnowledgeEntryView } & Pick<
-  MobileProjectKnowledge,
-  'changing' | 'change' | 'history'
->): React.JSX.Element {
+}: {
+  entry: KnowledgeEntryView
+  /** All of the project's, to show what this one replaces. */
+  entries: readonly KnowledgeEntryView[]
+} & Pick<MobileProjectKnowledge, 'changing' | 'change' | 'history'>): React.JSX.Element {
   const translate = useMobileTranslation()
   const { id, revision, status, use, holds, kind, confidence, scope } = entry
   const [open, setOpen] = useState<'correct' | 'delete' | null>(null)
@@ -76,7 +78,7 @@ export function MobileProjectKnowledgeEntry({
           {holdWords(translate, hold)}
         </Text>
       ))}
-      {provenanceWords(translate, entry).map((line) => (
+      {provenanceWords(translate, entry, entries).map((line) => (
         <Text key={line} style={styles.meta}>
           {line}
         </Text>

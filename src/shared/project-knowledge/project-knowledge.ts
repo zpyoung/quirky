@@ -70,8 +70,8 @@ export const knowledgeScopeSchema = z.strictObject({
 })
 export type KnowledgeScope = z.infer<typeof knowledgeScopeSchema>
 
-/** When to stop trusting an entry. Each is about the files of the workspace that asks, so another
- *  branch judges for itself. */
+/** When to stop trusting an entry. Each is about one file, and about the workspace that asks, so
+ *  another branch judges for itself. The host refuses a folder or a glob, which it can't watch. */
 const knowledgeConditionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('symbol-gone'), path: knowledgePathSchema, symbol }),
   z.strictObject({ kind: z.literal('file-changed'), path: knowledgePathSchema })
@@ -114,7 +114,8 @@ export const knowledgeProposalSchema = z.strictObject({
 export type KnowledgeProposal = z.infer<typeof knowledgeProposalSchema>
 
 /** What a person may do. `id` is the client's for a new entry and is used once; `revision` is the
- *  one the person saw, so an entry that changed since is left alone. */
+ *  one the person saw. It goes up with every change to the entry, its source or what it goes
+ *  against, so nobody decides about something they weren't shown. */
 export const knowledgeChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), id, entry: z.strictObject(draft) }),
   z.strictObject({ kind: z.literal('approve'), id, revision }),
@@ -171,6 +172,8 @@ export type KnowledgeEvent = {
     | 'corrected'
     | 'rejected'
     | 'superseded'
+    /** What replaced it was rejected or deleted, so it is as it was before that. */
+    | 'restored'
     | 'confirmed'
     | 'conflict-reported'
     | 'source-changed'
@@ -199,7 +202,8 @@ export type KnowledgeEntryView = {
   scope: KnowledgeScope
   confidence: KnowledgeConfidence
   status: KnowledgeStatus
-  /** Who stands behind it: a person, or a check that failed before the change and passed after. */
+  /** What put it in force: a person's yes, or a check that failed before a change and passed after.
+   *  The check says nothing about the words, which are the agent's. */
   basis: 'approved' | 'verified' | null
   origin: { by: 'person' | 'agent'; at: number; sessionId: string; sameWorkspace: boolean }
   evidence?: KnowledgeEvidence
@@ -250,6 +254,7 @@ export type ProjectKnowledgeInspection = {
 
 export const KNOWLEDGE_REFUSALS = [
   'changed',
+  'cannot-watch',
   'looks-like-credential',
   'looks-like-reasoning',
   'too-long',

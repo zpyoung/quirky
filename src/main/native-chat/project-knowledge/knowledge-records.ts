@@ -41,10 +41,28 @@ CREATE TABLE IF NOT EXISTS journal_knowledge_projects (
 `
 const EVENTS_PER_ENTRY = 100
 
-/** `digest` is the file as it was when the entry was last confirmed; null when it wasn't there. */
+/** `digest` is the file as it was when the entry came to be: its content, or why there was none. */
 export type StoredCondition =
   | Extract<KnowledgeCondition, { kind: 'symbol-gone' }>
-  | (Extract<KnowledgeCondition, { kind: 'file-changed' }> & { digest: string | null })
+  | (Extract<KnowledgeCondition, { kind: 'file-changed' }> & { digest: string })
+
+/** A person stood behind the entry in this workspace. `accepted` has what was wrong with a condition
+ *  there and then, by condition, so it stays in force for every other workspace. */
+export type KnowledgeConfirmation = {
+  workspaceId: string
+  at: number
+  accepted: Record<string, string>
+}
+
+/** The last thing a source said. `original` is the content the entry stands for, and `accepted` is
+ *  whether a person has since said the entry is still true. */
+export type StoredSource = {
+  state: KnowledgeSourceState
+  revision: string | null
+  digest: string | null
+  original: string | null
+  accepted: boolean
+}
 
 export type StoredKnowledge = {
   id: string
@@ -60,11 +78,10 @@ export type StoredKnowledge = {
   /** The check of the chat it came from that has to show it. */
   checkId?: string
   evidence?: KnowledgeEvidence
-  /** When a person last stood behind it; a check that failed before that is no news. */
-  confirmedAt?: number
+  /** The last one of each workspace. */
+  confirmations: KnowledgeConfirmation[]
   resource?: KnowledgeResource
-  /** The last thing its source said, and whether a person has since said it is still true. */
-  source?: { state: KnowledgeSourceState; revision: string | null; accepted: boolean }
+  source?: StoredSource
   /** Instructions someone found it to go against, in their own words. */
   conflicts: { where: string; quote: string }[]
   supersedes?: string

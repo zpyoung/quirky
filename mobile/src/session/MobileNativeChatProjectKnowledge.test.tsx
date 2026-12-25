@@ -95,6 +95,20 @@ it('counts what waits, and approves the revision on screen', async () => {
   expect(textIn(root)).not.toContain('Project knowledge · 1 to review')
 })
 
+it('shows the words an entry would replace before it is approved', async () => {
+  const old = {
+    ...ENTRY,
+    id: 'kn_old-entry',
+    text: 'Retries never end.',
+    status: 'active' as const,
+    use: 'sent-next' as const
+  }
+  const { source } = host(inspection([{ ...ENTRY, supersedes: old.id }, old]), {})
+  const { root } = await mount(source)
+  await press(root, 'Project knowledge · 1 to review')
+  expect(textIn(root)).toContain('It would replace “Retries never end.”')
+})
+
 it('keeps a correction the host refuses in the field, and deletes only once that is confirmed', async () => {
   const { source, changes } = host(inspection([ENTRY]), {
     ok: false,

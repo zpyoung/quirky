@@ -21,7 +21,9 @@ function reviewNote(waiting: number, verified: number): string | null {
   const parts = [
     ...(verified > 0
       ? [
-          `${verified === 1 ? 'A check now shows a proposal' : `Checks now show ${verified} proposals`}.`
+          verified === 1
+            ? '1 proposal is in use, because its check passes now.'
+            : `${verified} proposals are in use, because their checks pass now.`
         ]
       : []),
     ...(waiting > 0

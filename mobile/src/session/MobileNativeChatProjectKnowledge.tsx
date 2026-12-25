@@ -78,6 +78,7 @@ export function MobileNativeChatProjectKnowledge({
               <MobileProjectKnowledgeEntry
                 key={entry.id}
                 entry={entry}
+                entries={entries}
                 changing={changing}
                 change={change}
                 history={history}

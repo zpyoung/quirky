@@ -11,21 +11,25 @@ import {
   type KnowledgeHold,
   type KnowledgeProposal,
   type KnowledgeRefusal,
-  type KnowledgeResource,
-  type KnowledgeScope,
-  type KnowledgeSourceState
+  type KnowledgeScope
 } from '../../../shared/project-knowledge/project-knowledge'
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
 import { looksLikeCredential, namesAnAccount } from '../chat-context/chat-context'
-import type { KnowledgeRecords, KnowledgeProject, StoredKnowledge } from './knowledge-records'
+import type {
+  KnowledgeRecords,
+  KnowledgeProject,
+  StoredCondition,
+  StoredKnowledge
+} from './knowledge-records'
 import { isInScope } from './knowledge-selection'
+import { isInDoubt, sourceAfter, type KnowledgeSourceReport } from './knowledge-source-state'
 import type { KnowledgeWorkspaceFiles } from './knowledge-workspace-files'
 
 /** `PINNED` names the person's own pins and goal, which aren't in a file. */
 export const PINNED = 'pinned'
 const REASONING = /<\/?(?:[a-z]+:)?(?:think|thinking|reasoning|reflection|scratchpad)\b/i
-/** A source that said this once isn't trusted again until a person says so. */
-const LASTING: readonly KnowledgeSourceState[] = ['revoked', 'superseded']
+/** Workspaces whose last confirmation an entry keeps. Without its own, a workspace asks again. */
+const CONFIRMATIONS = 16
 
 /** One chat, as the rules see it. */
 export type KnowledgeChat = {
@@ -43,27 +47,28 @@ export type KnowledgeChat = {
   lastEnd(checkId: string): { passed: boolean; at: number } | null
 }
 
-/** What a resource's owner says about it now. */
-export type KnowledgeSourceReport = {
-  state: Exclude<KnowledgeSourceState, 'changed'>
-  revision: string | null
-  digest: string | null
-}
-
 type Draft = Omit<KnowledgeProposal, 'checkId'>
 
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
-function refusalOf(
-  { text, scope }: Pick<Draft, 'text' | 'scope'>,
-  resource?: KnowledgeResource
-): KnowledgeRefusal | null {
+function refusalOf({
+  text,
+  scope,
+  resource,
+  conditions = [],
+  checkId
+}: Pick<Draft, 'text' | 'scope'> & Partial<KnowledgeProposal>): KnowledgeRefusal | null {
   const { locator, revision, provenance } = resource ?? {}
   const said = [
     text,
     ...scope.paths,
     ...scope.symbols,
-    ...[locator, revision, provenance?.label, provenance?.url].filter((part) => part !== undefined)
+    ...conditions.flatMap((each) =>
+      each.kind === 'symbol-gone' ? [each.path, each.symbol] : [each.path]
+    ),
+    ...[checkId, locator, revision, provenance?.label, provenance?.url].filter(
+      (part) => part !== undefined
+    )
   ]
   const links = [locator, provenance?.url].filter(
     (part) => part !== undefined && URL.canParse(part)
@@ -118,7 +123,11 @@ export class ProjectKnowledge {
     }
     if (change.kind === 'delete') {
       const done = this.records.change(chat.project, (rows) => {
+        const gone = rows.all().find(({ id }) => id === change.id)
         rows.scrub(change.id)
+        if (gone?.status === 'active') {
+          restore(rows, gone, this.now())
+        }
         return true
       })
       return done ? null : 'unavailable'
@@ -210,7 +219,12 @@ export class ProjectKnowledge {
     const refused = this.write(
       chat.project,
       known,
-      { ...known, conflicts: [...known.conflicts, conflict].slice(-KNOWLEDGE_LIMITS.conflicts) },
+      {
+        ...known,
+        // A person who saw it without this one hasn't decided about it.
+        revision: known.revision + 1,
+        conflicts: [...known.conflicts, conflict].slice(-KNOWLEDGE_LIMITS.conflicts)
+      },
       { at: this.now(), by: 'agent', what: 'conflict-reported', detail: where }
     )
     return refused ? 'unavailable' : 'held'
@@ -218,21 +232,18 @@ export class ProjectKnowledge {
 
   /** Why `entry` is kept from this chat now; nothing when it may be sent. */
   async holds(chat: KnowledgeChat, entry: StoredKnowledge): Promise<KnowledgeHold[]> {
-    const { conditions, conflicts, source, evidence } = entry
-    const trustedSince = Math.max(evidence?.at ?? 0, entry.confirmedAt ?? 0)
-    const conflicting = await Promise.all(
-      conflicts.map(async (conflict) => ((await this.stands(chat, conflict)) ? [conflict] : []))
-    )
+    const { conditions, source, evidence } = entry
+    const confirmed = entry.confirmations.find((each) => each.workspaceId === chat.workspaceId)
+    const trustedSince = Math.max(evidence?.at ?? 0, confirmed?.at ?? 0)
+    const conflicting = (await this.conflictsHere(chat, entry)).filter(({ here }) => here)
     const ended = evidence && chat.lastEnd(evidence.checkId)
     return [
-      ...(await chat.files.broken(conditions)),
+      ...(await chat.files.broken(conditions, confirmed?.accepted)),
       ...(evidence && ended && !ended.passed && ended.at > trustedSince
         ? [{ reason: 'check-failing' as const, checkId: evidence.checkId }]
         : []),
-      ...conflicting.flat().map((conflict) => ({ reason: 'conflicts' as const, ...conflict })),
-      ...(source && !source.accepted && source.state !== 'current' && source.state !== 'missing'
-        ? [{ reason: 'source' as const, state: source.state }]
-        : [])
+      ...conflicting.map(({ conflict }) => ({ reason: 'conflicts' as const, ...conflict })),
+      ...(source && isInDoubt(source) ? [{ reason: 'source' as const, state: source.state }] : [])
     ]
   }
 
@@ -242,36 +253,29 @@ export class ProjectKnowledge {
     reports: ReadonlyMap<string, KnowledgeSourceReport>
   ): void {
     for (const entry of this.entries(project)) {
-      const { resource, source: before } = entry
+      const { resource } = entry
       const report = resource && reports.get(resource.locator)
-      if (!resource || !report) {
+      const next = resource && report && sourceAfter(resource, entry.source, report)
+      if (!next) {
         continue
       }
-      const differs =
-        (report.revision !== null && report.revision !== resource.revision) ||
-        (report.digest !== null && resource.digest !== null && report.digest !== resource.digest)
-      const state = report.state === 'current' && differs ? 'changed' : report.state
-      const same = before?.state === state && before.revision === report.revision
-      const inDoubt =
-        before !== undefined &&
-        !before.accepted &&
-        before.state !== 'current' &&
-        before.state !== 'missing'
-      // Taking a bookmark away, or a source that recovers, doesn't undo what was said of it.
-      const stays =
-        inDoubt && (state === 'missing' || (state === 'current' && LASTING.includes(before.state)))
-      if (same || stays) {
-        continue
-      }
+      const { source, isNews } = next
       this.write(
         project,
         entry,
-        { ...entry, source: { state, revision: report.revision, accepted: false } },
-        before === undefined && state === 'current'
-          ? null
-          : { at: this.now(), by: 'source', what: 'source-changed', detail: state }
+        // A person who saw it before the news hasn't decided about that.
+        { ...entry, source, revision: entry.revision + (isNews ? 1 : 0) },
+        isNews
+          ? { at: this.now(), by: 'source', what: 'source-changed', detail: source.state }
+          : null
       )
     }
+  }
+
+  private conflictsHere(chat: KnowledgeChat, { conflicts }: StoredKnowledge) {
+    return Promise.all(
+      conflicts.map(async (conflict) => ({ conflict, here: await this.stands(chat, conflict) }))
+    )
   }
 
   private async stands(
@@ -290,10 +294,11 @@ export class ProjectKnowledge {
     by: 'person' | 'agent',
     checkId?: string
   ): Promise<KnowledgeRefusal | { id: string }> {
-    const refused = refusalOf(draft, draft.resource)
+    const refused = refusalOf({ ...draft, checkId })
     if (refused) {
       return refused
     }
+    const canWatch = await chat.files.canWatch(draft.conditions)
     const conditions = await watched(chat, draft.conditions, draft.scope)
     const at = this.now()
     // A person's own words are their approval; words taken from somewhere else need a yes of its own.
@@ -301,6 +306,9 @@ export class ProjectKnowledge {
     const outcome = this.records.change(chat.project, (rows): KnowledgeRefusal | { id: string } => {
       if (rows.hasUsed(id)) {
         return { id }
+      }
+      if (!canWatch) {
+        return 'cannot-watch'
       }
       const entries = rows.all()
       const same = entries.find(
@@ -329,6 +337,7 @@ export class ProjectKnowledge {
         conditions,
         origin: { by, at, sessionId: chat.sessionId, workspaceId: chat.workspaceId },
         ...(checkId ? { checkId } : {}),
+        confirmations: [],
         conflicts: []
       }
       rows.save(entry, { at, by, what: by === 'agent' ? 'proposed' : 'added' })
@@ -352,7 +361,7 @@ export class ProjectKnowledge {
       return known.status === 'rejected'
         ? null
         : {
-            entry: { ...next, status: 'rejected', basis: null },
+            entry: { ...next, status: 'rejected', basis: null, confirmations: [] },
             event: { at, by: 'person', what: 'rejected' }
           }
     }
@@ -360,21 +369,26 @@ export class ProjectKnowledge {
       return null
     }
     const { supersededBy: _replaced, ...current } = next
-    const { kind: _kind, ...words } = change.kind === 'correct' ? change.entry : known
-    const kind = change.kind === 'correct' ? change.entry.kind : known.kind
+    const { kind, text, scope, confidence } = change.kind === 'correct' ? change.entry : known
+    const conditions = await this.conditionsFor(chat, known, scope)
     const entry: StoredKnowledge = {
       ...current,
-      text: words.text,
-      scope: words.scope,
-      confidence: words.confidence,
       kind,
+      text,
+      scope,
+      confidence,
       status: 'active',
       basis: change.kind === 'confirm' ? known.basis : 'approved',
-      // What a person agrees to, they agree to as things are now.
-      conditions: await this.watchedAnew(chat, { ...known, scope: words.scope }),
-      conflicts: [],
-      ...(known.source ? { source: { ...known.source, accepted: true } } : {}),
-      confirmedAt: at
+      conditions,
+      // What a person agrees to, they agree to as it is in this workspace now, not in another.
+      confirmations: [
+        ...known.confirmations.filter(({ workspaceId }) => workspaceId !== chat.workspaceId),
+        { workspaceId: chat.workspaceId, at, accepted: await chat.files.acceptable(conditions) }
+      ].slice(-CONFIRMATIONS),
+      conflicts: (await this.conflictsHere(chat, known))
+        .filter(({ here }) => !here)
+        .map(({ conflict }) => conflict),
+      ...(known.source ? { source: { ...known.source, accepted: true } } : {})
     }
     const what = { approve: 'approved', correct: 'corrected', confirm: 'confirmed' } as const
     return {
@@ -388,20 +402,23 @@ export class ProjectKnowledge {
     }
   }
 
-  /** Its conditions from today on: a symbol that is gone can't go again. */
-  private async watchedAnew(
+  /** When to stop trusting an entry a person stands behind, in every workspace of the project. */
+  private async conditionsFor(
     chat: KnowledgeChat,
-    { conditions, scope }: Pick<StoredKnowledge, 'conditions' | 'scope'>
-  ) {
-    const kept = await Promise.all(
-      conditions.map(async (condition) => {
-        const gone =
-          condition.kind === 'symbol-gone' && (await chat.files.broken([condition])).length > 0
-        const { digest: _digest, ...asked } = { digest: null, ...condition }
-        return gone ? [] : [asked]
-      })
+    known: StoredKnowledge,
+    scope: KnowledgeScope
+  ): Promise<StoredCondition[]> {
+    const isAbout = (each: StoredCondition, { paths, symbols }: KnowledgeScope): boolean =>
+      each.kind === 'symbol-gone' && symbols.includes(each.symbol) && isInScope(each.path, paths)
+    const kept = known.conditions.filter(
+      (each) => !isAbout(each, known.scope) || isAbout(each, scope)
     )
-    return watched(chat, kept.flat(), scope)
+    // Nothing relied on it yet, and its agent may have worked on since it proposed this.
+    if (known.basis === null && known.origin.workspaceId === chat.workspaceId) {
+      return watched(chat, kept, scope)
+    }
+    const added = (await watched(chat, [], scope)).filter((each) => !isAbout(each, known.scope))
+    return [...kept, ...added].slice(0, KNOWLEDGE_LIMITS.conditions)
   }
 
   /** Writes `next` over the entry it was made from; `changed` when that one is no longer there. */
@@ -420,6 +437,9 @@ export class ProjectKnowledge {
       if (next.status === 'active' && from.status !== 'active' && event) {
         retire(rows, next, event.at)
       }
+      if (next.status === 'rejected' && from.status === 'active' && event) {
+        restore(rows, next, event.at)
+      }
       return 'done'
     })
     return outcome === undefined ? 'unavailable' : outcome === 'done' ? null : outcome
@@ -436,17 +456,28 @@ function watched(
   return files.watch(conditions, { paths: [...new Set([...paths, ...inScope])], symbols })
 }
 
+type Rows = Parameters<Parameters<KnowledgeRecords['change']>[1]>[0]
+
 /** Marks the entry that `by` takes the place of. Its words stay as they were decided. */
-function retire(
-  rows: Parameters<Parameters<KnowledgeRecords['change']>[1]>[0],
-  by: StoredKnowledge,
-  at: number
-): void {
+function retire(rows: Rows, by: StoredKnowledge, at: number): void {
   const old = rows.all().find(({ id }) => id === by.supersedes)
-  if (old && old.status !== 'superseded') {
+  if (old?.status === 'active' || old?.status === 'provisional') {
     rows.save(
       { ...old, revision: old.revision + 1, status: 'superseded', supersededBy: by.id },
       { at, by: by.basis === 'verified' ? 'check' : 'person', what: 'superseded', detail: by.id }
+    )
+  }
+}
+
+/** Puts back the entry that `gone` took the place of, as it was decided, so turning down a
+ *  replacement doesn't cost the project both. */
+function restore(rows: Rows, gone: StoredKnowledge, at: number): void {
+  const old = rows.all().find(({ id }) => id === gone.supersedes)
+  if (old?.status === 'superseded' && old.supersededBy === gone.id) {
+    const { supersededBy: _gone, ...rest } = old
+    rows.save(
+      { ...rest, revision: old.revision + 1, status: old.basis ? 'active' : 'provisional' },
+      { at, by: 'person', what: 'restored' }
     )
   }
 }

@@ -147,7 +147,7 @@
         "untilFileChanged": "Trusted until {{path}} changes",
         "eventProposed": "Proposed by an agent",
         "eventAdded": "Added by you",
-        "eventVerified": "Shown by the check {{check}}",
+        "eventVerified": "The check {{check}} passed after the change",
         "eventApproved": "Approved by you",
         "eventCorrected": "Corrected by you. Before: “{{before}}”",
         "eventRejected": "Rejected by you",
@@ -194,7 +194,14 @@
         "sourceRevoked": "Its source was withdrawn",
         "sourceSuperseded": "Its source was replaced",
         "sourceMissing": "The link to its source was removed",
-        "sourceCurrent": "Its source is unchanged"
+        "sourceCurrent": "Its source is unchanged",
+        "replacedBy": "Replaced by “{{text}}”",
+        "replacedByDeleted": "Replaced by an entry that was deleted since",
+        "replaced": "It replaced “{{text}}”, which comes back if you reject or delete this one",
+        "replaces": "It would replace “{{text}}”",
+        "wordingUnchecked": "The check doesn’t test this wording, which is the agent’s own",
+        "eventRestored": "Put back, because what replaced it was rejected or deleted",
+        "problemCannotWatch": "Quirky can only watch a single file that’s there, not a folder or a pattern."
       }
     }
   }

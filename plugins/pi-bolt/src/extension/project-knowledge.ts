@@ -47,7 +47,10 @@ const PARAMETERS = {
     symbols: strings(16, 'propose: names of functions, types or settings it is about'),
     confidence: { type: 'string', enum: CONFIDENCES },
     check_id: string('propose: the repository check that failed before your change and passes now'),
-    stale_when_changed: strings(4, 'propose: files whose next change makes this worth a new look'),
+    stale_when_changed: strings(
+      4,
+      'propose: existing files, not folders or globs, whose next change makes this worth a new look'
+    ),
     supersedes: string('propose: the id of the knowledge entry this one replaces'),
     source: {
       type: 'object',
@@ -69,6 +72,8 @@ const PARAMETERS = {
 
 const REFUSED: Record<KnowledgeRefusal, string> = {
   changed: 'It changed meanwhile.',
+  'cannot-watch':
+    'stale_when_changed takes single files that are in the workspace now, not folders, globs or links. Name those, or leave it out.',
   'looks-like-credential': 'It looks like it holds a password or key. Leave that out.',
   'looks-like-reasoning': 'It holds private reasoning. State only the fact.',
   'too-long': 'It is too long. State one fact in at most 1,200 bytes.',
@@ -163,7 +168,7 @@ async function propose(
   return kept.status === 'refused'
     ? answer(`Not saved. ${REFUSED[kept.reason]}`, true)
     : answer(
-        `Proposed as ${kept.id}. No chat uses it until the person approves it${proposal.checkId ? ' or that check shows it' : ''}.`
+        `Proposed as ${kept.id}. No chat uses it until the person approves it${proposal.checkId ? ' or that check fails before your change and passes after it' : ''}.`
       )
 }
 
@@ -250,7 +255,7 @@ export const projectKnowledge = defineHarnessModule({
       name: TOOL,
       label: 'Project knowledge',
       description:
-        'Propose one fact that later chats on this project should know, such as a decision, an invariant, a known failure, guidance, a pattern or a preference. Or report that an entry you were given goes against an instruction. A proposal waits for the person, or for a check that shows it.',
+        'Propose one fact that later chats on this project should know, such as a decision, an invariant, a known failure, guidance, a pattern or a preference. Or report that an entry you were given goes against an instruction. A proposal waits for the person, or for a check that fails before your change and passes after it.',
       promptSnippet: 'Propose a lasting fact about this project, or report one that is wrong',
       promptGuidelines: [
         'Use project_knowledge only for what a later chat could not easily read from the code, and at most once or twice a run. Never put secrets, personal data or your own reasoning in it.',

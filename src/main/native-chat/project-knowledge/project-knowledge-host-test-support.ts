@@ -20,7 +20,7 @@ import {
 import { createHostChatContext } from '../chat-context/host-chat-context'
 import type { ChatCheckPlan } from '../check-plan/host-check-plan'
 import { createHostProjectKnowledge } from './host-project-knowledge'
-import type { KnowledgeSourceReport } from './project-knowledge'
+import type { KnowledgeSourceReport } from './knowledge-source-state'
 
 type Workspace = { id: string; directory: string }
 type HostDeps = ReturnType<Parameters<typeof createHostChatContext>[0]>

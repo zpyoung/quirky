@@ -9,11 +9,50 @@ import type {
   ProjectKnowledgeInspection
 } from './project-knowledge'
 
-/** Where an entry came from and who stands behind it, one line each. */
-export function provenanceWords(translate: Translate, entry: KnowledgeEntryView): string[] {
+/** What `entry` replaces, or was replaced by, so nobody takes one out of force without seeing it. */
+function replacementWords(
+  translate: Translate,
+  entry: KnowledgeEntryView,
+  entries: readonly KnowledgeEntryView[]
+): string | null {
+  if (entry.status === 'superseded') {
+    const next = entries.find(({ id }) => id === entry.supersededBy)
+    return next
+      ? translate('components.chat.knowledge.replacedBy', 'Replaced by “{{text}}”', {
+          text: next.text
+        })
+      : translate(
+          'components.chat.knowledge.replacedByDeleted',
+          'Replaced by an entry that was deleted since'
+        )
+  }
+  const old = entries.find(({ id }) => id === entry.supersedes)
+  if (entry.status === 'active') {
+    return old?.supersededBy === entry.id
+      ? translate(
+          'components.chat.knowledge.replaced',
+          'It replaced “{{text}}”, which comes back if you reject or delete this one',
+          { text: old.text }
+        )
+      : null
+  }
+  return old?.status === 'active' || old?.status === 'provisional'
+    ? translate('components.chat.knowledge.replaces', 'It would replace “{{text}}”', {
+        text: old.text
+      })
+    : null
+}
+
+/** Where an entry came from and what put it in force, one line each. `entries` are the project's. */
+export function provenanceWords(
+  translate: Translate,
+  entry: KnowledgeEntryView,
+  entries: readonly KnowledgeEntryView[]
+): string[] {
   const { origin, evidence, basis, awaitingCheck, resource, matched, scope } = entry
   const about = [...scope.symbols, ...scope.paths].join(', ')
   return [
+    replacementWords(translate, entry, entries),
     origin.by === 'person'
       ? translate('components.chat.knowledge.originPerson', 'Added by you')
       : origin.sameWorkspace
@@ -30,6 +69,12 @@ export function provenanceWords(translate: Translate, entry: KnowledgeEntryView)
           'components.chat.knowledge.basisVerified',
           'The check “{{check}}” failed before the change and passed after it',
           { check: evidence.title }
+        )
+      : null,
+    basis === 'verified'
+      ? translate(
+          'components.chat.knowledge.wordingUnchecked',
+          'The check doesn’t test this wording, which is the agent’s own'
         )
       : null,
     awaitingCheck && entry.status === 'provisional'
@@ -81,9 +126,13 @@ export function eventWords(translate: Translate, { what, detail }: KnowledgeEven
     case 'added':
       return translate('components.chat.knowledge.eventAdded', 'Added by you')
     case 'verified':
-      return translate('components.chat.knowledge.eventVerified', 'Shown by the check {{check}}', {
-        check: detail ?? ''
-      })
+      return translate(
+        'components.chat.knowledge.eventVerified',
+        'The check {{check}} passed after the change',
+        {
+          check: detail ?? ''
+        }
+      )
     case 'approved':
       return translate('components.chat.knowledge.eventApproved', 'Approved by you')
     case 'corrected':
@@ -96,6 +145,11 @@ export function eventWords(translate: Translate, { what, detail }: KnowledgeEven
       return translate('components.chat.knowledge.eventRejected', 'Rejected by you')
     case 'superseded':
       return translate('components.chat.knowledge.eventSuperseded', 'Replaced by another entry')
+    case 'restored':
+      return translate(
+        'components.chat.knowledge.eventRestored',
+        'Put back, because what replaced it was rejected or deleted'
+      )
     case 'confirmed':
       return translate('components.chat.knowledge.eventConfirmed', 'You said it’s still true')
     case 'conflict-reported':
@@ -143,6 +197,11 @@ export function knowledgeProblemWords(
       return translate(
         'components.chat.context.problemChanged',
         'It changed in the meantime. Check it and try again.'
+      )
+    case 'cannot-watch':
+      return translate(
+        'components.chat.knowledge.problemCannotWatch',
+        'Quirky can only watch a single file that’s there, not a folder or a pattern.'
       )
     case 'looks-like-credential':
       return translate(
