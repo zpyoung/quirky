@@ -36,6 +36,12 @@ export async function listApprovedProjects(
       label: name,
       group: groupOf(projectGroupId),
       kind: 'folder'
+    })),
+    ...catalog.detached.map((key): ApprovedProject => ({
+      key,
+      label: key,
+      group: null,
+      kind: key.startsWith('folder:') ? 'folder' : 'project'
     }))
   ]
   return {

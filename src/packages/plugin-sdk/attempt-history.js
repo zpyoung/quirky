@@ -1,9 +1,8 @@
+import { DIGEST, TOKEN, hasExactKeys, matches } from './wire-values.js'
+
 export const ATTEMPT_HISTORY_VERSION = 1
 export const ATTEMPT_HISTORY_EVENT_LIMIT = 500
 
-const DIGEST = /^[0-9a-f]{64}$/
-// No whitespace, so a command or log line can't travel as an ID or scope.
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const COVERAGE = ['all-actions', 'checks-only']
 const ENDINGS = ['running', 'complete', 'incomplete']
 const ACTORS = ['agent', 'host', 'user']
@@ -37,20 +36,6 @@ const TIMING_SHARES = /<duration> \((?=[^()%]*%)[^()]*\)/g
 const ABSOLUTE_DIRECTORY = /(?<![\w.:/~-])\/(?:[^\s/"'`:()<>[\]]+\/)+/g
 // oxlint-disable-next-line no-control-regex -- matches the terminal color bytes it removes
 const TERMINAL_STYLE = /\u001b\[[0-?]*[ -/]*[@-~]/g
-
-function matches(value, pattern) {
-  return typeof value === 'string' && pattern.test(value)
-}
-
-function hasExactKeys(value, keys) {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === keys.length &&
-    keys.every((key) => Object.hasOwn(value, key))
-  )
-}
 
 function isCount(value) {
   return Number.isSafeInteger(value) && value >= 0

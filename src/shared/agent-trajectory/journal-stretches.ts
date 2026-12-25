@@ -7,7 +7,7 @@ import {
 } from '../agent-session-journal-position'
 import { isRootAgentJournalItem } from '../agent-session-journal-producer'
 import type { AgentJournalPosition, AgentJournalRenderItem } from '../agent-session-journal-types'
-import type { AgentJournalSwitchItem } from '../agent-session-switch-item'
+import { isRewindUndoItemIdentity, type AgentJournalSwitchItem } from '../agent-session-switch-item'
 import {
   JOURNAL_STRETCH_LIMIT,
   type JournalGapReason,
@@ -44,8 +44,8 @@ function standingRewinds(rewinds: JournalRewinds): JournalRewinds {
     const identity = after === null ? null : parseAgentJournalItemKey(after)
     if (
       after !== null &&
-      identity?.provider === 'quirky' &&
-      identity.clientMessageId.startsWith('rewind-undo:') &&
+      identity !== null &&
+      isRewindUndoItemIdentity(identity) &&
       !undoRows.has(after)
     ) {
       undoRows.add(after)
@@ -112,13 +112,16 @@ export class JournalStretches {
   /** Takes rows in journal order. */
   observe(item: AgentJournalRenderItem): void {
     const { body } = item
-    if (isRootAgentJournalItem(item)) {
-      if (body.kind === 'fork') {
+    const isRoot = isRootAgentJournalItem(item)
+    if (isRoot && body.kind === 'switch') {
+      this.openSwitch(item, body)
+    } else if (isRoot && isAgentSessionContextClear(body)) {
+      this.openClear(item)
+    } else {
+      // A switch whose target couldn't start keeps its row, which then says why.
+      this.drop(item.itemId)
+      if (isRoot && body.kind === 'fork') {
         this.openFork()
-      } else if (body.kind === 'switch') {
-        this.openSwitch(item, body)
-      } else if (isAgentSessionContextClear(body)) {
-        this.openClear(item)
       }
     }
     const { sequence, index } = agentJournalItemPosition(item)
@@ -193,6 +196,15 @@ export class JournalStretches {
       this.stretches.filter((stretch) => stretch.key !== key),
       place
     )
+  }
+
+  private drop(key: string): void {
+    if (this.keys.delete(key)) {
+      this.stretches.splice(
+        this.stretches.findIndex((stretch) => stretch.key === key),
+        1
+      )
+    }
   }
 
   private open(stretch: JournalStretch): boolean {
