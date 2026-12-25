@@ -53,7 +53,7 @@ it('reads a newer host without trusting states and capabilities it does not know
   expect(text).not.toContain('time-travel')
 })
 
-it.each([{}, { memory: true, port: '47318' }, { program: '/opt/trajectdb' }])(
+it.each([{}, { memory: true, port: '27318' }, { program: '/opt/trajectdb' }])(
   'refuses an unclear choice of store: %o',
   async (flags) => {
     await expect(run('trajectory-store enable', () => ({}), flags)).rejects.toMatchObject({

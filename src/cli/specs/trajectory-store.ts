@@ -34,7 +34,7 @@ export const TRAJECTORY_STORE_COMMAND_SPECS: CommandSpec[] = [
       'Run this on the host itself. It is refused from paired devices and from agents.'
     ],
     examples: [
-      'quirky trajectory-store enable --port 47318 --program /opt/trajectdb/trajectdb',
+      'quirky trajectory-store enable --port 27318 --program /opt/trajectdb/trajectdb',
       'quirky trajectory-store enable --memory'
     ]
   },

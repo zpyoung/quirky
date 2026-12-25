@@ -14,7 +14,7 @@ const method = eraseRpcMethods(TRAJECTORY_STORE_METHODS).find(
 function call(extra: Partial<RpcContext>) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only this runtime member.
   const runtime = { verifiedTerminalAgent: () => null } as unknown as RpcContext['runtime']
-  const configuration = { engine: 'trajectdb', port: 47318, program: '/tmp/x', dataFolder: null }
+  const configuration = { engine: 'trajectdb', port: 27318, program: '/tmp/x', dataFolder: null }
   if (!method || 'stream' in method) {
     throw new Error('missing trajectoryStore.configure')
   }
