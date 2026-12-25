@@ -51,16 +51,19 @@ export function nestedRefusal({
   if (limit === undefined) {
     return null
   }
-  const spent = loopBudgetTotals(state).spentMicros ?? 0
-  if (spent >= limit - (allowance.finalReserve.costMicros ?? 0)) {
-    return 'cost-limit'
-  }
-  const isUnknown = Object.entries(state.operations).some(
+  const unknown = Object.entries(state.operations).filter(
     ([opId, record]) =>
       record.state === 'uncertain' &&
       (record.assumed?.costMicros ?? null) === null &&
       isUnmeasured(record, 'costMicros') &&
       !atWork.has(opId)
   )
-  return isUnknown ? 'unmeasured' : null
+  // a call with a price cap counts as that much, as it does before the loop's own next turn
+  const capped = unknown.filter(([, { request }]) => request.bound.costMicros !== null)
+  const held = loopBudgetTotals({ ...state, operations: Object.fromEntries(capped) }).heldMicros
+  const spent = (loopBudgetTotals(state).spentMicros ?? 0) + (held ?? 0)
+  if (spent >= limit - (allowance.finalReserve.costMicros ?? 0)) {
+    return 'cost-limit'
+  }
+  return unknown.length > capped.length ? 'unmeasured' : null
 }

@@ -15,6 +15,7 @@ import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plugin-agent-id'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { personNeededText, withPersonNeededText } from '../../shared/fork-loops/person-needed-text'
 import { formatAttemptAgent } from './attempt-agents'
 
 const MS_PER_MINUTE = 60_000
@@ -184,7 +185,10 @@ function formatAttempt(
       : null) ?? signalId
   const seen = verified.observations
     .filter(({ source }) => source !== 'measure' || measurement === null)
-    .map(({ id, outcome, summary }) => `${nameOf(id)} ${outcome}${summary ? ` (${summary})` : ''}`)
+    .map(({ id, outcome, summary }) => {
+      const detail = summary && withPersonNeededText(summary, personNeededText)
+      return `${nameOf(id)} ${outcome}${detail ? ` (${detail})` : ''}`
+    })
   return [
     `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatMicros(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
     ...formatAttemptAgent(attempt.time.endedAt, sessions),

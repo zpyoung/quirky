@@ -41,6 +41,7 @@ import type { NestedOrigin } from './loop-nested-work-store'
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 10 } })
 const PROJECT = 'project:a'
 const LEASE = 'lease-1'
+const PLUGIN_KEY = plugin().pluginKey
 const NO_LOOP: LoopWorkCause = { payer: null, isPerson: false, problem: null }
 const folders: string[] = []
 
@@ -303,6 +304,39 @@ it('starts nothing under a lease that ended while the loop was asked, and charge
   await h.service.stop('loop-1', 'now')
 })
 
+it('still follows an agent that may run when the same request comes to nothing', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+  folders.push(folder)
+  const plugins = pluginHost(folder, [])
+  let found: FoundStart = 'unknown'
+  const h = createNestedHarness({ config: adaptiveLoop() }, async () => found)
+  await h.startTurn()
+  h.work.scopeRequested(PROJECT, 'scope-op', h.work.causeOf(LOOP_AGENT))
+  h.work.scopeGranted(PROJECT, 'scope-op', LEASE)
+  const lost = await h.work.begin({
+    ...pluginStart(NO_LOOP),
+    origin: { ...pluginStart(NO_LOOP, 'stage-op').origin, pluginKey: PLUGIN_KEY, leaseId: LEASE }
+  })
+  if (lost.status === 'paid') {
+    lost.run.lost()
+  }
+  const begin = h.work.begin.bind(h.work)
+  vi.spyOn(h.work, 'begin').mockImplementation(async (start) => {
+    const admission = await begin(start)
+    plugins.releaseLease()
+    return admission
+  })
+  await expect(plugins.launch('stage-op', h.work, { leaseId: LEASE })).resolves.toMatchObject({
+    code: 'lease_denied'
+  })
+  expect(h.nested.openSessions()).toMatchObject([{ lastSeen: 'unknown', address: null }])
+
+  found = 'missing'
+  await h.work.refresh('loop-1')
+  expect(h.nested.openSessions()).toEqual([])
+  await h.service.shutdown()
+})
+
 describe('loops that nobody can read', () => {
   const leased = {
     ...pluginStart(NO_LOOP),
@@ -354,6 +388,25 @@ describe('an agent that a loop pays for', () => {
     const worker = { ...LOOP_AGENT, paneKey: null, chatSessionId: 'worker-1' }
     await expect(h.start('worker-3', worker)).resolves.toEqual(usedUp)
     await expect(h.start('mine', { ...DESKTOP, chatSessionId: null })).resolves.toBe('free')
+    await h.service.shutdown()
+  })
+
+  it('may start beside a judge call of unknown cost, which counts as the most it could cost', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    const round = { loopId: 'loop-1', reason: 'confirm' } as const
+    const call = { kind: 'evaluator', signalId: 'rubric', timeoutMs: 1000 } as const
+    const started = h.ledger.startCall(round, call)
+    if (!started.ok) {
+      throw new Error(started.refusal)
+    }
+    h.ledger.finishCall(round, started.opId, { usage: null, elapsedMs: 1000 })
+    await h.startTurn()
+    expect(h.budget()).toMatchObject({ unmeasured: [], costMicros: { spent: null } })
+
+    await expect(h.start('worker-1')).resolves.toBe('paid')
+    h.agents.set('worker-1', { cost: { costUsd: 9.8, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    await expect(h.start('worker-2')).resolves.toContain('used up its cost limit')
     await h.service.shutdown()
   })
 
@@ -569,6 +622,23 @@ describe('an agent that a loop pays for', () => {
     }
     await expect(start(2)).resolves.toMatchObject({ status: 'paid' })
     expect(h.nested.sessionsOf('loop-1')).toMatchObject([{ n: 1 }])
+    await h.service.shutdown()
+  })
+
+  it('is looked up again when its start could not be recorded', async () => {
+    const h = createNestedHarness({ config: LIMITED }, async () => ({ address: chatAt('late') }))
+    await h.startTurn()
+    const admission = await h.work.begin(pluginStart(h.work.causeOf(LOOP_AGENT)))
+    vi.spyOn(h.nested, 'session').mockImplementationOnce(() => {
+      throw new Error('disk I/O error')
+    })
+    if (admission.status === 'paid') {
+      await expect(admission.run.started()).rejects.toThrow('disk I/O error')
+    }
+    await h.work.refresh('loop-1')
+    expect(h.nested.openSessions()).toMatchObject([
+      { lastSeen: 'working', address: { sessionId: 'late' } }
+    ])
     await h.service.shutdown()
   })
 

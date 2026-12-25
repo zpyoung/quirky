@@ -67,7 +67,7 @@ export type NestedRun = {
    * started it. Its launch is looked up when no address is given.
    */
   started(address?: NestedAddress): Promise<boolean>
-  /** Only when it provably never started. */
+  /** Only when this request provably started nothing. */
   notStarted(): void
   /** It may run, so its cost stays unknown until someone finds it or answers for it. */
   lost(): void
@@ -248,7 +248,8 @@ export class LoopNestedWork {
     }
     const run = { loopId: loop.id, opId }
     this.following.starting(run)
-    return { status: 'paid', run: this.runOf(run, origin, joining, linked !== null) }
+    const known = { isLinked: linked !== null, isRepeated: earlier !== null }
+    return { status: 'paid', run: this.runOf(run, origin, joining, known) }
   }
 
   /** Why the agent of this chat may not go on by itself; null for a chat no loop pays for. */
@@ -436,12 +437,18 @@ export class LoopNestedWork {
     run: Pick<NestedSession, 'loopId' | 'opId'>,
     origin: NestedOrigin,
     joining: NestedAddress | null,
-    isLinked: boolean
+    { isLinked, isRepeated }: { isLinked: boolean; isRepeated: boolean }
   ): NestedRun {
     const { store, budget, agents, changed } = this.deps
     const settle = (): void => {
       this.following.settled(run)
       changed(run.loopId)
+    }
+    const lost = (): void => {
+      if (!store.session(run.loopId, run.opId)?.address) {
+        store.updateSession(run, { lastSeen: 'unknown' })
+      }
+      settle()
     }
     return {
       started: async (known) => {
@@ -449,37 +456,50 @@ export class LoopNestedWork {
         const found = placed ? null : await agents.find(origin).catch(() => null)
         const address =
           placed ?? (found !== null && typeof found === 'object' ? found.address : null)
-        const isStopped = budget.update(run.loopId, (transaction) => {
-          const session = store.session(run.loopId, run.opId)
-          if (session && !isLinked) {
-            const source = address && agents.sourceOf({ address, agent: session.agent })
-            if (source) {
-              bindNestedSource(
-                transaction,
-                run.opId,
-                source.sourceKey,
-                joining?.before ?? NOTHING_SPENT
-              )
+        let isStopped: boolean
+        try {
+          isStopped = budget.update(run.loopId, (transaction) => {
+            const session = store.session(run.loopId, run.opId)
+            if (session && !isLinked) {
+              const source = address && agents.sourceOf({ address, agent: session.agent })
+              if (source) {
+                bindNestedSource(
+                  transaction,
+                  run.opId,
+                  source.sourceKey,
+                  joining?.before ?? NOTHING_SPENT
+                )
+              }
             }
-          }
-          // whoever started it for a plugin stops it; nobody else does it for a command
-          const stop = session?.stop ? (origin.kind === 'direct' ? 'requested' : 'unproven') : null
-          store.updateSession(run, {
-            ...(address && !isLinked ? { address } : {}),
-            lastSeen: address ? 'working' : 'unknown',
-            finalMicros: null,
-            finalSeenAt: null,
-            stop
+            // whoever started it for a plugin stops it; nobody else does it for a command
+            const stop = session?.stop
+              ? origin.kind === 'direct'
+                ? 'requested'
+                : 'unproven'
+              : null
+            store.updateSession(run, {
+              ...(address && !isLinked ? { address } : {}),
+              lastSeen: address ? 'working' : 'unknown',
+              finalMicros: null,
+              finalSeenAt: null,
+              stop
+            })
+            return stop !== null || isOver(transaction.loop)
           })
-          return stop !== null || isOver(transaction.loop)
-        })
-        settle()
+        } finally {
+          // otherwise nobody would look it up again, and its loop would wait for good
+          settle()
+        }
         if (isStopped && origin.kind === 'direct') {
           this.following.loopEnded(run.loopId)
         }
         return !isStopped
       },
       notStarted: () => {
+        // an earlier request for the same agent may still have started it
+        if (isRepeated) {
+          return lost()
+        }
         // an agent that the loop paid for before is looked at again instead
         if (joining || !store.session(run.loopId, run.opId)?.address) {
           budget.update(run.loopId, (transaction) => {
@@ -489,12 +509,7 @@ export class LoopNestedWork {
         }
         settle()
       },
-      lost: () => {
-        if (!store.session(run.loopId, run.opId)?.address) {
-          store.updateSession(run, { lastSeen: 'unknown' })
-        }
-        settle()
-      }
+      lost
     }
   }
 }

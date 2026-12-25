@@ -85,6 +85,13 @@ const ATTEMPTS: LoopAttemptReport = {
             outcome: 'failed',
             reliability: 'stable',
             summary: null
+          },
+          {
+            id: 'rubric',
+            source: 'evaluator',
+            outcome: 'unknown',
+            reliability: 'noisy',
+            summary: 'person_needed:assessors_disagree'
           }
         ],
         measurement: null,
@@ -187,6 +194,8 @@ it('shows the evidence of an attempt and what the loop did next', async () => {
   expect(text).toContain('4 older attempts not shown')
   expect(text).toContain('#5.1  unchanged  cost unknown  time unknown')
   expect(text).toContain('Verified: Parser tests failed')
+  expect(text).toContain('gave different answers')
+  expect(text).not.toContain('person_needed')
   expect(text).toContain('Agent says it tried: clear the cache')
   expect(text).toContain('Evidence: check observation:7')
   expect(text).toContain('Then: started another attempt')
