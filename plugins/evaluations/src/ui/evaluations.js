@@ -6,6 +6,7 @@ import {
   registerView
 } from '@quirky/plugin-sdk/panel'
 import { decisionReasons } from './decision-reasons.js'
+import { driftCountsView } from './drift-counts-view.js'
 import { el } from './element.js'
 import { filterFields, overviewResults } from './overview-view.js'
 import { runResults } from './run-view.js'
@@ -178,6 +179,7 @@ const parts = {
   },
   openCase: (caseKey) => openSection('datasets', { caseKey })
 }
+const drift = driftCountsView(parts)
 /** These redraw only after their own work. Nothing else changes them while they are open. */
 const editors = Object.fromEntries(SECTIONS.map(({ id, panel }) => [id, panel(parts)]))
 
@@ -264,6 +266,7 @@ async function show(focus) {
             openOutcomes: () => openSection('outcomes'),
             showMore: () => navigate({ limit: limit + PAGE })
           }),
+          drift.root,
           storedDataSection(observation)
         ],
     focus
@@ -326,6 +329,7 @@ function select(projectKey, saved = {}) {
     confirmingDelete: false
   })
   resetEditors()
+  drift.reset()
   scope.value = projectKey
   shown = ''
   filters = filterFields({

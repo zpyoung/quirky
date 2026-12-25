@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest'
 import { driftCaseWorkspace } from '../../../plugins/code-intelligence/src/fixtures/drift-case-workspace'
 import { DRIFT_CASES } from '../../../plugins/code-intelligence/src/fixtures/drift-cases'
 import codeIntelligence from '../../../plugins/code-intelligence/src/worker'
+import { readDriftCounts } from '../../../plugins/evaluations/src/drift/drift-counts-client'
 import type { RequirementVerdict } from '../../shared/fork-heimdall-objective/requirement-verification'
 import { approvedRequirementsReadResult } from '../../shared/plugins/approved-requirements'
 import { pluginManifestSchema, qualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
@@ -22,7 +23,6 @@ import { activatePlan } from './planned-objective.test-fixture'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { sendPluginRequest } from './plugin-requests'
 
-const COUNTS = { name: 'behavior_drift_counts', version: 1 }
 const SEND_FILE = 'src/send-prompt.ts'
 const PLANNED_AT_MS = Date.UTC(2026, 11, 12, 12)
 
@@ -39,15 +39,11 @@ afterEach(async () => {
   )
 })
 
-function shipped(id: string, request?: object): ValidDiscoveredPlugin {
+function shipped(id: string): ValidDiscoveredPlugin {
   const source = readFileSync(`plugins/${id}/quirky-plugin.json`, 'utf8')
-  const { contributes, ...rest } = JSON.parse(source.replaceAll('__FIRST_V2_HOST__', '2.0.0'))
-  const manifest = pluginManifestSchema.parse({
-    ...rest,
-    contributes: request
-      ? { ...contributes, requests: [...contributes.requests, request] }
-      : contributes
-  })
+  const manifest = pluginManifestSchema.parse(
+    JSON.parse(source.replaceAll('__FIRST_V2_HOST__', '2.0.0'))
+  )
   return {
     manifest,
     pluginKey: qualifiedPluginKey(manifest),
@@ -98,7 +94,7 @@ async function plannedPromptOnce() {
   }
 }
 
-it('reads an independent verdict while it answers another plugin', async () => {
+it('reads an independent verdict while it answers Evaluations', async () => {
   const duplicate = DRIFT_CASES.find(({ covers }) => covers === 'Two completions')!
   const workspace = await driftCaseWorkspace(duplicate, {
     projectKey: PROJECT,
@@ -106,7 +102,7 @@ it('reads an independent verdict while it answers another plugin', async () => {
   })
   const { host, review } = await plannedPromptOnce()
   const provider = shipped('code-intelligence')
-  const caller = shipped('evaluations', { pluginKey: provider.pluginKey, ...COUNTS })
+  const caller = shipped('evaluations')
   const plugins = new Map([provider, caller].map((plugin) => [plugin.pluginKey, plugin]))
   const { call } = await approvedRequirementsReader(portOf(host, { worktreeId: MAIN_WORKTREE }), {
     cleanups,
@@ -120,10 +116,10 @@ it('reads an independent verdict while it answers another plugin', async () => {
   cleanups.push(() => codeIntelligence.dispose?.())
 
   const kinds: string[] = []
-  const counts = async () => {
-    const answer = await sendPluginRequest(
+  const send: Context['requests']['send'] = (request) =>
+    sendPluginRequest(
       caller,
-      { pluginKey: provider.pluginKey, projectKey: PROJECT, ...COUNTS, input: {} },
+      request,
       (key) => plugins.get(key),
       () => true,
       async () => ({
@@ -150,8 +146,7 @@ it('reads an independent verdict while it answers another plugin', async () => {
         }
       })
     )
-    return answer.available ? answer.result : answer
-  }
+  const counts = () => readDriftCounts({ send }, PROJECT)
   const agreed = (numbers: object) => ({
     status: 'ok',
     detector: 'run-rules@1',

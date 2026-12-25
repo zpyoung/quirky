@@ -152,6 +152,11 @@
         "internal": true
       },
       {
+        "id": "drift.read",
+        "title": "Compare recorded runs with reviews",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -221,6 +226,10 @@
       },
       {
         "id": "frontiers.act",
+        "access": "project"
+      },
+      {
+        "id": "drift.read",
         "access": "project"
       }
     ],
@@ -299,6 +308,11 @@
       {
         "pluginKey": "quirky.issues",
         "name": "lookup",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.code-intelligence",
+        "name": "behavior_drift_counts",
         "version": 1
       }
     ]

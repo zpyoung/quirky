@@ -446,7 +446,17 @@
     "problem.candidate_not_shortlisted": "Compare this reviewer on the validation cases first.",
     "problem.holdout_already_used": "Another candidate was already tested on this holdout. Use fresh cases.",
     "problem.already_decided": "This finding is already settled.",
-    "problem.plan_changed": "The plan isn’t the one shown. Open it again."
+    "problem.plan_changed": "The plan isn’t the one shown. Open it again.",
+    "drift": "Behaviour drift",
+    "drift.about": "Compares recorded runs with the current independent reviews of running objectives. Code Intelligence counts for up to 20 seconds.",
+    "drift.check": "Check now",
+    "drift.checking": "Checking recorded runs…",
+    "drift.checkedAt": "Checked: {time} · Rules: {rules}",
+    "drift.counts": "The review also found this requirement unmet: {confirmed}. The review found it met: {disputed}. Nothing seen in runs, but the review found it unmet: {missed}. Not known: {unknown}.",
+    "drift.limit": "A review judges a whole requirement. It may have found something else than the runs show.",
+    "drift.incomplete": "Not every rule could be counted, so these numbers can be too low.",
+    "drift.noRules": "No running objective has a confirmed rule for recorded runs.",
+    "drift.unanswered": "Code Intelligence can’t answer this here."
   },
   "es": {
     "title": "Evaluaciones",
@@ -895,7 +905,17 @@
     "problem.candidate_not_shortlisted": "Compara primero este revisor con los casos de validación.",
     "problem.holdout_already_used": "Ya se probó otro candidato con esta reserva. Usa casos nuevos.",
     "problem.already_decided": "Este hallazgo ya está resuelto.",
-    "problem.plan_changed": "El plan no es el que se mostró. Ábrelo de nuevo."
+    "problem.plan_changed": "El plan no es el que se mostró. Ábrelo de nuevo.",
+    "drift": "Desviación del comportamiento",
+    "drift.about": "Compara las ejecuciones grabadas con las revisiones independientes actuales de los objetivos en curso. Code Intelligence cuenta durante 20 segundos como máximo.",
+    "drift.check": "Comprobar ahora",
+    "drift.checking": "Comprobando las ejecuciones grabadas…",
+    "drift.checkedAt": "Comprobado: {time} · Reglas: {rules}",
+    "drift.counts": "La revisión también determinó que este requisito no se cumple: {confirmed}. La revisión determinó que se cumple: {disputed}. No se vio nada en las ejecuciones, pero la revisión determinó que no se cumple: {missed}. Se desconoce: {unknown}.",
+    "drift.limit": "Una revisión juzga el requisito completo. Puede haber encontrado algo distinto de lo que muestran las ejecuciones.",
+    "drift.incomplete": "No se pudieron contar todas las reglas, así que estas cifras pueden ser demasiado bajas.",
+    "drift.noRules": "Ningún objetivo en curso tiene una regla confirmada para las ejecuciones grabadas.",
+    "drift.unanswered": "Code Intelligence no puede responder a esto aquí."
   },
   "fr": {
     "title": "Évaluations",
@@ -1344,7 +1364,17 @@
     "problem.candidate_not_shortlisted": "Comparez d’abord ce relecteur sur les cas de validation.",
     "problem.holdout_already_used": "Un autre candidat a déjà été testé sur cette réserve. Utilisez de nouveaux cas.",
     "problem.already_decided": "Ce constat est déjà tranché.",
-    "problem.plan_changed": "Le plan n’est pas celui affiché. Rouvrez-le."
+    "problem.plan_changed": "Le plan n’est pas celui affiché. Rouvrez-le.",
+    "drift": "Dérive du comportement",
+    "drift.about": "Compare les exécutions enregistrées avec les revues indépendantes actuelles des objectifs en cours. Code Intelligence compte pendant 20 secondes au maximum.",
+    "drift.check": "Vérifier maintenant",
+    "drift.checking": "Vérification des exécutions enregistrées…",
+    "drift.checkedAt": "Vérifié : {time} · Règles : {rules}",
+    "drift.counts": "La revue a aussi trouvé cette exigence non satisfaite : {confirmed}. La revue l’a trouvée satisfaite : {disputed}. Rien vu dans les exécutions, mais la revue l’a trouvée non satisfaite : {missed}. Inconnu : {unknown}.",
+    "drift.limit": "Une revue juge l’exigence entière. Elle peut avoir trouvé autre chose que ce que montrent les exécutions.",
+    "drift.incomplete": "Toutes les règles n’ont pas pu être comptées, ces nombres peuvent donc être trop bas.",
+    "drift.noRules": "Aucun objectif en cours n’a de règle confirmée pour les exécutions enregistrées.",
+    "drift.unanswered": "Code Intelligence ne peut pas répondre à cela ici."
   },
   "ja": {
     "title": "評価",
@@ -1793,7 +1823,17 @@
     "problem.candidate_not_shortlisted": "先に検証ケースでこのレビュー担当を比較してください。",
     "problem.holdout_already_used": "このホールドアウトでは、すでに別の候補を試しています。新しいケースを使ってください。",
     "problem.already_decided": "この指摘はすでに確定しています。",
-    "problem.plan_changed": "表示されている計画と異なります。開き直してください。"
+    "problem.plan_changed": "表示されている計画と異なります。開き直してください。",
+    "drift": "動作のずれ",
+    "drift.about": "実行記録を、進行中の目標に対する現在の独立したレビューと比較します。Code Intelligenceによる集計には最大20秒かかります。",
+    "drift.check": "今すぐ確認",
+    "drift.checking": "実行記録を確認中…",
+    "drift.checkedAt": "確認日時: {time} · ルール: {rules}",
+    "drift.counts": "レビューでもこの要件は未達成と判断: {confirmed}。レビューでは達成と判断: {disputed}。実行記録には何も見られないが、レビューでは未達成と判断: {missed}。不明: {unknown}。",
+    "drift.limit": "レビューは要件全体を判定します。実行記録が示すものとは別の問題を見つけた可能性があります。",
+    "drift.incomplete": "すべてのルールを集計できなかったため、これらの数は実際より少ない可能性があります。",
+    "drift.noRules": "進行中の目標に、実行記録用の確認済みルールはありません。",
+    "drift.unanswered": "ここではCode Intelligenceが回答できません。"
   },
   "ko": {
     "title": "평가",
@@ -2242,7 +2282,17 @@
     "problem.candidate_not_shortlisted": "먼저 검증 사례로 이 리뷰어를 비교하세요.",
     "problem.holdout_already_used": "이 홀드아웃으로 이미 다른 후보를 시험했습니다. 새 사례를 사용하세요.",
     "problem.already_decided": "이 지적은 이미 확정되었습니다.",
-    "problem.plan_changed": "표시된 계획과 다릅니다. 다시 여세요."
+    "problem.plan_changed": "표시된 계획과 다릅니다. 다시 여세요.",
+    "drift": "동작 불일치",
+    "drift.about": "실행 기록을 진행 중인 목표에 대한 현재 독립 리뷰와 비교합니다. Code Intelligence가 최대 20초 동안 집계합니다.",
+    "drift.check": "지금 확인",
+    "drift.checking": "실행 기록 확인 중…",
+    "drift.checkedAt": "확인 시간: {time} · 규칙: {rules}",
+    "drift.counts": "리뷰에서도 이 요구 사항이 충족되지 않았다고 판단함: {confirmed}. 리뷰에서는 충족되었다고 판단함: {disputed}. 실행 기록에는 보이지 않지만 리뷰에서 충족되지 않았다고 판단함: {missed}. 알 수 없음: {unknown}.",
+    "drift.limit": "리뷰는 요구 사항 전체를 판정합니다. 실행 기록이 보여 주는 것과 다른 문제를 찾았을 수 있습니다.",
+    "drift.incomplete": "모든 규칙을 집계할 수 없어 이 숫자가 실제보다 작을 수 있습니다.",
+    "drift.noRules": "진행 중인 목표에 실행 기록에 대한 확인된 규칙이 없습니다.",
+    "drift.unanswered": "여기에서는 Code Intelligence가 답할 수 없습니다."
   },
   "zh": {
     "title": "评估",
@@ -2691,6 +2741,16 @@
     "problem.candidate_not_shortlisted": "请先在验证用例上比较此审查者。",
     "problem.holdout_already_used": "此留出集已用于测试其他候选。请使用新的用例。",
     "problem.already_decided": "此发现已判定。",
-    "problem.plan_changed": "计划与显示的不一致。请重新打开。"
+    "problem.plan_changed": "计划与显示的不一致。请重新打开。",
+    "drift": "行为偏差",
+    "drift.about": "将运行记录与进行中目标的当前独立评审进行比较。Code Intelligence 最多统计 20 秒。",
+    "drift.check": "立即检查",
+    "drift.checking": "正在检查运行记录…",
+    "drift.checkedAt": "检查时间：{time} · 规则：{rules}",
+    "drift.counts": "评审也认定此需求未满足：{confirmed}。评审认定其已满足：{disputed}。运行中未发现问题，但评审认定其未满足：{missed}。未知：{unknown}。",
+    "drift.limit": "评审判断的是整个需求。它发现的问题可能与运行所显示的不同。",
+    "drift.incomplete": "未能统计所有规则，因此这些数字可能偏低。",
+    "drift.noRules": "进行中的目标都没有针对运行记录的已确认规则。",
+    "drift.unanswered": "Code Intelligence 无法在此回答。"
   }
 }
