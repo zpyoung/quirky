@@ -3,6 +3,7 @@ import { datasetsPanel } from './datasets-panel.js'
 import { el } from './element.js'
 import { panelMessages } from './locales.js'
 import { filterFields, overviewResults } from './overview-view.js'
+import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
 
@@ -23,7 +24,7 @@ const state = {
   projects: [],
   canManage: false,
   projectKey: '',
-  /** @type {'runs' | 'datasets'} */
+  /** @type {'runs' | 'datasets' | 'reviewers'} */
   section: 'runs',
   filter: {},
   limit: PAGE,
@@ -45,12 +46,9 @@ view.setAttribute('aria-label', t('overview'))
 scope.setAttribute('aria-label', t('projectOrFolder'))
 refresh.textContent = t('refresh')
 sections.setAttribute('aria-label', t('sections'))
-const tabs = ['runs', 'datasets'].map((section) => {
-  const tab = el(
-    'button',
-    { type: 'button', onclick: () => openSection(section) },
-    t(section === 'runs' ? 'overview' : 'datasets')
-  )
+const SECTION_NAMES = { runs: 'overview', datasets: 'datasets', reviewers: 'reviewers' }
+const tabs = Object.entries(SECTION_NAMES).map(([section, name]) => {
+  const tab = el('button', { type: 'button', onclick: () => openSection(section) }, t(name))
   sections.append(tab)
   return { section, tab }
 })
@@ -161,10 +159,24 @@ const datasets = datasetsPanel({
   }
 })
 
-function openSection(section, runId = null) {
-  datasets.reset(runId)
+const reviewers = reviewersPanel({
+  t,
+  has,
+  language,
+  values,
+  state,
+  say,
+  draw,
+  explain,
+  openCase: (caseKey) => openSection('datasets', { caseKey })
+})
+const laterSections = { datasets, reviewers }
+
+function openSection(section, opened) {
+  datasets.reset(opened)
+  reviewers.reset()
   shown = ''
-  navigate({ section, runId: null }, runId ? 'heading' : undefined)
+  navigate({ section, runId: null }, opened ? 'heading' : undefined)
 }
 
 function markSection() {
@@ -183,12 +195,12 @@ async function show(focus) {
     return
   }
   markSection()
-  if (state.section === 'datasets') {
+  if (state.section !== 'runs') {
     version += 1
     filters.root.hidden = true
-    view.setAttribute('aria-label', t('datasets'))
+    view.setAttribute('aria-label', t(SECTION_NAMES[state.section]))
     try {
-      await datasets.show(focus)
+      await laterSections[state.section].show(focus)
     } finally {
       main.removeAttribute('aria-busy')
     }
@@ -227,7 +239,7 @@ async function show(focus) {
     runId
       ? runResults(data, {
           ...context,
-          makeCase: state.canManage ? () => openSection('datasets', runId) : null,
+          makeCase: state.canManage ? () => openSection('datasets', { runId }) : null,
           projectLabel: state.projects.find(({ key }) => key === projectKey)?.label ?? projectKey,
           back: () => navigate({ runId: null }, `run:${runId}`)
         })
@@ -256,8 +268,8 @@ async function follow(full = false) {
   if (!projectKey || document.hidden) {
     return
   }
-  if (state.section === 'datasets') {
-    // Datasets change only here, and drawing them again would lose what is being typed.
+  if (state.section !== 'runs') {
+    // These change only here, and drawing them again would lose what is being typed.
     timer = setTimeout(follow, FOLLOW_MS)
     return
   }
@@ -291,13 +303,14 @@ function select(projectKey, saved = {}) {
   }
   Object.assign(state, {
     projectKey,
-    section: saved.section === 'datasets' ? 'datasets' : 'runs',
+    section: Object.hasOwn(SECTION_NAMES, saved.section ?? '') ? saved.section : 'runs',
     filter: saved.filter ?? {},
     runId: saved.runId ?? null,
     limit: PAGE,
     confirmingDelete: false
   })
   datasets.reset()
+  reviewers.reset()
   scope.value = projectKey
   shown = ''
   filters = filterFields({
@@ -335,7 +348,7 @@ const ready = invoke('panel.projects', {}).then(({ projects, canManage }) => {
 
 scope.addEventListener('change', () => select(scope.value))
 refresh.addEventListener('click', () => {
-  if (state.section === 'datasets') {
+  if (state.section !== 'runs') {
     show().catch(explain)
     return
   }

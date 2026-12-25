@@ -1,0 +1,335 @@
+{
+  "arms": [
+    {
+      "armId": "general",
+      "name": "Bug fix reviewer",
+      "all": {
+        "planned": 12,
+        "completed": 11,
+        "notRun": 0,
+        "incomplete": [
+          {
+            "reason": "timed_out",
+            "count": 1
+          }
+        ],
+        "recall": {
+          "count": 3,
+          "of": 6
+        },
+        "recallWithIncomplete": {
+          "count": 3,
+          "of": 6
+        },
+        "precision": {
+          "count": 3,
+          "of": 4
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 5
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 1,
+        "unresolved": 0,
+        "duplicates": 1,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 3,
+              "of": 6
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 3,
+          "of": 3
+        },
+        "time": {
+          "medianMs": 104000,
+          "minMs": 95000,
+          "maxMs": 131000,
+          "totalMs": 1789000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "2220000"
+            }
+          ],
+          "quality": "partial"
+        },
+        "recallByRepeat": {
+          "lowest": {
+            "count": 1,
+            "of": 3
+          },
+          "highest": {
+            "count": 2,
+            "of": 3
+          }
+        },
+        "unsteadyDefects": {
+          "count": 1,
+          "of": 3
+        }
+      },
+      "eligible": {
+        "planned": 4,
+        "completed": 3,
+        "notRun": 0,
+        "incomplete": [
+          {
+            "reason": "timed_out",
+            "count": 1
+          }
+        ],
+        "recall": {
+          "count": 0,
+          "of": 2
+        },
+        "recallWithIncomplete": {
+          "count": 0,
+          "of": 2
+        },
+        "precision": {
+          "count": 0,
+          "of": 0
+        },
+        "cleanFalsePositives": {
+          "count": 0,
+          "of": 1
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 0,
+        "unresolved": 0,
+        "duplicates": 0,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 0,
+              "of": 2
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 0,
+          "of": 0
+        },
+        "time": {
+          "medianMs": 104000,
+          "minMs": 95000,
+          "maxMs": 104000,
+          "totalMs": 903000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "570000"
+            }
+          ],
+          "quality": "partial"
+        },
+        "recallByRepeat": {
+          "lowest": {
+            "count": 0,
+            "of": 1
+          },
+          "highest": {
+            "count": 0,
+            "of": 1
+          }
+        },
+        "unsteadyDefects": {
+          "count": 0,
+          "of": 1
+        }
+      }
+    },
+    {
+      "armId": "async",
+      "name": "Async-state reviewer",
+      "all": {
+        "planned": 12,
+        "completed": 11,
+        "notRun": 0,
+        "incomplete": [
+          {
+            "reason": "timed_out",
+            "count": 1
+          }
+        ],
+        "recall": {
+          "count": 3,
+          "of": 5
+        },
+        "recallWithIncomplete": {
+          "count": 3,
+          "of": 6
+        },
+        "precision": {
+          "count": 3,
+          "of": 4
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 6
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 1,
+        "unresolved": 0,
+        "duplicates": 1,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 3,
+              "of": 5
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 3,
+          "of": 3
+        },
+        "time": {
+          "medianMs": 149000,
+          "minMs": 140000,
+          "maxMs": 185000,
+          "totalMs": 2284000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "3100000"
+            }
+          ],
+          "quality": "partial"
+        },
+        "recallByRepeat": {
+          "lowest": {
+            "count": 1,
+            "of": 2
+          },
+          "highest": {
+            "count": 2,
+            "of": 3
+          }
+        },
+        "unsteadyDefects": {
+          "count": 1,
+          "of": 2
+        }
+      },
+      "eligible": {
+        "planned": 4,
+        "completed": 4,
+        "notRun": 0,
+        "incomplete": [],
+        "recall": {
+          "count": 2,
+          "of": 2
+        },
+        "recallWithIncomplete": {
+          "count": 2,
+          "of": 2
+        },
+        "precision": {
+          "count": 2,
+          "of": 3
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 2
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 1,
+        "unresolved": 0,
+        "duplicates": 1,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 2,
+              "of": 2
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 2,
+          "of": 2
+        },
+        "time": {
+          "medianMs": 162500,
+          "minMs": 140000,
+          "maxMs": 185000,
+          "totalMs": 650000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "1190000"
+            }
+          ],
+          "quality": "reported"
+        },
+        "recallByRepeat": {
+          "lowest": {
+            "count": 1,
+            "of": 1
+          },
+          "highest": {
+            "count": 1,
+            "of": 1
+          }
+        },
+        "unsteadyDefects": {
+          "count": 0,
+          "of": 1
+        }
+      }
+    }
+  ],
+  "combinations": [
+    {
+      "baseId": "general",
+      "addedId": "async",
+      "pairs": {
+        "count": 3,
+        "of": 4
+      },
+      "uniqueDefects": 1,
+      "addedCatches": 2,
+      "sharedCatches": 0,
+      "addedFalseAlarms": 1,
+      "addedTimeMs": 650000,
+      "addedSpend": {
+        "totals": [
+          {
+            "currency": "USD",
+            "micros": "1190000"
+          }
+        ],
+        "quality": "reported"
+      }
+    }
+  ],
+  "counts": {
+    "families": 3,
+    "defects": 3,
+    "controls": 3
+  },
+  "exploratory": true,
+  "ended": true,
+  "undecided": 0
+}

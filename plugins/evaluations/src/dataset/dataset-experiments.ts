@@ -171,11 +171,36 @@ export class DatasetExperiments {
     )
   }
 
-  async openWorkspace(experimentId: string, taskId: string) {
+  async openWorkspace(experimentId: string, taskId: string, workspaceId?: string) {
     this.assertReplayable(experimentId)
     return this.workspaces.openForParticipant(
-      this.body(this.task(experimentId, taskId)).participant
+      this.body(this.task(experimentId, taskId)).participant,
+      workspaceId
     )
+  }
+
+  /** How many lines each path has in the code a participant was given, or null without the file. */
+  async givenLines(experimentId: string, taskId: string, workspaceId: string, paths: string[]) {
+    return this.workspaces.givenLines(
+      workspaceId,
+      this.body(this.task(experimentId, taskId)).participant,
+      paths
+    )
+  }
+
+  /** For evaluators only: what a task is about. `body` is null once its case is erased. */
+  evaluatorTasks(experimentId: string) {
+    return this.taskRows(experimentId).map((task) => {
+      const { facts, body, participantDigest } = this.cases.get(task.case_key, task.revision)
+      return {
+        taskId: task.task_id,
+        caseKey: task.case_key,
+        facts,
+        body,
+        inputDigest: participantDigest,
+        isPublic: this.cases.answersArePublic(task.case_key, task.revision)
+      }
+    })
   }
 
   /** Takes what the participant left, deletes its workspace, then runs the hidden tests. */
@@ -415,10 +440,17 @@ export class DatasetExperiments {
              JOIN dataset_experiments experiment
                ON experiment.project_key = used.project_key
                AND experiment.experiment_id = used.experiment_id
-             JOIN dataset_results result
-               ON result.project_key = used.project_key
-               AND result.experiment_id = used.experiment_id
-             WHERE used.project_key = ? AND experiment.purpose <> 'search'`
+             WHERE used.project_key = ? AND experiment.purpose <> 'search'
+               AND EXISTS (
+                 SELECT 1 FROM dataset_results result
+                 WHERE result.project_key = used.project_key
+                   AND result.experiment_id = used.experiment_id
+                 UNION ALL
+                 SELECT 1 FROM reviewer_reviews review
+                 WHERE review.project_key = used.project_key
+                   AND review.experiment_id = used.experiment_id
+                   AND review.state IN ('completed', 'incomplete')
+               )`
         )
         .all(projectKey)
     )

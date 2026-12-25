@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.1.0",
-  "description": "Overview of pipeline runs, and reviewed evaluation cases with separate participant and evaluator material.",
+  "version": "1.2.0",
+  "description": "Overview of pipeline runs, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -99,6 +99,16 @@
         "internal": true
       },
       {
+        "id": "reviews.read",
+        "title": "Read reviewer comparisons",
+        "internal": true
+      },
+      {
+        "id": "reviews.act",
+        "title": "Change reviewer comparisons",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -131,6 +141,14 @@
       },
       {
         "id": "datasets.act",
+        "access": "project"
+      },
+      {
+        "id": "reviews.read",
+        "access": "project"
+      },
+      {
+        "id": "reviews.act",
         "access": "project"
       }
     ],

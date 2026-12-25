@@ -202,6 +202,76 @@ CREATE TABLE dataset_workspaces (
   removed_at INTEGER,
   PRIMARY KEY (project_key, workspace_id)
 ) STRICT;
+`,
+  // Plans, reports and rulings can quote a case, so they are sealed unless the answers are public.
+  `
+CREATE TABLE reviewer_experiments (
+  project_key TEXT NOT NULL,
+  review_id TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  plan_digest TEXT NOT NULL,
+  refusals_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('planned', 'refused', 'approved', 'stopped', 'finished')),
+  stop_reason TEXT,
+  experiment_id TEXT,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  approved_by TEXT,
+  approved_at INTEGER,
+  PRIMARY KEY (project_key, review_id)
+) STRICT;
+CREATE TRIGGER reviewer_experiments_immutable BEFORE UPDATE ON reviewer_experiments
+WHEN NEW.plan IS NOT OLD.plan OR NEW.plan_digest IS NOT OLD.plan_digest
+  OR (OLD.experiment_id IS NOT NULL AND NEW.experiment_id IS NOT OLD.experiment_id)
+BEGIN SELECT RAISE(ABORT, 'reviewer_experiment_is_immutable'); END;
+
+-- Apart from their plan, so that erasing a case can erase what they quote of it.
+CREATE TABLE reviewer_recordings (
+  project_key TEXT NOT NULL,
+  review_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  recording TEXT NOT NULL,
+  PRIMARY KEY (project_key, review_id, ordinal)
+) STRICT;
+
+CREATE TABLE reviewer_reviews (
+  project_key TEXT NOT NULL,
+  review_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  experiment_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  arm_id TEXT NOT NULL,
+  repeat INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'planned'
+    CHECK (state IN ('planned', 'opening', 'running', 'completed', 'incomplete')),
+  workspace_id TEXT,
+  host_workspace_id TEXT,
+  session_id TEXT,
+  input TEXT,
+  report TEXT,
+  reason TEXT,
+  ran INTEGER NOT NULL DEFAULT 0,
+  started_at INTEGER,
+  deadline_at INTEGER,
+  duration_ms INTEGER,
+  spend_json TEXT,
+  PRIMARY KEY (project_key, review_id, position),
+  UNIQUE (project_key, review_id, task_id, arm_id, repeat)
+) STRICT;
+CREATE INDEX reviewer_reviews_by_task ON reviewer_reviews(project_key, experiment_id, task_id);
+CREATE INDEX reviewer_reviews_by_workspace ON reviewer_reviews(workspace_id);
+
+CREATE TABLE reviewer_rulings (
+  project_key TEXT NOT NULL,
+  review_id TEXT NOT NULL,
+  group_id TEXT NOT NULL,
+  experiment_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  ruling TEXT NOT NULL,
+  by TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, review_id, group_id)
+) STRICT;
 `
 ]
 
@@ -210,6 +280,7 @@ const versionRow = z.object({ user_version: z.number() })
 export class EvaluationsDb {
   readonly db: DatabaseSync
   private readonly checkFence: () => void
+  private inTransaction = false
 
   constructor(directory: string | null, checkFence: () => void = () => {}) {
     this.checkFence = checkFence
@@ -244,9 +315,14 @@ export class EvaluationsDb {
     })
   }
 
+  /** One inside another joins it, so both are kept or neither is. */
   transaction<T>(work: () => T): T {
+    if (this.inTransaction) {
+      return work()
+    }
     this.checkFence()
     this.db.exec('BEGIN IMMEDIATE')
+    this.inTransaction = true
     try {
       const result = work()
       this.checkFence()
@@ -255,6 +331,8 @@ export class EvaluationsDb {
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
+    } finally {
+      this.inTransaction = false
     }
   }
 

@@ -206,6 +206,34 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       await capture(`evaluations-datasets-${theme}`)
     }
 
+    await frame.getByLabel('issue-1012-stale-completion').selectOption('development')
+    await press('Freeze partitions')
+    await expect(frame.getByRole('region', { name: 'Partitions' })).toContainText('Freeze 2')
+    await press('Reviewers')
+    await press('Add the sample comparison')
+    await expect(frame.getByText('Approving starts 8 reviews')).toBeVisible()
+    await capture('evaluations-reviewers-plan')
+    await press('Approve and start')
+    await expect(frame.getByText('Reviews ended: 8/8')).toBeVisible({ timeout: 60000 })
+    await press('Decide about findings')
+    await expect(frame.getByText('Left to decide: 1')).toBeVisible()
+    await frame.getByLabel('Decision', { exact: true }).last().selectOption('false-alarm')
+    await frame.getByLabel('What did you check, or why?').fill('Nothing runs in between.')
+    await capture('evaluations-reviewers-decision')
+    await press('Save decision')
+    await expect(frame.getByText('Every finding is settled.')).toBeVisible()
+    await press('Back to the comparison')
+    const allCases = frame.getByRole('region', { name: 'All cases' }).locator('tbody tr')
+    await expect(allCases.filter({ hasText: 'Clean controls with a false alarm' })).toContainText(
+      '0/1 (0%)1/2 (50%)'
+    )
+    await expect(allCases.filter({ hasText: 'Completed reviews' })).toContainText('Out of time: 1')
+    await expect(frame.getByRole('region', { name: 'Results' })).toContainText('Exploratory only')
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`evaluations-reviewers-${theme}`)
+    }
+
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
       evaluations

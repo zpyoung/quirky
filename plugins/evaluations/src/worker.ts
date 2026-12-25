@@ -14,6 +14,12 @@ import {
   uploadCasePart,
   type WithProjectDb
 } from './dataset/dataset-commands'
+import {
+  changeReviews,
+  continueReviews,
+  readReviews,
+  resetReviews
+} from './reviews/review-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
@@ -21,6 +27,7 @@ import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
 
 const PANEL_BUDGET_MS = 10_000
 const JOB_BUDGET_MS = 20_000
+const REVIEW_BUDGET_MS = 5000
 const JOB_INTERVAL_MS = 60_000
 
 const readInput = z.discriminatedUnion('view', [
@@ -225,6 +232,7 @@ export default definePlugin({
   prepare(registry) {
     disposed = false
     resetDatasets()
+    resetReviews()
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
     registry.command('panel.read', readPanel)
@@ -260,6 +268,12 @@ export default definePlugin({
     registry.command('datasets.act', (context, input) =>
       changeDatasets(context, input, projectDb(context))
     )
+    registry.command('reviews.read', (context, input) =>
+      readReviews(context, input, projectDb(context))
+    )
+    registry.command('reviews.act', (context, input) =>
+      changeReviews(context, input, projectDb(context))
+    )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)
       await context.jobs.checkpoint({
@@ -267,6 +281,15 @@ export default definePlugin({
         checkpoint: {},
         status: 'queued',
         dueAt: Date.now() + JOB_INTERVAL_MS
+      })
+      await continueReviews(
+        context,
+        await approvedProjects(context),
+        projectDb(context),
+        Date.now() + REVIEW_BUDGET_MS
+      ).catch((error: unknown) => {
+        checkFence()
+        console.error('Could not go on with reviewer comparisons', error)
       })
       await followApprovedProjects(context)
       return { ok: true }

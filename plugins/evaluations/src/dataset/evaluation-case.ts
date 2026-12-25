@@ -5,6 +5,7 @@ const MAX_TEXT = 256 * 1024
 const label = z.string().trim().min(1).max(200)
 const prose = z.string().trim().min(1).max(32_000)
 const gitOid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+export const severitySchema = z.enum(['low', 'medium', 'high', 'critical'])
 const identifier = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 
 /** Plain names only, so no path can reach Git's own files on a disk that ignores case. */
@@ -123,7 +124,7 @@ export const caseAnswersSchema = z
           id: identifier,
           path: filePath,
           line: z.number().int().positive().nullable(),
-          severity: z.enum(['low', 'medium', 'high', 'critical']),
+          severity: severitySchema,
           expected: z.string().min(1).max(4000),
           observed: z.string().min(1).max(4000),
           failsChecks: z.array(identifier).min(1).max(100)

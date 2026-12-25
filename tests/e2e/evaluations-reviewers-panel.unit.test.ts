@@ -1,0 +1,192 @@
+// @vitest-environment happy-dom
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Context } from '@quirky/plugin-sdk'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import evaluations from '../../plugins/evaluations/src/worker'
+import { PLUGIN_V2_CONTRACTS } from '../../src/shared/plugins/plugin-manifest-fields'
+
+const PROJECT = 'project:shop'
+const FAMILY = 'issue-1012-stale-completion'
+const cleanups: (() => void)[] = []
+const host = vi.hoisted(() => ({
+  invoke: async (_command: string, _input: unknown): Promise<unknown> => null
+}))
+vi.mock('@quirky/plugin-sdk/panel', () => ({
+  invoke: (command: string, input: unknown) => host.invoke(command, input),
+  onPanelShown: () => {},
+  onPanelSlot: () => {},
+  registerView: () => {}
+}))
+
+afterEach(() => {
+  evaluations.dispose?.()
+  document.body.innerHTML = ''
+  vi.resetModules()
+  for (const cleanup of cleanups.splice(0)) {
+    cleanup()
+  }
+})
+
+const { contributes } = z
+  .object({ contributes: z.object({ commands: z.array(z.object({ id: z.string() })) }) })
+  .parse(JSON.parse(readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')))
+
+/** The real worker with the contracts this host really offers, and no way to start an agent. */
+async function start(kind: string, profile: string) {
+  const invoke = await preparePlugin(
+    evaluations,
+    contributes.commands.map(({ id }) => id)
+  )
+  const context =
+    // SAFETY: comparisons and an empty run history need only these host capabilities.
+    {
+      invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
+      contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS),
+      profile: { directory: async () => ({ path: profile, generation: 'current' }) },
+      projects: {
+        catalog: async () => ({
+          approved: [PROJECT],
+          projects: [{ id: 'shop', displayName: 'Shop' }],
+          folders: []
+        })
+      },
+      requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
+      secrets: {
+        get: async () => ({ value: null }),
+        set: async () => {
+          throw new Error('No secret store')
+        }
+      }
+    } as unknown as Context
+  host.invoke = (command, input) => invoke(command, context, input)
+}
+
+async function openReviewers() {
+  document.body.innerHTML = readFileSync('plugins/evaluations/src/ui/evaluations.html', 'utf8')
+  await import('../../plugins/evaluations/src/ui/evaluations.js')
+  await vi.waitFor(() => expect(text()).toContain('No pipeline runs'))
+  await click('Reviewers')
+}
+
+const text = () => document.body.textContent ?? ''
+const region = (name: string) =>
+  document.querySelector(`[aria-label="${name}"]`)?.textContent ?? `No ${name} in: ${text()}`
+const act = (input: Record<string, unknown>) =>
+  host.invoke('datasets.act', { projectKey: PROJECT, ...input })
+
+async function click(name: string) {
+  const target = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll('button')].find(
+      (button) => button.textContent === name
+    )
+    if (!found) {
+      throw new Error(`No ${name} button in: ${text().slice(0, 2000)}`)
+    }
+    return found
+  })
+  target.click()
+}
+
+/** The built-in pair of cases about late results, ready for a search. */
+async function freezeStaleCompletions() {
+  await act({ action: 'add-seeds' })
+  const { cases } = z
+    .object({
+      cases: z.array(z.object({ caseKey: z.string(), revision: z.number(), family: z.string() }))
+    })
+    .parse(await host.invoke('datasets.read', { projectKey: PROJECT, view: 'list' }))
+  for (const { caseKey, revision, family } of cases) {
+    if (family === FAMILY) {
+      await act({ action: 'verify', caseKey, revision })
+      await act({ action: 'admitted', caseKey, revision, note: 'Read the whole case.' })
+    }
+  }
+  await act({ action: 'freeze', partitions: { [FAMILY]: 'development' } })
+}
+
+function folder() {
+  const profile = mkdtempSync(join(tmpdir(), 'evaluations-reviewers-'))
+  cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
+  return profile
+}
+
+it('runs the sample once it is approved, and settles it after a decision that hides the reviewer', async () => {
+  const profile = folder()
+  await start('desktop', profile)
+  await freezeStaleCompletions()
+  await openReviewers()
+  await click('Add the sample comparison')
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 8 reviews'))
+  expect(region('Plan')).toContain('No model produced these reports')
+  await click('Approve and start')
+
+  await vi.waitFor(() => expect(text()).toContain('Reviews ended: 8/8'), { timeout: 20_000 })
+  expect(region('Results')).toContain('Exploratory only')
+  expect(region('All cases')).toContain('Known defects found0/2 (0%)2/2 (100%)')
+  expect(region('All cases')).toContain('Clean controls with a false alarm0/1 (0%)0/1 (0%)')
+  expect(region('All cases')).toContain('3/4 · Out of time: 1')
+
+  await click('Decide about findings')
+  await vi.waitFor(() => expect(text()).toContain('Left to decide: 1'))
+  expect(text()).not.toMatch(/async|Bug fix reviewer/i)
+  await click('Save decision')
+  await vi.waitFor(() => expect(text()).toContain('Choose a decision and write a short note'))
+  const [choice, note] = [
+    document.querySelector<HTMLSelectElement>('#verdict'),
+    document.querySelector<HTMLTextAreaElement>('#decision-note')
+  ]
+  if (!choice || !note) {
+    throw new Error('Expected the decision fields')
+  }
+  choice.value = 'false-alarm'
+  note.value = 'Nothing runs between two synchronous calls.'
+  await click('Save decision')
+  await vi.waitFor(() => expect(text()).toContain('Every finding is settled.'))
+  await click('Back to the comparison')
+  await vi.waitFor(() =>
+    expect(region('All cases')).toContain('Clean controls with a false alarm0/1 (0%)1/2 (50%)')
+  )
+
+  evaluations.dispose?.()
+  vi.resetModules()
+  await start('paired-device', profile)
+  await openReviewers()
+  await vi.waitFor(() => expect(text()).toContain('only in the desktop app'))
+  expect(text()).toContain('Finished1')
+  expect(text()).not.toMatch(/stale completion|issue-1012|Async-state/)
+})
+
+it('refuses to start agents, and says which settings this version of Quirky can’t hold', async () => {
+  await start('desktop', folder())
+  const { sampleComparison } = await import('../../plugins/evaluations/src/seeds/sample-comparison')
+  const plan = {
+    ...sampleComparison,
+    arms: sampleComparison.arms.map((arm) => ({
+      ...arm,
+      agent: 'claude',
+      model: 'a-model',
+      effort: 'high'
+    })),
+    budget: { ...sampleComparison.budget, maxSpend: { currency: 'USD', micros: '5000000' } },
+    runner: { kind: 'sessions' }
+  }
+  await openReviewers()
+  await vi.waitFor(() => expect(text()).toContain('No comparisons yet'))
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Add a comparison…"]')
+  if (!input) {
+    throw new Error('Expected the file field')
+  }
+  Object.defineProperty(input, 'files', {
+    value: [new File([JSON.stringify(plan)], 'comparison.json')]
+  })
+  input.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(text()).toContain('No reviewer was started'))
+  expect(region('Progress')).toContain('The tools a reviewer may use can’t be limited.')
+  expect(region('Progress')).toContain('writing to your repositories or delivery systems')
+  expect(region('Progress')).toContain('What a review costs can’t be measured or capped.')
+  expect(text()).not.toContain('Approve and start')
+})

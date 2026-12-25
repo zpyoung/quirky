@@ -33,7 +33,7 @@ export class CaseUploads {
     this.uploads.set(key, upload)
   }
 
-  take(key: string): unknown {
+  take(key: string, problem = 'invalid_case'): unknown {
     const upload = this.uploads.get(key)
     this.uploads.delete(key)
     if (!upload) {
@@ -42,7 +42,7 @@ export class CaseUploads {
     try {
       return JSON.parse(upload.parts.join(''))
     } catch {
-      throw new DatasetProblem('invalid_case', 'JSON')
+      throw new DatasetProblem(problem, 'JSON')
     }
   }
 
