@@ -59,7 +59,8 @@ describe('formatLoopWorktreeLabel', () => {
       'interrupted-by-restart',
       'unverifiable',
       'ask-before-next',
-      'queue-exhausted'
+      'queue-exhausted',
+      'measurement-unavailable'
     ]
     for (const reason of reasons) {
       const label = formatLoopWorktreeLabel(summary({ state: 'paused', pauseReason: reason }))

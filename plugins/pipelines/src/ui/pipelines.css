@@ -100,6 +100,19 @@
   font-size: 12px;
 }
 
+.run-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.run-session {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
 .diff-view {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -125,7 +138,7 @@
   gap: 4px;
 }
 
-.launch-form :is(select, textarea, button) {
+.launch-form :is(select, textarea, input, button) {
   font: inherit;
   padding: 8px;
   border: 1px solid var(--input);
@@ -151,6 +164,37 @@
 
 .launch-form [role='alert'] {
   color: var(--destructive);
+}
+
+.test-commands-slot {
+  display: contents;
+}
+
+.test-commands,
+.test-command {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.test-commands {
+  gap: 8px;
+}
+
+.test-command code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.test-command-problem {
+  color: var(--destructive);
+}
+
+.test-command details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .row-actions {

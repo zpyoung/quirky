@@ -322,6 +322,7 @@ export class PipelineEngine {
         runs: this.deps.runs,
         scope: this.deps.scope,
         gates: this.deps.gates,
+        testCommands: this.deps.library.testCommands,
         nowIso: () => this.nowIso()
       },
       initial,

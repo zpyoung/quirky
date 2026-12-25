@@ -151,6 +151,7 @@
           "capTime": "時間上限に達しました",
           "crashed": "Agent がクラッシュし続けました",
           "interruptedByRestart": "アプリの再起動により中断されました",
+          "measurementUnavailable": "目標を測定できませんでした",
           "noProgress": "直近のイテレーションで進捗がありません",
           "protectedPath": "保護されたパスに変更がありました",
           "queueExhausted": "キューが空です",

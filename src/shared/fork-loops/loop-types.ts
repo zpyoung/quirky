@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { isTuiAgent } from '../tui-agent-config'
 import type { RuntimeTerminalWait } from '../runtime-terminal-contracts'
 import type { TuiAgent } from '../tui-agent'
+import { AdaptiveLoopConfigSchema } from './adaptive-objective'
+import { ObjectiveExplanationSchema } from './adaptive-observation'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -71,10 +73,23 @@ export const LoopConfigSchema = z
     protectedPaths: z.array(z.string()).optional(),
     checkpointCommits: z.boolean(),
     askBeforeNext: z.boolean(),
-    resumeAtLimitReset: z.boolean()
+    resumeAtLimitReset: z.boolean(),
+    /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
+    adaptive: AdaptiveLoopConfigSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
+
+/** Whether the config names a done check or evaluator as well as an objective of its own. */
+export function hasCompetingDoneSignals(config: Pick<LoopConfig, 'adaptive' | 'done'>): boolean {
+  return (
+    config.adaptive !== undefined &&
+    (config.done.check !== undefined || config.done.evaluator !== undefined)
+  )
+}
+
+export const COMPETING_DONE_SIGNALS =
+  'An adaptive loop takes its signals from its objective; clear the done check and evaluator'
 
 export const PauseReasonSchema = z.enum([
   'user',
@@ -90,7 +105,8 @@ export const PauseReasonSchema = z.enum([
   'interrupted-by-restart',
   'unverifiable',
   'ask-before-next',
-  'queue-exhausted'
+  'queue-exhausted',
+  'measurement-unavailable'
 ])
 export type PauseReason = z.infer<typeof PauseReasonSchema>
 
@@ -171,7 +187,18 @@ export const LoopSnapshotSchema = z
       )
       .optional(),
     recentIterations: z.array(IterationSummarySchema).max(LOOP_RECENT_ITERATIONS_LIMIT),
-    warnings: z.array(z.string()).optional()
+    warnings: z.array(z.string()).optional(),
+    /** The objective's revision and the host's latest decision about it; absent on Standard loops. */
+    objective: z
+      .object({
+        revision: z.number().int().min(1),
+        decision: z
+          .object({ at: TimestampMsSchema, explanation: ObjectiveExplanationSchema })
+          .strict()
+          .optional()
+      })
+      .strict()
+      .optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }
@@ -216,6 +243,10 @@ export const LoopCreateInputSchema = z
     (input) => input.config.promptSource.kind !== 'queue' || (input.queueItems?.length ?? 0) > 0,
     { message: 'A queue loop needs at least one queue item', path: ['queueItems'] }
   )
+  .refine((input) => !hasCompetingDoneSignals(input.config), {
+    message: COMPETING_DONE_SIGNALS,
+    path: ['config', 'done']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -292,7 +323,9 @@ export const IterationRecordSchema = z
     costUsd: z.number().nullable(),
     markers: z.array(ParsedMarkerSchema),
     protectedPathHits: z.array(z.string()),
-    checkpointCommit: z.string().nullable()
+    checkpointCommit: z.string().nullable(),
+    /** The queue item claim the iteration worked on; see `queueClaimKey`. */
+    queueClaim: z.string().nullable().optional()
   })
   .strict()
 export type IterationRecord = z.infer<typeof IterationRecordSchema>
@@ -340,7 +373,8 @@ export const WaitReasonSchema = z.enum([
   'user-typing',
   'agent-busy',
   'unverifiable',
-  'limit-reset'
+  'limit-reset',
+  'sampling'
 ])
 export type WaitReason = z.infer<typeof WaitReasonSchema>
 
@@ -351,7 +385,11 @@ export type NeedsYouReason =
   | NonNullable<RuntimeTerminalWait['blockedReason']>
 
 export const LoopEditPatchSchema = LoopConfigSchema.partial()
-  .extend({ name: z.string().min(1).optional() })
+  .extend({
+    name: z.string().min(1).optional(),
+    /** Null returns the loop to Standard. */
+    adaptive: AdaptiveLoopConfigSchema.nullable().optional()
+  })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>
 

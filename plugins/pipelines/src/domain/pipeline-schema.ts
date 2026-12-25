@@ -232,10 +232,8 @@ export function validatePipelineDefinition(def: PipelineDefinition): PipelineVal
     }
 
     if (stage.gate.kind === 'evidence') {
-      if (
-        (stage.gate.check === 'shell' || stage.gate.check === 'tests-pass') &&
-        !stage.gate.command?.trim()
-      ) {
+      // A `tests-pass` gate without a command uses each member's own test command.
+      if (stage.gate.check === 'shell' && !stage.gate.command?.trim()) {
         push(
           'gate',
           'command',

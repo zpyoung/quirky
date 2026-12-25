@@ -58,11 +58,28 @@ export type StageVerdict = {
   independenceUnchecked?: boolean
 }
 
+/** Where a member's tests run and who chose them, or why no command could be chosen. */
+export type MemberTestCommand =
+  | {
+      status: 'resolved'
+      command: string
+      cwd: string | null
+      source: 'definition' | 'override' | 'discovered'
+      evidence: string | null
+    }
+  | {
+      status: 'missing' | 'ambiguous' | 'unreadable' | 'unavailable'
+      reason: string
+      candidates: string[]
+    }
+
 export type MemberGateCheckResult = {
   memberKey: string
   hostId: string
   check: string
   command: string | null
+  /** Folder inside the workspace the command ran in; absent for the workspace root. */
+  cwd?: string
   outcome: GateCheckOutcome
   reason: string
   diagnostic: string
@@ -145,6 +162,8 @@ export type StageRunState = {
   verdicts: StageVerdict[]
   lastFailFindingsSignature: string | null
   gateResults: MemberGateCheckResult[]
+  /** Per-member commands chosen for the latest check; absent when the gate names its own. */
+  testCommands?: Record<string, MemberTestCommand>
   declaredTest: { memberKey: string; command: string; testFilePath: string } | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
