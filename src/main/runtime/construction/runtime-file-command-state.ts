@@ -118,10 +118,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
       getNotifier: () => this.notifier,
       applyLayoutCommand: (command) => this.applyLayoutCommand(command),
       groupFor: (id) => this.editorOpenGroupFor(id),
-      publishHeadlessTabs: (id) => {
-        this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, { force: true })
-        this.notifyMobileSessionTabsChanged(id)
-      }
+      publishHeadlessTabs: (id) => this.publishHeadlessTabs(id)
     }),
     openDiff: (worktreeId, filePath, relativePath, staged, runtimeEnvironmentId, navigation) => {
       if (isChatScratchWorktreeId(worktreeId)) {
@@ -154,13 +151,19 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     return hostId && this.workspaceLayoutReads.readPartition(hostId)
   }
 
+  /** With no window to republish its tabs, main tells phones itself. */
+  protected publishHeadlessTabs(worktreeId: string): void {
+    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, { force: true })
+    this.notifyMobileSessionTabsChanged(worktreeId)
+  }
+
   /** Opens a file under a tab ID the caller chose, and leaves every window's view alone. */
-  openEditorTabInBackground(
+  async openEditorTabInBackground(
     worktreeId: string,
     file: { filePath: string; relativePath: string },
     tabId: string
   ): Promise<void> {
-    return openEditorFileThroughLayoutOwner(
+    await openEditorFileThroughLayoutOwner(
       {
         applyLayoutCommand: (command) => this.applyLayoutCommand(command),
         groupFor: (id) => this.editorOpenGroupFor(id),
@@ -171,6 +174,9 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
       { worktreeId, ...file },
       tabId
     )
+    if (!this.notifier?.openFile) {
+      this.publishHeadlessTabs(worktreeId)
+    }
   }
 
   protected readonly fileWatcherRemoval = createRuntimeFileWatcherRemoval(this.fileCommands)

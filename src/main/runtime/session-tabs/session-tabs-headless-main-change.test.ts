@@ -39,4 +39,28 @@ describe('session.tabs on a windowless server', () => {
       vi.useRealTimers()
     }
   })
+
+  it('a file main opens in the background reaches them too', async () => {
+    vi.useFakeTimers()
+    try {
+      const { runtime } = surfaceRuntime()
+      runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+      const before = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+      const seen: RuntimeMobileSessionTabsResult[] = []
+      runtime.onMobileSessionTabsChanged((snapshot) => {
+        seen.push(snapshot)
+      })
+
+      const file = { filePath: '/tmp/worktree-a/a.ts', relativePath: 'a.ts' }
+      await runtime.openEditorTabInBackground(TEST_WORKTREE_ID, file, 'asked-tab')
+      await vi.runAllTimersAsync()
+
+      const titles = [...before.tabs.map((tab) => tab.title), 'a.ts']
+      expect(seen.at(-1)?.tabs.map((tab) => tab.title)).toEqual(titles)
+      const listed = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+      expect(listed.tabs.map((tab) => tab.title)).toEqual(titles)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
