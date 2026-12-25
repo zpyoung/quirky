@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -150,6 +150,30 @@ describe('bot scheduling', () => {
     expect(runs()).toEqual(ids.map(() => next))
   })
 
+  it('moves a next run saved on the host’s clock onto the schedule’s zone', async () => {
+    vi.stubEnv('TZ', 'UTC')
+    addBot({
+      ...definition,
+      schedule: {
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        timezone: 'America/New_York',
+        summary: 'Morning check',
+        confirmedAt: now,
+        nextRunAt: Date.parse('2026-03-08T09:00:00Z')
+      }
+    })
+    const nextRunAt = () => store.getBot(definition.id)?.schedule?.nextRunAt
+    now = Date.parse('2026-03-08T09:00:30Z')
+    await scheduler.tick()
+    expect(launches).toEqual([])
+    expect(nextRunAt()).toBe(Date.parse('2026-03-08T09:00:00-04:00'))
+
+    now = Date.parse('2026-03-08T09:00:30-04:00')
+    await scheduler.tick()
+    expect(launches).toEqual(['Shepherd · Morning check'])
+    expect(nextRunAt()).toBe(Date.parse('2026-03-09T09:00:00-04:00'))
+  })
+
   it('does not deliver a one-shot wait again on a later scheduler instance', async () => {
     addBot()
     const dueAt = now + 60_000
@@ -249,6 +273,44 @@ describe('bot item limits', () => {
     await runtime.deliver(trigger)
     expect(store.getItem(item.id)).toMatchObject({ status: 'done', cappedAt: null })
     expect(raises).toEqual([])
+  })
+})
+
+describe('undoing a tidy-up', () => {
+  it('files the moved lines again when the Undo is undone, and takes them out on the next Undo', async () => {
+    addBot()
+    const facts = Array.from({ length: 10 }, (_, i) => `- 2026-02-${i + 10} fact ${i}`)
+    const [archived, filed, ...kept] = facts
+    const original = `# Memory\n\n${facts.join('\n')}\n`
+    const tidied = `# Memory\n\n${kept.join('\n')}\n`
+    await mkdir(join(home, 'memory'))
+    await writeFile(join(home, 'MEMORY.md'), original)
+    vi.spyOn(runtime, 'runToolFree').mockResolvedValue(
+      `BEGIN MEMORY.md\n${tidied}END MEMORY.md\nBEGIN memory/release.md\n${filed}\nEND memory/release.md`
+    )
+    const files = () =>
+      Promise.all(
+        ['MEMORY.md', 'memory/release.md', 'memory/archive.md'].map((name) =>
+          readFile(join(home, name), 'utf8')
+        )
+      )
+    const undoLatest = async () => {
+      const latest = store.listMemoryHistory(definition.id).find((row) => !row.undone)
+      return runtime.undoMemory(definition.id, latest?.id ?? '')
+    }
+    const filedAway = [tidied, expect.stringContaining(filed), expect.stringContaining(archived)]
+    const takenBack = [
+      original,
+      expect.not.stringContaining(filed),
+      expect.not.stringContaining(archived)
+    ]
+
+    await expect(scheduler.tidyUp(definition, now)).resolves.toBe('applied')
+    expect(await files()).toEqual(filedAway)
+    for (const expected of [takenBack, filedAway, takenBack, filedAway]) {
+      expect(await undoLatest()).toBe(true)
+      expect(await files()).toEqual(expected)
+    }
   })
 })
 

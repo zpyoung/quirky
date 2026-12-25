@@ -92,7 +92,7 @@ type FinishOutcome =
   | { status: 'failed'; error: string }
 
 async function finishAfterRestart(
-  options: { repoGone?: boolean; head?: string; force?: boolean } = {}
+  options: { repoGone?: boolean; branch?: string; head?: string; force?: boolean } = {}
 ): Promise<{
   outcome: FinishOutcome
   purged: string[]
@@ -104,7 +104,7 @@ async function finishAfterRestart(
     repoId: 'repo-1',
     repoPath,
     worktreePath,
-    branch: 'feature',
+    branch: options.branch ?? 'feature',
     head: options.head ?? (await git(['rev-parse', 'feature'])).trim(),
     deleteBranch: true,
     force: options.force ?? false,
@@ -375,6 +375,34 @@ describe('finishing an interrupted worktree removal after a restart', () => {
       undefined
     )
   })
+
+  it.each(['gone', 'left behind'])(
+    'keeps detached commits on a branch when Git unregistered the checkout, its folder %s',
+    async (folder) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await git(['checkout', '-q', '--detach'], worktreePath)
+      await git(['commit', '-q', '--allow-empty', '-m', 'detached work'], worktreePath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+      await git(['worktree', 'remove', worktreePath])
+      if (folder === 'left behind') {
+        await mkdir(worktreePath)
+        await writeFile(join(worktreePath, 'late.log'), 'late\n')
+      }
+
+      const { outcome } = await finishAfterRestart({ branch: '', head })
+
+      const branchName = `detached-feature-${head.slice(0, 7)}`
+      expect(outcome).toMatchObject(
+        folder === 'gone'
+          ? {
+              status: 'removed',
+              preservedBranch: { branchName, head, reason: 'detached-commits' }
+            }
+          : { status: 'failed' }
+      )
+      expect((await git(['rev-parse', branchName])).trim()).toBe(head)
+    }
+  )
 
   it('treats a removal that fully finished as done', async () => {
     const head = (await git(['rev-parse', 'feature'])).trim()
