@@ -169,18 +169,24 @@ export function observeCheckRun(
     if (wait.state === 'evidence') {
       continue
     }
+    // A read made for a newer wait costs this one nothing, unless this one was due as well.
+    const due = wait.due <= now
+    if (verdict.kind === 'unavailable' && !due) {
+      continue
+    }
     const failures = verdict.kind === 'unavailable' ? wait.failures + 1 : 0
     const pause =
       verdict.kind === 'unavailable'
         ? Math.min(15 * MINUTE, 30_000 * 2 ** Math.min(failures, 5))
         : Math.min(5 * MINUTE, Math.max(30_000, (now - wait.opened) / 10))
     db.prepare(
-      `UPDATE check_waits SET state=?,reason=?,result=?,observed=?,reads=reads-1,failures=?,due=? WHERE ${KEY}`
+      `UPDATE check_waits SET state=?,reason=?,result=?,observed=?,reads=reads-?,failures=?,due=? WHERE ${KEY}`
     ).run(
       verdict.kind === 'evidence' ? 'evidence' : 'following',
       verdict.kind === 'unavailable' ? verdict.reason : null,
       verdict.kind === 'evidence' ? JSON.stringify(verdict.result) : null,
       now,
+      due ? 1 : 0,
       failures,
       verdict.kind === 'evidence' ? now : Math.floor(now + pause),
       ...keyOf(wait)

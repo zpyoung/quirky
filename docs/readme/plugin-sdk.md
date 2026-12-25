@@ -147,11 +147,13 @@ repair.
   `active`, `paused`, `over_budget` or `stopped`. While a task is paused or over budget, nothing is
   read and nothing wakes. `stopped` cancels its waits for good. A higher `generation` takes the task
   over: earlier waits and wakes are cancelled, and calls from the old one fail with
-  `controller_superseded`.
+  `controller_superseded`. Starting a wait never resumes a paused or stopped task, not even with a
+  higher `generation`. Send `active` first.
 - `ctx.checks.status({ projectKey, operationId, occurrence, attempt })` returns the state, the reason
   and the saved result, or null for a key the host doesn't know.
 
-The wake carries the signal `checks.result` version 1, which only the host can send. Its payload is
+The wake carries the signal `checks.result` version 1, which only the host can send to a plugin that
+declares `checks@1`. Its payload is
 `{ task, run, expected, result }`, where the last two are [shared check results](#shared-check-results).
 `expected.grant` is your task and generation. A failed, canceled or skipped check wakes the job too,
 so read `result.status`. A runner failure is `unavailable` with a reason that starts with
@@ -169,6 +171,9 @@ again. A wait that no longer matches closes with its job cancelled and no wake, 
 | `controller_superseded`, `task_stopped`              | A later generation took over, or you stopped it      |
 | `wait_expired`, `read_budget_spent`, `job_cancelled` | The budget ran out, or you cancelled the job         |
 
+A wake repeated after a crash is checked again too. Save a checkpoint before you edit files, commit or
+push, or your own change closes the wait and cancels the job.
+
 If your task needs to hear about a wait that closes, enqueue your own job for `expiresAt` and read
 the status there. A provider outage closes nothing: the wait stays open with the reason
 `provider_unavailable` until its budget ends.
@@ -178,7 +183,9 @@ gets longer or the provider fails, and shares one read between every wait on the
 supports GitHub Actions and GitLab CI in worktrees on the host that runs the plugin. Folders
 (`folder_without_revision`), SSH workspaces (`remote_workspace`), other providers
 (`provider_unsupported`) and checks with no run behind them (`run_unidentified`) are refused. A pull
-request run is identified by its head commit, so a later change to the base branch isn't noticed.
+request run is identified by its head commit, so a later change to the base branch isn't noticed. The
+published branch is the one the host would push to. If the local branch tracks a branch of another
+name on `origin` or `upstream`, a force-push there isn't noticed.
 
 ### Reading pipeline runs
 

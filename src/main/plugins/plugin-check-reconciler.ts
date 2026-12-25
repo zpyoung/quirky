@@ -119,7 +119,13 @@ export class CheckWaitReconciler {
       )
       for (const { follower, work } of due) {
         for (const delivery of work?.deliveries ?? []) {
-          await this.deliver(follower, delivery, port).catch(() => {})
+          await this.deliver(follower, delivery, port).catch(() =>
+            // Saved as held, or the same workspace would be read again on every tick.
+            this.store(follower.identity, 'checkWaits.deliver', {
+              key: delivery.key,
+              workspace: { state: 'unavailable', reason: 'workspace_check_failed' }
+            }).catch(() => {})
+          )
         }
       }
       const runs = new Map(
@@ -131,7 +137,12 @@ export class CheckWaitReconciler {
           reason: 'provider_unavailable'
         }))
         for (const { identity } of followers) {
-          await this.store(identity, 'checkWaits.observe', { run, observation }).catch(() => {})
+          await this.store(identity, 'checkWaits.observe', { run, observation }).catch(() =>
+            this.store(identity, 'checkWaits.observe', {
+              run,
+              observation: { state: 'unavailable', reason: 'result_unreadable' }
+            }).catch(() => {})
+          )
         }
       }
     } finally {

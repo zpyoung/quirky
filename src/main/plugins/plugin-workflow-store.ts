@@ -53,6 +53,7 @@ export type WorkflowIdentity = {
   schema: number
   handlers: { id: string; version: number }[]
   waits?: { owner: string; projects: string[] }
+  checks?: boolean
 }
 export function operationDigest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -356,7 +357,7 @@ export class PluginWorkflowStore {
         return { job: this.job(scope, lease.parse(args.lease).jobId), state }
       }
       case 'jobs.signal':
-        if (jobSignalParams.parse(args).signal.name === CHECK_SIGNAL.name) {
+        if (identity.checks && jobSignalParams.parse(args).signal.name === CHECK_SIGNAL.name) {
           throw new Error('scope_denied')
         }
         return {

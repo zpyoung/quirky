@@ -89,6 +89,7 @@ const row = z.object({
   reads: z.number(),
   failures: z.number(),
   expires: z.number(),
+  due: z.number(),
   opened: z.number()
 })
 export type CheckWaitRow = z.infer<typeof row>
@@ -239,12 +240,19 @@ export function openCheckWait(
     throw new Error('revision_conflict')
   }
   const current = findCheckTask(db, key[0], key[1], task.id)
-  // A wait never lifts a pause: only an explicit control call does.
-  const held = current?.generation === task.generation ? current.state : 'active'
+  // A wait never lifts a pause, not even a new controller's: only an explicit control call does.
+  const held = current?.state ?? 'active'
   if (held === 'stopped') {
     throw new Error('task_stopped')
   }
   controlTask(db, key[0], key[1], task, held, now)
+  if (prior?.state !== 'delivered') {
+    if (db.prepare(`SELECT 1 FROM job_waits WHERE ${KEY} AND state='woken'`).get(...key)) {
+      throw new Error('revision_conflict')
+    }
+    // Only the host may answer a check, so a signal the plugin left on this key is not evidence.
+    db.prepare(`DELETE FROM job_signals WHERE ${KEY} AND acknowledged IS NULL`).run(...key)
+  }
   const state = openJobWait(
     db,
     identity,

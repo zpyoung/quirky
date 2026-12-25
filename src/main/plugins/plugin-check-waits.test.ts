@@ -69,10 +69,14 @@ let job: ObservedCheck
 let otherJobs: ObservedCheck[]
 let outage: boolean
 let providerReads: number
+let workspaceReads: number
 let followers: ReturnType<typeof follower>[]
 
 const port: CheckRunsPort = {
-  readWorkspace: async () => workspace,
+  readWorkspace: async () => {
+    workspaceReads += 1
+    return workspace
+  },
   findCheck: async (repoId) =>
     outage
       ? Promise.reject(new Error('offline'))
@@ -110,11 +114,11 @@ function open() {
   )
 }
 
-function follower(engine: Engine, projects = [PROJECT]) {
+function follower(engine: Engine, projects = [PROJECT], declared = manifest) {
   const plugin = authorizeSource(
     {
       pluginKey: engine.pluginKey,
-      manifest,
+      manifest: declared,
       rootDir: '/plugin',
       isDev: false,
       contentHash: null,
@@ -140,6 +144,7 @@ beforeEach(() => {
   otherJobs = []
   outage = false
   providerReads = 0
+  workspaceReads = 0
   followers = []
   open()
 })
@@ -385,6 +390,18 @@ describe('a held task', () => {
     expect(status(who, PI_BOLT)).toMatchObject({ state: 'closed', reason: 'attempt_superseded' })
   })
 
+  it('stays held when a new controller waits before anyone resumes it', async () => {
+    const { who } = await follow(PI_BOLT)
+    control(who, PI_BOLT, 'paused')
+    const next = { id: PI_BOLT.task.id, generation: 2 }
+    const wait = { ...PI_BOLT.wait, attempt: 2 }
+    await follow({ ...PI_BOLT, task: next, wait })
+    job = { ...job, status: 'passed' }
+    expect(await run(who)).toEqual([])
+    control(who, PI_BOLT, 'active', 2)
+    expect(await run(who)).toHaveLength(1)
+  })
+
   it('keeps a wake that a pause overtook, and drops one that a stop overtook', async () => {
     const { who } = await follow(PI_BOLT)
     await saveEvidence(who)
@@ -415,6 +432,37 @@ it('reads a run once for every wait on it, across plugins', async () => {
   expect(providerReads).toBe(1)
 })
 
+it("spends a wait's read budget on its own reads, not on those of a newer wait", async () => {
+  const { who } = await follow(PI_BOLT, { budget: { expiresAt: now + 120 * MINUTE, reads: 5 } })
+  now += 60 * MINUTE
+  await run(who, 2 * SECOND)
+  const other = await follow(PI_DURABLE)
+  await run(other.who, 9 * MINUTE)
+  expect(status(who, PI_BOLT)).toMatchObject({ state: 'following' })
+  job = { ...job, status: 'passed' }
+  expect(await run(who)).toHaveLength(1)
+})
+
+it.each([
+  ['a read', 'following', () => (otherJobs = [{ ...job, id: '99', name: 'x'.repeat(2 ** 21) }])],
+  [
+    'a workspace check',
+    'evidence',
+    () => (workspace = { state: 'git', head: 'unreadable', clean: true, published: null })
+  ]
+] as const)('spaces out %s whose answer cannot be saved', async (_name, state, breakAnswer) => {
+  const { who } = await follow(PI_BOLT)
+  if (state === 'evidence') {
+    await saveEvidence(who)
+  }
+  breakAnswer()
+  providerReads = 0
+  workspaceReads = 0
+  expect(await run(who)).toEqual([])
+  expect(providerReads + workspaceReads).toBeLessThan(6)
+  expect(status(who, PI_BOLT)?.state).toBe(state)
+})
+
 it.each([
   ['a folder', { state: 'folder' as const }, 'folder_without_revision'],
   [
@@ -443,6 +491,21 @@ it('refuses a check result that the plugin sends itself', async () => {
       payload: { result: { status: 'passed' } }
     })
   ).toThrow('scope_denied')
+})
+
+it('leaves the signal name free without checks@1, and never takes such a signal for a result', async () => {
+  const { checks: _checks, ...requires } = manifest.requires ?? {}
+  const before = follower(PI_BOLT, [PROJECT], { ...manifest, requires })
+  const signal = { name: 'checks.result', version: 1 }
+  expect(
+    store.run(before.identity, 'jobs.signal', { ...PI_BOLT.wait, signal, payload: { own: true } })
+  ).toEqual({ state: 'stored' })
+
+  const { who, answer } = await follow(PI_BOLT)
+  expect(answer).toMatchObject({ state: 'waiting' })
+  expect(claim(who)).toBeNull()
+  job = { ...job, status: 'passed' }
+  expect(await run(who)).toMatchObject([{ payload: { result: { status: 'passed' } } }])
 })
 
 const payload = z.object({

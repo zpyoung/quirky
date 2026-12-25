@@ -1,9 +1,6 @@
 import { getRepoRoutingConnectionId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import {
-  objectiveRemoteRefSha,
-  readObjectiveRemoteBranchHead,
-  resolveObjectivePushTarget
-} from '../fork-heimdall-objective/landing-git-state'
+import { resolveConfiguredGitPushTarget } from '../../shared/git-push-target-resolution'
+import { readObjectiveRemoteBranchHead } from '../fork-heimdall-objective/landing-git-state'
 import { gitExecFileAsync } from '../git/runner'
 import type { Store } from '../persistence'
 import { getForgeProviderForRepository } from '../source-control/forge-provider'
@@ -19,14 +16,14 @@ const GIT_TIMEOUT_MS = 30_000
 async function readPublishedHead(cwd: string, branch: string): Promise<string | null> {
   const git = (args: string[]) =>
     gitExecFileAsync(args, { cwd, timeout: GIT_TIMEOUT_MS, admissionTier: 'background' })
-  const target = await resolveObjectivePushTarget(git, branch)
-  if (target) {
-    return objectiveRemoteRefSha(target.remoteSha) || null
+  const target = await resolveConfiguredGitPushTarget(git)
+  const remote = (target.kind === 'rejected' ? null : target.remote) ?? 'origin'
+  if (remote === 'origin' && !(await git(['remote'])).stdout.split('\n').includes('origin')) {
+    return null
   }
-  const remotes = (await git(['remote'])).stdout.split('\n')
-  return remotes.includes('origin')
-    ? (await readObjectiveRemoteBranchHead(git, 'origin', branch)) || null
-    : null
+  // A bare `HEAD` refspec pushes to the branch's own name.
+  const pushed = target.kind === 'target' ? target.refspec.split(':')[1] : undefined
+  return (await readObjectiveRemoteBranchHead(git, remote, pushed ?? branch)) || null
 }
 
 export function checkRunsOwner(

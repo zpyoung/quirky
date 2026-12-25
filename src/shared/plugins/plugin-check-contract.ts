@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { documentSchema, jobSchema, lease, occurrenceKey, workflowKey } from './plugin-job-contract'
 import { projectScope } from './project-catalog'
 
-/** Only the host sends this signal, so a wake that carries it came from the provider. */
+/** Reserved for the host in a plugin that declares checks@1, so its wake came from the provider. */
 export const CHECK_SIGNAL = { name: 'checks.result', version: 1 } as const
 
 const count = z.number().int().nonnegative()

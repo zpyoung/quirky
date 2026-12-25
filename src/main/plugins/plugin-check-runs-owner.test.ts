@@ -172,6 +172,14 @@ describe('a GitHub check', () => {
   })
 })
 
+it('refuses a check on a forge with no adapter', async () => {
+  git(work, 'remote', 'add', 'origin', 'https://bitbucket.org/acme/service.git')
+  expect(await owner().findCheck('repo-1', { revision: HEAD, check: 'verify' })).toEqual({
+    state: 'unsupported',
+    reason: 'provider_unsupported'
+  })
+})
+
 it('numbers GitLab retries and tells a runner failure from a test failure', async () => {
   git(work, 'remote', 'add', 'origin', 'https://gitlab.com/acme/service.git')
   const gitLabJob = (id: number, overrides = {}) => ({
@@ -224,4 +232,22 @@ it('sees a force-push, a local change and an unreachable remote', async () => {
 
   rmSync(remote, { recursive: true })
   expect(await read()).toEqual({ state: 'unavailable', reason: 'published_head_unreadable' })
+})
+
+it('sees a force-push to the fork that a branch pushes to', async () => {
+  const fork = join(root, 'fork.git')
+  execFileSync('git', ['init', '--quiet', '--bare', fork])
+  git(work, 'commit', '--quiet', '--allow-empty', '-m', 'first')
+  git(work, 'remote', 'add', 'origin', join(root, 'never-read.git'))
+  git(work, 'remote', 'add', 'fork', fork)
+  git(work, 'config', 'remote.pushDefault', 'fork')
+  git(work, 'config', 'branch.task.remote', 'origin')
+  git(work, 'config', 'branch.task.merge', 'refs/heads/main')
+  const replaced = git(work, 'commit-tree', 'HEAD^{tree}', '-m', 'replaced')
+  git(work, 'push', '--quiet', 'fork', `${replaced}:refs/heads/task`)
+  expect(await owner().readWorkspace(WORKSPACE)).toMatchObject({
+    state: 'git',
+    head: git(work, 'rev-parse', 'HEAD'),
+    published: replaced
+  })
 })
