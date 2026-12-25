@@ -200,7 +200,30 @@ export function amendObjectiveRevisionInTransaction(
     upsertAmendedNode(db, args, task, ordinalByTaskKey.get(task.taskKey)!)
   }
 
+  if (args.replayOfAppliedPatch === undefined) {
+    rejectOverruledPatches(db, args, touchedTaskKeys)
+  }
   return recordAmendment(db, args, touchedTaskKeys)
+}
+
+/** A waiting repair was written for the old text of these tasks, and the owner has now decided it. */
+function rejectOverruledPatches(
+  db: Database.Database,
+  { revisionId, amendedAtMs }: AmendRevisionArgs,
+  taskKeys: readonly string[]
+): void {
+  db.prepare(
+    `UPDATE plan_patch SET status = 'rejected', rejection = ?, resolved_at_ms = ?
+     WHERE revision_id = ? AND status = 'pending' AND EXISTS (
+       SELECT 1 FROM json_each(?) AS amended WHERE amended.value IN (
+         SELECT json_extract(value, '$.taskKey') FROM json_each(payload_json, '$.repair.upsertTasks')
+         UNION SELECT value FROM json_each(payload_json, '$.repair.dropTaskKeys')))`
+  ).run(
+    'changes-amended-task: the owner has changed a task of this repair since',
+    amendedAtMs,
+    revisionId,
+    JSON.stringify(taskKeys)
+  )
 }
 
 function recordAmendment(

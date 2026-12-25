@@ -114,7 +114,7 @@ function repairFixture(
   function contextWith(extraLedgerEntries: unknown[] = []): ExecuteContext<ObjectiveWorld> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of ExecuteContext; only the fields below are read by the plan report action.
     return {
-      snapshot: { contentIdentity: 'content-1', world: { plan: { nodes: [] } } },
+      snapshot: { contentIdentity: 'content-1', world: { plan: { nodes: [], revisions: [] } } },
       ledger: {
         watcherId: WATCHER_ID,
         entries: [

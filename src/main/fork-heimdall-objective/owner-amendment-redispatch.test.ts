@@ -181,10 +181,15 @@ describe('tasks an owner amends', () => {
 })
 
 describe('a task that failed', () => {
-  /** Runs a plan of just `a`, which fails `failures` times. `repairs` is what each planner answers. */
-  async function failingHost(failures: number, repairs: PlannerRepairReport[]) {
+  /** Task `a` of the plan fails `failures` times. `repairs` is what each planner answers. */
+  async function failingHost(
+    failures: number,
+    repairs: PlannerRepairReport[],
+    { plan = [planTask('a')], unreadable = 0 } = {}
+  ) {
     let outside = ''
     let runs = 0
+    let lost = 0
     const answers = [...repairs]
     const host = await createRequirementTrackingHost({
       workspace: 'folder',
@@ -195,10 +200,15 @@ describe('a task that failed', () => {
         outside = join(workspacePath, 'outside.txt')
       },
       // a change outside the territory makes the host refuse the report
-      beforeExecute: async ({ kind }) =>
-        kind === 'ingest-report' && runs <= failures
+      beforeExecute: async (action) => {
+        if (action.kind === 'ingest-plan' && action.plannerMode === 'repair' && lost < unreadable) {
+          lost += 1
+          await rm(action.reportPath)
+        }
+        await (action.kind === 'ingest-report' && runs <= failures
           ? writeFile(outside, '')
-          : rm(outside, { force: true }),
+          : rm(outside, { force: true }))
+      },
       answer: (action) => {
         if (action.kind === 'dispatch-node') {
           runs += 1
@@ -211,7 +221,7 @@ describe('a task that failed', () => {
         }
         return action.kind === 'dispatch-planner' && action.plannerMode === 'repair'
           ? answers.shift()
-          : { plan: [planTask('a')], assumptions: [] }
+          : { plan, assumptions: [] }
       }
     })
     hosts.push(host)
@@ -256,6 +266,45 @@ describe('a task that failed', () => {
       expect.stringContaining('Do it another way')
     ])
     expect(host.objectiveStore.project(host.watcherId).nodes[0].dispatchId).not.toBeNull()
+  })
+
+  it.each([
+    ['is waiting to be applied', true],
+    ['was not read yet', false]
+  ])("keeps the owner's text over a repair of the old text that %s", async (_, stored) => {
+    const rewrite = repair('Rewritten', [{ ...planTask('a'), spec: 'Do as the planner says' }])
+    const host = await failingHost(1, [rewrite])
+    if (stored) {
+      await runUntilRepairIs(host, 'pending', 1)
+    } else {
+      while (promptsOf(host, 'dispatch-planner').length < 2) {
+        await host.tick()
+      }
+    }
+    await amendFailedTask(host)
+    await host.run()
+
+    expect(promptsOf(host, 'dispatch-node')).toEqual([
+      expect.stringContaining('Implement a'),
+      expect.stringContaining('Do it another way')
+    ])
+    expect(host.objectiveStore.listPlanPatches(host.watcherId)).toMatchObject([
+      { status: 'rejected', rejection: expect.stringContaining('changes-amended-task') }
+    ])
+  })
+
+  it('starts the repair budget again after an amendment, also for reports nobody could read', async () => {
+    const back = repair('It was fine', [planTask('a')])
+    const host = await failingHost(2, [back, back, back], { unreadable: 2 })
+    while (promptsOf(host, 'dispatch-planner').length < 3) {
+      await host.tick()
+    }
+    expect((await host.tick()).outcome).toMatchObject({ effect: 'not-landed' })
+    await amendFailedTask(host)
+    await runUntilRepairIs(host, 'applied', 1)
+    await host.run()
+
+    expect(promptsOf(host, 'dispatch-node')).toHaveLength(3)
   })
 
   it('asks for approval once two repairs left the plan as it was', async () => {

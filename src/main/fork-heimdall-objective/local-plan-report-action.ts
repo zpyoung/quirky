@@ -3,6 +3,8 @@ import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
+import { objectiveTaskAmendments } from '../../shared/fork-heimdall-objective/amended-task-dispatch'
+import { objectiveAttempts } from '../../shared/fork-heimdall-objective/decision-context'
 import { objectiveFrozenTaskKeys } from '../../shared/fork-heimdall-objective/objective-repair-state'
 import {
   PlannerRepairReportSchema,
@@ -131,6 +133,7 @@ export async function ingestObjectivePlanReport(args: {
         action: args.action,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch-planner schema's superRefine requires repairOrdinal whenever shape is 'repair', which this branch (actionIsRepair === originIsRepair) already established.
         repairOrdinal: origin.action.repairOrdinal as number,
+        plannerAttemptId: origin.attempt.attemptId,
         rawReport: read.rawInput,
         requirementMapping: undefined,
         ownershipDeclaration: undefined,
@@ -155,6 +158,7 @@ export async function ingestObjectivePlanReport(args: {
       action: args.action,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch-planner schema's superRefine requires repairOrdinal whenever shape is 'repair', which this branch (actionIsRepair === originIsRepair) already established.
       repairOrdinal: origin.action.repairOrdinal as number,
+      plannerAttemptId: origin.attempt.attemptId,
       rawReport: read.report,
       requirementMapping: read.requirementMapping,
       ownershipDeclaration: read.ownershipDeclaration,
@@ -224,18 +228,29 @@ export async function ingestObjectivePlanReport(args: {
   }
 }
 
-function firstFrozenTouchedTaskKey(
-  report: PlannerRepairReport,
-  frozen: ReadonlySet<string>
+/** A repair may change neither running work nor a task the owner has changed since it was asked for. */
+function refusedTaskChange(
+  {
+    context,
+    plannerAttemptId
+  }: { context: ExecuteContext<ObjectiveWorld>; plannerAttemptId: string },
+  revisionId: string,
+  { repair }: PlannerRepairReport
 ): string | null {
-  for (const task of report.repair.upsertTasks) {
-    if (frozen.has(task.taskKey)) {
-      return task.taskKey
-    }
-  }
-  for (const taskKey of report.repair.dropTaskKeys) {
+  const { ledger, snapshot } = context
+  const frozen = objectiveFrozenTaskKeys(snapshot.world, ledger, revisionId)
+  const revision = snapshot.world.plan.revisions.find(({ id }) => id === revisionId)
+  const amendments =
+    revision && objectiveTaskAmendments(revision, objectiveAttempts(ledger), ledger)
+  for (const taskKey of [
+    ...repair.upsertTasks.map((task) => task.taskKey),
+    ...repair.dropTaskKeys
+  ]) {
     if (frozen.has(taskKey)) {
-      return taskKey
+      return `changes-frozen-node:${taskKey}`
+    }
+    if (amendments && amendments(taskKey, plannerAttemptId) !== null) {
+      return `changes-amended-task:${taskKey}`
     }
   }
   return null
@@ -284,6 +299,7 @@ function repairPatchOutcome(
 async function ingestObjectivePlanRepair(args: {
   action: IngestPlanAction
   repairOrdinal: number
+  plannerAttemptId: string
   rawReport: unknown
   requirementMapping: unknown
   ownershipDeclaration: unknown
@@ -367,16 +383,9 @@ async function ingestObjectivePlanRepair(args: {
     return repairPatchOutcome(args.action, stored)
   }
 
-  const frozen = objectiveFrozenTaskKeys(
-    args.context.snapshot.world,
-    args.context.ledger,
-    targetRevisionId
-  )
-  const frozenTaskKey = firstFrozenTouchedTaskKey(report, frozen)
   const rejection =
-    frozenTaskKey !== null
-      ? `changes-frozen-node:${frozenTaskKey}`
-      : assumptionsLimitRejection(args.objectiveStore, targetRevisionId, report)
+    refusedTaskChange(args, targetRevisionId, report) ??
+    assumptionsLimitRejection(args.objectiveStore, targetRevisionId, report)
   const coverage =
     args.approved && rejection === null
       ? ingestedRequirementCoverage({
