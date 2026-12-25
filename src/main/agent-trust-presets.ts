@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { resolveHooksJsonWritePath } from './agent-hooks/hook-config-write-path'
 import { writeFileAtomically } from './codex-accounts/fs-utils'
 import { upsertProjectTrustLevel } from './codex/config-toml-trust'
 import { runExclusivelyForCodexTrustConfig } from './codex/codex-trust-config-mutation-queue'
@@ -124,9 +125,10 @@ type CopilotTrustState = {
 
 function readCopilotTrustState(home: string): CopilotTrustState | null {
   const configDir = join(home, '.copilot')
-  const configPath = join(configDir, 'config.json')
+  let configPath = join(configDir, 'config.json')
   let config: Record<string, unknown> = {}
   try {
+    configPath = resolveHooksJsonWritePath(configPath)
     if (existsSync(configPath)) {
       const raw = readFileSync(configPath, 'utf-8')
       const parsed: unknown = JSON.parse(raw)
@@ -135,8 +137,8 @@ function readCopilotTrustState(home: string): CopilotTrustState | null {
       }
     }
   } catch {
-    // Why: a corrupted config.json is the user's to fix — refuse to overwrite
-    // it from this side-effect path. Copilot will rewrite the file itself
+    // Why: a corrupted or dangling config.json is the user's to fix — refuse to
+    // overwrite it from this side-effect path. Copilot will rewrite the file itself
     // after the user accepts the trust prompt manually.
     return null
   }
@@ -188,9 +190,10 @@ function writeCopilotTrustedFolders(state: CopilotTrustState, next: string[]): v
 export function markAntigravityWorkspaceTrusted(workspacePath: string, home: string): void {
   const absPath = canonicalize(workspacePath)
   const configDir = join(home, '.gemini', 'antigravity-cli')
-  const configPath = join(configDir, 'settings.json')
+  let configPath = join(configDir, 'settings.json')
   let config: Record<string, unknown> = {}
   try {
+    configPath = resolveHooksJsonWritePath(configPath)
     if (existsSync(configPath)) {
       const raw = readFileSync(configPath, 'utf-8')
       const parsed = JSON.parse(raw)
@@ -199,7 +202,7 @@ export function markAntigravityWorkspaceTrusted(workspacePath: string, home: str
       }
     }
   } catch {
-    // Why: a corrupted settings.json is the user's to fix — refuse to
+    // Why: a corrupted or dangling settings.json is the user's to fix — refuse to
     // overwrite it from this side-effect path. agy rewrites the file itself
     // once the user accepts the trust prompt manually.
     return
