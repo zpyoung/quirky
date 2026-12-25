@@ -51,11 +51,24 @@ export function stageHandoffRule(
     : { policy: 'continue', reason: 'making_progress' }
 }
 
+/** As in the gate, a reviewer's last verdict on the member is the one that counts. */
 function hasRejected(state: StageRunState, session: StageSessionBinding): boolean {
   return (
     session.role === 'check' &&
-    state.verdicts.some(
-      ({ status, attempt }) => status === 'fail' && (attempt ?? 0) >= session.attempt
+    state.verdicts.findLast(
+      ({ memberKey, attempt }) =>
+        memberKey === session.memberKey && (attempt ?? 0) >= session.attempt
+    )?.status === 'fail'
+  )
+}
+
+/** The owner can allow another round before the reviewer that used up the last one hands over. */
+function isRoundOver({ decisions }: StageRunState, { role, round }: StageSessionBinding): boolean {
+  return (
+    role === 'check' &&
+    decisions.some(
+      (decision) =>
+        decision.optionId === 'more-rounds' && round !== null && (decision.round ?? -1) >= round
     )
   )
 }
@@ -99,20 +112,24 @@ export function nextStageSession(
     ({ optionId }) => optionId === 'send-back'
   )
   const lost = wasLost(state, last)
-  const rejected = hasRejected(state, last)
-  // The owner can allow another round before the reviewer has handed its rejection over.
-  const anotherRound = rejected && state.round > (last.round ?? state.round)
+  const roundOver = isRoundOver(state, last)
   const kept = state.keptSession?.attempts === state.attempts && last.endedAt === null
-  if (!lost && !sentBack && !anotherRound && (!checked || kept)) {
+  if (!lost && !sentBack && !roundOver && (!checked || kept)) {
     return null
   }
-  const side = checked || rejected ? sideAfter(stage, state, last) : sentBack ? author : last.role
+  const side =
+    checked || hasRejected(state, last)
+      ? sideAfter(stage, state, last)
+      : sentBack
+        ? author
+        : last.role
   return {
     side,
-    relaunchOf: lost && !sentBack && side === last.role ? last.sessionId : null,
+    relaunchOf: lost && !sentBack && !roundOver && side === last.role ? last.sessionId : null,
     // a running agent is sent nothing more, so an answer needs a new one
     canKeep:
       !sentBack &&
+      !roundOver &&
       last.endedAt === null &&
       (last.role === 'check') === (side === 'check') &&
       undeliveredSteering(state, last.memberKey, side).length === 0

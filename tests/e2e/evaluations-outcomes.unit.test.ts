@@ -11,6 +11,7 @@ import {
   RunHistoryFixture,
   type FixtureEvidence
 } from '../../plugins/evaluations/src/contracts/run-history-fixture'
+import { OUTCOME_RULE } from '../../plugins/evaluations/src/contracts/delivery-outcome-fixture'
 import evaluations from '../../plugins/evaluations/src/worker'
 import type { ValidDiscoveredPlugin } from '../../src/main/plugins/plugin-discovery'
 import { sendPluginRequest } from '../../src/main/plugins/plugin-requests'
@@ -337,4 +338,35 @@ it('asks for and stores nothing more until someone turns it on', async () => {
   await click('Start following outcomes')
   await vi.waitFor(() => expect(text('Success rule')).toContain('Outcomes are being followed.'))
   expect(text('Issues')).toContain('SHOP-1Unknown: no delivery seen')
+})
+
+it('gives older runs their turn when the evidence of the newest never fits in the time', async () => {
+  commit('run-older', 3, '1')
+  commit('run-endless', 5, '2', { startedAt: '2026-08-01T10:10:00.000Z' })
+  const answer = provider.send
+  vi.spyOn(provider, 'send').mockImplementation((request) => {
+    if (JSON.stringify(request.input).includes('run-endless')) {
+      if (request.name === 'runs.snapshot') {
+        vi.setSystemTime(Date.now() + 19_900)
+      }
+      if (request.name === 'runs.evidence') {
+        return new Promise(() => {})
+      }
+    }
+    return answer(request)
+  })
+  await startWorker()
+  await worker('outcomes.act', contextFor('desktop'), {
+    projectKey: PROJECT,
+    action: 'rule',
+    rule: OUTCOME_RULE,
+    after: 0
+  })
+  for (let minute = 0; minute < 4; minute += 1) {
+    await tick()
+    vi.setSystemTime(Date.now() + 60_000)
+  }
+  await open()
+  await click('Outcomes')
+  await vi.waitFor(() => expect(text('Issues')).toContain('SHOP-1'))
 })

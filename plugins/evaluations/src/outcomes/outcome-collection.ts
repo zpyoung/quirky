@@ -96,6 +96,12 @@ export class OutcomeCollector {
         }
       } catch (error) {
         if (error instanceof ObservationDeadline) {
+          // Older runs must get their turn even if reading this one never fits in the time.
+          this.ledger.write(() => {
+            if (this.isOn) {
+              this.ledger.delayRunRead(runId, this.now())
+            }
+          })
           return
         }
         if (error instanceof ProviderUnavailable) {
