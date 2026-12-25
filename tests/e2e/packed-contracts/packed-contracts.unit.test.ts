@@ -147,7 +147,7 @@ describe('a caller reaches its handlers through packed plugins', () => {
     const refused = host.requests
       .filter(({ outcome }) => outcome !== 'answered')
       .map(({ consumer, route }) => `${consumer} -> ${route}`)
-    expect([...new Set(refused)]).toEqual(workflow.refused ? [workflow.refused.route] : [])
+    expect([...new Set(refused)]).toEqual([])
   })
 
   it('fails for a route the path never reaches', async () => {

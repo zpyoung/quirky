@@ -48,7 +48,7 @@ function owner() {
   return checkRunsOwner(
     { getRepo: () => repo },
     {
-      showTerminalWorkspaceLaunchScope: async () => ({ path: work })
+      showManagedWorktree: async () => ({ path: work })
     },
     createExecutionSnapshotsHost({
       profileDirectory: root,

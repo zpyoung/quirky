@@ -28,7 +28,7 @@ async function readPublishedHead(cwd: string, branch: string): Promise<string | 
 
 export function checkRunsOwner(
   store: Pick<Store, 'getRepo'>,
-  runtime: { showTerminalWorkspaceLaunchScope(selector: string): Promise<{ path: string }> },
+  runtime: { showManagedWorktree(selector: string): Promise<{ path: string }> },
   snapshots: Pick<ExecutionSnapshotsPort, 'readState'>
 ): CheckRunsPort {
   const localRepo = (repoId: string) => {
@@ -47,7 +47,7 @@ export function checkRunsOwner(
         return { state: 'unavailable', reason: 'revision_unknown' }
       }
       try {
-        const { path } = await runtime.showTerminalWorkspaceLaunchScope(
+        const { path } = await runtime.showManagedWorktree(
           `id:${query.workspaceId.slice('worktree:'.length)}`
         )
         return {

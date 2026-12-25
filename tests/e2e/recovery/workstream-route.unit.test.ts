@@ -371,7 +371,7 @@ it('starts one Workstream from a saved Issues workflow', async () => {
   const { offerId } = await offerIssueWork(host, projectKey, { action: 'new_workstream' })
   await approveIssueWork(host, offerId)
   await runIssuesJob(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })

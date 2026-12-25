@@ -7,6 +7,7 @@ import {
   approveIssueWork,
   createPipeline,
   offerIssueWork,
+  orchestratorSaved,
   readIssueRun,
   runIssuesJob
 } from '../recovery/plugin-work-routes'
@@ -21,8 +22,6 @@ export type CallerWorkflow = {
   routes: string[]
   /** What the caller ends up saying, and the runs and sessions it really started. */
   ends: { step: string; runsCreated: number; sessionsStarted: number }
-  /** A mismatch that already ships. The check fails once the provider answers, so remove it then. */
-  refused?: { route: string; because: string }
 }
 
 type Step = Parameters<typeof offerIssueWork>[2]
@@ -71,21 +70,21 @@ export const CALLER_WORKFLOWS: readonly CallerWorkflow[] = [
     ends: { step: 'active', runsCreated: 1, sessionsStarted: 1 }
   },
   {
-    name: 'an approved issue asks for a Workstream in a Git project',
+    name: 'an approved issue starts a Workstream in a Git project',
     projectKey: GIT_PROJECT,
-    run: (host) =>
-      startFromIssues(host, GIT_PROJECT, {
+    run: async (host) => {
+      const step = await startFromIssues(host, GIT_PROJECT, {
         action: 'new_workstream',
         base: 'main'
-      }),
+      })
+      await orchestratorSaved(host, GIT_PROJECT)
+      return step
+    },
     routes: [
       'quirky.issues -> quirky.workstreams workflows.catalog@1',
-      'quirky.issues -> quirky.workstreams workflows.find@1'
+      'quirky.issues -> quirky.workstreams workflows.find@1',
+      'quirky.issues -> quirky.workstreams workflows.launch@1'
     ],
-    ends: { step: 'reconciling', runsCreated: 0, sessionsStarted: 0 },
-    refused: {
-      route: 'quirky.issues -> quirky.workstreams workflows.launch@1',
-      because: 'Issues sends worktreeName, branchName and definition, which version 1 does not know'
-    }
+    ends: { step: 'active', runsCreated: 0, sessionsStarted: 1 }
   }
 ]
