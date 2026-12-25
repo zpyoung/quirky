@@ -390,6 +390,22 @@ test('the packed plugin keeps entries and collections per scope across a restart
     assert.deepEqual([result.isComplete, result.steps.map((one) => one.status)], [true, [status]])
   }
   assert.equal(new Set(opened.map(({ url }) => url)).size, 1)
+  const { value: presets } = await call('presets.list', scopes[1])
+  assert.deepEqual(
+    presets.items.map(({ id, entries }) => [id, entries]),
+    [[presetId, 1]]
+  )
+  assert.deepEqual(
+    [presets.places.map(({ place }) => place), presets.unfinished],
+    [[scopes[1]], []]
+  )
+  const { value: kept } = await call('presets.read', scopes[1], { id: presetId })
+  assert.deepEqual([kept.preset.definition.steps, kept.unresolved], [[step], []])
+  const refusedPreset = await call('presets.save', scopes[1], {
+    name: 'With a command',
+    definition: { version: 1, steps: [{ ...step, command: 'make release' }] }
+  })
+  assert.equal(refusedPreset.code, 'invalid_argument')
 
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items

@@ -326,8 +326,29 @@ A page can redirect. Its tab is then known by its operation and reported as `els
 only opened when someone asks for it with `choice: 'open'`.
 
 Presets are saved and opened on the computer that has the project. A paired device can list them, choose a place
-and preview, and gets a handle for each place in place of its key, which would hold a path. Terminals and agents aren't started
-on an SSH host, and its files are skipped. This needs `workspaceTabs:open`.
+and preview, and gets a handle for each place in place of its key, which would hold a path. Terminals and agents
+aren't started on an SSH host, and its files are skipped. This needs `workspaceTabs:open`.
+
+### In the home
+
+**Presets** is above the pins ([`workspace-presets.js`](./src/ui/workspace-presets.js)). It shows one of these at
+a time, and a problem with the presets never hides the rest of the home:
+
+- The list, with **Open preset**, **Edit** and **Delete**. Deleting names each terminal and agent that may still
+  be open. An opening that was interrupted has **Continue**.
+- The form. An entry gets a new step ID when its agent or its way to start changes, because an earlier agent
+  would stand for it otherwise. A conflict keeps what was typed and saves over the newer revision only when
+  asked again.
+- The preview, for the workspace that the panel was opened from when that is known.
+- The results. The panel calls `presets.resume` by itself while `isComplete` is false, unless a call got no
+  further. Each terminal has its own question.
+
+**Review start** opens **Start work** for one agent. The preset gives the workspace, the agent and the way to
+start, which can't be changed there. Its resources that agents can use are chosen, without their saved text, and
+the goal is empty. `starts.plan` needs at least one resource, so an agent of a preset without one waits until
+someone chooses a resource.
+
+A paired device has the list and the preview, and no control that changes, opens or continues anything.
 
 ## Project home
 
