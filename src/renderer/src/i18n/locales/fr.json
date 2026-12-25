@@ -12628,6 +12628,7 @@
           "waiting": "En attente",
           "viewKitNeeded": "Cette vue nécessite chat-view@{{value0}}. Cette version de Quirky a chat-view@{{value1}}. {{value2}} utilisera la vue intégrée tant que vous n’aurez pas mis Quirky à jour.",
           "modulePresent": "Permet à l’agent d’afficher dans le chat un court rapport avec des tableaux et des chiffres.",
+          "moduleShorterOutput": "Envoie des versions plus courtes des longs journaux de build et des lectures de fichiers dépassées. Quirky garde les originaux pendant une semaine, et le modèle peut les relire.",
           "moduleRunSummary": "Compte les appels d’outils de chaque exécution et affiche les totaux du chat.",
           "modulePinnedContext": "Ajoute ce que vous épinglez à chaque requête et vérifie ce qui a été envoyé.",
           "moduleToolSelection": "Ne montre au modèle que les outils de la tâche choisie avec /quirky-tools. Le modèle peut trouver les autres et lire ce que vos plugins proposent pour le projet du chat.",

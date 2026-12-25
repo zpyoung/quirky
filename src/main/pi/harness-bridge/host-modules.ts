@@ -15,6 +15,9 @@ import {
 } from './host-module'
 import { pinnedContextModule } from './pinned-context-module'
 import { present } from './present-module'
+import type { HarnessBridgeRecords } from './harness-bridge-records'
+import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { shorterOutputModule } from './shorter-output-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
 
@@ -89,7 +92,9 @@ const checkCorrection = defineHostModule(correction, {
 /** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
 export const hostHarnessModules = (
   trace: TraceRecorder,
-  chatContext: ChatContext
+  chatContext: ChatContext,
+  records: HarnessBridgeRecords,
+  qualifies: HarnessExtensionPlan['qualifies']
 ): readonly HostHarnessModule[] => [
   runSummary,
   checkPlan,
@@ -97,5 +102,6 @@ export const hostHarnessModules = (
   trajectoryModule(trace),
   pinnedContextModule(chatContext),
   toolSelection,
-  present
+  present,
+  shorterOutputModule(records.keptOutputs, qualifies)
 ]

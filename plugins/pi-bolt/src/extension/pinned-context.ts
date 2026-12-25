@@ -4,6 +4,7 @@ import {
   type PiRunFacts
 } from '@quirky/plugin-sdk/harness-bridge'
 import { requestParts } from './request-parts'
+import { sha256 } from './text-digest'
 
 const ANSWER_MS = 2_000
 
@@ -35,11 +36,6 @@ function projectFileName(path: string, workspace: string): string {
   return path.startsWith(`${workspace}/`)
     ? path.slice(workspace.length + 1)
     : (path.split('/').at(-1) ?? path)
-}
-
-async function sha256(text: string): Promise<string> {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Reads what a request holds, and says so in ids, counts and a digest. */

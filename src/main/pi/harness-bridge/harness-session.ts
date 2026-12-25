@@ -103,7 +103,7 @@ export class HarnessSession {
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: hostHarnessModules(trace, input.chatContext),
+      modules: hostHarnessModules(trace, input.chatContext, input.records, plan.qualifies),
       records: input.records,
       checks: input.checks,
       runBoundary: async () => {

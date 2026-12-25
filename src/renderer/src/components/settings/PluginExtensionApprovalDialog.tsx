@@ -55,6 +55,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.modulePresent',
         'Lets the agent show a short report with tables and numbers in the chat.'
       )
+    case 'shorter-output':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleShorterOutput',
+        'Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.'
+      )
     default:
       return null
   }

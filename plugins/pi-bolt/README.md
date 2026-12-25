@@ -51,6 +51,7 @@ until you turn them on, and the agent works the same without them:
 | `trajectory`       | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
 | `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
+| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                         | Makes changes |
 | `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers.                                                                                                               | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
@@ -148,6 +149,60 @@ that then had to find `bash` sent 37 to 49% more bytes, about twice as many of t
 and 76 to 88% more when the first search missed. With no task picked, the extra tool adds about 5%.
 Whether a model picks better or worse with fewer tools isn't measured. The numbers are in
 [`tool-selection-measurements`](../../config/scripts/pi-bolt-probe/tool-selection-measurements).
+
+### Shorter output
+
+With `shorter-output` on, three kinds of tool output go to the model shorter. Only the request
+changes; Pi's saved chat keeps every output whole.
+
+| Output                                                       | What the model gets                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| A build, test or install log of more than 4,000 characters   | How it ended, its first and last lines, and the lines that name errors and places. Gaps are numbered. |
+| A file read again without a change                           | A note that it is the same as before                                                                  |
+| An earlier read of a file that was read again after a change | A note with the revision of the earlier text. The newer text stays whole.                             |
+
+Nothing else is shortened: not your messages, your pins, a failed read, or a command that shows
+content, such as `cat`, `grep` or `git diff`. That includes `head` or `tail` of a file beside a build,
+and a build tool asked to print its settings or a list. A command Quirky doesn't know counts as content.
+
+A shell can hide that a build failed, as in `npm run build | tail`, `npm test || true` or
+`make; echo done`. For such a command the model is told that the exit status can't be relied on, never
+that it succeeded. If any line names a problem, it gets as many lines as for a failed build.
+
+**Reading it back.** Quirky first stores the original on the computer that runs the chat; if it can't,
+the output goes out whole. The model gets `quirky_recall_output`, which returns the lines it asks
+for, by operation, or by file and revision. Only the chat that made an output can read it. An
+original expires after a week, or sooner when a chat has more than 4 million characters of them or
+the computer more than 64 million. Quirky deletes expired text when its chat host starts and every
+hour while it runs, even if you turned the module off. An expired original is called expired, never
+replaced by something else. An output over 262,144 characters, or with a line over 8,000, is never shortened.
+
+**When it steps back.** If the provider refuses a shortened request, Pi repeats it unchanged in the
+same turn. If that works, the chat sends everything whole until its process ends, and says so. The
+one trace in Pi's saved chat is a sentence added to the refused reply's error. If you turned off Pi's
+retries, your next message goes out whole instead. A request with a compaction that the provider made
+or signed is never touched, because no tested build has been shown to handle one.
+
+A prompt cache only repeats a request up to its first change. New logs are therefore short from
+their first request on, and an outdated read is replaced only once that saves twice what the
+provider has to read again, or when the chat fills half its context window.
+
+Replayed in the real program with a stand-in that acts only on what each request shows:
+
+| Replay, with whole and with shorter output       | All requests    | Bytes a cache can't reuse | Outcome                           |
+| ------------------------------------------------ | --------------- | ------------------------- | --------------------------------- |
+| A long successful build, then five questions     | 64% fewer bytes | 58 to 68% fewer           | Same                              |
+| The same, then a question about a line left out  | 53 to 54% fewer | 56 to 65% fewer           | Same, with one more request       |
+| A long failed build, fixed one error at a time   | 74% fewer       | 75 to 79% fewer           | Same: both errors found and fixed |
+| Eight edits of one file, each followed by a read | 49% fewer       | 19 to 24% **more**        | Same: all eight edits made        |
+
+With a cache write at 1.25 and a read at 0.1 of the price of plain input, the edits still come out 18 to
+20% cheaper. The extra tool makes a chat's first request 9 to 12% larger, so a chat with no long
+output costs slightly more. Whether a real model works as well this way, and how often it reads
+something back, isn't measured. The numbers are in
+[`shorter-output-measurements`](../../config/scripts/pi-bolt-probe/shorter-output-measurements).
+The [harness benchmark](../../docs/reference/harness-benchmark.md) can measure outcomes with a real
+model, but its Pi-Bolt arm runs Pi without Quirky, so it first needs an arm that turns this module on.
 
 Your own Pi installation, settings and extensions aren't changed: Quirky names its extension only
 when it starts a chat. [Agent extensions](../../docs/readme/plugin-sdk.md#agent-extensions)

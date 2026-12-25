@@ -19,6 +19,7 @@ import type {
   PRESENT_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
 import {
@@ -612,6 +613,28 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkPresent['receipt']['result']>().toEqualTypeOf<
     z.infer<HostPresent['receipt']['result']>
+  >()
+
+  type SdkShorter = HarnessModuleMessages['shorter-output']
+  type HostShorter = typeof SHORTER_OUTPUT_CONTRACT
+  type HostAsks = HostShorter['requests']
+  expectTypeOf<SdkShorter['requests']['terms']['result']>().toEqualTypeOf<
+    z.infer<HostAsks['terms']['result']>
+  >()
+  expectTypeOf<SdkShorter['requests']['keep']['params']>().toEqualTypeOf<
+    z.infer<HostAsks['keep']['params']>
+  >()
+  expectTypeOf<SdkShorter['requests']['keep']['result']>().toEqualTypeOf<
+    z.infer<HostAsks['keep']['result']>
+  >()
+  expectTypeOf<SdkShorter['requests']['recall']['params']>().toEqualTypeOf<
+    z.infer<HostAsks['recall']['params']>
+  >()
+  expectTypeOf<SdkShorter['requests']['recall']['result']>().toEqualTypeOf<
+    z.infer<HostAsks['recall']['result']>
+  >()
+  expectTypeOf<SdkShorter['events']['request-shortened']>().toEqualTypeOf<
+    z.infer<HostShorter['events']['request-shortened']>
   >()
 })
 

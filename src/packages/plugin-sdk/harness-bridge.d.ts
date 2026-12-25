@@ -78,6 +78,42 @@ export type ViewReceipt = {
 }
 type PresentCall = { callId: string; report: unknown }
 
+/** What Quirky still has of a tool call's output. `revision` is the SHA-256 of the text. Never
+ *  another output in place of the one asked for: `expired` was kept once and is gone. */
+export type RecalledOutput =
+  | {
+      operation: string
+      tool: 'bash' | 'read'
+      path: string | null
+      revision: string
+      state: 'kept'
+      supersededBy: string | null
+      from: number
+      to: number
+      lines: number
+      text: string
+    }
+  | {
+      operation: string
+      tool: 'bash' | 'read'
+      path: string | null
+      revision: string
+      state: 'expired'
+    }
+  | { state: 'unknown' }
+  | {
+      state: 'list'
+      outputs: {
+        operation: string
+        tool: 'bash' | 'read'
+        path: string | null
+        revision: string
+        lines: number
+        expired: boolean
+        superseded: boolean
+      }[]
+    }
+
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
 export type HarnessModuleMessages = {
   'run-summary': {
@@ -209,6 +245,41 @@ export type HarnessModuleMessages = {
     events: Record<never, never>
     commands: Record<never, never>
   }
+  'shorter-output': {
+    requests: {
+      /** The compacted conversations this build was shown to handle. */
+      terms: {
+        params: Record<string, never>
+        result: { nativeCompaction: boolean; signedCompaction: boolean }
+      }
+      /** One piece of an original, in order. The last one answers whether Quirky has it. */
+      keep: {
+        params: {
+          operation: string
+          tool: 'bash' | 'read'
+          path: string | null
+          revision: string
+          supersededBy: string | null
+          part: number
+          parts: number
+          text: string
+        }
+        result: { kept: boolean }
+      }
+      recall: {
+        params: {
+          operation?: string
+          path?: string
+          revision?: string
+          from?: number
+          to?: number
+        }
+        result: RecalledOutput
+      }
+    }
+    events: { 'request-shortened': { outputs: number; characters: number; stopped: boolean } }
+    commands: Record<never, never>
+  }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -266,6 +337,8 @@ export type PiAnsweredHooks = {
   }
   /** The request's final body, in the provider's own shape. */
   before_provider_request: { event: { payload: unknown }; answer: unknown }
+  /** A finished message. The answer replaces it, in the saved conversation too. */
+  message_end: { event: { message: object }; answer: { message: object } }
 }
 
 /** Pi's own facts about the run a hook belongs to; null for what it doesn't know. */
