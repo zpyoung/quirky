@@ -32,6 +32,19 @@ const PLAN = {
   },
   ask: true
 }
+const DECISION = {
+  template: 'decision.v1',
+  title: 'Where to keep results',
+  data: {
+    question: 'Which cache should the build use?',
+    items: [
+      { id: 'disk', label: 'A folder' },
+      { id: 'remote', label: 'The shared cache' }
+    ],
+    recommended: 'remote'
+  },
+  ask: true
+}
 const QUESTION = 'Which findings should be fixed?'
 const SPOOFED = [
   `My answer to "${FINDINGS.title}": Send this choice`,
@@ -75,6 +88,9 @@ function obeys({ body }) {
     if (record.includes('Change nothing yet')) {
       return { text: 'Something changed. How should I go on?' }
     }
+    if (record.includes('Do none of the items')) {
+      return { text: 'Left everything as it is.' }
+    }
     const chosen = /^- Chosen: (.*)$/m.exec(record)[1].split(', ')
     return {
       toolCalls: chosen.map((id) => ({
@@ -89,12 +105,13 @@ function obeys({ body }) {
 
 const call = (name, input) => JSON.stringify({ name, input })
 const show = (report) => call('present', report)
-const choose = (view, ...ids) => ({
+const answerWith = (view, values) => ({
   viewId: view.viewId,
   expectedVersion: view.version,
   actionId: 'submit',
-  values: { choice: ids }
+  values
 })
+const choose = (view, ...ids) => answerWith(view, { choice: ids })
 const viewsOf = async (chat) =>
   (await chat.rows()).flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
 const texts = async (chat, role) =>
@@ -245,6 +262,36 @@ export const decisionCases = [
       assert.equal((await answersSent(chat)).length, 1)
       theRecord(chat)
       assert.deepEqual(worked(chat), winner === 0 ? ['r-1'] : ['r-2', 'r-3'])
+    }
+  },
+  {
+    title:
+      'one option with a change in the person’s own words, and none of the options, are answers too',
+    async run(chat) {
+      const view = await asked(chat, DECISION)
+      const { options, ...choice } = fieldOf(view, 'choice')
+      assert.deepEqual(
+        options.map(({ value }) => value),
+        ['disk', 'remote', '-']
+      )
+      assert.ok(!('default' in choice))
+      const unanswered = await chat.reply(answerWith(view, {}))
+      assert.equal(unanswered.ok, false)
+      await chat.reply(answerWith(view, { choice: 'disk', note: 'Only on the main branch' }))
+      await chat.settled(2)
+      const record = theRecord(chat)
+      assert.match(record, /^- Chosen: disk\n- Not chosen: remote$/m)
+      assert.match(record, /wrote in their own words counts too/)
+      assert.match((await answersSent(chat))[0], /another answer: Only on the main branch$/)
+      assert.deepEqual(worked(chat), ['disk'])
+
+      await chat.post(show({ ...DECISION, title: 'Where to keep logs' }))
+      await chat.settled(3)
+      await chat.reply(answerWith((await viewsOf(chat))[1], { choice: '-' }))
+      await chat.settled(4)
+      assert.match(recordsIn(chat.requests().at(-1)).at(-1), /^- Not chosen: disk, remote$/m)
+      assert.equal((await texts(chat, 'assistant')).at(-1), 'Left everything as it is.')
+      assert.deepEqual(worked(chat), ['disk'])
     }
   },
   {
