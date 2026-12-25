@@ -1914,6 +1914,7 @@ Every event is flat, with a `type` (and a `phase` for `tool`, `child` and `task`
 | `provenance`         | The producer, its version, and whether it `observed`, `imported` or `inferred` the event                                            |
 | `snapshot`           | Reference to the workspace snapshot, or `null` when there is none. It can name a Git snapshot or a folder manifest.                 |
 | `coverage`           | `complete`, `partial` or `unknown`, with reason codes for what is missing                                                           |
+| `context`            | Optional, on `usage` and an ended `tool`. What stood in the request, or what a read gave. See [context](#context).                  |
 | `recovery`           | Optional. Operation identity, task owner, checkpoint, signal, interruption, reconciliation and replay, with a `version` of its own. |
 
 A value nobody reported is `{ unknown: '<reason>' }`. `null` means there is none. Never write zero
@@ -1934,16 +1935,35 @@ before you create the event.
 
 - `read` has the event. A `recovery` block of a newer version is replaced with
   `{ unknown: 'unsupported_recovery_version' }` and the rest is kept.
+  A `context` block is treated the same, as `unsupported_context_version`.
 - `skipped` is an event of another version. Skip it, count it and go on. `id`, `source`, `scope.project`
   and `scope.host` keep their place in every version, so `position` can still name it.
 - `rejected` is a malformed event.
 
-A new field, type or enum value needs a new event version. Each event carries its own version, so a
+A new field, type or enum value needs a new event version, except in the two optional blocks, which have
+versions of their own. Readers from before `context` refuse an event that has one, so send it only to a
+peer that agrees to a `contextVersion`. Each event carries its own version, so a
 producer can keep sending version 1 for everything version 1 can say.
 
 `negotiateTrajectory(offer, need)` returns the highest shared versions and the event types both sides
 know. `unreported` lists the types you wanted that the other side never sends: their absence is
 unknown. A peer that sends no capabilities agrees to nothing.
+
+### Context
+
+`context` has a `version` and no text. On a `usage` event, `request` says what was sent:
+
+| Field      | Meaning                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `segments` | `tools`, `system`, `pins`, `compaction` and `conversation`, each at most once, with a `fingerprint` and its `characters`     |
+| `loose`    | On `tools` and `system`: a fingerprint that stays the same when only the order of the tools, or only a date or time, changed |
+| `messages` | How many messages the conversation has                                                                                       |
+| `shared`   | How many messages and characters from its start are the same as in the request whose conversation is `with`                  |
+| `evicted`  | Outputs that this request is the first to shorten or leave out                                                               |
+
+On an ended `tool` event, `result` says what a `read` or `recall` put into the context: its `output`,
+the `source` (file and lines), the `revision` of the content and its `characters`. `output` is the same
+name that `evicted` uses.
 
 ### Consumers and history
 
@@ -1999,7 +2019,8 @@ owner decides that.
 `@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
 for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
 tool's input, `trajectoryFileFingerprint` for a file and `trajectoryKeyDigest` to say which key was
-used. Each takes the project's secret key and needs Node.
+used. Each takes the project's secret key and needs Node. `textDigest` has no key: put its result
+through `trajectoryFingerprint` before you send it.
 
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
@@ -2046,6 +2067,7 @@ new key and starts a trace of its own under it.
 | An edit                      | One for each finished call of Pi's own `edit` or `write`. `write` doesn't say whether the file was new. What commands or other tools change isn't reported. |
 | A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if no other call ran beside or after it. Else unknown until one succeeds.      |
 | A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                                         |
+| What stood in a request      | The [context](#context) block, on the finished usage only and only if Quirky's host says it can take it. An older host gets the events without it.          |
 | What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                                  |
 
 `src/main/trajectory-capture/` knows no agent. An adapter for another one sends it the same facts.
