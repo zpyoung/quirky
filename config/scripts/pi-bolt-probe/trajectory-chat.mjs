@@ -85,8 +85,8 @@ export default (pi) => {
 }
 `
 
-/** Stand-ins for what a user installs: a permission gate, a subagents extension and a tool that
- *  doesn't stop when told to. */
+/** Stand-ins for what a user installs: a permission gate, a subagents extension, a tool that doesn't
+ *  stop when told to and one whose first call always fails, `first` or `last` of two in a message. */
 const USER_EXTENSION = `
 import { existsSync, writeFileSync } from 'node:fs'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
@@ -127,6 +127,20 @@ export default (pi) => {
       return { content: text('${MARKER}'), details: {} }
     }
   })
+  const races = {}
+  pi.registerTool({
+    name: 'race', label: 'Race', description: 'Race',
+    parameters: { type: 'object', properties: { fails: { type: 'string' } } },
+    execute: async (_id, { fails }) => {
+      races[fails] = (races[fails] ?? 0) + 1
+      const call = races[fails]
+      if (call <= 2 && (call === 1) === (fails === 'last')) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (call === 1) throw new Error('${MARKER}')
+      return { content: text('${MARKER}'), details: {} }
+    }
+  })
   pi.registerCommand('squeeze', { description: '', handler: async (_args, ctx) => { ctx.compact() } })
   pi.registerCommand('back-to-first-reply', { description: '', handler: async (_args, ctx) => {
     const first = ctx.sessionManager.getEntries().find(({ message }) => message?.role === 'assistant')
@@ -142,6 +156,7 @@ export const agent = (id, status) => ({
   name: 'Agent',
   input: { description: MARKER, id, status }
 })
+export const race = (fails) => ({ name: 'race', input: { fails } })
 export const isEnd = (type) => (event) => event.type === type && event.phase === 'ended'
 export const over = (chat, count) => async () =>
   (await chat.turns()).filter(({ state }) => state !== 'running').length >= count

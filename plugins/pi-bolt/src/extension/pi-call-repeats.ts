@@ -11,8 +11,10 @@ type Attempt = {
   /** Whether no other call was running when it began. */
   alone: boolean
   failed: boolean
-  /** Whether one alike had failed, and none has succeeded since. */
+  /** Whether one alike had failed when it began. Its own success ends that. */
   afterFailure: boolean
+  /** Whether one alike that began earlier failed while it was the latest, which its success leaves. */
+  besideFailure: boolean
 }
 type Call = {
   call: string
@@ -26,19 +28,21 @@ const UNPROVEN = { unknown: 'repeat_not_proven' } as const
 
 export class PiCallRepeats {
   private readonly latest = new Map<string, Attempt>()
-  private readonly open = new Set<string>()
+  /** What each running call does: its key in `latest`, which a call alike can take over meanwhile. */
+  private readonly open = new Map<string, string | null>()
   private otherCalls = 0
   private hasForgotten = false
 
-  /** Null when no call alike failed before it in this turn, which a turn seen in part can't prove. */
+  /** Null when no call alike failed before it in this turn, or one that began after the failure
+   *  succeeded. A turn seen in part can't prove that. */
   started({ call, inference, tool, input }: Call, sawWholeTurn: boolean): Known<string | null> {
     const alone = this.open.size === 0
-    this.open.add(call)
-    if (typeof input !== 'string') {
+    const key = typeof input === 'string' ? `${tool}\n${input}` : null
+    this.open.set(call, key)
+    if (typeof input !== 'string' || key === null) {
       this.otherCalls += 1
       return input
     }
-    const key = `${tool}\n${input}`
     const last = this.latest.get(key)
     const isRepeat =
       last?.failed === true &&
@@ -48,7 +52,7 @@ export class PiCallRepeats {
     if (!isRepeat) {
       this.otherCalls += 1
     }
-    const afterFailure = last?.failed === true || last?.afterFailure === true
+    const afterFailure = last ? last.failed || last.afterFailure || last.besideFailure : false
     const { otherCalls } = this
     this.latest.delete(key)
     this.latest.set(key, {
@@ -57,7 +61,8 @@ export class PiCallRepeats {
       otherCalls,
       alone,
       failed: false,
-      afterFailure
+      afterFailure,
+      besideFailure: false
     })
     const [oldest] = this.latest.keys()
     if (this.latest.size > REMEMBERED_INPUTS && oldest !== undefined) {
@@ -74,11 +79,14 @@ export class PiCallRepeats {
   }
 
   ended(call: string, outcome: Known<TrajectoryOutcome>): void {
+    const latest = this.latest.get(this.open.get(call) ?? '')
     this.open.delete(call)
-    const attempt = [...this.latest.values()].find((entry) => entry.call === call)
-    if (attempt) {
-      attempt.failed = outcome === 'failure' || outcome === 'timeout'
-      attempt.afterFailure &&= outcome !== 'success'
+    const failed = outcome === 'failure' || outcome === 'timeout'
+    if (latest?.call === call) {
+      latest.failed = failed
+      latest.afterFailure &&= outcome !== 'success'
+    } else if (latest && failed) {
+      latest.besideFailure = true
     }
   }
 

@@ -1358,7 +1358,7 @@ new key and starts a trace of its own under it.
 | Collection paused in a turn  | The turn's settlement is partial, with `capture_started_late`. Calls and children open at the pause keep their identity.                                    |
 | An `Agent` call              | A child starts once the call reports progress or has run. A refused call has none.                                                                          |
 | An edit                      | One for each finished call of Pi's own `edit` or `write`. `write` doesn't say whether the file was new. What commands or other tools change isn't reported. |
-| A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if the agent made no other call beside or after it. Otherwise it is unknown.   |
+| A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if no other call ran beside or after it. Else unknown until one succeeds.      |
 | A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                                         |
 | What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                                  |
 

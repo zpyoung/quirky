@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { agent, assertSanitized, bash, isEnd, MARKER } from './trajectory-chat.mjs'
+import { agent, assertSanitized, bash, isEnd, MARKER, race } from './trajectory-chat.mjs'
 
 const edit = (file, oldText, newText) => ({
   name: 'edit',
@@ -77,6 +77,36 @@ export const editAndRepeatCases = [
         [beside, later, afterSibling].map(({ retryOf }) => retryOf),
         [unproven, unproven, unproven]
       )
+      await assertSanitized(chat)
+    }
+  },
+  {
+    title: 'proves no repeat after one of two equal calls side by side failed, first or last',
+    replies: ['first', 'last'].flatMap((fails) => [
+      { toolCalls: [race(fails), race(fails)] },
+      { toolCalls: [race(fails)] },
+      { toolCalls: [race(fails)] },
+      { text: MARKER }
+    ]),
+    async run(chat) {
+      await chat.start()
+      for (const [index, order] of [
+        ['failure', 'success'],
+        ['success', 'failure']
+      ].entries()) {
+        await chat.send('work')
+        await chat.settled(index + 1)
+        const calls = (await chat.events()).filter(({ type }) => type === 'tool').slice(index * 8)
+        assert.deepEqual(
+          calls.filter(isEnd('tool')).map(({ outcome }) => outcome),
+          [...order, 'success', 'success']
+        )
+        assert.deepEqual(
+          calls.filter(({ phase }) => phase === 'started').map(({ retryOf }) => retryOf),
+          [null, null, { unknown: 'repeat_not_proven' }, null],
+          `the failed call ended ${order[0] === 'failure' ? 'first' : 'last'}`
+        )
+      }
       await assertSanitized(chat)
     }
   }
