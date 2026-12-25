@@ -4,6 +4,8 @@ import {
   getRepoRoutingConnectionId,
   parseExecutionHostId
 } from '../../shared/execution-host'
+import { costIsPartial } from '../../shared/fork-loops/adaptive-loop-view'
+import { resultQuestionText } from '../../shared/fork-loops/loop-result-text'
 import { projectGroupIdFromRepoId } from '../../shared/folder-workspace-worktree'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
@@ -27,6 +29,7 @@ import { createInputAttribution } from './input-attribution'
 import { createIterationObserver } from './iteration-observer'
 import { createLoopCheckpointRecording } from './loop-checkpoint-recording'
 import { runLoopCheck } from './loop-check'
+import { loopBudgetSummary } from './loop-budget-accounting'
 import { LoopDatabase, LoopStoreError } from './loop-database'
 import { LoopHandoffRecords } from './loop-handoff-records'
 import { refereeHandoffAdvice } from './loop-referee'
@@ -189,12 +192,21 @@ export function startLoops(
     writers: createLoopWorkspaceWriters({
       store: loopStore,
       agentStatus: () => agentHookServer.getStatusSnapshot(),
+      hasWorkingTerminalAgent: (workspaceId, exceptPanes) =>
+        runtime.hasWorkingTerminalAgent(workspaceId, exceptPanes),
       workspaceRoot
     }),
     unsavedText: createUnsavedTextGateway({
       runtime,
       workspaceRoot
-    })
+    }),
+    spendingIsKnown: (loop) => {
+      try {
+        return !costIsPartial({ budget: loopBudgetSummary(loop, ledger.read(loop)) })
+      } catch {
+        return false
+      }
+    }
   })
   const attempts = new LoopAttemptRecorder({
     store: loopStore,
@@ -226,7 +238,12 @@ export function startLoops(
     },
     notify: (loop, event, detail) => {
       const waitsForDecision = ownerDecisions.view(loop.id)?.pending !== undefined
-      notifyLoop(store, { ...loop, waitsForDecision }, event, detail)
+      const question =
+        event === 'paused' || event === 'cap-reached'
+          ? checkpoints.checkpoints.openChoice(loop)
+          : undefined
+      const shown = [detail, question && resultQuestionText(question)].filter(Boolean).join('. ')
+      notifyLoop(store, { ...loop, waitsForDecision }, event, shown || undefined)
     },
     ownerDecisions,
     iterationDetails: createAdaptiveIterationDetails({

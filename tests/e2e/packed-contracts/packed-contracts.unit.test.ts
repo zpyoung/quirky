@@ -184,7 +184,7 @@ describe('older and newer callers read the same run', () => {
       ? otherVersion(current, {
           provides: ({ version }) => version === served,
           register: `(registry, id, handler) =>
-            id.startsWith('provide.v2.') || registry.command(id, handler)`
+            id.startsWith('provide.v2.') || id.endsWith('.v2') || registry.command(id, handler)`
         })
       : current
     const host = await openHost('packed', [

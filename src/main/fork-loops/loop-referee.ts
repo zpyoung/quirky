@@ -103,9 +103,12 @@ export class LoopReferee {
     if (!progress) {
       return PROCEED
     }
-    for (const { seq, record } of earlier.slice(-1)) {
+    for (const { seq, record } of earlier.slice(-2)) {
       const next = settleRefereeOutcome(record, progress)
-      if (next !== record) {
+      // a hold or a pause can come before the last readings, which then follow it
+      const mayBeRead =
+        next.outcome?.progress === 'unknown' && (action.kind === 'wait' || action.kind === 'pause')
+      if (next !== record && !mayBeRead) {
         records.update(this.loopId, seq, next)
       }
     }

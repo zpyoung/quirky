@@ -1,5 +1,13 @@
 import type { z } from 'zod'
-import { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import {
+  CHECK_CORRECTION_CONTRACT,
+  CHECK_PLAN_CONTRACT,
+  RUN_SUMMARY_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
+import type { LanguageHost } from '../../language-navigation/language-lease'
+import type { ChatContext } from '../../native-chat/chat-context/chat-context'
+import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
+import type { HarnessChat } from './chat-capabilities'
 import {
   defineHostModule,
   hostEvent,
@@ -7,6 +15,14 @@ import {
   type HostHarnessModule,
   type HostModuleCall
 } from './host-module'
+import { languageToolsModule } from './language-tools-module'
+import { pinnedContextModule } from './pinned-context-module'
+import { present } from './present-module'
+import type { HarnessBridgeRecords } from './harness-bridge-records'
+import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { shorterOutputModule } from './shorter-output-module'
+import { toolSelection } from './tool-selection-host'
+import { trajectoryModule } from './trajectory-module'
 
 const { requests, events, commands } = RUN_SUMMARY_CONTRACT
 
@@ -23,7 +39,7 @@ function chatTotals(call: HostModuleCall): z.infer<typeof requests.totals.result
   )
 }
 
-const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
+export const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
   requests: { totals: hostRequest(requests.totals, (_params, call) => chatTotals(call)) },
   events: {
     'run-finished': hostEvent(events['run-finished'], (_run, call) =>
@@ -32,4 +48,60 @@ const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
   }
 })
 
-export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary]
+const checkPlan = defineHostModule(CHECK_PLAN_CONTRACT, {
+  requests: {
+    checklist: hostRequest(CHECK_PLAN_CONTRACT.requests.checklist, async (_params, { checks }) => ({
+      checklist: (await checks?.checklist()) ?? null
+    })),
+    'check-evidence': hostRequest(
+      CHECK_PLAN_CONTRACT.requests['check-evidence'],
+      async ({ checkId }, { checks }) => ({ evidence: (await checks?.evidence(checkId)) ?? null })
+    )
+  },
+  events: {
+    'tests-linked': hostEvent(CHECK_PLAN_CONTRACT.events['tests-linked'], ({ paths }, call) => {
+      void call.checks?.linkTests(CHECK_PLAN_CONTRACT.id, paths)
+    })
+  }
+})
+
+const correction = CHECK_CORRECTION_CONTRACT
+
+const checkCorrection = defineHostModule(correction, {
+  requests: {
+    decide: hostRequest(correction.requests.decide, async ({ calls }, call) => {
+      const { checks, runBoundary, signal } = call
+      const boundary = checks && (await runBoundary?.())
+      if (!checks || !boundary || boundary.turnId === null) {
+        const [remaining, operationId] = [0, null]
+        return { action: 'finish' as const, reason: 'unavailable', remaining, operationId }
+      }
+      return checks.decideCorrection({ source: 'run-end', calls, signal, ...boundary })
+    })
+  },
+  events: {
+    progress: hostEvent(correction.events.progress, ({ operationId, state }, { checks }) =>
+      checks?.settleCorrection(operationId, state)
+    )
+  }
+})
+
+/** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
+export const hostHarnessModules = (
+  trace: TraceRecorder,
+  chatContext: ChatContext,
+  records: HarnessBridgeRecords,
+  qualifies: HarnessExtensionPlan['qualifies'],
+  languages: LanguageHost | null,
+  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind'>
+): readonly HostHarnessModule[] => [
+  runSummary,
+  checkPlan,
+  checkCorrection,
+  trajectoryModule(trace),
+  shorterOutputModule(records.keptOutputs, qualifies),
+  pinnedContextModule(chatContext),
+  toolSelection,
+  present,
+  languageToolsModule(languages, chat)
+]

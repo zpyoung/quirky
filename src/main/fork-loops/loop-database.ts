@@ -51,14 +51,15 @@ import {
   LOOP_SCHEMA_V3_SQL
 } from './loop-checkpoint-schema'
 import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
-import { encodeHandoffPauseReason, LOOP_SCHEMA_V5_SQL } from './loop-handoff-schema'
-import { LOOP_SCHEMA_V6_SQL } from './loop-referee-schema'
+import { encodeHandoffPauseReason, LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
+import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
   LOOP_SCHEMA_V2_SQL,
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
+import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 
 /** One step per version, in order; an entry's place is its version. */
 const LOOP_MIGRATIONS = [
@@ -66,8 +67,9 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V2_SQL,
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
-  LOOP_SCHEMA_V5_SQL,
-  LOOP_SCHEMA_V6_SQL
+  LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+  LOOP_HANDOFF_SCHEMA_SQL,
+  LOOP_REFEREE_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000

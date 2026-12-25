@@ -44,6 +44,17 @@ const PATH_PATTERNS = [
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
 ]
 
+/** A mail address and an image digest look like `name:password@host` and hold no password. */
+const NO_PASSWORD_PATTERN = /\bmailto:|@sha(?:256|512):/gi
+
+/** Whether text holds something shaped like a key, a token or a login. */
+export function holdsSecretPattern(value: string): boolean {
+  return (
+    SECRET_PATTERNS.some((pattern) => value.search(pattern) !== -1) ||
+    value.replace(NO_PASSWORD_PATTERN, ' ').search(CREDENTIAL_URL_PATTERN) !== -1
+  )
+}
+
 export function sanitizeCrashReportString(
   value: string,
   maxLength = MAX_STRING_DETAIL_LENGTH

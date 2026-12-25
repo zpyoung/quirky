@@ -17,6 +17,7 @@ import type { AgentJournalTurnOutcome } from './agent-turn-outcome'
 import type { NativeChatToolMetadata } from './native-chat-tool-identity'
 import type { AgentSessionContextUsage } from './agent-session-context-usage'
 import type { AgentSessionCompactionTokens } from './agent-session-compaction'
+import type { VerificationChecklist } from './verification-checklist'
 import type { AgentSessionProviderHandle } from './agent-session-provider-handle'
 import type { NativeChatBlock, NativeChatRole } from './native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
@@ -299,6 +300,8 @@ export type AgentJournalTurnLifecycle = {
   /** The agent opened this turn itself, with no message of the person's waiting. Absent for every
    *  other turn, and from older hosts. */
   startedBy?: 'agent'
+  /** Only an extension's command answered the message, and no agent run started. */
+  commandOnly?: true
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
   /** What the provider said about its context window during or after this turn.
@@ -344,6 +347,8 @@ type AgentJournalStatusItemFields = {
   presentation?: string
   contextClear?: AgentSessionProviderContextBoundary
   compaction?: AgentSessionCompactionTokens
+  /** On a `verification-checks` row; `text` says the same for clients that can't draw it. */
+  checklist?: VerificationChecklist
   tone?: string
   /** Legacy carrier of a turn record: written by hosts before v3, and published
    *  to clients that predate the `turn` item. New code reads turns through

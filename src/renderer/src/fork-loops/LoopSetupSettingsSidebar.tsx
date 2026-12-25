@@ -159,6 +159,7 @@ export function LoopSetupSettingsSidebar({
   goal,
   goalErrors,
   support,
+  tradeoffProblem,
   onModeChange,
   onAgentChange,
   ...section
@@ -171,6 +172,8 @@ export function LoopSetupSettingsSidebar({
   goal: AdaptiveDraft
   goalErrors: ReadonlySet<AdaptiveFieldError>
   support: AdaptiveHostSupport
+  /** Why the host would refuse to compare results. */
+  tradeoffProblem: string | null
   onModeChange: (adaptive: boolean) => void
   onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
@@ -222,6 +225,10 @@ export function LoopSetupSettingsSidebar({
                 update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
                 idPrefix="loop-setup"
                 hostHasBudget={support.budget}
+                hostComparesResults={support.tradeoffs}
+                // only a Git workspace can commit checkpoints
+                isFolderWorkspace={!showCheckpointCommits}
+                tradeoffProblem={tradeoffProblem}
                 showCost={showCost}
               />
               <div className="pt-4">

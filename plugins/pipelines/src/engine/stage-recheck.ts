@@ -4,14 +4,19 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import {
   assessAcceptedProof,
   proofBindings,
-  recordedHead,
+  recordedHeads,
   requiredProofStages,
   type AcceptedProof,
   type MemberObservations
 } from '../gates/accepted-proof'
-import { gateCheckName, gateCheckResult, hasProvenBaseFailure } from '../gates/gate-check-result'
+import {
+  gateCheckName,
+  gateCheckResult,
+  hasProvenBaseFailure,
+  unconfirmedReason
+} from '../gates/gate-check-result'
 import type { GateEvaluationSummary, GateExecutionPorts } from '../gates/gate-evaluator'
-import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
+import { evaluateObservedStageGate, observeMembers } from '../gates/observed-stage-gate'
 import { coveredCriteria } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 import { affectedRequirements, brokenProofText } from './broken-proof'
@@ -23,8 +28,7 @@ import type {
   StageRunState
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
-import { unconfirmedReason } from './stage-answer-proof'
-import { changedDuringCheck, readMembers } from './stage-proof'
+import { changedDuringCheck } from './stage-proof'
 
 type RecheckDeps = {
   runs: PipelineRunStore
@@ -111,7 +115,7 @@ function newRecheck(
     attempt,
     neededBy: { stageId: neededBy.id, attempt: waiting.attempts + 1, round: waiting.round },
     reasons: [...proof.reasons],
-    from: recordedHead(state.gateResults, member.memberKey),
+    from: recordedHeads(state.gateResults, member.memberKey).at(-1) ?? null,
     to,
     repairs,
     ...(kept ? { keptSession: true as const } : {}),
@@ -218,7 +222,7 @@ async function runAgain(
     gates,
     new Set(hasFailedAtBase ? [memberKey] : [])
   )
-  const after = (await readMembers(begun, gates, [member])).get(memberKey)
+  const after = (await observeMembers(begun, [member], gates)).get(memberKey)
   const found = evaluation.results.find((result) => result.memberKey === memberKey)
   const hasSameScope = await deps.hasSameScope()
 
@@ -244,17 +248,15 @@ async function runAgain(
         diagnostic: 'The workspace changed before the check was accepted; discarded its result.'
       }
     : found
-  const observed = { before: withoutPaths(before), after: withoutPaths(after) }
   const result: MemberGateCheckResult = {
     ...read,
-    observed,
     checkResult: gateCheckResult({
       ...bindings,
       runId: begun.runId,
       stage,
       stageState,
       result: read,
-      observed
+      observed: { before, after }
     })
   }
   const { gateResults } = ended.stages[stage.id]!
@@ -270,11 +272,6 @@ async function runAgain(
           : 'unavailable'
   runs.commitRun(ended, ended.revision)
   return result
-}
-
-/** File names aren't needed to bind a result, so they are not saved with it. */
-function withoutPaths(state: ExecutionSnapshotStateResult): ExecutionSnapshotStateResult {
-  return state.state === 'git' ? { ...state, dirtyPaths: [] } : state
 }
 
 function hasMoved(from: MemberObservations, to: MemberObservations, memberKeys: readonly string[]) {
@@ -445,7 +442,7 @@ export async function recheckAcceptedProof(
   }
 
   if (hasRun) {
-    found.after = await readMembers(initial, deps.gates, members)
+    found.after = await observeMembers(initial, members, deps.gates)
     found.moved ||= hasMoved(
       observed,
       found.after,

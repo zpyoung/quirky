@@ -225,6 +225,42 @@ describe('objective requirement tracking on the host', () => {
     expect(host.detail().landing).toHaveLength(1)
   })
 
+  it('asks again when a scope change widens the gap a plan approval was shown', async () => {
+    const host = await trackingHost({
+      workspace: 'folder',
+      contract: {
+        objectiveText: REQUIREMENT_FIXTURE_BRIEF,
+        requirements: { version: 1, mode: 'enforced' }
+      },
+      answer: cooperativeWorkers({ plan: REQUIREMENT_FIXTURE_INCOMPLETE_MAPPING })
+    })
+    await approveNext(host)
+    const { action: shown } = await host.run()
+    request(host, {
+      kind: 'edit',
+      version: 1,
+      baseRevision: 1,
+      reason: 'Exports must not leave partial files',
+      edits: [
+        {
+          op: 'add',
+          text: 'Exports are atomic.',
+          kind: 'deliver',
+          required: true,
+          verification: null
+        }
+      ]
+    })
+    host.approve(shown)
+    await approveNext(host)
+
+    expect(await host.run()).toMatchObject({
+      held: 'awaiting-approval',
+      action: { kind: 'activate-plan', uncoveredRequirementIds: ['R4', 'R5'] }
+    })
+    expect(host.dispatched.some(({ action }) => action.kind === 'dispatch-node')).toBe(false)
+  })
+
   it('returns an incomplete repair once, then applies the corrected one', async () => {
     const answers: PlannerAnswers = {
       plan: COMPLETE_MAPPING,

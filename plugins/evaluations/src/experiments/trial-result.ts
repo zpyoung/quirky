@@ -1,17 +1,16 @@
-import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { isCompleteQuality, type BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { z } from 'zod'
 import { armResultSchema } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
   epochMsSchema,
   evidenceRefSchema,
-  isCompleteQuality,
   measuredValueSchema,
   sha256Schema,
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import type { FrozenPlan } from './experiment-plan'
+import type { ExperimentPlan, FrozenPlan } from './experiment-plan'
 import type { PlannedTrial } from './trial-schedule'
 
 export const trialResultSchema = z
@@ -50,6 +49,27 @@ export type TrialUsage = {
   costMicros: number | null
   costQuality: BudgetQuality
   elapsedMs: number | null
+}
+
+type TrialLimit = 'time_limit' | 'cost_limit'
+
+/** An amount equal to the time limit breaks it, one equal to the cost limit doesn't. */
+export function brokenTrialLimit(
+  { trialTimeoutMs, limits }: ExperimentPlan,
+  { elapsedMs, costMicros }: Pick<TrialUsage, 'elapsedMs' | 'costMicros'>
+): TrialLimit | null {
+  return elapsedMs !== null && elapsedMs >= trialTimeoutMs
+    ? 'time_limit'
+    : costMicros !== null && costMicros > limits.perTrial.costMicros
+      ? 'cost_limit'
+      : null
+}
+
+/** Whatever the scorer finds in the workspace, a trial that broke a limit didn't complete. */
+export function limitedResult(result: TrialResult, brokenLimit: TrialLimit | null): TrialResult {
+  return brokenLimit !== null && result.status === 'completed'
+    ? { ...result, status: 'timeout', failureReason: brokenLimit }
+    : result
 }
 
 /** One planned trial as the evaluator sees it. Any reason makes the result unusable. */

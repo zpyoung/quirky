@@ -60,7 +60,7 @@ export const AUTHOR_REPORTED = 'handoff_id_of_an_author'
 export function isAuthorVerdict(
   stageState: StageRunState,
   authorSessionIds: readonly string[],
-  verdict: StageVerdict
+  verdict: Pick<StageVerdict, 'bySessionId' | 'reporter'>
 ): boolean {
   const { reporter } = verdict
   if (reporter && 'unresolved' in reporter && reporter.unresolved === AUTHOR_REPORTED) {

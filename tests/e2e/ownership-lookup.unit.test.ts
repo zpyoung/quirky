@@ -262,6 +262,49 @@ it('covers a folder by its plan, and holds it for a person because the rest cann
   })
 })
 
+it('reads a folder opened as a project the same way, and no folder that is on another host', async () => {
+  await adopted()
+  host.folders.add(tree.id)
+  const path = 'plugins/issues/src/ui/panel.ts'
+  const workspaceId = `worktree:${tree.id}`
+  await host.value('ownership_plan', {
+    title: 'Edit a panel',
+    workspaceId,
+    changes: [change('panel', { paths: [path] })]
+  })
+  const review = await host.review('ownership_check', { workspaceId })
+  expect(review).toMatchObject({
+    unverified: null,
+    domains: [
+      {
+        domain: 'issues',
+        items: [
+          { class: 'internal', paths: [path] },
+          { class: 'unverified', reasons: ['unlisted_changes:folder_has_no_history'] }
+        ]
+      }
+    ]
+  })
+
+  host.remote.add(tree.id)
+  expect(await host.review('ownership_check', { workspaceId })).toMatchObject({
+    unverified: 'peer_unsupported'
+  })
+  await host.act({ action: 'change.close', changeId: review.changeId })
+  host.putNote('map.json', JSON.stringify(host.folderMap()))
+  await host.value(
+    'ownership_map_propose',
+    { path: 'map.json', workspaceId: FOLDER },
+    undefined,
+    FOLDER
+  )
+  await host.acceptProposal(FOLDER)
+  host.remote.add('notes')
+  expect(
+    await host.review('ownership_check', { workspaceId: FOLDER }, undefined, FOLDER)
+  ).toMatchObject({ unverified: 'peer_unsupported' })
+})
+
 it('holds an enforced change it cannot read, and reads nothing outside the project', async () => {
   await adopted()
   await host.finishPilot(tree)
@@ -323,4 +366,21 @@ it('gives a mapped file to the domain that holds its path when its own domain is
   host.put(tree.path, LEASE, 'changed\n')
   const review = await host.review('ownership_check', { workspaceId: `worktree:${tree.id}` })
   expect(review.domains).toMatchObject([{ domain: 'core', items: [{ paths: [LEASE] }] }])
+})
+
+it('refuses a rule for a file that only starts like one the domain names', async () => {
+  host = await ownershipHost()
+  tree = await host.worktree('exact')
+  const owned = 'plugins/issues/src/ui/panel.ts'
+  await host.adoptMap(tree, {
+    domains: [{ id: 'panel', label: 'Panel', roots: [owned], contracts: [] }]
+  })
+  const rule = (path: string) =>
+    host.call('ownership_rule_propose', {
+      domain: 'panel',
+      text: 'Wording needs no review.',
+      paths: [path]
+    })
+  expect(await rule(`${owned}x`)).toMatchObject({ code: 'outside_domain' })
+  expect(await rule(owned)).toMatchObject({ ok: true })
 })

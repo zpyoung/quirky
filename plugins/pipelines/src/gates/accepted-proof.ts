@@ -102,18 +102,14 @@ export function markMovedApprovals(run: PipelineRunRecord, heads: Record<string,
 const inputHead = (input: unknown): string | null =>
   isCheckInput(input) && input.kind === 'git-worktree' ? input.head : null
 
-/** The commit the workspace's latest bound result was checked at, or `now` when one was made there. */
-export function recordedHead(
+/** The commits the workspace's bound results were checked at, oldest first. */
+export function recordedHeads(
   results: readonly MemberGateCheckResult[],
-  memberKey: string,
-  now?: string
-): string | null {
-  const heads = results.flatMap((result) =>
-    result.memberKey === memberKey && result.checkResult
-      ? [inputHead(result.checkResult.input)]
-      : []
+  memberKey: string
+): string[] {
+  return results.flatMap(({ checkResult, ...result }) =>
+    result.memberKey === memberKey ? (inputHead(checkResult?.input) ?? []) : []
   )
-  return now && heads.includes(now) ? now : (heads.at(-1) ?? null)
 }
 
 /** The proof says why it doesn't pass, and not that it is about something else. */
@@ -121,7 +117,8 @@ function isAboutTheseInputs({ applicability, reasons }: CheckApplicability): boo
   return applicability === 'applies' || !!reasons[0]?.startsWith('status_')
 }
 
-function machineProof(
+/** Whether a stage's result on this member still counts for what the member holds now. */
+export function machineProof(
   run: PipelineRunRecord,
   stage: PipelineStage,
   member: ScopeMember,

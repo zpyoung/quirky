@@ -10,11 +10,17 @@ import {
 import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
-  LOOPS_REFEREE_RUNTIME_CAPABILITY
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../shared/fork-loops/capability'
+import {
+  LOOP_CHECKPOINT_CHANNELS,
+  type LoopCheckpointApi
+} from '../../../shared/fork-loops/loop-checkpoint-api'
 import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
 import {
   missingLoopSettingCapability,
@@ -49,7 +55,8 @@ export type LoopHostApi = Pick<
   | 'openTab'
   | 'iterations'
 > &
-  AdaptiveLoopApi
+  AdaptiveLoopApi &
+  LoopCheckpointApi
 
 // each iteration can carry a 16 KiB output tail
 const PAIRED_ITERATIONS_LIMIT = 50
@@ -84,22 +91,23 @@ function settingsBlockText(
   settings: LoopSettingsByCapability,
   capabilities: readonly string[]
 ): string | null {
-  switch (missingLoopSettingCapability(settings, capabilities)) {
-    case null:
-      return null
-    case LOOPS_HANDOFF_RUNTIME_CAPABILITY:
-      return translate(
-        'fork.loops.handoff.unsupportedHost',
-        'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
-      )
-    case LOOPS_REFEREE_RUNTIME_CAPABILITY:
-      return translate(
-        'fork.loops.referee.unsupportedHost',
-        'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
-      )
-    default:
-      return loopActionBlockText('host-too-old')
+  const missing = missingLoopSettingCapability(settings, capabilities)
+  if (missing === null) {
+    return null
   }
+  if (missing === LOOPS_HANDOFF_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.handoff.unsupportedHost',
+      'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
+    )
+  }
+  if (missing === LOOPS_REFEREE_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.referee.unsupportedHost',
+      'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
+    )
+  }
+  return loopActionBlockText('host-too-old')
 }
 
 /** Sends once to a host that is live now; refused if its process is replaced before it arrives. */
@@ -148,6 +156,17 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
       return loop
     } finally {
       // also after a failure: the host may have acted without its answer arriving
+      refreshPairedLoops(environmentId)
+    }
+  }
+  const actOnCheckpoints = async <TResult>(
+    method: string,
+    params: Record<string, unknown>,
+    capability: string
+  ): Promise<TResult> => {
+    try {
+      return await callPairedHost<TResult>(environmentId, method, params, supports(capability))
+    } finally {
       refreshPairedLoops(environmentId)
     }
   }
@@ -206,6 +225,32 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         params,
         supports(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
         DRAFT_TIMEOUT_MS
+      ),
+    checkpoints: (loopId) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.list,
+        { loopId },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    chooseCheckpoint: (loopId, checkpoint) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.choose,
+        { loopId, checkpoint },
+        LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+      ),
+    previewRestore: (loopId, checkpoint) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.preview,
+        { loopId, checkpoint },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    applyRestore: (loopId, selection) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.apply,
+        { loopId, ...selection },
+        LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
       )
   }
 }

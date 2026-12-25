@@ -1,5 +1,6 @@
 import { handoffPolicyName, renderSessionHandoff } from './stage-handoff-view.js'
 import { commandPlace, fillText } from './test-commands-view.js'
+import { renderStageWait } from './stage-wait-view.js'
 
 const COST_QUALITY = {
   reported: 'costReported',
@@ -178,12 +179,13 @@ function stageStatusText(t, stage) {
 
 /** One stage of a run: when it ran, who worked on it, what its checks found and what it cost. */
 export function renderRunStage(view, stage) {
-  const { el, t, stages = [], rechecks = [] } = view
+  const { el, t, stages = [], rechecks = [], wait } = view
   const span = timeSpan(stage.openedAt, stage.finishedAt)
   return el('div', { className: 'stage-pill run-stage' }, [
     el('div', {
       text: `${stage.name} · ${stageStatusText(t, stage)} · attempts: ${stage.attempts} · ${formatCost(t, stage.cost)}`
     }),
+    renderStageWait(el, navigator.language, wait, stage.stageId),
     span ? el('div', { text: span }) : null,
     ...(stage.sessions || []).map((session) => sessionRow(view, session)),
     ...stage.checks.map((check) => checkRow(view, check)),

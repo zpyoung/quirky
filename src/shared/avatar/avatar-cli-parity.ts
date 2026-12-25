@@ -122,6 +122,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'loop attempts': { excluded: 'user-only' },
   'loop budget': { excluded: 'user-only' },
   'loop checkpoints': { excluded: 'user-only' },
+  'loop choose': { excluded: 'user-only' },
   'loop create': { verb: 'loops:create' },
   'loop decide': { excluded: 'user-only' },
   'loop draft': { excluded: 'user-only' },
@@ -162,6 +163,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'orchestration worker-show': { verb: 'orchestration.read' },
   'orchestration worker-start': { verb: 'orchestration.run' },
   'orchestration worker-stop': { verb: 'orchestration.run' },
+  'needs-you *': { excluded: 'user-only' },
   // Mints a credential for this machine; only its own user may hand one out.
   pair: { excluded: 'user-only' },
   pdf: { excluded: 'gui' },

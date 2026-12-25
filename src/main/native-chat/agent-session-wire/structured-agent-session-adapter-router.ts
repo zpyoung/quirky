@@ -210,6 +210,12 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     this.requireAgent(input.identity).adapter.providerHistoryWindow?.(input) ??
     Promise.resolve(null)
 
+  contextStanding: NonNullable<StructuredAgentSessionAdapter['contextStanding']> = (id, agent) =>
+    this.capabilityOwner(id, agent)?.adapter.contextStanding?.(id) ?? { state: 'unsupported' }
+
+  showsReports: NonNullable<StructuredAgentSessionAdapter['showsReports']> = (id, agent) =>
+    this.capabilityOwner(id, agent)?.adapter.showsReports?.(id) ?? null
+
   copiesConversation = (agent: string): boolean =>
     this.agents.registration(agent)?.adapter.copyConversation !== undefined
 

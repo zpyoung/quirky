@@ -24,15 +24,13 @@ const workerNoteSchema = z.strictObject({
   /** The bound of its own trial that the worker reached, which is why it was stopped. */
   brokenLimit: z.enum(['time_limit', 'cost_limit']).nullable(),
   /** When we learned that the worker is gone. */
-  endedAt: epochMsSchema.nullable(),
-  /** Whether its usage was read after that. */
-  isUsageFinal: z.boolean()
+  endedAt: epochMsSchema.nullable()
 })
 
 /** What a send row remembers about a worker that did start. */
 export type WorkerNote = z.infer<typeof workerNoteSchema>
 
-export const NEW_WORKER: WorkerNote = { brokenLimit: null, endedAt: null, isUsageFinal: false }
+export const NEW_WORKER: WorkerNote = { brokenLimit: null, endedAt: null }
 
 export function workerNote({ status, reply }: Send): WorkerNote {
   return status === 'unknown' ? NEW_WORKER : workerNoteSchema.parse(reply)

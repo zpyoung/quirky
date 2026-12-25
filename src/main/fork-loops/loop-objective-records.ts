@@ -20,7 +20,7 @@ import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
 import type Database from '../sqlite/sync-database'
 import { CHECK_OUTPUT_TAIL_LIMIT, parseJson, tail, type StoredLoop } from './loop-database'
-import { withoutRubrics } from './loop-objective-schema'
+import { readableByOlderBuilds, splitTradeoffs, STORED_GOAL } from './loop-objective-schema'
 
 /** A watch never ends, so only its newest rounds are kept; any drift still open is among them. */
 export const OBSERVATION_ROUNDS_KEPT = 500
@@ -49,7 +49,7 @@ const DecisionRowSchema = z.object({
   explanation_json: z.string(),
   basis_json: z.string(),
   budget_gate_json: z.string().nullable(),
-  full_adaptive_json: z.string().nullable()
+  stored_goal: z.string().nullable()
 })
 
 const LastRowSchema = z.object({ last: z.number().nullable() })
@@ -85,12 +85,12 @@ function toDecision(raw: unknown): LoopDecisionRecord {
     explanation: parseJson(ObjectiveExplanationSchema, row.explanation_json),
     basis: {
       ...basis,
-      ...(row.full_adaptive_json === null
+      ...(row.stored_goal === null
         ? {}
         : {
             loop: {
               ...basis.loop,
-              adaptive: parseJson(AdaptiveLoopConfigSchema, row.full_adaptive_json)
+              adaptive: parseJson(AdaptiveLoopConfigSchema, row.stored_goal)
             }
           }),
       ...(row.budget_gate_json === null
@@ -129,18 +129,20 @@ export function writeObjective(
   if (next.revision === current?.objective?.revision) {
     return
   }
-  const readable = withoutRubrics(adaptive)
+  const { goal, tradeoffs } = splitTradeoffs(adaptive)
+  const readable = readableByOlderBuilds(goal)
   db.prepare(
     `INSERT INTO objective_revisions (loop_id, revision, adaptive_json, since_json, created_at,
-       full_adaptive_json)
-     VALUES (?, ?, ?, ?, ?, ?)`
+       full_adaptive_json, tradeoffs_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     loopId,
     next.revision,
     JSON.stringify(readable),
     JSON.stringify(next.since),
     at,
-    readable === adaptive ? null : JSON.stringify(adaptive)
+    readable === goal ? null : JSON.stringify(goal),
+    tradeoffs ? JSON.stringify(tradeoffs) : null
   )
   point.run(next.revision, loopId)
 }
@@ -215,7 +217,7 @@ export function appendDecision(
 ): void {
   const { budget, ...basis } = decision.basis
   const { adaptive } = basis.loop
-  const loop = adaptive ? { ...basis.loop, adaptive: withoutRubrics(adaptive) } : basis.loop
+  const loop = adaptive ? { ...basis.loop, adaptive: readableByOlderBuilds(adaptive) } : basis.loop
   const seq =
     lastOf(db, 'SELECT MAX(seq) AS last FROM objective_decisions WHERE loop_id = ?', loopId) + 1
   db.prepare(
@@ -243,8 +245,9 @@ export function readDecisions(
 ): LoopDecisionRecord[] {
   return db
     .prepare(
-      `SELECT d.*, (SELECT full_adaptive_json FROM objective_revisions AS r WHERE r.loop_id = d.loop_id
-           AND r.revision = json_extract(d.basis_json, '$.objective.revision')) AS full_adaptive_json
+      `SELECT d.*, (SELECT ${STORED_GOAL} FROM objective_revisions AS r WHERE r.loop_id = d.loop_id
+           AND r.revision = json_extract(d.basis_json, '$.objective.revision')
+           AND (full_adaptive_json IS NOT NULL OR tradeoffs_json IS NOT NULL)) AS stored_goal
        FROM (SELECT * FROM objective_decisions WHERE loop_id = ? ORDER BY seq DESC LIMIT ?) AS d
        ORDER BY seq ASC`
     )

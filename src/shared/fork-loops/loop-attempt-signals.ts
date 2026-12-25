@@ -134,7 +134,8 @@ function measureKey({ input, verified }: LoopAttempt): string {
   ])
 }
 
-function comparableClaim(claim: string | null): string | null {
+/** Compares claims by their words, so punctuation doesn't make one approach look like two. */
+export function comparableClaim(claim: string | null): string | null {
   // Two claims can differ only in the part that was redacted.
   if (claim === null || claim.includes('[redacted')) {
     return null

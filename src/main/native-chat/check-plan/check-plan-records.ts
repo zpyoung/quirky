@@ -1,0 +1,218 @@
+// What a chat's check plan has to remember across restarts, on the chat journal database: where the
+// chat started, what was last approved or proposed, and every result with the inputs it is about.
+
+import { createHash } from 'node:crypto'
+import type Database from '../../sqlite/sync-database'
+import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import type { ApprovedRequirements, CheckSuggestion } from './check-plan-inputs'
+import type { RecordedCheck } from './check-verdicts'
+import type { WorkspaceCheckInput } from './workspace-check-input'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS journal_check_plans (
+  session_id TEXT NOT NULL PRIMARY KEY,
+  plan TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS journal_check_results (
+  session_id TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  record TEXT NOT NULL,
+  PRIMARY KEY (session_id, record_id)
+);
+CREATE TABLE IF NOT EXISTS journal_check_corrections (
+  session_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  record TEXT NOT NULL,
+  PRIMARY KEY (session_id, request_id, ordinal)
+);
+`
+const RESULTS_PER_CHAT = 400
+
+type CheckPlanBaseline = {
+  /** quirky.yaml as the chat started; null when there was none. */
+  policyText: string | null
+  workspace: WorkspaceCheckInput
+}
+export type StoredCheckPlan = {
+  baseline: CheckPlanBaseline
+  /** The last approved requirements a source gave, and when that revision first came. */
+  requirements: ApprovedRequirements | null
+  requirementsSince: number | null
+  suggestions: CheckSuggestion[]
+}
+
+export type StoredCheck = { id: string } & RecordedCheck
+
+/** What became of a correction that was allowed. */
+export type CorrectionProgress =
+  /** The model was sent it. */
+  | 'started'
+  /** A message came first. */
+  | 'overtaken'
+  /** The run ended without it, whatever the cause. */
+  | 'not-continued'
+  /** It started, and then the request reached this limit. */
+  | 'time-limit'
+  | 'cost-limit'
+
+/** One use of a request's allowance, stored before anything is scheduled and never given back. */
+export type StoredCorrection = {
+  operationId: string
+  requestId: string
+  /** What asked for it, such as a run about to end or a late report. */
+  source: string
+  state: 'claimed' | CorrectionProgress
+  /** The checks it is for, and each one's failure with the input it failed on. */
+  checks: string[]
+  failures: string[]
+}
+
+/** Where a request keeps why it got no correction, below the ordinals of its claims. */
+const WITHHELD_ORDINAL = 0
+
+export class CheckPlanRecords {
+  private prepared: Database.Database | null = null
+
+  constructor(private readonly database: () => JournalHostDatabase) {}
+
+  private db(): Database.Database | null {
+    const database = this.database()
+    if (database.readOnly || database.isClosed) {
+      return null
+    }
+    const { db } = database
+    if (this.prepared !== db) {
+      db.exec(SCHEMA)
+      this.prepared = db
+    }
+    return db
+  }
+
+  plan(sessionId: string): StoredCheckPlan | null {
+    const row = this.db()
+      ?.prepare('SELECT plan FROM journal_check_plans WHERE session_id=?')
+      .get(sessionId)
+    return row ? JSON.parse(String(row.plan)) : null
+  }
+
+  savePlan(sessionId: string, plan: StoredCheckPlan): void {
+    this.db()
+      ?.prepare(
+        'INSERT INTO journal_check_plans (session_id, plan) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET plan=excluded.plan'
+      )
+      .run(sessionId, JSON.stringify(plan))
+  }
+
+  /** Oldest first. */
+  results(sessionId: string): StoredCheck[] {
+    const rows =
+      this.db()
+        ?.prepare(
+          'SELECT record_id, record FROM journal_check_results WHERE session_id=? ORDER BY rowid'
+        )
+        .all(sessionId) ?? []
+    return rows.map((row) => ({ id: String(row.record_id), ...JSON.parse(String(row.record)) }))
+  }
+
+  /** Replaces the record of the same run, so a run is one attempt from start to end. */
+  saveResult(sessionId: string, id: string, record: Omit<RecordedCheck, 'since'>): void {
+    const db = this.db()
+    const { status, observedAt } = record.result
+    const known = this.results(sessionId).find((each) => each.id === id)
+    const since =
+      known?.result.status === status ? (known.since ?? known.result.observedAt) : observedAt
+    db?.prepare(
+      'INSERT INTO journal_check_results (session_id, record_id, record) VALUES (?, ?, ?) ON CONFLICT (session_id, record_id) DO UPDATE SET record=excluded.record'
+    ).run(sessionId, id, JSON.stringify({ ...record, since }))
+    db?.prepare(
+      'DELETE FROM journal_check_results WHERE session_id=? AND rowid NOT IN (SELECT rowid FROM journal_check_results WHERE session_id=? ORDER BY rowid DESC LIMIT ?)'
+    ).run(sessionId, sessionId, RESULTS_PER_CHAT)
+  }
+
+  /** Every correction of the chat, oldest first. */
+  corrections(sessionId: string): StoredCorrection[] {
+    const rows =
+      this.db()
+        ?.prepare(
+          'SELECT record FROM journal_check_corrections WHERE session_id=? AND ordinal>? ORDER BY rowid'
+        )
+        .all(sessionId, WITHHELD_ORDINAL) ?? []
+    return rows.map((row) => JSON.parse(String(row.record)))
+  }
+
+  /** The turns that carry a correction, which no person asked for. */
+  correctionIds(sessionId: string): string[] {
+    return this.corrections(sessionId).map(({ operationId }) => operationId)
+  }
+
+  /** Uses one of the request's `allowance`; null when none is left or nothing can be stored. The
+   *  key settles a race with another process on the same database. */
+  claimCorrection(
+    sessionId: string,
+    correction: Omit<StoredCorrection, 'operationId' | 'state'>,
+    allowance: number
+  ): StoredCorrection | null {
+    const db = this.db()
+    const { requestId } = correction
+    const ordinal =
+      this.corrections(sessionId).filter((each) => each.requestId === requestId).length + 1
+    if (!db || ordinal > allowance) {
+      return null
+    }
+    const digest = createHash('sha256').update(JSON.stringify([sessionId, requestId, ordinal]))
+    const claimed: StoredCorrection = {
+      ...correction,
+      operationId: `correction-${digest.digest('hex').slice(0, 32)}`,
+      state: 'claimed'
+    }
+    const { changes } = db
+      .prepare(
+        'INSERT INTO journal_check_corrections (session_id, request_id, ordinal, record) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
+      )
+      .run(sessionId, requestId, ordinal, JSON.stringify(claimed))
+    return Number(changes) === 1 ? claimed : null
+  }
+
+  /** Says what became of a claim. False when it isn't this chat's, or the same or more is known:
+   *  only a correction that started can still reach a limit. */
+  settleCorrection(sessionId: string, operationId: string, state: CorrectionProgress): boolean {
+    const claimed = this.corrections(sessionId).find((each) => each.operationId === operationId)
+    const reachedLimit = state === 'time-limit' || state === 'cost-limit'
+    if (claimed?.state !== 'claimed' && !(claimed?.state === 'started' && reachedLimit)) {
+      return false
+    }
+    const result = this.db()
+      ?.prepare(
+        "UPDATE journal_check_corrections SET record=? WHERE session_id=? AND json_extract(record, '$.operationId')=?"
+      )
+      .run(JSON.stringify({ ...claimed, state }), sessionId, operationId)
+    return result !== undefined
+  }
+
+  /** Why the request got no correction, as last decided. */
+  withheldCorrection(sessionId: string, requestId: string): string | null {
+    const row = this.db()
+      ?.prepare(
+        'SELECT record FROM journal_check_corrections WHERE session_id=? AND request_id=? AND ordinal=?'
+      )
+      .get(sessionId, requestId, WITHHELD_ORDINAL)
+    return row ? JSON.parse(String(row.record)) : null
+  }
+
+  withholdCorrection(sessionId: string, requestId: string, reason: string): void {
+    this.db()
+      ?.prepare(
+        'INSERT INTO journal_check_corrections (session_id, request_id, ordinal, record) VALUES (?, ?, ?, ?) ON CONFLICT (session_id, request_id, ordinal) DO UPDATE SET record=excluded.record'
+      )
+      .run(sessionId, requestId, WITHHELD_ORDINAL, JSON.stringify(reason))
+  }
+
+  /** Drops a purged chat's rows. Throws when it could not, so the caller can try again. */
+  forget(sessionId: string): void {
+    const db = this.db()
+    db?.prepare('DELETE FROM journal_check_plans WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_results WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_corrections WHERE session_id=?').run(sessionId)
+  }
+}

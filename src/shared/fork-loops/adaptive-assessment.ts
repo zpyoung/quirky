@@ -8,7 +8,8 @@ import type {
 import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_COMPARISON_ID,
-  OBJECTIVE_METRIC_ID
+  OBJECTIVE_METRIC_ID,
+  tradeoffMetrics
 } from './adaptive-objective'
 import {
   JUDGED_WORKSPACE_CHANGED,
@@ -21,6 +22,7 @@ import {
   constraintEvidence,
   constraintsHold,
   latestIterationGroups,
+  limitEvidence,
   metricReadings,
   needsObservation,
   objectiveReading,
@@ -73,6 +75,9 @@ type GroupOutcome = {
   nudged: boolean
 }
 type GroupOutcomes = Map<EvidenceGroup, GroupOutcome>
+
+/** What the current state was read against, and whether it became the preferred version. */
+type ImproveStanding = { reference: ObjectiveReading | null; advanced: boolean }
 
 const FLOAT_TOLERANCE = 1e-9
 
@@ -272,6 +277,34 @@ function meetsTarget(objective: ImproveObjective, readings: readonly number[]): 
   )
 }
 
+/** Trade-offs whose limit a state misses, or was not read often enough to meet. */
+function unmetLimits(group: EvidenceGroup, objective: ImproveObjective): UnmetItem[] {
+  return tradeoffMetrics(objective).flatMap((tradeoff) =>
+    unmetItem('constraint', tradeoff.id, limitEvidence(group, tradeoff))
+  )
+}
+
+function unmetGuards(
+  group: EvidenceGroup,
+  objective: ImproveObjective,
+  constraints: readonly HardConstraint[]
+): UnmetItem[] {
+  return [...unmetConstraints(group, constraints), ...unmetLimits(group, objective)]
+}
+
+/** No number is a verdict while nobody could read whether the state broke a constraint. */
+export function hasUnreadGuard(unmet: readonly UnmetItem[]): boolean {
+  return unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')
+}
+
+function isSound(
+  group: EvidenceGroup,
+  objective: ImproveObjective,
+  constraints: readonly HardConstraint[]
+): boolean {
+  return constraintsHold(group, constraints) && unmetLimits(group, objective).length === 0
+}
+
 /** Ranks each state against the best before it, the first confirmed one being the baseline. */
 function improveOutcomes(
   objective: ImproveObjective,
@@ -283,6 +316,8 @@ function improveOutcomes(
   best: EvidenceGroup | null
   /** What the last state was compared with, when its metric could not tell them apart. */
   rival: EvidenceGroup | null
+  /** The best before the last state, or the baseline while there is none. */
+  reference: EvidenceGroup | null
   worthConfirming: boolean
 } {
   const { metric } = objective
@@ -295,14 +330,15 @@ function improveOutcomes(
   // the metric is always read against `best`, so preferences can't add up to a worse reading
   let preferred: EvidenceGroup | null = null
   let rival: EvidenceGroup | null = null
+  let reference: EvidenceGroup | null = null
   let worthConfirming = true
   for (const group of groups) {
     rival = null
     const readings = metricReadings(group)
     const confirmed = readings.length >= confirm
-    const sound = constraintsHold(group, constraints)
+    const sound = isSound(group, objective, constraints)
     // before any iteration a later reading is a fresher starting point, not a gain
-    const reference = baseline && group.iteration !== null ? (best ?? baseline) : null
+    reference = baseline && group.iteration !== null ? (best ?? baseline) : null
     if (reference === null) {
       if (confirmed) {
         baseline = group
@@ -332,7 +368,8 @@ function improveOutcomes(
       outcomes.set(group, {
         verdict,
         advanced: advanced || (rival !== null && verdict === 'progress'),
-        measured: verdict !== 'unknown',
+        measured:
+          verdict !== 'unknown' && !hasUnreadGuard(unmetGuards(group, objective, constraints)),
         nudged: verdict === 'no-material-change' && gain > 0
       })
     }
@@ -343,7 +380,7 @@ function improveOutcomes(
       preferred = group
     }
   }
-  return { outcomes, baseline, best, rival, worthConfirming }
+  return { outcomes, baseline, best, rival, reference, worthConfirming }
 }
 
 /** How each measured state compares with the ones before it, by the objective's own rules. */
@@ -368,11 +405,11 @@ export function assessImprove(
   objective: ImproveObjective,
   constraints: readonly HardConstraint[],
   evidence: ScopeEvidence
-): ObjectiveAssessment {
+): ObjectiveAssessment & ImproveStanding {
   const { metric } = objective
   const { current, settled } = evidence
   const confirm = metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
-  const { outcomes, baseline, best, rival, worthConfirming } = improveOutcomes(
+  const { outcomes, baseline, best, rival, reference, worthConfirming } = improveOutcomes(
     objective,
     constraints,
     evidence.groups
@@ -380,18 +417,27 @@ export function assessImprove(
 
   const readings = metricReadings(current)
   const confirmed = readings.length >= confirm
+  const tradeoffs = tradeoffMetrics(objective)
+  // a tie on the goal's own number can still win on a trade-off, so it is confirmed too
   const metricPending =
     !confirmed &&
-    (readings.length === 0 || worthConfirming) &&
+    (readings.length === 0 || worthConfirming || tradeoffs.length > 0) &&
     canRetry(evidence, OBJECTIVE_METRIC_ID)
+  const guards = unmetGuards(current, objective, constraints)
+  const alreadyFailed = guards.some(({ status }) => status === 'failed')
+  const pendingTradeoffs = tradeoffs.filter(({ id, confirmReadings }) => {
+    const needed = alreadyFailed ? 1 : (confirmReadings ?? DEFAULT_CONFIRM_READINGS)
+    return metricReadings(current, id).length < needed && canRetry(evidence, id)
+  })
   const pending = [
     ...(metricPending ? [OBJECTIVE_METRIC_ID] : []),
+    ...pendingTradeoffs.map(({ id }) => id),
     ...constraints.flatMap(({ id }) => (needsObservation(evidence, id) ? [id] : []))
   ]
   const unit = metric.unit
   const baselineReading = objectiveReading(baseline, unit)
   const bestReading = objectiveReading(best, unit)
-  const sound = constraintsHold(current, constraints)
+  const sound = isSound(current, objective, constraints)
   const reached = confirmed && meetsTarget(objective, readings)
   const metricEvidence = signalEvidence(current, OBJECTIVE_METRIC_ID)
   const unmet = [
@@ -401,7 +447,7 @@ export function assessImprove(
           status: metricEvidence.status,
           detail: `target ${objective.target} ${unit}${metricEvidence.detail ? `, last ${metricEvidence.detail}` : ''}`
         })),
-    ...unmetConstraints(current, constraints)
+    ...guards
   ]
   const { stalled, unreadable } = recentRun(evidence, outcomes, (group) => [
     ...(outcomes.get(group)?.verdict === 'unknown' ? [{ status: 'unavailable' as const }] : []),
@@ -442,6 +488,8 @@ export function assessImprove(
     unmet,
     baseline: baselineReading,
     current: objectiveReading(current, unit),
-    best: bestReading
+    best: bestReading,
+    reference: objectiveReading(reference, unit),
+    advanced: outcomes.get(current)?.advanced ?? false
   }
 }

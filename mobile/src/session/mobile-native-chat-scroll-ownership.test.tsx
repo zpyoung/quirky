@@ -79,7 +79,7 @@ vi.mock('react-native', async () => {
 })
 vi.mock('lucide-react-native', () =>
   Object.fromEntries(
-    'ArrowUp Bot Brain Check ChevronDown ChevronRight Copy Eye FileMinus2 FilePen FilePlus2 Folder Globe ListChecks MessageSquareMore Pencil Plug Search SquareChevronRight SquareTerminal Wrench Circle CircleCheck CircleDot'
+    'ArrowUp Ban Bot Brain Check CheckCircle2 ChevronDown ChevronRight Copy ExternalLink Eye FileMinus2 FilePen FilePlus2 Folder Globe History ListChecks LoaderCircle MessageSquareMore Pencil Plug Search SquareChevronRight SquareTerminal Wrench XCircle Circle CircleCheck CircleDashed CircleDot CircleHelp CircleSlash'
       .split(' ')
       .map((key) => [key, () => null])
   )

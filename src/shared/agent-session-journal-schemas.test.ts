@@ -562,6 +562,15 @@ describe('agent data and self-started turns', () => {
     expect(isAdmissibleAgentJournalItemBody({ ...body, format: 'markdown' })).toBe(true)
   })
 
+  it('reads commandOnly only as true and drops any other value', () => {
+    const turn = { kind: 'turn', turnId: 't', state: 'running' }
+    const only = { ...turn, commandOnly: true }
+    expect(AgentJournalItemBodySchema.parse(only)).toEqual(only)
+    for (const commandOnly of [false, 'yes', null]) {
+      expect(AgentJournalItemBodySchema.parse({ ...turn, commandOnly })).toEqual(turn)
+    }
+  })
+
   it('reads startedBy only as agent and drops any other value', () => {
     const turn = { kind: 'turn', turnId: 't', state: 'running' }
     expect(AgentJournalItemBodySchema.parse({ ...turn, startedBy: 'agent' })).toMatchObject({

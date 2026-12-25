@@ -115,17 +115,9 @@ export async function finalizeTerminalRun(
       prUrl: run.oneOff?.prUrl ?? null
     })
     .catch(() => null)
-  if (released && released.status !== 'refused') {
-    runs.saveReceipt(
-      run.projectKey,
-      run.runId,
-      'engine.finalize',
-      'completed',
-      {},
-      null,
-      Date.now()
-    )
-  }
+  // left pending, it is retried behind the runs that haven't been tried since.
+  const status = released && released.status !== 'refused' ? 'completed' : 'pending'
+  runs.saveReceipt(run.projectKey, run.runId, 'engine.finalize', status, {}, null, Date.now())
 }
 
 /** On a stage with a handoff, a written answer to a limit allows one more, or no agent could act on it. */
@@ -167,7 +159,7 @@ export function applySettledDecisionToRun(
     dec.startWhenSettled = stageState.startingHandoff.id
   }
   if (dec.kind === 'handoff-paused') {
-    abandonUnconfirmedStart(stageState)
+    abandonUnconfirmedStart(stageState, 'owner-told')
   }
   const reply = event.text?.trim()
   if (reply) {
@@ -379,7 +371,7 @@ export async function commitGateEvaluation(deps: {
   }
 
   // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
-  const atWork = st.startingHandoff?.unanswered ? st.startingHandoff : st.sessions.at(-1)
+  const atWork = st.sessions.at(-1)
   const asksForReviewer =
     run.oneOff !== null &&
     atWork?.role !== 'check' &&

@@ -16,7 +16,8 @@ const host = vi.hoisted(() => ({
   invoke: async (_command: string, _input: unknown): Promise<unknown> => null,
   key: async (): Promise<string | null> => null
 }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({
+vi.mock('@quirky/plugin-sdk/panel', async () => ({
+  ...(await import('../../src/packages/plugin-sdk/panel-translations.js')),
   invoke: (command: string, input: unknown) => host.invoke(command, input),
   onPanelShown: () => {},
   onPanelSlot: () => {},

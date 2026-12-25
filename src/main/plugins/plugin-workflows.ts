@@ -1,5 +1,6 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
 import { unqueuedActivationJobs } from './plugin-activation-jobs'
+import { usesChildTasks } from './plugin-child-task-owner'
 import { CheckWaitReconciler, type CheckRunsPort } from './plugin-check-reconciler'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
@@ -223,11 +224,10 @@ export class PluginWorkflows {
     return current
   }
   private tick() {
-    void this.checks
-      .pass([...this.active.values()].filter((a) => this.approved(a.plugin)))
-      .catch(() => {})
-    for (const active of this.active.values()) {
-      if (active.running || !this.approved(active.plugin)) {
+    const approved = [...this.active.values()].filter((a) => this.approved(a.plugin))
+    void this.checks.pass(approved).catch(() => {})
+    for (const active of approved) {
+      if (active.running) {
         continue
       }
       active.running = true
@@ -311,10 +311,7 @@ export class PluginWorkflows {
             approvals: this.approvals,
             ...this.sourceOwners,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch,
-            hasChildWork: () =>
-              [...this.active.values()].some(
-                (each) => each.plugin.manifest.requires?.['sessions.children'] === 1
-              ),
+            hasChildWork: () => [...this.active.values()].some((a) => usesChildTasks(a.plugin)),
             callStore: call
           },
           check

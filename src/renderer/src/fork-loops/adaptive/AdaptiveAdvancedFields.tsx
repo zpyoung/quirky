@@ -1,16 +1,28 @@
 import { translate } from '@/i18n/i18n'
 import { TextField } from '../LoopLabeledFields'
 import type { GoalFieldsProps } from './MetricGoalFields'
+import { TradeoffFields } from './TradeoffFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
 
 export function AdaptiveAdvancedFields({
-  draft,
-  errors,
-  update,
-  idPrefix,
   hostHasBudget,
-  showCost
-}: GoalFieldsProps & { hostHasBudget: boolean; showCost: boolean }): React.JSX.Element {
+  hostComparesResults,
+  isFolderWorkspace,
+  tradeoffProblem,
+  showCost,
+  hasCheckpoints = false,
+  ...fields
+}: GoalFieldsProps & {
+  hostHasBudget: boolean
+  hostComparesResults: boolean
+  isFolderWorkspace: boolean
+  tradeoffProblem: string | null
+  showCost: boolean
+  /** The loop already has a policy for restoring files. */
+  hasCheckpoints?: boolean
+}): React.JSX.Element {
+  const { draft, errors, update, idPrefix } = fields
+  const comparesResults = draft.goal === 'improve' && draft.tradeoffs.length > 0
   const measuresNumber = draft.goal !== 'complete'
   const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
   const reserveLabel = translate(
@@ -54,6 +66,14 @@ export function AdaptiveAdvancedFields({
             onChange={(confirmReadings) => update({ confirmReadings })}
           />
         </>
+      ) : null}
+      {draft.goal === 'improve' ? (
+        <TradeoffFields
+          {...fields}
+          hostComparesResults={hostComparesResults}
+          isFolderWorkspace={isFolderWorkspace}
+          problem={tradeoffProblem}
+        />
       ) : null}
       {draft.goal === 'maintain' ? (
         <TextField
@@ -128,13 +148,15 @@ export function AdaptiveAdvancedFields({
           'Not available yet. The loop always uses the agent you chose.'
         )}
       />
-      <UnavailableSettingRow
-        label={translate('fork.loops.adaptive.advanced.recovery', 'Go back to an earlier result')}
-        reason={translate(
-          'fork.loops.adaptive.advanced.recoveryReason',
-          "Not available yet. You can't turn this on for a loop here."
-        )}
-      />
+      {comparesResults || hasCheckpoints ? null : (
+        <UnavailableSettingRow
+          label={translate('fork.loops.adaptive.advanced.recovery', 'Go back to an earlier result')}
+          reason={translate(
+            'fork.loops.adaptive.advanced.recoveryReason',
+            "Not available yet. You can't turn this on for a loop here."
+          )}
+        />
+      )}
     </div>
   )
 }

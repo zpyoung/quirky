@@ -18,7 +18,7 @@ describe('a Pi RPC profile', () => {
   })
 
   it('registers a plugin agent under its own id, sharing Pi’s history and importing nothing', () => {
-    const registration = pluginPiRpcRuntimeRegistration(given)
+    const registration = pluginPiRpcRuntimeRegistration(given, { plugins: null })
 
     expect(registration.definition.agent).toBe(given.agent)
     expect(registration.transcriptImport).toBeNull()

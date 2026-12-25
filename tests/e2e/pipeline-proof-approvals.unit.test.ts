@@ -606,6 +606,38 @@ describe('accepting a review at the round cap', () => {
 })
 
 describe('an approval that was not applied', () => {
+  it.each([
+    { actor: 'paired-desktop', floor: 'advisory' },
+    { actor: 'phone', floor: 'required-stage' }
+  ] as const)('asks again at $floor after an answer from $actor', async ({ actor, floor }) => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.engine.recordVerdict(project, {
+      runId,
+      stageId: 'tech-spec',
+      memberKey: 'service',
+      bySessionId: 'peer',
+      status: 'pass',
+      reviewedHeadOid: A,
+      relayed: true
+    })
+    await f.advance(runId, 'tech-spec')
+    f.moveTo(B)
+    f.ws.settleDecision({
+      scopeId: 'ws_1',
+      decisionId: f.cards(runId).at(-1)!.decisionId,
+      optionId: 'approve',
+      text: null,
+      settledBy: 'paired-device',
+      actor
+    })
+    await syncScopeEvents(project, { runs: f.runs, engine: f.engine, scope: f.scope }, Infinity)
+
+    expect(f.cards(runId)).toMatchObject([{ notApplied: true }, { state: 'pending' }])
+    expect(f.asked.mock.calls.at(-1)![1].floor).toBe(floor)
+    f.db.close()
+  })
+
   it('covers nothing once its replacement is sent back', async () => {
     const f = setup([...TWO])
     const runId = await f.fixedOnA()
@@ -660,6 +692,28 @@ describe('what a stage says about its own proof', () => {
     expect(f.read(runId).stages['tech-spec']!.applicability?.service).toMatchObject({
       applicability: 'stale',
       reasons: ['input_changed']
+    })
+    f.db.close()
+  })
+
+  it('stops saying it applies when the reviewer rejects the work before the owner approves', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.review(runId, 'tech-spec')
+    await f.advance(runId, 'tech-spec')
+    await f.engine.recordReviewerVerdict(project, {
+      runId,
+      stageId: 'tech-spec',
+      bySessionId: 'tool:reviewer',
+      status: 'fail',
+      summary: 'Missed a case.'
+    })
+    await f.answer(runId, 'tech-spec', 'approve')
+
+    expect(f.read(runId).currentStageId).toBe('implement')
+    expect(f.read(runId).stages['tech-spec']!.applicability?.service).toMatchObject({
+      applicability: 'stale',
+      reasons: ['config_changed']
     })
     f.db.close()
   })

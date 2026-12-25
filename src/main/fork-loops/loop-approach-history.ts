@@ -1,8 +1,8 @@
 import type { ProgressInput, RefereeAttempt } from '../../packages/plugin-sdk/referee'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import { comparableClaim } from '../../shared/fork-loops/loop-attempt-signals'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
 import { sha256Of } from './loop-artifact-store'
-import { comparableApproach } from './loop-attempt-recording'
 
 /**
  * Which attempts took the same approach, by what their workers said and which files they changed.
@@ -15,7 +15,7 @@ export function approachHistory(
 ): ProgressInput['approaches'] {
   const claims = new Map(
     filed.flatMap((entry) => {
-      const claim = comparableApproach(entry.claimed.approach)
+      const claim = comparableClaim(entry.claimed.approach)
       return claim === null ? [] : [[attemptName(entry), sha256Of(claim)]]
     })
   )

@@ -7,6 +7,10 @@ const FRAME_BYTES = 64 * 1024
 const REQUEST_TIMEOUT_MS = 5000
 const OVERDUE_MS = 5000
 const SHUTDOWN_WAIT_MS = 1000
+const MESSAGE_START = 'before_agent_start'
+/** How long Pi holds its next step for a module that is still working on the last one. A message is
+ *  held this long for all modules together. */
+const MODULE_WAIT_MS = 3000
 const REPORT_LIMIT = 64
 const ANSWER_LIMIT = 256
 const RETRY_DELAYS_MS = [100, 400, 1600, 5000]
@@ -29,15 +33,18 @@ export function defineHarnessModule(module) {
 function processState() {
   const key = Symbol.for('quirky.harness-bridge.v1')
   process[key] ??= { socketPath: undefined, runs: 0, reports: new Map(), answers: new Map() }
+  process[key].kept ??= new Map()
   return process[key]
 }
 
 const quietly = (work) => {
   const failed = (error) => console.error('[quirky] a harness module failed:', error)
   try {
-    Promise.resolve(work()).catch(failed)
+    const result = work()
+    return typeof result?.then === 'function' ? Promise.resolve(result).catch(failed) : undefined
   } catch (error) {
     failed(error)
+    return undefined
   }
 }
 
@@ -47,8 +54,50 @@ const later = (work, delayMs) => {
   return timer
 }
 
+/** What Pi knows about the run; a build that can't say answers null. */
+const runFacts = (context) => {
+  const usage = context?.getContextUsage?.()
+  const whole = (value) => (Number.isFinite(value) && value >= 0 ? Math.round(value) : null)
+  return {
+    workspace: context?.cwd ?? '',
+    windowTokens: whole(context?.model?.contextWindow ?? usage?.contextWindow),
+    conversationTokens: whole(usage?.tokens ?? undefined),
+    messageWaiting: () => context?.hasPendingMessages?.() === true
+  }
+}
+
+const moduleWaitEnd = () => Date.now() + MODULE_WAIT_MS
+
+/** Resolves with `work`, or with nothing once `until` has passed. */
+const waitUntil = (until, work) =>
+  Promise.race([
+    work,
+    new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())).unref?.())
+  ])
+
+/** The calls of `toolName` in earlier messages of this conversation, and what each one kept. */
+function earlierCalls(context, toolName, toolCallId) {
+  const messages = context.sessionManager.getBranch().flatMap((entry) => entry.message ?? [])
+  const results = new Map(
+    messages.flatMap((message) =>
+      message.role === 'toolResult' ? [[message.toolCallId, message.details]] : []
+    )
+  )
+  return messages
+    .filter(({ role, content }) => role === 'assistant' && Array.isArray(content))
+    .map(({ content }) => content.filter(({ type }) => type === 'toolCall'))
+    .filter((calls) => !calls.some(({ id }) => id === toolCallId))
+    .flat()
+    .filter(({ name }) => name === toolName)
+    .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
+}
+
+const isWanted = ({ isUseful }) => isUseful?.() !== false
+
 class HostLink {
-  constructor(modules) {
+  constructor(modules, pi) {
+    this.pi = pi
+    this.tools = []
     this.state = processState()
     this.commands = new Map(modules.map(({ id }) => [id, new Map()]))
     this.connected = new Map(modules.map(({ id }) => [id, []]))
@@ -59,6 +108,7 @@ class HostLink {
     this.on = null
     this.attempts = 0
     this.stopped = false
+    this.ready = new Promise((resolve) => (this.setReady = resolve))
   }
 
   isOn(id) {
@@ -69,7 +119,8 @@ class HostLink {
   switchModules(modules, fresh) {
     const before = this.on
     this.on = new Set(modules)
-    const tell = (listeners) => listeners?.forEach((listener) => quietly(listener))
+    const told = []
+    const tell = (listeners) => listeners?.forEach((listener) => told.push(quietly(listener)))
     for (const id of this.commands.keys()) {
       const wasOn = before === null || before.has(id)
       if (this.on.has(id)) {
@@ -81,6 +132,85 @@ class HostLink {
         tell(this.turnedOff.get(id))
       }
     }
+    void Promise.all(told).then(this.setReady)
+    this.tools.forEach((offer) => quietly(() => this.syncTool(offer)))
+  }
+
+  /** Gives Pi a tool while its module is on. It is first added as a run starts, when the other
+   *  extensions have added theirs: Pi keeps the tool of the extension it loaded first, which is this
+   *  one, and never says that another had the name. */
+  syncTool(offer, runStarts = false) {
+    const { id, tool, inPi } = offer
+    const isOn = (this.on?.has(id) ?? false) && isWanted(tool)
+    if (inPi === 'name-taken') {
+      offer.inPi = isOn ? inPi : undefined
+      return
+    }
+    if (isOn === (inPi === 'active') || (!inPi && !runStarts)) {
+      return
+    }
+    if (inPi) {
+      const active = this.pi.getActiveTools().filter((name) => name !== tool.name)
+      offer.inPi = inPi === 'active' ? 'withdrawn' : 'active'
+      this.pi.setActiveTools(offer.inPi === 'active' ? [...active, tool.name] : active)
+    } else if (this.pi.getAllTools().some(({ name }) => name === tool.name)) {
+      offer.inPi = 'name-taken'
+      tool.onNameTaken()
+    } else {
+      offer.inPi = 'active'
+      this.pi.registerTool(this.piTool(tool))
+    }
+  }
+
+  piTool({
+    onNameTaken: _taken,
+    isUseful: _useful,
+    isOptional: _optional,
+    execute,
+    ...definition
+  }) {
+    return {
+      ...definition,
+      // Two at once could each ask about the other.
+      executionMode: 'sequential',
+      execute: async (toolCallId, params, signal, _onUpdate, context) => {
+        const { text, details, isError } = await execute(params, {
+          toolCallId,
+          signal,
+          earlierCalls: () => earlierCalls(context, definition.name, toolCallId)
+        })
+        return { content: [{ type: 'text', text }], details, isError }
+      }
+    }
+  }
+
+  /** Another branch of the chat brings back the tools that were on there, even of a module that is off. */
+  branchChanged() {
+    for (const offer of this.tools) {
+      if (offer.inPi === 'active' || offer.inPi === 'withdrawn') {
+        const isActive = this.pi.getActiveTools().includes(offer.tool.name)
+        offer.inPi = isActive ? 'active' : 'withdrawn'
+        this.syncTool(offer)
+      }
+    }
+    for (const [id, listeners] of this.turnedOff) {
+      if (!this.isOn(id)) {
+        listeners.forEach(quietly)
+      }
+    }
+  }
+
+  offeredTools(isIncluded = () => true) {
+    const inPi = this.pi.getAllTools().map(({ name }) => name)
+    return this.tools
+      .filter(
+        ({ id, inPi: state, tool }) =>
+          this.isOn(id) &&
+          isWanted(tool) &&
+          isIncluded(tool) &&
+          (state ? state !== 'name-taken' : !inPi.includes(tool.name))
+      )
+      .map(({ tool }) => tool.name)
   }
 
   setStatus(key, text) {
@@ -211,9 +341,9 @@ class HostLink {
     this.socket?.end()
   }
 
-  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-    if (!this.scope) {
-      return Promise.reject(new HarnessBridgeError('disconnected'))
+  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS, signal } = {}) {
+    if (!this.scope || signal?.aborted) {
+      return Promise.reject(new HarnessBridgeError(this.scope ? 'cancelled' : 'disconnected'))
     }
     const id = randomUUID()
     const { runs } = this.state
@@ -225,14 +355,18 @@ class HostLink {
     return new Promise((resolve, reject) => {
       const settle = (finish) => (value) => {
         clearTimeout(timer)
+        signal?.removeEventListener('abort', stop)
         this.requests.delete(id)
         finish(value)
       }
       const fail = settle(reject)
-      const timer = later(() => {
+      const cancel = (code) => {
         this.send({ type: 'cancel', id })
-        fail(new HarnessBridgeError('expired'))
-      }, timeoutMs)
+        fail(new HarnessBridgeError(code))
+      }
+      const stop = () => cancel('cancelled')
+      const timer = later(() => cancel('expired'), timeoutMs)
+      signal?.addEventListener('abort', stop)
       this.requests.set(id, { done: settle(resolve), fail })
       this.send(frame)
     })
@@ -362,10 +496,23 @@ export function harnessExtension(modules) {
       if (!state.socketPath) {
         return
       }
-      const link = new HostLink(modules)
-      pi.on('session_start', (event, context) =>
+      const link = new HostLink(modules, pi)
+      pi.on('session_start', (event, context) => {
         quietly(() => link.open(context, String(event.reason ?? 'startup')))
-      )
+      })
+      // Quirky only answers once Pi has started, so the first message is what waits for the modules.
+      let waited = false
+      let messageWaitEnd = 0
+      const waitEnd = (name) => (name === MESSAGE_START ? messageWaitEnd : moduleWaitEnd())
+      pi.on(MESSAGE_START, async () => {
+        messageWaitEnd = moduleWaitEnd()
+        if (!waited) {
+          waited = true
+          await waitUntil(messageWaitEnd, link.ready)
+        }
+        link.tools.forEach((offer) => quietly(() => link.syncTool(offer, true)))
+      })
+      pi.on('session_tree', () => quietly(() => link.branchChanged()))
       pi.on('session_shutdown', () => link.shutdown())
       // Counted before any module hears of the run, and never reset, as Quirky counts them too.
       pi.on('agent_start', () => {
@@ -375,17 +522,50 @@ export function harnessExtension(modules) {
         quietly(() =>
           start({
             on: (name, listener) =>
-              pi.on(name, (event) => {
+              pi.on(name, (event, context) => {
                 if (link.isOn(id)) {
-                  quietly(() => listener(event))
+                  const work = quietly(() => listener(event, context))
+                  return work && waitUntil(waitEnd(name), work)
+                }
+                return undefined
+              }),
+            runs: () => state.runs,
+            toolNames: () => pi.getAllTools().map((tool) => tool.name),
+            hook: (name, handler) =>
+              pi.on(name, async (event, context) => {
+                try {
+                  if (!link.isOn(id)) {
+                    return undefined
+                  }
+                  const answer = handler(event, runFacts(context))
+                  return await (name === MESSAGE_START ? waitUntil(waitEnd(name), answer) : answer)
+                } catch (error) {
+                  console.error('[quirky] a harness module failed:', error)
+                  return undefined
                 }
               }),
+            ready: () => waitUntil(moduleWaitEnd(), link.ready),
             onConnected: (listener) => link.connected.get(id).push(listener),
             onTurnedOff: (listener) => link.turnedOff.get(id).push(listener),
             onCommand: (name, run) => link.commands.get(id).set(name, run),
             request: (name, params, options) => link.request(id, name, params, options),
             report: (name, payload) => link.report(id, name, payload),
-            showStatus: (text) => link.setStatus(`quirky:${id}`, text)
+            keep: (create) => {
+              if (!state.kept.has(id)) {
+                state.kept.set(id, create())
+              }
+              return state.kept.get(id)
+            },
+            offerTool: (tool) => link.tools.push({ id, tool }),
+            offeredTools: () => link.offeredTools(),
+            optionalTools: () => link.offeredTools(({ isOptional }) => isOptional === true),
+            showStatus: (text) => {
+              // An answer that arrives after the module was turned off must not bring its line back.
+              if (text === null || link.isOn(id)) {
+                link.setStatus(`quirky:${id}`, text)
+              }
+            },
+            tools: pi
           })
         )
       }

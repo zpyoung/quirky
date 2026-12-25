@@ -3,7 +3,7 @@ import type { Context, ProjectCatalog } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { REVIEWS_REQUIRED, reviewedChanges } from '../pilot/pilot-report'
 import { STARTER_DOMAINS } from '../pilot/starter-domains'
-import { resolveWorkspace } from '../repository/workspace-members'
+import { bareWorkspaceId, resolveWorkspace } from '../repository/workspace-members'
 import {
   isOwnershipMap,
   verdictSchema,
@@ -12,6 +12,7 @@ import {
   type Rule
 } from '../store/ownership-records'
 import type { ProjectLedger } from '../store/project-ledger'
+import { covers } from './change-requirements'
 import { OwnershipRefusal } from './review-scope'
 import { digestOf, guidanceOf } from './mapped-guidance'
 
@@ -82,7 +83,7 @@ export async function proposeMap(
   }
   const file = await context.workspaces.readFile({
     projectKey: ledger.projectKey,
-    workspaceId: member.workspaceId.replace(/^(worktree|folder):/, ''),
+    workspaceId: bareWorkspaceId(member.workspaceId),
     relativePath: input.path
   })
   if (!file.found) {
@@ -177,7 +178,7 @@ export function proposeRule(
   const mechanisms = ledger.adoptedMap(domain.memberKey)?.map.mechanisms ?? []
   if (
     input.paths.length + input.mechanisms.length === 0 ||
-    !input.paths.every((path) => domain.roots.some((root) => path.startsWith(root))) ||
+    !input.paths.every((path) => domain.roots.some((root) => covers(root, path))) ||
     !input.mechanisms.every((name) =>
       mechanisms.some((entry) => entry.id === name && entry.domain === domain.id)
     )

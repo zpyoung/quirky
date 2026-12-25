@@ -75,7 +75,7 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 - **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
 - **What counts as lost:** Workstreams found the agent's session gone in two checks a minute apart, so a replacement starts about two to three minutes after the agent ends. Closing its tab counts; stopping the run doesn't. A chat that is still open is not lost, even if its agent crashed or went quiet. See [When a worker is gone](../workstreams/README.md#when-a-worker-is-gone).
 - **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
-- **When no repeat is answered:** after five asks, about a minute apart, the stage goes on by itself if the agent has reported. Run History then shows its session as `unconfirmed:<id>`, without a cost. Otherwise the owner is asked, and **Try again** starts another agent in its place with the current settings.
+- **When no repeat is answered:** after five asks, about a minute apart, the owner is asked. **Try again** starts another agent in its place with the current settings. Pipelines asks for the earlier start once more first, so that agent is stopped if it is found. If it isn't, only the owner can close it, in Agent sessions, and the card says so.
 - **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
 - **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
 
@@ -155,8 +155,8 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
 
 - It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no approval or round reads it. A review gate reads it only to refuse: a pass from an agent that gives an author's ID fails as `verdict_from_author`.
-- Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents that were already running.
-- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`. A verdict that comes before Pipelines knows its reviewer started is recorded the same way, as `start_not_confirmed` on a stage with a handoff and as `handoff_id_unknown` elsewhere.
+- Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents of a one-off run that an earlier release started.
+- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`. A verdict that comes before Pipelines knows its reviewer started is recorded the same way, as `start_not_confirmed`, on a stage with a handoff. Any other one-off stage refuses it until the start is confirmed.
 - A reviewer that reports again after a repair keeps its charge, and its time is unknown (`started_for_earlier_attempt`).
 - Saved instructions show a placeholder instead of the ID. The run keeps only its digest, and tool answers, history and exports never have it.
 
@@ -173,7 +173,7 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
-`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
+`runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
 
 Two more requests are at version 1, in `src/contracts/pipelines-rechecks-v1.ts`. An older Pipelines answers `incompatible`. Agents can call them as `runs_rechecks` and `rechecks_report`.
 
@@ -185,6 +185,21 @@ Two more requests are at version 1, in `src/contracts/pipelines-rechecks-v1.ts`.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
 - A finding reported again has the same `findingId`, and `firstReported` points at the first one.
 - Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
+
+## Stage Agent Launches
+
+A stage's launch is saved before it is sent and settled together with the session it binds. An unanswered
+launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
+A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
+the author's launch is refused.
+A stage with a handoff saves its launches the same way. It also passes its agent a `handoffId`, asks again at
+once when that agent reports before its start is confirmed, and stops asking after five unanswered asks.
+`operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
+[recovery guarantees](../../docs/reference/recovery-guarantees.md).
+
+## Who Answers Next
+
+In Run History, a running stage's open question shows who answers it next and its decision ID, plus the time it passes to you while the liaison has it, as of when the run was loaded. `runs_get` returns the same as `wait`. It comes from the Workstreams `scope.decisionStatus` request and changes nothing; if that can't be read, the line is left out. Upgrading to this release asks you to approve the plugin again.
 
 ## Independent Build & Verification
 

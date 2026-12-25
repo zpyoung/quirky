@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
@@ -9,6 +9,8 @@ import {
   improveObjective,
   makeAdaptiveLoop
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
+import { tradeoffObjective } from '../../../../shared/fork-loops/loop-result-comparison.test-fixture'
+import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
 import type {
   LoopConfig,
   LoopEditPatch,
@@ -26,7 +28,14 @@ vi.mock('@/runtime/local-runtime-capabilities', () => ({
 }))
 
 const mocks = vi.hoisted(() => ({
-  capabilities: ['loops.v1', 'loops.adaptive.v1', 'loops.budget.v1', 'loops.rubric.v1']
+  capabilities: [
+    'loops.v1',
+    'loops.adaptive.v1',
+    'loops.budget.v1',
+    'loops.rubric.v1',
+    'loops.checkpoints.v1',
+    'loops.tradeoffs.v1'
+  ]
 }))
 
 const goalWithMore: Partial<LoopConfig> = {
@@ -80,7 +89,108 @@ const save = (): void => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 }
 
+const type = (label: string, value: string): void => {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+const openAdvanced = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+}
+const [time] = tradeoffObjective.tradeoffs?.metrics ?? []
+
 afterEach(cleanup)
+
+describe('editing the trade-offs of a loop', () => {
+  const explored = { ...TRADEOFF_CHECKPOINT_POLICY, explorationIterations: 7 }
+  const hidden = { ...time, field: 'total.seconds', confirmReadings: 3, limit: 60 }
+  const gitWorktree = { worktreeId: 'repo::/work' }
+  const trading = (overrides: Partial<LoopSnapshot> = gitWorktree): LoopSnapshot =>
+    makeAdaptiveLoop(
+      { ...tradeoffObjective, tradeoffs: { metrics: [hidden], order: ['time', 'metric'] } },
+      null,
+      overrides,
+      { config: { checkpoints: explored } }
+    )
+
+  it('keeps what the form can not show, and the stored policy, when another field changes', () => {
+    const onSave = renderForm(trading())
+    type('Target (optional)', '95')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          ...tradeoffObjective,
+          target: 95,
+          tradeoffs: { metrics: [hidden], order: ['time', 'metric'] }
+        }
+      }
+    })
+  })
+
+  it('adds a number, the order that picks a result, and the policy that keeps results', () => {
+    const onSave = renderForm(makeAdaptiveLoop(improveObjective, null, gitWorktree))
+    openAdvanced()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a number' }))
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    const row = within(screen.getByRole('group', { name: 'Number 1' }))
+    const fill = (label: string, value: string): void => {
+      fireEvent.change(row.getByLabelText(label), { target: { value } })
+    }
+    fill('Name', 'Size')
+    fill('Command that prints the number', 'node size.mjs')
+    fill('Unit', 'KB')
+    fill('Smallest change that counts', '1')
+    fill('At most (optional)', '200')
+    fireEvent.click(screen.getByRole('switch', { name: 'Pick a result for me' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move Size up' }))
+    save()
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      checkpoints: TRADEOFF_CHECKPOINT_POLICY,
+      adaptive: {
+        objective: {
+          tradeoffs: {
+            metrics: [
+              {
+                id: 'tradeoff-1',
+                label: 'Size',
+                command: 'node size.mjs',
+                unit: 'KB',
+                direction: 'decrease',
+                minimumChange: 1,
+                limit: 200
+              }
+            ],
+            order: ['tradeoff-1', 'metric']
+          }
+        }
+      }
+    })
+  })
+
+  it('removes them and leaves the policy as it is', () => {
+    const onSave = renderForm(trading())
+    openAdvanced()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Duration' }))
+    save()
+    const { tradeoffs: _tradeoffs, ...plain } = tradeoffObjective
+    expect(onSave.mock.calls[0][0]).toEqual({
+      adaptive: { version: 1, evidenceScope: 'loop', objective: plain }
+    })
+  })
+
+  it('asks a folder which files to keep, and changes nothing else in the policy', () => {
+    const onSave = renderForm(trading({ worktreeId: 'folder:f1' }))
+    openAdvanced()
+    expect(screen.getByRole('alert')).toHaveTextContent(/name the files to keep/)
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    type('Files to keep', 'score.txt\nout')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({
+      checkpoints: { ...explored, outputs: ['score.txt', 'out'] }
+    })
+  })
+})
 
 describe('editing the goal of a loop', () => {
   it('changes one field and keeps what the form can not show', () => {
@@ -233,6 +343,21 @@ describe('editing the goal of a loop', () => {
       screen.getByText(/The cost kept for final checks must be smaller than the cost cap/)
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('does not say a loop that restores files never will', () => {
+    const checkpoints = { version: 1, explorationIterations: 2, recovery: 'automatic' } as const
+    const openAdvanced = (config: Partial<LoopConfig>): void => {
+      renderForm(makeAdaptiveLoop(improveObjective, null, {}, { config }))
+      fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+      expect(screen.getByRole('note', { name: 'Agent pool' })).toBeInTheDocument()
+    }
+    const recovery = () => screen.queryByRole('note', { name: 'Restore files or start over' })
+    openAdvanced({ checkpoints })
+    expect(recovery()).not.toBeInTheDocument()
+    cleanup()
+    openAdvanced({})
+    expect(recovery()).toBeInTheDocument()
   })
 
   it('leaves a goal it can not read out of the change', () => {

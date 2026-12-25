@@ -3,6 +3,8 @@ import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { isAuthorVerdict } from '../gates/gate-member-results'
+import { observeMembers } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import type { ReportedFinding } from '../replay/reported-findings'
@@ -15,13 +17,15 @@ import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-ap
 import { releaseFailedPipelineStart } from './pipeline-startup'
 import { observeAnsweredInputs } from './stage-answer-proof'
 import { sendStageFiling } from './stage-decision-filing'
-import { readMembers, retireSeenApprovals } from './stage-proof'
+import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
 import type { StageHandoffSources } from './stage-handoff'
 import { endedStageSession, wasReplaced } from './stage-handoff-late-results'
 import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
+import { unresolvedStageLaunch } from './stage-launch-intent'
+import { confirmReportedStart } from './stage-launch-repeat'
 import {
   advanceCurrentStage,
   type StageAdvanceInput,
@@ -251,6 +255,21 @@ export class PipelineEngine {
     )
   }
 
+  hasUnresolvedLaunch(projectKey: string, runId: string, stageId: string): boolean {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    return run !== null && unresolvedStageLaunch(this.deps.runs, run, stageId) !== null
+  }
+
+  /** Asks again for the current stage's start, when a stage with a handoff still waits on it. */
+  async confirmReportedStart(projectKey: string, runId: string, stageId: string): Promise<void> {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    if (run?.status === 'running' && run.currentStageId === stageId) {
+      const { runs, scope } = this.deps
+      const deps = { runs, scope, nowIso: () => this.nowIso() }
+      await confirmReportedStart(deps, run, this.stageDef(run, stageId))
+    }
+  }
+
   /** Records a reviewer verdict and enforces no-progress detection and round caps. */
   async recordVerdict(
     projectKey: string,
@@ -286,7 +305,8 @@ export class PipelineEngine {
   /**
    * Records a reviewer's verdict for every workspace of a review-gated stage (or the one named),
    * pinned to each Git workspace's current commit so a later change invalidates the pass.
-   * The caller's identity can't be told apart from the author's, so the verdict is marked as such.
+   * A session known to be the author is refused. Any other caller only claims who it is, so the
+   * verdict is marked as unchecked.
    */
   async recordReviewerVerdict(
     projectKey: string,
@@ -314,6 +334,11 @@ export class PipelineEngine {
     }
     if (this.stageDef(initial, input.stageId).gate.kind !== 'reviewer') {
       throw new Error('stage_has_no_reviewer_gate')
+    }
+    if (isAuthorVerdict(initial.stages[input.stageId]!, initial.authorSessionIds, input)) {
+      throw new Error(
+        'reviewer_is_author: another agent reviews this work. Hand the stage over with stage_advance, and Pipelines asks for that review.'
+      )
     }
     const fetched = await this.deps.scope.get(projectKey, initial.scopeId)
     if (!fetched.found || fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch) {
@@ -354,7 +379,7 @@ export class PipelineEngine {
     // a failed verdict can reach the round cap, whose card is bound to every workspace.
     const observed =
       input.status === 'fail' && this.stageDef(initial, input.stageId).rounds
-        ? await readMembers(initial, this.deps.gates, fetched.snapshot.members, reads).catch(
+        ? await observeMembers(initial, fetched.snapshot.members, this.deps.gates, reads).catch(
             (error: unknown) => {
               console.error(
                 'Could not read every workspace for the review card',

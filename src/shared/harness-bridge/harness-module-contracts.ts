@@ -3,11 +3,19 @@
 // its message types in the plugin SDK, and its own code in the plugin's extension.
 
 import { z } from 'zod'
+import { contextRequestReportSchema } from '../chat-context/chat-context'
+import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
+import { REPORT_TEMPLATE_IDS } from './present-report'
+import type { DecisionDescriptor } from './report-templates/coding-template'
+import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
+import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
+import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
+import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
 
-/** A question the extension asks the host. It never changes anything, so it may be asked again. */
+/** What the extension asks of the host. Asking the same again never does a thing twice. */
 export type HarnessRequestContract<P = unknown, R = unknown> = {
   params: z.ZodType<P>
   result: z.ZodType<R>
@@ -31,6 +39,8 @@ export type HarnessModuleContract = {
   requests: Readonly<Record<string, HarnessRequestContract>>
   /** Facts the extension reports; each is stored before it is acknowledged. */
   events: Readonly<Record<string, z.ZodType>>
+  /** How many of an event a chat keeps, for one whose older reports say nothing more. */
+  keepLatest?: Readonly<Record<string, number>>
   commands: Readonly<Record<string, HarnessCommandContract>>
 }
 
@@ -51,7 +61,156 @@ export const RUN_SUMMARY_CONTRACT = {
   }
 } as const satisfies HarnessModuleContract
 
-export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [RUN_SUMMARY_CONTRACT]
+export const CHECK_PLAN_CONTRACT = {
+  id: 'check-plan',
+  name: 'Check plan',
+  access: 'read',
+  needs: ['turn-settlement', 'tool-trace'],
+  requests: {
+    checklist: {
+      params: z.object({}),
+      result: z.object({ checklist: verificationChecklistSchema.nullable() })
+    },
+    'check-evidence': {
+      params: z.object({ checkId: z.string().min(1).max(64) }),
+      result: z.object({ evidence: checkEvidenceSchema.nullable() })
+    }
+  },
+  events: {
+    // Paths only: a module can't name a command or say how a check went.
+    'tests-linked': z.strictObject({ paths: z.array(z.string().min(1).max(1024)).min(1).max(16) })
+  },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+export const CHECK_CORRECTION_CONTRACT = {
+  id: 'check-correction',
+  name: 'Check correction',
+  // It sends the agent back to work, which changes files and costs money.
+  access: 'write',
+  needs: ['turn-continuation', 'turn-settlement', 'tool-trace'],
+  requests: {
+    /** Asked as a run is about to end. A `correct` answer is given once: asked again, the same
+     *  request gets `finish` with the operation that used it up. */
+    decide: {
+      params: z.object({
+        /** The newest model calls of the chat with a price. Quirky picks the request's own. */
+        calls: z.array(z.object({ at: count, costMicros: count })).max(1000)
+      }),
+      result: z.discriminatedUnion('action', [
+        z.object({
+          action: z.literal('correct'),
+          operationId: z.string(),
+          remaining: count,
+          message: z.string(),
+          /** What the request has left. Past it the module stops the run at its next step. */
+          budget: z.object({ workMs: z.number(), costMicros: z.number() })
+        }),
+        z.object({
+          action: z.literal('finish'),
+          reason: z.string(),
+          remaining: count,
+          operationId: z.string().nullable()
+        })
+      ])
+    }
+  },
+  events: {
+    progress: z.strictObject({
+      operationId: z.string().min(1).max(128),
+      state: z.enum(['started', 'overtaken', 'not-continued', 'time-limit', 'cost-limit'])
+    })
+  },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+const tokens = count.nullable()
+
+export const PINNED_CONTEXT_CONTRACT = {
+  id: 'pinned-context',
+  name: 'Pinned context',
+  access: 'write',
+  needs: ['turn-context', 'request-options'],
+  requests: {
+    /** The text for the request about to be sent, asked for each one so a change is never late. */
+    effective: {
+      params: z.object({ windowTokens: tokens, conversationTokens: tokens }),
+      result: z.object({
+        text: z.string().nullable(),
+        entries: z.array(z.object({ id: z.string(), revision: z.string() }))
+      })
+    }
+  },
+  events: { 'request-sent': contextRequestReportSchema },
+  keepLatest: { 'request-sent': 20 },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+/** Proof that a report is in this chat: one view of one session, at one revision. */
+const viewReceipt = z.object({
+  v: z.literal(1),
+  session: z.string(),
+  viewId: z.string(),
+  version: z.number().int().positive(),
+  template: z.enum(REPORT_TEMPLATE_IDS)
+})
+
+/** The question the rows of a report answer, for a module that can take a reply. */
+const decisionDescriptor = z.object({
+  v: z.literal(1),
+  choose: z.enum(['one', 'many']),
+  question: z.string(),
+  revision: z.string().nullable(),
+  options: z.array(z.object({ id: z.string(), label: z.string(), needs: z.array(z.string()) })),
+  recommended: z.string().nullable(),
+  omitted: count
+}) satisfies z.ZodType<DecisionDescriptor>
+
+/** The same call and report always name the same view, however often they are sent. */
+const presentCall = z.object({ callId: z.string().min(1).max(1024), report: z.unknown() })
+
+export const PRESENT_CONTRACT = {
+  id: 'present',
+  name: 'Reports',
+  // It gives the model a tool, which changes what every request of the chat sends.
+  access: 'write',
+  // The tool is added in `before_agent_start`.
+  needs: ['extension-tools', 'turn-context'],
+  requests: {
+    publish: {
+      params: presentCall,
+      result: z.discriminatedUnion('status', [
+        z.object({
+          status: z.literal('shown'),
+          receipt: viewReceipt,
+          decision: decisionDescriptor.optional()
+        }),
+        z.object({
+          status: z.literal('refused'),
+          errors: z.array(z.object({ path: z.string(), message: z.string() }))
+        }),
+        /** This chat can't show views; nothing was written. */
+        z.object({ status: z.literal('unavailable') })
+      ])
+    },
+    /** What became of an earlier `publish`, answered after every write that was ahead of it. */
+    receipt: { params: presentCall, result: z.object({ receipt: viewReceipt.nullable() }) }
+  },
+  events: {},
+  commands: {}
+} as const satisfies HarnessModuleContract
+
+export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
+  RUN_SUMMARY_CONTRACT,
+  CHECK_PLAN_CONTRACT,
+  CHECK_CORRECTION_CONTRACT,
+  TRAJECTORY_CONTRACT,
+  SHORTER_OUTPUT_CONTRACT,
+  PINNED_CONTEXT_CONTRACT,
+  TOOL_SELECTION_CONTRACT,
+  PRESENT_CONTRACT,
+  LANGUAGE_TOOLS_CONTRACT
+]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {
   return HARNESS_MODULE_CONTRACTS.find((contract) => contract.id === id)

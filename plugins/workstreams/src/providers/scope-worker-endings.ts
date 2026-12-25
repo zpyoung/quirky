@@ -2,7 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { withinSyncDeadline } from '../domain/workstream-sync-deadline'
 import type { WorkstreamRecord, WorkstreamSessionRecord } from '../domain/workstream-types'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
-import { liveWorkers } from './scope-lease-ops'
+import { liveWorkers, wasWorkerStopAsked } from './scope-worker-stop'
 
 /** However many workers there are, one pass asks about this many and the next pass goes on. */
 const CHECKS_PER_PASS = 16
@@ -27,8 +27,8 @@ function endedEventId({ projectKey }: WorkstreamRecord, sessionId: string): stri
 }
 
 /**
- * The workers a consumer started under the lease it still holds, unless they were stopped or already
- * reported. A released lease or a closed scope has none, so nobody is told to replace their workers.
+ * The workers a consumer started under the lease it still holds, unless a stop was asked or they were
+ * already reported. A released lease or a closed scope has none, so nobody is told to replace their workers.
  */
 function openScopeWorkers(db: WorkstreamsDb, ws: WorkstreamRecord): WorkstreamSessionRecord[] {
   const lease = ws.status === 'active' ? db.getHeldLease(ws.id) : null
@@ -40,7 +40,10 @@ function openScopeWorkers(db: WorkstreamsDb, ws: WorkstreamRecord): WorkstreamSe
   const started = db.listScopeWorkerSessions(ws.projectKey, lease.acquiredAt)
   const workers = new Map(local.map((worker) => [worker.sessionId, worker]))
   return [...workers.values()].filter(
-    ({ sessionId }) => started.has(sessionId) && !db.hasScopeEvent(endedEventId(ws, sessionId))
+    ({ sessionId }) =>
+      started.has(sessionId) &&
+      !wasWorkerStopAsked(db, ws.projectKey, sessionId) &&
+      !db.hasScopeEvent(endedEventId(ws, sessionId))
   )
 }
 

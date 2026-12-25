@@ -4,25 +4,34 @@ import { RuntimeClientError } from '../runtime/types'
 import { readAdaptiveOptions, type LoopGoalSource } from './adaptive-options'
 import { readBudgetOptions } from './budget-options'
 import { requireLoopSettingSupport } from './loop-setting-support'
+import { readCheckpointPolicy } from './tradeoff-options'
 
-export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget'>
+export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>
 
-/** The goal and budget the flags ask for, refused here when the host would reject or drop them. */
+type GoalSettingsSource = Omit<LoopGoalSource, 'current'> & {
+  /** The loop being edited; absent when one is being created. */
+  current?: LoopConfig
+}
+
+/** The goal and its limits as the flags ask, refused here when the host would reject or drop them. */
 export async function readGoalSettings(
   flags: Map<string, string | boolean>,
   capabilities: readonly string[],
-  source: LoopGoalSource & { currentBudget?: LoopConfig['budget'] }
+  source: GoalSettingsSource
 ): Promise<GoalSettings> {
+  const { current } = source
   const adaptive = await readAdaptiveOptions(flags, source)
-  const requestedBudget = readBudgetOptions(flags, source.currentBudget)
-  const budget = adaptive === null && source.currentBudget ? null : requestedBudget
-  const staysAdaptive = adaptive ?? (adaptive === undefined && source.current?.adaptive)
-  if (requestedBudget && !staysAdaptive) {
+  const requestedBudget = readBudgetOptions(flags, current?.budget)
+  const budget = adaptive === null && current?.budget ? null : requestedBudget
+  const goal = adaptive === undefined ? current?.adaptive : adaptive
+  if (requestedBudget && !goal) {
     throw new RuntimeClientError('invalid_argument', BUDGET_NEEDS_ADAPTIVE)
   }
+  const checkpoints = readCheckpointPolicy(flags, goal, current?.checkpoints)
   const settings: GoalSettings = {
     ...(adaptive === undefined ? {} : { adaptive }),
-    ...(budget === undefined ? {} : { budget })
+    ...(budget === undefined ? {} : { budget }),
+    ...(checkpoints === undefined ? {} : { checkpoints })
   }
   requireLoopSettingSupport(settings, capabilities)
   return settings

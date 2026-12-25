@@ -1,0 +1,164 @@
+// The check plans of one host's chats, and the narrow view of one that a chat's own agent gets.
+
+import { createHash } from 'node:crypto'
+import { relative, resolve } from 'node:path'
+import type { VerificationChecklist } from '../../../shared/verification-checklist'
+import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
+import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
+import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
+import {
+  CheckCorrections,
+  type CheckPlanJournal,
+  type CorrectionDecision,
+  type CorrectionRun
+} from './check-corrections'
+import { CheckPlanObserver } from './check-plan-observer'
+import { CheckPlanRecords, type CorrectionProgress } from './check-plan-records'
+import {
+  CheckPlanService,
+  type CheckEvidence,
+  type CheckPlanServiceDeps
+} from './check-plan-service'
+import { readProviderChecks } from './ci-check-evidence'
+
+// Within the time a module gives its request.
+const TURN_END_LIMIT_MS = 5_000
+
+/** What an agent's module may do with its chat's plan: read it, and propose test files. */
+export type ChatCheckPlan = {
+  /** As of the end of the turn that is running, if one is. */
+  checklist(): Promise<VerificationChecklist | null>
+  /** As of now, for a reader in the middle of a turn. What is being corrected reads as pending. */
+  current(): Promise<VerificationChecklist | null>
+  evidence(checkId: string): Promise<CheckEvidence | null>
+  /** Asks for the permitted check that covers each file. It never says one ran. */
+  linkTests(source: string, paths: readonly string[]): Promise<void>
+  /** Whether one correction may start now. An answer that allows it has already used it up. */
+  decideCorrection(run: CorrectionRun): Promise<CorrectionDecision>
+  /** What became of a correction that was allowed. */
+  settleCorrection(operationId: string, state: CorrectionProgress): void
+}
+
+function linkedTest(source: string, path: string): unknown {
+  return {
+    id: `${source}:${createHash('sha256').update(path).digest('hex').slice(0, 16)}`,
+    source,
+    kind: 'tests',
+    title: path.slice(-160),
+    checkId: null,
+    path,
+    condition: null,
+    needsLiveFailure: false,
+    basis: { input: null, policyDigest: null }
+  }
+}
+
+function chatCheckPlan(
+  {
+    service,
+    directory,
+    logger,
+    observer,
+    corrections
+  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
+    service: CheckPlanService
+    observer: CheckPlanObserver
+    corrections: CheckCorrections
+  },
+  sessionId: string
+): ChatCheckPlan {
+  return {
+    checklist: async () => {
+      await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
+      const judged = await service.judge(sessionId)
+      return judged && corrections.withOutcome(sessionId, judged.checklist)
+    },
+    current: async () => {
+      const judged = await service.judge(sessionId)
+      return judged && corrections.whileRunning(sessionId, judged.checklist)
+    },
+    evidence: (checkId) => service.evidence(sessionId, checkId),
+    decideCorrection: (run) => corrections.decide(sessionId, run),
+    settleCorrection: (operationId, state) => {
+      if (corrections.settle(sessionId, operationId, state)) {
+        observer.recheck(sessionId)
+      }
+    },
+    linkTests: async (source, paths) => {
+      try {
+        await service.suggest(sessionId, async () => {
+          const root = await directory(sessionId)
+          return root === null
+            ? []
+            : paths
+                .map((path) => relative(root, resolve(root, path)))
+                .filter((path) => path !== '' && !path.startsWith('..'))
+                .map((path) => linkedTest(source, path))
+        })
+      } catch (error) {
+        logger.warn('linking tests to a chat’s checks failed', {
+          scope: 'check-plan',
+          sessionId,
+          error
+        })
+      }
+    }
+  }
+}
+
+type HostDeps = Pick<
+  StructuredAgentSessionHostDeps,
+  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger'
+>
+
+export function createHostCheckPlan(deps: () => HostDeps) {
+  const records = new CheckPlanRecords(() => deps().journalDatabase)
+  const directory = async (sessionId: string) =>
+    (await hostTurnWorkspace(deps(), sessionId))?.directory ?? null
+  const service = new CheckPlanService({
+    records,
+    directory,
+    member: (sessionId) => {
+      const location = deps().store.getRecord(sessionId)?.location
+      // A workspace id can hold a path, which has no place in a result other tools read.
+      return location
+        ? {
+            key: `workspace:${createHash('sha256').update(location.workspaceId).digest('hex').slice(0, 24)}`,
+            host: location.executionHostId
+          }
+        : null
+    },
+    readCi: readProviderChecks,
+    get logger() {
+      return deps().logger
+    }
+  })
+  const corrections: CheckCorrections = new CheckCorrections({
+    records,
+    judge: (sessionId) => service.judge(sessionId),
+    directory,
+    journal: (sessionId) => observer.journal(sessionId)
+  })
+  const observer = new CheckPlanObserver({
+    service,
+    withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
+    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
+    canWrite: () => !deps().store.readOnly,
+    get logger() {
+      return deps().logger
+    }
+  })
+  return {
+    observe: (sessionId: string, journal: CheckPlanJournal | undefined): void => {
+      if (journal) {
+        observer.observe(sessionId, journal)
+      }
+    },
+    forget: (sessionId: string) => records.forget(sessionId),
+    /** Settles once the checklist row in the chat says what holds now. */
+    refresh: (sessionId: string) => observer.refreshed(sessionId),
+    correctionIds: (sessionId: string) => records.correctionIds(sessionId),
+    of: (sessionId: string): ChatCheckPlan =>
+      chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
+  }
+}

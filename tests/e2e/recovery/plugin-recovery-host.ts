@@ -40,7 +40,7 @@ import {
   removeWorkerBundles,
   type PackedRelease
 } from './plugin-worker-bundles'
-import { RecoveryNeedsYou } from './recovery-needs-you'
+import { PAIRED_DEVICE, RecoveryNeedsYou } from './recovery-needs-you'
 
 /** A Quirky plugin by its ID, or any other plugin by its key. */
 export type PluginName =
@@ -52,7 +52,7 @@ export type PluginName =
 /** One `requests.send` a worker made, and how the host answered it. */
 export type ObservedRequest = { consumer: string; route: string; outcome: string }
 
-export const PAIRED_DEVICE = 'paired-client'
+export { PAIRED_DEVICE }
 export const FOLDER_PROJECT = 'folder:notes'
 export const GIT_PROJECT = 'project:service'
 export const GIT_WORKTREE = 'service-repo::/work/service'
@@ -102,6 +102,8 @@ export class PluginRecoveryHost {
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
   readonly requests: ObservedRequest[] = []
+  /** Every alert sent towards a paired phone, across restarts. */
+  readonly alerts: unknown[] = []
   private readonly grants = new Map<string, string[]>()
   /** The commit the Git workspace is at; a test moves it. */
   headOid = 'a'.repeat(40)
@@ -186,7 +188,9 @@ export class PluginRecoveryHost {
       listRepos: () => []
     } as never
     const approvals = new PluginOwnerApprovalBroker()
-    const needsYou = new RecoveryNeedsYou(this.profile, folders, approvals)
+    const needsYou = new RecoveryNeedsYou(this.profile, folders, approvals, (alert) =>
+      this.alerts.push(alert)
+    )
     const workflows = new PluginWorkflows(
       this.profile,
       undefined,
@@ -456,6 +460,22 @@ export class PluginRecoveryHost {
     )
   }
 
+  /** Sends one plugin's declared request to another, through the host's broker. */
+  async request(
+    from: PluginName,
+    params: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: unknown
+    }
+  ): Promise<unknown> {
+    const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
+    const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
+    return result
+  }
+
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */
   async runJob(name: PluginName): Promise<boolean> {
     const { jobs } = this.running()
@@ -497,8 +517,14 @@ export class PluginRecoveryHost {
     return this.running().needsYou.questionCard(projectKey, correlationId)
   }
 
-  answer(itemId: string, optionId: string): Promise<unknown> {
-    return this.running().needsYou.answer(itemId, optionId)
+  /** Answers a card through `needsYou.answer`, as the desktop or the paired phone does. */
+  answer(
+    itemId: string,
+    optionId: string,
+    from?: 'desktop' | 'phone',
+    text?: string
+  ): Promise<unknown> {
+    return this.running().needsYou.answer(itemId, optionId, from, text)
   }
 
   /** The plugin's own durable folder, as `profile.directory` gives it. */

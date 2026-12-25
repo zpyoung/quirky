@@ -6,7 +6,7 @@ export type OwnerSend = {
 }
 
 export function ownerSendRecorded(
-  { ledgerStore }: DeviationRecordDependencies,
+  { ledgerStore }: Pick<DeviationRecordDependencies, 'ledgerStore'>,
   watcherId: string,
   send: OwnerSend
 ): boolean {

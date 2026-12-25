@@ -112,6 +112,21 @@ export class WorkstreamsDb {
     return results
   }
 
+  /** Whether any unarchived Workstream, in any project, counts this session as a running worker. */
+  hasLiveWorker(sessionId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM workstreams, json_each(workstreams.data_json, '$.sessions') AS session
+           WHERE workstreams.status <> 'archived'
+             AND json_extract(session.value, '$.sessionId') = ?
+             AND json_extract(session.value, '$.role') = 'worker'
+             AND json_extract(session.value, '$.stoppedAt') IS NULL LIMIT 1`
+        )
+        .get(sessionId)
+    )
+  }
+
   insertWorkstream(ws: WorkstreamRecord, docText = ''): void {
     this.db
       .prepare(
@@ -269,6 +284,16 @@ export class WorkstreamsDb {
       )
       .all(projectKey, since)
     return new Set(rows.map((row) => String(row.session_id)))
+  }
+
+  /** Oldest first. */
+  listReceipts(projectKey: string, kind: string): { result: unknown }[] {
+    return this.db
+      .prepare(
+        'SELECT result_json FROM operation_receipts WHERE project_key = ? AND kind = ? ORDER BY created_at, rowid'
+      )
+      .all(projectKey, kind)
+      .map((row) => ({ result: JSON.parse(String(row.result_json)) }))
   }
 
   getLease(leaseId: string): ScopeLeaseRecord | null {

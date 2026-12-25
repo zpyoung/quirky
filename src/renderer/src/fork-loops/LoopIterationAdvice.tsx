@@ -4,6 +4,7 @@ import type {
   RefereeProgress,
   RefereeRecord
 } from '../../../packages/plugin-sdk/referee'
+import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
 
 function actionLabel(action: RefereeAction): string {
   switch (action) {
@@ -190,8 +191,8 @@ export function LoopIterationAdvice({ record }: { record: RefereeRecord }): Reac
         <p className="mt-1 text-xs text-muted-foreground">
           {cost.usd === null
             ? translate('fork.loops.referee.costUnknown', 'Cost of the advice: unknown')
-            : translate('fork.loops.referee.cost', 'Cost of the advice: ${{usd}}', {
-                usd: cost.usd.toFixed(2)
+            : translate('fork.loops.referee.cost', 'Cost of the advice: {{amount}}', {
+                amount: formatDollars(cost.usd)
               })}
         </p>
       ) : null}

@@ -824,6 +824,10 @@ import {
   SshTargetAdd,
   SshTargetUpdate
 } from './ssh-params'
+import {
+  AgentSessionContextChangeParams,
+  AgentSessionContextParams
+} from './structured-agent-session-context-params'
 import { ContinueInterruptedParams } from './structured-agent-session-continue-params'
 import {
   AcknowledgeAttentionParams,
@@ -1054,6 +1058,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.consult.startFresh': AgentSessionConsultStartFreshParams,
   'agentSession.consult.stopPeer': AgentSessionConsultStopPeerParams,
   'agentSession.consult.wait': AgentSessionConsultWaitParams,
+  'agentSession.context': AgentSessionContextParams,
+  'agentSession.contextChange': AgentSessionContextChangeParams,
   'agentSession.continueInterrupted': ContinueInterruptedParams,
   'agentSession.conversationCommand': ConversationCommandParams,
   'agentSession.conversationOutline': OptionsParams,
@@ -2071,6 +2077,7 @@ export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'loops:applyRestore',
   'loops:bindTab',
   'loops:checkpoints',
+  'loops:chooseCheckpoint',
   'loops:detach',
   'loops:edit',
   'loops:exportCheckpoint',

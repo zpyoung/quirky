@@ -84,6 +84,14 @@ describe('whether a module runs', () => {
     expect(stand({ build: untested, allowUntested: true })).toMatchObject([{ runs: 'untested' }])
   })
 
+  it('never runs a module that adds a tool on an untested build', () => {
+    const reports = { enabled: ['present'], allowUntested: true }
+    expect(stand(reports)).toMatchObject([{ id: 'present', runs: 'tested' }])
+    expect(stand({ ...reports, build: { ...build, version: '99.0.0' } })).toMatchObject([
+      { id: 'present', runs: 'off', reason: 'not-tested' }
+    ])
+  })
+
   it('stays off where its report says it could not be checked, whatever the person allows', () => {
     expect(stand({ reports: [reportWith('could-not-check')], allowUntested: true })).toMatchObject([
       { runs: 'off', reason: 'does-not-work', detail: 'the probe’s words' }
@@ -97,6 +105,28 @@ describe('whether a module runs', () => {
     ])
     expect(stand({ ...elsewhere, reports: [reportWith('could-not-check')] })).toMatchObject([
       { runs: 'untested' }
+    ])
+  })
+
+  it('keeps corrections off on a build without the hook that continues a run, and nothing else', () => {
+    const missing = {
+      check: 'one-continuation',
+      status: 'unsupported',
+      reason: 'no such hook'
+    } as const
+    const older: PiBoltCompatibilityReport = {
+      ...tested,
+      modules: tested.modules.map((module) =>
+        module.id === 'turn-continuation'
+          ? { ...module, available: false, blockedBy: [missing] }
+          : module
+      )
+    }
+    expect(
+      stand({ enabled: ['check-plan', 'check-correction'], allowUntested: true, reports: [older] })
+    ).toMatchObject([
+      { id: 'check-plan', runs: 'tested' },
+      { id: 'check-correction', runs: 'off', reason: 'does-not-work', detail: 'no such hook' }
     ])
   })
 

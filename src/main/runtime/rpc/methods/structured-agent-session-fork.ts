@@ -95,6 +95,9 @@ export type StructuredAgentSessionForkPorts = {
    * that copy. Without, it starts empty on `segment`, its record carrying `seed`.
    */
   create: (input: StructuredAgentSessionForkCreateInput) => Promise<void>
+  /** Gives the new chat the source's pinned context; absent, a fork starts with none. */
+  carryContext?: (from: string, to: string) => void
+  dropContext?: (sessionId: string) => void
   /** Whether a record for the new chat exists now. */
   exists: (sessionId: string) => boolean
   rename: (sessionId: string, title: string) => Promise<void>
@@ -175,6 +178,7 @@ export async function forkStructuredAgentSession(
     ) {
       newSessionId = ports.newSessionId(record, record.provider)
       copied = await ports.copy(record, newSessionId)
+      ports.carryContext?.(record.sessionId, newSessionId)
       const nativeHistory = isolated
         ? seededFork(record, record.provider, items, undefined, null, newSessionId, true)
         : undefined
@@ -203,6 +207,7 @@ export async function forkStructuredAgentSession(
       }
       forkAgent = source.provider
       newSessionId = ports.newSessionId(record, forkAgent)
+      ports.carryContext?.(record.sessionId, newSessionId)
       const seeded = seededFork(
         record,
         source.provider,
@@ -241,6 +246,9 @@ export async function forkStructuredAgentSession(
     })
     // A refusal after the durable create (its tab unconfirmed) leaves a usable chat: that is the answer.
     if (!newSessionId || !ports.exists(newSessionId)) {
+      if (newSessionId) {
+        ports.dropContext?.(newSessionId)
+      }
       if (copied && newSessionId) {
         await discardUnadoptedCopy(ports, record, copied, newSessionId)
       }
@@ -479,6 +487,8 @@ function hostPorts(
         throw new Error(result.refusal.message)
       }
     },
+    carryContext: host.chatContext.carry,
+    dropContext: host.chatContext.forget,
     exists: (sessionId) => store.getRecord(sessionId) !== null,
     rename: async (sessionId, title) => {
       await store.setConversationName(sessionId, title)

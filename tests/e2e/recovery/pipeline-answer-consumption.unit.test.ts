@@ -7,6 +7,7 @@ import type { Loss } from './exit-boundaries'
 import { FOLDER_PROJECT, recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
   advanceStage,
+  boundLaunch,
   answerOnlyDecision,
   callWorkstreams,
   createPipeline,
@@ -526,7 +527,7 @@ it('applies an answer settled while Pipelines was removed', async () => {
   expectMovedOnce(host)
 })
 
-it('applies an answer given after the lease expired, and starts the next agent once', async () => {
+it('applies an answer given hours later, and starts the next agent on a renewed lease', async () => {
   const host = await openHost()
   await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
   host.advance(3 * 60 * 60_000)
@@ -549,6 +550,8 @@ it('replaces an approval given after the lease expired on a commit that has move
     await runDueJob(host)
   }
   await answerNewest()
+  await advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  await runDueJob(host)
   await host.invoke(
     'pipelines',
     'tools.dispatch',
@@ -556,7 +559,13 @@ it('replaces an approval given after the lease expired on a commit that has move
       method: 'call',
       projectKey,
       name: 'stage_verdict',
-      input: { runId, stageId: 'tech-spec', status: 'pass', summary: 'Looks right.' }
+      input: {
+        runId,
+        stageId: 'tech-spec',
+        launch: boundLaunch(host, projectKey, runId, 'tech-spec'),
+        status: 'pass',
+        summary: 'Looks right.'
+      }
     },
     LOCAL_WORKTREE.caller
   )

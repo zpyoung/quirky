@@ -18,6 +18,13 @@ export class HarnessRunTurns {
     }
   }
 
+  /** A person's message ended the turn of the run that goes on, and what follows belongs to theirs. */
+  continuesIn(turnId: string): void {
+    if (this.count > 0) {
+      this.turns.set(this.count, turnId)
+    }
+  }
+
   /** The bridge can be quicker than Pi's own output, so a run just ahead is waited for. */
   async turnOf(run: number | null, signal: AbortSignal): Promise<string | null> {
     if (run === null) {
@@ -34,6 +41,11 @@ export class HarnessRunTurns {
       throw new HarnessBridgeError('run-mismatch')
     }
     return turnId
+  }
+
+  /** The same, but undefined for a run too old to be remembered. */
+  async rememberedTurnOf(run: number, signal: AbortSignal): Promise<string | null | undefined> {
+    return run <= this.count - REMEMBERED_RUNS ? undefined : this.turnOf(run, signal)
   }
 
   private nextRun(signal: AbortSignal): Promise<void> {

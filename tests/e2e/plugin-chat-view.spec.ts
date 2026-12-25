@@ -3,16 +3,16 @@
  * leave it, then a view that throws and one that never returns from drawing.
  */
 
-import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
-import { buildPlugin } from '../../src/cli/plugin-build'
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 import { composerText, expectDecisionTurnDone, RELEASE_FORM } from './helpers/decision-card-chat'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer } from './helpers/native-chat-view'
 import {
   allowAgent,
+  allowView,
   capture,
   closeSettings,
   composerStop,
@@ -20,6 +20,7 @@ import {
   lookAtPiBolt,
   openNewChat,
   openPluginSettings,
+  packPlugin,
   readChatTab,
   send,
   visibleChat
@@ -96,37 +97,6 @@ async function configure(page: Page, claudeCommand: string): Promise<void> {
     })
     await window.api.plugins.refresh()
   }, buildFakeAgentCommandOverride(claudeCommand))
-}
-
-/** Packs the linked copy as `quirky plugin dev` does, with `source` as its view when given. */
-async function packView(standIn: PiBoltStandIn, source?: string): Promise<void> {
-  if (source) {
-    await writeFile(path.join(standIn.pluginDir, 'src', 'chat-view', 'pi-bolt.tsx'), source)
-  }
-  const modules = path.join(standIn.pluginDir, 'node_modules')
-  const sdk = path.join(standIn.pluginDir, 'sdk')
-  await mkdir(path.join(modules, '@quirky'), { recursive: true })
-  await cp(path.resolve('src/packages/plugin-sdk'), sdk, { recursive: true })
-  await symlink(sdk, path.join(modules, '@quirky', 'plugin-sdk'), 'dir')
-  await symlink(path.resolve('node_modules/esbuild'), path.join(modules, 'esbuild'), 'dir')
-  await buildPlugin(standIn.pluginDir, '2026.1221.0')
-}
-
-/** Allows the view without its dialog, for the spec about what comes after. */
-async function allowView(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const rows = await window.api.plugins.approvals()
-    const row = rows.find((entry) => entry.subject.kind === 'view')
-    if (!row?.fingerprint) {
-      throw new Error(`no approvable view: ${JSON.stringify(rows)}`)
-    }
-    await window.api.plugins.decideApproval({
-      pluginKey: row.pluginKey,
-      subject: row.subject,
-      reviewedFingerprint: row.fingerprint,
-      decision: 'approve'
-    })
-  })
 }
 
 async function lookForModels(page: Page, chat: Locator): Promise<void> {
@@ -206,7 +176,7 @@ test.describe('plugin chat views', () => {
     quirkyPage: page
   }, testInfo) => {
     test.setTimeout(300_000)
-    await packView(standIn)
+    await packPlugin(standIn)
     await configure(page, claudeStub.command)
     const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
 
@@ -287,6 +257,13 @@ test.describe('plugin chat views', () => {
     await stop.click()
     await expect(stop).toBeHidden()
 
+    await chat.getByRole('button', { name: 'Context', exact: true }).click()
+    const context = page.getByRole('dialog', { name: 'Pinned context' })
+    await expect(context).toContainText('Pinned context is off, so nothing here is sent.')
+    await capture(page, testInfo, 'pi-bolt-view-pinned-context')
+    await page.keyboard.press('Escape')
+    await expect(context).toBeHidden()
+
     await chooseFromViewMenu(page, 'menuitem', 'Choose for all Pi-Bolt chats…')
     await expect(views).toContainText('Uses its own view unless you change it')
     await expect(page.getByRole('combobox', { name: 'Chat view for Pi-Bolt' })).toContainText(
@@ -330,7 +307,7 @@ test.describe('plugin chat views', () => {
     quirkyPage: page
   }, testInfo) => {
     test.setTimeout(300_000)
-    await packView(standIn)
+    await packPlugin(standIn)
     await configure(page, claudeStub.command)
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
@@ -389,7 +366,7 @@ test.describe('plugin chat views', () => {
     electronApp
   }, testInfo) => {
     test.setTimeout(300_000)
-    await packView(standIn, BROKEN_VIEW)
+    await packPlugin(standIn, BROKEN_VIEW)
     await configure(page, claudeStub.command)
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)

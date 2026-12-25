@@ -328,6 +328,16 @@ export const STRUCTURED_CALLS: {
     refusal: 'not_found'
   },
   {
+    method: 'agentSession.context',
+    hostMethod: 'readContext',
+    result: { standing: { state: 'unsupported' }, entries: [] }
+  },
+  {
+    method: 'agentSession.contextChange',
+    hostMethod: 'changeContext',
+    result: { ok: false, reason: 'changed' }
+  },
+  {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',
     result: { ok: false, reason: 'gone' }

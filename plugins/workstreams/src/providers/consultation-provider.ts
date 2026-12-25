@@ -13,6 +13,8 @@ import {
   type ConsultationRefusalCode,
   type ConsultationState
 } from '../contracts/scope-v2'
+import { workspaceIdentity } from '../domain/member-project'
+import { ownerSettledBy } from '../domain/workstream-decision-event'
 import { withdrawDecisions } from '../domain/workstream-decision-withdrawal'
 import type { WorkstreamDecisions } from '../domain/workstream-decisions'
 import type { WorkstreamDecision, WorkstreamRecord } from '../domain/workstream-types'
@@ -46,11 +48,7 @@ function stateOf(
     state: 'settled',
     optionId: decision.answerOptionId,
     text: decision.answerText?.slice(0, 4096) ?? null,
-    settledBy: actor.startsWith(DOMAIN_OWNER)
-      ? 'domain-owner'
-      : actor === 'phone' || actor === 'paired-device'
-        ? 'paired-device'
-        : 'owner',
+    settledBy: actor.startsWith(DOMAIN_OWNER) ? 'domain-owner' : ownerSettledBy(actor),
     actor: actor.slice(0, 256),
     settledAt: decision.answeredAt
   }
@@ -81,7 +79,7 @@ export class WorkstreamsConsultationProvider {
   }
 
   private holder(projectKey: string, workspaceId: string): WorkstreamRecord | null {
-    const raw = workspaceId.replace(/^(worktree|folder):/, '')
+    const raw = workspaceIdentity(workspaceId)
     // members attached from a tool call can be claimed under the bare ID
     const ws =
       this.db.findActiveWorkspaceHolder(workspaceId) ?? this.db.findActiveWorkspaceHolder(raw)

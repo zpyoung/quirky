@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
   SOURCE_SNAPSHOT_LIMITS,
@@ -83,6 +83,33 @@ async function folderSources(root: string, signal: AbortSignal): Promise<ListedS
     }
   }
   return listed
+}
+
+/** Why the listing leaves out one file by its name, without listing the workspace. */
+export async function workingSourceExclusion(
+  kind: 'git' | 'folder',
+  root: string,
+  relativePath: string
+): Promise<SourceOmission | null> {
+  if (kind === 'git') {
+    return sourcePathExclusion(relativePath)
+  }
+  const parents = relativePath.split('/').slice(0, -1)
+  for (let depth = 0; depth <= parents.length; depth += 1) {
+    const folder = parents.slice(0, depth).join('/')
+    const omitted = folder ? plainFolderExclusion(folder, true) : null
+    if (omitted) {
+      return omitted
+    }
+    const isRepository = await lstat(posix.join(root, folder, '.git')).then(
+      () => true,
+      () => false
+    )
+    if (isRepository) {
+      return sourcePathExclusion(relativePath)
+    }
+  }
+  return plainFolderExclusion(relativePath, false)
 }
 
 export async function listWorkingSources(

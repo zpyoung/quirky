@@ -52,10 +52,12 @@ type RubricArtifactSources = {
 
 type Reading = { text: string } | { unavailable: string }
 
-// the shared redactor misses names such as GITHUB_TOKEN inside a line, quoted keys and options
+// the shared redactor misses names with a prefix, such as GITHUB_TOKEN or db_password, and options
 const NAMED_SECRETS = [
   /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS)(?:_[A-Z0-9_]+)?["']?[ \t]*[:=][ \t]*)(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)/g,
-  /(["'][\w-]{0,64}(?:token|secret|password|api[-_]?key)["'][ \t]*:[ \t]*)(?:"[^"\n]*"|'[^'\n]*')/gi,
+  /((?<![\w-])[a-z0-9_-]{0,64}[_-](?:token|secret|password|passwd|api[_-]?key|access[_-]key|private[_-]key)[ \t]*[:=][ \t]*)(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)/g,
+  // camel case names a lot of ordinary code, so only a literal value counts there
+  /((?:["']|(?<![\w-]))[\w-]{0,64}(?:token|secret|password|api[-_]?key)["']?[ \t]*[:=][ \t]*)(?:"[^"\n]*"|'[^'\n]*')/gi,
   /((?<![\w-])--?[A-Za-z0-9-]{0,64}(?:token|secret|password|api-?key)[ \t]+)(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)/gi
 ]
 // what stands before each line's own text, which hides an assignment from the first pass

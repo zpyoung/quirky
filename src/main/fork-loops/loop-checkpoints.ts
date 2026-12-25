@@ -1,19 +1,32 @@
 import { existsSync } from 'node:fs'
-import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-observation'
 import type {
+  LoopObservation,
+  ObjectiveExplanation
+} from '../../shared/fork-loops/adaptive-observation'
+import type {
+  CheckpointMeasures,
   LoopAttempt,
   LoopCheckpointList,
   LoopCheckpointReference,
   LoopCheckpointView,
-  LoopRestoreRecord
+  LoopRestoreRecord,
+  LoopResultQuestion
 } from '../../shared/fork-loops/loop-checkpoint'
 import { checkpointRoles, judgeCheckpoint } from '../../shared/fork-loops/loop-checkpoint-judgement'
+import { checkpointMeasures } from '../../shared/fork-loops/loop-checkpoint-measures'
+import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
+import { standsFor } from '../../shared/fork-loops/loop-result-progress'
+import { resultReasonText } from '../../shared/fork-loops/loop-result-text'
+import { CheckpointSessionQueue } from '../daemon/daemon-checkpoint-session-queue'
 import { errorMessage } from './loop-agent-session'
 import type { LoopArtifactStore } from './loop-artifact-store'
+import type { LoopCaller } from './loop-caller'
+import type { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import type { LoopCheckpointStore, StoredCheckpoint, StoredRestore } from './loop-checkpoint-store'
 import { RECENT_CHECKPOINTS_KEPT } from './loop-checkpoint-store'
 import { gitWorkspaceRoot, holdTree, isTreeHeld, releaseTrees } from './loop-checkpoint-tree'
-import type { StoredLoop } from './loop-database'
+import { LoopComparedResults, type ComparedProgress } from './loop-compared-results'
+import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { manifestDigest, readOutputs } from './loop-output-files'
 import { isLoopFile } from './loop-iteration-evidence'
@@ -28,9 +41,12 @@ export const ENDED_LOOP_FILES_KEPT_MS = 30 * DAY_MS
 export type LoopCheckpointsDeps = {
   loops: Pick<LoopStore, 'getLoop' | 'listLoops' | 'listIterations'>
   store: LoopCheckpointStore
+  choices: LoopCheckpointChoiceStore
   artifacts: LoopArtifactStore
   tools: Pick<LoopEvidenceTools, 'snapshotTree' | 'diffTrees'>
   targets(worktreeId: string): Promise<LoopTargets>
+  /** Whether everything the loop spent is known; absent means nobody can say. */
+  spendingIsKnown?(loop: StoredLoop): boolean
   now(): number
 }
 
@@ -39,9 +55,13 @@ export type RecordedState = {
   iteration: LoopAttempt | null
   input: string | null
   explanation: ObjectiveExplanation
+  /** What the explanation rests on. */
+  observations: readonly LoopObservation[]
   protectedPathHits: readonly string[]
   uncheckedAttempt: boolean
 }
+
+type SavedFiles = Pick<StoredCheckpoint, 'tree' | 'outputs' | 'unsavedReason'>
 
 function sameAttempt(a: LoopAttempt | null, b: LoopAttempt | null): boolean {
   return a?.n === b?.n && a?.attempt === b?.attempt
@@ -58,7 +78,13 @@ export function toRestoreRecord({
 
 /** Keeps the results a loop can go back to. Nothing here writes to a workspace. */
 export class LoopCheckpoints {
-  constructor(private readonly deps: LoopCheckpointsDeps) {}
+  private readonly results: LoopComparedResults
+  /** A release deletes files over several awaits, and a choice made meanwhile must not lose its own. */
+  private readonly retention = new CheckpointSessionQueue()
+
+  constructor(private readonly deps: LoopCheckpointsDeps) {
+    this.results = new LoopComparedResults(deps)
+  }
 
   referenceTo(loop: StoredLoop, checkpoint: StoredCheckpoint): LoopCheckpointReference {
     return {
@@ -103,8 +129,20 @@ export class LoopCheckpoints {
       ? undefined
       : store.listRestores(loop.id).findLast((restore) => restore.state === 'applied')
     const files = known ?? (await this.saveFiles(loop, state.input))
+    const measured = checkpointMeasures(adaptive, state.observations, state)
     const checkpoint = {
       ...judged,
+      measures: measured && {
+        ...measured,
+        sameFilesAs: known
+          ? (known.measures?.sameFilesAs ?? null)
+          : await this.unchangedSince(
+              loop,
+              all.find(({ seq }) => seq === restored?.checkpoint),
+              files
+            ),
+        spendingIsKnown: this.deps.spendingIsKnown?.(loop) ?? false
+      },
       epoch: loop.restoreEpoch,
       objectiveRevision: loop.objective.revision,
       scope: state.scope,
@@ -125,12 +163,16 @@ export class LoopCheckpoints {
     }
     if (known) {
       store.rejudge(loop.id, known.seq, checkpoint)
+      this.results.forget(loop.id)
       return
     }
     store.add(loop.id, checkpoint)
-    await this.releaseOld(loop).catch((error: unknown) => {
-      console.warn('[loops] checkpoint retention failed:', error)
-    })
+    this.results.forget(loop.id)
+    await this.retention
+      .run(loop.id, () => this.releaseOld(loop.id))
+      .catch((error: unknown) => {
+        console.warn('[loops] checkpoint retention failed:', error)
+      })
   }
 
   async list(loop: StoredLoop): Promise<LoopCheckpointList> {
@@ -150,8 +192,11 @@ export class LoopCheckpoints {
       }
     }
     const checkpoints: LoopCheckpointView[] = []
+    const savedFiles = new Map<number, ResultCheckpoint['files']>()
     for (const row of rows) {
       const parent = rows.find(({ seq }) => seq === row.parentSeq)
+      const { files, recovery } = await this.savedFilesOf(loop, row)
+      savedFiles.set(row.seq, files)
       checkpoints.push({
         reference: this.referenceTo(loop, row),
         at: row.at,
@@ -166,18 +211,109 @@ export class LoopCheckpoints {
         ineligibleReason: row.ineligibleReason,
         withdrawnReason: row.withdrawnReason,
         cost: row.cost,
-        recovery: await this.recoveryOf(loop, row)
+        recovery
       })
     }
+    const comparison = this.results.compare(loop, savedFiles)
     return {
       checkpoints,
       restores: store.listRestores(loop.id).map(toRestoreRecord),
-      effects: store.listEffects(loop.id)
+      effects: store.listEffects(loop.id),
+      ...(comparison ? { comparison } : {})
     }
   }
 
+  /** What a stopped loop asks about its results. It never breaks the list it is shown in. */
+  openChoice(loop: StoredLoop): LoopResultQuestion | undefined {
+    try {
+      return this.results.openQuestion(loop)
+    } catch (error) {
+      console.warn('[loops] could not compare the results of a loop:', error)
+      return undefined
+    }
+  }
+
+  /** Null for a goal without trade-offs, whose own metric says how it got on. */
+  comparedProgress(loop: StoredLoop): ComparedProgress | null {
+    return this.results.progress(loop)
+  }
+
+  hasChoice(loopId: string): boolean {
+    return this.deps.choices.get(loopId) !== null
+  }
+
+  /** Stops counting a checkpoint whose result wasn't reproduced. */
+  withdraw(loopId: string, checkpoint: number, reason: string): void {
+    this.deps.store.withdraw(loopId, checkpoint, reason)
+    this.results.forget(loopId)
+  }
+
+  /** Keeps the files of the result a person prefers; null lets go of an earlier choice. */
+  choose(loopId: string, checkpoint: number | null, caller: LoopCaller | undefined): Promise<void> {
+    return this.retention.run(loopId, async () => {
+      const { choices } = this.deps
+      if (checkpoint === null) {
+        choices.clear(loopId)
+      } else {
+        const named = this.resultOf(loopId, checkpoint).checkpoint
+        const files = await this.filesOnDisk(loopId, named)
+        // compared again, because the goal or the results may have changed while the disk was read
+        const { checkpoint: chosen } = this.resultOf(loopId, checkpoint, new Map([[named, files]]))
+        choices.set(loopId, chosen, caller)
+      }
+      this.results.forget(loopId)
+    })
+  }
+
+  /** The result `checkpoint` is a measurement of; once `files` are known it must be selectable. */
+  private resultOf(
+    loopId: string,
+    checkpoint: number,
+    files?: ReadonlyMap<number, ResultCheckpoint['files']>
+  ): { checkpoint: number } {
+    const loop = this.deps.loops.getLoop(loopId)
+    const comparison = loop && this.results.compare(loop, files)
+    if (!comparison || !loop.config.adaptive) {
+      throw new LoopStoreError(
+        'loop_invalid_transition',
+        'This loop compares no results, so there is nothing to choose'
+      )
+    }
+    if (!this.deps.store.get(loopId, checkpoint)) {
+      throw new LoopStoreError(
+        'loop_checkpoint_unavailable',
+        `Loop ${loopId} has no checkpoint ${checkpoint}`
+      )
+    }
+    const result = comparison.results.find(standsFor(checkpoint))
+    if (!result || (files && !result.selectable)) {
+      const { adaptive } = loop.config
+      const reasons = result?.reasons.map((reason) => resultReasonText(reason, adaptive))
+      throw new LoopStoreError(
+        'loop_checkpoint_unavailable',
+        `Checkpoint ${checkpoint} can't be chosen: ${reasons?.join('; ') ?? 'it is not one of the results compared'}`
+      )
+    }
+    return result
+  }
+
+  private async filesOnDisk(loopId: string, seq: number): Promise<ResultCheckpoint['files']> {
+    const loop = this.deps.loops.getLoop(loopId)
+    const row = this.deps.store.get(loopId, seq)
+    return loop && row ? (await this.savedFilesOf(loop, row)).files : 'missing'
+  }
+
+  private async unchangedSince(
+    loop: StoredLoop,
+    restored: StoredCheckpoint | undefined,
+    files: SavedFiles
+  ): Promise<CheckpointMeasures['sameFilesAs']> {
+    const isSame = restored && (await this.sameFiles(loop, restored, files).catch(() => false))
+    return isSame ? restored.seq : null
+  }
+
   /** Whether two checkpoints hold the same files, the loop's own notes aside. */
-  async sameFiles(loop: StoredLoop, a: StoredCheckpoint, b: StoredCheckpoint): Promise<boolean> {
+  async sameFiles(loop: StoredLoop, a: SavedFiles, b: SavedFiles): Promise<boolean> {
     if (a.unsavedReason !== null || b.unsavedReason !== null) {
       return false
     }
@@ -197,18 +333,20 @@ export class LoopCheckpoints {
     const { loops, store } = this.deps
     for (const loop of loops.listLoops()) {
       if (loop.endedAt !== null && loop.endedAt < this.deps.now() - ENDED_LOOP_FILES_KEPT_MS) {
-        if (store.list(loop.id).some((row) => row.releasedAt === null)) {
-          const unsettled = store.listRestores(loop.id).filter(({ state }) => state === 'applying')
-          await this.release(loop.id, new Set(), unsettled)
-        }
+        await this.retention.run(loop.id, async () => {
+          const keep = this.results.chosenCheckpoints(loop)
+          if (this.hasFilesOutside(loop.id, keep)) {
+            const unsettled = store
+              .listRestores(loop.id)
+              .filter(({ state }) => state === 'applying')
+            await this.release(loop.id, keep, unsettled)
+          }
+        })
       }
     }
   }
 
-  private async saveFiles(
-    loop: StoredLoop,
-    input: string | null
-  ): Promise<Pick<StoredCheckpoint, 'tree' | 'outputs' | 'unsavedReason'>> {
+  private async saveFiles(loop: StoredLoop, input: string | null): Promise<SavedFiles> {
     const reasons: string[] = []
     const measured = input === null ? null : parseWorkspaceInput(input)
     const targets = await this.deps.targets(loop.worktreeId).catch(() => null)
@@ -252,8 +390,19 @@ export class LoopCheckpoints {
     loop: StoredLoop,
     row: StoredCheckpoint
   ): Promise<LoopCheckpointView['recovery']> {
+    return (await this.savedFilesOf(loop, row)).recovery
+  }
+
+  /** The same answer twice: for a comparison, and in words. */
+  private async savedFilesOf(
+    loop: StoredLoop,
+    row: StoredCheckpoint
+  ): Promise<{ files: ResultCheckpoint['files']; recovery: LoopCheckpointView['recovery'] }> {
     if (row.releasedAt !== null) {
-      return { state: 'none', reasons: ['its files are no longer kept'] }
+      return {
+        files: 'released',
+        recovery: { state: 'none', reasons: ['its files are no longer kept'] }
+      }
     }
     const reasons = row.unsavedReason === null ? [] : [row.unsavedReason]
     const held = row.tree !== null && (await isTreeHeld(row.tree))
@@ -268,21 +417,38 @@ export class LoopCheckpoints {
         reasons.push(`the saved copy of ${path} is missing`)
       }
     }
+    const isMissing = (row.tree !== null && !held) || saved < (row.outputs?.files.length ?? 0)
     if (loop.workspaceKind === 'folder' && row.outputs) {
       reasons.push('only the named outputs are kept; other files in this folder are not')
     }
     const state = !held && saved === 0 ? 'none' : reasons.length > 0 ? 'partial' : 'full'
-    return { state, reasons }
+    const isIncomplete = row.unsavedReason !== null || state === 'none'
+    return {
+      files: isMissing ? 'missing' : isIncomplete ? 'incomplete' : 'kept',
+      recovery: { state, reasons }
+    }
   }
 
   private groups(rows: readonly StoredCheckpoint[]): StoredCheckpoint[][] {
     return [...Map.groupBy(rows, (row) => `${row.objectiveRevision} ${row.scope}`).values()]
   }
 
-  private async releaseOld(loop: StoredLoop): Promise<void> {
+  private hasFilesOutside(loopId: string, keep: ReadonlySet<number>): boolean {
+    return this.deps.store.list(loopId).some((row) => row.releasedAt === null && !keep.has(row.seq))
+  }
+
+  private async releaseOld(loopId: string): Promise<void> {
+    // read when its turn comes, because a choice may have been made while it waited
+    const loop = this.deps.loops.getLoop(loopId)
+    if (!loop) {
+      return
+    }
     const rows = this.deps.store.list(loop.id)
     const current = rows.filter((row) => row.objectiveRevision === loop.objective?.revision)
-    const keep = new Set(rows.slice(-RECENT_CHECKPOINTS_KEPT).map(({ seq }) => seq))
+    const keep = new Set([
+      ...rows.slice(-RECENT_CHECKPOINTS_KEPT).map(({ seq }) => seq),
+      ...this.results.wantedCheckpoints(loop)
+    ])
     for (const group of this.groups(current)) {
       const { baseline, best } = checkpointRoles(group)
       for (const row of [baseline, best]) {
@@ -291,7 +457,7 @@ export class LoopCheckpoints {
         }
       }
     }
-    if (rows.some((row) => row.releasedAt === null && !keep.has(row.seq))) {
+    if (this.hasFilesOutside(loop.id, keep)) {
       await this.release(loop.id, keep, this.deps.store.listRestores(loop.id))
     }
   }
@@ -317,5 +483,6 @@ export class LoopCheckpoints {
     }
     // last, so a release that failed part-way is tried again
     this.deps.store.release(loopId, keep)
+    this.results.forget(loopId)
   }
 }

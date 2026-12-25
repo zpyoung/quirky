@@ -99,3 +99,45 @@ it('keeps, edits and removes the comparison of an Improve goal', () => {
   ).toEqual(new Set(['rubricChecks']))
   expect(objectiveOf({ kind: 'none' })).not.toHaveProperty('comparison')
 })
+
+const measured = { metricCommand: 'bench', metricUnit: 'ms' }
+const improve = { ...measured, goal: 'improve', minimumChange: '5' } as const
+const maintain = { ...measured, goal: 'maintain', healthyMax: '200' } as const
+
+it.each<[string, Partial<AdaptiveDraft>, string[]]>([
+  ['an empty Complete goal', {}, ['checks']],
+  ['an empty Improve goal', { goal: 'improve' }, ['metricCommand', 'metricUnit', 'minimumChange']],
+  ['a long unit', { ...improve, metricUnit: 'm'.repeat(41) }, ['metricUnit']],
+  ['no agreeing reading', { ...improve, confirmReadings: '0' }, ['confirmReadings']],
+  ['too many readings', { ...improve, confirmReadings: '11' }, ['confirmReadings']],
+  ['half a reading', { ...improve, confirmReadings: '1.5' }, ['confirmReadings']],
+  ['a change of nothing', { ...improve, minimumChange: '0' }, ['minimumChange']],
+  ['a change without end', { ...improve, minimumChange: 'Infinity' }, ['minimumChange']],
+  ['a target in words', { ...improve, target: 'fast' }, ['target']],
+  ['a watch without bounds', { ...maintain, healthyMax: '' }, ['healthy']],
+  ['bounds the wrong way round', { ...maintain, healthyMin: '300' }, ['healthy']],
+  ['a bound in words', { ...maintain, healthyMin: 'low' }, ['healthy']],
+  ['a watch that never samples', { ...maintain, sampleEveryMinutes: '' }, ['sampleEveryMinutes']],
+  [
+    'a sample every half minute',
+    { ...maintain, sampleEveryMinutes: '0.5' },
+    ['sampleEveryMinutes']
+  ],
+  ['too many healthy samples', { ...maintain, recoverySamples: '101' }, ['recoverySamples']],
+  [
+    'reserves that keep nothing back',
+    { ...improve, finalCheckCostUsd: '0', finalCheckMinutes: '-1' },
+    ['finalCheckCostUsd', 'finalCheckMinutes']
+  ],
+  [
+    'every wrong field at once',
+    { ...maintain, metricUnit: '', healthyMax: 'x', recoverySamples: '0', finalCheckMinutes: 'x' },
+    ['metricUnit', 'healthy', 'recoverySamples', 'finalCheckMinutes']
+  ]
+])('marks the fields of %s', (_name, fields, expected) => {
+  const built = adaptiveConfigFromDraft(
+    { ...createAdaptiveDraft(), enabled: true, ...fields },
+    { isQueue: false, stored: {} }
+  )
+  expect('errors' in built && [...built.errors].toSorted()).toEqual(expected.toSorted())
+})

@@ -1,5 +1,8 @@
 import type { InboxItem } from '../../../src/shared/avatar/avatar-types'
-import type { NeedsYouResolution } from '../../../src/shared/needs-you/needs-you-types'
+import type {
+  NeedsYouItem,
+  NeedsYouResolution
+} from '../../../src/shared/needs-you/needs-you-types'
 import { needsYouOriginNames } from '../../../src/shared/needs-you/needs-you-origin'
 
 const MINUTE_MS = 60_000
@@ -46,7 +49,7 @@ export function originParts(item: Pick<InboxItem, 'kind' | 'origin'>): string[] 
 
 const SURFACE_PHRASES = {
   desktop: 'on your desktop',
-  phone: 'on this phone',
+  phone: 'on a phone',
   terminal: 'in the terminal',
   chat: 'in the chat'
 } as const
@@ -69,4 +72,25 @@ export function resolutionSummary(resolution: NeedsYouResolution | null | undefi
     case 'source':
       return resolution.reason === 'timed-out' ? 'It timed out' : 'Its source withdrew it'
   }
+}
+
+/** Set only while an answer waits for its plugin; `unconfirmed` is normal and says nothing. */
+export function pickupNote(item: Pick<NeedsYouItem, 'answerDelivery' | 'origin'>): string | null {
+  if (item.answerDelivery !== 'pending') {
+    return null
+  }
+  const plugin = item.origin?.workspaceLabel?.trim() || 'the plugin'
+  return `Waiting for ${plugin} to pick it up.`
+}
+
+/** For the answer this phone just sent; an ended row may be quoting someone else's. */
+export function deliveryNote(
+  item: Pick<NeedsYouItem, 'answerDelivery' | 'resolution' | 'origin'>
+): string | null {
+  const waiting = pickupNote(item)
+  if (waiting === null) {
+    return null
+  }
+  const label = item.resolution?.answerLabel
+  return `${label ? `Sent “${label}”.` : 'Sent.'} ${waiting}`
 }

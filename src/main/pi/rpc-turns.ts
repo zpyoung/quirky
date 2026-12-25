@@ -49,6 +49,8 @@ export class PiRpcTurns {
   private turn = 0
   private active?: string
   private origin: TurnOrigin = 'undecided'
+  /** The open turn is a command that has started no agent run so far. */
+  private commandOnly = false
   private readonly agentName: string
   private settling = false
   /** Pi said the open turn's run is over: the turn ends unless that same run goes on. */
@@ -56,7 +58,9 @@ export class PiRpcTurns {
   /** A send written after the run settled, which Pi has not answered yet. */
   private sendUnanswered = false
   private compacting = false
-  private stopped = false
+  /** Aborted when a person stops the open turn; each turn gets its own. */
+  private stopping = new AbortController()
+  private takenAt: number | null = null
   private ended = false
   private failure?: string
   private lastStopReason?: string
@@ -85,8 +89,8 @@ export class PiRpcTurns {
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
       failed: deps.failed,
-      accepted: (id, at) => {
-        this.open(at, 'send')
+      accepted: (id, at, commandOnly) => {
+        this.open(at, 'send', commandOnly)
         // A command answered during a turn it didn't start must not claim that turn.
         const join = this.origin === 'send' ? {} : { join: { turn: `handled:${id}` } }
         this.deps.lane.apply([
@@ -117,6 +121,17 @@ export class PiRpcTurns {
 
   get holdsDispatch(): boolean {
     return this.delivery.holdsDispatch
+  }
+  /** Tells of a stop at once, which Pi answers only when its own hooks are done. */
+  get stopSignal(): AbortSignal {
+    return this.stopping.signal
+  }
+  /** When Pi last took a message of the person, mid-turn ones included. */
+  get messageTakenAt(): number | null {
+    return this.takenAt
+  }
+  private get stopped(): boolean {
+    return this.stopping.signal.aborted
   }
   get working(): boolean {
     return this.active !== undefined
@@ -156,6 +171,7 @@ export class PiRpcTurns {
         }
         this.touch()
         this.open(at)
+        this.commandStartedRun()
         return
       case 'message_start':
       case 'message_update':
@@ -245,7 +261,7 @@ export class PiRpcTurns {
   }
 
   stop(): void {
-    this.stopped = true
+    this.stopping.abort()
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
@@ -255,11 +271,12 @@ export class PiRpcTurns {
     this.deps.lane.beginCommand(command)
     this.active = command.turnId
     this.origin = 'send'
+    this.commandOnly = false
     this.runSettled = false
     this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
-    this.stopped = false
+    this.stopping = new AbortController()
     this.revision++
   }
 
@@ -284,24 +301,35 @@ export class PiRpcTurns {
     this.delivery.end()
   }
 
-  private open(at: number, origin: TurnOrigin = 'undecided'): void {
+  private open(at: number, origin: TurnOrigin = 'undecided', commandOnly = false): void {
     if (this.active) {
       return
     }
     this.active = `run:${this.deps.generation}:${++this.turn}`
     this.origin = origin
+    this.commandOnly = commandOnly
     this.settling = false
     this.runSettled = false
     this.sendUnanswered = false
     this.failure = undefined
     this.lastStopReason = undefined
-    this.stopped = false
-    this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
+    this.stopping = new AbortController()
+    this.deps.lane.apply([
+      { type: 'turn.open', turn: this.active, at, ...(commandOnly ? { commandOnly } : {}) }
+    ])
+  }
+
+  private commandStartedRun(): void {
+    if (this.active && this.commandOnly) {
+      this.commandOnly = false
+      this.deps.lane.apply([{ type: 'turn.revise', turn: this.active, commandOnly: false }])
+    }
   }
 
   /** A run's first user or custom message says whose turn it is; a later user message consumes the
    *  next waiting send, which first ends a turn the agent started. */
   private userMessage(at: number): void {
+    this.takenAt = at
     if (this.active && this.origin === 'undecided') {
       if (!this.delivery.awaitsEcho) {
         this.markSelfStarted()

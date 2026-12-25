@@ -2,6 +2,7 @@ import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
+import { assertRpcLaunchPermissionMode } from '../../agent-launch-permission-admission'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import {
   LoopBindTabParamsSchema,
@@ -27,12 +28,13 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.create,
     permission: 'workspace',
     params: LoopCreateParamsSchema,
-    handler: (params, { runtime }) => {
+    handler: (params, context) => {
       const { agent } = params
       if (!isTuiAgent(agent)) {
         throw new InvalidArgumentError('Unsupported loop agent')
       }
-      return requireLoopService(runtime).create({ ...params, agent })
+      assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
+      return requireLoopService(context.runtime).create({ ...params, agent })
     }
   }),
   defineMethod({

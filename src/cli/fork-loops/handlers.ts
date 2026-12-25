@@ -478,8 +478,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const goal = await readGoalSettings(flags, capabilities, {
       cwd,
       isQueue: config.promptSource.kind === 'queue',
-      current: config,
-      currentBudget: config.budget
+      current: config
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)

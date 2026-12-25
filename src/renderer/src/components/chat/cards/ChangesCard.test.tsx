@@ -13,6 +13,7 @@ import {
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
 import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
 import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunks'
+import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../../../shared/verification-checklist'
 import { ChatTurnEnvContext, type ChatTurnEnv } from '../turn/chat-turn-env'
 import {
   EMPTY_TURN_CHANGES_TAB_VIEW,
@@ -57,6 +58,7 @@ type Options = {
   review?: Partial<TurnChangesReview> | null
   source?: AgentJournalTurnChangesItem['source']
   canRevert?: boolean
+  canCheck?: boolean
   env?: Partial<ChatTurnEnv>
 }
 
@@ -75,6 +77,7 @@ function show(options: Options = {}): {
   fakeHost.start({
     capabilities: [
       AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+      ...(options.canCheck ? [AGENT_SESSION_CHECKLIST_CAPABILITY] : []),
       ...(options.canRevert === false ? [] : [AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY])
     ],
     answer: (method) =>
@@ -162,6 +165,21 @@ describe('ChangesCard without a review', () => {
     fireEvent.click(button('Send 1 comment to agent'))
 
     expect(onSendComments).toHaveBeenCalledWith(expect.stringContaining('why 200?'))
+  })
+})
+
+const OLDER_HOST = 'This host’s Quirky is older and can’t check these changes.'
+
+describe('ChangesCard beside a host that may not judge checks', () => {
+  it('says so when the host is too old', async () => {
+    show()
+    await expect(screen.findByText(OLDER_HOST)).resolves.toBeInTheDocument()
+  })
+
+  it('says nothing when the host can', async () => {
+    show({ canCheck: true })
+    await waitFor(() => expect(button(/2 files changed/)).toBeInTheDocument())
+    expect(screen.queryByText(OLDER_HOST)).toBeNull()
   })
 })
 

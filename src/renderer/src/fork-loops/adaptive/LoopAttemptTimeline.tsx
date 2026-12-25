@@ -8,6 +8,7 @@ import type {
   LoopAttemptObservation
 } from '../../../../shared/fork-loops/loop-attempt'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_ACTION } from '../../../../shared/fork-loops/loop-attempt-action'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import type {
   LoopAttemptFinding,
@@ -125,27 +126,26 @@ function Finding({ finding }: { finding: LoopAttemptFinding }): React.JSX.Elemen
   )
 }
 
-const PAUSED = 'paused: '
-
 /** What the loop did next. The host records it in English, so known actions are worded here. */
 function actionText(action: string | null): string {
   switch (action) {
     case null:
       return translate('fork.loops.adaptive.attempts.action.none', 'Nothing yet')
-    case 'completed the loop':
+    case LOOP_ATTEMPT_ACTION.completed:
       return translate('fork.loops.adaptive.evidence.action.succeeded', 'Finished the loop')
-    case 'finished the queue item':
+    case LOOP_ATTEMPT_ACTION.itemFinished:
       return translate(
         'fork.loops.adaptive.evidence.action.itemSucceeded',
         'Accepted the queue item'
       )
-    case 'retried after a crash':
+    case LOOP_ATTEMPT_ACTION.retried:
       return translate('fork.loops.adaptive.attempts.action.retried', 'Retried after a crash')
-    case 'started another attempt':
+    case LOOP_ATTEMPT_ACTION.continued:
       return translate('fork.loops.adaptive.evidence.action.iterating', 'Started another iteration')
   }
-  const reason = action.startsWith(PAUSED)
-    ? PauseReasonSchema.safeParse(action.slice(PAUSED.length)).data
+  const { pausedPrefix } = LOOP_ATTEMPT_ACTION
+  const reason = action.startsWith(pausedPrefix)
+    ? PauseReasonSchema.safeParse(action.slice(pausedPrefix.length)).data
     : undefined
   return reason
     ? translate('fork.loops.adaptive.attempts.action.paused', 'Paused. {{reason}}', {
@@ -316,9 +316,13 @@ function AttemptReport({
       )}
       {omitted > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {translate('fork.loops.adaptive.attempts.omitted', '{{count}} older attempts not shown', {
-            count: omitted
-          })}
+          {omitted === 1
+            ? translate('fork.loops.adaptive.attempts.omitted_one', '1 older attempt not shown')
+            : translate(
+                'fork.loops.adaptive.attempts.omitted_other',
+                '{{count}} older attempts not shown',
+                { count: omitted }
+              )}
         </p>
       ) : null}
     </>

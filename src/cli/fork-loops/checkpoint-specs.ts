@@ -11,9 +11,23 @@ export const LOOP_CHECKPOINT_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['loop-id'],
     notes: [
       'Lists the baseline, the best verified result and the latest state, with what each measured and whether its files can still be restored.',
+      'A goal with trade-offs also compares the results on every number, with the reason a result is out and the question that is left for you.',
       'Effects are things restoring files cannot undo, such as a commit or a deployment.'
     ],
     examples: [`quirky loop checkpoints ${EXAMPLE_LOOP}`]
+  },
+  {
+    path: ['loop', 'choose'],
+    summary: "Pick which of a loop's results you prefer",
+    usage: 'quirky loop choose <loopId> (<checkpoint> | --clear) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'loop-id', 'checkpoint', 'clear'],
+    booleanFlags: ['clear'],
+    positionalArgs: ['loop-id', 'checkpoint'],
+    notes: [
+      "It keeps that result's files until you choose another or use --clear. It changes nothing in the workspace; use loop restore for that.",
+      "A loop's own terminal can't do it."
+    ],
+    examples: [`quirky loop choose ${EXAMPLE_LOOP} 2`, `quirky loop choose ${EXAMPLE_LOOP} --clear`]
   },
   {
     path: ['loop', 'restore'],

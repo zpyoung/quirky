@@ -32,6 +32,10 @@ function workspaceInput(
   if (stage.gate.kind === 'evidence' && stage.gate.check === 'draft-pr-open') {
     return unavailableInput('review_state_unbound')
   }
+  return contentInput(state, base)
+}
+
+function contentInput(state: ExecutionSnapshotStateResult, base: string | null): CheckInput {
   if (state.state === 'unavailable') {
     return unavailableInput(state.reason)
   }
@@ -45,6 +49,12 @@ function workspaceInput(
     return unavailableInput('dirty_content_unknown')
   }
   return { kind: 'git-worktree', base, head: state.headOid, changes: 'clean' }
+}
+
+/** Why no check could name what a workspace holds, or null for a clean commit. */
+export function unconfirmedReason(state: ExecutionSnapshotStateResult): string | null {
+  const input = contentInput(state, null)
+  return input.kind === 'unavailable' ? input.reason : null
 }
 
 function baseOid(stage: PipelineStage, stageState: StageRunState, memberKey: string) {

@@ -229,6 +229,12 @@
         "consumers": ["quirky.issues", "quirky.workstreams"]
       },
       {
+        "name": "operations.get",
+        "version": 2,
+        "handler": "provide.operations.get.v2",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
         "name": "runs.preflight",
         "version": 1,
         "handler": "provide.runs.preflight",
@@ -509,7 +515,8 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.startWorker", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
-      { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 }
+      { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 }
     ]
   }
 }

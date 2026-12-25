@@ -71,6 +71,22 @@ describe('summarizeWorktreeLoops', () => {
     expect(summary?.primary.id).toBe('recent')
   })
 
+  it('says that a result has to be chosen only while there is one to choose', () => {
+    const asks = (options: number) =>
+      summarizeWorktreeLoops(
+        [
+          loop({
+            id: 'a',
+            state: 'completed',
+            resultQuestion: { reason: 'choice_no_longer_valid', options }
+          })
+        ],
+        'repo::/wt'
+      )?.primary
+    expect(asks(2)).toMatchObject({ asksForResult: true })
+    expect(asks(0)).not.toHaveProperty('asksForResult')
+  })
+
   it('takes the most recently updated of several live loops', () => {
     const summary = summarizeWorktreeLoops(
       [loop({ id: 'first', state: 'needs-you' }), loop({ id: 'second', state: 'running' })],

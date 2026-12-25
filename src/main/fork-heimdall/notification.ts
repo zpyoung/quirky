@@ -1,6 +1,6 @@
 import * as electron from 'electron'
 import type { WatcherDetail } from '../../shared/fork-heimdall/fleet-types'
-import type { TerminalEntry } from '../../shared/fork-heimdall/ledger-types'
+import type { KernelAction, TerminalEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import { OBJECTIVE_BAR_REACHED_PREDICATE_ID } from '../../shared/fork-heimdall-objective/stop-policy'
 import {
@@ -16,6 +16,7 @@ import {
 } from '../avatar/avatar-offer-inputs'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
 import type { Store } from '../persistence'
+import { approvalScopeText } from './approval-scope-text'
 
 export type WatcherNotificationPublication = 'seed' | 'live' | 'replay'
 
@@ -161,12 +162,12 @@ function watcherNotificationRequest(
 export function notifyWatcherApproval(
   store: Pick<Store, 'getSettings'>,
   enrollment: WatcherEnrollment,
-  actionKind: string,
+  action: KernelAction,
   escalationId: string
 ): void {
   const title = 'Watcher approval requested'
-  const body = `${actionKind} is waiting for approval`
-  const notificationId = `approval:${enrollment.watcherId}:${actionKind}`
+  const body = `${action.kind} is waiting for approval`
+  const notificationId = `approval:${enrollment.watcherId}:${action.kind}`
   const offered = offerToAvatar(
     heimdallApprovalOfferInput(
       {
@@ -175,7 +176,7 @@ export function notifyWatcherApproval(
         repoId: enrollment.repoId,
         worktreeId: enrollment.worktreeId
       },
-      { title, body },
+      { title, body, context: approvalScopeText(action) },
       watcherNotificationRequest(enrollment, notificationId)
     )
   )

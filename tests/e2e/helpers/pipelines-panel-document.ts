@@ -12,6 +12,7 @@ export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restor
     'locales',
     'test-commands-view',
     'stage-handoff-view',
+    'stage-wait-view',
     'run-detail-view',
     'replay-content-view',
     'definition-changes-view',

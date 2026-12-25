@@ -28,6 +28,8 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
   /** What each started session was told, in order. */
   readonly prompts: string[] = []
   readonly sends: { sessionId: string; text: string }[] = []
+  /** The prompt each session was launched with, by session id. */
+  readonly launchPrompts = new Map<string, string>()
   /** Requests that reached the provider boundary, whether or not they started anything. */
   launchRequests = 0
   sendRequests = 0
@@ -84,6 +86,9 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
       open: true,
       state: 'idle'
     })
+    if (params.prompt) {
+      this.launchPrompts.set(sessionId, params.prompt.text)
+    }
     await this.boundaries.cross('agent.launchReplay performed')
     row.settled = true
     return this.started(sessionId, params.target.worktree)

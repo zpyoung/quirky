@@ -1,0 +1,613 @@
+{
+  "piBoltVersion": "1.5.0",
+  "piVersion": "1.10.0",
+  "platform": "linux-x64",
+  "model": "stand-in",
+  "notMeasured": [
+    "which tool a real model picks, and how often it picks wrong",
+    "whether a real model finishes a task as well with fewer tools",
+    "tokens and cache reads as a provider bills them"
+  ],
+  "tasks": [
+    {
+      "provider": "sends the whole request again",
+      "task": "no task chosen",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23734,
+        "reusableBytes": 15103,
+        "newBytes": 7881,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 8075,
+          "toolBytes": 4995,
+          "promptBytes": 2894
+        },
+        "allRequestBytes": 24964,
+        "reusableBytes": 15921,
+        "newBytes": 8290,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "explore",
+      "everyTool": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 32138,
+        "reusableBytes": 22984,
+        "newBytes": 8094,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 5379,
+          "toolBytes": 2893,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 22994,
+        "reusableBytes": 16132,
+        "newBytes": 5810,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "edit",
+      "everyTool": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 32332,
+        "reusableBytes": 23061,
+        "newBytes": 8211,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7432,
+          "toolBytes": 4491,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 31400,
+        "reusableBytes": 22362,
+        "newBytes": 7978,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "verify",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23728,
+        "reusableBytes": 15105,
+        "newBytes": 7873,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5336,
+          "toolBytes": 2769,
+          "promptBytes": 2381
+        },
+        "allRequestBytes": 16741,
+        "reusableBytes": 10451,
+        "newBytes": 5546,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "review",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23744,
+        "reusableBytes": 15113,
+        "newBytes": 7881,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5379,
+          "toolBytes": 2893,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 16886,
+        "reusableBytes": 10545,
+        "newBytes": 5597,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "edit, then a command that was held back",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23900,
+        "reusableBytes": 15190,
+        "newBytes": 7960,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7432,
+          "toolBytes": 4491,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 32845,
+        "reusableBytes": 15634,
+        "newBytes": 16149,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "edit, then a held-back command the first search misses",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23900,
+        "reusableBytes": 15190,
+        "newBytes": 7960,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 5,
+        "firstRequest": {
+          "bytes": 7432,
+          "toolBytes": 4491,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 42173,
+        "reusableBytes": 23635,
+        "newBytes": 17136,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "explore, edit, then verify in one chat",
+      "everyTool": {
+        "requests": 7,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 58375,
+        "reusableBytes": 47615,
+        "newBytes": 8590,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 7,
+        "firstRequest": {
+          "bytes": 5379,
+          "toolBytes": 2893,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 46393,
+        "reusableBytes": 24328,
+        "newBytes": 19905,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "ten questions while exploring",
+      "everyTool": {
+        "requests": 20,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 189082,
+        "reusableBytes": 168523,
+        "newBytes": 10459,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 20,
+        "firstRequest": {
+          "bytes": 5379,
+          "toolBytes": 2893,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 143362,
+        "reusableBytes": 125127,
+        "newBytes": 8175,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "read a granted issue",
+      "everyTool": {
+        "requests": 1,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 7665,
+        "reusableBytes": 0,
+        "newBytes": 7445,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5379,
+          "toolBytes": 2893,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 18478,
+        "reusableBytes": 8997,
+        "newBytes": 8733,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "no task chosen",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24319,
+        "reusableBytes": 15491,
+        "newBytes": 8075,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 8270,
+          "toolBytes": 5190,
+          "promptBytes": 2894
+        },
+        "allRequestBytes": 25549,
+        "reusableBytes": 16309,
+        "newBytes": 8484,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "explore",
+      "everyTool": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 32918,
+        "reusableBytes": 23566,
+        "newBytes": 8288,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 5574,
+          "toolBytes": 3088,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 23774,
+        "reusableBytes": 16714,
+        "newBytes": 6004,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "edit",
+      "everyTool": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 33112,
+        "reusableBytes": 23643,
+        "newBytes": 8405,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7627,
+          "toolBytes": 4686,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 32180,
+        "reusableBytes": 22944,
+        "newBytes": 8172,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "verify",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24313,
+        "reusableBytes": 15493,
+        "newBytes": 8067,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5531,
+          "toolBytes": 2964,
+          "promptBytes": 2381
+        },
+        "allRequestBytes": 17326,
+        "reusableBytes": 10839,
+        "newBytes": 5740,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "review",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24329,
+        "reusableBytes": 15501,
+        "newBytes": 8075,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5574,
+          "toolBytes": 3088,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 17471,
+        "reusableBytes": 10933,
+        "newBytes": 5791,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "edit, then a command that was held back",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24485,
+        "reusableBytes": 15578,
+        "newBytes": 8154,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 4,
+        "firstRequest": {
+          "bytes": 7627,
+          "toolBytes": 4686,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 36591,
+        "reusableBytes": 17505,
+        "newBytes": 18020,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "edit, then a held-back command the first search misses",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24485,
+        "reusableBytes": 15578,
+        "newBytes": 8154,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 5,
+        "firstRequest": {
+          "bytes": 7627,
+          "toolBytes": 4686,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 46114,
+        "reusableBytes": 25700,
+        "newBytes": 19007,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "explore, edit, then verify in one chat",
+      "everyTool": {
+        "requests": 7,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 59740,
+        "reusableBytes": 48779,
+        "newBytes": 8784,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 7,
+        "firstRequest": {
+          "bytes": 5574,
+          "toolBytes": 3088,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 54888,
+        "reusableBytes": 28669,
+        "newBytes": 24052,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "ten questions while exploring",
+      "everyTool": {
+        "requests": 20,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 192982,
+        "reusableBytes": 172209,
+        "newBytes": 10653,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 20,
+        "firstRequest": {
+          "bytes": 5574,
+          "toolBytes": 3088,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 147262,
+        "reusableBytes": 128813,
+        "newBytes": 8369,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "read a granted issue",
+      "everyTool": {
+        "requests": 1,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 7860,
+        "reusableBytes": 0,
+        "newBytes": 7639,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 5574,
+          "toolBytes": 3088,
+          "promptBytes": 2300
+        },
+        "allRequestBytes": 19411,
+        "reusableBytes": 11871,
+        "newBytes": 6793,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      }
+    }
+  ]
+}
