@@ -33,11 +33,34 @@ Any message gets a practice reply. A message that starts with `plan:` picks the 
 | `plan: stream`                 | Answers slowly, so there is time to steer, queue or stop |
 | `plan: edit:first`             | Makes one edit in the session folder                     |
 | `plan: edit:first \| edit:two` | Makes two edits, one after the other                     |
+| `plan: wait:600 \| edit:later` | Waits ten minutes, then makes an edit                    |
 | `plan:`                        | Ends the plan, and gets a practice reply                 |
 
-Stop the worker's process while one of these runs, then send another message. The work goes on where it
+Stop the worker's process, or Quirky itself, while one of these runs. The work goes on by itself where it
 was, and nothing is sent or edited twice. If the worker died during an edit, nobody can tell whether the
 edit happened. The chat then asks you, and every later edit waits for your answer.
+
+## When it goes on by itself
+
+Saved work needs no open window and no message. Quirky starts the worker again when its computer has Quirky
+running and a wait is over, a worker died, or Quirky itself restarted.
+
+- **A chat that only waits uses no process.** After the usual idle time Quirky ends its worker, and the chat says
+  until when it waits. A wait that ends while the computer sleeps or Quirky is closed is taken up afterwards, once.
+- **A worker that keeps dying is not started forever.** After three starts in a row, spread over about
+  three minutes, the chat says so and waits for a message.
+- **Stop stays stopped, and a closed chat stays closed.** Neither goes on until you send a message.
+- **Model work follows the approval.** A model that isn't approved for unattended work isn't asked by itself. That
+  chat goes on with your next message.
+
+## When it refuses
+
+The chat says why, nothing in the saved session changes, and Quirky doesn't try again by itself:
+
+- The plugin is older than the one that saved the chat, or lacks a kind of task the chat still has to run. Update
+  the plugin, then send a message.
+- Another computer, profile or chat saved the session, or a newer worker has it.
+- The disk is full, read-only or damaged. Fix that, then send a message.
 
 ## Use an AI model
 

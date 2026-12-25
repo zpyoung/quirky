@@ -83,6 +83,41 @@ confirming the Stop. One that the stopped worker had already begun is not counte
 5. **A saved Stop**, applied after opening and before resuming. It also withdraws any earlier message that turns
    out never to have arrived.
 
+## Who owns a session, and what wakes it
+
+The guards above protect one worker's session file. The host adds the rest. **Observed**: a
+[script](../../config/scripts/pi-durable-prototype/run-ownership-cases.mjs) runs Quirky's real host code and the
+shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at ten points: around
+the save of a message, during a model request, around an edit and its receipt, around a Stop, and around a wake. The [last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
+
+| What happens                                           | Result                                                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Either process dies at any of the ten points           | One transcript, one worker, each edit once, and every message accepted or rejected by its own id          |
+| Two hosts open one chat                                | One worker at a time. The first host's late rows are refused, and it doesn't take the chat back by itself |
+| A worker wakes after another replaced it               | Its next commit fails inside its own transaction, also when the lock file is gone                         |
+| The host's lease runs out                              | The running worker is left alone while its host lives, and is taken over once that host is dead           |
+| The host doesn't answer                                | The client gets no answer. Asking again with the same id sends nothing twice                              |
+| A newer schema, a newer or unknown task, an old plugin | Refused with the reason. The session file keeps its digest                                                |
+| No room on the disk                                    | The chat says so and stops. It goes on with the next message once there is room                           |
+| A chat waits and nobody has it open                    | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between          |
+
+How it does that:
+
+1. **Identity.** The host names itself, its profile, the agent, the chat and the conversation. The worker saves that in
+   the session file and refuses any other.
+2. **Generation.** Each worker takes the next number in the session file, and every later transaction checks it. The
+   host's own fence travels with it, so a host that lost the chat can't start a worker for it either.
+3. **Proof of exit.** A worker writes down its process id and start time. The next start sees that process gone, or
+   ends it by both, before another opens the file.
+4. **Paused opening.** The versions, tasks and owner are checked read-only first. Then the saved Stop is applied, the
+   host settles its messages against what the worker saved, and only then the work resumes.
+5. **Schedule.** The worker saves whether it has work now, later or not at all. It says so before the commit that adds
+   work, so a crash can only make it say too much. The host reads that file at startup, four chats at a time.
+
+An upgrade of the library's own schema keeps a copy of the old file beside the new one. No such upgrade has
+happened yet, so nothing has tested it. Two hosts on one data folder don't happen in the app, which allows one per
+profile. The script starts them that way on purpose.
+
 ## ACP compared with a narrow adapter
 
 The ACP column is Quirky's real ACP adapter, process owner and chat journal, driving a bridge as they
@@ -176,8 +211,8 @@ A real provider would bill the repeated request. The library's default wait befo
   its exact id.
 - While one owner holds the lock, an id that isn't in the database was not delivered.
 - Parked work uses almost no CPU and resumes in well under a second. It is not free: each parked session holds a
-  worker of about 50 MB on Node, or 110 MB on Electron. Stopping the worker while it is parked would avoid that, but
-  something else then has to start it when the result arrives.
+  worker of about 50 MB on Node, or 110 MB on Electron, until the host's idle check ends it. The host then starts it
+  when it is due.
 - Unsafe tools are never rerun by the library itself.
 - Pi-Bolt is untouched. The worker shares no code, state or fixture with it.
 
@@ -244,7 +279,7 @@ go on with it.
 
 ## Not tested
 
-- **Power loss, host crash or disk failure.** Only the process was killed. The library uses SQLite with
+- **Power loss or a kernel crash.** Only processes were killed, and a full disk was a limit on the file's size. The library uses SQLite with
   `synchronous = NORMAL`, so its newest commits can be lost when power fails (**Read**).
 - **Processes a tool started.** They can outlive a killed worker and finish later. The prototype's tools run
   inside the worker, so an absent receipt was final here. With a real shell it might not be.
@@ -262,8 +297,11 @@ go on with it.
 ```sh
 npm ci --ignore-scripts --prefix plugins/pi-durable
 node config/scripts/pi-durable-prototype/run-recovery-cases.mjs --out /tmp/pi-durable/recovery.json
+node config/scripts/pi-durable-prototype/run-ownership-cases.mjs --out /tmp/pi-durable/ownership.json
 node config/scripts/pi-durable-prototype/measure-runtime.mjs --out /tmp/pi-durable/measurements.json
 ```
+
+The ownership cases need the app's packages too, and take about three minutes. `--only` picks some by name.
 
 `node plugins/pi-durable/build-worker.mjs --check` proves that the shipped file is what its sources build.
 

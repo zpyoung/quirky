@@ -424,6 +424,16 @@ const REFUSALS = [
     'Update the plugin to go on'
   ),
   refusal(
+    'the saved session is one of another profile',
+    (database) => {
+      const { identity } = database.prepare('SELECT identity FROM quirky_owner').get()
+      const claim = database.prepare('UPDATE quirky_owner SET identity = ?')
+      claim.run(JSON.stringify({ ...JSON.parse(identity), profile: 'another-profile' }))
+      return (again) => again.prepare('UPDATE quirky_owner SET identity = ?').run(identity)
+    },
+    'belongs to another chat, profile or computer'
+  ),
+  refusal(
     'the plugin was replaced by a release from before owners',
     () => null,
     'saved by a newer version of the Pi Durable plugin than 0.1.1',
