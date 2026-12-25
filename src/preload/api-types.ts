@@ -4,6 +4,7 @@ import type { AskRegistryEvent } from '../shared/fork-ask-question-tool/ask-ques
 import type { ClaudeSuppressionVerdict } from '../shared/fork-ask-question-tool/claude-suppression-verdict'
 import type { HeimdallApi } from '../shared/fork-heimdall/api'
 import type { AdaptiveLoopApi } from '../shared/fork-loops/adaptive-loop-api'
+import type { LoopCheckpointApi } from '../shared/fork-loops/loop-checkpoint-api'
 import type { LoopsApi } from '../shared/fork-loops/api'
 import type { HostedReviewAgentApi } from '../shared/fork-hosted-review-sitter/api'
 import type {
@@ -183,7 +184,7 @@ export type PreloadApi = {
   agentStatus: AgentStatusApi
   asks: AskApi
   heimdall: HeimdallApi
-  loops: LoopsApi & AdaptiveLoopApi
+  loops: LoopsApi & AdaptiveLoopApi & LoopCheckpointApi
   hostedReviewAgent: HostedReviewAgentApi
   mobile: MobileApi
   speech: SpeechApi

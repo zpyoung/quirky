@@ -11,5 +11,7 @@ export const LOOPS_DECISIONS_RUNTIME_CAPABILITY = 'loops.decisions.v1' as const
 export const LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY = 'loops.objective-draft.v1' as const
 /** The host keeps checkpoints and serves `LOOP_CHECKPOINT_CHANNELS`; older hosts reject both. */
 export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as const
+/** The host measures trade-offs, compares results and serves `loops:chooseCheckpoint`. */
+export const LOOPS_TRADEOFFS_RUNTIME_CAPABILITY = 'loops.tradeoffs.v1' as const
 /** The host knows `config.flowQueries`; older hosts reject the key, so send it only here. */
 export const LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY = 'loops.flow-queries.v1' as const

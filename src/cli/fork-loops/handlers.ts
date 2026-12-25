@@ -3,7 +3,6 @@ import {
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
-import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
 import {
   defaultSessionPolicyForPreset,
   type LoopConfig,
@@ -25,12 +24,11 @@ import {
 } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
-import { readAdaptiveOptions, withoutDoneFlags, type LoopGoalSource } from './adaptive-options'
+import { withoutDoneFlags } from './adaptive-options'
 import { LOOP_BUDGET_HANDLERS } from './budget-commands'
-import { readBudgetOptions } from './budget-options'
 import { LOOP_DECISION_HANDLERS } from './decision-commands'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
-import { assertLoopSettingsSupported } from './loop-setting-support'
+import { readGoalSettings, type GoalSettings } from './goal-settings'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 
 type Flags = Map<string, string | boolean>
@@ -50,30 +48,6 @@ async function requireLoopsCapability(context: HandlerContext): Promise<readonly
     )
   }
   return status.result.capabilities
-}
-
-type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget'>
-
-/** The goal and budget the flags ask for, refused here when the host would reject or drop a setting. */
-async function readGoalSettings(
-  flags: Flags,
-  capabilities: readonly string[],
-  source: LoopGoalSource & { currentBudget?: LoopConfig['budget'] }
-): Promise<GoalSettings> {
-  const adaptive = await readAdaptiveOptions(flags, source)
-  const requestedBudget = readBudgetOptions(flags, source.currentBudget)
-  const budget = adaptive === null && source.currentBudget ? null : requestedBudget
-  const staysAdaptive = adaptive ?? (adaptive === undefined && source.current?.adaptive)
-  if (requestedBudget && !staysAdaptive) {
-    throw invalid(BUDGET_NEEDS_ADAPTIVE)
-  }
-  const settings: GoalSettings = {
-    ...(adaptive === undefined ? {} : { adaptive }),
-    ...(budget === undefined ? {} : { budget })
-  }
-  const flowQueries = getBooleanFlag(flags, 'flow-queries')
-  assertLoopSettingsSupported({ ...settings, flowQueries }, capabilities)
-  return settings
 }
 
 export function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
@@ -412,7 +386,8 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const capabilities = await requireLoopsCapability(context)
     const goal = await readGoalSettings(context.flags, capabilities, {
       cwd: context.cwd,
-      isQueue: context.flags.get('preset') === 'queue'
+      isQueue: context.flags.get('preset') === 'queue',
+      flowQueries: getBooleanFlag(context.flags, 'flow-queries')
     })
     const draft = buildCreateDraft(goal.adaptive ? withoutDoneFlags(context.flags) : context.flags)
     const worktreeId = await resolveLoopWorktreeId(
@@ -500,7 +475,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       isQueue: config.promptSource.kind === 'queue',
       current: config,
-      currentBudget: config.budget
+      flowQueries: getBooleanFlag(flags, 'flow-queries')
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)

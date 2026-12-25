@@ -11,7 +11,7 @@ import {
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import type { FrozenPlan } from './experiment-plan'
+import type { ExperimentPlan, FrozenPlan } from './experiment-plan'
 import type { PlannedTrial } from './trial-schedule'
 
 export const trialResultSchema = z
@@ -50,6 +50,32 @@ export type TrialUsage = {
   costMicros: number | null
   costQuality: BudgetQuality
   elapsedMs: number | null
+}
+
+/** Whatever the scorer finds in the workspace, a trial that broke a limit didn't complete. */
+export function limitedResult(
+  result: TrialResult,
+  brokenLimit: 'time_limit' | 'cost_limit' | null
+): TrialResult {
+  return brokenLimit !== null && result.status === 'completed'
+    ? { ...result, status: 'timeout', failureReason: brokenLimit }
+    : result
+}
+
+/** Counts an overrun that nobody saw while the trial ran like one that was stopped. */
+export function resultWithinLimits(
+  { trialTimeoutMs, limits }: ExperimentPlan,
+  result: TrialResult,
+  { elapsedMs, costMicros }: TrialUsage
+): TrialResult {
+  return limitedResult(
+    result,
+    elapsedMs !== null && elapsedMs >= trialTimeoutMs
+      ? 'time_limit'
+      : costMicros !== null && costMicros > limits.perTrial.costMicros
+        ? 'cost_limit'
+        : null
+  )
 }
 
 /** One planned trial as the evaluator sees it. Any reason makes the result unusable. */

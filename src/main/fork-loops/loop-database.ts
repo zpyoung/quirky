@@ -56,6 +56,7 @@ import {
   LOOP_SCHEMA_V2_SQL,
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
+import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 
 /** One step per version, in order; an entry's place is its version. */
 const LOOP_MIGRATIONS = [
@@ -63,6 +64,7 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V2_SQL,
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
+  LOOP_RESULT_COMPARISON_SCHEMA_SQL,
   LOOP_FLOW_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length

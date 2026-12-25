@@ -8,6 +8,7 @@ import { ObjectiveExplanationSchema } from './adaptive-observation'
 import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
+import { LoopResultQuestionSchema } from './loop-checkpoint'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
@@ -214,6 +215,7 @@ export const LoopSnapshotSchema = z
     /** What an adaptive loop has spent, holds and has left; absent on Standard loops. */
     budget: LoopBudgetSummarySchema.optional(),
     ownerDecisions: LoopOwnerDecisionsSchema.optional(),
+    resultQuestion: LoopResultQuestionSchema.optional(),
     revisions: LoopRevisionsSchema.optional()
   })
   .strict()
@@ -231,7 +233,9 @@ export const LoopWorktreeSummarySchema = z
         iterationsCompleted: z.number().int().nonnegative(),
         maxIterations: z.number().int().min(1).optional(),
         /** Absent on Standard loops. */
-        goalStatus: AdaptiveLoopStatusSchema.optional()
+        goalStatus: AdaptiveLoopStatusSchema.optional(),
+        /** The loop's results trade off and a person has to say which one to prefer. */
+        asksForResult: z.literal(true).optional()
       })
       .strict()
   })

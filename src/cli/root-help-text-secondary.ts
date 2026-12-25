@@ -74,6 +74,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky loop decide <loopId> --decision <decisionId> (--approve | --decline) [--json]',
   '  quirky loop draft --agent <agent> --prompt <text> [--worktree <selector>] [--json]',
   '  quirky loop checkpoints|keep <loopId> [--json]',
+  '  quirky loop choose <loopId> (<checkpoint> | --clear) [--json]',
   '  quirky loop restore <loopId> <checkpoint> [--export | --apply <token> (--path <file>... | --owned) [--include-not-owned]] [--json]',
   '  quirky loop effect <loopId> <description> [--json]',
   '  quirky account add [--agent claude|codex] [--json]',
