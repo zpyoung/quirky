@@ -196,6 +196,7 @@ async function openedAfter(earlier: string) {
     plan: await plan(),
     scope: { host: 'local', workspace: 'folder-1', session: sessionId, generation: 'process-2' },
     agentName: 'Pi',
+    checks: () => null,
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
     logger: { warn: () => {}, error: () => {} }
   })
@@ -220,7 +221,7 @@ it('takes back what an earlier process said once every module is off', async () 
   approved = null
   const { session, chat, open } = await openedAfter('Run summary is on.')
   open()
-  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary'] })
+  expect(chat).toEqual({ latest: 'Pi modules are off.', cleared: ['run-summary', 'check-plan'] })
   session.close()
 })
 

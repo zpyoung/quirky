@@ -10,7 +10,10 @@ import {
 } from '@quirky/plugin-sdk/harness-bridge'
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import type { z } from 'zod'
-import type { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import type {
+  CHECK_PLAN_CONTRACT,
+  RUN_SUMMARY_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
@@ -232,16 +235,19 @@ it('follows a module being turned off and on again while the chat runs', async (
   const turnedOff = vi.fn()
   const connected = vi.fn()
   const heard = vi.fn()
+  let showLate = () => {}
   const pi = await load((bridge) => {
     bridge.onConnected(connected)
     bridge.onTurnedOff(turnedOff)
     bridge.on('agent_start', heard)
     bridge.showStatus('1 run')
+    showLate = () => bridge.showStatus('an answer that came late')
   })
   await vi.waitFor(() => expect(connected).toHaveBeenCalledOnce())
   host.on.clear()
   host.bridge.modulesChanged()
   await vi.waitFor(() => expect(turnedOff).toHaveBeenCalledOnce())
+  showLate()
   expect(pi.statuses.get('quirky:run-summary')).toBeUndefined()
   await pi.emit('agent_start')
   expect(heard).not.toHaveBeenCalled()
@@ -264,5 +270,13 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<Sdk['commands']['show-totals']['params']>().toEqualTypeOf<
     z.infer<Host['commands']['show-totals']['params']>
+  >()
+  type SdkChecks = HarnessModuleMessages['check-plan']
+  type HostChecks = typeof CHECK_PLAN_CONTRACT
+  expectTypeOf<SdkChecks['requests']['checklist']['result']>().toEqualTypeOf<
+    z.infer<HostChecks['requests']['checklist']['result']>
+  >()
+  expectTypeOf<SdkChecks['events']['tests-linked']>().toEqualTypeOf<
+    z.infer<HostChecks['events']['tests-linked']>
   >()
 })

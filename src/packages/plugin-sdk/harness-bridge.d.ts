@@ -80,7 +80,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     payload: HarnessModuleMessages[Id]['events'][Name]
   ): void
-  /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message. */
+  /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
+   *  does nothing while the module is off. */
   showStatus(text: string | null): void
 }
 

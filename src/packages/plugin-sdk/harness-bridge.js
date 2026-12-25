@@ -385,7 +385,12 @@ export function harnessExtension(modules) {
             onCommand: (name, run) => link.commands.get(id).set(name, run),
             request: (name, params, options) => link.request(id, name, params, options),
             report: (name, payload) => link.report(id, name, payload),
-            showStatus: (text) => link.setStatus(`quirky:${id}`, text)
+            showStatus: (text) => {
+              // An answer that arrives after the module was turned off must not bring its line back.
+              if (text === null || link.isOn(id)) {
+                link.setStatus(`quirky:${id}`, text)
+              }
+            }
           })
         )
       }
