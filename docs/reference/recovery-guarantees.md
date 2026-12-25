@@ -440,6 +440,8 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 - **Trade-offs.** The referee and the adaptive handoff read a result as the loop's comparison ranks it: better or
   worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
   neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
+- **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
   number for another.
@@ -450,6 +452,7 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 
 **Test**: [loop-referee.test.ts](../../src/main/fork-loops/loop-referee.test.ts),
 [loop-result-progress.test.ts](../../src/main/fork-loops/loop-result-progress.test.ts),
+[loop-unread-limit.test.ts](../../src/main/fork-loops/loop-unread-limit.test.ts),
 [loop-paid-handoff.test.ts](../../src/main/fork-loops/loop-paid-handoff.test.ts) and
 [progress-referee.unit.test.ts](../../tests/e2e/progress-referee.unit.test.ts).
 

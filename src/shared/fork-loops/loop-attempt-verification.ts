@@ -1,4 +1,4 @@
-import { assessImprove, hasUnreadGuard } from './adaptive-assessment'
+import { assessImprove } from './adaptive-assessment'
 import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_METRIC_ID,
@@ -19,6 +19,7 @@ import {
   type LoopAttemptMeasurement,
   type LoopAttemptObservation
 } from './loop-attempt'
+import { hasUnreadGuard } from './loop-known-progress'
 
 type Verified = Pick<
   LoopAttempt['verified'],
