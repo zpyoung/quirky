@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -44,6 +44,15 @@ const fix = (name) => write(`fixed ${MARKER} ${name}\n`)
 
 const micros = ({ totals }) => totals.reduce((sum, total) => sum + Number(total.micros), 0)
 
+/** The stand-in can change a file before a busy host has read what the chat started from, and then
+ *  the host can't say what a check covers. No model answers that fast. */
+async function open(chat, sessions) {
+  await chat.start()
+  await eventually('the files the chat starts from', () =>
+    sessions.checkPlan.records.plan(chat.sessionId)
+  )
+}
+
 /** Asks for `calls` one after another and waits until the claim at the end is stored. */
 async function work(chat, sessions, ...calls) {
   const before = (await chat.ended()).length
@@ -61,7 +70,7 @@ const steps = [
     async run({ chats, sessions, person, evaluations }) {
       await person.enable({ exportTo: [] })
       const chat = chats.early
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix(chat.sessionId), CHECK)
       assert.deepEqual(evaluations.calls, [])
       assert.equal(evaluations.source().state, 'never')
@@ -93,7 +102,7 @@ const steps = [
       'a shared trace gives a standalone chat its cost, delivery stays unknown, and no trace from before is shared',
     async run({ evaluations, taskOf, observedMicros, sessions, chats }) {
       const chat = chats.standalone
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix(chat.sessionId), CHECK)
       await evaluations.check()
       const task = taskOf('standalone')
@@ -119,9 +128,9 @@ const steps = [
   },
   {
     title: 'a program killed in the middle of its work leaves an unknown task with its cost',
-    async run({ chats, evaluations, taskOf, observedMicros }) {
+    async run({ chats, sessions, evaluations, taskOf, observedMicros }) {
       const chat = chats.interrupted
-      await chat.start()
+      await open(chat, sessions)
       await chat.post(JSON.stringify({ steps: [write('start\n'), bash('sleep 30'), CHECK] }))
       await eventually('the slow command', async () =>
         (await chat.rows()).some(
@@ -151,7 +160,7 @@ const steps = [
     title: 'its replacement is another task until a pipeline or an issue names both',
     async run({ chats, sessions, evaluations, taskOf }) {
       const chat = chats.replacement
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix(chat.sessionId), CHECK)
       await evaluations.check()
       const apart = evaluations.work().report.work
@@ -205,7 +214,7 @@ const steps = [
     title: 'a pull request passes, is merged and then reverted, as one task and one spend',
     async run({ host, chats, sessions, evaluations, taskOf, observedMicros }) {
       const chat = chats['pull-request']
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix(chat.sessionId), CHECK)
       const review = host.chatReviewLink(PULL_REQUEST)
       await chat.append('review', host.chatReviewNoticeBody({ kind: 'opened', review }))
@@ -214,12 +223,12 @@ const steps = [
       const seen = () => [taskOf('pull-request').state, taskOf('pull-request').delivery]
       outcomes.pullRequest(7, { state: 'open' })
       assert.deepEqual(seen(), ['verified', 'open'])
-      outcomes.clock += 1000
+      outcomes.clock = Date.now()
       outcomes.pullRequest(7, { state: 'merged' })
       assert.deepEqual(seen(), ['verified', 'merged'])
       const passed = evaluations.work().report.work
 
-      outcomes.passDays(1)
+      outcomes.clock = Date.now()
       outcomes.pullRequest(8, { state: 'merged' }, 'Reverts shop/app#7')
       assert.deepEqual(seen(), ['failed', 'reverted'])
       const reverted = evaluations.work().report.work
@@ -232,11 +241,32 @@ const steps = [
     }
   },
   {
+    title: 'a repair verifies the reverted work, and only another merge delivers it',
+    async run({ host, chats, sessions, evaluations, taskOf }) {
+      const chat = chats['pull-request']
+      const { outcomes } = evaluations
+      const before = evaluations.work().report.work
+      await work(chat, sessions, fix('the repair'), CHECK)
+      const review = host.chatReviewLink(PULL_REQUEST.replace('/7', '/12'))
+      await chat.append('repair', host.chatReviewNoticeBody({ kind: 'opened', review }))
+      await evaluations.check()
+      const seen = () => [taskOf('pull-request').state, taskOf('pull-request').delivery]
+      assert.deepEqual(seen(), ['verified', 'reverted'])
+      outcomes.clock = Date.now()
+      outcomes.pullRequest(12, { state: 'open' })
+      assert.deepEqual(seen(), ['verified', 'reverted'])
+      outcomes.pullRequest(12, { state: 'merged' })
+      assert.deepEqual(seen(), ['verified', 'merged'])
+      const { work: after } = evaluations.work().report
+      assert.deepEqual([after.tasks, after.escaped], [before.tasks, before.escaped])
+    }
+  },
+  {
     title: 'a conversation that was lost and replaced is a second attempt, never a second success',
     async run({ chats, sessions, evaluations, taskOf, observedMicros }) {
       const chat = chats.replaced
       const before = evaluations.work().report.work
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix('at first'), CHECK)
       await chat.restartPiBolt()
       const { path: agentDir } = chat.record().accountHome
@@ -262,12 +292,88 @@ const steps = [
     }
   },
   {
+    title: 'a chat that goes on with another agent keeps its first attempt and what that cost',
+    async run({ chats, sessions, evaluations, taskOf, observedMicros }) {
+      const before = evaluations.work().report.work
+      const goOn = async (chat) => {
+        await chat.moveToOtherAgent()
+        await chat.post('Go on.')
+        await eventually('the other agent', () => chat.record().providerHandleChain.length > 0)
+      }
+      const { moved, unread } = chats
+      const spent = new Map()
+      for (const chat of [moved, unread]) {
+        await open(chat, sessions)
+        await work(chat, sessions, fix(chat.sessionId), CHECK)
+        spent.set(chat, await observedMicros(chat))
+      }
+      await goOn(unread)
+      await evaluations.check()
+      assert.deepEqual([taskOf('moved').state, taskOf('moved').firstPass], ['verified', true])
+      await goOn(moved)
+      await evaluations.check()
+      for (const [name, chat] of Object.entries({ moved, unread })) {
+        const task = taskOf(name)
+        assert.deepEqual(
+          [task.state, task.reason, task.firstPass],
+          ['unknown', 'not-claimed-since', false]
+        )
+        assert.deepEqual(
+          task.attempts.map(({ end, trace }) => [end, trace]),
+          [
+            ['replaced', 'recorded'],
+            ['open', 'off']
+          ]
+        )
+        const [first, second] = task.charges.map(({ cost }) => cost.micros)
+        assert.deepEqual([Number(first), second], [spent.get(chat), null])
+      }
+      const { work: total } = evaluations.work().report
+      assert.deepEqual(
+        [total.tasks, total.states.verified, total.states.unknown],
+        [before.tasks + 2, before.states.verified, before.states.unknown + 2]
+      )
+    }
+  },
+  {
+    title: 'a chat whose program fails to start is an unknown task, not a missing one',
+    async run({ chats, evaluations, taskOf, startWith }) {
+      const before = evaluations.work().report.work
+      const chat = chats.broken
+      startWith(process.execPath)
+      await assert.rejects(chat.start())
+      startWith(null)
+      assert.deepEqual(chat.record().providerHandleChain, [])
+      await evaluations.check()
+      const task = taskOf('broken')
+      assert.deepEqual([task.state, task.firstPass], ['unknown', null])
+      assert.deepEqual(
+        task.charges.map(({ cost }) => cost.micros),
+        [null]
+      )
+      const { work: total } = evaluations.work().report
+      assert.deepEqual(
+        [total.tasks, total.attempts.total, total.states.unknown, total.states.verified],
+        [
+          before.tasks + 1,
+          before.attempts.total + 1,
+          before.states.unknown + 1,
+          before.states.verified
+        ]
+      )
+      assert.equal(evaluations.source().unreadable, 0)
+      evaluations.calls.length = 0
+      await evaluations.check()
+      assert.deepEqual(evaluations.calls, ['list'])
+    }
+  },
+  {
     title: 'a late CI result verifies the claim, and a conflicting one after it takes that back',
     async run({ host, project, chats, sessions, evaluations, taskOf }) {
       const chat = chats.late
       execFileSync('sh', ['-c', 'cat > quirky.yaml'], { cwd: project, input: FILES['quirky.yaml'] })
       commitAll(project, 'init')
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix('late'), CHECK)
       const said = async () => {
         await evaluations.check()
@@ -374,7 +480,7 @@ const steps = [
       assert.equal(task.attempts[0].trace, 'erased')
       assert.equal(task.charges[0].cost.micros, null)
       const { work: total } = evaluations.work().report
-      assert.equal(total.tasks, 6)
+      assert.equal(total.tasks, 9)
       assert.ok(total.cost.unpriced > 0)
       assert.equal(total.perVerified.missingCharges, total.cost.unpriced)
     }
@@ -384,7 +490,7 @@ const steps = [
     async run({ chats, sessions, evaluations, person, taskOf }) {
       await person.enable({ exportTo: [EVALUATIONS_STORE] })
       const chat = chats.expiring
-      await chat.start()
+      await open(chat, sessions)
       await work(chat, sessions, fix('for good'), CHECK)
       await evaluations.check()
       assert.match(taskOf('expiring').attempts[0].trace, /^(recorded|partial)$/)
@@ -426,7 +532,13 @@ const steps = [
   }
 ]
 
-async function openWorld(command, folder) {
+async function openWorld(program, folder) {
+  const command = path.join(folder, 'program')
+  const startWith = (other) => {
+    rmSync(command, { force: true })
+    symlinkSync(other ?? program, command)
+  }
+  startWith(null)
   const host = await loadHost(folder, [standinCi])
   const observe = await startObserve(host, path.join(folder, 'observe'))
   let first = null
@@ -474,6 +586,9 @@ async function openWorld(command, folder) {
       'replacement',
       'pull-request',
       'replaced',
+      'moved',
+      'unread',
+      'broken',
       'late',
       'expiring'
     ].map((name) => [name, first.another(`session-${name}`)])
@@ -485,6 +600,8 @@ async function openWorld(command, folder) {
     person,
     evaluations,
     chats,
+    /** Has the next chat start something else, or the real program again. */
+    startWith,
     log: first.log,
     /** What Observe itself says that a chat cost, which the import has to agree with. */
     async observedMicros(chat) {
