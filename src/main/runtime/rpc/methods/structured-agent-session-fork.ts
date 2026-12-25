@@ -47,7 +47,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-import { forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
+import { forkOpeningItem, heldForkSeed, seededFork } from './structured-agent-session-fork-seed'
 import { frozenForkSource } from './structured-agent-session-fork-source'
 
 /** The harness stretch a fork continues: what the new chat is created with. */
@@ -464,6 +464,7 @@ function hostPorts(
               }
             }
           : undefined
+      const seed = heldForkSeed(record, prepared.attachParams.accountHome, input.seed)
       const result = await commitStructuredAgentSessionCreate({
         runtime: ctx.runtime,
         caller,
@@ -479,7 +480,7 @@ function hostPorts(
               }
             : {}),
           openingItems: input.openingItems,
-          ...(input.seed ? { foundingSeed: input.seed } : {})
+          ...(seed ? { foundingSeed: seed } : {})
         },
         activate: input.activate !== false
       })

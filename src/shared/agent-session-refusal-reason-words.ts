@@ -97,6 +97,7 @@ const REASON_WORDS = {
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),
     messagesUnsettled: causeWords('messagesUnsettled', 'actFirst', 'settleEarlierMessage'),
     queueTooLarge: causeWords('queueTooLarge', 'actFirst', 'shrinkQueue'),
+    limitedChat: causeWords('limitedChat', 'goElsewhere', 'startNewChat'),
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
     rewindRefused: codeWords('hostFinding'),
     rewindUnconfirmed: codeWords('hostFinding'),
@@ -121,6 +122,9 @@ const REASON_WORDS = {
     claudeAccountSetupFailed: { fact: 'claudeAccountSetupFailed', action: 'retry' },
     agentCommandNotRunnable: { fact: 'agentCommandNotRunnable', action: 'actFirst' },
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
+    chatLimitReached: { fact: 'chatLimitReached', action: 'goElsewhere' },
+    isolationUnavailable: { fact: 'isolationUnavailable', action: 'goElsewhere' },
+    extraToolsOffered: { fact: 'extraToolsOffered', action: 'hostFinding' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {

@@ -22,6 +22,7 @@ import type { RpcMethodPermission } from './rpc-method-permission'
 import { resolveRpcCallerIdentity } from './rpc-caller-identity'
 import { gatePublicContract } from './public-contract-gate'
 import { refuseAvatarBoundary } from './avatar-input-boundary'
+import { refuseLimitedChatRequest } from './limited-chat-request-boundary'
 import { PublicRpcError } from './public-rpc-error'
 import {
   needsOrchestrationCallerResolution,
@@ -63,9 +64,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   if (denial) {
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
   }
-  const avatarRefusal = refuseAvatarBoundary(rawRequest, options)
-  if (avatarRefusal) {
-    return reject(errorResponse(rawRequest.id, meta, 'caller_not_allowed', avatarRefusal))
+  const callerRefusal =
+    refuseAvatarBoundary(rawRequest, options) ?? refuseLimitedChatRequest(rawRequest)
+  if (callerRefusal) {
+    return reject(errorResponse(rawRequest.id, meta, 'caller_not_allowed', callerRefusal))
   }
   if (!method) {
     return reject(

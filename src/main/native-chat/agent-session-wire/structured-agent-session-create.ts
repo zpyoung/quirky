@@ -45,6 +45,7 @@ export type StructuredAgentSessionCreateOptions = {
   openingItems?: readonly JournalReplacementItem[]
   /** Record state written with the record itself; see `AgentSessionReserveRequest`. */
   foundingSeed?: AgentSessionFoundingSeed
+  withoutTab?: true
 }
 
 /** Founds a chat and its opening message; only the delivery loop acquires the agent. */
@@ -132,7 +133,8 @@ async function foundConversation(
         ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
       }
     }),
-    ...(options.foundingSeed ? { foundingSeed: options.foundingSeed } : {})
+    ...(options.foundingSeed ? { foundingSeed: options.foundingSeed } : {}),
+    ...(options.withoutTab ? { withoutTab: options.withoutTab } : {})
   }
   let candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {

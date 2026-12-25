@@ -4,8 +4,12 @@ import { ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import { buildClaudePermissionCallbacks } from './claude-structured-inbound-control'
 import {
   CONSULT_PEER_QUESTION_REPLY,
-  installConsultPeerSource
-} from '../native-chat/consult-peer-session-gate'
+  CONSULT_PEER_READ_ONLY_REASON,
+  installReadOnlySessionSource,
+  READ_ONLY_CHAT_REASON
+} from '../native-chat/read-only-session-gate'
+import { installHostWithLimitedChat } from '../native-chat/limited-chat-session-test-support'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 
 type CanUseToolOptions = Parameters<CanUseTool>[2]
@@ -27,13 +31,14 @@ function permissionOptions(
   }
 }
 
-function callbacksFor() {
+function callbacksFor(readOnlyCallRefusal?: (tool: string) => string | null) {
   const prompts = new ClaudePromptRegistry()
   const emit = vi.fn()
   const { canUseTool, onUserDialog } = buildClaudePermissionCallbacks({
     sessionId: 'session-1',
     prompts,
-    emit
+    emit,
+    ...(readOnlyCallRefusal ? { readOnlyCallRefusal } : {})
   })
   return { prompts, emit, canUseTool, onUserDialog }
 }
@@ -230,10 +235,13 @@ function peerOf(retiredAt: number | null): AgentSessionPeerOf {
 }
 
 describe('Claude consult permissions', () => {
-  afterEach(() => installConsultPeerSource(null))
+  afterEach(() => {
+    installReadOnlySessionSource(null)
+    setStructuredAgentSessionHost(null)
+  })
 
   it('lets a peer read and search, and refuses everything else without a prompt', async () => {
-    installConsultPeerSource(() => peerOf(null))
+    installReadOnlySessionSource(() => ({ peerOf: peerOf(null) }))
     const control = callbacksFor()
     const signal = new AbortController().signal
     for (const tool of ['Read', 'Grep', 'Glob']) {
@@ -244,7 +252,7 @@ describe('Claude consult permissions', () => {
     for (const tool of ['Bash', 'Edit', 'Write', 'WebFetch', 'mcp__github__create_issue']) {
       await expect(
         control.canUseTool(tool, { command: 'ls' }, permissionOptions(tool, tool, signal))
-      ).resolves.toMatchObject({ behavior: 'deny' })
+      ).resolves.toMatchObject({ behavior: 'deny', message: CONSULT_PEER_READ_ONLY_REASON })
     }
     await expect(
       control.canUseTool('AskUserQuestion', {}, permissionOptions('ask', 'ask', signal))
@@ -253,9 +261,26 @@ describe('Claude consult permissions', () => {
     expect(control.prompts.find('Bash')).toBeNull()
   })
 
+  it("answers a read-only chat's calls at once, as its launch judges them", async () => {
+    installReadOnlySessionSource(() => ({
+      launchBounds: { v: 1, isIsolated: true, access: 'read-only' }
+    }))
+    const ask = (control: ReturnType<typeof callbacksFor>, tool: string) =>
+      control.canUseTool(tool, {}, permissionOptions(tool, tool, new AbortController().signal))
+    const judged = callbacksFor((tool) => (tool === 'Read' ? null : READ_ONLY_CHAT_REASON))
+    const refused = { behavior: 'deny', message: READ_ONLY_CHAT_REASON }
+
+    await expect(ask(judged, 'Read')).resolves.toMatchObject({ behavior: 'allow' })
+    await expect(ask(judged, 'AskUserQuestion')).resolves.toMatchObject(refused)
+    const unjudged = callbacksFor()
+    await expect(ask(unjudged, 'Read')).resolves.toMatchObject(refused)
+    expect(judged.emit).not.toHaveBeenCalled()
+    expect(unjudged.emit).not.toHaveBeenCalled()
+  })
+
   it('reads the peer record at each call, and a retired peer stays gated', async () => {
     let current: ReturnType<typeof peerOf> | undefined = peerOf(null)
-    installConsultPeerSource(() => current)
+    installReadOnlySessionSource(() => (current ? { peerOf: current } : undefined))
     const control = callbacksFor()
     const signal = new AbortController().signal
     await expect(
@@ -284,6 +309,17 @@ describe('Claude consult permissions', () => {
     expect(control.emit).not.toHaveBeenCalled()
   })
 
+  it('asks a person before a consult from a chat with a limit', () => {
+    installHostWithLimitedChat('session-1')
+    const control = callbacksFor()
+    void control.canUseTool(
+      'Bash',
+      { command: 'quirky consult neon "x"' },
+      permissionOptions('perm-limited', 'tool-limited', new AbortController().signal)
+    )
+    expect(control.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt' }))
+  })
+
   it('leaves a compound command containing quirky consult to the normal prompt', () => {
     const control = callbacksFor()
     void control.canUseTool(
@@ -295,7 +331,7 @@ describe('Claude consult permissions', () => {
   })
 
   it('never auto-approves a consult from a peer', async () => {
-    installConsultPeerSource(() => peerOf(null))
+    installReadOnlySessionSource(() => ({ peerOf: peerOf(null) }))
     const control = callbacksFor()
     await expect(
       control.canUseTool(

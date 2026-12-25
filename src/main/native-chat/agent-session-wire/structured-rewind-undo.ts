@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type {
@@ -38,6 +39,9 @@ export function undoStructuredAgentSessionRewind(
     }
     if (rewindInDoubt(live)) {
       return { ok: false, reason: 'outcome-unknown' }
+    }
+    if (isLimitedAgentSession(live)) {
+      return { ok: false, reason: 'undo-unavailable' }
     }
     if (params.action === 'status') {
       return { ok: true, operationId: undo.operationId }

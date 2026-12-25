@@ -278,6 +278,11 @@ async function setup({ renewsLeases = true } = {}) {
         stop,
         inspect: vi.fn(),
         setTitle: vi.fn(),
+        startChat: vi.fn(),
+        readChat: vi.fn(),
+        readReply: vi.fn(),
+        continueChat: vi.fn(),
+        accessSupport: vi.fn(),
         agents: vi.fn(),
         list: vi.fn(),
         send: vi.fn()

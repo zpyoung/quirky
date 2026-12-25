@@ -61,6 +61,7 @@ import {
   sessionStopResult
 } from './session-operations'
 import * as checks from './plugin-check-contract'
+import { sessionChatMethods } from './session-chat-methods'
 import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
@@ -231,6 +232,7 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
+  ...sessionChatMethods,
   method('sessions.receipt', 'sessions:manage', false, sessionReceiptParams, sessionReceiptResult),
   method(
     'sessions.draftLoop',

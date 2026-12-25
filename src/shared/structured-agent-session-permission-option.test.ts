@@ -4,6 +4,7 @@ import { sortNativeChatSessionOptions } from './native-chat-session-option-snaps
 import {
   applyStructuredAgentSessionModelCatalog,
   applyStructuredAgentSessionOptions,
+  canSetStructuredAgentSessionOption,
   commitStructuredAgentSessionOption,
   commitStructuredAgentSessionOptionValues,
   createStructuredAgentSessionOptionState,
@@ -53,6 +54,20 @@ describe('the permission mode picker', () => {
       settable: true,
       kind: { currentValue: 'full-access' }
     })
+  })
+
+  it('names the one mode of a chat held to reading, and takes no other', () => {
+    const seed = structuredAgentSessionSeedCatalog('claude')
+    const state = applyStructuredAgentSessionOptions(
+      createStructuredAgentSessionOptionState('claude', seed),
+      seed,
+      { models: [], isReadOnly: true, current: { permissionMode: 'ask' } }
+    )
+    expect(permission(state)).toMatchObject({
+      settable: false,
+      kind: { currentValue: 'read-only', choices: [{ label: 'Read only' }] }
+    })
+    expect(canSetStructuredAgentSessionOption(state, 'permissionMode', 'full-access')).toBe(false)
   })
 
   it('shows nothing for a host that states no mode, or an agent with none', () => {

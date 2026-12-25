@@ -81,6 +81,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   compactAfterSending: 'Your earlier message is still being sent. Run /compact once it has gone.',
   queueTooLarge: 'Too much text is waiting in the queue.',
   shrinkQueue: 'Delete a queued message, or wait for one to go through, then try again.',
+  limitedChat:
+    "This chat was started with limits or without your own settings, so it doesn't take this change.",
   optionRejected: "The agent didn't accept this setting.",
   goalsUnsupported: "This agent doesn't support goals.",
   agentRefused: 'The agent turned this down.',

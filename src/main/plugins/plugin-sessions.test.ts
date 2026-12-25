@@ -113,6 +113,7 @@ function fakeHost() {
         agent: 'claude',
         name: 'Other project',
         open: true,
+        running: false,
         state: 'idle'
       }
     ],
@@ -297,6 +298,7 @@ describe('plugin sessions', () => {
         agent: 'claude',
         name: 'Stage worker',
         open: true,
+        running: false,
         state: 'idle'
       }
     ]
@@ -565,6 +567,7 @@ describe('plugin sessions', () => {
         agent: 'claude',
         name: null,
         open: false,
+        running: false,
         state: 'idle'
       }
     ]
@@ -581,6 +584,31 @@ describe('plugin sessions', () => {
         sessionId: 'chat-new'
       })
     ).rejects.toThrow('still attached')
+  })
+
+  it('calls a chat ended once its tab was closed, though its host still holds it', async () => {
+    const { host } = fakeHost()
+    host.chats = async () => [
+      {
+        sessionId: 'chat-new',
+        workspaceId: WORKTREE_A,
+        agent: 'claude',
+        name: null,
+        open: false,
+        running: true,
+        state: 'idle'
+      }
+    ]
+    const owner = sessionsOwner(store, runtime, profile(), host)
+    await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    const target = { projectKey: 'project:a', sessionId: 'chat-new' }
+    expect(await dispatch(plugin(), owner, 'sessions.inspect', target)).toMatchObject({
+      state: 'ended'
+    })
+    expect(await dispatch(plugin(), owner, 'sessions.list', { projectKey: 'project:a' })).toEqual({
+      sessions: []
+    })
   })
 
   it('takes no terminal as stopped while the process listing cannot be read', async () => {

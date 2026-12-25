@@ -125,6 +125,7 @@ export function fakeSessionHost() {
         agent: 'claude',
         name: null,
         open: true,
+        running: false,
         state: 'idle'
       }
     ],
