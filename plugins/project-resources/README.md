@@ -256,6 +256,26 @@ place. A Workstream is linked with the purpose "Started from this" instead, or s
 resource already has 50 links. A start that the host stopped again is in no `uses`. What was sent is deleted
 once the start is settled. Drafts that ended are deleted after 30 days.
 
+### In the panel
+
+**Start work** in the toolbar takes the place of the list and holds three things:
+
+- The choices: resources, what to start, the goal, the workspace and the agent. Whatever can't be used says
+  why. **Let agents use this** shares a resource that is only for people, here or in its row.
+- The preview: everything that was frozen, the exact prompt, the permissions the agent would start with and
+  what confirming does. Codex gets its own text for `ask`, because its sandbox lets it change files in its
+  workspace without asking.
+- The history of what was planned or started, with **Check**, **Open again**, **Send again**, **Open** and
+  **Cancel** where they apply. **Send again** shows the frozen preview first.
+
+A lost answer to a confirm reads as "Asked to start. Waiting for an answer." While the panel shows a start that
+its owner may still answer about, it calls `starts.check` after 5, 10, 20, 40 and 60 seconds, and then every
+minute up to 10 minutes. An `unknown` start waits for **Check**. When something changed after the preview, the
+choices stay and the panel asks for a new one.
+
+A paired device has **Started work** instead. It lists the kind, the place, the time and the state of each
+start, and has no way to start, check or cancel one.
+
 This needs `sessions:manage`, so everyone who had the plugin before is asked to allow it again.
 
 ## Project home

@@ -338,6 +338,18 @@ test('the packed plugin keeps entries and collections per scope across a restart
     used.items.map(({ kind, id }) => [kind, id]),
     [['session', settled.reference]]
   )
+  const history = (await call('starts.list', scopes[1])).value.items
+  assert.deepEqual(
+    history.map(({ id, state, canSend }) => [id, state, canSend]),
+    [[start.id, 'applied', false]]
+  )
+  assert.deepEqual(
+    (await call('resources.list', scopes[1])).value.starts.map(({ resourceId: from, id }) => [
+      from,
+      id
+    ]),
+    [[reviewed.id, settled.reference]]
+  )
   const checked = await invoke('provide.loops.verifyDraft', withAgents, {
     operationId: `start:${start.digest}`
   })
