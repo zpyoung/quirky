@@ -245,6 +245,39 @@ it('starts nothing when a case has no behaviour record, and names the case', asy
   expect(text()).toContain('Waiting for approval')
 })
 
+it('sends a repeated press once, and another action although the first still waits', async () => {
+  await start('desktop', folder())
+  await openReviewers()
+  await click('Add the behaviour-review sample')
+  await vi.waitFor(() => expect(text()).toContain('Waiting for approval'))
+  const sent: unknown[] = []
+  const held = Promise.withResolvers<void>()
+  const worker = host.invoke
+  host.invoke = async (command, input) => {
+    if (command === 'reviews.act') {
+      const { action } = z.object({ action: z.string() }).parse(input)
+      sent.push(action)
+      if (action === 'approve') {
+        await held.promise
+      }
+    }
+    return worker(command, input)
+  }
+  await click('Approve and start')
+  await click('Approve and start')
+  await click('Back to reviewers')
+  await click('Add the sample comparison')
+  await vi.waitFor(() =>
+    expect(document.querySelector('h1')?.textContent).toBe(
+      'Sample: Bug fix reviewer and async-state reviewer'
+    )
+  )
+  expect(sent).toEqual(['approve', 'add-sample'])
+
+  held.resolve()
+  await vi.waitFor(() => expect(text()).toContain('Freeze partitions in Datasets first.'))
+})
+
 it.each(readdirSync(UI).filter((name) => name.startsWith('translations')))(
   'says the same in all six languages: %s',
   (name) => {

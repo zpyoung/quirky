@@ -13,7 +13,7 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
   let version = 0
   /** @type {string | null} */
   let following = null
-  let isActing = false
+  const pending = new Set()
   const { call, complain, upload } = panelRequests({ t, has, state, say })
   const isShown = (reviewId) => state.section === 'reviewers' && view.reviewId === reviewId
 
@@ -23,11 +23,13 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
   }
 
   async function act(input, focus) {
-    // A second press would only be told that the first one did it.
-    if (isActing) {
+    const { action, reviewId, groupId, sample, uploadId } = input
+    const request = JSON.stringify([state.projectKey, action, reviewId, groupId, sample, uploadId])
+    // A second press would only be told that the first one did it. Anything else is sent.
+    if (pending.has(request)) {
       return
     }
-    isActing = true
+    pending.add(request)
     try {
       say(t('working'))
       const result = await call('reviews.act', input)
@@ -41,7 +43,7 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
       await show(focus)
       say(t('done'))
     } finally {
-      isActing = false
+      pending.delete(request)
     }
   }
   const begin = (input, focus) => void act(input, focus).catch(explain)
