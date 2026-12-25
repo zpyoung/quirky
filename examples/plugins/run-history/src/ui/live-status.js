@@ -2,7 +2,6 @@ const FALLBACKS = {
   not_provided: 'Live updates need a newer Pipelines plugin. Refresh to see changes.',
   too_many_subscriptions: 'Too many runs are open live. Refresh to see changes.'
 }
-const GONE = { revoked: 'You no longer have access to this project.' }
 
 function fallbackText(reason) {
   return reason.startsWith('unsupported')
@@ -26,7 +25,7 @@ export function liveText({ phase, reason, run }) {
     case 'fallback':
       return fallbackText(reason)
     default:
-      return GONE[reason] ?? 'This run no longer exists.'
+      return 'This run no longer exists.'
   }
 }
 

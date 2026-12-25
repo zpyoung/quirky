@@ -16,17 +16,17 @@ Grant both `quirky.pipelines` and `lab.run-history` the target projects or folde
 
 ## What the panel shows
 
-| State        | When                                                                    | On screen                                     |
-| ------------ | ----------------------------------------------------------------------- | --------------------------------------------- |
-| Loading      | The first answer hasn't arrived                                         | No run details yet                            |
-| Live         | The host confirmed the run in the last 12 seconds or so                 | The run, its revision and when it was checked |
-| Archived     | Live, for a run that was archived                                       | The same. Late costs still arrive             |
-| Stale        | Pipelines isn't answering, or its costs are late                        | The last valid revision                       |
-| Reconnecting | An answer was lost or a call failed                                     | The last valid revision until it expires      |
-| Fallback     | Pipelines has no live runs, or none that this version reads             | The run from `runs.get`, until you refresh    |
-| Unavailable  | The run is gone, its ID means something else or the grant was withdrawn | Nothing about the run                         |
+| State        | When                                                                             | On screen                                     |
+| ------------ | -------------------------------------------------------------------------------- | --------------------------------------------- |
+| Loading      | The first answer hasn't arrived                                                  | No run details yet                            |
+| Live         | The host confirmed the run in the last 12 seconds or so                          | The run, its revision and when it was checked |
+| Archived     | Live, for a run that was archived                                                | The same. Late costs still arrive             |
+| Stale        | Pipelines isn't answering, or its costs are late                                 | The last valid revision                       |
+| Reconnecting | An answer was lost or a call failed                                              | The last valid revision until it expires      |
+| Fallback     | Pipelines has no live runs, or none that this version reads                      | The run from `runs.get`, until you refresh    |
+| Unavailable  | The run is gone or replaced, the grant was withdrawn or Pipelines was turned off | Nothing about the run                         |
 
-A run that can't be confirmed again is removed five minutes after its last read. Switching projects or losing a grant removes everything of the old project at once.
+A run that can't be confirmed again is removed five minutes after its last read. Switching projects, losing a grant or turning Pipelines off removes everything of the old project at once.
 
 ## What it holds
 

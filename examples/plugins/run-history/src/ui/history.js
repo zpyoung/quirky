@@ -112,6 +112,10 @@ function updateRow(run) {
 
 function showRun(runId, state) {
   const { phase, reason, run, stages } = state
+  if (phase === 'unavailable' && reason === 'revoked') {
+    leaveProject()
+    return
+  }
   setText('live', liveText(state))
   if (phase === 'fallback') {
     setText('revision', '')
@@ -121,9 +125,6 @@ function showRun(runId, state) {
   if (phase === 'unavailable') {
     ++detailVersion
     clearDetail()
-    if (reason === 'revoked') {
-      leaveProject()
-    }
     return
   }
   if (!run) {
@@ -197,10 +198,11 @@ function clearProject() {
   element('more').hidden = true
 }
 
+/** The host ends a view the same way for a lost grant and for Pipelines being turned off. */
 function leaveProject() {
   clearProject()
   setText('coverage', '')
-  setText('notice', 'You no longer have access to this project. Refresh to look again.')
+  setText('notice', 'Runs in this project are no longer available here. Refresh to look again.')
 }
 
 async function openProjects(wanted) {
