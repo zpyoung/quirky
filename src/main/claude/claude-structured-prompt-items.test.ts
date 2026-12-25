@@ -155,6 +155,32 @@ describe('Claude structured approval presentation', () => {
     )
   })
 
+  it('keeps every permission granted for this session out of settings files', () => {
+    const rules = [{ toolName: 'Bash', ruleContent: 'touch probe.txt' }]
+    const prompt = approvalPrompt(
+      { command: 'touch probe.txt' },
+      {
+        toolName: 'Bash',
+        suggestions: [
+          { type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' },
+          { type: 'addDirectories', directories: ['/repo'], destination: 'session' },
+          { type: 'setMode', mode: 'acceptEdits', destination: 'session' }
+        ]
+      }
+    )
+
+    expect(
+      buildClaudePromptReply(prompt, { kind: 'option', optionId: 'allowForSession' })
+    ).toMatchObject({
+      behavior: 'allow',
+      updatedPermissions: [
+        { type: 'addRules', rules, behavior: 'allow', destination: 'session' },
+        { type: 'addDirectories', directories: ['/repo'], destination: 'session' },
+        { type: 'setMode', mode: 'acceptEdits', destination: 'session' }
+      ]
+    })
+  })
+
   it('asks Claude to revise a rejected plan while accepting legacy session replies', () => {
     const prompt = approvalPrompt(
       { plan: '# Release' },
