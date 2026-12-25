@@ -1,6 +1,7 @@
 import {
   defineHarnessModule,
   HarnessBridgeError,
+  type DecisionDescriptor,
   type HarnessModuleBridge,
   type HarnessToolCall,
   type HarnessToolResult,
@@ -21,7 +22,7 @@ type Bridge = HarnessModuleBridge<'present'>
 type Call = { callId: string; report: unknown }
 /** What a call keeps for the next one. Only `unconfirmed` leaves something to find out. */
 type Details =
-  | { status: 'shown'; receipt: ViewReceipt }
+  | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor }
   | { status: 'refused' | 'unavailable' }
   | ({ status: 'unconfirmed' } & Call)
 
@@ -40,8 +41,12 @@ const unconfirmed = (call: Call): HarnessToolResult =>
     ...call
   })
 
-const shown = (receipt: ViewReceipt, said: string): HarnessToolResult =>
-  answer(`${said} Receipt: ${JSON.stringify(receipt)}`, { status: 'shown', receipt })
+const shown = (
+  receipt: ViewReceipt,
+  said: string,
+  decision?: DecisionDescriptor
+): HarnessToolResult =>
+  answer(`${said} Receipt: ${JSON.stringify(receipt)}`, { status: 'shown', receipt, decision })
 
 function pause(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve) => {
@@ -134,6 +139,14 @@ async function publish(
     return unavailable()
   }
   if (outcome.status === 'refused') {
+    // Pi only passes on the templates of this tool, so a Quirky that knows fewer is an older one.
+    if (outcome.errors.some(({ path }) => path === 'template')) {
+      return answer(
+        'The report was not shown: this chat’s Quirky is older and lacks that template. Use report.v1 or ordinary text.',
+        { status: 'refused' },
+        true
+      )
+    }
     const problems = outcome.errors.map(({ path, message }) => `- ${path}: ${message}`).join('\n')
     return answer(
       `The report was not shown. Fix these fields and call present again:\n${problems}`,
@@ -143,7 +156,8 @@ async function publish(
   }
   return shown(
     outcome.receipt,
-    'The user now sees your summary and the report. Don’t repeat either.'
+    'The user now sees the summary and the report. Don’t repeat either.',
+    outcome.decision
   )
 }
 
@@ -166,7 +180,7 @@ export const present = defineHarnessModule({
       name: 'present',
       label: 'Present a report',
       description:
-        'Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. It only displays. It writes no files and brings back no reply.',
+        'Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. For a coding decision, review, plan or benchmark, pick its template. It only displays. It writes no files and brings back no reply.',
       promptSnippet: 'Show a short report with tables, metrics or comparisons in the chat',
       promptGuidelines: [
         'Use present once, when a table, comparison or set of numbers answers better than prose; use ordinary text otherwise.',

@@ -1,13 +1,16 @@
 // The report an agent hands its `present` tool, and the one view each template turns it into. Every
 // section becomes a view node that draws inert text: none can carry markup, a link, a field or an
-// action.
+// action. The templates for coding work take plain data instead, and write the summary themselves.
 
-import type { Nodes } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
 import { z } from 'zod'
-import { NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER } from '../native-chat-visual-directive'
+import { proseProblems } from './report-plain-text'
+import { benchmarkV1 } from './report-templates/benchmark-template'
+import type { CodingTemplate, DecisionDescriptor } from './report-templates/coding-template'
+import { decisionV1 } from './report-templates/decision-template'
+import { planV1 } from './report-templates/plan-template'
+import type { RecordedChecks } from './report-templates/recorded-checks'
+import { behaviorReviewV1, reviewV1 } from './report-templates/review-templates'
+import { line } from './report-templates/template-fields'
 import { isPlainObject, utf8Length } from '../view-spec/view-spec-check-state'
 import {
   MAX_COLUMNS,
@@ -29,7 +32,14 @@ export const PRESENT_REPORT_LIMITS = {
 const MAX_REPORTED_ERRORS = 10
 
 /** Names one way of drawing a report. An id keeps its meaning forever: a change gets a new one. */
-export const REPORT_TEMPLATE_IDS = ['report.v1'] as const
+export const REPORT_TEMPLATE_IDS = [
+  'report.v1',
+  'decision.v1',
+  'review.v1',
+  'behavior-review.v1',
+  'plan.v1',
+  'benchmark.v1'
+] as const
 export type ReportTemplateId = (typeof REPORT_TEMPLATE_IDS)[number]
 
 /** The template of a report that was shown, as the model wrote it. */
@@ -39,14 +49,23 @@ export function reportTemplate(report: unknown): ReportTemplateId {
 }
 
 type AdaptedReport =
-  | { ok: true; template: ReportTemplateId; summary: string; spec: ViewSpec }
+  | {
+      ok: true
+      template: ReportTemplateId
+      summary: string
+      spec: ViewSpec
+      decision: DecisionDescriptor | null
+      /** It names checks, so it has to be read again with what Quirky recorded about them. */
+      asksForChecks: boolean
+    }
   | { ok: false; errors: ViewValidationError[] }
 
 const envelopeSchema = z.strictObject({
   template: z.enum(REPORT_TEMPLATE_IDS).default('report.v1'),
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
   summary: z.string().trim().min(1).max(PRESENT_REPORT_LIMITS.summary),
-  sections: z.array(z.record(z.string(), z.unknown())).min(1).max(PRESENT_REPORT_LIMITS.sections)
+  sections: z.array(z.record(z.string(), z.unknown())).min(1).max(PRESENT_REPORT_LIMITS.sections),
+  data: z.never({ error: 'needs one of the other templates; name it in template' }).optional()
 })
 type ReportEnvelope = z.infer<typeof envelopeSchema>
 
@@ -152,53 +171,22 @@ function reportV1({ title, sections }: ReportEnvelope): SectionNode | { spec: Vi
   return { spec: { title, root: { type: 'stack', children } } }
 }
 
-const TEMPLATES = { 'report.v1': reportV1 } as const satisfies Record<
-  ReportTemplateId,
-  (report: ReportEnvelope) => SectionNode | { spec: ViewSpec }
->
+const WRITTEN_BY_QUIRKY = 'is written by this template from data; leave it out'
+const codingEnvelopeSchema = z.strictObject({
+  template: z.enum(REPORT_TEMPLATE_IDS),
+  title: line.refine((title) => title.length <= MAX_TITLE_LENGTH, 'must be at most 120 characters'),
+  data: z.unknown().refine((data) => data !== undefined, 'is required'),
+  summary: z.never({ error: WRITTEN_BY_QUIRKY }).optional(),
+  sections: z.never({ error: WRITTEN_BY_QUIRKY }).optional()
+})
 
-const summaryMarkdown = unified().use(remarkParse).use(remarkGfm)
-
-const NO_LINKS = 'must not contain links or images'
-const NOT_IN_SUMMARY: Partial<Record<Nodes['type'], string>> = {
-  html: 'must not contain HTML; put code in backticks',
-  link: NO_LINKS,
-  linkReference: NO_LINKS,
-  image: NO_LINKS,
-  imageReference: NO_LINKS,
-  definition: NO_LINKS,
-  footnoteReference: NO_LINKS,
-  footnoteDefinition: NO_LINKS,
-  table: 'must be plain sentences; put tables in sections',
-  code: 'must be plain sentences; put code in sections'
-}
-
-/** `Map<string>` is prose about code, though Markdown reads its end as a tag. */
-function isTypeArgument(value: string, before: string): boolean {
-  return /\w$/.test(before) && /^<(?!(?:br|hr|wbr|img|script|style)>)[a-z]\w*>$/i.test(value)
-}
-
-/** The chat draws the summary as an ordinary reply; this is what would be more than text there. */
-function summaryProblems(summary: string): string[] {
-  const problems = new Set<string>()
-  const check = (node: Nodes): void => {
-    const refusal = NOT_IN_SUMMARY[node.type]
-    const before = summary.slice(0, node.position?.start.offset)
-    if (refusal && !(node.type === 'html' && isTypeArgument(node.value, before))) {
-      problems.add(refusal)
-    } else if (node.type === 'text' && /[a-z][a-z0-9+.-]*:\/\/|\bwww\./i.test(node.value)) {
-      problems.add(NO_LINKS)
-    }
-    if ('children' in node) {
-      node.children.forEach(check)
-    }
-  }
-  check(summaryMarkdown.parse(summary))
-  if (summary.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
-    problems.add('must not contain a visual directive')
-  }
-  return [...problems]
-}
+const CODING_TEMPLATES = {
+  'decision.v1': decisionV1,
+  'review.v1': reviewV1,
+  'behavior-review.v1': behaviorReviewV1,
+  'plan.v1': planV1,
+  'benchmark.v1': benchmarkV1
+} as const satisfies Record<Exclude<ReportTemplateId, 'report.v1'>, CodingTemplate>
 
 function fieldPath(path: readonly PropertyKey[]): string {
   const joined = path
@@ -206,6 +194,9 @@ function fieldPath(path: readonly PropertyKey[]): string {
     .join('')
   return joined.replace(/^\./, '') || 'report'
 }
+
+const named = (issues: readonly { path: PropertyKey[]; message: string }[], under: string[] = []) =>
+  issues.map(({ path, message }) => ({ path: fieldPath([...under, ...path]), message }))
 
 function refused(errors: readonly ViewValidationError[]): AdaptedReport {
   return {
@@ -217,8 +208,35 @@ function refused(errors: readonly ViewValidationError[]): AdaptedReport {
   }
 }
 
-/** The view and summary of a report an agent wrote, or what is wrong with each of its fields. */
-export function adaptReport(raw: unknown): AdaptedReport {
+function adaptCoding(
+  raw: Record<string, unknown>,
+  template: keyof typeof CODING_TEMPLATES,
+  recorded: RecordedChecks
+): AdaptedReport {
+  const envelope = codingEnvelopeSchema.safeParse(raw)
+  if (!envelope.success) {
+    return refused(named(envelope.error.issues))
+  }
+  const { title, data } = envelope.data
+  const drawn = CODING_TEMPLATES[template](data, recorded)
+  if (!drawn.ok) {
+    return refused(named(drawn.issues, ['data']))
+  }
+  const { summary, nodes, decision, asksForChecks } = drawn
+  const problems = proseProblems(summary)
+  const checked = checkViewSpec({ title, root: { type: 'stack', children: nodes } })
+  return checked.ok && problems.length === 0
+    ? { ok: true, template, summary, spec: checked.spec, decision, asksForChecks }
+    : refused(
+        [...problems, ...(checked.ok ? [] : checked.errors.map(({ message }) => message))].map(
+          (message) => ({ path: 'data', message })
+        )
+      )
+}
+
+/** The view and summary of a report an agent wrote, or what is wrong with each of its fields.
+ *  `recorded` is what Quirky knows of the chat's checks, for the templates that name some. */
+export function adaptReport(raw: unknown, recorded: RecordedChecks = null): AdaptedReport {
   if (!isPlainObject(raw)) {
     return refused([{ path: 'report', message: 'must be an object' }])
   }
@@ -227,20 +245,29 @@ export function adaptReport(raw: unknown): AdaptedReport {
     const most = PRESENT_REPORT_LIMITS.bytes
     return refused([{ path: 'report', message: `is ${bytes} bytes; the limit is ${most}` }])
   }
+  const template = reportTemplate(raw)
+  if (template !== 'report.v1') {
+    return adaptCoding(raw, template, recorded)
+  }
   const envelope = envelopeSchema.safeParse(raw)
   if (!envelope.success) {
-    return refused(
-      envelope.error.issues.map(({ path, message }) => ({ path: fieldPath(path), message }))
-    )
+    return refused(named(envelope.error.issues))
   }
-  const { template, summary } = envelope.data
-  const problems = summaryProblems(summary).map((message) => ({ path: 'summary', message }))
-  const drawn = TEMPLATES[template](envelope.data)
+  const { summary } = envelope.data
+  const problems = proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  const drawn = reportV1(envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])
   }
   const checked = checkViewSpec(drawn.spec)
   return checked.ok
-    ? { ok: true, template, summary, spec: checked.spec }
+    ? {
+        ok: true,
+        template,
+        summary,
+        spec: checked.spec,
+        decision: null,
+        asksForChecks: false
+      }
     : refused(checked.errors.map(({ message }) => ({ path: 'report', message })))
 }

@@ -97,21 +97,56 @@ const content = {
   )
 }
 
+/** The fields of each coding template: `[]` marks a list and words in brackets are what it takes. A
+ *  schema for them all would double the tool, and Quirky names each field that is wrong. */
+export const TEMPLATE_FIELDS = {
+  'decision.v1': {
+    items: 'id, label (short), gains[], costs[], unknown',
+    data: 'question, recommended (an item id), reason'
+  },
+  'review.v1': {
+    items: 'id, label, severity (critical|high|medium|low), file, line, evidence'
+  },
+  'behavior-review.v1': {
+    items: 'id, severity, trigger, before, after, unknown, evidence, tests[]'
+  },
+  'plan.v1': { items: 'id, label, needs[] (ids of items it waits for)', data: 'excluded[]' },
+  'benchmark.v1': {
+    items:
+      'id, label, value, baseline, unit, baselineUnit (if it differs), kind (observed|projected), samples'
+  }
+}
+/** What `data` of any of them can hold beside its items. */
+export const EVIDENCE_FIELDS =
+  'revision, baseRevision, coverage (complete|partial|stale|unavailable), gaps[], risks[], omitted (count of items you left out), checks[] of id and claim (passed|failed|not-run)'
+
+const data = {
+  ...object({ items: { type: 'array', maxItems: 200, items: { type: 'object' } } }, 'items'),
+  additionalProperties: true,
+  description: [
+    'For the other templates, in place of summary and sections. Texts are single plain lines. Keep ids the same between reports and leave out what you don’t know. Item fields:',
+    ...Object.entries(TEMPLATE_FIELDS).map(
+      ([template, { items, ...own }]) =>
+        `${template}: ${items}${'data' in own ? `; beside items: ${own.data}` : ''}`
+    ),
+    `Beside items, any: ${EVIDENCE_FIELDS}. Quirky shows its own record of each check.`
+  ].join('\n')
+}
+
 export const PRESENT_PARAMETERS = object(
   {
-    template: choice('report.v1'),
+    template: choice('report.v1', ...Object.keys(TEMPLATE_FIELDS)),
     title: text(120),
     summary: text(
       1200,
-      'The answer in one to three plain sentences, with no links, tables or code. The user reads it as your reply, above the report.'
+      'Only report.v1: the answer in one to three plain sentences, with no links, tables or code. The user reads it as your reply, above the report.'
     ),
     sections: list(
       12,
       object({ title: text(120), ...content }),
-      'Each has an optional title and exactly one other field.'
-    )
+      'Only report.v1: each has an optional title and exactly one other field.'
+    ),
+    data
   },
-  'title',
-  'summary',
-  'sections'
+  'title'
 )

@@ -15,6 +15,7 @@ import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases, FILES } from './check-plan-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
+import { codingReportCases } from './coding-report-checks.mjs'
 import { presentReportCases } from './present-report-checks.mjs'
 import { readVersions } from './probe-run.mjs'
 
@@ -603,7 +604,7 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
     }
     for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
       ...cases,
-      ...(tested ? [...presentReportCases, ...checkCorrectionCases] : [])
+      ...(tested ? [...presentReportCases, ...codingReportCases, ...checkCorrectionCases] : [])
     ]) {
       const extension = other ? await other() : shipped
       const open = (more) =>

@@ -584,14 +584,24 @@ The `present` module lets the model show one short report in its own chat. Its t
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
 the sections with the same nodes as `quirky view`, in the built-in view, plugin views
-and on phones. A report can't hold HTML, links, fields, buttons or anything that runs, and nothing
-is written to the workspace.
+and on phones. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
+nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
   can be sent again, and `receipt` says whether it arrived.
 - **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
+- **Coding templates** take plain `data` instead of a summary and sections: `decision.v1`,
+  `review.v1`, `behavior-review.v1`, `plan.v1` and `benchmark.v1`. Quirky writes the summary from
+  the same rows, so both say the same: a word that Markdown would draw as something else, such as
+  `__init__.py` or `[x]`, goes in backticks. Each row keeps the id the model gave it. Unknown values,
+  partial or stale evidence and rows left out are said in words, and a comparison with a zero
+  baseline or different units gets no percentage.
+- **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
+  are now. Anything else is shown as what the agent says.
+- **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
+  question and the ids of the rows shown. The report itself never shows a control for it.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
   chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.

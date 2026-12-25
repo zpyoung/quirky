@@ -121,7 +121,7 @@ export function isOpenVerificationItem(item: Pick<VerificationItem, 'status'>): 
   return item.status !== 'passed'
 }
 
-const STATUS_WORDS: Record<VerificationStatus, string> = {
+export const VERIFICATION_STATUS_WORDS: Record<VerificationStatus, string> = {
   passed: 'passed',
   failed: 'failed',
   pending: 'running',
@@ -182,7 +182,7 @@ function checksText(checklist: VerificationChecklist): string {
   }
   const listed = open
     .slice(0, TEXT_ITEMS)
-    .map((item) => `${item.title} (${STATUS_WORDS[item.status]})`)
+    .map((item) => `${item.title} (${VERIFICATION_STATUS_WORDS[item.status]})`)
     .join(', ')
   const rest = checklist.openCount - Math.min(open.length, TEXT_ITEMS)
   return [

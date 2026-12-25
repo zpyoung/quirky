@@ -52,7 +52,7 @@ until you turn them on, and the agent works the same without them:
 | `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
 | `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                         | Makes changes |
-| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers.                                                                                                               | Makes changes |
+| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan or benchmark.                                                                     | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is

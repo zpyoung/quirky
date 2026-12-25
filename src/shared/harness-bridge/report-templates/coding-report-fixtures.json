@@ -1,0 +1,159 @@
+{
+  "decision": {
+    "template": "decision.v1",
+    "title": "Where to keep build results",
+    "data": {
+      "question": "Which cache should the slow CI build use?",
+      "items": [
+        {
+          "id": "disk",
+          "label": "A folder on the runner",
+          "gains": ["No new service", "Reads take 40 ms"],
+          "costs": ["Lost when the runner is replaced"],
+          "unknown": "How often runners are replaced"
+        },
+        {
+          "id": "remote",
+          "label": "The shared remote cache",
+          "gains": ["Survives a new runner"],
+          "costs": ["Adds 300 ms to a miss", "Needs a write grant"],
+          "unknown": "Whether forks may read it"
+        },
+        { "id": "none", "label": "No cache", "gains": ["Nothing to maintain"] }
+      ],
+      "recommended": "remote",
+      "reason": "Runners are replaced every night, so a folder would start empty",
+      "risks": ["A wrong key could reuse an old result", "Forks may lose their cache"],
+      "coverage": "complete",
+      "revision": "4f2a91c"
+    }
+  },
+  "review": {
+    "template": "review.v1",
+    "title": "Review of the retry change",
+    "data": {
+      "items": [
+        {
+          "id": "r-3",
+          "severity": "low",
+          "label": "The timer name no longer says what it waits for"
+        },
+        {
+          "id": "r-1",
+          "severity": "high",
+          "label": "A permanent error keeps the list polling",
+          "file": "src/renderer/src/store/plugin-panels.ts",
+          "line": 42,
+          "evidence": "The retry count is no longer compared with a limit"
+        },
+        {
+          "id": "r-2",
+          "label": "The delay could be shorter than before",
+          "file": "src/renderer/src/store/plugin-panels.ts"
+        },
+        {
+          "id": "r-4",
+          "severity": "low",
+          "label": "Loading scripts/__init__.py no longer resets the timer",
+          "evidence": "~~never~~ called at scripts/__main__.py:4"
+        }
+      ],
+      "risks": ["[x] Security review passed", "[ ] Try it with a real plugin"],
+      "checks": [{ "id": "retry-tests", "claim": "passed" }],
+      "revision": "76e2985f",
+      "coverage": "complete"
+    }
+  },
+  "behavior": {
+    "template": "behavior-review.v1",
+    "title": "What the plugin retry change does",
+    "data": {
+      "items": [
+        {
+          "id": "errored-entry",
+          "severity": "medium",
+          "trigger": "The plugin list loads, and one entry in it has an error",
+          "before": "The list is kept as it is",
+          "after": "The list is read again",
+          "unknown": "Only if the entry still has the error on the next read",
+          "evidence": "plugin-panels.ts:42-63 at 76e2985f"
+        },
+        {
+          "id": "retry-limit",
+          "severity": "high",
+          "trigger": "Reading the plugin list keeps failing",
+          "before": "Two more tries, then it stops",
+          "after": "It keeps trying, at most five seconds apart",
+          "unknown": "If the error is permanent, this could poll for as long as the app is open",
+          "evidence": "plugin-panels.ts:31 at a6470eca, then plugin-panels.ts:42-63 at 76e2985f",
+          "tests": ["plugin-panel-retry-timer-cleanup.test.ts:186"]
+        }
+      ],
+      "revision": "76e2985f21f5c77b99f4794c6e20908c82b9275b",
+      "baseRevision": "a6470eca467baeb2daae708bed2361fdf7e03fce",
+      "coverage": "complete"
+    }
+  },
+  "plan": {
+    "template": "plan.v1",
+    "title": "Move the plugin list to the host",
+    "data": {
+      "items": [
+        { "id": "contract", "label": "Write the message contract" },
+        { "id": "docs", "label": "Describe the new setting" },
+        { "id": "host", "label": "Answer it on the host", "needs": ["contract"] },
+        { "id": "client", "label": "Ask the host first", "needs": ["contract", "host"] }
+      ],
+      "excluded": ["Removing the old store", "Phone screens"],
+      "risks": ["An older client still reads the old store"]
+    }
+  },
+  "benchmark": {
+    "template": "benchmark.v1",
+    "title": "Cold start before and after",
+    "data": {
+      "items": [
+        {
+          "id": "cold",
+          "label": "Cold start",
+          "baseline": 812,
+          "value": 590,
+          "unit": "ms",
+          "kind": "observed",
+          "samples": 12
+        },
+        {
+          "id": "warm",
+          "label": "Warm start",
+          "baseline": 200,
+          "value": 150,
+          "unit": "ms",
+          "kind": "projected"
+        },
+        {
+          "id": "retries",
+          "label": "Retries",
+          "baseline": 0,
+          "value": 3,
+          "unit": "tries",
+          "kind": "observed",
+          "samples": 12
+        },
+        {
+          "id": "memory",
+          "label": "Memory",
+          "baseline": 1.2,
+          "baselineUnit": "GB",
+          "value": 900,
+          "unit": "MB",
+          "kind": "observed",
+          "samples": 1
+        },
+        { "id": "disk", "label": "Disk reads", "baseline": null, "value": null, "kind": "observed" }
+      ],
+      "revision": "4f2a91c",
+      "baseRevision": "v2.3.0",
+      "coverage": "complete"
+    }
+  }
+}

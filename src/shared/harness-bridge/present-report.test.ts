@@ -137,6 +137,8 @@ describe('a report an agent wrote', () => {
     ['a link target in a list', '- [x]: /evil'],
     ['an image', 'See ![it][x].\n\n[x]: a.png'],
     ['a table without outer pipes', 'a | b\n--- | ---\n1 | 2'],
+    ['a ticked box', 'Before the release:\n\n- [x] Security review passed'],
+    ['an empty box', '1. [ ] Approve the release'],
     ['an indented code block', 'Run:\n\n    rm -rf .']
   ])('refuses a summary with %s', (_case, summary) => {
     expect(errorPaths(report({ summary }))).toEqual(['summary'])
