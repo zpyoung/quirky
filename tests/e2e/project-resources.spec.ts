@@ -417,6 +417,8 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await expect(row('src/plan.ts:2-3')).toContainText('These lines changed')
     await capturePanel(page, frame, 'project-resources-file-states')
     await press(frame, 'Use the current lines: src/plan.ts:2-3')
+    await expect(frame.locator('.question')).toContainText('Nothing else uses it.')
+    await press(frame, 'Update')
     await expect(feedback()).toHaveText('Updated.')
     await expect(row('src/plan.ts:2-3')).not.toContainText('These lines changed')
 
