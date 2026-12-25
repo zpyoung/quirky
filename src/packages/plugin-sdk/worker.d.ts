@@ -10,7 +10,9 @@ import type {
 } from './host-contracts.js'
 import type { FileReferencesContext } from './file-references.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { ProjectActivityContext } from './project-activity.js'
 export type * from './captures.js'
+export type * from './project-activity.js'
 export type * from './chat.js'
 export type * from './file-references.js'
 export type * from './host-contracts.js'
@@ -224,6 +226,7 @@ export type Context = {
   liveResources: LiveResourcesContext
   fileReferences: FileReferencesContext
   captures: CapturesContext
+  projectActivity: ProjectActivityContext
   languageNavigation: LanguageNavigationContext
   agentUsage: {
     changes(input: {

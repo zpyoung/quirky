@@ -269,6 +269,7 @@ export function validateApi2HostContracts(
     ['sourceSnapshots', 'sourceSnapshots:read'],
     ['fileReferences', 'fileReferences:use'],
     ['captures', 'captures:review'],
+    ['projectActivity', 'projectActivity:read'],
     ['languageNavigation', 'languageNavigation:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],

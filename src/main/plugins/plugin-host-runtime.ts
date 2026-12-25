@@ -164,6 +164,11 @@ export function createPluginWorkerRuntime(
             confirm: method('captures.confirm'),
             open: method('captures.open')
           },
+          projectActivity: {
+            sessions: method('projectActivity.sessions'),
+            decisions: method('projectActivity.decisions'),
+            open: method('projectActivity.open')
+          },
           languageNavigation: {
             open: method('languageNavigation.open'),
             query: method('languageNavigation.query'),

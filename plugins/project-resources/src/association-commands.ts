@@ -89,7 +89,7 @@ export const associationCommands: Readonly<Record<string, Command>> = {
       })
       return {
         places: places.map((place) => ({ kind: place.kind, ...named(place) })),
-        workstreams: (await openWorkstreams(context, input.projectKey))?.map(named) ?? null
+        workstreams: (await openWorkstreams(context, input.projectKey))?.items.map(named) ?? null
       }
     }
   ),

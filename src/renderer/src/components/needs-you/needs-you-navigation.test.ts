@@ -482,12 +482,21 @@ describe('Needs you source navigation', () => {
       expect(workstreamsTabs()).toHaveLength(0)
     })
 
-    it('reports it cannot open without an active workspace', () => {
+    it('shows the page and its target even without an open workspace', () => {
       usePluginPanelsStore.setState({ plugins: [workstreams] })
       useAppStore.setState({ activeWorktreeId: null, activeView: 'settings' })
+      const question = workstreamQuestion()
 
-      expect(goToNeedsYouSource(workstreamQuestion())).toBe(false)
-      expect(useAppStore.getState().activeView).toBe('settings')
+      expect(
+        goToNeedsYouSource({ ...question, item: { ...question.item, holdKey: wrk211HoldKey } })
+      ).toBe(true)
+
+      expect(useAppStore.getState()).toMatchObject({
+        activeView: 'plugin-page',
+        activePluginPage: workstreams.panels[0].tabKey
+      })
+      expect(workstreamsTabs()).toHaveLength(0)
+      expect(sentTo(`page:${workstreams.panels[0].tabKey}`)).toHaveLength(1)
     })
 
     it('does not open the local Workstreams page for a paired host question', () => {

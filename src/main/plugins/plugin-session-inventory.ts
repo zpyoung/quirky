@@ -16,11 +16,18 @@ import {
 type ListRow = SessionListResult['sessions'][number]
 
 /** A listed session with what sending to it needs; `address` is null when nothing can be sent. */
-export type OpenSession = { row: ListRow; address: string | null; offline: boolean }
+export type OpenSession = {
+  row: ListRow
+  address: string | null
+  offline: boolean
+  /** Where the app shows it. Null for a terminal without a pane. */
+  pane: 'chat' | { tabId: string; leafId: string } | null
+}
 
 const terminal = z.object({
   handle: z.string(),
   tabId: z.string().optional(),
+  leafId: z.string().optional(),
   ptyId: z.string().nullable().optional(),
   quirkySessionId: z.string().optional(),
   worktreeId: z.string(),
@@ -173,6 +180,7 @@ export async function openSessions(
     found.push({
       address: t.quirkySessionId ?? null,
       offline,
+      pane: t.tabId && t.leafId ? { tabId: t.tabId, leafId: t.leafId } : null,
       row: {
         sessionId: launch?.session?.sessionId ?? t.quirkySessionId ?? t.handle,
         workspaceId: launch?.workspaceId.startsWith(`${launch.pluginKey}:`)
@@ -206,6 +214,7 @@ export async function openSessions(
     found.push({
       address: chat.sessionId,
       offline: false,
+      pane: 'chat',
       row: {
         sessionId: chat.sessionId,
         workspaceId: own?.workspaceId.startsWith(`${own.pluginKey}:`)

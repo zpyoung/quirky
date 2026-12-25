@@ -29,6 +29,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'liveResources:read',
   'fileReferences:use',
   'captures:review',
+  'projectActivity:read',
   'languageNavigation:read',
   'agentUsage:read',
   'workspaces:manage',
@@ -84,6 +85,8 @@ export const workflowCapabilities = {
     'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
   'captures:review':
     'Review what you choose to save from the browser, a chat, a terminal, an artifact or another plugin. It receives only that selection, and nothing is saved until you confirm',
+  'projectActivity:read':
+    'See which agents are open and which decisions wait for you in approved projects, and show them in Quirky when you choose one. It never answers them',
   'languageNavigation:read':
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',

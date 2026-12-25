@@ -115,6 +115,19 @@ export class PipelineRunStore {
     return row ? hydrateRunRow(row) : null
   }
 
+  /** The runs that changed last, whatever state they are in. */
+  listRecentRuns(projectKey: string, limit: number): { runs: PipelineRunRecord[]; total: number } {
+    const rows = this.store.db
+      .prepare(
+        'SELECT * FROM runs WHERE project_key = ? ORDER BY updated_at DESC, run_id DESC LIMIT ?'
+      )
+      .all(projectKey, limit) as RawRunRow[]
+    const count = this.store.db
+      .prepare('SELECT COUNT(*) AS total FROM runs WHERE project_key = ?')
+      .get(projectKey)
+    return { runs: rows.map(hydrateRunRow), total: Number(count?.total ?? 0) }
+  }
+
   getActiveOneOffByWorkspace(projectKey: string, workspaceId: string): PipelineRunRecord | null {
     return (
       this.listActiveOneOffs(projectKey).find((run) => run.oneOff?.workspaceId === workspaceId) ??

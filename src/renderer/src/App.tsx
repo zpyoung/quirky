@@ -41,6 +41,7 @@ import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWin
 import { installActiveWorktreeRemovalSuccessor } from './lib/active-worktree-removal-successor'
 import { openPluginPanelFromHost } from './lib/ensure-plugin-tab'
 import { openCaptureSource } from './lib/open-capture-source'
+import { openProjectActivity } from './lib/open-project-activity'
 import { revealWorkspaceSurface } from './lib/workspace-surface-reveal'
 import { useAppStore } from './store'
 
@@ -81,6 +82,7 @@ function App(): React.JSX.Element {
     []
   )
   useEffect(() => window.api?.plugins?.onOpenCaptureSource?.(openCaptureSource), [])
+  useEffect(() => window.api?.plugins?.onOpenProjectActivity?.(openProjectActivity), [])
 
   // Why: the same vars are set inline on .app-layout below, but portaled surfaces
   // (sheets, dialogs) mount outside it and would otherwise fall back to 0px and

@@ -267,6 +267,32 @@ CREATE TABLE provider_failures (
 ) STRICT;
 `
 
+/** Pins were listed newest first, so that is the order they start with. */
+const HOMES_V8 = `
+ALTER TABLE resources ADD COLUMN pin_position INTEGER;
+ALTER TABLE resources ADD COLUMN pin_shelf TEXT;
+UPDATE resources SET pin_position = (
+  SELECT COUNT(*) FROM resources AS newer
+  WHERE newer.host_id = resources.host_id AND newer.project_key = resources.project_key
+    AND newer.pinned_at IS NOT NULL
+    AND (newer.created_at, newer.id) > (resources.created_at, resources.id))
+WHERE pinned_at IS NOT NULL;
+CREATE INDEX resources_pinned ON resources(host_id, project_key, pin_position)
+  WHERE pin_position IS NOT NULL;
+
+CREATE TABLE homes (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  last_outcome TEXT,
+  next_step TEXT,
+  note_revision INTEGER NOT NULL DEFAULT 1,
+  note_edited_at INTEGER,
+  pins_revision INTEGER NOT NULL DEFAULT 1,
+  layout_json TEXT,
+  PRIMARY KEY (host_id, project_key)
+) STRICT;
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
 const UPGRADES = [
   SCHEMA_V1,
@@ -275,7 +301,8 @@ const UPGRADES = [
   SEARCH_V4,
   CAPTURES_V5,
   ASSOCIATIONS_V6,
-  BINDINGS_V7
+  BINDINGS_V7,
+  HOMES_V8
 ]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }

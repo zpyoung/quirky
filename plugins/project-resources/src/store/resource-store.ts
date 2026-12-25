@@ -34,7 +34,7 @@ const rowSchema = z.object({
   updated_at: z.number()
 })
 
-function readEntry(row: unknown): ResourceEntry {
+export function readEntry(row: unknown): ResourceEntry {
   const value = rowSchema.parse(row)
   if (value.version !== ENTRY_VERSION) {
     throw new UnsupportedStoreVersion(value.version)

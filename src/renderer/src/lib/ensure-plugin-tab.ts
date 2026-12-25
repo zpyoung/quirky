@@ -77,6 +77,19 @@ export function ensurePluginTab(
   return tabId
 }
 
+/** The `tabId` of a panel that fills the window instead of a workspace tab. */
+export const pluginPageTabId = (tabKey: string): string => `page:${tabKey}`
+
+/** Shows a main panel in the open workspace, or as a page of its own while none is open. */
+export function showMainPluginPanel(tabKey: `plugin:${string}`): string {
+  const { activeWorktreeId } = useAppStore.getState()
+  if (activeWorktreeId) {
+    return ensurePluginTab(activeWorktreeId, tabKey)
+  }
+  useAppStore.setState({ activeView: 'plugin-page', activePluginPage: tabKey })
+  return pluginPageTabId(tabKey)
+}
+
 export function openPluginPanelCommand(
   pluginKey: string,
   panelId: string,
@@ -158,13 +171,10 @@ export function openPluginPanelFromHost(
     ) {
       throw new Error('Plugin panel target unavailable')
     }
-    if (!store.activeWorktreeId) {
-      throw new Error('Workspace required')
-    }
     if (store.activeView === 'settings') {
       store.closeSettingsPage()
     }
-    const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+    const tabId = showMainPluginPanel(panel.tabKey)
     navigatePluginPanel({ tabId, generation: plugin.generation }, target)
     return
   }
@@ -173,9 +183,7 @@ export function openPluginPanelFromHost(
     return
   }
   if (panel.location === 'main') {
-    if (store.activeWorktreeId) {
-      ensurePluginTab(store.activeWorktreeId, panel.tabKey)
-    }
+    showMainPluginPanel(panel.tabKey)
     return
   }
   store.setRightSidebarOpen(true)

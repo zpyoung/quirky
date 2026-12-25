@@ -15,6 +15,7 @@ import type {
   PreloadApi
 } from '../api-types'
 import type { CaptureWindowTarget } from '../../shared/plugins/capture-draft'
+import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
 import type { PluginHostService } from './plugin-host-api'
 
 export const pluginsApi = {
@@ -118,6 +119,16 @@ export const pluginsApi = {
     ipcRenderer.on('plugins:openCaptureSource', listener)
     return () => {
       ipcRenderer.removeListener('plugins:openCaptureSource', listener)
+    }
+  },
+  onOpenProjectActivity: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      target: ProjectActivityWindowTarget
+    ): void => callback(target)
+    ipcRenderer.on('plugins:openProjectActivity', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:openProjectActivity', listener)
     }
   },
   onServicesChanged: (callback): (() => void) => {

@@ -7,7 +7,7 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/links'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
-import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
+import { showMainPluginPanel } from '@/lib/ensure-plugin-tab'
 import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
@@ -90,8 +90,8 @@ const WORKSTREAMS_PLUGIN_KEY = 'quirky.workstreams'
 const WORKSTREAMS_WORKSPACE_SLOT = 'workstreams-workspace'
 
 /**
- * Opens the Workstreams page in the active workspace, as Plugins does, on the workstream that
- * asked the question when its hold key names one; false when the page can't open.
+ * Opens the Workstreams page, in the active workspace if there is one, on the workstream that asked
+ * the question when its hold key names one; false when the page can't open.
  */
 function openWorkstreams(entry: NeedsYouEntry): boolean {
   if (isRemoteEntry(entry)) {
@@ -106,13 +106,14 @@ function openWorkstreams(entry: NeedsYouEntry): boolean {
     !plugin?.generation ||
     plugin.needsReconsent ||
     !['idle', 'running', 'restarting'].includes(plugin.status) ||
-    !panel ||
-    !store.activeWorktreeId
+    !panel
   ) {
     return false
   }
-  const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
-  store.setActiveView('terminal')
+  if (store.activeWorktreeId) {
+    store.setActiveView('terminal')
+  }
+  const tabId = showMainPluginPanel(panel.tabKey)
   const key = parseHoldKey(entry.item.holdKey)
   if (key?.kind === 'plugin-approval' && key.pluginKey === WORKSTREAMS_PLUGIN_KEY) {
     navigatePluginPanel(

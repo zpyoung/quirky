@@ -5,6 +5,7 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { PluginCaptures } from './plugin-captures'
+import type { PluginProjectActivity } from './plugin-project-activity'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
@@ -52,6 +53,7 @@ export type PluginServiceOptions = {
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
   captures?: PluginCaptures
+  projectActivity?: PluginProjectActivity
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort

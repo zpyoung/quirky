@@ -44,3 +44,33 @@ export function resolveCapture(
       }
     : { state: 'missing' }
 }
+
+/** Outputs of one run in `runs.recent`. A run that has more says how many. */
+const MAX_LISTED_OUTPUTS = 10
+
+const recentRunsInput = z.strictObject({ limit: z.int().min(1).max(10).default(5) })
+
+/** Answers `runs.recent`: what ran last and which files it declared, without costs or sessions. */
+export function listRecentRuns(
+  runs: Pick<PipelineRunStore, 'listRecentRuns'>,
+  projectKey: string,
+  input: unknown
+) {
+  const recent = runs.listRecentRuns(projectKey, recentRunsInput.parse(input ?? {}).limit)
+  return {
+    total: recent.total,
+    runs: recent.runs.map((run) => {
+      const outputs = runOutputs(run)
+      return {
+        runId: run.runId,
+        pipelineName: run.pipelineName,
+        status: run.status,
+        startedAt: run.startedAt,
+        updatedAt: run.updatedAt,
+        finishedAt: run.finishedAt,
+        outputs: outputs.slice(0, MAX_LISTED_OUTPUTS).map(({ id, path }) => ({ id, path })),
+        outputCount: outputs.length
+      }
+    })
+  }
+}

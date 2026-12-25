@@ -3,7 +3,14 @@ import type { Context, ProjectCatalog } from '@quirky/plugin-sdk'
 /** The only parts of the host this plugin uses. */
 export type ResourceContext = Pick<
   Context,
-  'invocation' | 'profile' | 'projects' | 'fileReferences' | 'captures' | 'requests'
+  | 'invocation'
+  | 'profile'
+  | 'projects'
+  | 'fileReferences'
+  | 'captures'
+  | 'requests'
+  | 'liveResources'
+  | 'projectActivity'
 >
 
 export type ApprovedProject = {

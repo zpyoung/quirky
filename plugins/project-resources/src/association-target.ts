@@ -19,7 +19,9 @@ const workstreamSchema = z.object({
   hostId: z.string().min(1).max(256),
   id: z.string().min(1).max(256),
   name: z.string().trim().min(1),
-  status: z.enum(['active', 'stopped', 'closing', 'archived'])
+  status: z.enum(['active', 'stopped', 'closing', 'archived']),
+  /** When it last changed, in epoch milliseconds. Older providers never say. */
+  updatedAt: z.number().nonnegative().optional()
 })
 export type Workstream = z.infer<typeof workstreamSchema>
 const pageSchema = z.object({
@@ -42,11 +44,11 @@ async function readWorkstreams(
   return page?.success ? page.data : null
 }
 
-/** Those that can be linked now, or null when Workstreams didn't answer. */
+/** Those that aren't closed, or null when Workstreams didn't answer. */
 export async function openWorkstreams(
   context: ResourceContext,
   projectKey: string
-): Promise<Workstream[] | null> {
+): Promise<{ items: Workstream[]; isComplete: boolean } | null> {
   const found: Workstream[] = []
   let cursor: string | null = null
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -63,7 +65,7 @@ export async function openWorkstreams(
       break
     }
   }
-  return found
+  return { items: found, isComplete: cursor === null }
 }
 
 const isOpen = ({ status }: Workstream) => status === 'active' || status === 'stopped'

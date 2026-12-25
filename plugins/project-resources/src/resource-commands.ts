@@ -5,6 +5,7 @@ import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
 import { inspectTarget } from './file-reference-state'
 import { healthCommands } from './health-commands'
+import { homeCommands } from './home-commands'
 import { ReferenceRefusal } from './reference-refusal'
 import { relinkCommand } from './relink-command'
 import { resolveTarget, resourceTargetSchema } from './resource-target'
@@ -76,6 +77,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   ...collectionCommands,
   ...fileCommands,
   ...healthCommands,
+  ...homeCommands,
   ...searchCommands,
   'resources.list': readCommand(listInput, (call) => {
     const { resources, memberships, associations, input, caller } = call
@@ -154,8 +156,13 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   'resources.pin': writeCommand(
     'pin',
     pinInput,
-    ({ resources, input }) => {
+    ({ resources, home, input }) => {
       resources.edit(input, { pinnedAt: input.pinned ? Date.now() : null })
+      if (input.pinned) {
+        home.pin(input.id)
+      } else {
+        home.unpin(input.id)
+      }
       return { subjectId: input.id, outcome: input.pinned ? 'pinned' : 'unpinned' }
     },
     describeEntry

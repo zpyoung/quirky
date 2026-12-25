@@ -10,6 +10,7 @@ import { AssociationStore } from './store/association-store'
 import { BindingStore } from './store/binding-store'
 import { CollectionStore } from './store/collection-store'
 import { HealthStore } from './store/health-store'
+import { HomeStore } from './store/home-store'
 import { MembershipStore } from './store/membership-store'
 import { OperationReceipts, type Receipt } from './store/operation-receipts'
 import { ResourceStore } from './store/resource-store'
@@ -67,6 +68,7 @@ export type Stores = {
   memberships: MembershipStore
   associations: AssociationStore
   uses: ResourceUses
+  home: HomeStore
 }
 export type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
 type Receipts = { receipts: OperationReceipts }
@@ -188,6 +190,7 @@ function storesOf(db: DatabaseSync, projectKey: string) {
     memberships: new MembershipStore(scope, collections),
     associations: new AssociationStore(scope),
     uses: new ResourceUses(scope),
+    home: new HomeStore(scope),
     receipts: new OperationReceipts(scope)
   }
 }
@@ -263,9 +266,9 @@ type SearchCall<T> = {
 }
 
 /** Reads across every permitted project. A refused one is left out without saying so. */
-export function searchCommand<T extends { projectKeys?: string[] }>(
+function acrossProjects<T extends { projectKeys?: string[] }>(
   schema: z.ZodType<T>,
-  run: (call: SearchCall<T>) => object
+  read: (db: DatabaseSync, call: Omit<SearchCall<T>, 'index'>) => object
 ): Command {
   return async (context, raw, checkGeneration) => {
     const caller = callerOf(context)
@@ -283,12 +286,8 @@ export function searchCommand<T extends { projectKeys?: string[] }>(
             .filter((key) => caller.projectKeys.includes(key))
             .filter((key) => input.projectKeys?.includes(key) ?? true)
             .toSorted(),
-        (db, catalog, projectKeys) => {
-          const index = new SearchIndex(db, projectKeys)
-          return readIndexed(db, index, () =>
-            run({ input, catalog, index, projectKeys, storesOf: (key) => storesOf(db, key) })
-          )
-        }
+        (db, catalog, projectKeys) =>
+          read(db, { input, catalog, projectKeys, storesOf: (key) => storesOf(db, key) })
       )
       return { ok: true, value }
     } catch (error) {
@@ -296,6 +295,21 @@ export function searchCommand<T extends { projectKeys?: string[] }>(
     }
   }
 }
+
+export const searchCommand = <T extends { projectKeys?: string[] }>(
+  schema: z.ZodType<T>,
+  run: (call: SearchCall<T>) => object
+): Command =>
+  acrossProjects(schema, (db, call) => {
+    const index = new SearchIndex(db, call.projectKeys)
+    return readIndexed(db, index, () => run({ ...call, index }))
+  })
+
+/** The same without the search index, for a list that needs none of its text. */
+export const projectsCommand = <T extends { projectKeys?: string[] }>(
+  schema: z.ZodType<T>,
+  run: (call: Omit<SearchCall<T>, 'index'>) => object
+): Command => acrossProjects(schema, (db, call) => inTransaction(db, () => run(call), 'DEFERRED'))
 
 /** Reads what is saved, then asks the owning host about it. */
 export function hostCommand<T extends ReadRequest, V>(

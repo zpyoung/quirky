@@ -14,7 +14,7 @@ import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
-import { resolveCapture } from './history/captured-records'
+import { listRecentRuns, resolveCapture } from './history/captured-records'
 import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
@@ -240,6 +240,15 @@ export function registerProviderCommands(
     const opened = await deps.openContextDb(context)
     try {
       return resolveCapture(opened.runs, singleProject(context, opened.approved), rawInput)
+    } finally {
+      opened.db.close()
+    }
+  })
+
+  registry.command('provide.runs.recent', async (context, rawInput) => {
+    const opened = await deps.openContextDb(context)
+    try {
+      return listRecentRuns(opened.runs, singleProject(context, opened.approved), rawInput)
     } finally {
       opened.db.close()
     }

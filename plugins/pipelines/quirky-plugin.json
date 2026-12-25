@@ -226,6 +226,12 @@
         ]
       },
       {
+        "name": "runs.recent",
+        "version": 1,
+        "handler": "provide.runs.recent",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "runs.get",
         "version": 1,
         "handler": "provide.runs.get",
@@ -470,7 +476,7 @@
             "paired": true
           }
         ],
-        "consumers": ["lab.run-history"]
+        "consumers": ["lab.run-history", "quirky.project-resources"]
       },
       {
         "type": "run-delivery",

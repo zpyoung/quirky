@@ -85,9 +85,6 @@ export function openCaptureSource(target: CaptureWindowTarget): void {
           'plugins.capture.chatClosed',
           "This chat isn't open in a tab. Open it from the workspace's session history."
         )
-      : translate(
-          'plugins.capture.openFailed',
-          "Couldn't open this. Open a workspace and check that its plugin is on."
-        )
+      : translate('plugins.capture.openFailed', "Couldn't open this. Check that its plugin is on.")
   )
 }

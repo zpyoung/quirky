@@ -22,6 +22,7 @@ import {
   type LanguageNavigationMethod,
   type LanguageServersPort
 } from './plugin-language-navigation'
+import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
@@ -140,6 +141,17 @@ function asCaptureMethod(method: string): CaptureMethod | null {
   }
 }
 
+function asProjectActivityMethod(method: string): ProjectActivityMethod | null {
+  switch (method) {
+    case 'projectActivity.sessions':
+    case 'projectActivity.decisions':
+    case 'projectActivity.open':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -150,6 +162,7 @@ export type GenericHostPorts = {
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
   captures?: PluginCaptures
+  projectActivity?: PluginProjectActivity
   projectGrants?: ProjectGrantsSource
 }
 
@@ -168,6 +181,7 @@ export type WorkspaceSourceOwners = {
   files: PluginFileReferences
   languages: PluginLanguageNavigation
   captures: PluginCaptures
+  activity: PluginProjectActivity
 }
 
 export const workspaceSourceOwners = (
@@ -177,7 +191,8 @@ export const workspaceSourceOwners = (
   sources: new PluginSourceSnapshots(catalog, ports),
   files: new PluginFileReferences(catalog, ports),
   languages: new PluginLanguageNavigation(catalog, ports),
-  captures: ports?.captures ?? new PluginCaptures()
+  captures: ports?.captures ?? new PluginCaptures(),
+  activity: ports?.projectActivity ?? new PluginProjectActivity()
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -186,7 +201,8 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'fileReferences.open',
   'captures.read',
   'captures.confirm',
-  'captures.open'
+  'captures.open',
+  'projectActivity.open'
 ])
 
 export function isGenericHostContractMethod(method: string): boolean {
@@ -198,6 +214,7 @@ export function isGenericHostContractMethod(method: string): boolean {
     asSourceMethod(method) !== null ||
     asFileReferenceMethod(method) !== null ||
     asCaptureMethod(method) !== null ||
+    asProjectActivityMethod(method) !== null ||
     asLanguageMethod(method) !== null
   )
 }
@@ -260,6 +277,10 @@ export function dispatchGenericHostContractMethod(
   const captureMethod = asCaptureMethod(method)
   if (captureMethod) {
     return deps.captures.dispatch(plugin, captureMethod, input, check)
+  }
+  const activityMethod = asProjectActivityMethod(method)
+  if (activityMethod) {
+    return deps.activity.dispatch(plugin, activityMethod, input, check)
   }
   const languageMethod = asLanguageMethod(method)
   if (languageMethod) {

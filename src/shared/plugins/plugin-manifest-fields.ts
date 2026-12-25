@@ -137,6 +137,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['liveResources', 1],
   ['fileReferences', 1],
   ['captures', 1],
+  ['projectActivity', 1],
   ['languageNavigation', 1],
   ['agentUsage', 1],
   ['workspaces', 1],

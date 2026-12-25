@@ -12,7 +12,8 @@ const SOURCE_CAPABILITIES = {
   sourceSnapshots: 'sourceSnapshots:read',
   fileReferences: 'fileReferences:use',
   languageNavigation: 'languageNavigation:read',
-  captures: 'captures:review'
+  captures: 'captures:review',
+  projectActivity: 'projectActivity:read'
 } as const satisfies Record<string, PluginCapabilityKind>
 
 /** Checks, on every call, that a plugin may use one contract that works on a project's source. */

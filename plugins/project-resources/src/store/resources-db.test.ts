@@ -16,6 +16,7 @@ const V3 = readFileSync(join(import.meta.dirname, '../fixtures/store-v3.sql'), '
 const V4 = readFileSync(join(import.meta.dirname, '../fixtures/store-v4.sql'), 'utf8')
 const V5 = readFileSync(join(import.meta.dirname, '../fixtures/store-v5.sql'), 'utf8')
 const V6 = readFileSync(join(import.meta.dirname, '../fixtures/store-v6.sql'), 'utf8')
+const V7 = readFileSync(join(import.meta.dirname, '../fixtures/store-v7.sql'), 'utf8')
 const GUIDE = 'res_00000000-0000-4000-8000-00000000000a'
 const { host, call, save, list } = prepareResourceCommands()
 
@@ -36,7 +37,7 @@ it('upgrades a version 1 store and keeps its resources, order and receipts', asy
     { version: 5, id: GUIDE, user: { label: 'Team guide' }, revision: 2, createdAt: 1790000000000 }
   ])
   expect((await list(NOTES)).items).toMatchObject([{ source: { url: PAGE } }])
-  expect(inStore(versionOf)).toBe(7)
+  expect(inStore(versionOf)).toBe(8)
 
   const target = { kind: 'url', url: PAGE }
   const earlierSave = { projectKey: APP, operationId: 'operation-save-1', target, label: 'Guide' }
@@ -107,7 +108,7 @@ it('upgrades a version 3 store and finds what it already had', async () => {
   expect(await find('budget')).toMatchObject({ value: { items: [{ title: 'Budget.numbers' }] } })
   expect(await find('handle')).toMatchObject({ value: { total: 0 } })
   expect((await list(APP)).items).toHaveLength(3)
-  expect(inStore(versionOf)).toBe(7)
+  expect(inStore(versionOf)).toBe(8)
 })
 
 it('upgrades a version 4 store and keeps everything in it with people', async () => {
@@ -120,7 +121,7 @@ it('upgrades a version 4 store and keeps everything in it with people', async ()
   expect(await call('resources.search', { query: 'changing ci' })).toMatchObject({
     value: { items: [{ id: GUIDE }] }
   })
-  expect(inStore(versionOf)).toBe(7)
+  expect(inStore(versionOf)).toBe(8)
 })
 
 it('upgrades a version 5 store and links what was already in it', async () => {
@@ -157,7 +158,7 @@ it('upgrades a version 5 store and links what was already in it', async () => {
       ]
     }
   })
-  expect(inStore(versionOf)).toBe(7)
+  expect(inStore(versionOf)).toBe(8)
 })
 
 it('upgrades a version 6 store and binds each resource to the revision it was saved with', async () => {
@@ -176,7 +177,26 @@ it('upgrades a version 6 store and binds each resource to the revision it was sa
   expect(await call('resources.backlinks', { projectKey: APP, id: GUIDE })).toMatchObject({
     value: { total: 2 }
   })
-  expect(inStore(versionOf)).toBe(7)
+  expect(inStore(versionOf)).toBe(8)
+})
+
+it('upgrades a version 7 store and starts its home with the pins in the order they had', async () => {
+  inStore((db) => db.exec(V7))
+  const folder = 'res_00000000-0000-4000-8000-00000000000b'
+  expect(await call('home.read', { projectKey: APP })).toMatchObject({
+    ok: true,
+    value: {
+      note: { lastOutcome: null, nextStep: null, revision: 1, editedAt: null },
+      pins: {
+        total: 2,
+        items: [
+          { entry: { id: folder }, shelf: 'pins' },
+          { entry: { id: GUIDE }, shelf: 'documentation' }
+        ]
+      }
+    }
+  })
+  expect(inStore(versionOf)).toBe(8)
 })
 
 it('never changes a binding that was replaced', async () => {
@@ -215,7 +235,7 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
     db.prepare('SELECT * FROM resources').all()
   ]
   const newer = inStore((db) => {
-    db.exec('PRAGMA user_version = 8')
+    db.exec('PRAGMA user_version = 9')
     return snapshot(db)
   })
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
@@ -228,6 +248,6 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
   ).toMatchObject(refused)
   expect(inStore(snapshot)).toEqual(newer)
 
-  inStore((db) => db.exec('PRAGMA user_version = 7; UPDATE resources SET version = 6'))
+  inStore((db) => db.exec('PRAGMA user_version = 8; UPDATE resources SET version = 6'))
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
 })

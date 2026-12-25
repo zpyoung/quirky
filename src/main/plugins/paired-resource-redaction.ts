@@ -5,7 +5,7 @@ import { PRIVATE_KEY_PATTERN, sanitizeCrashReportString } from '../../shared/cra
 const MAX_SEARCHED_LINE = 4096
 const FILE_URL_PATTERN = /\bfile:\/{2}[^\s"'`<>)]*/gi
 
-function redactText(text: string): string {
+export function redactPathsAndSecrets(text: string): string {
   return text
     .replace(PRIVATE_KEY_PATTERN, '[redacted-secret]')
     .split('\n')
@@ -19,7 +19,7 @@ function redactText(text: string): string {
 
 function redactValue(value: unknown): unknown {
   if (typeof value === 'string') {
-    return redactText(value)
+    return redactPathsAndSecrets(value)
   }
   if (Array.isArray(value)) {
     return value.map(redactValue)

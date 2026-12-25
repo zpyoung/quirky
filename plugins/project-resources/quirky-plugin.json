@@ -22,7 +22,11 @@
     "editorLocation.range": 1,
     "fileReferences": 1,
     "captures": 1,
-    "requests": 1
+    "requests": 1,
+    "liveResources": 1,
+    "projectActivity": 1,
+    "sidebar": 1,
+    "panels.menus": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -33,7 +37,10 @@
     { "kind": "fileReferences:use" },
     { "kind": "captures:review" },
     { "kind": "requests:send" },
-    { "kind": "requests:verify" }
+    { "kind": "requests:verify" },
+    { "kind": "liveResources:read" },
+    { "kind": "projectActivity:read" },
+    { "kind": "sidebar:contribute" }
   ],
   "contributes": {
     "panels": [
@@ -59,9 +66,15 @@
     "requests": [
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "runs.recent", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "workstreams.list", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "resources.changed", "version": 1 }
+    ],
+    "liveResourceReads": [
+      { "pluginKey": "quirky.pipelines", "type": "run-delivery", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-status", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-verification", "schemas": [1] }
     ],
     "provides": [
       {
@@ -109,6 +122,41 @@
         "search": { "command": "resources.search" }
       },
       {
+        "id": "project-home",
+        "location": "workspace",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "Project home",
+        "translations": {
+          "en": "Project home",
+          "es": "Inicio del proyecto",
+          "fr": "Accueil du projet",
+          "ja": "プロジェクトのホーム",
+          "ko": "프로젝트 홈",
+          "zh": "项目主页"
+        },
+        "command": "slot.open",
+        "panel": "resources",
+        "sidebar": { "command": "home.sidebar" }
+      },
+      {
+        "id": "project-home-menu",
+        "location": "project",
+        "icon": "layers",
+        "when": "always",
+        "title": "Project home",
+        "translations": {
+          "en": "Project home",
+          "es": "Inicio del proyecto",
+          "fr": "Accueil du projet",
+          "ja": "プロジェクトのホーム",
+          "ko": "프로젝트 홈",
+          "zh": "项目主页"
+        },
+        "command": "slot.open",
+        "panel": "resources"
+      },
+      {
         "id": "resources-settings",
         "location": "settings",
         "icon": "list",
@@ -136,6 +184,13 @@
         "openPanel": "resources"
       },
       { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "home.sidebar", "title": "List project homes", "internal": true },
+      { "id": "home.read", "title": "Read a project home", "internal": true },
+      { "id": "home.section", "title": "Read what is going on in a project", "internal": true },
+      { "id": "home.note", "title": "Edit the handoff note", "internal": true },
+      { "id": "home.layout", "title": "Keep how a home is laid out", "internal": true },
+      { "id": "home.arrange", "title": "Reorder pinned resources", "internal": true },
+      { "id": "home.open", "title": "Open what a home lists", "internal": true },
       { "id": "resources.list", "title": "List saved resources", "internal": true },
       { "id": "resources.search", "title": "Search saved resources", "internal": true },
       { "id": "resources.backlinks", "title": "List where a resource is used", "internal": true },
@@ -188,6 +243,13 @@
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
+      { "id": "home.sidebar", "access": "projects" },
+      { "id": "home.read", "access": "project" },
+      { "id": "home.section", "access": "project" },
+      { "id": "home.note", "access": "project" },
+      { "id": "home.layout", "access": "project" },
+      { "id": "home.arrange", "access": "project" },
+      { "id": "home.open", "access": "project" },
       { "id": "resources.list", "access": "project" },
       { "id": "resources.search", "access": "search" },
       { "id": "resources.backlinks", "access": "project" },

@@ -27,6 +27,13 @@ import {
   languageNavigationUpdateResult
 } from './language-navigation'
 import {
+  projectActivityDecisionsResult,
+  projectActivityOpenParams,
+  projectActivityOpenResult,
+  projectActivityReadParams,
+  projectActivitySessionsResult
+} from './project-activity'
+import {
   sourceSnapshotCloseParams,
   sourceSnapshotCloseResult,
   sourceSnapshotListParams,
@@ -132,5 +139,26 @@ export const workspaceSourceMethods = [
     captureConfirmParams,
     captureConfirmResult
   ),
-  hostMethod('captures.open', 'captures:review', false, captureOpenParams, captureOpenResult)
+  hostMethod('captures.open', 'captures:review', false, captureOpenParams, captureOpenResult),
+  hostMethod(
+    'projectActivity.sessions',
+    'projectActivity:read',
+    false,
+    projectActivityReadParams,
+    projectActivitySessionsResult
+  ),
+  hostMethod(
+    'projectActivity.decisions',
+    'projectActivity:read',
+    false,
+    projectActivityReadParams,
+    projectActivityDecisionsResult
+  ),
+  hostMethod(
+    'projectActivity.open',
+    'projectActivity:read',
+    false,
+    projectActivityOpenParams,
+    projectActivityOpenResult
+  )
 ]

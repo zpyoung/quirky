@@ -1,4 +1,5 @@
 import type { CaptureOffer, CaptureWindowTarget } from '../../shared/plugins/capture-draft'
+import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
 import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import type {
   PluginManageRequest,
@@ -319,6 +320,8 @@ export type PluginsApi = {
   discardCapture?: (captureId: string) => Promise<void>
   /** Fires when the owner opens a saved chat or a saved record of a plugin. */
   onOpenCaptureSource?: (callback: (target: CaptureWindowTarget) => void) => () => void
+  /** Fires when the owner opens a session or a pending decision that a plugin listed. */
+  onOpenProjectActivity?: (callback: (target: ProjectActivityWindowTarget) => void) => () => void
   /** Fires with the fresh service projection whenever a plugin's services change. */
   onServicesChanged: (
     callback: (event: { pluginKey: string; services: PluginHostService[] }) => void
