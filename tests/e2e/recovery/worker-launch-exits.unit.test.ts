@@ -251,7 +251,7 @@ it('holds a launch with no evidence, then binds the original session when it arr
   })
 })
 
-it('binds the original session after the run lease expired, once evidence arrives', async () => {
+it('binds the running session when its evidence arrives after the lease hour', async () => {
   const host = await hostWithPipeline(LOCAL_FOLDER)
   await startAndLose(host, LOCAL_FOLDER, 'agent.launchReplay performed', 'reply')
   host.advance(LEASE_TTL_MS + 1)
@@ -259,11 +259,12 @@ it('binds the original session after the run lease expired, once evidence arrive
   const counters = await retryEveryWay(host, LOCAL_FOLDER)
 
   expect(() => assertStartedWorkHasOneSession('started', counters)).not.toThrow()
+  expect(counters).toMatchObject({ runsCreated: 1, launchRequests: 2 })
   record({
     owner: LOCAL_FOLDER.name,
     exit: 'after the side effect',
     lost: 'lease',
-    outcome: 'the lease is renewed and the same session is bound',
+    outcome: 'lease renewed, late evidence binds the same session',
     counters
   })
 })

@@ -21,6 +21,8 @@ export type ShadowPrefixFacts = {
   steeredAt: number | null
   /** Position of the last host-observed pass of a check that had failed and hasn't since. */
   improvedAt: number | null
+  /** The same for a check that had never passed before, which is what a loop counts as a gain. */
+  gainedAt: number | null
   /** The event that ended the attempt or its run. */
   settledBy: string | null
   lastTurnCost: ShadowCost
@@ -75,9 +77,22 @@ function isResumedAfter(
   )
   return (
     !isTrajectoryUnknown(stop.event.scope.turn) &&
-    select(later, 'usage').some(
-      ({ event }) => typeof event.scope.turn === 'string' && !turnsBefore.has(event.scope.turn)
+    later.some(
+      ({ event }) =>
+        showsRootTurn(event) &&
+        typeof event.scope.turn === 'string' &&
+        !turnsBefore.has(event.scope.turn)
     )
+  )
+}
+
+/** A child agent can go on after a stop, so its work doesn't show that the chat did. */
+function showsRootTurn(event: TrajectoryEvent): boolean {
+  return (
+    event.actor.kind !== 'subagent' &&
+    (event.type === 'usage' ||
+      event.type === 'tool' ||
+      (event.type === 'settlement' && event.target === 'turn'))
   )
 }
 
@@ -93,21 +108,33 @@ function openWaits(deliveries: readonly HeldDelivery[]): ShadowPrefixFacts['open
   return [...latest.values()].flatMap(({ id, first, open }) => (open ? [{ id, first }] : []))
 }
 
-function lastImprovement(deliveries: readonly HeldDelivery[]): number | null {
-  const checks = new Map<string, { failed: boolean; improvedAt: number | null }>()
+type CheckPasses = Pick<ShadowPrefixFacts, 'improvedAt' | 'gainedAt'>
+
+function lastPasses(deliveries: readonly HeldDelivery[]): CheckPasses {
+  const none: CheckPasses = { improvedAt: null, gainedAt: null }
+  const checks = new Map<string, CheckPasses & { hasFailed: boolean; hasPassed: boolean }>()
   for (const { position, event } of select(deliveries, 'check')) {
-    const held = checks.get(event.check)
+    const held = checks.get(event.check) ?? { ...none, hasFailed: false, hasPassed: false }
     if (event.status === 'failed') {
-      checks.set(event.check, { failed: true, improvedAt: null })
-    } else if (event.status === 'passed' && held?.failed && isIndependent(event)) {
-      checks.set(event.check, { failed: false, improvedAt: position })
+      checks.set(event.check, { ...held, ...none, hasFailed: true })
+    } else if (event.status === 'passed' && isIndependent(event)) {
+      checks.set(event.check, {
+        ...held,
+        ...(held.hasFailed
+          ? { improvedAt: position, gainedAt: held.hasPassed ? null : position }
+          : {}),
+        hasFailed: false,
+        hasPassed: true
+      })
     }
   }
-  return [...checks.values()].reduce<number | null>(
-    (last, { improvedAt }) =>
-      improvedAt !== null && improvedAt > (last ?? -1) ? improvedAt : last,
-    null
-  )
+  const latest = (places: (number | null)[]) =>
+    places.reduce((last, at) => (at !== null && at > (last ?? -1) ? at : last), null)
+  const passes = [...checks.values()]
+  return {
+    improvedAt: latest(passes.map(({ improvedAt }) => improvedAt)),
+    gainedAt: latest(passes.map(({ gainedAt }) => gainedAt))
+  }
 }
 
 function unknownCost(reason: string): ShadowCost {
@@ -222,7 +249,7 @@ export function readPrefixFacts(
     stops: stop && !isResumedAfter(stop, deliveries) ? [stop.event.id] : [],
     openWaits: openWaits(deliveries).slice(-TRAJECTORY_REFERENCE_LIMIT),
     steeredAt: steers.at(-1)?.first ?? null,
-    improvedAt: lastImprovement(deliveries),
+    ...lastPasses(deliveries),
     settledBy:
       settledBy(
         select(deliveries, 'settlement').filter(({ event }) => event.target === 'attempt'),

@@ -10,7 +10,9 @@ import {
   selectImportedSettingsInstalled,
   selectImportedSettingsRouted
 } from '../local-modules/services/import-settings-fill-service'
+import { applyInterfaceState, type InterfaceDefaults } from './apply-interface-state'
 import { ImportFailure } from './import-failure'
+import { pickPrevious } from './pick-previous'
 import { remapFolderKeys } from './remap-folder-keys'
 import { ORCA_AUTOMATION_CREATION_KEY_PREFIX, type ImportPlan } from './plan'
 
@@ -81,6 +83,7 @@ export type ImportStore = Pick<
 export type ApplyOptions = {
   /** Quirky's own settings defaults; a key still at its default counts as unset. */
   defaultSettings: GlobalSettings
+  interfaceDefaults: InterfaceDefaults
 }
 
 export type ApplyResult = {
@@ -122,19 +125,12 @@ function pickDefined<T extends object, K extends keyof T>(
   return picked
 }
 
-function pickPrevious<T extends object>(current: T, updates: Partial<T>): Partial<T> {
-  const previous: Partial<T> = {}
-  for (const key in updates) {
-    previous[key] = current[key]
-  }
-  return previous
-}
-
 /**
  * Applies the plan through the store's domain setters, adding items and never replacing any.
  * On a failure every setter call made so far is undone in reverse order and a `WRITE_FAILED`
- * is thrown. Settings are filled in only where Quirky's value is still the default, and
- * linked accounts are merged by id, so a first import into a used profile keeps what it has.
+ * is thrown. Settings, interface state and onboarding are filled in only where Quirky's value is
+ * still the default, and linked accounts are merged by id, so a first import into a used profile
+ * keeps what it has.
  */
 export async function applyImportPlan(
   store: ImportStore,
@@ -402,19 +398,7 @@ function applyScalarState(
     record('settings.codexManagedAccounts', account.id)
   }
 
-  if (plan.ui !== null) {
-    const previous = pickPrevious(store.getUI(), plan.ui)
-    store.updateUI(plan.ui)
-    undo.push(() => store.updateUI(previous))
-    record('ui', 'ui')
-  }
-  const onboardingBefore = store.getOnboarding()
-  if (plan.onboarding !== null) {
-    const previous = pickPrevious(onboardingBefore, plan.onboarding)
-    store.updateOnboarding(plan.onboarding)
-    undo.push(() => store.updateOnboarding(previous))
-    record('onboarding', 'onboarding')
-  }
+  applyInterfaceState(store, plan, options.interfaceDefaults, undo, record)
 
   const settingsNow = store.getSettings()
   const settingsSecrets: Partial<GlobalSettings> = {}

@@ -225,21 +225,29 @@ it('keeps the workspace held for an agent recorded while another was being stopp
   expect(held(host)).toEqual({ status: 'active', agentsUnstopped: 1 })
 })
 
-it.each([`${STOP} requested`, 'quirky.workstreams executionLeases.acquire requested'])(
-  'frees the workspace for a new run when Stop lands during a stage handover, at %s',
-  async (boundary) => {
+it.each([
+  { boundary: `${STOP} requested`, restarted: false },
+  { boundary: 'quirky.workstreams executionLeases.update requested', restarted: false },
+  // a restarted host has dropped its lease, so the handover takes it again.
+  { boundary: 'quirky.workstreams executionLeases.acquire requested', restarted: true }
+])(
+  'frees the workspace for a new run when Stop lands during a stage handover, at $boundary',
+  async ({ boundary, restarted }) => {
     const host = await openHost()
     await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
     await answerOnlyDecision(host, LOCAL_WORKTREE.projectKey, 'approve')
     host.advance(61_000)
     await host.runJob('workstreams')
+    if (restarted) {
+      host.restart()
+    }
     const handover = host.boundaries.hold(boundary)
     const ticking = host.runJob('pipelines')
     await handover.reached
     const stopping = stopRun(host)
     await vi.waitFor(() => expect(onlyRun(host, LOCAL_WORKTREE.projectKey).status).toBe('stopped'))
     // the stop either waits for the handover's own, or has finished before the lease is taken.
-    if (boundary.includes('acquire')) {
+    if (boundary !== `${STOP} requested`) {
       await stopping
     }
 

@@ -3,6 +3,8 @@ import { isAdmissibleAgentJournalItemBody } from './agent-session-journal-schema
 import { isV1ChatItemKind } from './agent-session-journal-v1-items'
 import {
   AGENT_JOURNAL_SWITCH_ITEM_ARM,
+  isRewindUndoItemIdentity,
+  rewindUndoItemIdentity,
   switchItemAgentLabel,
   switchItemDowngradeText,
   switchItemIdentity,
@@ -143,6 +145,13 @@ describe('the switch journal item', () => {
   it('numbers its identity from the ordinal it is given', () => {
     expect(switchItemIdentity(1)).toEqual({ provider: 'quirky', clientMessageId: 'switch:1' })
     expect(switchItemIdentity(12)).toEqual({ provider: 'quirky', clientMessageId: 'switch:12' })
+  })
+
+  it('keeps the identity saved undo rows have, and tells it from a switch', () => {
+    const undo = rewindUndoItemIdentity('operation-1')
+    expect(undo).toEqual({ provider: 'quirky', clientMessageId: 'rewind-undo:operation-1' })
+    expect(isRewindUndoItemIdentity(undo)).toBe(true)
+    expect(isRewindUndoItemIdentity(switchItemIdentity(1))).toBe(false)
   })
 })
 

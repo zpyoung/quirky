@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { assessCheckResult } from '../../packages/plugin-sdk/check-results'
 import { CHECK_RESULT_FIXTURES } from '../../packages/plugin-sdk/check-results-fixtures'
+import type { EvidenceGroup } from './adaptive-evidence-groups'
+import type { ObservationValue } from './adaptive-observation'
 import { checkResultConstraint, loopConstraints } from './loop-constraints'
+import { PROTECTED_PATHS_UNVERIFIED } from './loop-progress'
 import type { CheckOutcome } from './loop-types'
 import { assessRubric } from './rubric-assessment'
 
@@ -32,6 +35,7 @@ function constraints(
     config: CONFIG,
     workspaceKind: 'git',
     evidence: { check: outcome(), diff: NO_CHANGES, protectedPathHits: [], ...evidence },
+    adaptiveEvidence: null,
     ...overrides
   })
 }
@@ -60,6 +64,7 @@ describe('loopConstraints', () => {
     expect(status({ diff: null, protectedPathHits: ['protected paths unverified'] })).toBe(
       'unknown'
     )
+    expect(status({ protectedPathHits: [PROTECTED_PATHS_UNVERIFIED] })).toBe('unknown')
     expect(status({ diff: null })).toBe('unknown')
     expect(status({}, { workspaceKind: 'folder' })).toBe('unknown')
   })
@@ -97,6 +102,66 @@ describe('loopConstraints', () => {
       reasons: ['constraint_unknown:check', 'constraint_unknown:protected-paths'],
       criteria: [{ status: 'pass' }]
     })
+  })
+
+  it('covers adaptive constraints, whatever the user named them', () => {
+    const command = { kind: 'command' as const, command: 'pnpm smoke', timeoutSeconds: 60 }
+    const latency = { ...command, kind: 'metric' as const, unit: 'ms', bounds: { max: 100 } }
+    const config: ConstraintInput['config'] = {
+      done: {},
+      protectedPaths: ['tests/**'],
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'complete',
+          signals: [{ id: 'tests', required: true, runWhen: 'every-iteration', probe: command }]
+        },
+        constraints: [
+          { id: 'protected-paths', probe: command },
+          { id: 'latency', probe: latency },
+          { id: 'smoke', probe: command },
+          { id: 'docs', probe: command }
+        ]
+      }
+    }
+    const observed: Record<string, ObservationValue> = {
+      'protected-paths': { kind: 'pass' },
+      latency: { kind: 'reading', value: 140, unit: 'ms' },
+      smoke: { kind: 'unknown', reason: 'the command did not finish' }
+    }
+    const adaptiveEvidence: EvidenceGroup = {
+      iteration: { n: 1, attempt: 0 },
+      input: 'tree:1',
+      observations: Object.entries(observed).map(([signalId, value], index) => ({
+        seq: index + 1,
+        round: 1,
+        at: 0,
+        iteration: { n: 1, attempt: 0 },
+        scope: 'loop',
+        objectiveRevision: 1,
+        signalId,
+        source: { kind: 'command', subject: signalId },
+        input: 'tree:1',
+        value,
+        reliability: 'deterministic',
+        evidence: [],
+        outputTail: null
+      }))
+    }
+
+    expect(constraints({}, { config, adaptiveEvidence })).toEqual([
+      { id: 'protected-paths', status: 'passed', reason: null },
+      { id: 'adaptive:protected-paths', status: 'passed', reason: null },
+      { id: 'adaptive:latency', status: 'failed', reason: 'constraint_failed' },
+      { id: 'adaptive:smoke', status: 'unknown', reason: 'constraint_unavailable' },
+      { id: 'adaptive:docs', status: 'unknown', reason: 'constraint_unobserved' }
+    ])
+    expect(
+      constraints({}, { config })
+        .slice(1)
+        .map(({ status }) => status)
+    ).toEqual(['unknown', 'unknown', 'unknown', 'unknown'])
   })
 
   it('adds no row for a constraint the loop does not configure', () => {

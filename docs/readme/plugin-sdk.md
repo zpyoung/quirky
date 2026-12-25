@@ -54,6 +54,8 @@ selected host. Only the local desktop can delete project data. Providers own app
   The new document receives the value only for the same version, host, source,
   project, panel and grant. Validate the value in `restore`. Always support
   a cold start, including on older clients, phones and host reconnects.
+  `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
+  `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -669,7 +671,10 @@ repository belongs to the project before the read and again before delivery.
 
 Call `ctx.repositoryReviews.inspect({ projectKey, repoId, kind: 'head', branch })`
 for a local branch head. Use `kind: 'contains'` with a full commit ID and `baseRef`
-to check ancestry against the locally available base. The worker cannot fetch
+to check ancestry against the locally available base. Use `kind: 'default-base'`
+for the full `baseRef` that new worktrees start from: the project's configured base,
+or else the repository's default branch. Older hosts reject this kind, so treat an
+error as unknown. The worker cannot fetch
 refs, supply a path or evaluate arbitrary Git revisions. Missing or inaccessible
 data may yield `unknown`. Remote repositories only support hosted review reads.
 
@@ -1079,6 +1084,8 @@ one row for each, in the same order. The first standing that fits applies:
 
 - IDs, units, basis values and reasons are tokens: letters, digits, `:`, `.`, `_` and `-`, up to 128
   characters. A unit such as `%` or `ms/op` makes the comparison unreadable.
+- Each row's `reasons` are `{ code, subject }`, such as `constraint_failed` and the constraint's ID.
+  The types list every code. `subject` is `null` when the reason is about the whole candidate.
 - A `value` of `null` is unknown, never zero. Record a partial cost as
   `{ low: cost, high: null }`: it can lose on cost and can't win on it.
 - Without `uncertainty`, a value is compared as an exact point. If you repeated a measurement and
@@ -1101,7 +1108,8 @@ approval.
 
 `comparisonBasisKey(basis)` groups candidates that may be compared. It is `null` when a basis value is
 unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
-selection cases. Run them in each consumer.
+selection cases. Run them in each consumer. The Evaluations plugin
+checks its experiment plans and verdicts with this comparison, but nothing in the app starts one yet.
 
 ## Shared budget reservations
 
@@ -1161,6 +1169,17 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
 the rules that decide whether an attempt is worth funding in
 `src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+
+Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
+`mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses
+this contract must not record that spend a second time.
+
+## Canonical JSON
+
+`@quirky/plugin-sdk/canonical-json` exports `canonicalJson(value)`. It writes JSON with sorted keys, so
+equal values give the same text and the same digest. It throws `canonical_json_unsupported_value` on
+anything JSON would drop or change, such as `undefined`, `NaN` or a `Date`. Like the check results, it
+is bundled into your plugin and needs no contract, grant or minimum host.
 
 ## Agent trajectories
 
@@ -1230,6 +1249,8 @@ A `TrajectoryConsumer` takes up to 256 values per `accept` and returns one recei
 | `skipped`    | Another event version                                                                                               |
 | `rejected`   | `malformed_event`, or `revision_conflict` when one revision arrives with two contents. The first is kept.           |
 | `dropped`    | `batch_limit`: send it again in another batch. `capacity`: the consumer is full and still takes revisions it holds. |
+
+`trajectoryFact(event)` returns the content that `duplicate` compares, as text.
 
 `coverage()` counts what was not kept and lists missing sequences. A lost tail doesn't show there.
 

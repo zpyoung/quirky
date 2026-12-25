@@ -1,9 +1,11 @@
+import { compareCandidates } from '@quirky/plugin-sdk/objective-comparison'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   actorSchema,
   candidateRefSchema,
   cohortKey,
+  comparisonBasis,
   configurationDigest,
   COST_UNIT,
   decisionReason,
@@ -14,6 +16,7 @@ import {
   sha256Schema,
   taskCohortSchema,
   tokenSchema,
+  toSdkMetric,
   type DecisionReason,
   type EvaluationMetric,
   type TaskCohort
@@ -67,6 +70,15 @@ const groupLimitsSchema = z.strictObject({
   concurrency: wholeAmount
 })
 
+/** What one trial may use. */
+export const trialLimitsSchema = z.strictObject({
+  currency: z.literal('USD'),
+  costMicros: wholeAmount,
+  activeMs: wholeAmount,
+  trialTimeoutMs: wholeAmount,
+  maximumRepairs: amountOrZero
+})
+
 const experimentPlanSchema = z.strictObject({
   version: z.literal(1),
   experimentId: tokenSchema,
@@ -101,7 +113,7 @@ const experimentPlanSchema = z.strictObject({
     perTrial: z.strictObject({ costMicros: wholeAmount, activeMs: wholeAmount }),
     strict: z.array(z.enum(BUDGET_AMOUNTS)).max(2),
     finalReserve: z.strictObject({ costMicros: amountOrZero, activeMs: amountOrZero }),
-    /** `enforced` only when the runner really stops a trial at its bound. */
+    /** `enforced` needs a launcher that declares it: the runner only looks now and then. */
     bounds: z.enum(['enforced', 'estimate']),
     deadlineAt: epochMsSchema.nullable()
   }),
@@ -114,10 +126,20 @@ export type ExperimentArm = z.infer<typeof experimentArmSchema>
 export type PlannedCase = z.infer<typeof plannedCaseSchema>
 export type PlannedMetric = z.infer<typeof plannedMetricSchema>
 export type FrozenPlan = { plan: ExperimentPlan; digest: string; advisories: DecisionReason[] }
+type TrialLimits = z.infer<typeof trialLimitsSchema>
 type FreezeResult = { ok: true; frozen: FrozenPlan } | { ok: false; reasons: DecisionReason[] }
 
 export function experimentArms(plan: ExperimentPlan): ExperimentArm[] {
   return [plan.baseline, ...plan.candidates]
+}
+
+export function trialLimits({
+  limits,
+  trialTimeoutMs,
+  maximumRepairs
+}: ExperimentPlan): TrialLimits {
+  const { currency, perTrial } = limits
+  return { currency, ...perTrial, trialTimeoutMs, maximumRepairs }
 }
 
 export function coversCase({ caseKinds }: PlannedMetric, { kind }: PlannedCase): boolean {
@@ -129,7 +151,7 @@ export function isLedgerCost({ category, unit }: EvaluationMetric): boolean {
 }
 
 /**
- * What one trial can measure. Money and run time are capped only by the limit the runner enforces,
+ * What one trial can measure. Money and run time are capped only by a limit the launcher enforces,
  * whatever range the metric states. A run-time metric must use the clock that limit stops.
  */
 export function trialBounds(
@@ -145,6 +167,21 @@ export function trialBounds(
   return cap === null
     ? (range ?? { min: 0, max: null })
     : { min: 0, max: bounds === 'enforced' ? cap : null }
+}
+
+/** The rules the shared comparison judges every candidate by. */
+export function planComparison(plan: ExperimentPlan, digest: string) {
+  return {
+    version: 1,
+    id: plan.experimentId,
+    revision: digest,
+    basis: comparisonBasis(plan.basis),
+    constraints: plan.constraints,
+    metrics: plan.metrics
+      .filter(({ role }) => role !== 'observed')
+      .map(({ definition }) => toSdkMetric(definition)),
+    uncertainty: 'supported-only'
+  }
 }
 
 /** The error allowed at each end of an interval, shared out over the candidates. */
@@ -176,9 +213,7 @@ function basisProblems({ basis, candidates, shortlistDigest }: ExperimentPlan): 
   return [
     ...each(
       'basis_unrecorded',
-      (['dataset', 'environment', 'providers', 'resourceLimits'] as const).filter(
-        (key) => basis[key] === null
-      )
+      (['dataset', 'environment', 'providers'] as const).filter((key) => basis[key] === null)
     ),
     ...when(cohortKey(basis.cohort) === null, 'cohort_unknown'),
     ...when(basis.partition === 'live', 'partition_not_replayable', basis.partition),
@@ -215,7 +250,7 @@ function caseProblems({ basis, cases, scope, stageId }: ExperimentPlan): Decisio
 }
 
 function metricProblems(plan: ExperimentPlan) {
-  const { metrics, cases, constraints, minimumEvidence } = plan
+  const { metrics, cases, minimumEvidence } = plan
   const primary = metrics.filter(({ role }) => role === 'primary')
   const deciding = metrics.filter(({ role }) => role !== 'observed')
   const unguarded = cases.filter(
@@ -247,7 +282,6 @@ function metricProblems(plan: ExperimentPlan) {
         .map(({ definition }) => definition.id)
     ),
     ...each('metric_repeated', repeated(metrics.map(({ definition }) => definition.id))),
-    ...each('constraint_repeated', repeated(constraints)),
     ...each('case_kind_unknown', [...new Set(named.filter((kind) => !kinds.has(kind)))]),
     // a better score for a failed trial would count the failure as a win
     ...each(
@@ -387,24 +421,29 @@ export function freezeExperimentPlan(draft: unknown): FreezeResult {
     const paths = parsed.error.issues.map(({ path }) => path.join('.'))
     return { ok: false, reasons: each('plan_malformed', [...new Set(paths)]) }
   }
-  const plan = parsed.data
+  const { basis } = parsed.data
+  const resourceLimits = canonicalDigest('trial-limits', trialLimits(parsed.data))
+  const plan = { ...parsed.data, basis: { ...basis, resourceLimits } }
   const reasons = [
+    ...when(
+      basis.resourceLimits !== null && basis.resourceLimits !== resourceLimits,
+      'resource_limits_mismatch'
+    ),
     ...basisProblems(plan),
     ...caseProblems(plan),
     ...metricProblems(plan),
     ...armProblems(plan),
     ...limitProblems(plan)
   ]
-  return reasons.length > 0
-    ? { ok: false, reasons }
-    : {
-        ok: true,
-        frozen: {
-          plan,
-          digest: canonicalDigest('experiment-plan', plan),
-          advisories: planAdvisories(plan)
-        }
-      }
+  if (reasons.length > 0) {
+    return { ok: false, reasons }
+  }
+  const digest = canonicalDigest('experiment-plan', plan)
+  // asked now, because at the end every trial would already be paid for
+  const { status, reason } = compareCandidates(planComparison(plan, digest), [])
+  return status === 'unreadable'
+    ? { ok: false, reasons: [decisionReason('comparison_unreadable', reason)] }
+    : { ok: true, frozen: { plan, digest, advisories: planAdvisories(plan) } }
 }
 
 /** For a stored plan. A plan that no longer matches its digest is a different experiment. */

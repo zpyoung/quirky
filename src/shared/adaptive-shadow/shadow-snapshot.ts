@@ -2,12 +2,13 @@ import { z } from 'zod'
 import {
   isTrajectoryUnknown,
   readTrajectoryEvent,
+  trajectoryFact,
   TRAJECTORY_REFERENCE_LIMIT,
   type Known,
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
+import { TRAJECTORY_TOKEN } from '../agent-trajectory/trajectory-token'
 import type { LoopAttemptFinding } from '../fork-loops/loop-attempt-signals'
-import { structuralValuesEqual } from '../structural-value-equality'
 import { SHADOW_ACTIONS } from './shadow-actions'
 
 export const SHADOW_SNAPSHOT_VERSION = 1
@@ -15,8 +16,7 @@ export const SHADOW_EVENT_LIMIT = 10_000
 const FINDING_ATTEMPT_LIMIT = 256
 const ENTRY_LIMIT = 32
 
-// The trajectory contract's identifier: no spaces or slashes, so text and paths don't fit.
-const TokenSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+const TokenSchema = z.string().regex(TRAJECTORY_TOKEN)
 const CodeSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/)
 const CountSchema = z.number().int().nonnegative()
 const TimeSchema = z.iso.datetime()
@@ -281,11 +281,6 @@ export type ShadowSnapshotRead =
   /** `path` names a field of this schema, never a value. */
   | { status: 'refused'; reason: ShadowRefusal; path: string }
 
-/** How an event was delivered can differ between deliveries of one fact. */
-function factOf({ source: _source, observedAt: _at, provenance: _by, ...fact }: TrajectoryEvent) {
-  return fact
-}
-
 /** Keeps the highest revision of each event, so a redelivery changes nothing. */
 export function collapseDeliveries(deliveries: readonly ShadowDelivery[]): {
   deliveries: HeldDelivery[]
@@ -304,7 +299,7 @@ export function collapseDeliveries(deliveries: readonly ShadowDelivery[]): {
     } else if (
       event.revision === current.event.revision &&
       !conflicts.has(event.id) &&
-      !structuralValuesEqual(factOf(event), factOf(current.event))
+      trajectoryFact(event) !== trajectoryFact(current.event)
     ) {
       conflicts.set(event.id, delivery)
     }
@@ -398,15 +393,18 @@ function inputProblem(snapshot: ShadowSnapshot): Problem | null {
   return unseen ? { reason: 'after_as_of', path: unseen.path } : findingProblem(snapshot)
 }
 
+/** Whether an event belongs to the run the subject is an attempt of. */
+export function isOfSubjectRun({ scope }: TrajectoryEvent, subject: ShadowSubject): boolean {
+  return (
+    scope.project === subject.project && scope.host === subject.host && scope.run === subject.run
+  )
+}
+
 function deliveryProblem(
   { position, event }: ShadowDelivery,
   { asOf, subject }: Pick<ShadowSnapshot, 'asOf' | 'subject'>
 ): ShadowRefusal | null {
-  if (
-    event.scope.project !== subject.project ||
-    event.scope.host !== subject.host ||
-    event.scope.run !== subject.run
-  ) {
+  if (!isOfSubjectRun(event, subject)) {
     return 'foreign_scope'
   }
   const observedLater =

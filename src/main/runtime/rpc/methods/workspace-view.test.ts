@@ -32,7 +32,7 @@ vi.mock('../../../../shared/app-environment', async (importOriginal) => ({
   getAppEnvironment: () => ({ getPath: () => '/tmp/quirky-user-data' })
 }))
 const needsYou = vi.hoisted(() => ({
-  items: null as { counted: boolean; source: { worktreeId: string } }[] | null
+  items: null as { counted: boolean; source: { kind?: string; worktreeId: string } }[] | null
 }))
 vi.mock('../../../needs-you/needs-you-ledger', () => ({
   getNeedsYouLedger: () => needsYou.items && { snapshot: () => needsYou.items }
@@ -489,6 +489,25 @@ describe('workspaceView.worktrees', () => {
         { view: 'needs-you' }
       )
     ).resolves.toEqual(['asked', 'remote'])
+  })
+
+  it('lists an SSH workspace whose only wait is an open ask', async () => {
+    const rows = ['asked', 'finished', 'idle'].map((name) => worktree(name, { hostId: 'ssh:box' }))
+    needsYou.items = [
+      { counted: true, source: { kind: 'ask', worktreeId: rows[0].id } },
+      { counted: false, source: { kind: 'ask', worktreeId: rows[1].id } }
+    ]
+
+    await expect(
+      matched(
+        {
+          worktrees: rows,
+          repos: [{ ...REPO, connectionId: 'box' }],
+          ps: rows.map((row) => psRow(row.id, { hostId: 'ssh:box' }))
+        },
+        { view: 'needs-you' }
+      )
+    ).resolves.toEqual(['asked'])
   })
 
   it('keeps failing checks in Needs you only while the review is current', async () => {
