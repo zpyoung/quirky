@@ -1,3 +1,4 @@
+import type { TraceCostAnswer } from '../../shared/trace-cost'
 import type {
   TraceExport,
   TraceObservationScope,
@@ -12,6 +13,8 @@ import {
   getRequiredStringFlag
 } from '../flags'
 import { printResult } from '../format'
+import { formatLost } from '../observe-lost-events'
+import { formatCostReport } from '../observe-cost-report'
 import { resolveProjectIdSelector } from '../project-selector'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
 
@@ -22,7 +25,8 @@ const MEBIBYTE = 1024 * 1024
 type HistoryPage =
   | {
       status: 'page'
-      events: unknown[]
+      events: { id: string }[]
+      contexts?: Contexts
       cursor: string
       more: boolean
       /** `missing` is absent from an older host. */
@@ -30,9 +34,12 @@ type HistoryPage =
     }
   | { status: 'reset'; reason: string }
 
+/** What a request had in its context, by event ID. Absent from an older host. */
+type Contexts = Record<string, unknown>
+
 async function callObserve<TResult>(
   client: HandlerContext['client'],
-  method: 'enable' | 'status' | 'read' | 'stop' | 'erase',
+  method: 'enable' | 'status' | 'read' | 'cost' | 'stop' | 'erase',
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
@@ -41,7 +48,9 @@ async function callObserve<TResult>(
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Quirky host does not support Observe yet. Update Quirky on that host.'
+        method === 'cost'
+          ? 'This Quirky host can’t report costs yet. Update Quirky on that host.'
+          : 'This Quirky host does not support Observe yet. Update Quirky on that host.'
       )
     }
     throw error
@@ -68,19 +77,6 @@ async function scopeParams({
 const agentName = (agent: string): string => (agent === PI_BOLT_AGENT_ID ? PI_BOLT : agent)
 
 const megabytes = (bytes: number): string => `${(bytes / MEBIBYTE).toFixed(1)} MB`
-
-type LostEvents = { refused: number; removed: number; missing?: number }
-
-/** Null when nothing is known to be lost. */
-function formatLost({ refused, removed, missing = 0 }: LostEvents): string | null {
-  const parts = [
-    [refused, 'refused'],
-    [removed, 'past the limits'],
-    [missing, 'never arrived']
-  ] as const
-  const lost = parts.filter(([count]) => count > 0)
-  return lost.length ? lost.map(([count, why]) => `${count} ${why}`).join(', ') : null
-}
 
 function formatExport(copy: TraceExport): string {
   const problem = copy.lastFailure
@@ -133,7 +129,7 @@ function formatHistory(page: HistoryPage): string {
   }
   const lost = formatLost(page.coverage)
   return [
-    ...page.events.map((event) => JSON.stringify(event)),
+    ...page.events.map((event) => JSON.stringify({ ...event, context: page.contexts?.[event.id] })),
     ...(page.events.length ? [] : ['No events.']),
     ...(lost ? [`Not shown: ${lost}.`] : []),
     ...(page.more ? [`More: --cursor ${page.cursor}`] : [])
@@ -182,6 +178,19 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
       ...(limit === undefined ? {} : { limit })
     })
     printResult(result, json, formatHistory)
+  },
+  'observe cost': async (context) => {
+    const params = await scopeParams(context)
+    const collection = getOptionalStringFlag(context.flags, 'collection')
+    const result = await callObserve<TraceCostAnswer>(context.client, 'cost', {
+      ...params,
+      ...(collection === undefined ? {} : { collection })
+    })
+    printResult(result, context.json, (answer) =>
+      answer.status === 'report'
+        ? formatCostReport(`${params.project}  ${agentName(params.agent)}`, answer.report)
+        : `Observe has no history here (${answer.reason}).`
+    )
   },
   'observe stop': async (context) => {
     const params = await scopeParams(context)
