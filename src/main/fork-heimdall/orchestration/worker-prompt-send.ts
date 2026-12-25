@@ -10,15 +10,16 @@ export const HEIMDALL_OWNER_REPLY_PREFIX = '[Heimdall owner reply]'
 export async function sendEnrolledWorkerPrompt(
   runtime: QuirkyRuntimeService,
   enrollment: WatcherEnrollment,
-  dispatchId: string,
-  text: string,
+  prompt: { dispatchId: string; text: string; beforeWrite?: () => void },
   resolveRun: (runId: string) => RunRow
 ): Promise<void> {
+  const { dispatchId, text, beforeWrite } = prompt
   if (!enrollment.orchestrationRunId) {
     throw new WorkerPromptUndeliverableError(dispatchId, 'watcher has no orchestration Run')
   }
   const run = resolveRun(enrollment.orchestrationRunId)
-  await sendWorkerPrompt(runtime, runtime.getOrchestrationDb(), run, dispatchId, text)
+  const db = runtime.getOrchestrationDb()
+  await sendWorkerPrompt(runtime, db, run, dispatchId, text, beforeWrite)
 }
 
 /**
@@ -31,7 +32,8 @@ export async function sendWorkerPrompt(
   db: OrchestrationDb,
   run: RunRow,
   dispatchId: string,
-  text: string
+  text: string,
+  beforeWrite?: () => void
 ): Promise<void> {
   const dispatch = db.getDispatchContextById(dispatchId)
   if (!dispatch || dispatch.run_id !== run.id) {
@@ -56,7 +58,8 @@ export async function sendWorkerPrompt(
   }
   try {
     await runtime.sendTerminalAgentPrompt(handle, `${HEIMDALL_OWNER_REPLY_PREFIX} ${text.trim()}`, {
-      inputKind: 'driving'
+      inputKind: 'driving',
+      beforeWrite
     })
   } catch (error) {
     throw new WorkerPromptUndeliverableError(

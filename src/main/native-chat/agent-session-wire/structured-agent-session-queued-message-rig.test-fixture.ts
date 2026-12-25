@@ -68,7 +68,7 @@ export async function createQueuedMessageTestRig(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'quirky-queued-messages-'))
   resetHostTestOperationIds()
-  const store = await openTestAgentSessionRecordStore(root)
+  let store = await openTestAgentSessionRecordStore(root)
   const provider = createQueuedRigProvider(store, options, () => host)
   const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
   const makeHost = () =>
@@ -246,6 +246,13 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
+  /** As a crash, and the new process also reads its session records afresh, so it must prove the
+   *  recorded owner gone before it starts another. */
+  async function relaunchAfterExit(): Promise<void> {
+    store = await openTestAgentSessionRecordStore(root)
+    crashRestartHostProcess()
+  }
+
   /** The app quits — the host's own teardown runs — and a new host opens the same state. */
   async function quitRestartHostProcess(): Promise<void> {
     await host.flushAllStreamedEvents()
@@ -292,7 +299,9 @@ export async function createQueuedMessageTestRig(
 
   return {
     root,
-    store,
+    get store() {
+      return store
+    },
     get host() {
       return host
     },
@@ -321,6 +330,7 @@ export async function createQueuedMessageTestRig(
     restartHostProcess,
     crashRestartHostProcess,
     quitRestartHostProcess,
+    relaunchAfterExit,
     queuePause,
     restartOffers,
     resume,
