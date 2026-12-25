@@ -1,23 +1,9 @@
 import type { WorkstreamsDb } from '../store/workstreams-db'
-import { workspaceIdentity } from './member-project'
 import type { ClosePorts } from './workstream-close'
-import { approvedCheckoutProblem, assessCloseMember } from './workstream-close-assessment'
+import { checkApprovedCheckout, isCheckoutGone } from './workstream-close-assessment'
 import type { WorkstreamCloseRequest, WorkstreamMember } from './workstream-types'
 
 type RemovalPorts = Pick<ClosePorts, 'workspaces' | 'projects'>
-
-/** Whether an earlier try already deleted this checkout. Throws while that can't be told. */
-async function wasRemoved(
-  projects: RemovalPorts['projects'],
-  member: WorkstreamMember
-): Promise<boolean> {
-  const catalog = await projects?.catalog()
-  if (!catalog?.repos.some((repo) => repo.id === member.repoId)) {
-    throw new Error(`Quirky couldn't tell whether "${member.label}" was deleted.`)
-  }
-  const id = workspaceIdentity(member.workspaceId)
-  return !catalog.worktrees.some((worktree) => workspaceIdentity(worktree.id) === id)
-}
 
 /**
  * Deletes one checkout once. For an approved request it is compared with what the owner approved
@@ -46,25 +32,20 @@ export async function removeCheckout(
   let expectedHeadOid = input.checkedHeadOid
   let started = false
   if (input.approved) {
-    const approved = input.approved.checkouts.find((entry) => entry.memberKey === member.memberKey)
-    if (!approved) {
-      return { status: 'refused', reason: 'The owner did not approve deleting this checkout.' }
-    }
     started = db.getReceipt(projectKey, `${receiptId}:started`) !== null
-    if (started && (await wasRemoved(ports.projects, member))) {
+    if (started && (await isCheckoutGone(ports, member))) {
       save(receiptId, 'close.removeWorktree', removed)
       return removed
     }
-    const now = await assessCloseMember(workspaces, projectKey, member)
-    const problem = approvedCheckoutProblem(approved, now)
-    if (problem) {
+    const checked = await checkApprovedCheckout(ports, projectKey, member, input.approved)
+    if (checked.problem !== null) {
       if (started) {
         // the host may still be deleting it, which reads as a changed checkout
-        throw new Error(problem)
+        throw new Error(checked.problem)
       }
-      return { status: 'refused', reason: problem }
+      return { status: 'refused', reason: checked.problem }
     }
-    expectedHeadOid = approved.headOid
+    expectedHeadOid = checked.now.headOid
     save(`${receiptId}:started`, 'close.removeWorktree.started', {})
   }
   const result = await workspaces.removeWorktree({

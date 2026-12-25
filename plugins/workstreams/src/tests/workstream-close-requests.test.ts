@@ -43,6 +43,14 @@ async function closeFixture() {
     checkouts.delete(workspaceId)
     return { status: 'removed' }
   })
+  const readCheckout = async ({ workspaceId }: { workspaceId: string }) => {
+    const found = checkouts.get(workspaceId)
+    if (!found) {
+      throw new Error('scope_denied')
+    }
+    return found
+  }
+  const inspect = vi.fn(readCheckout)
   const stop = vi.fn(async () => ({ status: 'stopped' }))
   const contracts: Record<string, number> = {
     'ownerApprovals.acknowledge': 1,
@@ -77,16 +85,7 @@ async function closeFixture() {
       list: async () => ({ sessions: openAgents }),
       inspect: async () => ({ found: false })
     },
-    workspaces: {
-      inspect: async ({ workspaceId }: { workspaceId: string }) => {
-        const found = checkouts.get(workspaceId)
-        if (!found) {
-          throw new Error('scope_denied')
-        }
-        return found
-      },
-      removeWorktree
-    }
+    workspaces: { inspect, removeWorktree }
   })
   const record = () => f.db.getWorkstream(SHOP, f.ws.id)!
   const edit = (change: (ws: WorkstreamRecord) => void) => {
@@ -142,6 +141,8 @@ async function closeFixture() {
     checkouts,
     repos,
     openAgents,
+    readCheckout,
+    inspect,
     removeWorktree,
     stop,
     contracts,
@@ -205,6 +206,16 @@ it('asks the owner, changes nothing, and closes once after an approval hours lat
 
 type CloseFixture = Awaited<ReturnType<typeof closeFixture>>
 
+const OTHER_AGENT: CloseFixture['openAgents'][number] = {
+  sessionId: 'other',
+  workspaceId: 'worktree:shop-repo::/work/web',
+  workspaceName: 'web',
+  agent: 'codex',
+  title: 'Fix the header',
+  state: 'idle',
+  unavailable: null
+}
+
 it.each<[string, (f: CloseFixture) => unknown, RegExp]>([
   [
     'a checkout has another commit',
@@ -227,17 +238,18 @@ it.each<[string, (f: CloseFixture) => unknown, RegExp]>([
     /more commits that aren't pushed/
   ],
   [
+    "Quirky can no longer tell whether a checkout's commits are pushed",
+    (f) => (f.checkouts.get('worktree:shop-repo::/work/api')!.unpushedCommits = null),
+    /no longer tell whether the commits of "api" are pushed/
+  ],
+  [
+    'a checkout was deleted another way',
+    (f) => f.checkouts.delete('worktree:shop-repo::/work/web'),
+    /"web" was already deleted/
+  ],
+  [
     'another agent is open in a checkout',
-    (f) =>
-      f.openAgents.push({
-        sessionId: 'other',
-        workspaceId: 'worktree:shop-repo::/work/web',
-        workspaceName: 'web',
-        agent: 'codex',
-        title: 'Fix the header',
-        state: 'idle',
-        unavailable: null
-      }),
+    (f) => f.openAgents.push(OTHER_AGENT),
     /"web" has an open agent/
   ],
   [
@@ -379,8 +391,60 @@ it('finishes a close that was cut short after a checkout was deleted', async () 
   ])
 })
 
-it('stops trying when it can never tell whether a checkout was deleted', async () => {
+it('goes on with an approved close after a checkout could not be read', async () => {
   const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  f.inspect.mockRejectedValue(new Error('stale_generation'))
+  await f.tick()
+  expect(f.record().status).toBe('active')
+  expect(f.stop).not.toHaveBeenCalled()
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'approved' })
+
+  f.inspect.mockImplementation(f.readCheckout)
+  f.removeWorktree.mockImplementationOnce(async ({ workspaceId }) => {
+    f.checkouts.delete(workspaceId)
+    f.inspect.mockRejectedValueOnce(new Error('stale_generation'))
+    return { status: 'removed' }
+  })
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+  await f.tick()
+  expect(f.record().status).toBe('archived')
+  expect(f.stop).toHaveBeenCalledOnce()
+  expect(f.removeWorktree.mock.calls.map(([{ workspaceId }]) => workspaceId)).toEqual([
+    'worktree:shop-repo::/work/api',
+    'worktree:shop-repo::/work/web'
+  ])
+})
+
+it('leaves the rest of a close to a later run when time runs out or an agent is open', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  f.removeWorktree.mockImplementationOnce(async ({ workspaceId }) => {
+    f.checkouts.delete(workspaceId)
+    vi.setSystemTime(Date.now() + 25_000)
+    return { status: 'removed' }
+  })
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+  f.openAgents.push(OTHER_AGENT)
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+  expect(f.removeWorktree).toHaveBeenCalledOnce()
+
+  f.openAgents.pop()
+  await f.tick()
+  expect(f.record().status).toBe('archived')
+  expect(f.removeWorktree).toHaveBeenCalledTimes(2)
+})
+
+it('stops trying when it can never tell whether a checkout was deleted, and can start again', async () => {
+  const f = await closeFixture()
+  f.as('desktop')
+  const question = await f.request()
+  f.as('paired-device')
   const { decisionId } = await f.ask(0)
   f.removeWorktree.mockRejectedValueOnce(new Error('worker_lost'))
   f.broker.answer(SHOP, decisionId, 'close', 'desktop')
@@ -390,8 +454,47 @@ it('stops trying when it can never tell whether a checkout was deleted', async (
     await f.tick()
   }
   expect(f.removeWorktree).toHaveBeenCalledOnce()
-  expect(f.record()).toMatchObject({ status: 'stopped' })
+  expect(f.record()).toMatchObject({
+    status: 'stopped',
+    sessions: [{ stoppedAt: expect.any(String) }]
+  })
   expect(await f.outcome(decisionId)).toMatchObject({ status: 'partly_closed' })
+
+  f.repos.push({ id: 'shop-repo', projectGroupId: null })
+  f.edit((ws) => {
+    ws.homeWorkspaceId = 'quirky.workstreams:folder:compare-weeks'
+  })
+  f.inspect.mockResolvedValue(f.checkouts.get('worktree:shop-repo::/work/api')!)
+  Object.assign(f.context.sessions, {
+    launch: async () => ({
+      status: 'started',
+      sessionId: 'replacement',
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      startedAt: new Date().toISOString()
+    })
+  })
+  expect(
+    await f.call('workstreams_restart', { id: f.ws.id, expectedRevision: f.record().revision })
+  ).toMatchObject({ ok: true })
+  await f.tick()
+  expect(f.questions()).toEqual([question, decisionId, `${question}:g1`])
+})
+
+it('says that nothing was closed when the open agents cannot be read', async () => {
+  const f = await closeFixture()
+  Object.assign(f.context.sessions, {
+    list: async () => {
+      throw new Error('host_busy')
+    }
+  })
+  expect(await f.commitClose(['member:0'])).toMatchObject({
+    ok: false,
+    code: 'owner_unavailable',
+    message: expect.stringContaining('Nothing was closed.')
+  })
+  expect(f.submit).not.toHaveBeenCalled()
 })
 
 it('closes nothing on a host that cannot ask the owner', async () => {

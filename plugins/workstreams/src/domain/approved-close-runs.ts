@@ -1,7 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { openChatProblem } from './open-checkout-chats'
-import { isCloseInFlight, type WorkstreamClose } from './workstream-close'
+import { ClosePaused, isCloseInFlight, type WorkstreamClose } from './workstream-close'
 import { CLOSE_ANSWER_STANDS_MS } from './workstream-close-request'
 import type {
   WorkstreamCloseRequest,
@@ -55,7 +55,8 @@ async function runApprovedClose(
   closer: WorkstreamClose,
   ws: WorkstreamRecord,
   decision: WorkstreamDecision,
-  approved: { request: WorkstreamCloseRequest; run: Run }
+  approved: { request: WorkstreamCloseRequest; run: Run },
+  deadline: number
 ): Promise<void> {
   const { request, run } = approved
   const target = { projectKey: ws.projectKey, workstreamId: ws.id, decisionId: decision.id }
@@ -64,7 +65,8 @@ async function runApprovedClose(
     workstreamId: ws.id,
     operationId: `close_${decision.id}`,
     removeMemberKeys: request.checkouts.map((checkout) => checkout.memberKey),
-    approved: { decisionId: decision.id, request }
+    approved: { decisionId: decision.id, request },
+    deadline
   }
   const begun = ws.status === 'closing' && ws.closingOperationId === close.operationId
   if (!begun) {
@@ -90,13 +92,14 @@ async function runApprovedClose(
     return
   }
   try {
-    if (begun) {
-      await closer.resume(close)
-      return
-    }
     const chat = await openChatProblem(context, ws, request.checkouts)
     if (chat) {
-      editRun(db, target, { state: 'not_closed', reason: chat })
+      // a close that has begun waits for that agent to end
+      editRun(db, target, { reason: chat, ...(begun ? {} : { state: 'not_closed' }) })
+      return
+    }
+    if (begun) {
+      await closer.resume(close)
       return
     }
     const read = await closer.preview(close)
@@ -110,6 +113,11 @@ async function runApprovedClose(
       })
     }
   } catch (error) {
+    if (error instanceof ClosePaused) {
+      // each run gets something done, so running out of time is no failed try
+      editRun(db, target, { tries: run.tries })
+      return
+    }
     console.error('Could not finish an approved close', ws.id, error)
     editRun(db, target, { reason: error instanceof Error ? error.message : String(error) })
   }
@@ -137,7 +145,15 @@ export async function runApprovedCloses(
       if (Date.now() >= deadline) {
         return
       }
-      await runApprovedClose(context, db, closer, ws, decision, { request, run: request.run })
+      await runApprovedClose(
+        context,
+        db,
+        closer,
+        ws,
+        decision,
+        { request, run: request.run },
+        deadline
+      )
     }
   }
 }

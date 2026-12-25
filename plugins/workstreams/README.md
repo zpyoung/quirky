@@ -20,8 +20,8 @@ An agent on a paired device can't close a workstream itself. `workstreams_close_
 
 - **The question** names the workstream and each checkout that would be deleted, with its branch, its commit and how many commits aren't pushed, or that Quirky can't tell.
 - **Who can answer:** only you, in Needs you on this computer or on a paired phone. The panel's Approve button and `workstreams_decision_settle` are refused. An approval given from a paired computer closes nothing.
-- **What you approve** is those checkouts at those commits. If you reopen the workstream, its members change, or a checkout has another commit or branch, uncommitted changes, more unpushed commits or an open agent that isn't part of the workstream, nothing is closed. Needs you and the panel say why.
-- **When it runs:** within a few minutes, also after a restart. An approval that hasn't started after a day lapses. A problem that may pass is tried 10 times.
+- **What you approve** is those checkouts at those commits. If you reopen the workstream, its members change, or a checkout is gone or has another commit or branch, uncommitted changes, more unpushed commits, a push state Quirky can no longer tell or an open agent that isn't part of the workstream, nothing is closed. Needs you and the panel say why.
+- **When it runs:** within a few minutes, also after a restart. An approval that hasn't started after a day lapses. A problem that may pass, such as a checkout that can't be read, is tried 10 times. A close that runs out of time goes on in the next run.
 - **What the agent gets** is an answer at once, with `status` and the `decisionId`. `workstreams_show` has the outcome later, in `decisions[].closeRequest`: `waiting_for_owner`, `approved`, `declined`, `closed`, `partly_closed`, `not_closed` or `withdrawn`.
 - **Asking again** shows no second question. A request for other checkouts replaces the open one. If you decline, the same request isn't shown again for a day unless a commit or a member changes. An agent can ask for one workstream 3 times an hour.
 - **If you close the workstream first,** the question is withdrawn.

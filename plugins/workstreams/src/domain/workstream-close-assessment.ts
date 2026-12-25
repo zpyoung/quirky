@@ -1,7 +1,9 @@
 import type { Context } from '@quirky/plugin-sdk'
+import { workspaceIdentity } from './member-project'
 import type {
   ClosePreviewMemberAssessment,
   RequestedCheckout,
+  WorkstreamCloseRequest,
   WorkstreamMember
 } from './workstream-types'
 
@@ -118,14 +120,33 @@ function assessMember(
   }
 }
 
-/** Why an approved checkout is no longer what the owner approved, or null while it still is. */
-export function approvedCheckoutProblem(
+type CheckoutPorts = {
+  workspaces?: Pick<Context['workspaces'], 'inspect'>
+  /** Tells a checkout that is gone from one that can't be read. */
+  projects?: Pick<Context['projects'], 'catalog'>
+}
+
+/** Whether this checkout was deleted. Throws while that can't be told. */
+export async function isCheckoutGone(
+  { projects }: CheckoutPorts,
+  member: WorkstreamMember
+): Promise<boolean> {
+  const catalog = await projects?.catalog().catch(() => null)
+  if (!catalog?.repos.some((repo) => repo.id === member.repoId)) {
+    throw new Error(`Quirky couldn't tell whether "${member.label}" was deleted.`)
+  }
+  const id = workspaceIdentity(member.workspaceId)
+  return !catalog.worktrees.some((worktree) => workspaceIdentity(worktree.id) === id)
+}
+
+/** What changed since the owner approved deleting a checkout, or null. */
+function changeSinceApproval(
   approved: RequestedCheckout,
-  now: ClosePreviewMemberAssessment | undefined
+  now: ClosePreviewMemberAssessment
 ): string | null {
   const name = `"${approved.label}"`
-  if (!now || !now.exists || !now.reachable || now.workspaceId !== approved.workspaceId) {
-    return `${name} couldn't be found or read.`
+  if (!now.exists || now.workspaceId !== approved.workspaceId) {
+    return `${name} was already deleted.`
   }
   if (now.headOid !== approved.headOid) {
     return `${name} is at another commit than when the owner was asked.`
@@ -133,17 +154,41 @@ export function approvedCheckoutProblem(
   if (now.branch !== approved.branch) {
     return `${name} is on another branch than when the owner was asked.`
   }
-  if (now.dirty !== false) {
-    return now.dirty
-      ? `${name} has uncommitted changes.`
-      : `Quirky couldn't check ${name} for uncommitted changes.`
+  if (now.dirty) {
+    return `${name} has uncommitted changes.`
   }
-  if (
-    approved.unpushedCommits !== null &&
-    now.unpushedCommits !== null &&
-    now.unpushedCommits > approved.unpushedCommits
-  ) {
-    return `${name} has more commits that aren't pushed than the owner was shown.`
+  if (approved.unpushedCommits !== null) {
+    if (now.unpushedCommits === null) {
+      return `Quirky can no longer tell whether the commits of ${name} are pushed.`
+    }
+    if (now.unpushedCommits > approved.unpushedCommits) {
+      return `${name} has more commits that aren't pushed than the owner was shown.`
+    }
   }
   return now.canRemove ? null : `${name} can't be deleted safely: ${now.safetyReason}`
+}
+
+/**
+ * Compares a checkout with what the owner approved. `problem` ends the approval, because something
+ * changed. Throws while the checkout can't be read, so that a later try can still go on.
+ */
+export async function checkApprovedCheckout(
+  ports: CheckoutPorts,
+  projectKey: string,
+  member: WorkstreamMember,
+  request: WorkstreamCloseRequest
+): Promise<{ problem: string } | { problem: null; now: ClosePreviewMemberAssessment }> {
+  const approved = request.checkouts.find((entry) => entry.memberKey === member.memberKey)
+  if (!approved) {
+    return { problem: 'The owner did not approve deleting this checkout.' }
+  }
+  const now = await assessCloseMember(ports.workspaces, projectKey, member)
+  if (!now.reachable && (await isCheckoutGone(ports, member))) {
+    return { problem: `"${approved.label}" was already deleted.` }
+  }
+  if (!now.reachable || (now.exists && (now.headOid === null || now.dirty === null))) {
+    throw new Error(`Quirky couldn't read "${approved.label}".`)
+  }
+  const problem = changeSinceApproval(approved, now)
+  return problem ? { problem } : { problem: null, now }
 }

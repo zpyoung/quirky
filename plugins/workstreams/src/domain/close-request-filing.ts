@@ -84,20 +84,41 @@ function requestedCheckouts(
   return checkouts
 }
 
+type CloseRequestServices = {
+  db: WorkstreamsDb
+  decisions: WorkstreamDecisions
+  closer: WorkstreamClose
+}
+
+type CloseRequestInput = {
+  projectKey: string
+  workstreamId: string
+  previewId: string
+  /** The keys as the caller gave them, so a retry is recognized after the members change. */
+  givenKeys: string[]
+  /** The recorded keys for `givenKeys`, without any the caller may not name. */
+  removeMemberKeys: string[]
+  requestedBy: string
+}
+
 /** Asks the owner in Needs you to close a workstream for an agent on a paired device. Closes nothing. */
 export async function requestClose(
   context: Context,
-  services: { db: WorkstreamsDb; decisions: WorkstreamDecisions; closer: WorkstreamClose },
-  input: {
-    projectKey: string
-    workstreamId: string
-    previewId: string
-    /** The keys as the caller gave them, so a retry is recognized after the members change. */
-    givenKeys: string[]
-    /** The recorded keys for `givenKeys`, without any the caller may not name. */
-    removeMemberKeys: string[]
-    requestedBy: string
+  services: CloseRequestServices,
+  input: CloseRequestInput
+): Promise<CloseRequestOutcome> {
+  try {
+    return await fileCloseRequest(context, services, input)
+  } catch (error) {
+    console.error('Could not ask the owner to close a workstream', input.workstreamId, error)
+    return refused('owner_unavailable', "Quirky couldn't ask the owner. Try again in a moment.")
   }
+}
+
+async function fileCloseRequest(
+  context: Context,
+  services: CloseRequestServices,
+  input: CloseRequestInput
 ): Promise<CloseRequestOutcome> {
   const { db } = services
   const { projectKey, workstreamId } = input

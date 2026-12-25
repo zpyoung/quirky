@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { isCoordinatorStarting } from './coordinator-launch'
 import { removeCheckout } from './workstream-checkout-removal'
-import { approvedCheckoutProblem, assessCloseMember } from './workstream-close-assessment'
+import { assessCloseMember, checkApprovedCheckout } from './workstream-close-assessment'
 import { withdrawDecisionGenerations } from './workstream-decision-dispatch'
 import { retireCloseRequests } from './workstream-decision-withdrawal'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
@@ -18,7 +18,7 @@ const CLOSE_PREVIEW_TTL_MS = 5 * 60 * 1000
 export type ClosePorts = {
   workspaces?: Context['workspaces']
   sessions?: Context['sessions']
-  /** Tells a checkout that is gone from one that can't be read, when a close is resumed. */
+  /** Tells a checkout that is gone from one that can't be read, when a close was approved. */
   projects?: Pick<Context['projects'], 'catalog'>
   ownerApprovals?: Context['ownerApprovals']
   /** Saves the answers the host already accepted, which a close would otherwise drop. */
@@ -68,7 +68,12 @@ type CloseInput = CloseTarget & {
   removeMemberKeys: string[]
   /** The request the owner approved. Each checkout is compared with it right before deletion. */
   approved?: { decisionId: string; request: WorkstreamCloseRequest }
+  /** Starts no further stop or deletion after this time; throws `ClosePaused` instead. */
+  deadline?: number
 }
+
+/** The close ran out of time and stays at `closing`, for `resume` to go on with. */
+export class ClosePaused extends Error {}
 
 const closesInFlight = new Set<string>()
 
@@ -145,7 +150,10 @@ export class WorkstreamClose {
     return { ok: true, preview }
   }
 
-  /** Everything a close checks before it changes anything. */
+  /**
+   * Everything a close checks before it changes anything. Throws while an approved checkout can't be
+   * read.
+   */
   async check(
     input: CloseTarget & {
       previewId: string
@@ -176,10 +184,12 @@ export class WorkstreamClose {
         'Workstream changed since close preview; generate a fresh preview.'
       )
     }
-    const problem =
-      input.approved && this.approvalProblem(ws, preview.members, input.approved.request)
-    if (problem) {
-      return refused('approval_changed', problem)
+    const request = input.approved?.request
+    if (request && !sameMembers(ws, request)) {
+      return refused(
+        'approval_changed',
+        "The workstream's members changed after the owner was asked."
+      )
     }
 
     const activeLease = this.db.getActiveLeaseForScope(ws.id, now)
@@ -211,7 +221,13 @@ export class WorkstreamClose {
           `Member ${member.memberKey} (${member.kind}) cannot be deleted; attached/home workspaces are preserved.`
         )
       }
-      if (this.ports.workspaces) {
+      if (request) {
+        const compared = await checkApprovedCheckout(this.ports, ws.projectKey, member, request)
+        if (compared.problem !== null) {
+          return refused('approval_changed', compared.problem)
+        }
+        members.set(member.memberKey, compared.now)
+      } else if (this.ports.workspaces) {
         const assessed = await assessCloseMember(this.ports.workspaces, ws.projectKey, member)
         if (!assessed.canRemove || members.get(member.memberKey)?.headOid !== assessed.headOid) {
           return refused(
@@ -239,10 +255,6 @@ export class WorkstreamClose {
         return checked
       }
       const { ws, members } = checked
-      const problem = input.approved && this.approvalProblem(ws, members, input.approved.request)
-      if (problem) {
-        return refused('approval_changed', problem)
-      }
 
       // Fence new starts by marking workstream closing and emitting scope.closed.
       const closingRev = ws.revision
@@ -304,24 +316,6 @@ export class WorkstreamClose {
     }
   }
 
-  private approvalProblem(
-    ws: WorkstreamRecord,
-    members: ClosePreviewMemberAssessment[],
-    request: WorkstreamCloseRequest
-  ): string | null {
-    if (!sameMembers(ws, request)) {
-      return "The workstream's members changed after the owner was asked."
-    }
-    for (const checkout of request.checkouts) {
-      const now = members.find((member) => member.memberKey === checkout.memberKey)
-      const problem = approvedCheckoutProblem(checkout, now)
-      if (problem) {
-        return problem
-      }
-    }
-    return null
-  }
-
   private async finish(
     input: CloseInput,
     ws: WorkstreamRecord,
@@ -329,10 +323,16 @@ export class WorkstreamClose {
   ): Promise<CloseCommitOutcome> {
     const now = this.nowMs()
     const removeSet = new Set(input.removeMemberKeys)
+    const pauseAfterDeadline = () => {
+      if (input.deadline !== undefined && this.nowMs() >= input.deadline) {
+        throw new ClosePaused('Quirky ran out of time and goes on shortly.')
+      }
+    }
 
     // Withdraw pending owner approvals & stop active sessions.
     for (const dec of ws.decisions) {
       if (dec.state !== 'settled' && this.ports.ownerApprovals) {
+        pauseAfterDeadline()
         await withdrawDecisionGenerations(
           this.db,
           this.ports.ownerApprovals,
@@ -340,21 +340,30 @@ export class WorkstreamClose {
           dec,
           this.nowMs
         )
-        dec.withdrawnByCloseAt = now
+        this.saveProgress(ws, ({ decisions }) => {
+          const saved = decisions.find((entry) => entry.id === dec.id && entry.state !== 'settled')
+          if (saved) {
+            saved.withdrawnByCloseAt ??= now
+          }
+        })
       }
     }
     for (const sess of ws.sessions) {
       if (!sess.stoppedAt && this.ports.sessions) {
+        pauseAfterDeadline()
         await this.ports.sessions.stop({
           operationId: `${input.operationId}:stop:${sess.sessionId}`,
           projectKey: ws.projectKey,
           sessionId: sess.sessionId
         })
-        sess.stoppedAt = new Date(now).toISOString()
+        this.saveProgress(ws, ({ sessions }) => {
+          const saved = sessions.find((entry) => entry.sessionId === sess.sessionId)
+          if (saved) {
+            saved.stoppedAt ??= new Date(now).toISOString()
+          }
+        })
       }
     }
-    ws.orchestratorSessionId = null
-    ws.liaisonSessionId = null
 
     const resources: CloseCommitResourceResult[] = []
     const failures: string[] = []
@@ -368,6 +377,7 @@ export class WorkstreamClose {
         })
         continue
       }
+      pauseAfterDeadline()
       const removal = await removeCheckout(this.db, this.ports, this.nowMs, {
         receiptId: `${input.operationId}:rm:${member.memberKey}`,
         projectKey: ws.projectKey,
@@ -441,6 +451,24 @@ export class WorkstreamClose {
     return outcome
   }
 
+  /** Saved step by step, so a later try, or giving up, knows what this one did. */
+  private saveProgress(
+    closing: WorkstreamRecord,
+    change: (latest: WorkstreamRecord) => void
+  ): void {
+    this.db.transaction(() => {
+      const latest = this.db.getWorkstream(closing.projectKey, closing.id)
+      if (!latest) {
+        throw new Error('Workstream disappeared while closing.')
+      }
+      const revision = latest.revision
+      change(latest)
+      latest.revision += 1
+      latest.updatedAt = this.nowMs()
+      this.db.updateWorkstreamCas(latest, revision)
+    })
+  }
+
   private saveStopped(
     input: CloseInput,
     ws: WorkstreamRecord,
@@ -477,19 +505,8 @@ export class WorkstreamClose {
     }
     const prevRev = latest.revision
     latest.members = latest.members.filter((member) => !removedKeys.has(member.memberKey))
-    for (const session of latest.sessions) {
-      session.stoppedAt ??=
-        closing.sessions.find((old) => old.sessionId === session.sessionId)?.stoppedAt ?? null
-    }
     latest.orchestratorSessionId = null
     latest.liaisonSessionId = null
-    for (const decision of latest.decisions) {
-      if (decision.state !== 'settled') {
-        decision.withdrawnByCloseAt ??= closing.decisions.find(
-          (old) => old.id === decision.id
-        )?.withdrawnByCloseAt
-      }
-    }
     const decisionId = input.approved?.decisionId
     retireCloseRequests(
       latest,
