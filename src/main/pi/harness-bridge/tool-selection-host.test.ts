@@ -74,6 +74,7 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     checks: null,
     capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
     reported: () => [],
+    remember: () => {},
     command: () => {},
     note: () => {},
     views: null,

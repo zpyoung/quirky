@@ -9,7 +9,9 @@
 // Like a Pi extension, it also reports statuses: a todo count, and during a slow run a long colored
 // one. Every prompt it receives is kept in stand-in-prompts.jsonl. "show the report" and
 // "show the progress" call the `present` tool of the extension it was started with, and "show the
-// coding <name>" calls it with that report of the shared coding fixtures.
+// coding <name>" calls it with that report of the shared coding fixtures. "let me choose from the
+// coding <name>" also asks for the choice, and the message that brings it is answered with what the
+// extension added to the request about it.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -47,6 +49,15 @@ const FILE_WORK = {
     Object.entries(CODING_REPORTS).map(([name, args]) => [
       `show the coding ${name}`,
       { reply: `The coding ${name} is above.`, calls: [{ name: 'present', args }] }
+    ])
+  ),
+  ...Object.fromEntries(
+    Object.entries(CODING_REPORTS).map(([name, args]) => [
+      `let me choose from the coding ${name}`,
+      {
+        reply: `Waiting for your choice from the ${name}.`,
+        calls: [{ name: 'present', args: { ...args, ask: true } }]
+      }
     ])
   ),
   'make a small change': {
@@ -445,8 +456,21 @@ function serve() {
     await new Promise(() => {})
   }
 
+  /** What the extension says about the choice in the newest message, or nothing for any other. */
+  async function chosenRows() {
+    const extension = await extensionLoaded
+    const last = (await extension.messagesFor(session.messages)).at(-1)
+    const added = session.messages.includes(last) ? '' : last.content[0].text
+    return added.match(/^- (Chosen|Not chosen): .*$/gm) ?? []
+  }
+
   async function respondTo(current, text) {
     userMessage(text)
+    const chosen = await chosenRows()
+    if (chosen.length > 0) {
+      await answer(current, `${chosen.map((row) => row.slice(2)).join('. ')}.`)
+      return
+    }
     const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
     const checkIn = /check in (\w+)/.exec(text)
     if (/\bcrash\b/i.test(text)) {
