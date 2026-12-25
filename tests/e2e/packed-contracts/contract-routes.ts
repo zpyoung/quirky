@@ -4,7 +4,7 @@ import {
   qualifiedPluginKey,
   type PluginManifest
 } from '../../../src/shared/plugins/plugin-manifest'
-import type { ObservedRequest } from '../recovery/plugin-recovery-host'
+import type { ObservedRequest } from '../recovery/observed-requests'
 
 /** A route kept with no caller. It goes when a caller arrives or the route does. */
 export type UncalledRoute = { route: string; reason: string }
