@@ -157,10 +157,15 @@ export function LinearIssueMarkdownDescriptionEditor({
 
     // Why: Linear remains the source of truth when the selected issue changes
     // or an optimistic save is reverted; keep the rich view aligned with it.
-    editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
-      contentType: 'markdown',
-      emitUpdate: false
-    })
+    // It is not the user's edit, so undo must not bring back (and then save) the text it replaced.
+    editor
+      .chain()
+      .setMeta('addToHistory', false)
+      .setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
+        contentType: 'markdown',
+        emitUpdate: false
+      })
+      .run()
     lastEditorMarkdownRef.current = value
     loadedRef.current = { value, markdown: editor.getMarkdown() }
   }, [codec, editor, value])
