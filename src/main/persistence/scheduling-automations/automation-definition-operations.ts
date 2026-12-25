@@ -210,6 +210,16 @@ export function createAutomation(
   return automation
 }
 
+/** Runs missed during a deliberate pause stay skipped; missed-run grace covers downtime only. */
+function nextRunAtOnResume(current: Automation): number {
+  try {
+    return nextAutomationOccurrenceAfter(current.rrule, current.dtstart, Date.now())
+  } catch {
+    // An unreadable stored schedule must not block resuming; the scheduler reports it when due.
+    return current.nextRunAt
+  }
+}
+
 export function updateAutomation(
   operations: AutomationDefinitionOperations,
   id: string,
@@ -251,6 +261,7 @@ export function updateAutomation(
   const rrule = updates.rrule ?? current.rrule
   const dtstart = updates.dtstart ?? current.dtstart
   const scheduleChanged = updates.rrule !== undefined || updates.dtstart !== undefined
+  const resumed = !current.enabled && definedUpdates.enabled === true
   const workspaceMode = updates.workspaceMode ?? current.workspaceMode
   // Omitted preserves; empty or whitespace clears.
   const extraAgentArgs = storedExtraAgentArgs(
@@ -323,7 +334,9 @@ export function updateAutomation(
     dtstart,
     nextRunAt: scheduleChanged
       ? nextAutomationOccurrenceAfter(rrule, dtstart, Date.now())
-      : current.nextRunAt,
+      : resumed
+        ? nextRunAtOnResume(current)
+        : current.nextRunAt,
     updatedAt: Date.now()
   }
   if (extraAgentArgs === undefined) {
