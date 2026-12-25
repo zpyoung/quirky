@@ -294,6 +294,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.run' ||
               message.method === 'agentUsage.changes' ||
               message.method === 'agentUsage.session' ||
+              message.method.startsWith('loopHistory.') ||
               message.method.startsWith('workspaces.') ||
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
@@ -332,6 +333,8 @@ export async function startPluginWorker(
                   'executionSnapshots.readState',
                   'agentUsage.changes',
                   'agentUsage.session',
+                  'loopHistory.list',
+                  'loopHistory.read',
                   'workspaces.inspect',
                   'workspaces.readFile',
                   'sessions.inspect',

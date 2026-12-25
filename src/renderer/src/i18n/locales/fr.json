@@ -11579,7 +11579,8 @@
             "eventsSubscribe": "Être notifié quand des worktrees sont créés ou supprimés et quand le statut d'un agent change",
             "settingsOwn": "Lire et modifier les paramètres propres au plugin",
             "agentHarnessRun": "Ajouter un agent de chat qui exécute un programme sur cet ordinateur, une fois que vous l’autorisez",
-            "chatViewAppCode": "Ajouter une vue de chat qui s’exécute comme du code de l’application Quirky avec un accès complet, une fois que vous l’autorisez"
+            "chatViewAppCode": "Ajouter une vue de chat qui s’exécute comme du code de l’application Quirky avec un accès complet, une fois que vous l’autorisez",
+            "loopHistoryRead": "Lire ce que les boucles ont fait, comment elles se sont terminées, l’agent et le modèle utilisés et leur coût dans les projets approuvés, y compris les boucles déjà exécutées"
           },
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez."
         },

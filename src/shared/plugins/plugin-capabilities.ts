@@ -26,6 +26,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'editorLocation:read',
   'executionSnapshots:run',
   'agentUsage:read',
+  'loopHistory:read',
   'workspaces:manage',
   'sessions:manage',
   'executionLeases:own',

@@ -1,4 +1,5 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { pageAfter } from './plugin-cursor-page'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
@@ -6,6 +7,7 @@ import {
   isGenericHostContractMethod,
   type GenericHostPorts
 } from './plugin-host-contract-dispatch'
+import { dispatchScopedLoopHistory } from './plugin-loop-history'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
@@ -340,6 +342,11 @@ export class PluginWorkflows {
         case 'agentUsage.changes':
         case 'agentUsage.session':
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
+        case 'loopHistory.list':
+        case 'loopHistory.read': {
+          const port = this.genericHostPorts?.loopHistory
+          return dispatchScopedLoopHistory(active.plugin, method, input, port, this.catalog, check)
+        }
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(
             active.plugin,
@@ -401,16 +408,8 @@ export class PluginWorkflows {
         }
         case 'agents.completed': {
           const list = this.ports?.completed(project) ?? []
-          const offset =
-            args.cursor === undefined ? 0 : list.findIndex((e) => e.cursor === args.cursor) + 1
-          if (args.cursor !== undefined && !offset) {
-            throw new Error('cursor_expired')
-          }
-          const items = list.slice(offset, offset + z.number().parse(args.limit))
-          return {
-            items,
-            cursor: offset + items.length < list.length ? items.at(-1)?.cursor : null
-          }
+          const query = { cursor: args.cursor, limit: z.number().parse(args.limit) }
+          return pageAfter(list, query, ({ cursor }) => cursor)
         }
         case 'agents.inspect':
         case 'agents.message':

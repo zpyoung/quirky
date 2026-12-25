@@ -15,7 +15,9 @@ import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import {
   bindAdaptiveLoopOperations,
-  bindLoopService
+  bindLoopHistory,
+  bindLoopService,
+  unbindLoopHistory
 } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
@@ -30,6 +32,7 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
+import { LoopHistory } from './loop-history'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
 import { createLoopItemResolver, notifyLoop } from './loop-notify'
@@ -213,9 +216,14 @@ export function startLoops(
       judgments: rubricAssessor.judgments,
       restores: checkpoints.store
     }),
-    closeDatabase: () => database.close()
+    closeDatabase: () => {
+      // a later read would open the file again
+      unbindLoopHistory(runtime)
+      database.close()
+    }
   })
   bindLoopService(runtime, service)
+  bindLoopHistory(runtime, new LoopHistory(database, new LoopBudgetStore(database)))
   bindAdaptiveLoopOperations(runtime, {
     draftObjective: createObjectiveDrafter(),
     ...createLoopBudgetOperations({

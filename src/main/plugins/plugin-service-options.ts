@@ -3,6 +3,7 @@ import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
+import type { LoopHistoryPort } from './plugin-loop-history'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
@@ -45,6 +46,7 @@ export type PluginServiceOptions = {
   inspectRepository?: InspectRepository
   executionSnapshots?: ExecutionSnapshotsPort
   agentUsage?: AgentUsagePort
+  loopHistory?: LoopHistoryPort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   executionLeases?: PluginExecutionLeaseRegistry

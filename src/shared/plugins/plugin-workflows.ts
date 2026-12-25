@@ -21,6 +21,7 @@ import {
   executionLeaseUpdateParams,
   executionLeaseUpdateResult
 } from './execution-leases'
+import * as loopHistory from './loop-history'
 import {
   ownerApprovalChangesParams,
   ownerApprovalChangesResult,
@@ -240,6 +241,8 @@ export const workflowMethods = [
     agentUsageSessionParams,
     agentUsageSessionResult
   ),
+  method('loopHistory.list', 'loopHistory:read', false, loopHistory.listQuery, loopHistory.page),
+  method('loopHistory.read', 'loopHistory:read', false, loopHistory.readQuery, loopHistory.record),
   method(
     'workspaces.createWorktree',
     'workspaces:manage',
@@ -470,6 +473,8 @@ export const workflowCapabilities = {
   'executionSnapshots:run':
     'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
+  'loopHistory:read':
+    'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',
   'sessions:manage':
