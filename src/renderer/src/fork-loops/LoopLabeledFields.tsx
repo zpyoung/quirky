@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -71,10 +72,11 @@ export function SelectField({
   placeholder?: string
   onChange: (value: string) => void
 }): React.JSX.Element {
+  const id = useId()
   return (
-    <Field {...field}>
+    <Field htmlFor={id} {...field}>
       <Select value={value} disabled={options.length === 0} onValueChange={onChange}>
-        <SelectTrigger size="sm" className="w-full">
+        <SelectTrigger id={id} size="sm" className="w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>

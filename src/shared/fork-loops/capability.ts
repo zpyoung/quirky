@@ -1,6 +1,14 @@
 export const LOOPS_RUNTIME_CAPABILITY = 'loops.v1' as const
 /** The host decides loops with `config.adaptive`; older hosts reject the key, so send it only here. */
 export const LOOPS_ADAPTIVE_RUNTIME_CAPABILITY = 'loops.adaptive.v1' as const
+/** Accepts `config.budget` and answers `loops:budget` and `loops:acceptUnmeasured`. */
+export const LOOPS_BUDGET_RUNTIME_CAPABILITY = 'loops.budget.v1' as const
+export const LOOPS_ATTEMPTS_RUNTIME_CAPABILITY = 'loops.attempts.v1' as const
+/** Accepts a `rubric` probe on an acceptance signal. */
+export const LOOPS_RUBRIC_RUNTIME_CAPABILITY = 'loops.rubric.v1' as const
+/** Answers `loops:decide`, sends `revisions` and accepts `expectedRevision` on resume and edit. */
+export const LOOPS_DECISIONS_RUNTIME_CAPABILITY = 'loops.decisions.v1' as const
+export const LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY = 'loops.objective-draft.v1' as const
 /** The host keeps checkpoints and serves `LOOP_CHECKPOINT_CHANNELS`; older hosts reject both. */
 export const LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY = 'loops.checkpoints.v1' as const
 /** The host decides what new workers inherit from `config.handoff`; older hosts reject the key. */

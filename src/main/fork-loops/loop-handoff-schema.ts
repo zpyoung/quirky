@@ -1,7 +1,7 @@
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 
-/** Version 4 keeps the handoff policy and its pause reason in columns of their own, as 2 and 3 did. */
-export const LOOP_SCHEMA_V4_SQL = `
+/** Version 5 keeps the handoff policy and its pause reason in columns of their own, as 2 to 4 did. */
+export const LOOP_SCHEMA_V5_SQL = `
 ALTER TABLE loops ADD COLUMN handoff_json TEXT;
 ALTER TABLE loops ADD COLUMN handoff_pause_reason TEXT;
 

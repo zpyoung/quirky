@@ -21,6 +21,11 @@ type AgentStatusRow = Pick<
   | 'restoredUnconfirmed'
 >
 
+/** The loop could not end its agent's last turn, so the agent may still write, whatever it reports. */
+function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean {
+  return state === 'paused' && pauseReason === 'cap-time' && pauseDetail === 'turn-did-not-stop'
+}
+
 /** Who else has a hand in a loop's workspace. It can only name writers this host can see. */
 export type LoopWorkspaceWriters = {
   /** Anyone but the loop's own agent panes who was at work since `since`. */
@@ -69,9 +74,10 @@ export function createLoopWorkspaceWriters(deps: {
     deps.store
       .listLoops()
       .filter(({ id, worktreeId }) => id !== loop.id && sharesFiles(loop, worktreeId))
-      .filter(({ id }) => {
-        const last = deps.store.listIterations(id, { limit: 1 }).at(-1)
-        return last !== undefined && (last.endedAt === null || last.endedAt >= since)
+      .filter((other) => {
+        const last = deps.store.listIterations(other.id, { limit: 1 }).at(-1)
+        const isRecent = last !== undefined && (last.endedAt === null || last.endedAt >= since)
+        return isRecent || mayStillWork(other)
       })
       .map(({ name }) => `loop ${name}`)
   return {
@@ -86,6 +92,9 @@ export function createLoopWorkspaceWriters(deps: {
       ...agentsIn(loop)
         .filter((row) => isWorking(row) && !row.restoredUnconfirmed)
         .map(nameOf),
+      ...(mayStillWork(loop)
+        ? ['the agent of this loop, whose last turn did not end; resume or stop the loop first']
+        : []),
       ...otherLoops(loop, Number.POSITIVE_INFINITY)
     ],
     editorSavesSince: (folder, from) =>

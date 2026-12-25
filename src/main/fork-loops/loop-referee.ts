@@ -31,12 +31,15 @@ export type RefereeOutcome =
 const PROCEED: RefereeOutcome = { kind: 'proceed' }
 
 /** What this loop can really do. The rest is reported as unsupported, never approximated. */
-function supportedActions({ config }: StoredLoop, deps: LoopDriverDeps): RefereeAction[] {
+function supportedActions(loop: StoredLoop, deps: LoopDriverDeps): RefereeAction[] {
+  const { config } = loop
+  const canReset =
+    config.handoff?.policy === 'adaptive' && (deps.ledger?.allowsFreshStart(loop) ?? true)
   return [
     'continue',
     'wait',
     'escalate',
-    ...(config.handoff?.policy === 'adaptive' ? (['reset'] as const) : []),
+    ...(canReset ? (['reset'] as const) : []),
     ...(deps.checkpoints && config.checkpoints?.recovery === 'automatic'
       ? (['backtrack'] as const)
       : [])
@@ -97,7 +100,7 @@ export class LoopReferee {
     if (judged === this.lastJudged) {
       return PROCEED
     }
-    const progress = await loopProgressInput(args, earlier, this.deps.checkpoints)
+    const progress = await loopProgressInput(args, earlier, this.deps)
     if (!progress) {
       return PROCEED
     }
@@ -135,6 +138,10 @@ export class LoopReferee {
       }
     })
     records.add(this.loopId, settled, record)
+    if (record.effective?.action === 'reset') {
+      const { n, attempt } = settled
+      this.deps.ledger?.recordFreshStart(this.loopId, { n, attempt }, describeAdvice(record))
+    }
     this.deps.changed(this.loopId)
     return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action)
   }

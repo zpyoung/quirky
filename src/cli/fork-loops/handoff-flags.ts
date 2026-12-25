@@ -70,6 +70,11 @@ export async function readHandoffFlags(
     await requireHandoffCapability(context)
     return null
   }
+  if (flags.has('session') && (touched || edited?.current)) {
+    throw invalid(
+      '--handoff decides when a new session starts, in place of --session; leave --session out, or pass --no-handoff in an edit'
+    )
+  }
   if (!touched) {
     return undefined
   }

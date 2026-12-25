@@ -9,6 +9,8 @@ import type { LoopRestores } from './loop-restores'
 import type { StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import { readOutputs } from './loop-output-files'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
+import { restoreProposalOf } from './loop-restore-decision'
 import type { LoopWorkspaceWriters } from './loop-workspace-writers'
 
 /** What a loop's driver needs to keep checkpoints; absent on a host that has nowhere to put them. */
@@ -41,7 +43,8 @@ export type CheckpointDecision =
   | { kind: 'proceed' }
   | { kind: 'overtaken' }
   | { kind: 'restored' }
-  | { kind: 'pause'; detail: string }
+  /** With a proposal, the loop's owner is asked about it. */
+  | { kind: 'pause'; detail: string; proposal?: LoopDecisionProposal }
 
 function measureOf({ metrics }: StoredCheckpoint): string {
   if (metrics === null) {
@@ -50,6 +53,10 @@ function measureOf({ metrics }: StoredCheckpoint): string {
   return metrics.kind === 'reading'
     ? ` (${metrics.value} ${metrics.unit})`
     : ` (${metrics.passing} of ${metrics.required} required signals)`
+}
+
+function nameOf(checkpoint: StoredCheckpoint): string {
+  return `checkpoint ${checkpoint.seq}${measureOf(checkpoint)}`
 }
 
 /**
@@ -85,8 +92,8 @@ export class LoopCheckpointRecorder {
     }
   }
 
-  /** The agent was sent nothing, so what changes from here on is not the loop's work. */
-  iterationRefused(ctx: IterationContext): void {
+  /** Nothing reached the agent, so what changes from here on is not the loop's work. */
+  promptNotSent(ctx: IterationContext): void {
     const step = this.stepOf(ctx)
     if (step) {
       this.step = null
@@ -203,8 +210,8 @@ export class LoopCheckpointRecorder {
       return { kind: 'proceed' }
     }
     return this.goBackTo(loop, best, {
-      why: `${verdict.worseIterations} iteration(s) ended worse than checkpoint ${best.seq}${measureOf(best)}`,
-      ask: policy.recovery === 'ask',
+      worse: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
+      askAfter: policy.recovery === 'ask' ? { iteration } : null,
       stands: args.stands
     })
   }
@@ -218,25 +225,46 @@ export class LoopCheckpointRecorder {
   ): Promise<CheckpointDecision> {
     const checkpoint = this.deps.checkpoints.store.get(this.loopId, seq)
     return checkpoint
-      ? this.goBackTo(loop, checkpoint, { why, ask: false, stands })
+      ? this.goBackTo(loop, checkpoint, { worse: why, askAfter: null, stands })
       : { kind: 'proceed' }
   }
 
   private async goBackTo(
     loop: StoredLoop,
     best: StoredCheckpoint,
-    { why, ask, stands }: { why: string; ask: boolean; stands(): boolean }
+    {
+      worse,
+      askAfter,
+      stands
+    }: {
+      worse: string
+      /** Set when a person decides instead, about the workspace as this iteration left it. */
+      askAfter: { iteration: LoopAttempt | null } | null
+      stands(): boolean
+    }
   ): Promise<CheckpointDecision> {
     const { checkpoints, restores } = this.deps.checkpoints
     const recovery = await checkpoints.recoveryOf(loop, best)
     if (recovery.state === 'none') {
       return {
         kind: 'pause',
-        detail: `${why}, which cannot be restored: ${recovery.reasons.join('; ')}`
+        detail: `${worse}, which cannot be restored: ${recovery.reasons.join('; ')}`
       }
     }
-    if (ask) {
-      return { kind: 'pause', detail: `${why}; restore it, or resume to keep the current files` }
+    if (askAfter) {
+      const preview =
+        this.deps.propose &&
+        (await restores.preview(loop, best.seq).catch((error: unknown) => {
+          console.warn('[loops] could not preview a restore to ask about:', error)
+        }))
+      const { iteration } = askAfter
+      const proposal =
+        preview &&
+        restoreProposalOf({ loop, preview, checkpoint: nameOf(best), reason: worse, iteration })
+      if (proposal) {
+        return { kind: 'pause', detail: worse, proposal }
+      }
+      return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
     }
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
@@ -250,7 +278,7 @@ export class LoopCheckpointRecorder {
       ? { kind: 'restored' }
       : {
           kind: 'pause',
-          detail: `${why}, but nothing was restored: ${restore.reason ?? restore.state}`
+          detail: `${worse}, but nothing was restored: ${restore.reason ?? restore.state}`
         }
   }
 

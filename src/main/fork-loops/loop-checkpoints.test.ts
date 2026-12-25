@@ -458,6 +458,62 @@ describe('loop checkpoints', () => {
     ])
   })
 
+  it("lets a person settle a paused loop's files, but not the agent that made them", async () => {
+    const h = await regressed()
+    const explored = h.row().exploredThrough
+    const own = { kind: 'local-cli', paneKey: h.row().paneKey, terminalHandle: null } as const
+    const refused = expect.objectContaining({ code: 'loop_limit_refused' })
+    const { token } = await h.checkpoints.preview('loop-1', h.seq)
+    const selection = { checkpoint: h.seq, token, paths: ALL }
+    await expect(h.checkpoints.keepCurrent('loop-1', own)).rejects.toEqual(refused)
+    await expect(h.checkpoints.apply('loop-1', selection, own)).rejects.toEqual(refused)
+    await expect(h.checkpoints.recordEffect('loop-1', 'deployed', own)).rejects.toEqual(refused)
+    await expect(h.service.resume('loop-1', {}, own)).rejects.toEqual(refused)
+    expect(h.row()).toMatchObject({ state: 'paused', exploredThrough: explored })
+    expect(await h.checkpoints.list('loop-1')).toMatchObject({ restores: [], effects: [] })
+    expect(h.workspace.read('score.txt')).toBe('90\n')
+
+    const person = { ...own, paneKey: null }
+    await h.checkpoints.keepCurrent('loop-1', person)
+    expect(h.row().exploredThrough).toBeGreaterThan(explored)
+    await h.checkpoints.recordEffect('loop-1', 'deployed', person)
+    const phone = { ...person, kind: 'paired-device' } as const
+    expect(await h.checkpoints.apply('loop-1', selection, phone)).toMatchObject({
+      state: 'applied'
+    })
+  })
+
+  it('lets the agent record what it did elsewhere while it works', async () => {
+    const workspace = dirtyRepository()
+    const recorded: Promise<unknown>[] = []
+    const h = createCheckpointHarness({
+      workspace,
+      work: [
+        () => {
+          const { paneKey } = h.row()
+          const own = { kind: 'local-cli', paneKey, terminalHandle: null } as const
+          recorded.push(h.checkpoints.recordEffect('loop-1', 'deployed', own))
+        }
+      ]
+    })
+    await h.run()
+    await Promise.all(recorded)
+    expect((await h.checkpoints.list('loop-1')).effects).toMatchObject([
+      { description: 'deployed' }
+    ])
+  })
+
+  it('leaves the checkpoints of a Standard loop to anyone who can use it', async () => {
+    const h = await regressed()
+    await h.service.edit('loop-1', { adaptive: null })
+    const own = { kind: 'local-cli', paneKey: h.row().paneKey, terminalHandle: null } as const
+    const { token } = await h.checkpoints.preview('loop-1', h.seq)
+    const selection = { checkpoint: h.seq, token, paths: ALL }
+    expect(await h.checkpoints.apply('loop-1', selection, own)).toMatchObject({ state: 'applied' })
+    await h.checkpoints.keepCurrent('loop-1', own)
+    await h.checkpoints.recordEffect('loop-1', 'deployed', own)
+  })
+
   it('lets the files of a loop that ended a month ago go', async () => {
     const h = await regressed()
     const refs = () => h.workspace.git('for-each-ref', 'refs/quirky/loop-checkpoints')

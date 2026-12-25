@@ -144,6 +144,37 @@ describe('loop handoff flags', () => {
     expect(rpcCalls()).toEqual([])
   })
 
+  it('refuses a session choice next to the policy that replaces it', async () => {
+    const current = snapshot()
+    current.config.handoff = { version: 1, policy: 'clean' }
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(current))
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['session', 'continue']
+        ])
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('in place of --session')
+    })
+
+    primeCapabilities()
+    await expect(
+      LOOP_HANDLERS['loop create'](
+        context([
+          ['agent', 'claude'],
+          ['prompt', 'fix the tests'],
+          ['session', 'fresh'],
+          ['handoff', 'clean']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(rpcCalls().map(([method]) => method)).toEqual([LOOPS_CHANNELS.get])
+  })
+
   it('names a checkpoint by number and keeps the settings that were not passed', async () => {
     const reference = {
       version: 1,

@@ -24,7 +24,8 @@ const automationLookup = z.object({
   worktreeId: z.string().nullable(),
   terminalSessionId: z.string().nullable(),
   startedAt: z.number().nullable(),
-  completedAt: z.number().nullable()
+  completedAt: z.number().nullable(),
+  wholeSession: z.boolean().optional()
 })
 
 type ProviderStore = ClaudeUsageStore | CodexUsageStore | OpenCodeUsageStore | MuseUsageStore
