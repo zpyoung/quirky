@@ -1,8 +1,7 @@
 import { questionOf, type OpenIndex } from '../flow-provider'
 import { FlowBudget, FlowCancelled } from '../flow/flow-budget'
 import { GenerationGone } from '../flow/indexed-modules'
-import { stillPublished, type PinnedIndex } from '../flow/pinned-index'
-import { EXTRACTOR_VERSION } from '../extraction/module-facts'
+import { isOfThisAnalyzer, stillPublished, type PinnedIndex } from '../flow/pinned-index'
 import type { IndexContext } from '../refresh/index-context'
 import { partitionKey, THIS_HOST } from '../refresh/index-request'
 import { IndexedCode } from './indexed-code'
@@ -92,9 +91,7 @@ export function indexOf(
     generationId === undefined
       ? store.published(partitionKey({ projectKey, workspaceId, tree: 'working', overlays: [] }))
       : store.generation(THIS_HOST, projectKey, generationId)
-  const usable =
-    found?.record.source.workspaceId === workspaceId &&
-    found.record.extractorVersion === EXTRACTOR_VERSION
+  const usable = found?.record.source.workspaceId === workspaceId && isOfThisAnalyzer(found.record)
   return usable ? found : null
 }
 
