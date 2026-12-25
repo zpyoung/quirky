@@ -24,6 +24,7 @@ import {
 } from './owner-override-executor'
 import { executeObjectiveApplyNode } from './merge-train-action-executor'
 import { executeApplyPlanPatch } from './plan-patch-action'
+import { executeApproveOwnership } from './ownership-approval-action'
 import { executeApproveRequirements } from './requirement-approval-action'
 import { trackedRequirements } from './requirement-mapping-report'
 
@@ -241,6 +242,9 @@ export async function executeObjectiveLocalAction(args: {
   }
   if (args.action.kind === 'approve-requirements') {
     return executeApproveRequirements({ ...args, action: args.action })
+  }
+  if (args.action.kind === 'approve-ownership') {
+    return executeApproveOwnership({ ...args, action: args.action })
   }
   if (args.action.kind === 'activate-plan') {
     await args.context.lease.assertHeld()

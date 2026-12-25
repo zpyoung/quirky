@@ -32,6 +32,7 @@ import { objectiveContractFromEnrollment } from './definition'
 import { findObjectiveDispatchAttempt } from './execution-context'
 import { resolveObjectiveAttemptTarget } from './dispatch-worktree'
 import type { ObjectiveStore } from './objective-store'
+import { acceptsOwnershipDeclaration } from './ownership-declaration-report'
 import { resolvePlanReviewDelta } from './plan-review-delta'
 import { validateObjectiveWorkspaceChanges } from './observed-workspace-changes'
 import {
@@ -208,7 +209,11 @@ export function createObjectiveSubmissionAdapter(args: {
           ...(action.kind === 'dispatch-planner'
             ? { plannerMode: action.plannerMode ?? 'full' }
             : {}),
-          ...(tracked ? { tracksRequirements: true } : {})
+          ...(tracked ? { tracksRequirements: true } : {}),
+          ...(role === 'planner' &&
+          acceptsOwnershipDeclaration(args.objectiveStore, context.enrollment)
+            ? { tracksOwnership: true }
+            : {})
         })
       } catch {
         return ACCEPTED

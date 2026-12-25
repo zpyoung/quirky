@@ -26,6 +26,11 @@ function objectiveActionTitle(actionKind: string): string | null {
       return translate('fork.heimdall.approval.action.ingestPlan', 'Read planner result')
     case 'approve-requirements':
       return translate('fork.heimdall.approval.action.approveRequirements', 'Approve requirements')
+    case 'approve-ownership':
+      return translate(
+        'fork.heimdall.approval.action.approveOwnership',
+        'Accept ownership findings'
+      )
     case 'activate-plan':
       return translate('fork.heimdall.approval.action.activatePlan', 'Activate plan')
     case 'dispatch-node':
@@ -84,6 +89,11 @@ function genericExplanation(actionKind: string): string {
       return translate(
         'fork.heimdall.approval.explanation.approveRequirements',
         'Set exactly these requirements as the approved scope for this objective.'
+      )
+    case 'approve-ownership':
+      return translate(
+        'fork.heimdall.approval.explanation.approveOwnership',
+        'Accept these findings for exactly these tasks, files and reasons, and let the objective continue.'
       )
     case 'activate-plan':
       return translate(
@@ -264,6 +274,17 @@ function actionDetails(action: KernelAction): readonly ApprovalActionDetail[] {
     add(
       translate('fork.heimdall.approval.detail.reducedRequirements', 'Reduces approved scope'),
       idListProperty(action, 'reducedIds'),
+      true
+    )
+  }
+  if (action.kind === 'approve-ownership') {
+    add(
+      translate('fork.heimdall.approval.detail.ownershipFindings', 'Findings'),
+      stringProperty(action, 'summary')
+    )
+    add(
+      translate('fork.heimdall.approval.detail.ownershipWriters', 'Existing implementation'),
+      idListProperty(action, 'writers'),
       true
     )
   }

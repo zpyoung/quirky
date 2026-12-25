@@ -895,6 +895,85 @@ Enforcing pays when independent work can fill the slot. When it cannot, or when 
 wrong, the run gets slower, by up to the writer's remaining time. Run `shadow` on real objectives and
 compare the predicted paths with the changed ones before enforcing.
 
+#### Ownership review
+
+Off by default. A plan can say which existing implementation each task writes, uses or adds to, and
+Heimdall checks that against the [ownership map](./ownership-lookup.md) before work starts and again on
+the finished diff (`ownership-assessment.ts`).
+
+| Mode       | Effect                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `off`      | Prompts, decisions and traces are the same as without the feature; nothing is recorded    |
+| `advisory` | Decisions are the same. Workers see the map, and findings go to plan review and the trace |
+| `enforce`  | An open objection or question waits for your approval before that work starts or lands    |
+
+Set it on the host that owns the watcher in `<profile>/fork-heimdall-objective/ownership-review.json`.
+`projects` is optional and takes a repository or folder ID:
+
+```json
+{ "mode": "advisory", "projects": { "<repository ID>": { "mode": "enforce" } } }
+```
+
+`map` beside a project's `mode` changes the map's path from `src/packages/plugin-sdk/ownership-map.json`.
+The file is read on every tick, so an edit needs no restart and deleting it turns the review off. An
+unreadable file counts as `off` and puts a `problem` in the trace. There is no app, CLI or mobile
+setting yet.
+
+**What a plan declares.** The planner adds an `ownership` key beside its plan: for each task that writes
+shared state, retries something or calls a contract, the behavior, whether the task is its `writer`, a
+`consumer` or `new`, and the exact files. `new` needs a reason. The plan itself keeps its v1 shape.
+
+| Finding                                                               | Level     |
+| --------------------------------------------------------------------- | --------- |
+| Two independent tasks implement one behavior, in any files            | objection |
+| A task implements something the map already has                       | objection |
+| The mapping is stale, the name fits two owners, or no files are named | question  |
+| A new mechanism, with its reason                                      | question  |
+| A consumer needs the writer's result but doesn't depend on it         | question  |
+| The owner or the map can't answer; nothing readable is declared       | question  |
+| The diff changes a writer outside every planned path                  | question  |
+| A shared writer changed and only its author, or nobody, reviewed it   | question  |
+| An approved exception, an unmapped behavior, unplanned files          | note      |
+
+A similar name is never an objection by itself. Notes never hold anything.
+
+- **Approval.** `enforce` opens an `approve-ownership` escalation, even when `plan` is on. With `plan`
+  off it can't run, so the objective stays held. Approving accepts the listed findings for those tasks,
+  files, reasons and that mechanism revision. A new file, another task or a later revision asks again.
+  Routine changes that stay inside it don't.
+- **Starting point.** The map and its evidence are read once, from the commit the objective started at,
+  so a run can't approve its own exception. If you turn the review on midway, it starts there.
+- **Who answers.** The Ownership plugin's `lookup@1`, if it is enabled for the project and has read that
+  commit. Otherwise the map in the repository. If the plugin fails or a new generation replaces it
+  mid-answer, the map answers and an enforced run also asks you. It asks the plugin again a minute later.
+  A project with neither still gets the first check in the table.
+- **Records.** Assessments and approvals are in `objective.db`. An approval keeps its event ID, not a
+  person's name. Approving here doesn't add an exception to the map or a decision to Ownership.
+- **On a phone** the approval shows its action name without the findings. Read them on the desktop.
+
+The trace's **Saw** has an `ownershipReview` block with every finding, the files that already implement
+it, and totals: objections, how many you overruled, how many a later plan dropped, questions, `checkMs`
+and `waitMs`, the time spent waiting for you.
+
+`ownership-assessment.test.ts` replays 14 fixed plans and diffs, and `ownership-review.test.ts` runs the
+lost-launch plan through the real objective with scripted workers:
+
+| Measure                                              | Result                                              |
+| ---------------------------------------------------- | --------------------------------------------------- |
+| Duplicates found                                     | 5 of 6; the one nobody declared is missed           |
+| False objections to clean plans                      | 0 of 8                                              |
+| Clean plans that got a question                      | 2 of 8: a new mechanism and an ambiguous name       |
+| Two planned retries, reviewer sends the plan back    | Replaced by one consumer before any work            |
+| Added by that round                                  | 1 more plan, 1 more plan review, a few ms of checks |
+| Approved new mechanism, plan then diff               | 1 question, none on the diff                        |
+| A person's review time, and results with real agents | Not measured                                        |
+
+The existing implementation in that plan is
+[`run-store.ts`](../../plugins/pipelines/src/engine/run-store.ts), which Issues reads through
+`operations.get` in
+[`workflow-providers.ts`](../../plugins/issues/src/workflows/workflow-providers.ts). Run `advisory` on
+real objectives and compare its totals before you enforce.
+
 ### Tier
 
 Tier controls how many review roles must approve before work can land
@@ -1050,13 +1129,13 @@ control between people.
 
 Every tick the objective decides at most one action (`objective-actions.ts`):
 
-| Capability  | Actions                                                                    |
-| ----------- | -------------------------------------------------------------------------- |
-| `plan`      | `approve-requirements`, `dispatch-planner`, `ingest-plan`, `activate-plan` |
-| `implement` | `dispatch-node`, `ingest-report`                                           |
-| `check`     | `run-check`                                                                |
-| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`               |
-| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review`  |
+| Capability  | Actions                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `plan`      | `approve-requirements`, `approve-ownership`, `dispatch-planner`, `ingest-plan`, `activate-plan` |
+| `implement` | `dispatch-node`, `ingest-report`                                                                |
+| `check`     | `run-check`                                                                                     |
+| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`                                    |
+| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review`                       |
 
 Some ticks deliberately take no action even though checks or gates are due. These surface in the
 decision trace as a named no-action reason, not an error:

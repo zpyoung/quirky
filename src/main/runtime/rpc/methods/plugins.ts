@@ -19,6 +19,7 @@ import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
 import { installBotActionHost } from '../../../plugins/plugin-bot-actions'
+import { installHostRequestOwner } from '../../../plugins/plugin-host-requests'
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
@@ -70,6 +71,7 @@ export function setPluginServiceForRpc(
 ): void {
   installChatRegistry(service?.chat)
   installBotActionHost(service)
+  installHostRequestOwner(service)
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null

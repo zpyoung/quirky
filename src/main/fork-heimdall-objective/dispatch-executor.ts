@@ -39,6 +39,7 @@ import { planReviewRoutingScope, preparePlanReviewDispatchSpec } from './plan-re
 import { issueObjectiveReportPath } from './report-ingestion'
 import type { RepairPlanContext } from './repair-plan-context'
 import type { ObjectiveStore } from './objective-store'
+import { implementerOwnershipPrompt, reviewerOwnershipPrompt } from './ownership-role-prompt'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
 import {
   ObjectiveEnrolledWorkspaceDirtyError,
@@ -150,6 +151,12 @@ function buildDispatchSpec(args: {
     if (!node) {
       throw new Error(`Objective task ${action.taskKey} is unavailable`)
     }
+    const nodeOwnership = implementerOwnershipPrompt(
+      objectiveStore,
+      binding.enrollment.watcherId,
+      context.snapshot.world.ownership,
+      action
+    )
     return {
       role: 'implementer',
       taskKey: action.taskKey,
@@ -163,11 +170,13 @@ function buildDispatchSpec(args: {
         budgetBucket,
         effectiveMaxConcurrency,
         lanesEnabled,
-        ...(conflictContext === undefined ? {} : { conflictContext })
+        ...(conflictContext === undefined ? {} : { conflictContext }),
+        ...(nodeOwnership ? { ownership: nodeOwnership } : {})
       })
     }
   }
   const role = action.kind === 'dispatch-reviewer' ? 'reviewer' : 'integrator'
+  const ownership = reviewerOwnershipPrompt(context.snapshot.world.ownership)
   return {
     role,
     taskKey: `objective-${role}-${action.revisionId}`,
@@ -184,7 +193,8 @@ function buildDispatchSpec(args: {
       reportPath,
       budgetBucket,
       effectiveMaxConcurrency,
-      lanesEnabled
+      lanesEnabled,
+      ...(ownership ? { ownership } : {})
     })
   }
 }

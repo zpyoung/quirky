@@ -153,15 +153,19 @@
       },
       "approval": {
         "action": {
-          "approveRequirements": "Aprobar requisitos"
+          "approveRequirements": "Aprobar requisitos",
+          "approveOwnership": "Aceptar hallazgos de propiedad"
         },
         "explanation": {
-          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo."
+          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo.",
+          "approveOwnership": "Aceptar estos hallazgos solo para estas tareas, archivos y motivos, y dejar que el objetivo continúe."
         },
         "detail": {
           "requirements": "Requisitos",
           "reducedRequirements": "Reduce el alcance aprobado",
-          "uncoveredRequirements": "Sin tarea planificada para"
+          "uncoveredRequirements": "Sin tarea planificada para",
+          "ownershipFindings": "Hallazgos",
+          "ownershipWriters": "Implementación existente"
         }
       }
     }

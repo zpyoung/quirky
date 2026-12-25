@@ -59,6 +59,8 @@ const LEDGER = {
 }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of ObjectiveStore, a class with private fields no object literal can structurally satisfy; only the methods below are exercised.
 const OBJECTIVE_STORE = {
+  databasePath: () => ':memory:',
+  ownership: { base: () => null },
   getPlan: () => [TASK],
   getTask: () => TASK,
   getDispatch: () => null

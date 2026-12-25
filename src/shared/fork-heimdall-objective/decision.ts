@@ -17,6 +17,7 @@ import {
 import { decidePlannerAction } from './decide-planner'
 import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
+import { decideObjectiveOwnership } from './decide-ownership'
 import { decideObjectivePlan } from './decide-plan'
 import { decideObjectiveRequirements } from './decide-requirements'
 import { decideObjectiveChecks, decideObjectiveReview } from './decide-review'
@@ -195,6 +196,21 @@ export function decideObjective(
   observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
 ): ObjectiveDecisionOutcome {
   const attempts = objectiveAttempts(ledger)
+  return decideObjectiveOwnership(
+    snapshot,
+    ledger,
+    attempts,
+    decideObjectiveStage(snapshot, ledger, attempts, ownerConfigured, observeConflicts)
+  )
+}
+
+function decideObjectiveStage(
+  snapshot: Snapshot<ObjectiveWorld>,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  ownerConfigured: boolean,
+  observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
+): ObjectiveDecisionOutcome {
   const landing = snapshot.world.plan.landing
   const reached = reachedRungs(landing, snapshot.contentIdentity)
   const highest = highestReachedRung(landing, snapshot.contentIdentity)

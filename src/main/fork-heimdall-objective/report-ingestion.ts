@@ -26,6 +26,7 @@ import {
   type HardenedReportBytes
 } from '../fork-heimdall/hardened-report-file-reader'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
+import { separateOwnershipDeclaration } from './ownership-declaration-report'
 import { separateRequirementMapping } from './requirement-mapping-report'
 
 export const MAX_OBJECTIVE_REPORT_BYTES = 256 * 1024
@@ -87,6 +88,8 @@ type ObjectiveReportReadSuccess<R extends ObjectiveReportRole> = R extends Objec
       reportDigest: string
       /** The planner's undecoded mapping; only read when `tracksRequirements` was set. */
       requirementMapping?: unknown
+      /** The planner's undecoded declaration; only read when `tracksOwnership` was set. */
+      ownershipDeclaration?: unknown
     }
   : never
 
@@ -107,6 +110,8 @@ export type ObjectiveRoleReportReadRequest<R extends ObjectiveReportRole = Objec
   plannerMode?: 'full' | 'repair'
   /** Accepts a `requirements` key beside a planner's plan; without it that key fails the schema. */
   tracksRequirements?: boolean
+  /** Likewise for an `ownership` key. */
+  tracksOwnership?: boolean
 }
 
 function fingerprintFileName(attemptFingerprint: string): string {
@@ -336,6 +341,12 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     input = separated.plan
     requirementMapping = separated.mapping
   }
+  let ownershipDeclaration: unknown
+  if (request.role === 'planner' && request.tracksOwnership) {
+    const separated = separateOwnershipDeclaration(input)
+    input = separated.plan
+    ownershipDeclaration = separated.declaration
+  }
   const parsed = parseReportForRole(request.role, input, request.plannerMode)
   if (!parsed.success) {
     const reason = matchesAnotherRole(input, request.role) ? 'role-mismatch' : 'malformed'
@@ -363,7 +374,8 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     path: expectedPath,
     report: parsed.data,
     reportDigest: createHash('sha256').update(read.buffer).digest('hex'),
-    ...(requirementMapping === undefined ? {} : { requirementMapping })
+    ...(requirementMapping === undefined ? {} : { requirementMapping }),
+    ...(ownershipDeclaration === undefined ? {} : { ownershipDeclaration })
   } as ObjectiveReportReadSuccess<R>
   return success
 }

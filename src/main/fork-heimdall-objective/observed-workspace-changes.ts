@@ -201,16 +201,15 @@ export type ObjectiveWorkspaceChangesValidation =
   /** `observedFiles` is the real workspace diff; absent only when observation itself never ran. */
   | { ok: false; reason: string; observedFiles?: string[] }
 
-export async function validateObjectiveWorkspaceChanges(args: {
-  target: ObjectiveWorkspaceTarget
+/** Every file that differs from the baseline captured under this fingerprint. */
+export async function observeObjectiveWorkspaceChanges(
+  target: ObjectiveWorkspaceTarget,
   attemptFingerprint: string
-  reportedFiles: readonly string[]
-  writeTerritory: readonly string[]
-}): Promise<ObjectiveWorkspaceChangesValidation> {
+): Promise<{ ok: true; paths: string[] } | { ok: false; reason: string }> {
   let location: BaselineLocation
   try {
-    requireLocalRuntimeFileRoute(args.target)
-    location = await baselinePath(args.target, args.attemptFingerprint)
+    requireLocalRuntimeFileRoute(target)
+    location = await baselinePath(target, attemptFingerprint)
   } catch {
     return { ok: false, reason: 'objective-workspace-route-unavailable' }
   }
@@ -219,27 +218,39 @@ export async function validateObjectiveWorkspaceChanges(args: {
     return { ok: false, reason: `objective-workspace-baseline-${stored.state}` }
   }
   if (
-    stored.baseline.attemptFingerprint !== args.attemptFingerprint ||
-    !sameTarget(stored.baseline.target, targetDescriptor(args.target))
+    stored.baseline.attemptFingerprint !== attemptFingerprint ||
+    !sameTarget(stored.baseline.target, targetDescriptor(target))
   ) {
     return { ok: false, reason: 'objective-workspace-baseline-mismatch' }
   }
-  let observed: string[]
   try {
-    observed =
-      stored.baseline.version === GIT_BASELINE_VERSION
-        ? await computeGitWorkspaceChangedPaths(
-            args.target,
-            stored.baseline.git,
-            await observeGitWorkspaceState(args.target)
-          )
-        : changedPaths(
-            stored.baseline.entries,
-            await observeObjectiveWorkspaceManifest(args.target)
-          )
+    return {
+      ok: true,
+      paths:
+        stored.baseline.version === GIT_BASELINE_VERSION
+          ? await computeGitWorkspaceChangedPaths(
+              target,
+              stored.baseline.git,
+              await observeGitWorkspaceState(target)
+            )
+          : changedPaths(stored.baseline.entries, await observeObjectiveWorkspaceManifest(target))
+    }
   } catch {
     return { ok: false, reason: 'objective-workspace-observation-failed' }
   }
+}
+
+export async function validateObjectiveWorkspaceChanges(args: {
+  target: ObjectiveWorkspaceTarget
+  attemptFingerprint: string
+  reportedFiles: readonly string[]
+  writeTerritory: readonly string[]
+}): Promise<ObjectiveWorkspaceChangesValidation> {
+  const observation = await observeObjectiveWorkspaceChanges(args.target, args.attemptFingerprint)
+  if (!observation.ok) {
+    return observation
+  }
+  const observed = observation.paths
   const outside = observed.find((path) => !objectivePathMatchesTerritory(path, args.writeTerritory))
   if (outside) {
     return {

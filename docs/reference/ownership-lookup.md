@@ -61,6 +61,9 @@ The command reads the map and the owners' files from the merge base, so a branch
 exception. It reads commits only, not uncommitted files. It always exits 0 after a report, and nothing
 in CI, a hook or a plugin calls it. To turn the pilot off, don't run it. A consumer passes `map: null`.
 
+Heimdall objectives can use the same map to check a plan and its finished diff. That is off by default;
+see [Ownership review](./heimdall-watcher.md#ownership-review).
+
 ## Keep the map honest
 
 Each entry records the SHA-256 of its writer's files. Any edit, rename or deletion makes the entry
