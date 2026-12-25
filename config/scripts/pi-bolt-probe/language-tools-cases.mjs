@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { eventually } from './harness-bridge-host.mjs'
 import { withLanguageServers } from './shared-language-servers.mjs'
@@ -117,14 +117,16 @@ export const languageToolsCases = [
         seen.add(head)
         return head
       }
-      // The first check is still under way when the next edit makes it say nothing any more.
-      const hold = servers.hold()
+      // The server has answered the first check when the next edit makes it say nothing any more.
+      const hold = servers.hold('answers')
       await told(
         chat,
         edit('export const', 'const one: string = 1\nconst two: string = 2\nexport const')
       )
       await hold.reached
+      const [superseded] = servers.asked
       await told(chat, edit('const two: string = 2\n', ''))
+      assert.ok(existsSync(superseded.cancelPath), 'the first check was given up')
       hold.release()
       await eventually('the new error to show', line)
       assert.deepEqual([...seen].filter(Boolean), [
@@ -132,7 +134,7 @@ export const languageToolsCases = [
       ])
 
       const [checked] = await told(chat, diagnose())
-      const [fresh, older] = checked.split('There without your edits as well:')
+      const [fresh, older] = checked.split('Not from your edit or write calls:')
       assert.match(fresh, /New since your edits:\n {2}2:7-10 error TS2322/)
       assert.ok(!fresh.includes('3:14-18'))
       assert.match(older, /3:14-18 error TS2322/)
@@ -145,7 +147,7 @@ export const languageToolsCases = [
       )
       assert.match(elsewhere, /New since your edits:[^]*TS2459/)
       // The older error went away, and the agent's own doesn't take its place.
-      assert.ok(!elsewhere.includes('There without'), elsewhere)
+      assert.ok(!elsewhere.includes('Not from your'), elsewhere)
       await told(
         chat,
         edit('function build', 'export function build', 'src/lib.ts'),
@@ -158,6 +160,50 @@ export const languageToolsCases = [
       const [clean] = await told(chat, diagnose())
       assert.ok(!clean.includes('New since'), clean)
       assert.ok(clean.includes(OLD_ERROR))
+    }
+  ),
+  languageCase(
+    'an error a shell command brought in is never vouched for as an older one',
+    async ({ servers, openAnother }) => {
+      const chat = await started(servers, openAnother)
+      const [, , checked] = await told(
+        chat,
+        edit('export const', 'export const more = 1\nexport const'),
+        call('bash', { command: "sed -i 's/return 1 }/return true }/' src/lib.ts" }),
+        diagnose('src/lib.ts')
+      )
+      assert.match(checked, /as far as Quirky can tell\. A shell command .* some:\n {2}3:/)
+      assert.ok(!checked.includes('New since'), checked)
+    }
+  ),
+  languageCase(
+    'a project file that only refers to others leaves each file to the one that covers it',
+    async ({ servers, openAnother }) => {
+      const files = {
+        'tsconfig.json': '{"files":[],"references":[{"path":"./tsconfig.app.json"}]}',
+        'tsconfig.app.json': JSON.stringify({
+          compilerOptions: { strict: true, types: [], paths: { '@/*': ['./src/*'] } },
+          include: ['src']
+        }),
+        'src/lib.ts': LIB,
+        'src/app.ts': 'export const size = 1\n',
+        'src/other.ts': "import { build } from '@/lib'\nbuild()\n",
+        'scripts/tool.ts': 'export const tool = 1\n'
+      }
+      const chat = await started(servers, openAnother, { files })
+      const [, , app, outside, used] = await told(
+        chat,
+        edit('export', "import { build } from '@/lib'\nbuild()\nexport"),
+        edit('export', "import { build } from '@/lib'\nbuild()\nexport", 'scripts/tool.ts'),
+        diagnose('src/app.ts'),
+        diagnose('scripts/tool.ts'),
+        call('quirky_references', { path: 'src/lib.ts', line: 5, symbol: 'build' })
+      )
+      assert.match(app, /no problems\. Only code that tsconfig\.app\.json covers/)
+      assert.match(outside, /isn’t part of that project file[^]*may not be real:\n {2}1:23-30/)
+      assert.ok(!outside.includes('New since'), outside)
+      assert.match(used, /^5 references .*src\/app\.ts .*src\/other\.ts /s)
+      assert.equal(servers.started.length, 1)
     }
   ),
   languageCase(
@@ -257,9 +303,10 @@ export const languageToolsCases = [
     async ({ servers, openAnother }) => {
       const chat = await started(servers, openAnother)
       const file = path.join(chat.project, 'src/app.ts')
-      const hold = servers.hold()
+      const hold = servers.hold('answers')
       const asking = told(chat, diagnose('src/app.ts'))
       await hold.reached
+      assert.equal(servers.asked.at(-1).question.document.contentDigest, versionOf(APP))
       const replacement = `\n${APP}`
       writeFileSync(file, replacement)
       hold.release()

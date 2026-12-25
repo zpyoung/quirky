@@ -40,6 +40,13 @@ export async function withLanguageServers(host, run) {
   const started = []
   const asked = []
   let gate = null
+  const pass = (at) => {
+    if (gate?.at !== at) {
+      return Promise.resolve()
+    }
+    gate.reached.resolve()
+    return gate.released.promise
+  }
   const servers = new host.WorkspaceLanguageServers((start) => {
     const channel = host.forkLanguageServer(start)
     started.push({ ...start, kill: channel.kill })
@@ -47,10 +54,10 @@ export async function withLanguageServers(host, run) {
       ...channel,
       send: (question) => {
         asked.push(question)
-        const { reached, released } = gate ?? {}
-        reached?.resolve()
-        void Promise.resolve(released?.promise).then(() => channel.send(question))
-      }
+        void pass('questions').then(() => channel.send(question))
+      },
+      onReply: (listener) =>
+        channel.onReply((reply) => void pass('answers').then(() => listener(reply)))
     }
   }, host.languageServerInstalled)
 
@@ -63,10 +70,11 @@ export async function withLanguageServers(host, run) {
     await run({
       started,
       asked,
-      /** Keeps questions from the server until `release`; `reached` resolves with the first. */
-      hold() {
+      /** Keeps questions from the server, or its finished answers from the host, until `release`;
+       *  `reached` resolves with the first. */
+      hold(at = 'questions') {
         const [reached, released] = [Promise.withResolvers(), Promise.withResolvers()]
-        gate = { reached, released }
+        gate = { at, reached, released }
         return {
           reached: reached.promise,
           release: () => {
