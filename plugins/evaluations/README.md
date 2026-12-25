@@ -580,19 +580,19 @@ Code Intelligence compared the two versions of each
 
 | Comparer          | Extractor version | Commit       | CI run |
 | ----------------- | ----------------- | ------------ | ------ |
-| `behavior-diff@2` | 6                 | `8e8c8475f1` | None   |
+| `behavior-diff@2` | 7                 | `047b322589` | None   |
 
 | Case                        | Changes in the record | Left out | Gaps | Expected changes covered | Characters added | Preparation |
 | --------------------------- | --------------------- | -------- | ---- | ------------------------ | ---------------- | ----------- |
-| `plugin-list-retry` defect  | 15                    | 13       | 2    | 4/4                      | 46,775           | 392 ms      |
-| `plugin-list-retry` control | 7                     | 23       | 2    | 3/3                      | 29,272           | 216 ms      |
-| `listener-failure` defect   | 1                     | 0        | 2    | 2/2                      | 2,628            | 29 ms       |
-| `listener-failure` control  | 1                     | 0        | 2    | 1/1                      | 2,805            | 23 ms       |
-| `ipc-sender-guard` defect   | 2                     | 0        | 2    | 1/2                      | 3,453            | 29 ms       |
-| `ipc-sender-guard` control  | 2                     | 0        | 2    | 1/1                      | 4,276            | 25 ms       |
-| `moved-function` control    | 4                     | 0        | 2    | 0/0                      | 5,839            | 32 ms       |
-| `moved-guard` control       | 4                     | 0        | 2    | 1/1                      | 6,584            | 32 ms       |
-| All 8 cases                 | 36                    | 36       | 16   | 13/14                    | 101,632          | 778 ms      |
+| `plugin-list-retry` defect  | 15                    | 13       | 2    | 4/4                      | 46,775           | 208 ms      |
+| `plugin-list-retry` control | 7                     | 23       | 2    | 3/3                      | 29,272           | 154 ms      |
+| `listener-failure` defect   | 1                     | 0        | 2    | 2/2                      | 2,628            | 22 ms       |
+| `listener-failure` control  | 1                     | 0        | 2    | 1/1                      | 2,805            | 16 ms       |
+| `ipc-sender-guard` defect   | 2                     | 0        | 2    | 1/2                      | 3,453            | 22 ms       |
+| `ipc-sender-guard` control  | 2                     | 0        | 2    | 1/1                      | 4,276            | 19 ms       |
+| `moved-function` control    | 4                     | 0        | 2    | 0/0                      | 5,839            | 20 ms       |
+| `moved-guard` control       | 4                     | 0        | 2    | 1/1                      | 6,584            | 18 ms       |
+| All 8 cases                 | 36                    | 36       | 16   | 13/14                    | 101,632          | 479 ms      |
 
 - **Covered** means that a record names the right kind of change at the right place. It doesn't mean
   that a reader understands it correctly. For the `plugin-list-retry` control the record says that the
@@ -694,6 +694,8 @@ In each cell, the plain change comes first and the one with records second:
 | `moved-function` control    | No objection, none         | 13.2 s, 11.9 s | 27,267, 29,408   | 1,296, 1,149  |
 | `moved-guard` control       | No objection, none         | 11.3 s, 10.2 s | 26,690, 30,219   | 1,064, 1,039  |
 
+- **Its records are from extractor version 6.** Version 7 says the same about all eight cases, only with
+  other IDs, and changes of equal weight can be in another order.
 - **The plain change was enough here.** Its reviewers found every defect and named every expected
   change, so the records had nothing to add. Harder cases are needed to see a difference.
 - **The records cost most where they are longest.** On both `plugin-list-retry` cases the reviewer with

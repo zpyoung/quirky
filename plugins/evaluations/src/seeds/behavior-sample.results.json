@@ -189,7 +189,7 @@
     "erasedCases": 0,
     "records": {
       "comparer": "behavior-diff@2",
-      "extractorVersion": 6,
+      "extractorVersion": 7,
       "cases": {
         "count": 8,
         "of": 8
