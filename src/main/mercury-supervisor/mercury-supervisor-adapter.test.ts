@@ -1,9 +1,9 @@
 // Main decides which chats run on Mercury: the adapter starts only a session that the Avatar or a
 // Bot runtime bound, on a profile that is ready, and it touches no owner before both hold.
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MERCURY_SUPERVISOR_AGENT,
@@ -17,8 +17,9 @@ import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
 import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import { mercuryProfileKey } from '../mercury/mercury-profile-store'
+import { mercuryProfileKey, mercuryProfilePaths } from '../mercury/mercury-profile-store'
 import { MercurySessionClient } from '../mercury/mercury-session-client'
+import { MercurySessionService } from '../mercury/mercury-session-service'
 import { MercurySessionStore } from '../mercury/mercury-session-store'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { MERCURY_MCP_BINDING_HEADERS } from '../mercury-tools/mercury-mcp-bridge'
@@ -36,7 +37,11 @@ import {
   MercurySessionUnboundError,
   type MercurySupervisorSession
 } from './mercury-supervisor-sessions'
+import { MERCURY_SUPERVISOR_STRUCTURED_AGENT } from './mercury-supervisor-metadata'
+import { bindMercuryAdmissionLookup, mercuryChatHoldsLostTurn } from './mercury-supervisor-receipts'
 import { MercuryProfileRefusedError } from '../mercury/mercury-profile-service'
+import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
+import { StructuredAgentSessionAdapterRouter } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
 import {
   isAgentSessionPreSpawnError,
@@ -106,6 +111,7 @@ function harness(options: {
     admissions: vi.fn(() => []),
     openPrompts: vi.fn(() => []),
     cancel: vi.fn(async () => {}),
+    resolveUnknown: vi.fn(async () => {}),
     flush: vi.fn(async () => {}),
     respondToApproval: vi.fn(async () => {}),
     answerClarification: vi.fn(async () => {})
@@ -488,4 +494,70 @@ describe('Mercury supervisor chat tools', () => {
     await adapter.acquire(input('bot-chat'))
     expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
   })
+})
+
+it("frees a finished chat's place in a full session record without a restart", async () => {
+  const fake = await new FakeMercuryNativeGateway().listen()
+  const mercuryRoot = await mkdtemp(join(tmpdir(), 'mercury-full-record-'))
+  const session: MercurySupervisorSession = { slot: BOT, title: 'Helper · Home', tools: 'none' }
+  const used = Array.from({ length: 255 }, (_, index) => `used-${index}`)
+  const bound = Object.fromEntries([...used, 'tidy-up', 'next'].map((key) => [key, session]))
+  const service = new MercurySessionService({
+    mercuryRoot,
+    acquire: async () => Object.assign(fake.lease(), { ownerPid: OWNER_PID }),
+    connect: (lease) =>
+      MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
+    chatInUse: (chatKey) => h.adapter.chatInUse(chatKey)
+  })
+  const h = harness({ bound, sessions: service })
+  const router = new StructuredAgentSessionAdapterRouter(
+    new StructuredAgentRegistry([
+      { definition: MERCURY_SUPERVISOR_STRUCTURED_AGENT, adapter: h.adapter }
+    ]),
+    () => h.adapter.closeAll()
+  )
+  const key = mercuryProfileKey(h.profiles.ref(BOT))
+  const store = new MercurySessionStore(mercuryProfilePaths(mercuryRoot, key).root)
+  try {
+    const recorded = used.map((chatKey) => [
+      chatKey,
+      {
+        createRequestId: `create-${chatKey}`,
+        title: chatKey,
+        cwd: null,
+        sessionId: `owner-${chatKey}`,
+        cursor: null,
+        admissions: [],
+        prompts: []
+      }
+    ])
+    await mkdir(dirname(store.path), { recursive: true })
+    await writeFile(
+      store.path,
+      JSON.stringify({ version: 1, sessions: Object.fromEntries(recorded) })
+    )
+    await router.acquire(input('tidy-up'))
+
+    // its run is over, but the chat is still attached
+    delete bound['tidy-up']
+    await expect(router.acquire(input('next'))).rejects.toThrow(/as many sessions as Quirky tracks/)
+
+    expect(await router.closeSession('tidy-up')).toBe(true)
+    router.acknowledgeSessionRelease('tidy-up')
+    await router.acquire(input('next'))
+
+    const kept = (await store.sessions()).map(([chatKey]) => chatKey)
+    expect(kept).toEqual([...used, 'next'])
+
+    // a dropped chat holds no lost turn, whether or not a runtime still names it
+    bindMercuryAdmissionLookup((sessionId) => h.adapter.admissions(sessionId))
+    expect(await mercuryChatHoldsLostTurn('tidy-up')).toBe(false)
+    bound['tidy-up'] = session
+    expect(await mercuryChatHoldsLostTurn('tidy-up')).toBe(false)
+  } finally {
+    bindMercuryAdmissionLookup(null)
+    await service.shutdown()
+    await fake.close()
+    await rm(mercuryRoot, { recursive: true, force: true })
+  }
 })
