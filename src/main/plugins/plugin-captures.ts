@@ -5,6 +5,7 @@ import {
   captureConfirmResult,
   captureDraft,
   captureExcerpt,
+  captureHoldsCredential,
   captureOffer,
   captureOpenParams,
   captureOpenResult,
@@ -139,6 +140,10 @@ export class PluginCaptures {
         )
       }
       case 'terminal': {
+        // The others can still be saved without their text.
+        if (captureHoldsCredential(offer.text)) {
+          throw new Error('credentials_refused')
+        }
         if (!shownIn || !suggested.excerpt) {
           throw new Error('source_unavailable')
         }

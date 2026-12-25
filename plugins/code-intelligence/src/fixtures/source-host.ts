@@ -11,7 +11,13 @@ import type {
 
 type HostContext = Pick<
   Context,
-  'invocation' | 'jobs' | 'ownerApprovals' | 'profile' | 'projects' | 'sourceSnapshots'
+  | 'contracts'
+  | 'invocation'
+  | 'jobs'
+  | 'ownerApprovals'
+  | 'profile'
+  | 'projects'
+  | 'sourceSnapshots'
 >
 type Pinned = {
   operationId: string
@@ -34,6 +40,7 @@ export type SourceHostOptions = {
   workspaceId?: string
   /** Who answers questions to the owner. Without it, nothing may ask. */
   ownerApprovals?: OwnerApprovalsContext
+  contracts?: Record<string, number>
   /** Bytes of text in one read, where the real host uses 64 KiB. */
   pageBytes?: number
 }
@@ -68,7 +75,8 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     projectKey = workspaceKind === 'git' ? 'project:p1' : 'folder:f1',
     workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
     pageBytes = 64 * 1024,
-    ownerApprovals
+    ownerApprovals,
+    contracts = {}
   } = options
   const pinned = new Map<string, Pinned>()
   const state = {
@@ -273,6 +281,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
       throw new Error('unused')
     }
     return {
+      contracts,
       invocation: { kind, subject: 'test', projectKeys: [projectKey] },
       sourceSnapshots,
       ownerApprovals: ownerApprovals ?? { submit: unused, withdraw: unused, changes: unused },

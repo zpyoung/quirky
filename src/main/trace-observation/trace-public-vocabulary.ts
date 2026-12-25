@@ -1,3 +1,5 @@
+import { isTuiAgent } from '../../shared/tui-agent-config'
+
 /** Words that name public things. Everything else a producer writes is replaced by a fingerprint. */
 
 const TOOL_NAMES = new Set([
@@ -80,11 +82,28 @@ const REASONS = new Set([
   'timeout',
   'tokens_not_reported',
   'unsupported_recovery_version',
-  'user_stopped'
+  'user_stopped',
+  // What Quirky's own capture says it could not see.
+  'capture_started_late',
+  'child_session_not_reported',
+  'child_status_not_reported',
+  'harness_ending',
+  'never_ran',
+  'no_verdict',
+  'not_captured',
+  'parent_not_reported',
+  'reported_per_request',
+  'request_in_progress',
+  'session_entry',
+  'tool_not_registered',
+  'tool_start',
+  'turn_not_known',
+  'unverifiable'
 ])
 
 const CURRENCIES = new Set(['AUD', 'CAD', 'CHF', 'CNY', 'EUR', 'GBP', 'INR', 'JPY', 'KRW', 'USD'])
 
+export const isPublicAgent = (value: string): boolean => value === 'pi-bolt' || isTuiAgent(value)
 export const isPublicToolName = (value: string): boolean => TOOL_NAMES.has(value.toLowerCase())
 export const isPublicCheckName = (value: string): boolean => CHECK_NAMES.has(value)
 export const isPublicProvider = (value: string): boolean => PROVIDERS.has(value)

@@ -1,22 +1,76 @@
 import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
-import type { PipelineRunRecord, StageRunState } from '../engine/run-state'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageRecheck,
+  StageRunState
+} from '../engine/run-state'
 
 export type StageCompletion =
   | { kind: 'verified' | 'review-unchecked' | 'approved' | 'liaison-approved' | 'accepted' }
   | { kind: 'input-changed' | 'inputs-unknown' | 'fails-now' }
   | { kind: 'skipped'; reason: string | null }
 
-/** Judges only the stage's last own check, since any other may have read different members. */
-function lastCheckVerified(state: StageRunState): boolean {
+type GateResultKey = Pick<MemberGateCheckResult, 'at' | 'attempt' | 'round'>
+type RecheckKey = Pick<StageRecheck, 'memberKey' | 'hostId' | 'result'> & { outcome: string }
+
+/** Only the stage's last own check counts, since any other may have read different members. */
+function lastCheckResults<R extends GateResultKey>(
+  gateResults: readonly R[],
+  rechecks: readonly RecheckKey[] = []
+): R[] {
   const repeated = new Set(
-    state.rechecks?.flatMap(({ outcome, result }) => (outcome === 'reused' ? [] : [result]))
+    rechecks.flatMap(({ outcome, result }) => (outcome === 'reused' ? [] : [result]))
   )
-  const own = state.gateResults.filter((_result, index) => !repeated.has(index))
+  const own = gateResults.filter((_result, index) => !repeated.has(index))
   const last = own.at(-1)
-  const outcomes = own
-    .filter((r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round)
-    .map((r) => r.outcome)
+  return own.filter(
+    (r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round
+  )
+}
+
+/** The result each workspace stands on now: its last repeated check, or else the stage's own. */
+export function standingCheckResults<
+  R extends GateResultKey & Pick<MemberGateCheckResult, 'memberKey' | 'hostId'>
+>(state: {
+  gateResults: readonly R[]
+  rechecks?: readonly RecheckKey[]
+  attempts: number
+  round: number
+}): R[] {
+  const keyOf = ({ memberKey, hostId }: { memberKey: string; hostId: string }) =>
+    JSON.stringify([hostId, memberKey])
+  const standing = new Map(
+    lastCheckResults(state.gateResults, state.rechecks).map((result) => [keyOf(result), result])
+  )
+  for (const recheck of state.rechecks ?? []) {
+    const result = recheck.result === undefined ? undefined : state.gateResults[recheck.result]
+    if (result) {
+      // a repeated check has its own number, but it speaks for the attempt that passed.
+      const { attempts, round } = state
+      standing.set(keyOf(recheck), { ...result, attempt: attempts + 1, round })
+    }
+  }
+  return [...standing.values()]
+}
+
+function lastCheckVerified(state: StageRunState): boolean {
+  const outcomes = lastCheckResults(state.gateResults, state.rechecks).map((r) => r.outcome)
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
+}
+
+/** What the engine last said about the inputs a stage's passed check was bound to. */
+export function savedProof(
+  stage: Parameters<typeof bindsMemberContent>[0],
+  applicability: Readonly<Record<string, { applicability: string }>> = {}
+): 'applies' | 'stale' | 'unknown' {
+  const proof = Object.values(applicability).map((entry) => entry.applicability)
+  if (proof.includes('stale')) {
+    return 'stale'
+  }
+  // a run saved before proof was recorded has none, and the engine can't confirm it either.
+  const unrecorded = proof.length === 0 && bindsMemberContent(stage)
+  return unrecorded || proof.some((said) => said !== 'applies') ? 'unknown' : 'applies'
 }
 
 function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompletion | null {
@@ -26,11 +80,12 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
   if (state.status !== 'passed') {
     return null
   }
-  const proof = Object.values(state.applicability ?? {})
-  if (proof.some((entry) => entry.applicability === 'stale')) {
+  const proof = savedProof(stage, state.applicability)
+  if (proof === 'stale') {
     return { kind: 'input-changed' }
   }
-  if (state.rechecks && proof.some((entry) => entry.reasons.includes('status_failed'))) {
+  const said = Object.values(state.applicability ?? {})
+  if (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed'))) {
     return { kind: 'fails-now' }
   }
   const answer = state.decisions.findLast(
@@ -48,9 +103,7 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
   if (!lastCheckVerified(state)) {
     return passedBy === 'approved' ? { kind: 'approved' } : null
   }
-  // a run saved before proof was recorded has none, and the engine can't confirm it either.
-  const unrecorded = proof.length === 0 && bindsMemberContent(stage)
-  if (unrecorded || proof.some((entry) => entry.applicability !== 'applies')) {
+  if (proof === 'unknown') {
     return { kind: 'inputs-unknown' }
   }
   const unchecked = state.verdicts.some(

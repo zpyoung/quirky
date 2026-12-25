@@ -18,6 +18,7 @@ import {
   RECOVERY_STATE_DRAFTS,
   RECOVERY_STATE_FIXTURES
 } from '../packages/plugin-sdk/recovery-state-fixtures'
+import { withoutHostPaths } from '../packages/plugin-sdk/paired-text'
 import { BlockedOperationRefusalSchema } from './fork-heimdall/blocked-operation'
 
 const NEW_REFUSALS = ['in-progress', 'recently-tried', 'lease-lost']
@@ -93,6 +94,19 @@ it.each(CHILD_TASK_FIXTURES)('reports every child still in the way: $name', ({ n
   ).toHaveLength(described.length)
   expect(described.map(({ text }) => text)).not.toContain('This work is waiting.')
   expect(requiredChildren).toMatchObject({ state: 'tracked' })
+})
+
+it('shortens a long workspace ID so that a paired device still gets none of its path', () => {
+  const folders = `/Users/someone/clients/secret-merger/${'a'.repeat(100)}/${'b'.repeat(80)}/fix-parser`
+  const [item] = RECOVERY_STATE_DRAFTS.waiting.items
+  const state = describeRecoveryState({
+    ...RECOVERY_STATE_DRAFTS.waiting,
+    items: [{ ...item!, scope: { ...item!.scope, workspaceIds: [`worktree:repo::${folders}`] } }]
+  })
+  const id = state.items[0]!.scope.workspaceIds![0]!
+  expect(id).toHaveLength(RECOVERY_LIMITS.idChars)
+  expect(id).toMatch(/\/fix-parser$/)
+  expect(withoutHostPaths(id)).toBe('worktree:repo::[redacted-path]')
 })
 
 it('counts children nobody can see as orphaned, and an unreadable tree as unknown', () => {

@@ -1,4 +1,5 @@
 import { moduleFactsSchema, type ModuleFacts } from './extraction/module-facts'
+import { fittingEnd } from './fitting-rows'
 import { moduleLinksSchema, type LinkTarget, type ModuleLinks } from './resolution/module-links'
 import type { IndexStore, StoredModule } from './store/index-store'
 
@@ -126,13 +127,7 @@ export function modulePage(
     return null
   }
   const rows = sectionRows(section, facts.data, links.data)
-  let end = from
-  for (let size = 0; end < rows.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(rows[end]))
-    if (size > PAGE_BYTES && end > from) {
-      break
-    }
-  }
+  const end = fittingEnd(rows, from, PAGE_BYTES)
   return {
     state: facts.data.state,
     items: rows.slice(from, end),

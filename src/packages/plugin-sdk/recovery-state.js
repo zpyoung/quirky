@@ -97,10 +97,11 @@ function boundText(value) {
     : value
 }
 
-// a workspace ID ends in its folder, so the end is the part that names it.
+// a workspace ID ends in its folder, and its start lets a host path in it be found and hidden.
 function boundId(value) {
+  const kept = RECOVERY_LIMITS.idChars / 2
   return value !== null && value.length > RECOVERY_LIMITS.idChars
-    ? `…${value.slice(1 - RECOVERY_LIMITS.idChars)}`
+    ? `${value.slice(0, kept - 1)}…${value.slice(-kept)}`
     : value
 }
 

@@ -382,9 +382,12 @@ function closeRun(reason) {
 }
 
 function workspaceName(workspaceId = state.workspaceId) {
-  // a long ID keeps only its end, so a folder is the kind to look for. A paired device gets no path.
-  if (workspaceId && !/^folder:|\[redacted-path\]$/.test(workspaceId)) {
-    return workspaceId.split('::').at(-1)?.split('/').findLast(Boolean) || 'Workspace'
+  // a folder's ID holds no name, and a paired device gets no path.
+  const name = workspaceId?.startsWith('folder:')
+    ? null
+    : workspaceId?.split('::').at(-1)?.split('/').findLast(Boolean)
+  if (name && !name.includes('[redacted-path]')) {
+    return name
   }
   return state.projects.find((p) => p.key === state.projectKey)?.label || 'Workspace'
 }

@@ -33,7 +33,8 @@ export const liveCheckSchema = z.object({
   memberId: z.string(),
   /** `local`, or a stable stand-in for another host, whose name can say who owns it. */
   hostId: z.string(),
-  outcome: z.enum(['verified', 'failed', 'unverified']),
+  /** `stale` once the engine saw the workspace change, `skipped` when it held nothing to check. */
+  outcome: z.enum(['verified', 'failed', 'stale', 'skipped', 'unverified']),
   attempt: z.number(),
   round: z.number(),
   /** The commit it ran on. Null when that isn't known, so the check proves nothing. */

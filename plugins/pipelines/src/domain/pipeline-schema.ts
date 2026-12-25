@@ -231,7 +231,7 @@ export type PipelineValidationIssue = {
 }
 
 /** A gate whose result says something about the workspace's own content. */
-export function bindsMemberContent({ gate }: Pick<PipelineStage, 'gate'>): boolean {
+export function bindsMemberContent({ gate }: { gate: { kind: string; check?: string } }): boolean {
   if (gate.kind === 'reviewer') {
     return true
   }

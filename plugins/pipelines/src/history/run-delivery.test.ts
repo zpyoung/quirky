@@ -155,6 +155,16 @@ describe('verification', () => {
       verification(reproduced, verified(1, [check({ outcome: 'unverified', digest: null })]))
     ],
     [
+      'whose workspace changed after it',
+      'stale',
+      verification(reproduced, verified(1, [check({ outcome: 'stale' })]))
+    ],
+    [
+      'when no workspace held anything to check',
+      'unverified',
+      verification(reproduced, verified(1, [check({ outcome: 'skipped' })]))
+    ],
+    [
       'that the owner waived',
       'unverified',
       verification(reproduced, verified(1, [], { passedBy: 'approved' }))
@@ -163,6 +173,15 @@ describe('verification', () => {
     const { summary, build } = derive(change)
     expect(summary).toMatchObject({ delivery: 'unverified' })
     expect(build).toMatchObject({ verification: { state } })
+  })
+
+  it('lets a workspace with nothing to check pass beside a proven one', () => {
+    const skipped = check({ memberId: 'other', outcome: 'skipped' })
+    const { summary, build } = derive(verification(reproduced, verified(1, [check(), skipped])))
+    expect(summary).toMatchObject({ delivery: 'verified' })
+    expect(build).toMatchObject({
+      verification: { state: 'verified', checks: [{ state: 'verified' }, { state: 'unverified' }] }
+    })
   })
 
   it('counts work before the newest check as tested, and a lone reproduction as no test of the fix', () => {

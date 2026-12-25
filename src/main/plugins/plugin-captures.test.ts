@@ -87,6 +87,10 @@ function captureHost() {
   const chats = new Map([['chat-1', { workspace: MAIN, parts: ['answer-1', 'flow:decision'] }]])
   const artifacts = new Map([['plan.html', 'r1']])
   const approved = new Map<string, ReturnType<typeof plugin>>()
+  const worktrees = [
+    { id: 'main', repoId: 'service', projectId: 'service' },
+    { id: 'other', repoId: 'other', projectId: 'other' }
+  ]
   const shown: CaptureTarget[] = []
   const grants: Record<string, string[]> = {
     'lab.library': [PROJECT, FOLDER],
@@ -129,10 +133,7 @@ function captureHost() {
         { id: 'service', projectGroupId: null },
         { id: 'other', projectGroupId: null }
       ],
-      worktrees: [
-        { id: 'main', repoId: 'service', projectId: 'service' },
-        { id: 'other', repoId: 'other', projectId: 'other' }
-      ],
+      worktrees,
       folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
       groups: []
     })
@@ -163,6 +164,7 @@ function captureHost() {
     captures,
     as,
     approved,
+    worktrees,
     chats,
     artifacts,
     grants,
@@ -247,6 +249,27 @@ it.each([
     host.chats.set('chat-1', { workspace: 'worktree:other', parts: ['answer-1'] })
   }
   await expect(host.as().offer(offer)).rejects.toThrow(/^(source_unavailable|unsupported_address)$/)
+})
+
+it('never hands a plugin a password or key, and still saves what leads back to its source', async () => {
+  const library = captureHost().as()
+  const text = 'export DB_PASSWORD=hunter2hunter2'
+  await expect(library.offer(terminalIn(MAIN, text))).rejects.toThrow('credentials_refused')
+  const page = { kind: 'page' as const, url: 'https://example.com/limits' }
+  for (const source of [chat(), page]) {
+    expect(await library.confirm(await library.offer({ source, title: text, text }))).toMatchObject(
+      {
+        status: 'ready',
+        draft: { title: source.kind === 'page' ? 'example.com' : 'Chat', excerpt: null }
+      }
+    )
+  }
+})
+
+it('takes nothing from a workspace whose project is not certain', async () => {
+  const host = captureHost()
+  host.worktrees.push({ id: 'main', repoId: 'other', projectId: 'other' })
+  await expect(host.as().offer({ source: chat() })).rejects.toThrow('source_unavailable')
 })
 
 function terminalIn(workspaceId: string, text: string) {

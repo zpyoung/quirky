@@ -1530,6 +1530,13 @@
       "runId": 51780569364,
       "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-report-choices",
+      "sourceSha": "74a8bb82e2e0b29be5e8231ef22659ab0e4d398b",
+      "runId": 51802216781,
+      "specs": ["tests/e2e/plugin-agent-report.spec.ts", "tests/e2e/plugin-agent-chat.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

@@ -206,11 +206,15 @@ it('names a workspace by its folder or its project, never by an ID', async () =>
   expect(shown()).not.toContain('5f0c1f0e')
 })
 
-it('names a workspace by its project where the host keeps the path to itself', async () => {
-  const workspaceIds = [withoutHostPaths('worktree:host::/work/fix-parser')]
+it.each([
+  ['fix-parser', 'Service'],
+  ['My App', 'Service'],
+  ['Client Work/app', 'app']
+])('names a workspace in %s where the host keeps the path to itself', async (folder, name) => {
+  const workspaceIds = [withoutHostPaths(`worktree:host::/work/${folder}`)]
   recovery = state([{ scope: { workspaceIds, held: true } }])
   await openRun()
-  expect(shown()).toContain('Other work is kept out of Service.')
+  expect(shown()).toContain(`Other work is kept out of ${name}.`)
 })
 
 it('says how a retried check ended, in place of what waited', async () => {
