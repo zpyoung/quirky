@@ -24,6 +24,9 @@ export type ScopedSqliteDatabaseOptions = {
   /** Inside the upgrade's transaction, repairs a file another build numbered differently and returns
    *  the ladder version its contents now match. */
   reconcile?: (database: Database.Database, storedVersion: number) => number
+  /** False when a file at the current version lacks something, because another build gave that version
+   *  other contents. `reconcile` then runs on it too. */
+  isComplete?: (database: Database.Database) => boolean
   busyTimeoutMs: number
   missingDirectoryMessage: string
   readOnlyMessage: string
@@ -156,8 +159,8 @@ export class ScopedSqliteDatabase {
     database: Database.Database,
     storedVersion: number
   ): 'writable' | 'future-schema' {
-    const { schemaVersion, migrations } = this.options
-    if (storedVersion >= schemaVersion) {
+    const { schemaVersion, migrations, isComplete } = this.options
+    if (storedVersion >= schemaVersion && (isComplete?.(database) ?? true)) {
       return 'writable'
     }
 

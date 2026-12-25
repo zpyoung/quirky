@@ -22,6 +22,7 @@ import type { IterationObserver } from './iteration-observer'
 import type { LoopCheckTarget } from './loop-check'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import type { LoopFlowQueries } from './loop-flow-queries'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopStore } from './loop-store'
@@ -113,6 +114,8 @@ export type LoopDriverDeps = {
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
   targets(worktreeId: string): Promise<LoopTargets>
+  /** Evidence for the prompt of a loop with `flowQueries`. It never throws. */
+  flowQueries?: LoopFlowQueries
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void
   now?(): number

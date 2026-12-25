@@ -107,7 +107,8 @@ it('answers only the project the host checked for this caller', async () => {
     'read_observations',
     'match_observations',
     'stop_observations',
-    'erase_observations'
+    'erase_observations',
+    'cited_summary'
   ])
   const context = host.context(directory)
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')

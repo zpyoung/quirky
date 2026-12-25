@@ -70,6 +70,11 @@
             "id": "spec",
             "input": "markdown",
             "description": "Save a design spec"
+          },
+          {
+            "id": "code-path",
+            "input": "json",
+            "description": "Read where a code path goes, with citations"
           }
         ],
         "preferences": [

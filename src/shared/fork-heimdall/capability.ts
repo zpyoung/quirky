@@ -50,10 +50,15 @@ export const HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAG
 // Why: an old host rejects newWorktree in the strict objective payload; clients must refuse rather than strip it.
 export const HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY =
   'heimdall.objective-new-worktree.v1' as const
+// Why: flowQueries rides the strict objective payload. An old host rejects it, so clients refuse it
+// there, and servers strip it for a reader that doesn't advertise it.
+export const HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY =
+  'heimdall.objective-flow-queries.v1' as const
 /** Wire-shape capabilities every remote client advertises so hosts publish Heimdall's newer fields. */
 export const HEIMDALL_REMOTE_CLIENT_CAPABILITIES = [
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
-  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY
 ] as const

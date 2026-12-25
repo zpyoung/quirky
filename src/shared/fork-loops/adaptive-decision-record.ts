@@ -67,8 +67,10 @@ type AdaptiveDecisionInput = DecideNextInput & Required<Pick<DecideNextInput, 'a
 export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
+  // decides nothing, and an older build parses this record strictly
+  const { flowQueries: _flowQueries, ...loop } = input.loop
   return {
-    loop: input.loop,
+    loop,
     state: input.state,
     now: input.now,
     hold: input.hold,

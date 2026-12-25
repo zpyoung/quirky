@@ -1,5 +1,8 @@
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
 import {
   defaultSessionPolicyForPreset,
   type LoopConfig,
@@ -38,6 +41,15 @@ async function requireLoopsCapability(context: HandlerContext): Promise<void> {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'The running Quirky runtime does not support loops. Update or restart Quirky and try again.'
+    )
+  }
+  if (
+    getBooleanFlag(context.flags, 'flow-queries') !== undefined &&
+    !status.result.capabilities.includes(LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The running Quirky runtime does not support --flow-queries. Update Quirky or leave it out.'
     )
   }
 }
@@ -198,7 +210,8 @@ function buildCreateDraft(flags: Flags): CreateDraft {
     ...(protectedPaths.length === 0 ? {} : { protectedPaths }),
     checkpointCommits: getBooleanFlag(flags, 'checkpoint-commits') ?? false,
     askBeforeNext: getBooleanFlag(flags, 'ask-before-next') ?? false,
-    resumeAtLimitReset: getBooleanFlag(flags, 'resume-at-reset') ?? false
+    resumeAtLimitReset: getBooleanFlag(flags, 'resume-at-reset') ?? false,
+    ...(getBooleanFlag(flags, 'flow-queries') ? { flowQueries: true } : {})
   }
   return {
     input: {
@@ -353,6 +366,11 @@ function buildEditPatch(flags: Flags, current: LoopConfig): LoopEditPatch {
   const resumeAtLimitReset = getBooleanFlag(flags, 'resume-at-reset')
   if (resumeAtLimitReset !== undefined) {
     patch.resumeAtLimitReset = resumeAtLimitReset
+  }
+
+  const flowQueries = getBooleanFlag(flags, 'flow-queries')
+  if (flowQueries !== undefined) {
+    patch.flowQueries = flowQueries
   }
 
   if (Object.keys(patch).length === 0) {

@@ -1,13 +1,15 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
-import { LOOP_SCHEMA_V1_SQL, LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
+import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -462,6 +464,21 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
 
+  it('keeps flow queries and their baseline where an older build can still read the row', () => {
+    const asking = { ...CONFIG, flowQueries: true }
+    expect(store.insertLoop(loopInput('a', { config: asking }))).toMatchObject({
+      config: asking,
+      flowBaseline: null
+    })
+    store.updateLoop('a', { flowBaseline: 'c'.repeat(40) })
+    const row = database.connection().prepare('SELECT config_json FROM loops').get()
+    expect(JSON.stringify(row)).not.toContain('flowQueries')
+    expect(store.updateLoop('a', { state: 'paused' })).toMatchObject({ config: asking })
+    const off = store.updateLoop('a', { config: { ...CONFIG, flowQueries: false } })
+    expect(off).toMatchObject({ flowBaseline: 'c'.repeat(40) })
+    expect(off.config).toEqual(CONFIG)
+  })
+
   it('numbers each new objective, never reuses a number, and keeps earlier observations', () => {
     store.insertLoop(loopInput('a', { config }))
     store.recordObservations('a', [observation(1)])
@@ -483,31 +500,53 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
+  /** A profile whose loop database some other build made, holding one loop. */
+  function profileFrom(schema: string, version: number): string {
+    const directory = mkdtempSync(join(tmpdir(), `loops-v${version}-`))
+    onTestFinished(() => rmSync(directory, { recursive: true }))
+    mkdirSync(join(directory, 'fork-loops'))
+    const old = new Database(join(directory, 'fork-loops', 'loops.db'))
+    old.exec(schema)
+    old.pragma(`user_version = ${version}`)
+    old
+      .prepare(
+        `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
+           preset, config_json, state, detached, iterations_completed, active_ms, skipped_ticks,
+           created_at, updated_at)
+         VALUES ('old', 'wt-1', 'git', 'local', 'Old', 'old', 'claude', 'interval', ?, 'paused',
+           0, 4, 0, 0, 1, 1)`
+      )
+      .run(JSON.stringify(CONFIG))
+    old.close()
+    return directory
+  }
+
   it('upgrades a version 1 database in place and leaves its loops Standard', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'loops-v1-'))
-    try {
-      const path = join(directory, 'fork-loops', 'loops.db')
-      mkdirSync(join(directory, 'fork-loops'))
-      const old = new Database(path)
-      old.exec(LOOP_SCHEMA_V1_SQL)
-      old.pragma('user_version = 1')
-      old
-        .prepare(
-          `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
-             preset, config_json, state, detached, iterations_completed, active_ms, skipped_ticks,
-             created_at, updated_at)
-           VALUES ('old', 'wt-1', 'git', 'local', 'Old', 'old', 'claude', 'interval', ?, 'paused',
-             0, 4, 0, 0, 1, 1)`
-        )
-        .run(JSON.stringify(CONFIG))
-      old.close()
-      const upgraded = new LoopDatabase(directory)
-      const row = new LoopStore(upgraded).getLoop('old')
-      upgraded.close()
-      expect(row).toMatchObject({ config: CONFIG, iterationsCompleted: 4, objective: null })
-    } finally {
-      rmSync(directory, { recursive: true })
-    }
+    const upgraded = new LoopDatabase(profileFrom(LOOP_SCHEMA_V1_SQL, 1))
+    const row = new LoopStore(upgraded).getLoop('old')
+    upgraded.close()
+    expect(row).toMatchObject({
+      config: CONFIG,
+      iterationsCompleted: 4,
+      objective: null,
+      flowBaseline: null
+    })
+  })
+
+  it('completes a database that another build numbered version 3 and keeps what is in it', () => {
+    const checkpoints = 'ALTER TABLE loops ADD COLUMN restore_epoch INTEGER NOT NULL DEFAULT 7;'
+    const directory = profileFrom(LOOP_SCHEMA_V1_SQL + LOOP_SCHEMA_V2_SQL + checkpoints, 3)
+    const asking = { ...CONFIG, flowQueries: true }
+    const completed = new LoopDatabase(directory)
+    new LoopStore(completed).updateLoop('old', { config: asking, flowBaseline: 'start' })
+    completed.close()
+
+    const reopened = new LoopDatabase(directory)
+    const row = new LoopStore(reopened).getLoop('old')
+    const other = reopened.connection().prepare('SELECT restore_epoch FROM loops').get()
+    reopened.close()
+    expect(row).toMatchObject({ config: asking, flowBaseline: 'start', iterationsCompleted: 4 })
+    expect(other).toEqual({ restore_epoch: 7 })
   })
 })
 

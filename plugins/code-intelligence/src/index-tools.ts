@@ -24,6 +24,8 @@ import { indexView, relativePath } from './refresh/index-view'
 import { approvalOf } from './project-approval'
 import type { IndexStore } from './store/index-store'
 import { factsOutline } from './store/module-shards'
+import { answerSummary } from './summary-provider'
+import { summaryInput } from './summary/summary-contract'
 
 const instructions = `# Code Intelligence
 
@@ -47,6 +49,14 @@ language service, project script or plugin from the workspace runs.
    is the step that fails: a call by the path and range that trace_flow cites, a path and symbol, or
    a transport and name. The fault is "rejection", "timeout", "unavailable" for a disconnected host
    or a provider that isn't there, or "lost_acknowledgement" for an answer that never came back.
+7. For a plan, a review or a prompt, call cited_summary first. It answers a question for trace_flow,
+   change_impact or compare_behavior in at most maxBytes of text and cites every line. Open what you
+   need with its cursor in that tool. Asking again costs one call and no new walk.
+
+The tools in steps 4 to 7 only read, and none of them builds an index by itself. When one is refused,
+unavailable or missing, say so and go on with your usual work. Never replace a refused call with a
+shell command, another project or another index. This list grows: look for a tool here before you
+assume it exists.
 
 A workspaceId is "worktree:" and the full ID from "quirky worktree list --json", or the project key
 itself for a folder project. Set within to index one folder of a large repository. Pass an unsaved
@@ -117,7 +127,8 @@ const inputs = {
   analyze_failure: failureInput,
   suggest_checks: checkInput,
   ...observationInputs,
-  match_observations: matchInput
+  match_observations: matchInput,
+  cited_summary: summaryInput
 }
 type ToolName = keyof typeof inputs
 
@@ -140,7 +151,9 @@ const descriptions: Record<ToolName, string> = {
     'Suggest what a test of one failure should assert, and say whether a test already leads there. Runs and saves nothing.',
   ...observationDescriptions,
   match_observations:
-    'Show the recorded spans of one approved run beside the steps of a flow, with failures, attempts and what was not observed.'
+    'Show the recorded spans of one approved run beside the steps of a flow, with failures, attempts and what was not observed.',
+  cited_summary:
+    'Answer a question for trace_flow, change_impact or compare_behavior in a few cited lines for a prompt.'
 }
 
 function toolInfo(name: ToolName) {
@@ -267,7 +280,8 @@ export async function runTool(
         toolInfo('read_observations'),
         toolInfo('match_observations'),
         toolInfo('stop_observations'),
-        toolInfo('erase_observations')
+        toolInfo('erase_observations'),
+        toolInfo('cited_summary')
       ]
     }
   }
@@ -355,6 +369,12 @@ export async function runTool(
       const input = inputs.match_observations.safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerMatch(context, index, input.data) }
+        : INVALID
+    }
+    case 'cited_summary': {
+      const input = inputs.cited_summary.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerSummary(context, index, input.data) }
         : INVALID
     }
     default:

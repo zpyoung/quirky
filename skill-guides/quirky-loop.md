@@ -31,7 +31,7 @@ QUIRKY loop create --agent <agent> [--worktree <selector>] [--name <name>]
   [--evaluator <condition>]
   [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>]
   [--no-progress] [--protected-path <glob> ...] [--checkpoint-commits]
-  [--ask-before-next] [--resume-at-reset] [--json]
+  [--ask-before-next] [--resume-at-reset] [--flow-queries] [--json]
 ```
 
 `--worktree` defaults to the current worktree (or folder workspace). `--name` defaults to
@@ -74,6 +74,16 @@ pauses after 3 consecutive iterations with no git change and identical check out
 `--protected-path` pauses a loop whose iteration touches a matching path. `--checkpoint-commits` commits
 after each iteration. `--ask-before-next` pauses after every iteration until you resume.
 `--resume-at-reset` resumes automatically when a usage limit resets.
+
+### Show the worker what it changed
+
+`--flow-queries` adds a few cited lines from the Code Intelligence plugin to each prompt: what the
+source says changed since the loop started, or since you first turned this on. In a folder workspace it
+compares the two indexes someone saved. It is evidence for the worker only: no done signal, cap or
+pause uses it, and the evaluator isn't given it. It never builds an index. When the plugin, its access to the project or an up-to-date
+index is missing, the prompt says so and the loop runs as usual. Turn it off with
+`QUIRKY loop edit <loopId> --flow-queries=false`. It needs a runtime that advertises
+`loops.flow-queries.v1`.
 
 ### Examples
 

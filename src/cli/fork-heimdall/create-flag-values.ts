@@ -142,6 +142,15 @@ export function buildHeimdallCreateFlagOverrides(
       }
       payload.lanesEnabled = false
     }
+    if (flags.has('flow-queries')) {
+      if (flags.get('flow-queries') !== true) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--flow-queries is a bare switch and takes no value.'
+        )
+      }
+      payload.flowQueries = true
+    }
     const territories = repeatedCreateValues(flags, 'territory')
     if (territories.length > 0) {
       payload.writeTerritory = territories
