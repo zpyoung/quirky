@@ -9,7 +9,7 @@ import type { IndexContext } from '../refresh/index-context'
 import { RefreshSessions } from '../refresh/refresh-sessions'
 import { openIndexDb } from '../store/index-db'
 import { IndexStore } from '../store/index-store'
-import { sourceHost } from './source-host'
+import { sourceHost, type SourceHostOptions } from './source-host'
 
 const readyResult = z.object({
   ok: z.literal(true),
@@ -17,7 +17,11 @@ const readyResult = z.object({
 })
 
 /** Files in memory with an index of their own, asked through the project tools. */
-export function indexedWorkspace(files: Record<string, string>, budget?: FlowBudgetOptions) {
+export function indexedWorkspace(
+  files: Record<string, string>,
+  budget?: FlowBudgetOptions,
+  options?: SourceHostOptions
+) {
   const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-tools-'))
   const store = new IndexStore(openIndexDb(directory))
   onTestFinished(() => {
@@ -25,16 +29,19 @@ export function indexedWorkspace(files: Record<string, string>, budget?: FlowBud
     rmSync(directory, { recursive: true, force: true })
   })
   const sessions = new RefreshSessions(store)
-  const host = sourceHost(files)
+  const host = sourceHost(files, options)
   const open = async () => ({ store, sessions, budget })
   const run = (input: unknown, context: IndexContext = host.context(directory)) =>
     runTool(context, input, open)
   const call = (name: string, input: Record<string, unknown>) =>
     run({ method: 'call', projectKey: host.projectKey, name, input })
-  const refresh = async () => {
+  let refreshes = 0
+  const refresh = async (view: Record<string, unknown> = {}) => {
+    refreshes += 1
     const answer = await call('refresh_index', {
-      operationId: 'operation-1',
-      workspaceId: host.workspaceId
+      operationId: `operation-${refreshes}`,
+      workspaceId: host.workspaceId,
+      ...view
     })
     return readyResult.parse(answer).value.generation.id
   }

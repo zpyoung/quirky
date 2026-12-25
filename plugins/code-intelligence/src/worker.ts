@@ -1,5 +1,6 @@
 import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { provideBehavior } from './behavior-provider'
 import { provideFlow, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
 import { approvalOf } from './project-approval'
@@ -47,6 +48,9 @@ export default definePlugin({
     )
     registry.command('flow.impact', (context, input) =>
       provideFlow('change_impact', context, input, () => open(context))
+    )
+    registry.command('behavior.compare', (context, input) =>
+      provideBehavior(context, input, () => open(context))
     )
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)

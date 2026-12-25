@@ -39,6 +39,12 @@
         "version": 1,
         "handler": "flow.impact",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "compare_behavior",
+        "version": 1,
+        "handler": "behavior.compare",
+        "consumers": ["quirky.host"]
       }
     ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],
