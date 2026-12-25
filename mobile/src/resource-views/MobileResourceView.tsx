@@ -29,6 +29,7 @@ export function MobileResourceView({
   workspace,
   active,
   onSettled,
+  showEnd,
   say
 }: {
   port: ResourceViewPort
@@ -37,6 +38,8 @@ export function MobileResourceView({
   active: boolean
   /** Called with what happened once this view isn't the one to look at any more. */
   onSettled: (outcome: string) => void
+  /** Scrolls to the last buttons, where a question can open below the screen. */
+  showEnd: () => void
   say: (text: string) => void
 }) {
   const t = useMobileTranslation()
@@ -140,7 +143,7 @@ export function MobileResourceView({
           ))}
           {isRemoving ? (
             <>
-              <Text accessibilityRole="alert" style={styles.text}>
+              <Text accessibilityRole="alert" style={styles.text} onLayout={showEnd}>
                 {t(
                   'components.pluginTab.resourceView.removeExplain',
                   'Remove this view and its earlier versions? Its runs, chat and plugins stay as they are.'

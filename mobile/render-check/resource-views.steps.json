@@ -34,8 +34,7 @@
   {
     "tap": "Remove view",
     "scrolls": 3,
-    "expect": ["Keep it"],
-    "expectScrolls": 2,
+    "expect": ["Keep it", "Remove view"],
     "capture": "resource-views-phone-remove"
   },
   {

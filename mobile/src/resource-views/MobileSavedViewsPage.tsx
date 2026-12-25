@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -68,6 +68,8 @@ export function MobileSavedViewsPage({
     },
     [say]
   )
+  const scroller = useRef<ScrollView>(null)
+  const showEnd = useCallback(() => scroller.current?.scrollToEnd({ animated: true }), [])
   const back = openKey ? () => leave(null) : onClose
   const notice =
     answer === null
@@ -97,7 +99,7 @@ export function MobileSavedViewsPage({
             {open?.entry.title || t('components.pluginTab.resourceView.title', 'Saved views')}
           </Text>
         </View>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView ref={scroller} contentContainerStyle={styles.content}>
           {open && port ? (
             <MobileResourceView
               key={openKey}
@@ -106,6 +108,7 @@ export function MobileSavedViewsPage({
               workspace={workspace}
               active={active}
               onSettled={leave}
+              showEnd={showEnd}
               say={say}
             />
           ) : (
