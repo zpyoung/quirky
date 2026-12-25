@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS journal_fresh_starts (
   state TEXT NOT NULL,
   told INTEGER NOT NULL DEFAULT 0,
   parent_gone INTEGER NOT NULL DEFAULT 0,
+  repeats INTEGER NOT NULL DEFAULT 0,
   approval TEXT NOT NULL,
   sent TEXT,
   PRIMARY KEY (parent_id, request_id)
@@ -68,6 +69,7 @@ const RowSchema = z.object({
   told: z.number(),
   approval: z.string().transform((json) => ApprovalSchema.parse(JSON.parse(json)))
 })
+  repeats: z.number(),
 
 export type StoredFreshStart = {
   parentId: string
@@ -84,6 +86,8 @@ export type StoredFreshStart = {
   told: boolean
   approval: FreshStartApproval
 }
+  /** An earlier new chat of this request was deleted, and what was used there isn't known any more. */
+  isRepeat: boolean
 
 function storedStart(value: unknown): StoredFreshStart {
   const row = RowSchema.parse(value)
@@ -97,6 +101,7 @@ function storedStart(value: unknown): StoredFreshStart {
     told: row.told === 1,
     approval: row.approval
   }
+    isRepeat: row.repeats === 1 || row.state === 'gone',
 }
 
 export class FreshStartRecords {
@@ -140,9 +145,11 @@ export class FreshStartRecords {
     return this.one('successor_id=?', successorId)
   }
 
-  /** The request of this chat that another chat goes on with. */
+  /** The request of this chat that another chat goes on with, or did until it was deleted. */
   replacedRequest(parentId: string): string | null {
-    return this.one("parent_id=? AND state<>'preparing'", parentId)?.requestId ?? null
+    return (
+      this.one("parent_id=? AND (state<>'preparing' OR repeats=1)", parentId)?.requestId ?? null
+    )
   }
 
   /** Starts of this chat that nothing says the end of. */
@@ -164,17 +171,20 @@ export class FreshStartRecords {
 
   /** Stores what is about to happen, in place of any start of the same request. Throws when it
    *  can't, and then nothing may happen. */
-  begin(start: Omit<StoredFreshStart, 'state' | 'told'>): void {
+  begin(start: Omit<StoredFreshStart, 'state' | 'told' | 'isRepeat'>): void {
     this.write(
       `INSERT OR REPLACE INTO journal_fresh_starts
-       (parent_id, request_id, operation_id, successor_id, message_id, state, approval)
-       VALUES (?, ?, ?, ?, ?, 'preparing', ?)`,
+       (parent_id, request_id, operation_id, successor_id, message_id, state, approval, repeats)
+       VALUES (?, ?, ?, ?, ?, 'preparing', ?, COALESCE((SELECT repeats=1 OR state='gone'
+         FROM journal_fresh_starts WHERE parent_id=? AND request_id=?), 0))`,
       start.parentId,
       start.requestId,
       start.operationId,
       start.successorId,
       start.messageId,
-      JSON.stringify(start.approval)
+      JSON.stringify(start.approval),
+      start.parentId,
+      start.requestId
     )
   }
 

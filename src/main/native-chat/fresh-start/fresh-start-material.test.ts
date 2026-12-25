@@ -66,6 +66,7 @@ const begunWith = (words: [kind: 'request' | 'message', text: string][]): Stored
   messageId: 'm',
   state: 'sent',
   told: true,
+  isRepeat: false,
   approval: {
     words: words.map(([kind, text], index) => ({ id: `w-${index}`, kind, text })),
     olderMessages: 0,

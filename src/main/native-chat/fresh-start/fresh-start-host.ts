@@ -140,7 +140,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       chatContext.read(sessionId, { person: true }),
       filesAt(directory, material.changed)
     ])
-    const isRepeat = freshStarts.ofRequest(sessionId, material.requestId)?.state === 'gone'
+    const isRepeat = freshStarts.ofRequest(sessionId, material.requestId)?.isRepeat === true
     const approval: FreshStartApproval = {
       words: material.words,
       olderMessages: material.olderMessages,
@@ -216,7 +216,10 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
     }
   }
 
-  const answer = (start: StoredFreshStart, existing: boolean): FreshStartResult => ({
+  const answer = (
+    start: Pick<StoredFreshStart, 'successorId'>,
+    existing: boolean
+  ): FreshStartResult => ({
     ok: true,
     sessionId: start.successorId,
     agent: recordOf(start.successorId)?.provider ?? '',
@@ -302,7 +305,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
     await tell(sessionId, rested.session.journal).catch((error: unknown) =>
       warn('showing a fresh start in the old chat failed', sessionId, error)
     )
-    return answer({ ...start, state: 'started', told: true }, false)
+    return answer(start, false)
   }
 
   /** Says in the new chat what the person has to know before the handoff can go out. */

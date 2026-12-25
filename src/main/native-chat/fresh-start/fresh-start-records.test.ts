@@ -22,7 +22,7 @@ afterEach(async () => {
   await rm(state, { recursive: true, force: true })
 })
 
-const start = (successorId: string): Omit<StoredFreshStart, 'state' | 'told'> => ({
+const start = (successorId: string): Omit<StoredFreshStart, 'state' | 'told' | 'isRepeat'> => ({
   parentId: 'parent',
   requestId: 'request',
   operationId: `press-${successorId}`,
@@ -51,7 +51,8 @@ it('keeps one start for a request, and what it was, after a restart', () => {
   expect(records.ofRequest('parent', 'request')).toEqual({
     ...start('first'),
     state: 'started',
-    told: false
+    told: false,
+    isRepeat: false
   })
   expect(records.replacedRequest('parent')).toBe('request')
   expect(records.untold('parent')).toHaveLength(1)
@@ -78,6 +79,22 @@ it('forgets the words of a deleted chat but not that its request was started', (
   expect(records.replacedRequest('parent')).toBe('request')
   records.forget('parent')
   expect(records.ofRequest('parent', 'request')).toBeNull()
+})
+
+it('knows that a request was started before in a chat that is gone, however far the next start got', () => {
+  records.begin(start('first'))
+  records.markStarted('first')
+  records.forget('first')
+  for (const successor of ['second', 'third']) {
+    records.begin(start(successor))
+    closeTestJournalHostDatabase(state)
+    expect(records.ofRequest('parent', 'request')).toMatchObject({
+      successorId: successor,
+      state: 'preparing',
+      isRepeat: true
+    })
+    expect(records.replacedRequest('parent')).toBe('request')
+  }
 })
 
 it('keeps what a chat was given when only the one it came from is deleted', () => {
