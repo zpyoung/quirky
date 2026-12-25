@@ -11,6 +11,7 @@ import {
 } from '../checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
+import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../checks-panel-pr-refresh-breadcrumb'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
@@ -52,6 +53,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecks,
     setChecksLoading,
     setComments,
+    setCommentsError,
     setCommentsLoading,
     setEligibilityRefreshNonce,
     setGitStatusSnapshot,
@@ -299,7 +301,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               return
             }
             console.warn('Failed to fetch PR comments:', err)
-            setComments([])
+            setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           }
         )
         await Promise.all([
@@ -385,6 +387,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     refreshRequestKeyRef,
     setChecks,
     setComments,
+    setCommentsError,
     setGitStatusSnapshot,
     pollIntervalRef,
     refreshInFlightRef

@@ -14,9 +14,11 @@ import { startFixChecksAgent } from '@/fork-hosted-review-sitter/fix-checks-agen
 import { openChecksPanelHostedReviewUrl } from '../checks-panel-hosted-review-click-routing'
 import { isMacPlatform } from '../../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../shared/github/check-types'
 import type { GitHubPRStackMapNavigationModifiers } from '../GitHubPRStackMap'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
+import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { useChecksPanelReviewLinkActions } from './use-checks-panel-review-link-actions'
 
 function hasGitHubCheckHandle(check: PRCheckDetail): boolean {
@@ -49,6 +51,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     setChecks,
     setChecksLoading,
     setComments,
+    setCommentsError,
     setCommentsLoading,
     setIsFixingChecksWithAI,
     sourceControlAiActionsVisible,
@@ -266,7 +269,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                   return
                 }
                 console.warn('Failed to fetch PR comments:', err)
-                setComments([])
+                setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
               }
             )
             .finally(() => {
@@ -313,7 +316,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       setCommentsLoading,
       setChecks,
       panelContextKeyRef,
-      setComments
+      setComments,
+      setCommentsError
     ]
   )
 

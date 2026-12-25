@@ -182,6 +182,7 @@ function makeInput(overrides: Partial<Input> = {}): Input {
     setChecks: vi.fn(),
     setChecksLoading: vi.fn(),
     setComments: vi.fn(),
+    setCommentsError: vi.fn(),
     setCommentsLoading: vi.fn(),
     setIsFixingChecksWithAI: vi.fn(),
     sourceControlAiActionsVisible: false,

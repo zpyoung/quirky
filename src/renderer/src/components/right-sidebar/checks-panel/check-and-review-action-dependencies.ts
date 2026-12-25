@@ -31,6 +31,7 @@ export type ChecksPanelCheckAndReviewActionsInput = Pick<
     | 'setChecks'
     | 'setChecksLoading'
     | 'setComments'
+    | 'setCommentsError'
     | 'setCommentsLoading'
     | 'setIsFixingChecksWithAI'
     | 'updateWorktreeMeta'

@@ -305,12 +305,18 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
         )}
       </div>
 
+      {commentsError && (comments.length > 0 || isAddingComment) && (
+        <div role="alert" className="px-3 py-2 text-[11px] break-words text-destructive">
+          {commentsError}
+        </div>
+      )}
+
       {/* List */}
       {commentsLoading && comments.length === 0 ? (
         <div className="px-3 py-2">
           <ReviewLoading section="comments" />
         </div>
-      ) : comments.length === 0 && commentsError ? (
+      ) : comments.length === 0 && commentsError && !isAddingComment ? (
         <div role="alert" className="px-3 py-5 text-[11px] break-words text-destructive">
           {commentsError}
         </div>

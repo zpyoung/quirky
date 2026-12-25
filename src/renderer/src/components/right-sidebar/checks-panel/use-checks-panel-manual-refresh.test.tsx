@@ -85,6 +85,7 @@ describe('useChecksPanelManualRefresh ordering', () => {
       setChecks: vi.fn(),
       setChecksLoading,
       setComments: vi.fn(),
+      setCommentsError: vi.fn(),
       setCommentsLoading,
       setEligibilityRefreshNonce: vi.fn(),
       setGitStatusSnapshot: vi.fn(),
