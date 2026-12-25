@@ -85,16 +85,22 @@ export function exportRunDetailV1(detail: RunDetail): RunsGetResult {
     ...detail,
     stages: detail.stages.map((stage) => ({
       ...stage,
-      checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
-        memberKey,
-        outcome,
-        attempt,
-        round,
-        at,
-        diagnostic
-      }))
+      checks: exportStageChecksV1(stage.checks)
     }))
   }
+}
+
+export function exportStageChecksV1(
+  checks: readonly StageCheckRecord[]
+): ExportedStageDetail['checks'] {
+  return checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
+    memberKey,
+    outcome,
+    attempt,
+    round,
+    at,
+    diagnostic
+  }))
 }
 
 export class RunHistoryStore {
@@ -227,7 +233,7 @@ export class RunHistoryStore {
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(projectKey: string, runId: string): RunDetail | null {
+  getRunDetail(projectKey: string, runId: string, recordLimit = 50): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -273,9 +279,9 @@ export class RunHistoryStore {
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
         gates: gates.slice(0, 100),
         moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-50),
-        sessions: sessions.slice(-50),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-50)
+        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-recordLimit),
+        sessions: sessions.slice(-recordLimit),
+        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-recordLimit)
       }
     })
 

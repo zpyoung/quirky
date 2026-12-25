@@ -1,6 +1,7 @@
 import { pipelineNeedsGit } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { RunLaunchContext } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
@@ -120,6 +121,7 @@ export class OneOffCoordinator {
       goal: string
       startedBy: 'user' | 'agent' | 'plugin'
       trackerRef?: Record<string, unknown> | null
+      launchContext?: RunLaunchContext
       skipFacts?: SkipFacts
     }
   ): Promise<
@@ -201,6 +203,7 @@ export class OneOffCoordinator {
         pipelineId: input.pipelineId,
         operationId: applyOperationId,
         skipFacts: input.skipFacts,
+        launchContext: input.launchContext,
         oneOff: {
           workspaceId: input.workspaceId,
           hostId,

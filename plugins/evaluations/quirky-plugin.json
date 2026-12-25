@@ -139,6 +139,16 @@
         "pluginKey": "quirky.pipelines",
         "name": "runs.changes",
         "version": 1
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.list",
+        "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "runs.get",
+        "version": 2
       }
     ]
   }

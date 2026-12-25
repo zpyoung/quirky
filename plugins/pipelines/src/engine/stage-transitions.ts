@@ -3,7 +3,7 @@ import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { PipelineRunRecord, StageDecisionKind } from './run-state'
+import type { PipelineRunRecord, StageDecisionKind, StageOutputSnapshot } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
@@ -197,6 +197,7 @@ export function applySettledDecisionToRun(
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
+  dec.settledAt = nowIso
 
   for (const other of stageState.decisions) {
     if (other.state === 'pending') {
@@ -251,6 +252,7 @@ export async function commitGateEvaluation(deps: {
   run: PipelineRunRecord
   stage: PipelineStage
   evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
   expectedRevision: number
   defaultHostId: string
   lockedTestContents?: string
@@ -262,6 +264,7 @@ export async function commitGateEvaluation(deps: {
   const { runs, scope, run, stage, evaluation, expectedRevision, nowIso } = deps
   const st = run.stages[stage.id]!
   st.gateResults.push(...evaluation.results)
+  st.outputSnapshots = [...(st.outputSnapshots ?? []), ...deps.outputs]
 
   if (evaluation.outcome === 'passed') {
     if (

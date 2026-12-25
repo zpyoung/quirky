@@ -57,14 +57,16 @@ one. Runs are stored by project and run ID, and an older revision never replaces
 
 What Pipelines can't say stays visible:
 
-- **Purpose.** Version 1 has no purpose, so its runs show "No purpose recorded". Experiments
+- **Purpose.** A run shows "No purpose recorded" when whoever started it gave none, or when
+  Pipelines has only version 1 of `runs.list` and `runs.get`, which has no purpose. Experiments
   (replay, optimization, shadow or any label this version doesn't know) are left out of the other
   numbers unless chosen.
-- **Interventions** are settled decisions, except the system's own. Version 1 doesn't say whether a
+- **Interventions** are settled decisions, except the system's own. Pipelines doesn't say whether a
   person or a coordinator agent settled one.
 - **Cost** keeps its quality and currency. Missing charges make a total partial, never zero.
 - **Details** are marked when a stage reaches the 50-record limit of version 1, when a run is larger
-  than the 64 KiB a request can carry, and when Pipelines no longer returns it.
+  than the 64 KiB a request can carry, and when Pipelines no longer returns it. Version 2 sends
+  every record in pages, so neither limit applies to it.
 
 ## Stored data
 
@@ -82,7 +84,7 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 
 ## Extending it
 
-- `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. `purpose`,
-  `parentRunId` and `parentAttempt` are already optional there.
+- `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
+  version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.

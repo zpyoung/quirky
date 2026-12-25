@@ -288,6 +288,30 @@ describe('observing pipeline runs', () => {
     expect(overview().measures.interventions).toEqual({ count: 50, counted: 0, uncounted: 2 })
   })
 
+  it('fills in the purpose and the records version 1 left out once Pipelines has version 2', async () => {
+    const [check] = fixtureStage().checks
+    if (!check) {
+      throw new Error('Expected the fixture check')
+    }
+    const recent = fixtureStage({ checks: Array.from({ length: 50 }, () => check) })
+    const all = fixtureStage({ checks: Array.from({ length: 60 }, () => check) })
+    provider.commit(first, fixtureRun('run-1'), [recent])
+    await sync()
+    expect(observations.run(first, 'run-1')).toMatchObject({
+      purpose: null,
+      detailTruncated: true
+    })
+
+    provider.runsVersion = 2
+    provider.commit(first, fixtureRun('run-1', { revision: 2, purpose: 'replay' }), [all])
+    await sync()
+    expect(observations.run(first, 'run-1')).toMatchObject({
+      purpose: 'replay',
+      detailTruncated: false
+    })
+    expect(observations.stages(first, 'run-1')[0]?.checks).toHaveLength(60)
+  })
+
   it('reads the other runs when one can never be read', async () => {
     commitMany(3)
     const failing = createPipelineRunClient(
