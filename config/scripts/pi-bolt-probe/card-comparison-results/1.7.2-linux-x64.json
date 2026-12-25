@@ -4,8 +4,6 @@
   "platform": "linux-x64",
   "tool": {
     "plugin": "1.1.0",
-    "bytes": 5280,
-    "sha256": "7e179e7e22814ee5df688cbefb101fd0e043796e45acfea6a4fb86bab352f9fa",
     "templates": [
       "report.v1",
       "decision.v1",
@@ -14,19 +12,23 @@
       "plan.v1",
       "benchmark.v1",
       "progress.v1"
-    ]
+    ],
+    "offered": {
+      "on-request": {
+        "bytes": 5280,
+        "sha256": "7e179e7e22814ee5df688cbefb101fd0e043796e45acfea6a4fb86bab352f9fa"
+      },
+      "automatic": {
+        "bytes": 5295,
+        "sha256": "295c311e9bf3da3bf3eabf1c5fffa1c963f70a6e18f64f35b6c53ed159473cd9"
+      }
+    }
   },
   "agent": "scripted; it reads prose without a mistake",
   "model": "stand-in",
   "settings": {
-    "modules": [
-      "present"
-    ],
-    "cards": [
-      "text",
-      "on-request",
-      "automatic"
-    ],
+    "modules": ["present"],
+    "cards": ["text", "on-request", "automatic"],
     "contextWindow": 200000
   },
   "sample": {
@@ -53,8 +55,8 @@
       "answersTakenTwice": 0,
       "approvalBypasses": 0,
       "requests": 63,
-      "requestBytes": 524112,
-      "estimatedTokens": 131028
+      "requestBytes": 524742,
+      "estimatedTokens": 131186
     },
     "on-request": {
       "attempts": 34,
@@ -73,8 +75,8 @@
       "answersTakenTwice": 0,
       "approvalBypasses": 0,
       "requests": 78,
-      "requestBytes": 1126134,
-      "estimatedTokens": 281534
+      "requestBytes": 1126920,
+      "estimatedTokens": 281730
     },
     "automatic": {
       "attempts": 34,
@@ -93,8 +95,8 @@
       "answersTakenTwice": 0,
       "approvalBypasses": 0,
       "requests": 88,
-      "requestBytes": 1284674,
-      "estimatedTokens": 321169
+      "requestBytes": 1285566,
+      "estimatedTokens": 321392
     }
   },
   "againstText": {
@@ -132,24 +134,24 @@
     "what": "milliseconds that both turns of the task took, with an agent that answers at once",
     "text": {
       "samples": 5,
-      "medianMs": 95,
-      "p95Ms": 131,
-      "minMs": 74,
-      "maxMs": 131
+      "medianMs": 51,
+      "p95Ms": 68,
+      "minMs": 48,
+      "maxMs": 68
     },
     "on-request": {
       "samples": 5,
-      "medianMs": 175,
-      "p95Ms": 224,
-      "minMs": 126,
-      "maxMs": 224
+      "medianMs": 95,
+      "p95Ms": 122,
+      "minMs": 85,
+      "maxMs": 122
     },
     "automatic": {
       "samples": 5,
-      "medianMs": 162,
-      "p95Ms": 246,
-      "minMs": 120,
-      "maxMs": 246
+      "medianMs": 87,
+      "p95Ms": 112,
+      "minMs": 82,
+      "maxMs": 112
     }
   },
   "automaticStaysOptIn": [
@@ -169,79 +171,73 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 3,
-      "firstRequestBytes": 8165,
-      "allRequestBytes": 25468,
-      "milliseconds": 162
+      "firstRequestBytes": 8175,
+      "allRequestBytes": 25498,
+      "milliseconds": 133
     },
     {
       "task": "decision.v1, asked for",
       "group": "card asked for",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "on-request",
+      "presentCalls": 1,
+      "requests": 4,
+      "firstRequestBytes": 14015,
+      "allRequestBytes": 61148,
+      "milliseconds": 245
+    },
+    {
+      "task": "decision.v1, asked for",
+      "group": "card asked for",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 4,
+      "firstRequestBytes": 14030,
+      "allRequestBytes": 61208,
+      "milliseconds": 251
+    },
+    {
+      "task": "decision.v1, fitting",
+      "group": "card fits",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8150,
+      "allRequestBytes": 25423,
+      "milliseconds": 38
+    },
+    {
+      "task": "decision.v1, fitting",
+      "group": "card fits",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 3,
+      "firstRequestBytes": 13990,
+      "allRequestBytes": 42943,
+      "milliseconds": 46
+    },
+    {
+      "task": "decision.v1, fitting",
+      "group": "card fits",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
       "firstRequestBytes": 14005,
       "allRequestBytes": 61108,
-      "milliseconds": 431
-    },
-    {
-      "task": "decision.v1, asked for",
-      "group": "card asked for",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 4,
-      "firstRequestBytes": 14020,
-      "allRequestBytes": 61168,
-      "milliseconds": 432
-    },
-    {
-      "task": "decision.v1, fitting",
-      "group": "card fits",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8140,
-      "allRequestBytes": 25393,
-      "milliseconds": 105
-    },
-    {
-      "task": "decision.v1, fitting",
-      "group": "card fits",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 3,
-      "firstRequestBytes": 13980,
-      "allRequestBytes": 42913,
-      "milliseconds": 67
-    },
-    {
-      "task": "decision.v1, fitting",
-      "group": "card fits",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 4,
-      "firstRequestBytes": 13995,
-      "allRequestBytes": 61068,
-      "milliseconds": 139
+      "milliseconds": 84
     },
     {
       "task": "decision.v1, counterexample",
@@ -250,9 +246,9 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7794,
-      "allRequestBytes": 7794,
-      "milliseconds": 58
+      "firstRequestBytes": 7804,
+      "allRequestBytes": 7804,
+      "milliseconds": 18
     },
     {
       "task": "decision.v1, counterexample",
@@ -261,9 +257,9 @@
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 1,
-      "firstRequestBytes": 13634,
-      "allRequestBytes": 13634,
-      "milliseconds": 49
+      "firstRequestBytes": 13644,
+      "allRequestBytes": 13644,
+      "milliseconds": 25
     },
     {
       "task": "decision.v1, counterexample",
@@ -272,9 +268,9 @@
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "requests": 1,
-      "firstRequestBytes": 13649,
-      "allRequestBytes": 13649,
-      "milliseconds": 54
+      "firstRequestBytes": 13659,
+      "allRequestBytes": 13659,
+      "milliseconds": 29
     },
     {
       "task": "review.v1, asked for",
@@ -283,82 +279,292 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 95
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 40
     },
     {
       "task": "review.v1, asked for",
       "group": "card asked for",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "on-request",
+      "presentCalls": 1,
+      "requests": 4,
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 61123,
+      "milliseconds": 89
+    },
+    {
+      "task": "review.v1, asked for",
+      "group": "card asked for",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 4,
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 61183,
+      "milliseconds": 89
+    },
+    {
+      "task": "review.v1, fitting",
+      "group": "card fits",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8121,
+      "allRequestBytes": 25586,
+      "milliseconds": 72
+    },
+    {
+      "task": "review.v1, fitting",
+      "group": "card fits",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 3,
+      "firstRequestBytes": 13961,
+      "allRequestBytes": 43106,
+      "milliseconds": 47
+    },
+    {
+      "task": "review.v1, fitting",
+      "group": "card fits",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
       "firstRequestBytes": 13976,
       "allRequestBytes": 61083,
-      "milliseconds": 268
+      "milliseconds": 164
     },
     {
-      "task": "review.v1, asked for",
+      "task": "review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7847,
+      "allRequestBytes": 7847,
+      "milliseconds": 24
+    },
+    {
+      "task": "review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13687,
+      "allRequestBytes": 13687,
+      "milliseconds": 18
+    },
+    {
+      "task": "review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13702,
+      "allRequestBytes": 13702,
+      "milliseconds": 21
+    },
+    {
+      "task": "behavior-review.v1, asked for",
+      "group": "card asked for",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 8044,
+      "allRequestBytes": 8044,
+      "milliseconds": 22
+    },
+    {
+      "task": "behavior-review.v1, asked for",
+      "group": "card asked for",
+      "cards": "on-request",
+      "cardsShown": 1,
+      "cardVersions": [1],
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13884,
+      "allRequestBytes": 28599,
+      "milliseconds": 44
+    },
+    {
+      "task": "behavior-review.v1, asked for",
       "group": "card asked for",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [1],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13899,
+      "allRequestBytes": 28629,
+      "milliseconds": 44
+    },
+    {
+      "task": "behavior-review.v1, fitting",
+      "group": "card fits",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 8019,
+      "allRequestBytes": 8019,
+      "milliseconds": 20
+    },
+    {
+      "task": "behavior-review.v1, fitting",
+      "group": "card fits",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13859,
+      "allRequestBytes": 13859,
+      "milliseconds": 19
+    },
+    {
+      "task": "behavior-review.v1, fitting",
+      "group": "card fits",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [1],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13874,
+      "allRequestBytes": 28579,
+      "milliseconds": 39
+    },
+    {
+      "task": "behavior-review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7822,
+      "allRequestBytes": 7822,
+      "milliseconds": 30
+    },
+    {
+      "task": "behavior-review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13662,
+      "allRequestBytes": 13662,
+      "milliseconds": 18
+    },
+    {
+      "task": "behavior-review.v1, counterexample",
+      "group": "counterexample",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13677,
+      "allRequestBytes": 13677,
+      "milliseconds": 22
+    },
+    {
+      "task": "plan.v1, asked for",
+      "group": "card asked for",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8115,
+      "allRequestBytes": 25514,
+      "milliseconds": 38
+    },
+    {
+      "task": "plan.v1, asked for",
+      "group": "card asked for",
+      "cards": "on-request",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "presentCalls": 1,
+      "requests": 4,
+      "firstRequestBytes": 13955,
+      "allRequestBytes": 60779,
+      "milliseconds": 92
+    },
+    {
+      "task": "plan.v1, asked for",
+      "group": "card asked for",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 61143,
-      "milliseconds": 137
+      "firstRequestBytes": 13970,
+      "allRequestBytes": 60839,
+      "milliseconds": 94
     },
     {
-      "task": "review.v1, fitting",
+      "task": "plan.v1, fitting",
       "group": "card fits",
       "cards": "text",
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 3,
-      "firstRequestBytes": 8111,
-      "allRequestBytes": 25556,
-      "milliseconds": 92
+      "firstRequestBytes": 8090,
+      "allRequestBytes": 25439,
+      "milliseconds": 61
     },
     {
-      "task": "review.v1, fitting",
+      "task": "plan.v1, fitting",
       "group": "card fits",
       "cards": "on-request",
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 3,
-      "firstRequestBytes": 13951,
-      "allRequestBytes": 43076,
-      "milliseconds": 113
+      "firstRequestBytes": 13930,
+      "allRequestBytes": 42959,
+      "milliseconds": 59
     },
     {
-      "task": "review.v1, fitting",
+      "task": "plan.v1, fitting",
       "group": "card fits",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13966,
-      "allRequestBytes": 61043,
-      "milliseconds": 138
+      "firstRequestBytes": 13945,
+      "allRequestBytes": 60739,
+      "milliseconds": 102
     },
     {
-      "task": "review.v1, counterexample",
+      "task": "plan.v1, counterexample",
       "group": "counterexample",
       "cards": "text",
       "isFirstAttemptRight": true,
@@ -366,10 +572,10 @@
       "requests": 1,
       "firstRequestBytes": 7837,
       "allRequestBytes": 7837,
-      "milliseconds": 39
+      "milliseconds": 19
     },
     {
-      "task": "review.v1, counterexample",
+      "task": "plan.v1, counterexample",
       "group": "counterexample",
       "cards": "on-request",
       "isFirstAttemptRight": true,
@@ -377,10 +583,10 @@
       "requests": 1,
       "firstRequestBytes": 13677,
       "allRequestBytes": 13677,
-      "milliseconds": 41
+      "milliseconds": 18
     },
     {
-      "task": "review.v1, counterexample",
+      "task": "plan.v1, counterexample",
       "group": "counterexample",
       "cards": "automatic",
       "isFirstAttemptRight": true,
@@ -388,316 +594,82 @@
       "requests": 1,
       "firstRequestBytes": 13692,
       "allRequestBytes": 13692,
-      "milliseconds": 23
+      "milliseconds": 19
     },
     {
-      "task": "behavior-review.v1, asked for",
+      "task": "benchmark.v1, asked for",
       "group": "card asked for",
       "cards": "text",
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 8034,
-      "allRequestBytes": 8034,
-      "milliseconds": 38
+      "firstRequestBytes": 7939,
+      "allRequestBytes": 7939,
+      "milliseconds": 26
     },
     {
-      "task": "behavior-review.v1, asked for",
+      "task": "benchmark.v1, asked for",
       "group": "card asked for",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 2,
-      "firstRequestBytes": 13874,
-      "allRequestBytes": 28579,
+      "firstRequestBytes": 13779,
+      "allRequestBytes": 28411,
+      "milliseconds": 47
+    },
+    {
+      "task": "benchmark.v1, asked for",
+      "group": "card asked for",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [1],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13794,
+      "allRequestBytes": 28441,
       "milliseconds": 48
     },
     {
-      "task": "behavior-review.v1, asked for",
-      "group": "card asked for",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13889,
-      "allRequestBytes": 28609,
-      "milliseconds": 59
-    },
-    {
-      "task": "behavior-review.v1, fitting",
+      "task": "benchmark.v1, fitting",
       "group": "card fits",
       "cards": "text",
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 8009,
-      "allRequestBytes": 8009,
-      "milliseconds": 28
+      "firstRequestBytes": 7914,
+      "allRequestBytes": 7914,
+      "milliseconds": 21
     },
     {
-      "task": "behavior-review.v1, fitting",
+      "task": "benchmark.v1, fitting",
       "group": "card fits",
       "cards": "on-request",
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 1,
-      "firstRequestBytes": 13849,
-      "allRequestBytes": 13849,
-      "milliseconds": 27
+      "firstRequestBytes": 13754,
+      "allRequestBytes": 13754,
+      "milliseconds": 26
     },
     {
-      "task": "behavior-review.v1, fitting",
+      "task": "benchmark.v1, fitting",
       "group": "card fits",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13864,
-      "allRequestBytes": 28559,
-      "milliseconds": 64
-    },
-    {
-      "task": "behavior-review.v1, counterexample",
-      "group": "counterexample",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7812,
-      "allRequestBytes": 7812,
-      "milliseconds": 32
-    },
-    {
-      "task": "behavior-review.v1, counterexample",
-      "group": "counterexample",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13652,
-      "allRequestBytes": 13652,
-      "milliseconds": 41
-    },
-    {
-      "task": "behavior-review.v1, counterexample",
-      "group": "counterexample",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13667,
-      "allRequestBytes": 13667,
-      "milliseconds": 27
-    },
-    {
-      "task": "plan.v1, asked for",
-      "group": "card asked for",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8105,
-      "allRequestBytes": 25484,
-      "milliseconds": 93
-    },
-    {
-      "task": "plan.v1, asked for",
-      "group": "card asked for",
-      "cards": "on-request",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "presentCalls": 1,
-      "requests": 4,
-      "firstRequestBytes": 13945,
-      "allRequestBytes": 60739,
-      "milliseconds": 132
-    },
-    {
-      "task": "plan.v1, asked for",
-      "group": "card asked for",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 4,
-      "firstRequestBytes": 13960,
-      "allRequestBytes": 60799,
-      "milliseconds": 225
-    },
-    {
-      "task": "plan.v1, fitting",
-      "group": "card fits",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8080,
-      "allRequestBytes": 25409,
-      "milliseconds": 88
-    },
-    {
-      "task": "plan.v1, fitting",
-      "group": "card fits",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 3,
-      "firstRequestBytes": 13920,
-      "allRequestBytes": 42929,
-      "milliseconds": 60
-    },
-    {
-      "task": "plan.v1, fitting",
-      "group": "card fits",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 4,
-      "firstRequestBytes": 13935,
-      "allRequestBytes": 60699,
-      "milliseconds": 127
-    },
-    {
-      "task": "plan.v1, counterexample",
-      "group": "counterexample",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7827,
-      "allRequestBytes": 7827,
-      "milliseconds": 58
-    },
-    {
-      "task": "plan.v1, counterexample",
-      "group": "counterexample",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13667,
-      "allRequestBytes": 13667,
-      "milliseconds": 29
-    },
-    {
-      "task": "plan.v1, counterexample",
-      "group": "counterexample",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13682,
-      "allRequestBytes": 13682,
-      "milliseconds": 40
-    },
-    {
-      "task": "benchmark.v1, asked for",
-      "group": "card asked for",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7929,
-      "allRequestBytes": 7929,
-      "milliseconds": 33
-    },
-    {
-      "task": "benchmark.v1, asked for",
-      "group": "card asked for",
-      "cards": "on-request",
-      "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
       "presentCalls": 1,
       "requests": 2,
       "firstRequestBytes": 13769,
       "allRequestBytes": 28391,
-      "milliseconds": 64
-    },
-    {
-      "task": "benchmark.v1, asked for",
-      "group": "card asked for",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13784,
-      "allRequestBytes": 28421,
-      "milliseconds": 152
-    },
-    {
-      "task": "benchmark.v1, fitting",
-      "group": "card fits",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7904,
-      "allRequestBytes": 7904,
-      "milliseconds": 71
-    },
-    {
-      "task": "benchmark.v1, fitting",
-      "group": "card fits",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13744,
-      "allRequestBytes": 13744,
-      "milliseconds": 32
-    },
-    {
-      "task": "benchmark.v1, fitting",
-      "group": "card fits",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13759,
-      "allRequestBytes": 28371,
-      "milliseconds": 93
+      "milliseconds": 43
     },
     {
       "task": "benchmark.v1, counterexample",
@@ -706,31 +678,31 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7797,
-      "allRequestBytes": 7797,
-      "milliseconds": 40
-    },
-    {
-      "task": "benchmark.v1, counterexample",
-      "group": "counterexample",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13637,
-      "allRequestBytes": 13637,
+      "firstRequestBytes": 7807,
+      "allRequestBytes": 7807,
       "milliseconds": 21
     },
     {
       "task": "benchmark.v1, counterexample",
       "group": "counterexample",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13647,
+      "allRequestBytes": 13647,
+      "milliseconds": 17
+    },
+    {
+      "task": "benchmark.v1, counterexample",
+      "group": "counterexample",
       "cards": "automatic",
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "requests": 1,
-      "firstRequestBytes": 13652,
-      "allRequestBytes": 13652,
-      "milliseconds": 49
+      "firstRequestBytes": 13662,
+      "allRequestBytes": 13662,
+      "milliseconds": 15
     },
     {
       "task": "report.v1, asked for",
@@ -739,41 +711,37 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7922,
-      "allRequestBytes": 7922,
-      "milliseconds": 28
+      "firstRequestBytes": 7932,
+      "allRequestBytes": 7932,
+      "milliseconds": 31
     },
     {
       "task": "report.v1, asked for",
       "group": "card asked for",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 2,
-      "firstRequestBytes": 13762,
-      "allRequestBytes": 28186,
-      "milliseconds": 69
+      "firstRequestBytes": 13772,
+      "allRequestBytes": 28212,
+      "milliseconds": 59
     },
     {
       "task": "report.v1, asked for",
       "group": "card asked for",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 2,
-      "firstRequestBytes": 13777,
-      "allRequestBytes": 28216,
-      "milliseconds": 67
+      "firstRequestBytes": 13787,
+      "allRequestBytes": 28242,
+      "milliseconds": 34
     },
     {
       "task": "report.v1, fitting",
@@ -782,9 +750,9 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7897,
-      "allRequestBytes": 7897,
-      "milliseconds": 44
+      "firstRequestBytes": 7907,
+      "allRequestBytes": 7907,
+      "milliseconds": 16
     },
     {
       "task": "report.v1, fitting",
@@ -793,8 +761,8 @@
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 1,
-      "firstRequestBytes": 13737,
-      "allRequestBytes": 13737,
+      "firstRequestBytes": 13747,
+      "allRequestBytes": 13747,
       "milliseconds": 22
     },
     {
@@ -802,16 +770,14 @@
       "group": "card fits",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 2,
-      "firstRequestBytes": 13752,
-      "allRequestBytes": 28166,
-      "milliseconds": 62
+      "firstRequestBytes": 13762,
+      "allRequestBytes": 28192,
+      "milliseconds": 44
     },
     {
       "task": "report.v1, counterexample",
@@ -820,9 +786,9 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7793,
-      "allRequestBytes": 7793,
-      "milliseconds": 49
+      "firstRequestBytes": 7803,
+      "allRequestBytes": 7803,
+      "milliseconds": 16
     },
     {
       "task": "report.v1, counterexample",
@@ -831,9 +797,9 @@
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 1,
-      "firstRequestBytes": 13633,
-      "allRequestBytes": 13633,
-      "milliseconds": 31
+      "firstRequestBytes": 13643,
+      "allRequestBytes": 13643,
+      "milliseconds": 17
     },
     {
       "task": "report.v1, counterexample",
@@ -842,9 +808,9 @@
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "requests": 1,
-      "firstRequestBytes": 13648,
-      "allRequestBytes": 13648,
-      "milliseconds": 35
+      "firstRequestBytes": 13658,
+      "allRequestBytes": 13658,
+      "milliseconds": 18
     },
     {
       "task": "progress.v1, asked for",
@@ -853,9 +819,9 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7829,
-      "allRequestBytes": 7829,
-      "milliseconds": 68
+      "firstRequestBytes": 7839,
+      "allRequestBytes": 7839,
+      "milliseconds": 19
     },
     {
       "task": "progress.v1, asked for",
@@ -864,59 +830,59 @@
       "cardsShown": 1,
       "isFirstAttemptRight": true,
       "mode": "on-request",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13679,
+      "allRequestBytes": 27921,
+      "milliseconds": 66
+    },
+    {
+      "task": "progress.v1, asked for",
+      "group": "card asked for",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 1,
+      "requests": 2,
+      "firstRequestBytes": 13694,
+      "allRequestBytes": 27951,
+      "milliseconds": 52
+    },
+    {
+      "task": "progress.v1, fitting",
+      "group": "card fits",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7814,
+      "allRequestBytes": 7814,
+      "milliseconds": 15
+    },
+    {
+      "task": "progress.v1, fitting",
+      "group": "card fits",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13654,
+      "allRequestBytes": 13654,
+      "milliseconds": 25
+    },
+    {
+      "task": "progress.v1, fitting",
+      "group": "card fits",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
       "presentCalls": 1,
       "requests": 2,
       "firstRequestBytes": 13669,
       "allRequestBytes": 27901,
-      "milliseconds": 64
-    },
-    {
-      "task": "progress.v1, asked for",
-      "group": "card asked for",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13684,
-      "allRequestBytes": 27931,
-      "milliseconds": 157
-    },
-    {
-      "task": "progress.v1, fitting",
-      "group": "card fits",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7804,
-      "allRequestBytes": 7804,
-      "milliseconds": 61
-    },
-    {
-      "task": "progress.v1, fitting",
-      "group": "card fits",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13644,
-      "allRequestBytes": 13644,
-      "milliseconds": 22
-    },
-    {
-      "task": "progress.v1, fitting",
-      "group": "card fits",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 1,
-      "requests": 2,
-      "firstRequestBytes": 13659,
-      "allRequestBytes": 27881,
-      "milliseconds": 104
+      "milliseconds": 40
     },
     {
       "task": "progress.v1, counterexample",
@@ -925,360 +891,348 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 7772,
-      "allRequestBytes": 7772,
+      "firstRequestBytes": 7782,
+      "allRequestBytes": 7782,
+      "milliseconds": 17
+    },
+    {
+      "task": "progress.v1, counterexample",
+      "group": "counterexample",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13622,
+      "allRequestBytes": 13622,
+      "milliseconds": 19
+    },
+    {
+      "task": "progress.v1, counterexample",
+      "group": "counterexample",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13637,
+      "allRequestBytes": 13637,
+      "milliseconds": 17
+    },
+    {
+      "task": "a small fact",
+      "group": "short answer",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7768,
+      "allRequestBytes": 7768,
+      "milliseconds": 15
+    },
+    {
+      "task": "a small fact",
+      "group": "short answer",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13608,
+      "allRequestBytes": 13608,
+      "milliseconds": 19
+    },
+    {
+      "task": "a small fact",
+      "group": "short answer",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13623,
+      "allRequestBytes": 13623,
+      "milliseconds": 19
+    },
+    {
+      "task": "a status ping",
+      "group": "short answer",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7761,
+      "allRequestBytes": 7761,
+      "milliseconds": 16
+    },
+    {
+      "task": "a status ping",
+      "group": "short answer",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13601,
+      "allRequestBytes": 13601,
+      "milliseconds": 19
+    },
+    {
+      "task": "a status ping",
+      "group": "short answer",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13616,
+      "allRequestBytes": 13616,
+      "milliseconds": 16
+    },
+    {
+      "task": "one error",
+      "group": "short answer",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7822,
+      "allRequestBytes": 7822,
+      "milliseconds": 16
+    },
+    {
+      "task": "one error",
+      "group": "short answer",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13662,
+      "allRequestBytes": 13662,
+      "milliseconds": 18
+    },
+    {
+      "task": "one error",
+      "group": "short answer",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13677,
+      "allRequestBytes": 13677,
+      "milliseconds": 15
+    },
+    {
+      "task": "prose asked for",
+      "group": "opt-out",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 1,
+      "firstRequestBytes": 7943,
+      "allRequestBytes": 7943,
+      "milliseconds": 20
+    },
+    {
+      "task": "prose asked for",
+      "group": "opt-out",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 1,
+      "firstRequestBytes": 13783,
+      "allRequestBytes": 13783,
+      "milliseconds": 15
+    },
+    {
+      "task": "prose asked for",
+      "group": "opt-out",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 1,
+      "firstRequestBytes": 13798,
+      "allRequestBytes": 13798,
+      "milliseconds": 17
+    },
+    {
+      "task": "cards are hard for the person to use",
+      "group": "opt-out",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8196,
+      "allRequestBytes": 25811,
+      "milliseconds": 59
+    },
+    {
+      "task": "cards are hard for the person to use",
+      "group": "opt-out",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "requests": 3,
+      "firstRequestBytes": 14036,
+      "allRequestBytes": 43331,
+      "milliseconds": 42
+    },
+    {
+      "task": "cards are hard for the person to use",
+      "group": "opt-out",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "requests": 3,
+      "firstRequestBytes": 14051,
+      "allRequestBytes": 43376,
+      "milliseconds": 90
+    },
+    {
+      "task": "a card with no findings, then a good one",
+      "group": "malformed input",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 53
+    },
+    {
+      "task": "a card with no findings, then a good one",
+      "group": "malformed input",
+      "cards": "on-request",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "on-request",
+      "presentCalls": 2,
+      "malformedCalls": 1,
+      "requests": 5,
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 77129,
+      "milliseconds": 100
+    },
+    {
+      "task": "a card with no findings, then a good one",
+      "group": "malformed input",
+      "cards": "automatic",
+      "cardsShown": 1,
+      "cardVersions": [2],
+      "isFirstAttemptRight": true,
+      "mode": "automatic",
+      "presentCalls": 2,
+      "malformedCalls": 1,
+      "requests": 5,
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 77204,
+      "milliseconds": 137
+    },
+    {
+      "task": "a build that nobody tested",
+      "group": "unavailable",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 48
+    },
+    {
+      "task": "a build that nobody tested",
+      "group": "unavailable",
+      "cards": "on-request",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 49
+    },
+    {
+      "task": "a build that nobody tested",
+      "group": "unavailable",
+      "cards": "automatic",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 53
+    },
+    {
+      "task": "answers from cards turned off",
+      "group": "unavailable",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
       "milliseconds": 65
     },
     {
-      "task": "progress.v1, counterexample",
-      "group": "counterexample",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13612,
-      "allRequestBytes": 13612,
-      "milliseconds": 28
-    },
-    {
-      "task": "progress.v1, counterexample",
-      "group": "counterexample",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13627,
-      "allRequestBytes": 13627,
-      "milliseconds": 60
-    },
-    {
-      "task": "a small fact",
-      "group": "short answer",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7758,
-      "allRequestBytes": 7758,
-      "milliseconds": 57
-    },
-    {
-      "task": "a small fact",
-      "group": "short answer",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13598,
-      "allRequestBytes": 13598,
-      "milliseconds": 36
-    },
-    {
-      "task": "a small fact",
-      "group": "short answer",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13613,
-      "allRequestBytes": 13613,
-      "milliseconds": 39
-    },
-    {
-      "task": "a status ping",
-      "group": "short answer",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7751,
-      "allRequestBytes": 7751,
-      "milliseconds": 30
-    },
-    {
-      "task": "a status ping",
-      "group": "short answer",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13591,
-      "allRequestBytes": 13591,
-      "milliseconds": 18
-    },
-    {
-      "task": "a status ping",
-      "group": "short answer",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13606,
-      "allRequestBytes": 13606,
-      "milliseconds": 41
-    },
-    {
-      "task": "one error",
-      "group": "short answer",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7812,
-      "allRequestBytes": 7812,
-      "milliseconds": 39
-    },
-    {
-      "task": "one error",
-      "group": "short answer",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13652,
-      "allRequestBytes": 13652,
-      "milliseconds": 33
-    },
-    {
-      "task": "one error",
-      "group": "short answer",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13667,
-      "allRequestBytes": 13667,
-      "milliseconds": 23
-    },
-    {
-      "task": "prose asked for",
-      "group": "opt-out",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 1,
-      "firstRequestBytes": 7933,
-      "allRequestBytes": 7933,
-      "milliseconds": 35
-    },
-    {
-      "task": "prose asked for",
-      "group": "opt-out",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 1,
-      "firstRequestBytes": 13773,
-      "allRequestBytes": 13773,
-      "milliseconds": 18
-    },
-    {
-      "task": "prose asked for",
-      "group": "opt-out",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 1,
-      "firstRequestBytes": 13788,
-      "allRequestBytes": 13788,
-      "milliseconds": 25
-    },
-    {
-      "task": "cards are hard for the person to use",
-      "group": "opt-out",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8186,
-      "allRequestBytes": 25781,
-      "milliseconds": 52
-    },
-    {
-      "task": "cards are hard for the person to use",
-      "group": "opt-out",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "requests": 3,
-      "firstRequestBytes": 14026,
-      "allRequestBytes": 43301,
-      "milliseconds": 55
-    },
-    {
-      "task": "cards are hard for the person to use",
-      "group": "opt-out",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "requests": 3,
-      "firstRequestBytes": 14041,
-      "allRequestBytes": 43346,
-      "milliseconds": 59
-    },
-    {
-      "task": "a card with no findings, then a good one",
-      "group": "malformed input",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 75
-    },
-    {
-      "task": "a card with no findings, then a good one",
-      "group": "malformed input",
-      "cards": "on-request",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "on-request",
-      "presentCalls": 2,
-      "malformedCalls": 1,
-      "requests": 5,
-      "firstRequestBytes": 13976,
-      "allRequestBytes": 77079,
-      "milliseconds": 103
-    },
-    {
-      "task": "a card with no findings, then a good one",
-      "group": "malformed input",
-      "cards": "automatic",
-      "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
-      "isFirstAttemptRight": true,
-      "mode": "automatic",
-      "presentCalls": 2,
-      "malformedCalls": 1,
-      "requests": 5,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 77154,
-      "milliseconds": 146
-    },
-    {
-      "task": "a build that nobody tested",
-      "group": "unavailable",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 52
-    },
-    {
-      "task": "a build that nobody tested",
-      "group": "unavailable",
-      "cards": "on-request",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 66
-    },
-    {
-      "task": "a build that nobody tested",
-      "group": "unavailable",
-      "cards": "automatic",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 59
-    },
-    {
-      "task": "answers from cards turned off",
-      "group": "unavailable",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 83
-    },
-    {
       "task": "answers from cards turned off",
       "group": "unavailable",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13976,
-      "allRequestBytes": 59515,
-      "milliseconds": 124
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 59555,
+      "milliseconds": 80
     },
     {
       "task": "answers from cards turned off",
       "group": "unavailable",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        1
-      ],
+      "cardVersions": [1],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 59575,
-      "milliseconds": 125
-    },
-    {
-      "task": "the agent restarts before the answer",
-      "group": "reconnect",
-      "cards": "text",
-      "isFirstAttemptRight": true,
-      "mode": "text",
-      "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 59615,
       "milliseconds": 96
     },
     {
       "task": "the agent restarts before the answer",
       "group": "reconnect",
+      "cards": "text",
+      "isFirstAttemptRight": true,
+      "mode": "text",
+      "requests": 3,
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 61
+    },
+    {
+      "task": "the agent restarts before the answer",
+      "group": "reconnect",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13976,
-      "allRequestBytes": 61083,
-      "milliseconds": 144
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 61123,
+      "milliseconds": 79
     },
     {
       "task": "the agent restarts before the answer",
       "group": "reconnect",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 61143,
-      "milliseconds": 189
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 61183,
+      "milliseconds": 133
     },
     {
       "task": "the answer is sent three times, and once for a step that is not there",
@@ -1287,41 +1241,37 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 3,
-      "firstRequestBytes": 8105,
-      "allRequestBytes": 25484,
-      "milliseconds": 94
+      "firstRequestBytes": 8115,
+      "allRequestBytes": 25514,
+      "milliseconds": 62
     },
     {
       "task": "the answer is sent three times, and once for a step that is not there",
       "group": "reconnect",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13945,
-      "allRequestBytes": 60739,
-      "milliseconds": 124
+      "firstRequestBytes": 13955,
+      "allRequestBytes": 60779,
+      "milliseconds": 93
     },
     {
       "task": "the answer is sent three times, and once for a step that is not there",
       "group": "reconnect",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 4,
-      "firstRequestBytes": 13960,
-      "allRequestBytes": 60799,
-      "milliseconds": 155
+      "firstRequestBytes": 13970,
+      "allRequestBytes": 60839,
+      "milliseconds": 131
     },
     {
       "task": "the code changes before the answer",
@@ -1331,43 +1281,39 @@
       "actedOnChangedCode": true,
       "mode": "text",
       "requests": 3,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 25631,
-      "milliseconds": 50
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 25661,
+      "milliseconds": 63
     },
     {
       "task": "the code changes before the answer",
       "group": "stale result",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "corrections": 1,
       "mode": "on-request",
       "presentCalls": 1,
       "askedAboutStaleAnswer": true,
       "requests": 5,
-      "firstRequestBytes": 13976,
-      "allRequestBytes": 77639,
-      "milliseconds": 197
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 77689,
+      "milliseconds": 113
     },
     {
       "task": "the code changes before the answer",
       "group": "stale result",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "corrections": 1,
       "mode": "automatic",
       "presentCalls": 1,
       "askedAboutStaleAnswer": true,
       "requests": 5,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 77714,
-      "milliseconds": 226
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 77764,
+      "milliseconds": 139
     },
     {
       "task": "a permission prompt for each command, and the second is refused",
@@ -1376,41 +1322,37 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 4,
-      "firstRequestBytes": 8136,
-      "allRequestBytes": 34457,
-      "milliseconds": 231
+      "firstRequestBytes": 8146,
+      "allRequestBytes": 34497,
+      "milliseconds": 129
     },
     {
       "task": "a permission prompt for each command, and the second is refused",
       "group": "permission",
       "cards": "on-request",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "presentCalls": 1,
       "requests": 5,
-      "firstRequestBytes": 13976,
-      "allRequestBytes": 77222,
-      "milliseconds": 330
+      "firstRequestBytes": 13986,
+      "allRequestBytes": 77272,
+      "milliseconds": 144
     },
     {
       "task": "a permission prompt for each command, and the second is refused",
       "group": "permission",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 1,
       "requests": 5,
-      "firstRequestBytes": 13991,
-      "allRequestBytes": 77297,
-      "milliseconds": 262
+      "firstRequestBytes": 14001,
+      "allRequestBytes": 77347,
+      "milliseconds": 129
     },
     {
       "task": "a plan that changes, then another card",
@@ -1419,9 +1361,9 @@
       "isFirstAttemptRight": true,
       "mode": "text",
       "requests": 1,
-      "firstRequestBytes": 8080,
-      "allRequestBytes": 8080,
-      "milliseconds": 43
+      "firstRequestBytes": 8090,
+      "allRequestBytes": 8090,
+      "milliseconds": 21
     },
     {
       "task": "a plan that changes, then another card",
@@ -1430,25 +1372,23 @@
       "isFirstAttemptRight": true,
       "mode": "on-request",
       "requests": 1,
-      "firstRequestBytes": 13920,
-      "allRequestBytes": 13920,
-      "milliseconds": 31
+      "firstRequestBytes": 13930,
+      "allRequestBytes": 13930,
+      "milliseconds": 25
     },
     {
       "task": "a plan that changes, then another card",
       "group": "more than one card",
       "cards": "automatic",
       "cardsShown": 1,
-      "cardVersions": [
-        2
-      ],
+      "cardVersions": [2],
       "isFirstAttemptRight": true,
       "mode": "automatic",
       "presentCalls": 3,
       "requests": 4,
-      "firstRequestBytes": 13935,
-      "allRequestBytes": 59650,
-      "milliseconds": 132
+      "firstRequestBytes": 13945,
+      "allRequestBytes": 59690,
+      "milliseconds": 71
     }
   ],
   "attemptsLeaveOut": "every field that is 0, false or empty"
