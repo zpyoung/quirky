@@ -31,6 +31,12 @@ export function runningOwners({ module, symbol }: FlowNode): ReadonlySet<number 
   return new Set([symbol, ...constructors])
 }
 
+/** Code that makes an object names the class, not its constructor. */
+export function calledAs({ module, symbol }: FlowNode): FlowNode {
+  const found = symbol === null ? undefined : module.facts.symbols[symbol]!
+  return { module, symbol: found?.kind === 'constructor' ? (found.parent ?? symbol) : symbol }
+}
+
 type Site = { module: IndexedModule; at: number; from: FlowNode; cited: Citation }
 
 /** What a function does next, in the order it is written. */

@@ -37,17 +37,22 @@ function harness({
   answers,
   workspace = 'worktree',
   folder = '',
+  repository,
   writtenAt = 40
 }: {
   body?: AgentJournalTurnChangesItem | null
   answers?: Parameters<typeof analyzerStandIn>[0]
   workspace?: 'worktree' | 'folder'
   folder?: string
+  repository?: string
   writtenAt?: number
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'quirky-turn-behavior-'))
   roots.push(root)
   mkdirSync(join(root, folder), { recursive: true })
+  if (repository !== undefined) {
+    mkdirSync(join(root, repository, '.git'))
+  }
   const analyzer = analyzerStandIn(answers)
   const pins = new PinnedSourceTrees()
   const projectKey = workspace === 'folder' ? 'folder:notes' : 'project:app'
@@ -117,10 +122,31 @@ it('compares the pair the journal names and says which pair that was', async () 
   })
   const owner = { projectKey, workspaceId }
   const [before, after, compared] = analyzer.asked
-  expect(pins.treeFor(String(before?.input.pin), owner)).toBe(pair.fromTree)
-  expect(pins.treeFor(String(after?.input.pin), owner)).toBe(pair.toTree)
+  expect(pins.treeFor(String(before?.input.pin), owner)).toEqual({ ...owner, tree: pair.fromTree })
+  expect(pins.treeFor(String(after?.input.pin), owner)).toEqual({ ...owner, tree: pair.toTree })
   expect(before?.input.within).toBe('web')
   expect(compared?.input).not.toHaveProperty('paths')
+})
+
+it.each([
+  ['a repository of its own', 'folder', 'app', 'app'],
+  ['a folder of one', 'folder', 'app/web', 'app'],
+  ['a folder of the workspace', 'worktree', 'app/web', '']
+] as const)('finds the trees of a chat in %s', async (_where, workspace, folder, repository) => {
+  const { analyzer, pins, settled, projectKey, workspaceId } = harness({
+    workspace,
+    folder,
+    repository
+  })
+  await expect(settled()).resolves.toMatchObject({ behavior: { state: 'ready' } })
+  const [before] = analyzer.asked
+  expect(before?.input.within).toBe(folder)
+  const owner = { projectKey, workspaceId }
+  expect(pins.treeFor(String(before?.input.pin), owner)).toEqual({
+    ...owner,
+    tree: pair.fromTree,
+    ...(repository ? { repository } : {})
+  })
 })
 
 it('starts nothing for a pair the turn no longer has, and names the one it has', async () => {

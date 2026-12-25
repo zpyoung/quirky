@@ -249,6 +249,7 @@ export class Observations {
     { approvalId }: ObservationInput<'stop_observations'>
   ): Promise<RequestResult> {
     this.store.stop(projectKey, approvalId)
+    await applyAnswers(context, this.store, projectKey)
     await withdrawQuestions(context, this.store, projectKey)
     return this.described(projectKey, approvalId)
   }
@@ -267,6 +268,7 @@ export class Observations {
     for (const { id } of wanted) {
       this.store.erase(projectKey, id)
     }
+    await applyAnswers(context, this.store, projectKey)
     await withdrawQuestions(context, this.store, projectKey)
     return this.status(context, projectKey, approvalId === 'all' ? {} : { approvalId })
   }

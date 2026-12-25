@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ResourceFrame } from '../../packages/plugin-sdk/live-resources'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import {
   liveResourceNextParams,
@@ -8,6 +9,7 @@ import {
   type LiveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
 import type { LiveResourceAudience, LiveResourcePorts } from './live-resource-grants'
+import { redactFrame } from './paired-resource-redaction'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { openLiveResource } from './plugin-live-resources'
 import type { LiveResourceSubscription, PluginLiveSubscriptions } from './plugin-live-subscriptions'
@@ -45,6 +47,10 @@ function audienceOf(
     : 'host'
 }
 
+/** The same as on the device's own stream, so a plugin in between never shows it more. */
+const frameFor = (caller: PluginInvocation | undefined, frame: ResourceFrame): ResourceFrame =>
+  caller?.kind === 'paired-device' ? redactFrame(frame) : frame
+
 /** Answers plugin workers. They ask for each frame, so one that stops asking holds nothing. */
 export class PluginLiveResourceLeases {
   private readonly leases = new Map<string, Lease>()
@@ -62,13 +68,7 @@ export class PluginLiveResourceLeases {
   ): Promise<unknown> {
     switch (method) {
       case 'liveResources.open':
-        return openLiveResource(
-          plugin,
-          input,
-          this.ports,
-          call.check,
-          audienceOf(plugin, call.caller)
-        )
+        return this.open(plugin, input, call)
       case 'liveResources.subscribe':
         return this.subscribe(plugin, input, call)
       case 'liveResources.next':
@@ -101,6 +101,12 @@ export class PluginLiveResourceLeases {
     for (const id of this.leases.keys()) {
       this.end(id)
     }
+  }
+
+  private async open(plugin: ValidDiscoveredPlugin, input: unknown, { check, caller }: Call) {
+    const audience = audienceOf(plugin, caller)
+    const result = await openLiveResource(plugin, input, this.ports, check, audience)
+    return result.status === 'open' ? { ...result, frame: frameFor(caller, result.frame) } : result
   }
 
   private async subscribe(
@@ -163,7 +169,7 @@ export class PluginLiveResourceLeases {
       if (frame?.kind === 'closed') {
         this.end(id)
       }
-      return frame ? { status: 'frame', frame } : { status: 'waiting' }
+      return frame ? { status: 'frame', frame: frameFor(caller, frame) } : { status: 'waiting' }
     } finally {
       this.extend(id)
     }

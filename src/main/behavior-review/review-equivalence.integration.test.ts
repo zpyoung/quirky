@@ -30,7 +30,7 @@ function analyzedCheckout({ root, git }: ReviewRepository, id: string, repoId: s
       return provideBehavior(context, input, open)
     }
     const pin = String(input.pin)
-    const tree = pins.treeFor(pin, owner) ?? ''
+    const tree = pins.treeFor(pin, owner)?.tree ?? ''
     const paths = git('ls-tree', '-r', '--name-only', tree).split('\n')
     host.state.pins.set(
       pin,

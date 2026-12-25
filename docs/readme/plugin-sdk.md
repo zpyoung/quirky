@@ -1181,7 +1181,8 @@ files as a turn started or left them. The host passes a `pin` in a request to a 
 `quirky.host` as a consumer. Open it with `{ tree: 'pinned', pin }`. A pin works only for the project and
 workspace it was made for, and no plugin can make one. The same tree always has the same pin, so an
 index of it can be reused. `headCommit` and `baseCommit` are null, because HEAD doesn't identify a
-pinned tree. A plain folder inside a repository can have one too.
+pinned tree. A plain folder inside a repository can have one too. So can a
+repository inside the workspace; its paths start at the workspace's root.
 
 A pin that is foreign, invented or whose tree Git has removed answers `pin_unavailable`. So does
 every pin after the host restarts, until the host makes it again.
@@ -1521,8 +1522,8 @@ secrets in one. The host replaces those it recognizes with `[redacted-path]` or 
 and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
 
 A command that a paired device runs reads only `paired` versions too, and `open` and `subscribe` answer
-`unsupported_version` without one. The worker gets those fields as the provider wrote them, so pass the
-answer through `forPairedDevice`.
+`unsupported_version` without one. The host makes the same replacements in the frames it gives the worker.
+Pass the rest of the answer through `forPairedDevice`.
 
 The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
 checks both plugins' access, that the device is still paired with the same credential, and that the
@@ -1861,8 +1862,9 @@ only. It ends when the dialog closes, after an hour, or when your plugin loses i
 
 - `read({ projectKey, captureId })` returns the draft: `version`, `title`, `source`, the only
   `projectKey` it can be saved to if there is one, and up to 2,000 characters of the text the owner
-  selected. The host has removed terminal control sequences, hidden characters and credentials in
-  addresses. Refuse a `version` your plugin doesn't know.
+  selected. The host has removed terminal control sequences, hidden characters and sign-in details in
+  addresses. `excerpt` is null when the text looks like it holds a password or key. Refuse a
+  `version` your plugin doesn't know.
 - `confirm({ projectKey, captureId })` checks the project and the source again when the owner
   saves. Store nothing unless it answers `ready`. It answers `source_changed`, `source_missing`,
   `other_project` or `gone` instead of returning a different selection. Its `handle` leads back to a

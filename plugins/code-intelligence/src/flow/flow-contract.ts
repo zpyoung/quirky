@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 import { handoffTransport, symbolKind } from '../extraction/module-facts'
-import { indexView, relativePath } from '../refresh/index-view'
+import { relativePath } from '../refresh/index-view'
+import { savedView } from '../refresh/saved-view'
 import { generationRecordSchema } from '../store/index-generation'
 
 /** Raise the number when a resolver would give another answer for the same index. */
@@ -23,8 +24,6 @@ const symbolName = z.string().min(1).max(1024)
 const count = z.int().nonnegative()
 const range = z.tuple([count, count, count, count])
 
-const { overlays: _overlays, ...savedView } = indexView
-
 const flowStart = z.union([
   /** Without a symbol, everything the file exports. */
   z.strictObject({ path: relativePath, symbol: symbolName.optional() }),
@@ -42,7 +41,7 @@ const flowStart = z.union([
 ])
 
 export const flowInput = z.strictObject({
-  index: z.union([z.strictObject({ generationId: digestSchema }), z.strictObject(savedView)]),
+  index: z.union([z.strictObject({ generationId: digestSchema }), savedView]),
   start: flowStart,
   /** Answer only when the index still describes the workspace. This reads the workspace. */
   requireCurrent: z.boolean().default(false),

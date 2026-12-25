@@ -1,5 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
+import { turnTreesOf } from '../../../src/shared/behavior-review/turn-behavior-answer'
 import {
   readTurnChangesReview,
   type TurnChangesReview
@@ -30,9 +31,7 @@ function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null
           turnId: body.turnId,
           files: body.files,
           review,
-          ...(body.source === 'git-tree' && body.fromTree && body.toTree
-            ? { fromTree: body.fromTree, toTree: body.toTree }
-            : {})
+          ...turnTreesOf(body)
         }
       : null
   heldChanges.set(item, changes)
