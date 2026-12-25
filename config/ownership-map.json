@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 10,
-  "sourceRevision": "e34edddcadcad6f8b81b45264ba1e66556735e65",
+  "sourceRevision": "4e528134593c6238c70acc41f2cce80ef1fcbe83",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -200,7 +200,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "7f5ae0cd8b3bd9492fd2599a8057dbb360c5c1a318f6fae850c8c4460d80eda6"
+            "digest": "4e66b06252885e60aa803d862cd976bef14c73f8312ec57b55e3141f3a051d37"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -209,12 +209,17 @@
               "withdrawLeaseDecisions",
               "retireClosedConsultations"
             ],
-            "digest": "0cc9c94921cefd62511b9b1f285a4e812d5ec456713dfb6772c03d045396f681"
+            "digest": "bc3819183a23dbabdee5b41d3567c07584f553eb8df0b3d33771567d266b4963"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
+            "declares": ["carryOpenQuestions"],
+            "digest": "17e98ca29521dc3cbd52aee476011cfa5444405c6e590bdfb3e33806ef512b30"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
             "declares": ["appendSettledEvent"],
-            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
+            "digest": "2f28a0a7fe1a035872972d3a0f780bfb4f43d9beeda7a8e720ecf13e7be4445f"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -225,7 +230,7 @@
         "provider": {
           "plugin": "quirky.workstreams",
           "version": 1,
-          "operations": ["scope.requestDecision", "scope.changes"]
+          "operations": ["scope.requestDecision", "scope.changes", "scope.decisionStatus"]
         }
       },
       "readers": [
@@ -242,7 +247,8 @@
             "plugins/pipelines/src/worker-scope-events.ts",
             "plugins/pipelines/src/engine/stage-decision-filing.ts",
             "plugins/pipelines/src/engine/stage-answer-proof.ts",
-            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
+            "plugins/pipelines/src/engine/stage-wait-status.ts"
           ]
         },
         {
@@ -253,14 +259,17 @@
             "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
-            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
+            "plugins/workstreams/src/domain/workstream-liaison-routing.ts"
           ]
         }
       ],
       "constraints": [
         "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
-        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
+        "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
+        "A question the liaison leaves for 3 minutes, passes on or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",

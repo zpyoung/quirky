@@ -127,11 +127,17 @@ function createNeedsYouHostFeed(client: RpcClient): NeedsYouHostFeed {
       settling.delete(item.id)
       return
     }
-    open.delete(item.id)
-    if (item.group === 'blocking') {
-      settling.set(item.id, { item, expiresAt: Date.now() + NEEDS_YOU_SETTLING_MS })
-      scheduleSettlingPrune()
+    const wasOpen = open.delete(item.id)
+    const shown = settling.get(item.id)
+    // a host sends an ended item again when its answer is picked up; that must not revive the row
+    if (item.group !== 'blocking' || (!wasOpen && !shown)) {
+      return
     }
+    settling.set(item.id, {
+      item,
+      expiresAt: shown?.expiresAt ?? Date.now() + NEEDS_YOU_SETTLING_MS
+    })
+    scheduleSettlingPrune()
   }
 
   const replaceOpen = (items: readonly NeedsYouItem[]): void => {

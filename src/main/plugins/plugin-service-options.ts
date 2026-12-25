@@ -12,7 +12,7 @@ import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-own
 import type { ApprovedRequirementsPort } from './plugin-approved-requirements'
 import type { ReviewNotesPort } from './plugin-review-notes'
 import type { SessionsPort } from './plugin-sessions'
-import type { LanguageServersPort } from './plugin-language-navigation'
+import type { LanguageServersPort } from '../language-navigation/language-lease'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'

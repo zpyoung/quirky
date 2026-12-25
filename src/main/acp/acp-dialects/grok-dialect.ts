@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { acpNotificationEnvelopeSchema } from '../acp-context-usage'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpDialectNotification } from './acp-dialect'
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
@@ -10,6 +11,10 @@ import { grokBackgroundTaskStop } from './grok-background-task-stop'
 
 const tokenCount = z.number().int().nonnegative()
 const toolMetaSchema = z.object({ 'x.ai/tool': z.object({ name: z.string().min(1) }) })
+const commandResultSchema = z.looseObject({
+  type: z.literal('Bash'),
+  exit_code: z.number().int().safe()
+})
 const turnMetaSchema = z.looseObject({
   promptId: z.string().optional(),
   turnStartMs: tokenCount.optional()
@@ -193,7 +198,15 @@ function notification(
   }
 }
 
+/** A command that still runs says `exit_code: 0` too, so only a finished one's is its result. */
+function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
+  const finished = update.status === 'completed' || update.status === 'failed'
+  const result = finished ? commandResultSchema.safeParse(update.rawOutput).data : undefined
+  return result ? { ...update, rawOutput: { ...result, exitCode: result.exit_code } } : update
+}
+
 export const GROK_ACP_DIALECT: AcpDialect = {
+  normalizeToolUpdate,
   subagentStop: grokSubagentStop,
   backgroundTaskStop: grokBackgroundTaskStop,
   injectedPromptIdentity: true,

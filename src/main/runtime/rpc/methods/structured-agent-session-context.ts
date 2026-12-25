@@ -8,11 +8,12 @@ import {
   AgentSessionContextParams
 } from '../../../../shared/rpc-contract/structured-agent-session-context-params'
 import { defineMethod, type RpcContext } from '../core'
+import { isAgentRpcCaller } from '../rpc-caller-identity'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
-/** Agents and scripts come through the public CLI, which names its caller; Quirky's windows don't. */
-function calledBy({ publicCaller }: RpcContext): { person: boolean } {
-  return { person: publicCaller === undefined }
+/** `publicCaller` alone isn't enough: only a request that opts into the public contract has one. */
+function calledBy({ caller, publicCaller }: RpcContext): { person: boolean } {
+  return { person: publicCaller === undefined && !isAgentRpcCaller(caller) }
 }
 
 export const STRUCTURED_AGENT_SESSION_CONTEXT_METHODS = [

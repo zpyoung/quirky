@@ -237,6 +237,38 @@ describe('Pi turn ownership', () => {
     expect(turn?.userItemId).not.toBe(agentJournalSubmissionKey('send-1'))
   })
 
+  it('says that only a command answered a message, until its command starts a run', async () => {
+    const h = await setup()
+    let isStreaming = false
+    h.connection.requestOverride = (command) =>
+      command === 'get_state'
+        ? Promise.resolve({ sessionFile: '/s.jsonl', isStreaming, isCompacting: false })
+        : undefined
+    await send(h.adapter, 'send-1', '/status')
+    await burst(h, [reply('handled')])
+    isStreaming = true
+    await send(h.adapter, 'send-2', '/review')
+    await burst(h, [reply('handled')])
+    const ofCommand = (id: string) => ({
+      userItemId: agentJournalSubmissionKey(id),
+      commandOnly: true
+    })
+    expect(await h.rig.turns()).toMatchObject([
+      { state: 'completed', ...ofCommand('send-1') },
+      { state: 'running', ...ofCommand('send-2') }
+    ])
+
+    isStreaming = false
+    await feed(h.connection, [agentStart, user, { type: 'agent_settled' }])
+    const turns = await h.rig.turns()
+    expect(turns).toHaveLength(2)
+    expect(turns[1]).toMatchObject({
+      state: 'completed',
+      userItemId: agentJournalSubmissionKey('send-2')
+    })
+    expect(turns[1]?.commandOnly).toBeUndefined()
+  })
+
   it('keeps a run of the agent’s own apart from one that settled just before it', async () => {
     const h = await setup()
     const frames = recording(SESSION)

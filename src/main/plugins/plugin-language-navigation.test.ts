@@ -1,11 +1,9 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import ts from 'typescript-api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   languageNavigationCancelResult,
@@ -16,11 +14,7 @@ import {
   type LanguageNavigationQueryResult
 } from '../../shared/plugins/language-navigation'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
-import { CompilerLibraries } from '../language-navigation/compiler-libraries'
-import type { LanguageServerReply } from '../language-navigation/language-question'
-import type { LanguageServerChannel } from '../language-navigation/language-server-process'
-import { TypescriptNavigation } from '../language-navigation/typescript-navigation'
-import { WorkspaceLanguageServers } from '../language-navigation/workspace-language-servers'
+import { inProcessLanguageServers } from '../language-navigation/in-process-language-servers.test-fixture'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
@@ -33,9 +27,6 @@ const FOLDER = 'folder:notes'
 const REMOTE_FOLDER = 'folder:remote'
 const LIB = 'export function build(): number { return 1 }\n'
 const APP = "import { build } from './lib'\nconst size: string = build()\n"
-const libraries = new CompilerLibraries(
-  dirname(createRequire(__filename).resolve('typescript-api'))
-)
 const cleanups: (() => unknown)[] = []
 
 afterEach(async () => {
@@ -183,63 +174,6 @@ function generationOf(answer: LanguageNavigationQueryResult): string {
   return answer.generation
 }
 
-type RunningServer = { root: string; crash: () => void; killed: boolean }
-
-/** The real compiler over real files, in this process and held back while `gate` is set. */
-function languageHost() {
-  const running: RunningServer[] = []
-  const hold: { gate: Promise<void> | null; reached: () => void } = {
-    gate: null,
-    reached: () => {}
-  }
-  const start = ({
-    root,
-    configuration
-  }: {
-    root: string
-    configuration: string | null
-  }): LanguageServerChannel => {
-    const navigation = new TypescriptNavigation(ts, libraries, root, configuration)
-    const exit = Promise.withResolvers<void>()
-    const server: RunningServer = { root, crash: exit.resolve, killed: false }
-    running.push(server)
-    let reply: (message: LanguageServerReply) => void = () => {}
-    return {
-      send: (question) => {
-        const { gate } = hold
-        void (async () => {
-          const answer = navigation.answer(question)
-          hold.reached()
-          await gate
-          reply({ type: 'answer', id: question.id, answer })
-        })()
-      },
-      onReply: (listener) => {
-        reply = listener
-      },
-      exited: exit.promise,
-      kill: () => {
-        server.killed = true
-      }
-    }
-  }
-  /** Keeps the next answer in the server until released, and says when it was computed. */
-  const holdAnswers = () => {
-    const gate = Promise.withResolvers<void>()
-    const reached = Promise.withResolvers<void>()
-    hold.gate = gate.promise
-    hold.reached = reached.resolve
-    return {
-      reached: reached.promise,
-      release: () => {
-        hold.gate = null
-        gate.resolve()
-      }
-    }
-  }
-  return { running, holdAnswers, servers: new WorkspaceLanguageServers(start, () => true) }
-}
-
 /** A host with a repository, its sibling worktree, a plain folder and another project's checkout. */
 async function navigationHost() {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'quirky-language-host-')))
@@ -289,7 +223,7 @@ async function navigationHost() {
   }
   const scopes = [PROJECT, FOLDER, REMOTE_FOLDER]
   const grants: Record<string, string[]> = { 'lab.reader': scopes, 'lab.rival': scopes }
-  const language = languageHost()
+  const language = inProcessLanguageServers()
   const workflows = new PluginWorkflows(
     join(directory, 'profile'),
     undefined,

@@ -534,6 +534,18 @@ describe('delivery', () => {
     expect(pi.facts().map(({ revision, sequence }) => [revision, sequence])).toEqual([[4, 1]])
   })
 
+  it('calls the cost of a request that never ended partial', async () => {
+    const pi = await collecting()
+    const usage = { input: 1, output: 1, cost: { total: 0.25, totalFromProvider: true } }
+    pi.fire('message_start', { message: { role: 'assistant' } })
+    pi.fire('message_update', { message: { role: 'assistant', usage } })
+    await pi.flush()
+    expect(bodies(pi.facts(), 'usage').at(-1)?.cost).toMatchObject({
+      micros: '250000',
+      quality: 'partial'
+    })
+  })
+
   it('repeats a batch unchanged until it is answered, across a lost connection too', async () => {
     const pi = await collecting()
     const errors = ['busy', 'expired', 'disconnected']

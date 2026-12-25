@@ -112,7 +112,7 @@ export class StructuredAgentSessionHost {
   private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   /** The visuals an agent shows with `quirky view`; a closed chat is opened to write them. */
-  readonly views = createHostViews(() => this.mutationContext())
+  readonly views = createHostViews(() => this.mutationContext(), this.checkPlan)
   readonly workflows = createHostWorkflows({
     deps: () => this.deps,
     turnHost: this,
@@ -134,6 +134,7 @@ export class StructuredAgentSessionHost {
       this.turnObserver.observe(sessionId, journal)
       this.planObserver.observe(sessionId, journal)
       this.checkPlan.observe(sessionId, journal)
+      this.views.observe(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
@@ -141,6 +142,7 @@ export class StructuredAgentSessionHost {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
       this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
+      this.views.observe(sessionId, this.sessions.get(sessionId)?.journal)
     },
     now: () => this.now()
   })

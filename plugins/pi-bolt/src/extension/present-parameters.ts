@@ -129,13 +129,13 @@ const data = {
       ([template, { items, ...own }]) =>
         `${template}: ${items}${'data' in own ? `; beside items: ${own.data}` : ''}`
     ),
-    `Beside items, any: ${EVIDENCE_FIELDS}. Quirky shows its own record of each check.`
+    `Beside items, any: ${EVIDENCE_FIELDS}. Quirky shows its own record of each check. progress.v1 takes only a title.`
   ].join('\n')
 }
 
 export const PRESENT_PARAMETERS = object(
   {
-    template: choice('report.v1', ...Object.keys(TEMPLATE_FIELDS)),
+    template: choice('report.v1', ...Object.keys(TEMPLATE_FIELDS), 'progress.v1'),
     title: text(120),
     summary: text(
       1200,

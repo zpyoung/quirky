@@ -804,7 +804,8 @@ function renderHistory() {
         ...state.selectedRunDetail.stages.map((stage) =>
           renderRunStage(
             { el, t, outputs: state.selectedRunDetail.outputs || [], saveButton },
-            stage
+            stage,
+            state.selectedRunDetail.wait
           )
         )
       ])

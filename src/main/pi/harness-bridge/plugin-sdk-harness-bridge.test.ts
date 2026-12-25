@@ -19,6 +19,7 @@ import type {
   PRESENT_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { LANGUAGE_TOOLS_CONTRACT } from '../../../shared/harness-bridge/language-tools-contract'
 import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
@@ -138,8 +139,10 @@ async function openHost(modules = ['run-summary']) {
     enabled: () => on,
     modules: [runSummary, present],
     records,
-    views: () =>
-      createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
+    views: () => ({
+      ...createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
+      cards: { show: async () => null, find: async () => null, accessChanged: () => {} }
+    }),
     verifyExtension: () => true,
     onRefused: () => {},
     onAbsent: () => {},
@@ -182,7 +185,7 @@ const SAMPLE = {
 }
 
 /** An extension whose one tool publishes the report it is called with. */
-function loadTool(pi = new Pi()) {
+function loadTool(pi = new Pi(), isUseful?: () => boolean) {
   const nameTaken = vi.fn()
   const start = (bridge: HarnessModuleBridge<'present'>): void =>
     bridge.offerTool({
@@ -191,6 +194,7 @@ function loadTool(pi = new Pi()) {
       description: 'Shows a report.',
       parameters: { type: 'object' },
       onNameTaken: nameTaken,
+      ...(isUseful ? { isUseful, isOptional: true } : {}),
       execute: async (report, { toolCallId, earlierCalls }) => ({
         text: `after ${earlierCalls().length} earlier`,
         details: await bridge.request('publish', { callId: toolCallId, report })
@@ -513,6 +517,21 @@ it('takes the tool away with its module, and leaves the others', async () => {
   await vi.waitFor(() => expect(pi.getActiveTools()).toEqual(['bash', 'present']))
 })
 
+it('gives the model a tool only from a run that starts while it is useful', async () => {
+  await openHost(['present'])
+  let useful = false
+  const { pi } = await loadTool(new Pi(), () => useful)
+  await pi.emit('before_agent_start')
+  expect(pi.getAllTools()).toEqual([])
+  useful = true
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual(['present'])
+  expect(Object.keys(pi.getAllTools()[0] ?? {})).not.toContain('isUseful')
+  useful = false
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual([])
+})
+
 it('keeps the tool as its module is when Pi goes back to where it wasn’t', async () => {
   const host = await openHost(['present'])
   const pi = new Pi()
@@ -620,6 +639,23 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkPresent['receipt']['result']>().toEqualTypeOf<
     z.infer<HostPresent['receipt']['result']>
+  >()
+
+  type SdkCode = HarnessModuleMessages['language-tools']['requests']
+  type HostCode = (typeof LANGUAGE_TOOLS_CONTRACT)['requests']
+  expectTypeOf<SdkCode['useful']['result']>().toEqualTypeOf<z.infer<HostCode['useful']['result']>>()
+  expectTypeOf<SdkCode['before-edit']>().toEqualTypeOf<{
+    params: z.infer<HostCode['before-edit']['params']>
+    result: z.infer<HostCode['before-edit']['result']>
+  }>()
+  expectTypeOf<SdkCode['ask']['params']>().toEqualTypeOf<z.infer<HostCode['ask']['params']>>()
+  // `branded` sees through the parts the SDK's types are put together from.
+  expectTypeOf<SdkCode['ask']['result']>().branded.toEqualTypeOf<
+    z.infer<HostCode['ask']['result']>
+  >()
+  expectTypeOf<SdkCode['check']['params']>().toEqualTypeOf<z.infer<HostCode['check']['params']>>()
+  expectTypeOf<SdkCode['check']['result']>().branded.toEqualTypeOf<
+    z.infer<HostCode['check']['result']>
   >()
 
   type SdkShorter = HarnessModuleMessages['shorter-output']

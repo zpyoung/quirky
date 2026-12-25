@@ -67,7 +67,8 @@ test('Go to workstream says so when this window cannot open the question', async
           label: 'Paired box',
           mode: 'ledger',
           items: [item],
-          waitingWorktreeIds: new Set<string>()
+          waitingWorktreeIds: new Set<string>(),
+          endedRevision: 0
         }
       }
     })

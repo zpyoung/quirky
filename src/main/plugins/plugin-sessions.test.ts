@@ -611,4 +611,99 @@ describe('plugin sessions', () => {
       })
     ).rejects.toThrow('terminal_liveness_unavailable')
   })
+
+  it.each([
+    { name: 'reads again when another listing overtakes the fresh one', overtaken: 1 },
+    { name: 'fails when no fresh one can be read', overtaken: Infinity }
+  ])('lists sessions beside an unconfirmed folder launch: $name', async ({ overtaken }) => {
+    const directory = profile()
+    const workspaceId = `${PLUGIN_KEY}:folder:home`
+    mkdirSync(join(directory, 'plugin-workspaces', PLUGIN_KEY, 'home'), { recursive: true })
+    const { host, call } = fakeHost()
+    let failures = 0
+    call.mockImplementation(async (method, params) => {
+      if (method === 'agent.launchReplay') {
+        return { ok: false, code: 'agent_session_operation_unknown', message: 'Not confirmed.' }
+      }
+      const { requireFreshPtyLiveness: fresh } = z
+        .object({ requireFreshPtyLiveness: z.boolean().optional() })
+        .parse(params)
+      if (fresh && failures < overtaken) {
+        failures += 1
+        return { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+      }
+      return { ok: true, result: { terminals: [] } }
+    })
+    const owner = sessionsOwner(store, runtime, directory, host)
+    const list = () => dispatch(plugin(), owner, 'sessions.list', { projectKey: 'project:a' })
+    await expect(list()).resolves.toMatchObject({ sessions: [] })
+    expect(failures).toBe(0)
+    await expect(
+      dispatch(plugin(), owner, 'sessions.launch', { ...launch, workspaceId })
+    ).rejects.toThrow('Launch outcome unknown')
+
+    await (overtaken === 1
+      ? expect(list()).resolves.toMatchObject({ sessions: [] })
+      : expect(list()).rejects.toThrow('terminal_liveness_unavailable'))
+  })
+
+  it.each([
+    { left: 'still runs', survives: true },
+    { left: 'has gone', survives: false }
+  ])(
+    'settles a close that ended no process by whether that process $left',
+    async ({ survives }) => {
+      const { host, call } = fakeHost()
+      const terminal = {
+        handle: 'term-1',
+        tabId: 'tab-1',
+        worktreeId: WORKTREE_A,
+        worktreePath: '/work/a',
+        title: 'Claude',
+        writable: true
+      }
+      let terminals = [terminal]
+      call.mockImplementation(async (method) => {
+        if (method === 'agent.launchReplay') {
+          return {
+            ok: true,
+            result: {
+              outcome: { kind: 'terminal', handle: 'term-1' },
+              worktreeId: WORKTREE_A,
+              receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '.' }
+            }
+          }
+        }
+        if (method === 'terminal.close') {
+          // the tab is gone either way; a surviving process stays listed without one.
+          terminals = survives ? [{ ...terminal, tabId: 'pty:pty-1' }] : []
+          return {
+            ok: true,
+            result: {
+              close: {
+                handle: 'term-1',
+                tabId: 'tab-1',
+                ptyKilled: false,
+                ptyStopVerdict: 'unverifiable',
+                ptyStopReason: 'the kill timed out'
+              }
+            }
+          }
+        }
+        return { ok: true, result: { terminals } }
+      })
+      const owner = sessionsOwner(store, runtime, profile(), host)
+      await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+      const stopping = dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'term-1'
+      })
+
+      await (survives
+        ? expect(stopping).rejects.toThrow('could not be confirmed stopped: the kill timed out.')
+        : expect(stopping).resolves.toEqual({ status: 'stopped' }))
+    }
+  )
 })

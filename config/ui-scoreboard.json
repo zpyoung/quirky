@@ -1249,6 +1249,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-module-screens-corrected",
+      "sourceSha": "96827eb8125e4ceac834b0eaba846534abbf7c27",
+      "runId": 51772129124,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-module-screens",
       "sourceSha": "009679bb6a21c90590caa1d1ca427d70b3b1e30e",
       "runId": 51767440582,
@@ -1286,6 +1293,21 @@
         "tests/e2e/packaged-pipelines.spec.ts",
         "tests/e2e/packaged-evaluations.spec.ts",
         "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "restore-dialog-and-away-host-tags",
+      "sourceSha": "ac71474c18623fdb0bcdf6b1d4241185b8624f1b",
+      "runId": 51778499424,
+      "specs": [
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/workspace-view-sections.spec.ts",
+        "tests/e2e/workspace-view-sections-paired-host.spec.ts",
+        "tests/e2e/phone-workspace-tags-and-views.spec.ts",
+        "tests/e2e/native-chat-decision-card.spec.ts",
+        "tests/e2e/paired-decision-card.spec.ts",
+        "tests/e2e/headless-phone-decision-card.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     },
@@ -1369,6 +1391,18 @@
         "tests/e2e/project-group-tags.spec.ts",
         "tests/e2e/workspace-view-sections-paired-host.spec.ts",
         "tests/e2e/workspace-view-sections.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "one-question-one-next-person",
+      "sourceSha": "10c35f36e3d14dc5eb97fbe843db5494554308a7",
+      "runId": 51783216381,
+      "specs": [
+        "tests/e2e/needs-you-answer-delivery.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts",
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

@@ -244,6 +244,10 @@ const TurnLifecycleFields = {
   startedBy: z
     .unknown()
     .transform((value) => (value === 'agent' ? value : undefined))
+    .optional(),
+  commandOnly: z
+    .unknown()
+    .transform((value) => (value === true ? value : undefined))
     .optional()
 }
 

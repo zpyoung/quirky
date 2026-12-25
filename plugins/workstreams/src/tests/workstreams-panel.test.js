@@ -786,11 +786,16 @@ it.each(['review-open', 'decision-waiting'])(
 
 it('refreshes task and liaison controls from the detail response', async () => {
   const panel = await openPanel({ existing: true })
-  panel.update({ todos: [{ id: 'task', text: 'Merge', state: 'open' }], liaisonEnabled: false })
+  panel.update({
+    todos: [{ id: 'task', text: 'Merge', state: 'open' }],
+    liaisonEnabled: false,
+    liaisonSessionId: null
+  })
   panel.detail({
     revision: 2,
     todos: [{ id: 'task', text: 'Merge', state: 'done' }],
-    liaisonEnabled: true
+    liaisonEnabled: true,
+    liaisonSessionId: 'liaison'
   })
   panel.focusDraft()
   await panel.refresh()
@@ -822,7 +827,7 @@ it('starts the liaison once when its button is clicked again before the agent is
   invoke.mockImplementation(async (command, input) => {
     if (command === 'panel.action' && input.action === 'liaison.toggle') {
       await pending.promise
-      panel.update({ liaisonEnabled: true })
+      panel.update({ liaisonEnabled: true, liaisonSessionId: 'liaison' })
       return { ok: true }
     }
     return original(command, input)

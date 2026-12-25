@@ -252,10 +252,9 @@ export class CheckCorrections {
   }
 
   private request(sessionId: string, journal: CheckPlanJournal): UserRequest | null {
-    const operations = this.deps.records.corrections(sessionId)
     return latestUserRequest(
       journal,
-      operations.map(({ operationId }) => operationId),
+      this.deps.records.correctionIds(sessionId),
       this.deps.now?.() ?? Date.now()
     )
   }

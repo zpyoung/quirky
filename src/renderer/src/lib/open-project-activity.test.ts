@@ -44,7 +44,8 @@ function waitingOn(hostKey: 'local' | `runtime:${string}`) {
         label: hostKey,
         mode: 'ledger',
         items: [question],
-        waitingWorktreeIds: new Set()
+        waitingWorktreeIds: new Set(),
+        endedRevision: 0
       }
     }
   })

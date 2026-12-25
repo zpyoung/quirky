@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -184,6 +185,53 @@ it('hands over only readable sources and drops buffers over withheld files', asy
     sources: ['a.ts'],
     overlays: [{ relativePath: 'new.ts' }]
   })
+})
+
+/** A repository whose index lists files that are not on disk, which is enough for a listing. */
+function repositoryListing(folder: string, count: number): void {
+  const git = (args: string[], input = '') => execFileSync('git', args, { cwd: folder, input })
+  git(['init'])
+  const blob = git(['hash-object', '-w', '--stdin']).toString().trim()
+  const rows = Array.from({ length: count }, (_, file) => `100644 ${blob}\ta/${file}.ts\n`)
+  git(['update-index', '--index-info'], rows.join(''))
+}
+
+it('keeps the file asked about and the project settings where there are too many files', async () => {
+  repositoryListing(root, 20_000)
+  mkdirSync(join(root, 'z'))
+  writeFileSync(join(root, 'z/asked.ts'), '')
+  writeFileSync(join(root, 'z/other.ts'), '')
+  writeFileSync(join(root, 'z/tsconfig.json'), '{}')
+  const git: LanguageTarget = {
+    workspace: { ...target().workspace, kind: 'git' },
+    configuration: null
+  }
+  await expect(ask(git, { path: 'z/asked.ts' })).resolves.toEqual({
+    ...FOUND,
+    partial: ['file_limit']
+  })
+  const { sources = [] } = started[0]!.asked[0]!
+  expect(sources).toHaveLength(20_000)
+  expect(sources.filter((path) => path.startsWith('z/'))).toEqual(['z/asked.ts', 'z/tsconfig.json'])
+})
+
+it('tells a file it never got to from one that is missing', async () => {
+  for (const folder of ['one', 'two']) {
+    mkdirSync(join(root, folder))
+  }
+  // Folders are walked from the last one listed, in whatever order this disk lists them.
+  const [later = '', first = ''] = readdirSync(root).filter((name) => name !== 'a.ts')
+  repositoryListing(join(root, first), 100_000)
+  writeFileSync(join(root, later, 'unseen.ts'), '')
+  await expect(ask(target(), { path: `${later}/unseen.ts` })).resolves.toEqual({
+    status: 'unavailable',
+    reason: 'document_beyond_limit'
+  })
+  await expect(ask(target(), { path: 'node_modules/dep/index.ts' })).resolves.toEqual({
+    status: 'unavailable',
+    reason: 'document_unavailable'
+  })
+  expect(started).toHaveLength(0)
 })
 
 it.each([

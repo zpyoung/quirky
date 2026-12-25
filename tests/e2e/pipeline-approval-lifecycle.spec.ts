@@ -1,10 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { linkPilot } from './helpers/run-history-pilot'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient } from './helpers/paired-mobile-client'
 import { expect, test } from './helpers/quirky-app'
+import type { NeedsYouSnapshotResult } from '../../src/shared/rpc-contract/needs-you-params'
 
 const projectKey = 'folder:pipeline-approvals'
 const pipelines = 'quirky.pipelines'
@@ -19,12 +23,12 @@ test.use({
   }
 })
 
-test('one Discovery approval reaches its Feature run, and stopping removes stale approval cards without closing the workstream', async ({
+test('one Discovery approval reaches its Feature run, stopping removes stale approval cards, and a late desktop answer names the phone', async ({
   quirkyPage: page,
   electronApp,
   registerPostElectronShutdownCleanup
 }) => {
-  test.setTimeout(240000)
+  test.setTimeout(300000)
   const base = await mkdtemp(join(tmpdir(), 'pipeline-approvals-'))
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   for (const name of ['workstreams', 'pipelines'] as const) {
@@ -104,6 +108,17 @@ test('one Discovery approval reaches its Feature run, and stopping removes stale
     await expect(progress).toContainText('Discovery is waiting for your approval')
     await capture('pipeline-one-discovery-approval')
     await card.getByRole('button', { name: 'Approve', exact: true }).click()
+    // Workstreams takes answers on its 60 s tick, so these captures come before anything slow
+    await expect(card).toContainText('Sent “Approve”. Waiting for Workstreams to pick it up.')
+    await capture('needs-you-sent-waiting-for-pickup')
+    const panel = page.getByTestId('needs-you-panel')
+    await panel.getByRole('tab', { name: 'Recent' }).click()
+    const awaitingPickup = panel.getByText('waiting to be picked up', { exact: true })
+    await expect(awaitingPickup).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`needs-you-waiting-to-be-picked-up-${theme}`)
+    }
     await expect
       .poll(
         async () =>
@@ -115,6 +130,9 @@ test('one Discovery approval reaches its Feature run, and stopping removes stale
         { timeout: 135000, intervals: [1000, 2000] }
       )
       .toBe('tech-spec')
+    await expect(awaitingPickup).toHaveCount(0, { timeout: 15000 })
+    await capture('needs-you-picked-up')
+    await panel.getByRole('tab', { name: /^Needs you/ }).click()
     await expect(card).toHaveCount(0)
     await frame.getByRole('button', { name: 'Refresh', exact: true }).dispatchEvent('click')
     await expect(progress).not.toContainText('Discovery is waiting for your approval')
@@ -133,6 +151,49 @@ test('one Discovery approval reaches its Feature run, and stopping removes stale
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
       await capture(`pipeline-stopped-no-stale-card-${theme}`)
+    }
+
+    const contested = await apply('goal-feature-contested')
+    await advance(contested)
+    await advance(contested)
+    await expect(card).toHaveCount(1, { timeout: 15000 })
+    const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    try {
+      const snapshot = await phone.call<NeedsYouSnapshotResult>('needsYou.snapshot')
+      const open = snapshot.items.find((item) =>
+        item.originalText.includes('Discovery is waiting for your approval')
+      )
+      if (!open) {
+        throw new Error('The phone does not see the approval')
+      }
+      // a held renderer cannot drop the card before this click, so the desktop always answers late
+      const lateClick = page.evaluate(() => {
+        const button = [
+          ...document.querySelectorAll<HTMLButtonElement>('[data-needs-you-row] button')
+        ].find((candidate) => candidate.textContent === 'Approve')
+        if (!button) {
+          throw new Error('The card has no Approve button')
+        }
+        const until = Date.now() + 5000
+        while (Date.now() < until) {
+          // the phone answers meanwhile
+        }
+        button.click()
+      })
+      await delay(1000)
+      expect(
+        await phone.request('needsYou.answer', {
+          itemId: open.id,
+          optionId: 'approve',
+          surface: 'phone'
+        })
+      ).toMatchObject({ ok: true })
+      await lateClick
+      await expect(card).toContainText('Answered on your phone')
+      await capture('needs-you-losing-answer')
+    } finally {
+      phone.dispose()
+      await call(pipelines, 'runs_stop', { runId: contested })
     }
   } finally {
     for (const pluginKey of [workstreams, pipelines]) {
