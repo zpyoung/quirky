@@ -5,11 +5,15 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { MODEL_PRICING } from '../../src/main/claude-usage/claude-model-pricing'
 import { chatComposer } from './helpers/native-chat-view'
 import {
   startQuirky,
   capture,
+  captureThemes,
+  observeProject,
   openPluginSettings,
+  packPlugin,
   closeSettings,
   composerStop,
   linkPlugin,
@@ -22,6 +26,7 @@ import {
   expectIdle,
   expectReply,
   readChatTab,
+  turnModuleOn,
   type Quirky
 } from './helpers/plugin-agent-chat-steps'
 import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
@@ -278,6 +283,10 @@ test.describe('plugin agent chats', () => {
       await expect(context).toContainText('Quirky hasn’t tested it with Pi-Bolt 1.99.0')
       await expect(context).toContainText('Nothing is pinned.')
       await capture(page, testInfo, 'pinned-context-empty')
+      const notObserved = context.locator('[data-chat-context-cost="not-observed"]')
+      await expect(notObserved).toContainText('so its costs aren’t known')
+      await notObserved.scrollIntoViewIfNeeded()
+      await capture(page, testInfo, 'context-cost-not-observed')
 
       await context.getByLabel('Goal and acceptance criteria').fill('Ship the importer')
       await context.getByRole('button', { name: 'Save goal' }).click()
@@ -308,6 +317,49 @@ test.describe('plugin agent chats', () => {
       await send(page, chat, 'what did you get')
       await expectReply(chat, 'Stand-in reply to: what did you get')
       expect(standIn.prompts().at(-1)).toBe('what did you get')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  // oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+  test('see what an observed chat cost and which input was sent again', async ({}, testInfo) => {
+    test.setTimeout(180_000)
+    const [listedModel] = Object.keys(MODEL_PRICING)
+    // The module that traces runs on a build with a committed report: only Linux has one.
+    const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true, listedModel })
+    let quirky: Quirky | undefined
+    try {
+      await packPlugin(standIn)
+      quirky = await startQuirky(testInfo, standIn)
+      const { page, worktreeId } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await turnModuleOn(page, /^Activity trace/)
+      await closeSettings(page)
+      await observeProject(page, worktreeId)
+
+      const chat = await openNewChat(page)
+      for (const words of ['hello from quirky', 'and once more']) {
+        await send(page, chat, words)
+        await expectReply(chat, `Stand-in reply to: ${words}`)
+      }
+      const context = page.getByRole('dialog', { name: 'Pinned context' })
+      const cost = context.locator('[data-chat-context-cost="report"]')
+      // The last events can arrive after the sheet was opened, which reads them once.
+      await expect(async () => {
+        await page.keyboard.press('Escape')
+        await expect(context).toBeHidden({ timeout: 3_000 })
+        await chat.getByRole('button', { name: 'Context', exact: true }).click({ timeout: 3_000 })
+        // Each request sent 20 tokens, wrote 900 to the cache and read none of them back.
+        await expect(cost).toContainText('1,840 tokens', { timeout: 3_000 })
+      }).toPass({ timeout: 60_000 })
+      await expect(cost).toContainText('Estimate from quirky-claude-list')
+      await expect(cost).toContainText('Unknown: nothing Quirky recorded had changed')
+      await expect(cost).toContainText('doesn’t prove it was the cause')
+      await expect(cost).not.toContainText('These sums can be too low.')
+      await captureThemes(page, testInfo, 'context-cost-report', cost)
     } finally {
       await quirky?.dispose()
       standIn.dispose()

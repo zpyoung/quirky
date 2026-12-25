@@ -74,6 +74,7 @@ export function loadVerification(db: EvaluationsDb, project: string, cohort: Coh
     ...stored,
     stagesOf,
     statements: records.statements,
+    verificationReads: records.reads,
     built: stored.built
       ? {
           issues: stored.built.issues,

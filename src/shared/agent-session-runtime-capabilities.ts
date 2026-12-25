@@ -187,6 +187,10 @@ export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-pro
 // then. Desktop only: the method is not on the mobile allowlist.
 export const AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY = 'agent-session.turn-revert.v1' as const
 
+// Why: a host advertising this serves `agentSession.turnUndoPreview` and `turnUndo`, to desktops and
+// phones; clients offer Undo only then.
+export const AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY = 'agent-session.turn-undo.v1' as const
+
 // Why: a host advertising this serves `agentSession.turnBehavior` and `agentSession.turnSource`; an
 // older one shows a turn's files and diffs as before. A phone may call only the first.
 export const AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY =
@@ -249,6 +253,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY,
   AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY,

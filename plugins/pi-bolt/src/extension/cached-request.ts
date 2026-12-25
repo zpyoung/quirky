@@ -10,14 +10,22 @@ const SAVED_FOR_EACH_RESENT = 2
 const FULL_WINDOW = 0.5
 const WORTH_MAKING_ROOM = 0.1
 
-/** What a request holds before and in each message, without the marks that move with the cache. */
+/** A part of a request as text, without the marks that move with the cache. */
+export function withoutCacheMarks(
+  value: unknown,
+  read: (part: unknown) => unknown = (part) => part
+): string {
+  const plain = (key: string, part: unknown) => (key === 'cache_control' ? undefined : read(part))
+  return JSON.stringify(value, plain) ?? ''
+}
+
+/** What a request holds before and in each message. */
 export function cachedParts(payload: unknown): string[] {
-  const messages = requestMessages(payload)
-  const plain = (value: unknown): string =>
-    JSON.stringify(value, (key, part: unknown) => (key === 'cache_control' ? undefined : part)) ??
-    ''
   const before = ['tools', 'system', 'instructions', 'systemInstruction', 'config', 'toolConfig']
-  return [before.map((name) => plain(member(payload, name))).join('\n'), ...messages.map(plain)]
+  return [
+    before.map((name) => withoutCacheMarks(member(payload, name))).join('\n'),
+    ...requestMessages(payload).map((message) => withoutCacheMarks(message))
+  ]
 }
 
 /** Whether a provider caches only up to marks. Then a change can cost the whole conversation, since

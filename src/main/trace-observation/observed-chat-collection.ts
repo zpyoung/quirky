@@ -2,11 +2,8 @@
 
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
-import {
-  TraceObservationError,
-  type TraceObservationService,
-  type TraceSessionCaller
-} from './trace-observation-service'
+import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
+import { TraceObservationError } from './trace-observation-error'
 
 export type ObservedChatSources = {
   /** Asked each time, because Observe can start after the chats do. */

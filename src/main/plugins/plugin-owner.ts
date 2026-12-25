@@ -28,7 +28,7 @@ import {
 } from '../../shared/plugins/plugin-consent-state'
 import type { Store } from '../persistence'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
-import { getTraceObservation } from '../trace-observation/trace-observation-startup'
+import { getTraceObservation } from '../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { requireHeimdallKernel } from '../runtime/rpc/methods/fork-heimdall/kernel-binding'

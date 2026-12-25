@@ -65,7 +65,7 @@ const states = (checklist) =>
 const openIds = ({ items }) => items.filter(({ status }) => status !== 'passed').map(({ id }) => id)
 
 /** The chat's row says exactly `expected`, so every surface that draws it does. */
-function rowSays(chat, expected) {
+export function rowSays(chat, expected) {
   return eventually(`a checklist row saying ${JSON.stringify(expected)}`, async () => {
     const row = await currentRow(chat)
     return row && JSON.stringify(states(row.checklist)) === JSON.stringify(expected) ? row : null

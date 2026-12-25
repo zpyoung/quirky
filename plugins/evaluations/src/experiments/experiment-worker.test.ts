@@ -1,25 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import type { Context } from '@quirky/plugin-sdk'
-import { preparePlugin } from '@quirky/plugin-sdk/test'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { z } from 'zod'
-import { smallCase } from '../contracts/dataset-fixture'
-import evaluations from '../worker'
+import { openRegisteredWorker, type RegisteredWorker } from '../contracts/registered-worker.fixture'
 import { planFile, statement } from './recorded-experiment.fixture'
 
-const PROJECT = 'project:shop'
 const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
-const { contributes } = z
-  .object({
-    contributes: z.object({
-      commands: z.array(z.object({ id: z.string() })),
-      events: z.array(z.object({ on: z.literal('pullRequest.observed') }))
-    })
-  })
-  .parse(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../quirky-plugin.json'), 'utf8')))
 const foldersSchema = z.object({
   folders: z.array(z.object({ workspaceId: z.string(), arm: z.string(), path: z.string() }))
 })
@@ -56,102 +42,31 @@ const experimentSchema = z.object({
     .nullable()
 })
 
-let profile: string
-let invoke: Awaited<ReturnType<typeof preparePlugin>>
-let context: Context
-const secrets = new Map<string, string>()
+let worker: RegisteredWorker
+beforeEach(async () => (worker = await openRegisteredWorker()))
+afterEach(() => worker.close())
 
-/** A new worker over the same database, as after a crash or an update. */
-async function startWorker() {
-  evaluations.dispose?.()
-  invoke = await preparePlugin(
-    evaluations,
-    contributes.commands.map(({ id }) => id),
-    contributes.events.map(({ on }) => on)
-  )
-}
-
-beforeEach(async () => {
-  profile = mkdtempSync(join(tmpdir(), 'evaluations-experiments-'))
-  secrets.clear()
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
-  context =
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: experiments on cases without a repository need only these host capabilities.
-    {
-      invocation: { kind: 'desktop', subject: 'owner', projectKeys: [PROJECT] },
-      profile: { directory: async () => ({ path: profile, generation: 'current' }) },
-      projects: {
-        catalog: async () => ({
-          approved: [PROJECT],
-          projects: [{ id: 'shop', displayName: 'Shop', sourceRepoIds: [] }],
-          folders: [],
-          worktrees: []
-        })
-      },
-      jobs: { checkpoint: async () => ({ ok: true }) },
-      requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
-      secrets: {
-        get: async (key: string) => ({ value: secrets.get(key) ?? null }),
-        set: async (key: string, value: string) => {
-          secrets.set(key, value)
-          return { ok: true }
-        }
-      }
-    } as unknown as Context
-  await startWorker()
-})
-afterEach(() => {
-  evaluations.dispose?.()
-  vi.useRealTimers()
-  rmSync(profile, { recursive: true, force: true })
-})
-
-const send = (command: string, input: Record<string, unknown>) =>
-  invoke(command, context, { projectKey: PROJECT, ...input })
+const send = (command: string, input: Record<string, unknown>) => worker.send(command, input)
 const act = async (input: Record<string, unknown>) => {
   const outcome = await send('experiments.act', input)
   expect(outcome).not.toHaveProperty('problem')
   return outcome
-}
-const upload = async (value: unknown) => {
-  const uploadId = `upload-${Math.random()}`
-  await send('datasets.upload', { uploadId, index: 0, text: JSON.stringify(value) })
-  return uploadId
 }
 const read = async (experimentId: string) =>
   experimentSchema.parse(await send('experiments.read', { view: 'experiment', experimentId }))
 const foldersOf = async (experimentId: string) =>
   foldersSchema.parse(await send('experiments.read', { view: 'folders', experimentId })).folders
 
-/** The host's job, each time a minute later. */
-async function tick() {
-  vi.setSystemTime(Date.now() + 60_000)
-  await send('work.tick', { lease: { jobId: 'evaluations.work', token: 'token' } })
-}
-
 async function freezeCases(families: readonly string[], partition = 'development') {
-  const caseKeys: string[] = []
-  for (const family of families) {
-    const added = await send('datasets.act', {
-      action: 'import',
-      uploadId: await upload(smallCase(family, 'defect'))
-    })
-    const { caseKey, revision } = z
-      .object({ caseKey: z.string(), revision: z.number() })
-      .parse(added)
-    caseKeys.push(caseKey)
-    await send('datasets.act', { action: 'verify', caseKey, revision })
-    await send('datasets.act', { action: 'admitted', caseKey, revision, note: 'Read it.' })
-  }
-  const partitions = Object.fromEntries(families.map((family) => [family, partition]))
-  await send('datasets.act', { action: 'freeze', partitions })
+  const caseKeys = await worker.admit(families)
+  await worker.freeze(Object.fromEntries(families.map((family) => [family, partition])))
   return caseKeys
 }
 
 async function approve(change: Record<string, unknown>) {
   const { experimentId } = z
     .object({ experimentId: z.string() })
-    .parse(await act({ action: 'add', uploadId: await upload(planFile(change)) }))
+    .parse(await act({ action: 'add', uploadId: await worker.upload(planFile(change)) }))
   const { preview } = await read(experimentId)
   expect(preview?.reasons).toEqual([])
   await act({ action: 'approve', experimentId, shownDigest: preview?.digest })
@@ -204,16 +119,16 @@ it('judges a cheaper candidate that breaks a check, one that changes nothing and
   await work(first)
   await act({ action: 'take-results', experimentId, results: [said(first)] })
   await work(others[0])
-  await startWorker()
-  await tick()
+  await worker.restart()
+  await worker.tick()
   expect((await foldersOf(experimentId)).map(({ workspaceId }) => workspaceId)).toEqual(
     others.map(({ workspaceId }) => workspaceId)
   )
   await makeAttempts(experimentId)
-  await tick()
-  await startWorker()
-  await tick()
-  await tick()
+  await worker.tick()
+  await worker.restart()
+  await worker.tick()
+  await worker.tick()
 
   const { experiment, results } = await read(experimentId)
   expect(experiment).toMatchObject({ state: 'finished', done: 32, folders: 0 })
@@ -243,8 +158,8 @@ it('puts settled verdicts into the trade-offs once, where a person names a candi
   })
   await makeAttempts(experimentId)
   expect(await send('frontiers.read', { view: 'list' })).toEqual({ count: 0, frontiers: [] })
-  await tick()
-  await tick()
+  await worker.tick()
+  await worker.tick()
   const { results } = await read(experimentId)
   expect(results?.candidates).toMatchObject([{ armId: 'careful', outcome: 'eligible' }])
   const frontierId = results?.frontierId
@@ -269,9 +184,9 @@ it('puts settled verdicts into the trade-offs once, where a person names a candi
   const name = { action: 'name-candidate', frontierId, digest: shown.digest, choice }
   expect(await send('frontiers.act', name)).toEqual({ ok: true })
 
-  await startWorker()
-  await tick()
-  await tick()
+  await worker.restart()
+  await worker.tick()
+  await worker.tick()
   const later = await frontier()
   expect(later.digest).toBe(shown.digest)
   expect(later.candidate).toEqual({ name: 'Careful prompt', namedBy: 'owner' })
@@ -293,8 +208,8 @@ it('says that a small sample decides nothing', async () => {
   const folders = await foldersOf(experimentId)
   await Promise.all(folders.map(work))
   await act({ action: 'take-results', experimentId, results: folders.map(said) })
-  await tick()
-  await tick()
+  await worker.tick()
+  await worker.tick()
   const { results } = await read(experimentId)
   expect(results?.candidates[0]).toMatchObject({
     outcome: 'inconclusive',
@@ -307,12 +222,9 @@ it('gives a paired device counts only, and lets nobody but the person at the com
   const experimentId = await approve({ constraints: ['check:right'] })
   await act({ action: 'open-folders', experimentId })
   const [{ workspaceId }] = await foldersOf(experimentId)
-  const { invocation } = context
-  if (!invocation) {
-    throw new Error('invocation_missing')
-  }
-  context = { ...context, invocation: { ...invocation, kind: 'paired-device' } }
-  expect(await send('experiments.read', { view: 'list' })).toEqual({
+  const ask = (command: string, input: Record<string, unknown>) =>
+    worker.send(command, input, 'paired-device')
+  expect(await ask('experiments.read', { view: 'list' })).toEqual({
     counts: { open: 1, ended: 0, folders: 2 }
   })
   for (const input of [
@@ -320,9 +232,9 @@ it('gives a paired device counts only, and lets nobody but the person at the com
     { view: 'folders', experimentId },
     { view: 'task', workspaceId }
   ]) {
-    await expect(send('experiments.read', input)).rejects.toThrow('scope_denied')
+    await expect(ask('experiments.read', input)).rejects.toThrow('scope_denied')
   }
-  await expect(send('experiments.act', { action: 'close-folder', workspaceId })).rejects.toThrow(
+  await expect(ask('experiments.act', { action: 'close-folder', workspaceId })).rejects.toThrow(
     'scope_denied'
   )
 }, 60_000)

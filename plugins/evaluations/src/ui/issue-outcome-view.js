@@ -357,7 +357,10 @@ function historySection({ issue, records, earlierRecords, links, charges, canMan
         ...(canManage
           ? [
               record.retracted
-                ? t('outcomes.retracted', { by: record.retracted.by, note: record.retracted.note })
+                ? t('outcomes.retracted', {
+                    by: values.person(record.retracted.by),
+                    note: record.retracted.note
+                  })
                 : button(`undo:${record.id}`, t('outcomes.retract'), undo(record.id))
             ]
           : [])

@@ -1,0 +1,58 @@
+[
+  {
+    "expect": [
+      "Edited by Pi",
+      "Undo",
+      "scripts/check-queue.mjs, new file",
+      "Changed during this turn"
+    ],
+    "capture": "finished-turn-phone-undo-card"
+  },
+  {
+    "tap": "Undo",
+    "expect": ["Undo Pi's edits to 1 of 2 files?", "Undo", "Cancel"],
+    "capture": "finished-turn-phone-undo-confirm"
+  },
+  {
+    "tap": "Undo",
+    "expect": ["Nothing was undone", "Check again", "Close"],
+    "capture": "finished-turn-phone-undo-refused"
+  },
+  {
+    "tap": "Check again",
+    "expect": ["Undo Pi's edits to 1 of 2 files?"]
+  },
+  {
+    "tap": "Undo",
+    "expect": [
+      "scripts/check-queue.mjs, undone",
+      "Pi's edits are undone in 1 of 2 files.",
+      "Changed during this turn"
+    ],
+    "absent": ["Nothing was undone"],
+    "capture": "finished-turn-phone-undone"
+  },
+  {
+    "expect": [
+      "The agent finished, but not everything has a current independent pass.",
+      "Stale: the result it had no longer applies"
+    ],
+    "expectScrolls": 4,
+    "capture": "finished-turn-phone-claim-warnings"
+  },
+  {
+    "expect": ["Agent reported", "Quirky observed", "Verified", "Since then"],
+    "expectScrolls": 4,
+    "capture": "finished-turn-phone-claim-statements"
+  },
+  {
+    "expect": [
+      "Cost and prompt reuse",
+      "Input: 2,000 tokens",
+      "Estimate from example-list 1: 0.0044 USD",
+      "Some usage wasn’t reported or collected, so these sums can be too low."
+    ],
+    "expectScrolls": 6,
+    "capture": "finished-turn-phone-cost"
+  }
+]
