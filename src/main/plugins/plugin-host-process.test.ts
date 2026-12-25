@@ -840,6 +840,10 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'resourceCatalog.list' },
       { invocationId: 4, method: 'resourceCatalog.read' },
       { eventId: 0, method: 'resourceCatalog.describe' },
+      // It may still list this one's saved views, as `captures.resolve` does.
+      { invocationId: 0, method: 'resourceViews.preview' },
+      { invocationId: 0, method: 'resourceViews.open' },
+      { eventId: 0, method: 'resourceViews.list' },
       { eventId: 0, method: 'liveResources.subscribe' },
       { invocationId: 1, method: 'liveResources.changed' },
       { method: 'liveResources.changed' },
