@@ -194,12 +194,3 @@ export type BehaviorPassage = z.infer<typeof passage>
 export type BehaviorPlace = z.infer<typeof place>
 export type BehaviorRisk = (typeof BEHAVIOR_RISKS)[number]
 export type BehaviorUnknown = (typeof BEHAVIOR_UNKNOWNS)[number]
-
-/** The lines a reviewer wants first: what the code does now, or what it did when it is gone. */
-export function leadingPassage(
-  { before, after }: BehaviorChange,
-  changedPaths: ReadonlySet<string>
-): BehaviorPassage | null {
-  const passages = [...(after?.passages ?? []), ...(before?.passages ?? [])]
-  return passages.find(({ path }) => changedPaths.has(path)) ?? passages[0] ?? null
-}

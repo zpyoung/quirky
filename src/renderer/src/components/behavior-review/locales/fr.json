@@ -1,0 +1,128 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "Limite de tentatives modifiée",
+        "retryConditionChanged": "Nouvelles tentatives selon une autre condition",
+        "retryDelayChanged": "Délai entre les tentatives modifié",
+        "retryAdded": "Nouvelles tentatives ajoutées",
+        "retryRemoved": "Nouvelles tentatives supprimées",
+        "catchRemoved": "Les erreurs ne sont plus interceptées",
+        "guardInverted": "Condition inversée",
+        "limitChanged": "Limite modifiée",
+        "guardRemoved": "Condition supprimée",
+        "guardAdded": "Condition ajoutée",
+        "guardChanged": "Condition modifiée",
+        "waitChanged": "Attente modifiée",
+        "writeAdded": "Écriture ajoutée",
+        "writeRemoved": "Écriture supprimée",
+        "targetChanged": "Appelle autre chose",
+        "orderChanged": "Ordre modifié",
+        "exitAdded": "Sortie anticipée ajoutée",
+        "exitRemoved": "Sortie anticipée supprimée",
+        "exitChanged": "Résultat modifié",
+        "catchAdded": "Les erreurs sont maintenant interceptées",
+        "callAdded": "Appel ajouté",
+        "callRemoved": "Appel supprimé",
+        "functionRemoved": "Fonction supprimée",
+        "functionAdded": "Fonction ajoutée",
+        "matchAmbiguous": "Fonction scindée ou fusionnée",
+        "stepMoved": "Étape déplacée",
+        "functionMoved": "Fonction déplacée",
+        "codeChanged": "Code modifié d’une façon que l’analyseur ne peut pas expliquer"
+      },
+      "risk": {
+        "sustainedPolling": "Cela pourrait se répéter tant que la condition est remplie",
+        "laterFailuresReachCallers": "Les échecs pourraient maintenant atteindre les appelants",
+        "callsCanOverlap": "Les appels pourraient maintenant se chevaucher",
+        "laterStepsCanStartFirst": "Les étapes suivantes pourraient commencer avant la fin de celle-ci",
+        "writeNewlyReachable": "Une écriture pourrait maintenant avoir lieu là où il n’y en avait pas",
+        "callCanBeSkipped": "Un appel pourrait maintenant être ignoré"
+      },
+      "unknown": {
+        "dynamicCall": "La cible d’un appel est décidée à l’exécution",
+        "ambiguousCall": "Un appel pourrait atteindre plusieurs endroits",
+        "unresolvedCall": "Un appel n’a pas pu être suivi",
+        "callbackMayNotRun": "Un rappel pourrait ne jamais s’exécuter",
+        "unmodeledCode": "Une partie de ce code n’a pas été analysée",
+        "limitSourceUnproven": "L’origine de la limite n’est pas claire",
+        "delaySourceUnproven": "L’origine du délai n’est pas claire",
+        "matchedBySimilarity": "Les deux versions ont été associées car elles se ressemblent",
+        "callersNotFound": "Aucun appelant n’a été trouvé",
+        "callersNotFollowed": "Tous les appelants n’ont pas été suivis"
+      },
+      "handling": {
+        "awaited": "Attend le résultat",
+        "joined": "Attend avec d’autres",
+        "returned": "Renvoie la promesse",
+        "detached": "N’attend pas le résultat"
+      },
+      "side": {
+        "limit": "Limite {{value}}",
+        "noLimit": "Aucune limite trouvée",
+        "delay": "Délai de {{ms}} ms",
+        "delayUpTo": "Délai jusqu’à {{ms}} ms",
+        "delayComputed": "Délai calculé",
+        "delayComputedMs": "Délai calculé, {{ms}} ms",
+        "runsWhen": "S’exécute quand {{conditions}}",
+        "always": "S’exécute à chaque fois",
+        "order": "Ordre : {{names}}",
+        "absent": "Absent"
+      },
+      "list": {
+        "title": "Changements de comportement",
+        "before": "Avant",
+        "after": "Après",
+        "startedBy": "Déclenché par",
+        "couldFollow": "Conséquence possible",
+        "unclear": "Incertain",
+        "tests": "Tests",
+        "testsNote": "Ces tests appellent ce code. Cette revue ne les a pas exécutés.",
+        "high": "Probablement le plus important",
+        "place": "{{symbol}} dans {{path}}",
+        "showChange": "Voir la modification",
+        "showNamed": "Voir la modification : {{change}}, {{place}}",
+        "openTest": "Ouvrir le test {{path}}",
+        "reverted": "Annulé après cette modification",
+        "showAll": "Tout afficher ({{count}})"
+      },
+      "panel": {
+        "countOne": "{{count}} changement de comportement",
+        "countMany": "{{count}} changements de comportement",
+        "none": "Aucun changement de comportement trouvé. Cela ne prouve pas que rien n’a changé.",
+        "check": "Vérifier le comportement",
+        "checkAgain": "Vérifier à nouveau",
+        "comparing": "Comparaison du comportement",
+        "comparingProgress": "Comparaison du comportement, {{done}} fichiers sur {{total}}",
+        "omittedOne": "{{count}} autre modification n’est pas affichée.",
+        "omittedMany": "{{count}} autres modifications ne sont pas affichées.",
+        "notComparedOne": "{{count}} fichier modifié n’a pas pu être comparé.",
+        "notComparedMany": "{{count}} fichiers modifiés n’ont pas pu être comparés.",
+        "partial": "Une partie du code n’a pas pu être comparée.",
+        "within": "Seul {{folder}} a été comparé, car l’espace de travail est trop volumineux.",
+        "captures": "Il s’agit de deux captures enregistrées, du {{before}} et du {{after}}. Elles peuvent inclure d’autres modifications.",
+        "showing": "Affichage de {{path}}, ligne {{line}}"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence ne peut pas lire ce projet. Donnez-lui accès dans les réglages pour voir les changements de comportement.",
+        "analyzerOutdated": "Mettez à jour Code Intelligence pour voir les changements de comportement.",
+        "versionsGone": "Les changements de comportement ne peuvent pas être affichés, car il n’y a aucun instantané à comparer.",
+        "noVersions": "Les changements de comportement ne peuvent pas être affichés, car ce dossier n’a pas été capturé avant et après.",
+        "remote": "Les changements de comportement ne peuvent pas être affichés pour des fichiers situés sur un autre ordinateur.",
+        "tooLarge": "Cet espace de travail est trop volumineux pour comparer le comportement.",
+        "failed": "Impossible de comparer le comportement."
+      },
+      "source": {
+        "before": "Source avant : {{path}}",
+        "after": "Source après : {{path}}",
+        "loading": "Chargement de la source",
+        "gone": "Cette source ne peut pas être affichée."
+      },
+      "turn": {
+        "attribution": "Voici ce qui a changé pendant le tour. Cela n’indique pas qui a fait chaque modification.",
+        "namedOnly": "Seuls les fichiers cités par les outils d’édition sont inclus. Cela n’indique pas qui a fait chaque modification.",
+        "someReverted": "Certaines modifications de ce tour ont été annulées."
+      }
+    }
+  }
+}

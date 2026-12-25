@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { BehaviorReviewSchema, leadingPassage, type BehaviorReview } from './behavior-review'
+import { BehaviorReviewSchema, type BehaviorReview } from './behavior-review'
 import {
   behaviorReviewSummary,
   behaviorSideText,
@@ -69,18 +69,4 @@ it('tells a side by what differs from the other one', () => {
   expect(changed && behaviorSideText(changed, 'after', ENGLISH_BEHAVIOR_WORDS)).toBe(
     'Doesn’t wait for the result'
   )
-})
-
-it('leads to a changed file before one that only explains the change', () => {
-  const passage = (side: string, path: string) => ({ side, path, line: 1, endLine: 1 })
-  const [moved] = review({
-    changes: [
-      change({
-        before: { conditions: [], passages: [passage('before', 'changed.ts')] },
-        after: { conditions: [], passages: [passage('after', 'config.ts')] }
-      })
-    ]
-  }).changes
-  expect(moved && leadingPassage(moved, new Set(['changed.ts']))?.path).toBe('changed.ts')
-  expect(moved && leadingPassage(moved, new Set())?.path).toBe('config.ts')
 })

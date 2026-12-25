@@ -38,6 +38,8 @@ export type ChatTurnEnv = {
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
   /** The host serves `agentSession.turnDiff` and `agentSession.fork`. */
   hostServesV1ChatMethods: boolean
+  /** The turn with the newest Changes card, the one whose behavior is compared without asking. */
+  newestChangesTurnId?: string | null
   fork?: ChatForkActions
   /** Lets an Agents card report when it is on screen, so the agent dock can step aside. */
   watchAgentsCard?: AgentsCardWatch

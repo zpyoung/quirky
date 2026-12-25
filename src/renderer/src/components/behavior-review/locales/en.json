@@ -1,0 +1,128 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "Retry limit changed",
+        "retryConditionChanged": "Retries under another condition",
+        "retryDelayChanged": "Retry delay changed",
+        "retryAdded": "Retries added",
+        "retryRemoved": "Retries removed",
+        "catchRemoved": "Errors no longer caught",
+        "guardInverted": "Condition reversed",
+        "limitChanged": "Limit changed",
+        "guardRemoved": "Condition removed",
+        "guardAdded": "Condition added",
+        "guardChanged": "Condition changed",
+        "waitChanged": "Waiting changed",
+        "writeAdded": "Write added",
+        "writeRemoved": "Write removed",
+        "targetChanged": "Calls something else",
+        "orderChanged": "Order changed",
+        "exitAdded": "Early exit added",
+        "exitRemoved": "Early exit removed",
+        "exitChanged": "Result changed",
+        "catchAdded": "Errors now caught",
+        "callAdded": "Call added",
+        "callRemoved": "Call removed",
+        "functionRemoved": "Function removed",
+        "functionAdded": "Function added",
+        "matchAmbiguous": "Function split or merged",
+        "stepMoved": "Step moved",
+        "functionMoved": "Function moved",
+        "codeChanged": "Code changed in a way the analyzer can’t explain"
+      },
+      "risk": {
+        "sustainedPolling": "It could keep repeating for as long as its condition holds",
+        "laterFailuresReachCallers": "Failures could now reach its callers",
+        "callsCanOverlap": "Calls could now overlap",
+        "laterStepsCanStartFirst": "Later steps could start before this one ends",
+        "writeNewlyReachable": "A write could now happen where it didn’t before",
+        "callCanBeSkipped": "A call could now be skipped"
+      },
+      "unknown": {
+        "dynamicCall": "What a call reaches is decided while it runs",
+        "ambiguousCall": "A call could reach more than one place",
+        "unresolvedCall": "A call couldn’t be followed",
+        "callbackMayNotRun": "A callback may never run",
+        "unmodeledCode": "Some of this code wasn’t analyzed",
+        "limitSourceUnproven": "Where the limit comes from isn’t clear",
+        "delaySourceUnproven": "Where the delay comes from isn’t clear",
+        "matchedBySimilarity": "The two versions were matched because they look alike",
+        "callersNotFound": "Nothing that calls this was found",
+        "callersNotFollowed": "Not every caller was followed"
+      },
+      "handling": {
+        "awaited": "Waits for the result",
+        "joined": "Waits together with others",
+        "returned": "Returns the promise",
+        "detached": "Doesn’t wait for the result"
+      },
+      "side": {
+        "limit": "Limit {{value}}",
+        "noLimit": "No limit found",
+        "delay": "Delay {{ms}} ms",
+        "delayUpTo": "Delay up to {{ms}} ms",
+        "delayComputed": "Computed delay",
+        "delayComputedMs": "Computed delay, {{ms}} ms",
+        "runsWhen": "Runs when {{conditions}}",
+        "always": "Runs every time",
+        "order": "Order: {{names}}",
+        "absent": "Not there"
+      },
+      "list": {
+        "title": "Behavioral changes",
+        "before": "Before",
+        "after": "After",
+        "startedBy": "Started by",
+        "couldFollow": "Could follow",
+        "unclear": "Unclear",
+        "tests": "Tests",
+        "testsNote": "These tests call this code. This review didn’t run them.",
+        "high": "Likely to matter most",
+        "place": "{{symbol}} in {{path}}",
+        "showChange": "Show change",
+        "showNamed": "Show change: {{change}}, {{place}}",
+        "openTest": "Open test {{path}}",
+        "reverted": "Reverted after this change was made",
+        "showAll": "Show all {{count}}"
+      },
+      "panel": {
+        "countOne": "{{count}} behavioral change",
+        "countMany": "{{count}} behavioral changes",
+        "none": "No behavioral changes were found. This doesn’t prove that nothing changed.",
+        "check": "Check behavior",
+        "checkAgain": "Check again",
+        "comparing": "Comparing behavior",
+        "comparingProgress": "Comparing behavior, {{done}} of {{total}} files",
+        "omittedOne": "{{count}} more change isn’t listed.",
+        "omittedMany": "{{count}} more changes aren’t listed.",
+        "notComparedOne": "{{count}} changed file couldn’t be compared.",
+        "notComparedMany": "{{count}} changed files couldn’t be compared.",
+        "partial": "Part of the code couldn’t be compared.",
+        "within": "Only {{folder}} was compared, because the workspace is too large.",
+        "captures": "These are two saved captures, from {{before}} and {{after}}. They can include other edits.",
+        "showing": "Showing {{path}}, line {{line}}"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence can’t read this project. Give it access in Settings to see behavioral changes.",
+        "analyzerOutdated": "Update Code Intelligence to see behavioral changes.",
+        "versionsGone": "Behavioral changes can’t be shown because there are no snapshots to compare.",
+        "noVersions": "Behavioral changes can’t be shown because this folder wasn’t captured both before and after.",
+        "remote": "Behavioral changes can’t be shown for files on another computer.",
+        "tooLarge": "This workspace is too large to compare behavior.",
+        "failed": "Couldn’t compare behavior."
+      },
+      "source": {
+        "before": "Source before: {{path}}",
+        "after": "Source after: {{path}}",
+        "loading": "Loading source",
+        "gone": "This source can’t be shown."
+      },
+      "turn": {
+        "attribution": "This is what changed during the turn. It doesn’t show who made each change.",
+        "namedOnly": "Only files that edit tools named are included. This doesn’t show who made each change.",
+        "someReverted": "Some changes from this turn were reverted."
+      }
+    }
+  }
+}

@@ -55,7 +55,8 @@ export function useChatViewTurnEnv(
     liveAgent,
     onForked,
     onReply,
-    consult
+    consult,
+    newestChangesTurnId
   } = supplied
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
@@ -98,11 +99,13 @@ export function useChatViewTurnEnv(
       harnessCapabilities,
       onForked,
       onReply,
-      consult
+      consult,
+      newestChangesTurnId
     }),
     [
       liveAgent,
       consult,
+      newestChangesTurnId,
       watchAgentsCard,
       answerableAskIds,
       hostSent,
