@@ -12,8 +12,14 @@ export type ContextRequestReport = {
   windowTokens: number | null
   conversationTokens: number | null
   entries: { id: string; revision: string; count: number }[]
-  parts: { system: number; tools: number; conversation: number; pinned: number }
-  tools: number
+  /** Null for a part that couldn't be told apart in this provider's format. */
+  parts: {
+    system: number | null
+    tools: number | null
+    conversation: number | null
+    pinned: number
+  }
+  tools: number | null
   projectFiles: { name: string; tokens: number; sent: boolean }[]
 }
 

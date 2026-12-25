@@ -3,6 +3,7 @@ import {
   type ContextRequestReport,
   type PiRunFacts
 } from '@quirky/plugin-sdk/harness-bridge'
+import { requestParts } from './request-parts'
 
 const FIRST_ANSWER_MS = 5_000
 const ANSWER_MS = 2_000
@@ -11,6 +12,8 @@ type Effective = { text: string | null; entries: { id: string; revision: string 
 type ProjectFile = { name: string; content: string }
 
 const estimatedTokens = (length: number): number => Math.ceil(length / 4)
+const estimatedPart = (length: number | null): number | null =>
+  length === null ? null : estimatedTokens(length)
 
 /** Every text in a request body, whatever the provider's shape. */
 function textsIn(value: unknown, found: string[] = []): string[] {
@@ -23,9 +26,6 @@ function textsIn(value: unknown, found: string[] = []): string[] {
   }
   return found
 }
-
-const lengthOf = (value: unknown): number =>
-  value === undefined ? 0 : JSON.stringify(value).length
 
 function occurrences(texts: readonly string[], part: string): number {
   return texts.reduce((count, text) => count + text.split(part).length - 1, 0)
@@ -58,7 +58,6 @@ async function readRequest(
     run: PiRunFacts
   }
 ): Promise<ContextRequestReport> {
-  const body: Record<string, unknown> = { ...(typeof payload === 'object' ? payload : {}) }
   const texts = textsIn(payload)
   const { text, entries } = effective
   // Read back from the request, not from what was handed over.
@@ -66,9 +65,7 @@ async function readRequest(
     .map((part) => /<quirky-context>[\s\S]*?<\/quirky-context>/.exec(part)?.[0])
     .find((part) => part !== undefined)
   const copies = text === null ? 0 : occurrences(texts, text)
-  const { system, systemInstruction, instructions, tools } = body
-  const systemLength = lengthOf(system ?? systemInstruction ?? instructions)
-  const toolsLength = lengthOf(tools)
+  const { system, tools, toolCount, conversation } = requestParts(payload)
   const pinnedLength = (text?.length ?? 0) * copies
   return {
     at: Date.now(),
@@ -83,14 +80,12 @@ async function readRequest(
       count: occurrences(texts, `<quirky-entry id="${id}" revision="${revision}"`)
     })),
     parts: {
-      system: estimatedTokens(systemLength),
-      tools: estimatedTokens(toolsLength),
-      conversation: estimatedTokens(
-        Math.max(0, lengthOf(payload) - systemLength - toolsLength - pinnedLength)
-      ),
+      system: estimatedPart(system),
+      tools: estimatedPart(tools),
+      conversation: estimatedPart(conversation && Math.max(0, conversation - pinnedLength)),
       pinned: estimatedTokens(pinnedLength)
     },
-    tools: Array.isArray(tools) ? tools.length : 0,
+    tools: toolCount,
     projectFiles: files.slice(0, 64).map(({ name, content }) => ({
       name: name.slice(0, 400),
       tokens: estimatedTokens(content.length),
