@@ -1,7 +1,6 @@
 import type { RaceBinding, RaceWorkerState } from '../../shared/fork-loops/loop-race'
 import { submissionOf } from '../../shared/fork-loops/loop-race-results'
 import { composeRacePrompt } from '../../shared/fork-loops/loop-race-prompt'
-import { gitConfigEnv } from '../native-chat/checkpoints/git-checkpoint-env'
 import { errorMessage, LoopPromptOutcomeUnknownError } from './loop-agent-session'
 import { sourceKeyOf } from './loop-attempt-spending'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
@@ -25,6 +24,7 @@ import { observeWithinLimit } from './loop-turn-limit'
 import { workspaceInput } from './loop-workspace-input'
 
 const MINUTE_MS = 60_000
+const NO_TIME_TO_START = 'its time was used up before it could start'
 const UNUSABLE_REMOTE = 'file:///quirky-race-workers-do-not-push/'
 
 export type RaceWorkerDeps = {
@@ -53,9 +53,12 @@ type WorkerContext = {
   signal: AbortSignal
 }
 
-/** Sends every push of a worker to an address that can't take one. It stops an accident, not a will. */
-function withoutPush(): NodeJS.ProcessEnv {
-  return gitConfigEnv({}, `url.${UNUSABLE_REMOTE}.pushInsteadOf`, '')
+/**
+ * Sends every push of a worker to an address that can't take one. It stops an accident, not a will.
+ * Some agents drop variables named KEY, and git refuses to run with half of `GIT_CONFIG_COUNT`.
+ */
+function withoutPush(): Record<string, string> {
+  return { GIT_CONFIG_PARAMETERS: `'url.${UNUSABLE_REMOTE}.pushInsteadOf='` }
 }
 
 /** Runs one worker, from its worktree to its saved files. Each step is stored before it happens. */
@@ -121,14 +124,16 @@ export class RaceWorkerRun {
     this.move('launching')
     try {
       this.session = await sessions.open({
+        loop,
         approach: this.worker.asked,
         worktreeId: workspace.worktreeId,
         title: `${loop.name}: worker ${this.worker.lane}`,
         env: withoutPush(),
-        signal
+        signal: endingAfter(this.timeLeftMs(), signal)
       })
     } catch (error) {
-      this.giveUp(signal.aborted ? null : errorMessage(error))
+      const isOverdue = this.timeLeftMs() <= 0
+      this.giveUp(signal.aborted ? null : isOverdue ? NO_TIME_TO_START : errorMessage(error))
       if (await sessions.closeIn(workspace.worktreeId, null).catch(() => false)) {
         await close()
       } else {
@@ -152,7 +157,7 @@ export class RaceWorkerRun {
     if (refused) {
       const isStopped = await session.stop()
       if (signal.aborted || isOverdue) {
-        this.giveUp(isOverdue ? 'its time was used up before it could start' : null)
+        this.giveUp(isOverdue ? NO_TIME_TO_START : null)
       } else {
         this.move('cancelled', {
           reason: `the budget refused it: ${refused.reason}`,
@@ -167,10 +172,15 @@ export class RaceWorkerRun {
       return false
     }
     try {
-      await session.send(composeRacePrompt({ body: start.prompt, hint: this.worker.asked.hint }))
+      await session.send(
+        composeRacePrompt({ body: start.prompt, hint: this.worker.asked.hint }),
+        endingAfter(this.timeLeftMs(), signal)
+      )
     } catch (error) {
       if (!(error instanceof LoopPromptOutcomeUnknownError)) {
-        return this.failUnsent(session, workspace, errorMessage(error))
+        const isLate = this.timeLeftMs() <= 0
+        const reason = isLate ? 'its time was used up before its prompt' : errorMessage(error)
+        return this.failUnsent(session, workspace, signal.aborted ? null : reason)
       }
       return this.end(session, workspace, `the prompt may not have arrived: ${error.message}`)
     }
@@ -199,14 +209,11 @@ export class RaceWorkerRun {
   private async failUnsent(
     session: RaceSession,
     { marker }: OpenedRaceWorkspace,
-    reason: string
+    reason: string | null
   ): Promise<false> {
     const { loop, race } = this.ctx
     const isStopped = await session.stop()
-    this.deps.ledger.atomically(() => {
-      this.deps.ledger.release(loop.id, this.worker.opId, this.elapsedMs())
-      this.move('failed', { reason, endedAt: this.deps.now(), activeMs: this.elapsedMs() })
-    })
+    this.giveUp(reason)
     if (isStopped) {
       await this.deps.workspaces.closeMarked(loop, race.id, marker)
     } else {

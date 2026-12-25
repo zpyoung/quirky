@@ -54,6 +54,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   setupOnly?: boolean
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
+  /** Main-internal: whoever creates it works in it alone, so no default tab and no shell opens. */
+  opensNoTabs?: true
   createdWithAgent?: TuiAgent
   /** Transient intent: this create will be followed by an agent chat surface. */
   promisedAgentChat?: boolean

@@ -97,6 +97,14 @@ function launchArguments(
   }
 }
 
+/** What the loop's own agent runs with, in whichever of its two ways it may do less. */
+export function ownPermission(
+  { agent, launchOverrides }: Pick<StoredLoop, 'agent' | 'launchOverrides'>,
+  settings: AgentStartupSettings
+): string | null {
+  return permissionOf(agent, launchOverrides, settings, 'lower')
+}
+
 function permissionOf(
   agent: TuiAgent,
   overrides: AgentLaunchOverrides | null,
@@ -150,7 +158,7 @@ export async function loopAgentMembers(
   const installed = await sources.detectInstalled(loop.worktreeId).catch(() => null)
   const main = {
     agent: loop.agent,
-    permission: permissionOf(loop.agent, loop.launchOverrides, settings, 'lower')
+    permission: ownPermission(loop, settings)
   }
   const isIn = (bindings: readonly LoopSessionBinding[] = [], binding: LoopSessionBinding) =>
     bindings.some((other) => structuralValuesEqual(other, binding))

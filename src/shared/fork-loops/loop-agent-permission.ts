@@ -39,6 +39,20 @@ export function launchedPermission(
   return counts === 'lower' ? lower : higher
 }
 
+function isSameFamily(agent: TuiAgent, other: TuiAgent): boolean {
+  return agent === other || (isClaude(agent) && isClaude(other))
+}
+
+/** The mode in which `agent` may do what `main` may; undefined when their modes don't compare. */
+export function modeLike(
+  main: { agent: TuiAgent; permission: string | null },
+  agent: TuiAgent
+): string | undefined {
+  return isSameFamily(main.agent, agent)
+    ? namedModes(agent).find((mode) => mode === main.permission)
+    : undefined
+}
+
 /** Why an agent may not replace `main`: it could do more, or nothing says whether it could. */
 export function permissionProblem(
   main: { agent: TuiAgent; permission: string | null },
@@ -64,7 +78,7 @@ export function permissionProblem(
   if (wanted === -1) {
     return 'permissions-unknown'
   }
-  if (main.agent === member.agent || (isClaude(main.agent) && isClaude(member.agent))) {
+  if (isSameFamily(main.agent, member.agent)) {
     const allowed = modes.indexOf(main.permission)
     return allowed === -1 ? 'permissions-unknown' : wanted > allowed ? 'more-permissions' : null
   }

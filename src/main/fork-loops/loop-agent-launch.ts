@@ -7,8 +7,9 @@ import type { StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
 
 /** Launches through `createTerminal` with no `rendererBacked`, which the runtime builds as a background terminal. */
-function backgroundAgentLauncher(
-  runtime: LoopDriverRuntime
+export function backgroundAgentLauncher(
+  runtime: LoopDriverRuntime,
+  env?: Record<string, string>
 ): AgentRelaunchRuntime['launchAgentTerminal'] {
   if (!('createTerminal' in runtime) || typeof runtime.createTerminal !== 'function') {
     return undefined
@@ -27,7 +28,8 @@ function backgroundAgentLauncher(
               ...(optionValues !== undefined ? { optionValues } : {})
             }
           }
-        : {})
+        : {}),
+      ...(env ? { accountEnv: env } : {})
     })
   }
 }

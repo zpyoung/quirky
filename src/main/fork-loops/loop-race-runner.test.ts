@@ -368,6 +368,32 @@ describe('a race of competing approaches', () => {
     expect(world.agents.some(({ isAlive }) => isAlive)).toBe(false)
   })
 
+  it('gives up on an agent that is not ready within the time of its worker', async () => {
+    const world = createRaceWorld({
+      files: FILES,
+      scripts: [scores(40), scores(60)],
+      config: { adaptive: scoring },
+      race: { workerMinutes: 10, waves: 2 },
+      setup: (root) => {
+        world.skippedMs += /-w1-\w+$/.test(root) ? 10 * 60_000 - 1500 : 0
+      }
+    })
+    const host = connect(world)
+    const { open } = host.sessions
+    host.sessions.open = async (args) => {
+      if (args.title.endsWith('worker 1')) {
+        await new Promise((resolve) => args.signal.addEventListener('abort', resolve))
+        throw new Error('it was stopped while starting')
+      }
+      return open(args)
+    }
+    const race = await host.race()
+    expect(host.workers(race.id)).toMatchObject([
+      { state: 'failed', reason: 'its time was used up before it could start' },
+      { state: 'checked' }
+    ])
+  })
+
   it('builds the next wave on the best checked result only', async () => {
     const found: string[] = []
     const improveBy =

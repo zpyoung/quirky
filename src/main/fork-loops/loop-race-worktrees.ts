@@ -1,5 +1,9 @@
+import { basename } from 'node:path'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import type { Repo } from '../../shared/repo-types'
+import type { SetupRunPolicy } from '../../shared/quirky-yaml-hook-types'
+import { getEffectiveSetupRunPolicy } from '../effective-hook-config'
 import { errorMessage } from './loop-agent-session'
 import type { RaceSetupOutcome } from './loop-race-records'
 
@@ -40,7 +44,7 @@ type CreatedWorktree = Pick<
 /** The part of the host's runtime that makes and removes worktrees. */
 export type RaceWorktreeRuntime = Pick<
   QuirkyRuntimeService,
-  'removeManagedWorktree' | 'waitForSetupTerminalCompletion'
+  'removeManagedWorktree' | 'forceDeletePreservedBranch' | 'waitForSetupTerminalCompletion'
 > & {
   createManagedWorktree(
     args: Parameters<QuirkyRuntimeService['createManagedWorktree']>[0]
@@ -49,6 +53,51 @@ export type RaceWorktreeRuntime = Pick<
     repoSelector: string,
     limit: number
   ): Promise<{ worktrees: { id: string; path: string; comment: string }[] }>
+}
+
+/** Shown with the worktree wherever it is listed, until it is removed. */
+const COMMENT = 'Quirky made this worktree for a race and removes it afterwards.'
+
+export function raceComment(marker: string): string {
+  return `${COMMENT}\n${marker}`
+}
+
+/** Empty for a comment somebody wrote or changed. */
+function markerIn(comment: string): string {
+  const [text, marker = '', ...rest] = comment.split('\n')
+  return text === COMMENT && rest.length === 0 ? marker : ''
+}
+
+/**
+ * Removing a worktree keeps a branch with commits of its own, and here that is every one, because it
+ * starts from a commit of the loop's unsaved files.
+ */
+async function deleteOwnBranch(
+  runtime: Pick<RaceWorktreeRuntime, 'forceDeletePreservedBranch'>,
+  worktreeId: string,
+  { branchName, head }: { branchName: string; head?: string }
+): Promise<void> {
+  const isOwn = branchName.split('/').at(-1) === basename(worktreeId)
+  if (!isOwn || !head) {
+    return
+  }
+  try {
+    await runtime.forceDeletePreservedBranch(`id:${worktreeId}`, branchName, head)
+  } catch (error) {
+    console.warn('[loops] could not delete the branch of a race worktree:', errorMessage(error))
+  }
+}
+
+/** Whether a new worktree of the loop's repository runs its setup, exactly as the create decides it. */
+export function setupPolicyIn(
+  repos: { getRepo(id: string): Repo | undefined },
+  worktreeId: string
+): SetupRunPolicy {
+  const repo = repos.getRepo(getRepoIdFromWorktreeId(worktreeId))
+  if (!repo) {
+    throw new Error("This host doesn't know the loop's repository")
+  }
+  return getEffectiveSetupRunPolicy(repo)
 }
 
 async function setupResult(
@@ -93,7 +142,7 @@ export function createRaceWorktrees(runtime: RaceWorktreeRuntime): RaceWorktrees
         repoSelector: `id:${getRepoIdFromWorktreeId(parentWorktreeId)}`,
         name,
         baseBranch: commit,
-        comment: marker,
+        comment: raceComment(marker),
         displayName,
         displayNameKind: 'user',
         runHooks: false,
@@ -101,8 +150,10 @@ export function createRaceWorktrees(runtime: RaceWorktreeRuntime): RaceWorktrees
         setupDecision: 'inherit',
         awaitTerminalProvisioning: true,
         observeSetupCompletion: true,
+        // the commands of default tabs would run once per worker, and could change its files
+        opensNoTabs: true,
         activate: false,
-        lineage: { parentWorktree: `id:${parentWorktreeId}`, comment: marker }
+        lineage: { parentWorktree: `id:${parentWorktreeId}` }
       })
       return {
         worktreeId: created.worktree.id,
@@ -116,16 +167,29 @@ export function createRaceWorktrees(runtime: RaceWorktreeRuntime): RaceWorktrees
         `id:${getRepoIdFromWorktreeId(parentWorktreeId)}`,
         Number.MAX_SAFE_INTEGER
       )
-      return worktrees.map(({ id, path, comment }) => ({ worktreeId: id, path, marker: comment }))
+      return worktrees.map(({ id, path, comment }) => ({
+        worktreeId: id,
+        path,
+        marker: markerIn(comment)
+      }))
     },
     remove: async (worktreeId) => {
       try {
         // forced because its files are saved by now, and without the owner's archive script
-        const { removing } = await runtime.removeManagedWorktree(`id:${worktreeId}`, {
-          force: true,
-          waitForBackgroundRemoval: true
-        })
-        return removing ? 'pending' : 'removed'
+        const { removing, preservedBranch } = await runtime.removeManagedWorktree(
+          `id:${worktreeId}`,
+          {
+            force: true,
+            waitForBackgroundRemoval: true
+          }
+        )
+        if (removing) {
+          return 'pending'
+        }
+        if (preservedBranch) {
+          await deleteOwnBranch(runtime, worktreeId, preservedBranch)
+        }
+        return 'removed'
       } catch (error) {
         return { kept: `it could not be removed: ${errorMessage(error)}` }
       }

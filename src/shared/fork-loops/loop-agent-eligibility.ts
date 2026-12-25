@@ -99,3 +99,23 @@ export function poolMemberEligibility({
         notes: member.model !== undefined && !facts.isModelConfirmed ? ['model-not-confirmed'] : []
       }
 }
+
+const INELIGIBLE_TEXT: Record<AgentIneligibleReason, string> = {
+  'not-installed': "it isn't installed on this host",
+  'install-unknown': "this host couldn't tell whether it is installed",
+  'turned-off': 'it is turned off in Settings',
+  'model-not-accepted': "it can't be started on this model",
+  'effort-not-accepted': "it can't be started with this effort",
+  'more-permissions': "it would have more permissions than the loop's own agent",
+  'permissions-unknown': "its permissions can't be compared with those of the loop's own agent",
+  'cost-unmeasured': "its cost can't be measured, and the loop has a cost limit",
+  'usage-limit': 'it has reached its usage limit',
+  'failed-to-start': "it didn't start the last time"
+}
+
+/** For records and refusals the host writes; null for an agent that may work. */
+export function ineligibleText(eligibility: PoolMemberEligibility): string | null {
+  return eligibility.eligible
+    ? null
+    : eligibility.reasons.map((reason) => INELIGIBLE_TEXT[reason]).join('; ')
+}

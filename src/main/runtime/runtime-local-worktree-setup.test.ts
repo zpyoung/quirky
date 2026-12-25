@@ -1,16 +1,20 @@
 import { createHash } from 'node:crypto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
+import type { QuirkyHooks } from '../../shared/quirky-yaml-hook-types'
+import { getSetupTrustContent } from '../../shared/quirky-hook-setup-config'
 import { getDefaultRepoHookSettings } from '../../shared/constants'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 
 const setupCommand = 'pnpm install'
-const approvedSetupHash = createHash('sha256').update(setupCommand).digest('hex')
 
+const sha256 = (content: string): string => createHash('sha256').update(content).digest('hex')
+const approvedSetupHash = sha256(setupCommand)
 const runResolvedHook = vi.hoisted(() => vi.fn())
+const hooks: QuirkyHooks = { scripts: { setup: setupCommand } }
 
 vi.mock('../hooks', () => ({
-  loadHooks: () => ({ scripts: { setup: setupCommand } }),
+  loadHooks: () => hooks,
   runResolvedHook
 }))
 
@@ -26,7 +30,10 @@ const askRepo: Repo = {
 }
 
 function prepare(
-  request: Pick<RuntimeManagedWorktreeCreateArgs, 'setupDecision' | 'approvedSetupHash'> = {}
+  request: Pick<
+    RuntimeManagedWorktreeCreateArgs,
+    'setupDecision' | 'approvedSetupHash' | 'opensNoTabs'
+  > = {}
 ) {
   return prepareRuntimeLocalWorktreeSetup({
     request: { repoSelector: 'repo-1', name: 'app', ...request },
@@ -62,7 +69,7 @@ describe('runtime create setup for a hook the new branch added', () => {
   })
 
   it('returns the changed commands for review without running them', async () => {
-    const oldHash = createHash('sha256').update('npm install').digest('hex')
+    const oldHash = sha256('npm install')
     const result = await prepare({ setupDecision: 'run', approvedSetupHash: oldHash })
 
     expect(result.setupTrustMismatch).toEqual({
@@ -71,6 +78,22 @@ describe('runtime create setup for a hook the new branch added', () => {
     })
     expect(result.shouldRunSetup).toBe(false)
     expect(runResolvedHook).not.toHaveBeenCalled()
+  })
+
+  it('runs the setup without the default tabs for a caller that works in it alone', async () => {
+    hooks.defaultTabs = [{ title: 'Server', command: 'pnpm dev' }]
+    onTestFinished(() => {
+      delete hooks.defaultTabs
+    })
+    const approved = {
+      setupDecision: 'run',
+      approvedSetupHash: sha256(getSetupTrustContent(hooks))
+    } as const
+    expect((await prepare(approved)).defaultTabs).toMatchObject({ runCommands: true })
+
+    const result = await prepare({ ...approved, opensNoTabs: true })
+    expect(result.shouldRunSetup).toBe(true)
+    expect(result.defaultTabs).toBeUndefined()
   })
 
   it('runs the approved command when the caller decided to', async () => {

@@ -80,12 +80,13 @@ async function workspaceFacts({ kind, runGit, workspacePath }: LoopWorkspaceTarg
 
 async function unavailableAgents(
   sessions: Pick<RaceSessions, 'refusal'>,
+  loop: StoredLoop,
   { approaches }: LoopRaceConfig
 ): Promise<{ agent: string; reason: string }[]> {
   const answers = await Promise.all(
     approaches.map(async (approach) => ({
       agent: approach.agent,
-      reason: await sessions.refusal(approach)
+      reason: await sessions.refusal(loop, approach)
     }))
   )
   return answers.flatMap(({ agent, reason }) => (reason === null ? [] : [{ agent, reason }]))
@@ -128,7 +129,7 @@ export async function raceRefusalFor(
     effects: deps.checkpointStore
       .listEffects(loop.id)
       .filter(({ description }) => !description.startsWith(RACE_BRANCH_EFFECT)),
-    unavailableAgents: config ? await unavailableAgents(deps.sessions, config) : [],
+    unavailableAgents: config ? await unavailableAgents(deps.sessions, loop, config) : [],
     budget: config
       ? (deps.ledger.raceRefusal(loop, { raceId: request.raceId, race: config })?.refusal ?? null)
       : null

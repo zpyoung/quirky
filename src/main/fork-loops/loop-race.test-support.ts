@@ -314,8 +314,8 @@ export function connect(
   const runtime: RaceWorktreeRuntime = {
     createManagedWorktree: async ({ name, baseBranch = '', comment = '' }) => {
       database.assertAlive()
-      const id = `repo-1::${name}`
       const path = join(world.worktreesRoot, name)
+      const id = `repo-1::${path}`
       const branch = `test/${name}`
       world.workspace.git('worktree', 'add', '-q', '-b', branch, path, baseBranch)
       world.worktrees.set(id, { path, branch, comment })
@@ -350,10 +350,15 @@ export function connect(
       if (row) {
         world.workspace.git('worktree', 'remove', '--force', row.path)
         rmSync(row.path, { recursive: true, force: true })
-        world.workspace.git('branch', '-q', '-D', row.branch)
         world.worktrees.delete(id)
+        const head = world.workspace.git('rev-parse', row.branch).trim()
+        return { preservedBranch: { branchName: row.branch, head } }
       }
       return {}
+    },
+    forceDeletePreservedBranch: async (_selector, branchName, head) => {
+      world.workspace.git('update-ref', '-d', `refs/heads/${branchName}`, head)
+      return { deleted: true }
     }
   }
 

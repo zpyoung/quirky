@@ -61,6 +61,8 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
       title?: string
       agentArgs?: string | null
       launchPreferences?: AgentLaunchPreferences
+      /** Laid over the environment that the launch itself plans. */
+      accountEnv?: Record<string, string>
     }
   ): Promise<RuntimeTerminalCreate>
   sendTerminalAgentPrompt?(
