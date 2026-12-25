@@ -89,7 +89,7 @@ const projects = [
 ]
 const page = (items: Entry[], placements: Placement[] = []) => ({
   ok: true,
-  value: { items, placements, nextCursor: null }
+  value: { items, placements, associations: [], nextCursor: null }
 })
 const collection = (revision: number, size: number) => ({
   id: 'costs',
@@ -103,6 +103,7 @@ const collectionPage = (revision: number, rows: [Entry, Member][]) => ({
     collection: collection(revision, rows.length),
     items: rows.map(([item, membership]) => ({ entry: item, membership })),
     placements: [],
+    associations: [],
     nextCursor: null
   }
 })
@@ -147,7 +148,10 @@ async function openPanel() {
 }
 
 async function openCollection() {
-  answers['collections.list'] = () => ({ ok: true, value: { items: [collection(4, 3)] } })
+  answers['collections.list'] = () => ({
+    ok: true,
+    value: { items: [collection(4, 3)], workstreams: [] }
+  })
   answers['collections.read'] ??= () =>
     collectionPage(4, [
       [entry('a', 'Guide'), member('a', 'Why costs rose')],
@@ -169,7 +173,7 @@ beforeEach(() => {
   canEdit = true
   answers = {
     'resources.list': () => page([entry('a', 'Guide')]),
-    'collections.list': () => ({ ok: true, value: { items: [] } })
+    'collections.list': () => ({ ok: true, value: { items: [], workstreams: [] } })
   }
   host.invoke
     .mockReset()
@@ -266,7 +270,8 @@ it('names every collection a removal affects, including one added meanwhile', as
         ok: false,
         code: 'placements_changed',
         message: '',
-        placements: [placement('a', 'Costs'), placement('a', 'Onboarding')]
+        placements: [placement('a', 'Costs'), placement('a', 'Onboarding')],
+        associations: []
       }
     }
     answers['resources.list'] = () => page([])
@@ -322,7 +327,7 @@ it('offers a paired reader only copying and tells apart projects with one name',
   expect(find<HTMLElement>('#new-collection').hidden).toBe(true)
   expect(
     [...document.querySelectorAll('#resources button')].map(({ textContent }) => textContent)
-  ).toEqual(['Copy link', 'Copy Quirky link'])
+  ).toEqual(['Copy link', 'Copy Quirky link', 'Linked work'])
   expect([...find<HTMLSelectElement>('#scope').options].map(({ text }) => text)).toEqual([
     'App · project',
     'App · folder'

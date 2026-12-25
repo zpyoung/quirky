@@ -354,7 +354,10 @@ async function start() {
   ].find(granted)
   state.wanted = null
   if (place) {
-    void show(place.key, place.collectionId, place.only).then(search.refresh)
+    void show(place.key, place.collectionId, place.only).then(() => {
+      search.refresh()
+      panel.linkedWork.refresh()
+    })
     return
   }
   main.removeAttribute('aria-busy')

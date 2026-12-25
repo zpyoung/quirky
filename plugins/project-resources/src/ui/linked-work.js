@@ -428,6 +428,11 @@ export function createLinkedWork(panel) {
     partFor: (subject) => (isOpenFor(subject) ? node : null),
     isOpenFor,
     holdsDraft,
+    refresh() {
+      if (open) {
+        void load()
+      }
+    },
     focus: () => focus('link-save', 'link-cancel'),
     reset() {
       open = null

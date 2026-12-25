@@ -51,7 +51,7 @@ const entry = (id: string, source: object, revision = 1) => ({
 })
 const listed = (...items: object[]) => ({
   ok: true,
-  value: { items, placements: [], nextCursor: null }
+  value: { items, placements: [], associations: [], nextCursor: null }
 })
 const ok = (value: object) => ({ ok: true, value })
 const checked = (state: object) => ok({ states: [state] })
@@ -98,7 +98,7 @@ beforeEach(() => {
   canEdit = true
   answers = {
     'resources.list': () => listed(),
-    'collections.list': () => ok({ items: [] }),
+    'collections.list': () => ok({ items: [], workstreams: [] }),
     'resources.check': () => ok({ states: [] }),
     'files.describe': (input) =>
       ok({ target: { ...exact, ...(input.lines ? { lines } : {}) }, checkout: 'app' }),

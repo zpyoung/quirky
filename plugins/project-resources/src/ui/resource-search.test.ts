@@ -92,14 +92,17 @@ beforeEach(() => {
       ok({
         items: [entry(GUIDE, 'Guide'), ...(only ? [] : [entry('b', 'Plan')])],
         placements: [],
+        associations: [],
         nextCursor: null
       }),
-    'collections.list': () => ok({ items: [{ id: 'costs', name: 'Costs', revision: 1, size: 1 }] }),
+    'collections.list': () =>
+      ok({ items: [{ id: 'costs', name: 'Costs', revision: 1, size: 1 }], workstreams: [] }),
     'collections.read': () =>
       ok({
         collection: { id: 'costs', name: 'Costs', revision: 1, size: 1 },
         items: [],
         placements: [],
+        associations: [],
         nextCursor: null
       })
   }
@@ -156,6 +159,35 @@ it('says why something matched and loads the rest of the results and uses', asyn
   await vi.waitFor(() => expect(titles()).toEqual(['Guide', 'Plan']))
   expect(sent('resources.search').map(({ cursor }) => cursor)).toEqual([undefined, 'next'])
   expect(find('#more-results').hidden).toBe(true)
+})
+
+it('keeps linked work apart from collections and searches one Workstream', async () => {
+  const cutover = { ...usedIn('Cutover'), kind: 'workstream', id: 'ws_one', associationId: 'lnk_a' }
+  const checkout = { ...usedIn('app'), kind: 'worktree', id: 'lnk_b', associationId: 'lnk_b' }
+  const uses = [checkout, usedIn('Costs'), cutover]
+  answers['collections.list'] = () =>
+    ok({ items: [], workstreams: [{ id: 'ws_one', name: 'Cutover' }] })
+  answers['resources.search'] = () => found([result('Guide', { uses, useCount: 3 })])
+  answers['associations.open'] = () => ok({ opened: false, state: 'missing' })
+  await openPanel()
+  type('guide')
+  await vi.waitFor(() => expect(titles()).toEqual(['Guide']))
+  expect(find('[data-uses]').textContent).toBe('In Costs Linked to app Cutover')
+  expect(
+    [...document.querySelectorAll('[data-uses] button')].map((node) => node.textContent)
+  ).toEqual(['Costs', 'Cutover'])
+  press('Cutover')
+  await vi.waitFor(() => expect(find('#feedback').getAttribute('role')).toBe('alert'))
+  expect(sent('associations.open')).toEqual([{ projectKey: 'folder:two', id: 'lnk_a' }])
+
+  expect(find('#search-workstream').hidden).toBe(true)
+  choose('#search-in', 'workstream')
+  await vi.waitFor(() => expect(sent('resources.search')).toHaveLength(2))
+  expect(find('#search-workstream').hidden).toBe(false)
+  expect(sent('resources.search')[1]).toMatchObject({
+    projectKeys: ['project:one'],
+    association: { kind: 'workstream', id: 'ws_one' }
+  })
 })
 
 it('limits a search to the open collection, workspace or chosen projects', async () => {
