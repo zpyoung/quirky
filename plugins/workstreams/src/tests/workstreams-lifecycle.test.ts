@@ -9,6 +9,7 @@ function createFakeHostPorts() {
   const files = new Map<string, string>()
   const folders = new Set<string>()
   const branches = new Set<string>(['ws/multi-repo'])
+  const worktreeOperations = new Map<string, { repoId: string; branch: string }>()
   const workspaces: Context['workspaces'] = {
     async createFolder(_input) {
       // the host keeps one folder root per plugin, whatever the project.
@@ -41,9 +42,15 @@ function createFakeHostPorts() {
       return { status: 'deleted' }
     },
     async createWorktree(input) {
-      if (branches.has(input.branch)) {
+      // the host remembers what each operation id created, and refuses to reuse one for another worktree.
+      const recorded = worktreeOperations.get(input.operationId)
+      if (recorded && (recorded.repoId !== input.repoId || recorded.branch !== input.branch)) {
+        return { status: 'refused', code: 'creation_failed', reason: 'Operation id already used.' }
+      }
+      if (!recorded && branches.has(input.branch)) {
         return { status: 'refused', code: 'branch_exists', reason: `Branch ${input.branch} exists` }
       }
+      worktreeOperations.set(input.operationId, { repoId: input.repoId, branch: input.branch })
       branches.add(input.branch)
       return {
         status: 'created',
@@ -488,6 +495,59 @@ describe('Workstream lifecycle, multi-repo/remote membership, archive search, an
       db.close()
     }
   })
+
+  it.each([
+    { retry: 'the same request', goal: 'Tidy up', slug: 'refactor', worktreesMade: 2 },
+    { retry: 'a changed goal', goal: 'Tidy up the API', slug: 'refactor-2', worktreesMade: 3 }
+  ])(
+    'keeps every requested repository when an interrupted create is retried with $retry',
+    async ({ goal, slug, worktreesMade }) => {
+      const db = new WorkstreamsDb(':memory:')
+      const { workspaces } = createFakeHostPorts()
+      const { createWorktree } = workspaces
+      const made = new Set<string>()
+      workspaces.createWorktree = async (request) => {
+        if (request.repoId === 'ungranted-repo') {
+          throw new Error('scope_denied')
+        }
+        const result = await createWorktree(request)
+        if (result.status === 'created') {
+          made.add(result.workspaceId)
+        }
+        return result
+      }
+      const create = (secondRepo: string, requestGoal: string) =>
+        new WorkstreamLifecycle(db, { workspaces }).create({
+          operationId: 'create-refactor',
+          projectKey: 'project:p1',
+          name: 'Refactor',
+          goal: requestGoal,
+          initialRepos: [{ repoId: 'api-repo' }, { repoId: secondRepo }]
+        })
+
+      try {
+        await expect(create('ungranted-repo', 'Tidy up')).rejects.toThrow('scope_denied')
+        expect(db.listWorkstreams('project:p1')).toEqual([])
+        const retried = await create('web-repo', goal)
+        expect(retried).toMatchObject({
+          status: 'created',
+          workstream: {
+            slug,
+            homeWorkspaceId: `quirky.workstreams:folder:${slug}`,
+            members: [
+              { memberKey: `home:${slug}` },
+              { repoId: 'api-repo', branch: `ws/${slug}` },
+              { repoId: 'web-repo', branch: `ws/${slug}-2` }
+            ]
+          }
+        })
+        expect(made.size).toBe(worktreesMade)
+        expect(await create('web-repo', goal)).toEqual(retried)
+      } finally {
+        db.close()
+      }
+    }
+  )
 
   it('excludes restricted one-off scopes from normal lists and forbids expansion and reopen', () => {
     const db = new WorkstreamsDb(':memory:')

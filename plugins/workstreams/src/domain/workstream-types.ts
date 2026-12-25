@@ -209,6 +209,24 @@ export function slugifyWorkstreamName(name: string): string {
   return base || 'workstream'
 }
 
+export function uniqueWorkstreamSlug(
+  name: string,
+  taken: ReadonlySet<string>,
+  nowMs: () => number
+): string {
+  const base = slugifyWorkstreamName(name)
+  if (!taken.has(base)) {
+    return base
+  }
+  for (let i = 2; i < 1000; i += 1) {
+    const candidate = `${base}-${i}`
+    if (!taken.has(candidate)) {
+      return candidate
+    }
+  }
+  return `${base}-${nowMs()}`
+}
+
 export function allocateMemberBranch(
   branchPrefix: string,
   slug: string,
