@@ -52,6 +52,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   setupOnly?: boolean
+  /** Main-internal: only Git's files. No links, copied files, setup script or first terminals. */
+  bare?: boolean
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent

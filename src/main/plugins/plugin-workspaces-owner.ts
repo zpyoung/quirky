@@ -3,25 +3,19 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { runProcess } from '@quirky/process-host'
-import { z } from 'zod'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../shared/execution-host'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import { operationFile, operationKey } from './plugin-operation-file'
+import { operationKey } from './plugin-operation-file'
 import type { WorkspacesPort } from './plugin-workspaces'
+import { pluginWorktreeDiscard } from './plugin-worktree-discard'
+import { pluginWorktreeRecords } from './plugin-worktree-records'
 import type {
   WorkspaceCreateWorktreeParams,
   WorkspaceCreateWorktreeResult
 } from '../../shared/plugins/workspace-operations'
 
 const MAX_COPY_BYTES = 10 * 1024 * 1024
-
-/** Written before the create starts; `workspaceId` and `path` follow once it exists. */
-const worktreeRow = z.strictObject({
-  repoId: z.string(),
-  branch: z.string(),
-  created: z.strictObject({ workspaceId: z.string(), path: z.string() }).optional()
-})
 
 function sha256Hex(content: string | Buffer): string {
   return createHash('sha256').update(content).digest('hex')
@@ -60,7 +54,8 @@ export function workspacesOwner(
   profileDirectory: string
 ): WorkspacesPort {
   const ownedFolders = new Map<string, string>()
-  const worktrees = operationFile(join(profileDirectory, 'plugin-worktrees.json'), worktreeRow)
+  const records = pluginWorktreeRecords(profileDirectory)
+  const { worktrees, origins } = records
   const creating = new Map<string, Promise<WorkspaceCreateWorktreeResult>>()
 
   const folderRoot = (pluginKey: string) => join(profileDirectory, 'plugin-workspaces', pluginKey)
@@ -105,7 +100,8 @@ export function workspacesOwner(
 
   const createWorktreeOnce = async (
     key: string,
-    params: WorkspaceCreateWorktreeParams
+    params: WorkspaceCreateWorktreeParams,
+    bare: boolean
   ): Promise<WorkspaceCreateWorktreeResult> => {
     const answer = (created: {
       workspaceId: string
@@ -118,7 +114,12 @@ export function workspacesOwner(
       path: created.path
     })
     const recorded = await worktrees.get(key)
-    if (recorded && (recorded.repoId !== params.repoId || recorded.branch !== params.branch)) {
+    if (
+      recorded &&
+      (recorded.repoId !== params.repoId ||
+        recorded.branch !== params.branch ||
+        ((await origins.get(key))?.bare ?? false) !== bare)
+    ) {
       return {
         status: 'refused',
         code: 'creation_failed',
@@ -144,6 +145,12 @@ export function workspacesOwner(
       }
     }
     const intent = { repoId: params.repoId, branch: params.branch }
+    const recordCreated = async (created: { workspaceId: string; path: string }) => {
+      const instanceId = store.getWorktreeMeta(created.workspaceId)?.instanceId
+      await origins.set(key, { bare, ...(instanceId ? { instanceId } : {}) })
+      await worktrees.set(key, { ...intent, created })
+      return answer(created)
+    }
     if (recorded) {
       // The first attempt may have finished without being able to say so.
       const existing = (await runtime.listPluginWorkspaceIdentities()).find(
@@ -151,12 +158,10 @@ export function workspacesOwner(
           tree.repoId === repo.id && tree.branch?.replace(/^refs\/heads\//, '') === params.branch
       )
       if (existing) {
-        const created = {
+        return await recordCreated({
           workspaceId: existing.id,
           path: existing.id.slice(existing.id.indexOf('::') + 2)
-        }
-        await worktrees.set(key, { ...intent, created })
-        return answer(created)
+        })
       }
     }
     const existingRef = await runGit(repo.path, [
@@ -171,17 +176,17 @@ export function workspacesOwner(
         reason: `Branch ${params.branch} already exists in ${repo.displayName}.`
       }
     }
+    await origins.set(key, { bare })
     await worktrees.set(key, intent)
     try {
       const result = await runtime.createManagedWorktree({
         repoSelector: `id:${repo.id}`,
         name: params.branch,
         branchNameOverride: params.branch,
-        baseBranch: params.baseRef
+        baseBranch: params.baseRef,
+        ...(bare ? { bare } : {})
       })
-      const created = { workspaceId: result.worktree.id, path: result.worktree.path }
-      await worktrees.set(key, { ...intent, created })
-      return answer(created)
+      return await recordCreated({ workspaceId: result.worktree.id, path: result.worktree.path })
     } catch (error) {
       await worktrees.delete(key)
       return {
@@ -192,17 +197,25 @@ export function workspacesOwner(
     }
   }
 
+  const createWorktree = (
+    pluginKey: string,
+    params: WorkspaceCreateWorktreeParams,
+    bare: boolean
+  ): Promise<WorkspaceCreateWorktreeResult> => {
+    const key = operationKey(pluginKey, params.projectKey, params.operationId)
+    const active = creating.get(key)
+    if (active) {
+      return active
+    }
+    const promise = createWorktreeOnce(key, params, bare).finally(() => creating.delete(key))
+    creating.set(key, promise)
+    return promise
+  }
+
   return {
-    createWorktree(pluginKey, params) {
-      const key = operationKey(pluginKey, params.projectKey, params.operationId)
-      const active = creating.get(key)
-      if (active) {
-        return active
-      }
-      const promise = createWorktreeOnce(key, params).finally(() => creating.delete(key))
-      creating.set(key, promise)
-      return promise
-    },
+    createWorktree: (pluginKey, params) => createWorktree(pluginKey, params, false),
+    createBareWorktree: (pluginKey, params) => createWorktree(pluginKey, params, true),
+    ...pluginWorktreeDiscard(store, runtime, profileDirectory, records),
 
     async removeWorktree(pluginKey, params) {
       const path = await resolveWorkspacePath(pluginKey, params.workspaceId)

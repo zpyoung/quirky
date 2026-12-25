@@ -24,8 +24,11 @@ import { sharedSetupIsApproved } from '../setup-hook-approval'
 /** Why one place: the pre-add refusal and the post-add setup must read the same decision, or a
  *  create the first allowed could fail the second with the worktree already on disk. */
 export function resolveRuntimeSetupDecision(
-  request: Pick<RuntimeManagedWorktreeCreateArgs, 'runHooks' | 'setupDecision'>
+  request: Pick<RuntimeManagedWorktreeCreateArgs, 'bare' | 'runHooks' | 'setupDecision'>
 ): SetupDecision {
+  if (request.bare) {
+    return 'skip'
+  }
   return request.runHooks ? 'run' : (request.setupDecision ?? 'inherit')
 }
 
@@ -50,6 +53,15 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   didStartInProcessSetupHook: boolean
 }> {
   const { request, repo, worktreePath } = args
+  if (request.bare) {
+    return {
+      ...(args.warning ? { warning: args.warning } : {}),
+      effectiveDecision: 'skip',
+      hookFound: false,
+      shouldRunSetup: false,
+      didStartInProcessSetupHook: false
+    }
+  }
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = loadHooks(worktreePath)
