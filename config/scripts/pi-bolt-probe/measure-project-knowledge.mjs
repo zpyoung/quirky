@@ -22,13 +22,13 @@ const FILES = Object.fromEntries(
 
 /** Each message asks about one area, whose file is read. Every area has one entry of its own. */
 const REPLAYS = [
-  { name: 'nine messages about one thing', topics: Array(9).fill(AREAS[0]), mostRereads: 0 },
+  { name: 'nine messages about one thing', topics: Array(9).fill(AREAS[0]), mostChanges: 0 },
   {
     name: 'nine messages that go round three things',
     topics: Array(3).fill(AREAS.slice(0, 3)).flat(),
-    mostRereads: 2
+    mostChanges: 2
   },
-  { name: 'twelve messages, each about something new', topics: AREAS, mostRereads: 11 }
+  { name: 'twelve messages, each about something new', topics: AREAS, mostChanges: 11 }
 ]
 
 /** How often a request can't reuse all a cache kept of the one before it. */
@@ -37,6 +37,8 @@ const rereads = (bodies) =>
     const before = bodies[at]
     return reusableBytes(before, body) < reusableBytes(before, before)
   }).length
+
+const changes = (values) => values.slice(1).filter((value, at) => value !== values[at]).length
 
 async function runReplay(host, { command, extension, knows, topics }) {
   const chat = await openHost(host, { command, extension, files: FILES, reply: callsAsTold })
@@ -58,7 +60,15 @@ async function runReplay(host, { command, extension, knows, topics }) {
     const bodies = chat
       .requests()
       .map((body) => JSON.parse(JSON.stringify(body).replaceAll(own, '/chat')))
-    return { ...measured(bodies), rereads: rereads(bodies) }
+    return {
+      ...measured(bodies),
+      rereads: rereads(bodies),
+      entriesChanged: changes(bodies.map(received)),
+      // Some versions name a module's tool in the system prompt only from the second request on.
+      systemPromptChanged: changes(
+        bodies.map(({ system }) => system.map(({ text }) => text).join(''))
+      )
+    }
   } finally {
     await chat.close()
   }
@@ -70,9 +80,9 @@ async function measureProjectKnowledge(command) {
     const host = await loadHost(folder)
     const extension = await shippedExtension(host)
     const replays = []
-    for (const { name, topics, mostRereads } of REPLAYS) {
+    for (const { name, topics, mostChanges } of REPLAYS) {
       const run = (knows) => runReplay(host, { command, extension, knows, topics })
-      replays.push({ replay: name, mostRereads, without: await run(false), with: await run(true) })
+      replays.push({ replay: name, mostChanges, without: await run(false), with: await run(true) })
     }
     const { piBoltVersion, piVersion, platform } = await readVersions(command)
     return {
@@ -102,6 +112,7 @@ function printMeasurements({ replays, notMeasured }) {
         replay,
         `requests ${without.requests} → ${knowing.requests}`,
         `the chat read again ${without.rereads} → ${knowing.rereads} times`,
+        `the entries changed ${knowing.entriesChanged} times, the system prompt ${knowing.systemPromptChanged}`,
         `all requests ${change(without.allRequestBytes, knowing.allRequestBytes)} bytes`,
         `not reusable ${change(without.newBytes, knowing.newBytes)}`,
         `weighted by what a cache costs ${change(without.weightedBytes, knowing.weightedBytes)}`
@@ -129,7 +140,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     writeFileSync(file, `${JSON.stringify(measurements, null, 2)}\n`)
   }
   process.exitCode = measurements.replays.some(
-    ({ mostRereads, with: knowing }) => knowing.rereads > mostRereads
+    ({ mostChanges, with: knowing }) => knowing.entriesChanged > mostChanges
   )
     ? 1
     : 0

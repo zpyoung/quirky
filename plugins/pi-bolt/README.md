@@ -224,15 +224,16 @@ sure it is and when to stop trusting it.
 Measured on the requests themselves, with a local stand-in for the model, twelve entries, and a file read
 after each message:
 
-| Replay, without and with the module       | All requests | Bytes a cache can't reuse | Chat read again |
-| ----------------------------------------- | ------------ | ------------------------- | --------------- |
-| Nine messages about one thing             | @A0@         | @N0@                      | @R0@            |
-| Nine messages that go round three things  | @A1@         | @N1@                      | @R1@            |
-| Twelve messages, each about something new | @A2@         | @N2@                      | @R2@            |
+| Replay, without and with the module       | All requests           | Bytes a cache can't reuse | Chat read again |
+| ----------------------------------------- | ---------------------- | ------------------------- | --------------- |
+| Nine messages about one thing             | 390 KB → 459 KB (+18%) | 35 KB → 39 KB (+11%)      | 0 → 0 times     |
+| Nine messages that go round three things  | 390 KB → 464 KB (+19%) | 35 KB → 50 KB (+45%)      | 0 → 2 times     |
+| Twelve messages, each about something new | 632 KB → 742 KB (+17%) | 44 KB → 270 KB (+513%)    | 0 → 11 times    |
 
-A chat that turns to something new with every message is therefore the expensive one: each new entry
-makes the provider read the chat again. Whether a real model works better with the entries isn't
-measured. The numbers are in
+A chat that turns to something new with every message is the expensive one: each new entry makes the
+provider read the chat again. The table is for Pi-Bolt 1.7.2. On 1.5.0 and 1.6.0 each of these chats is read
+once more, because the system prompt names a module's tool only from the second request on. Whether a real
+model works better with the entries isn't measured. The numbers are in
 [`project-knowledge-measurements`](../../config/scripts/pi-bolt-probe/project-knowledge-measurements).
 
 Entries stay on the computer that runs the chats, in that project or folder. No other project sees

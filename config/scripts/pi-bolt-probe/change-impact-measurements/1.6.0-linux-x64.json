@@ -60,14 +60,14 @@
       "replay": "a new parameter in a function of the Code Intelligence plugin’s own source",
       "source": {
         "files": 74,
-        "bytes": 422923
+        "bytes": 422969
       },
       "scan": {
         "requests": 2,
         "toolDefinitionBytes": 4654,
-        "answerBytes": 422937,
-        "estimatedAnswerTokens": 105731,
-        "lastRequestBytes": 458052,
+        "answerBytes": 422983,
+        "estimatedAnswerTokens": 105743,
+        "lastRequestBytes": 458100,
         "finished": true
       },
       "impact": {
