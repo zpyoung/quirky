@@ -110,6 +110,14 @@ export class PiDurableModelAccess {
     ]
   }
 
+  /** Whether work nobody is waiting for may call the approved models. */
+  allowsUnattended(agent: string): boolean {
+    return (
+      existsSync(this.spendDirectory) &&
+      this.withLedger((ledger) => ledger.controls(piDurableSpendKey(agent)).unattended)
+    )
+  }
+
   summary(agent: string, title: string): PluginAgentModels {
     const readSpending = (
       ledger: MercurySpendLedger

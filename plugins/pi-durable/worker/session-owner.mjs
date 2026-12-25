@@ -7,7 +7,8 @@ import { WORKER_VERSION } from './worker-version.mjs'
 const OWNER_VARIABLE = 'QUIRKY_PI_DURABLE_OWNER'
 /** Raised when a release saves something the one before it would misread. */
 const SESSION_FORMAT = 1
-const IDENTITY = ['host', 'profile', 'plugin', 'agent', 'session', 'conversation']
+/** The agent's id names its plugin too. */
+const IDENTITY = ['host', 'profile', 'agent', 'session', 'conversation']
 const BLOCKED_TASKS_SHOWN = 3
 
 /** This process may not open the session, and has written nothing to it. */

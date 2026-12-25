@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { AgentJournalItemBody } from '../../shared/agent-session-journal-types'
+import { interruptedAgentJournalToolCall } from '../../shared/agent-journal-tool-call-lifecycle'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
@@ -25,14 +26,24 @@ const approvedModelNotice = (model: string): string =>
   `Practice agent with an approved AI model, ${model}. Its answers come from that model and its edits still only touch a file in its own session folder.`
 /** What providers add to a model's name to say which snapshot of it answered. */
 const SNAPSHOT_DATE = /^(?:[-@:]\d{4}-?\d{2}-?\d{2})?$/
+/** With its zone, because the person who reads it may be far from the host. */
+const WAIT_TIME = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short'
+} as const
+const CUT_OFF_ANSWER =
+  'The agent was stopped while it wrote an answer here. The whole answer follows.'
 const NEW_CONVERSATION_NOTICE =
   'The agent cannot copy or rewind a saved session, so it started a new one from the messages above. Anything still running or waiting in the earlier one is not part of it.'
 
 /**
  * Turns what the worker saved into journal rows. The worker repeats everything this host has not
  * acknowledged, so each row is named by the worker's own id and one the journal already has is
- * left alone. A row that a dead worker left unfinished stays as it ended; the work goes on in a new
- * row beside it.
+ * left alone. A tool that a dead worker left running stays as it ended and goes on in a new row. An
+ * answer that was cut off gives way to the one that replaced it.
  */
 export class PiDurableChatTimeline {
   private readonly identity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
@@ -105,6 +116,33 @@ export class PiDurableChatTimeline {
             : `You chose ${id}, but ${destination} says it answered with ${servedModel}.`,
       ...(isAsked ? {} : { tone: 'warning' })
     })
+  }
+
+  /** Ends the turn for a worker that is about to rest: what it waits for is saved without it. */
+  rest(until: number | undefined): void {
+    if (this.open?.isOpen) {
+      const when =
+        until === undefined
+          ? 'for something outside this chat'
+          : `until ${new Date(until).toLocaleString(undefined, WAIT_TIME)}`
+      this.interruptTools()
+      this.status(`resting:${this.open.turn}:${this.deps.generation}`, {
+        kind: 'status',
+        text: `The agent is waiting ${when}, and then goes on by itself. Close this chat to keep it from going on.`
+      })
+      this.closeTurn('completed', 'success')
+    }
+  }
+
+  /** The turn's end would call them failed, and the next worker shows each again as it goes on. */
+  private interruptTools(): void {
+    for (const item of this.chosen.values()) {
+      const held = this.held(this.rowItemId(item))
+      if (held?.kind === 'tool-call' && held.state === 'running') {
+        const body = interruptedAgentJournalToolCall(held)
+        this.deps.lane.apply([{ type: 'item.close', item, body }])
+      }
+    }
   }
 
   private notice(item: string, text: string): void {
@@ -183,16 +221,12 @@ export class PiDurableChatTimeline {
   }
 
   private answer(base: string, text: string, done: boolean): void {
-    const item = this.row(
-      base,
-      (held) =>
-        done &&
-        isDeepStrictEqual(held, {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text }]
-        })
-    )
+    const whole = { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+    const { item, earlier } = this.row(base, (held) => done && isDeepStrictEqual(held, whole))
+    if (done) {
+      // Also when the whole one is saved already: its worker may have died before this.
+      this.replaceCutOff(earlier)
+    }
     if (!item) {
       return
     }
@@ -214,16 +248,33 @@ export class PiDurableChatTimeline {
     }
   }
 
+  /** Text beside the answer that repeats it reads as said twice, so only a note stays. */
+  private replaceCutOff(rows: readonly string[]): void {
+    this.deps.lane.apply(
+      rows
+        .filter((row) => this.held(this.rowItemId(row))?.kind === 'message')
+        .map((item) => ({
+          type: 'item.close',
+          item,
+          body: { kind: 'status', text: CUT_OFF_ANSWER }
+        }))
+    )
+  }
+
   private tool(event: Extract<PiDurableChatEvent, { kind: 'tool' }>): void {
     const base = this.key('tool', event.tool)
     const isRunning = event.state === 'running'
-    const item = this.row(base, (held) => held.kind === 'tool-call' && held.state === event.state)
+    const { item, earlier } = this.row(
+      base,
+      (held) => held.kind === 'tool-call' && held.state === event.state
+    )
     if (!item) {
       return
     }
     // The arguments are in an earlier entry, which this child may not have been sent again.
-    const earlier = this.held(this.rowItemId(base))
-    const input = event.input ?? (earlier?.kind === 'tool-call' ? earlier.input : null)
+    const [first = base] = earlier
+    const shown = this.held(this.rowItemId(first))
+    const input = event.input ?? (shown?.kind === 'tool-call' ? shown.input : null)
     const body: ProviderTimelineItemBody = {
       kind: 'tool-call',
       name: event.name,
@@ -256,22 +307,25 @@ export class PiDurableChatTimeline {
         () => this.openTurn()
       )
     }
+    this.closeTurn(
+      wasStopped ? 'interrupted' : 'completed',
+      wasStopped ? 'cancellation' : reason === null ? 'success' : 'failure'
+    )
+    this.deps.onRunEnded()
+  }
+
+  private closeTurn(
+    state: 'interrupted' | 'completed',
+    outcome: 'cancellation' | 'success' | 'failure'
+  ): void {
     if (this.open?.isOpen) {
-      this.deps.lane.apply([
-        {
-          type: 'turn.end',
-          at: Date.now(),
-          state: wasStopped ? 'interrupted' : 'completed',
-          outcome: wasStopped ? 'cancellation' : reason === null ? 'success' : 'failure',
-          // Only a person can settle an unproven edit, and not only during this turn.
-          requestsStayOpen: true
-        }
-      ])
+      // Only a person can settle an unproven edit, and not only during this turn.
+      const requestsStayOpen = true
+      this.deps.lane.apply([{ type: 'turn.end', at: Date.now(), state, outcome, requestsStayOpen }])
     }
     this.open = null
     this.chosen.clear()
     this.streamed.clear()
-    this.deps.onRunEnded()
   }
 
   private status(item: string, body: ProviderTimelineItemBody, beforeWrite?: () => void): void {
@@ -281,19 +335,31 @@ export class PiDurableChatTimeline {
     }
   }
 
-  /** The row to write `base` into, or null when the journal already has it as `isSaved` says. */
-  private row(base: string, isSaved: (held: AgentJournalItemBody) => boolean): string | null {
+  /**
+   * The row to write `base` into, null when the journal already has it as `isSaved` says, and the
+   * rows that workers before this one left for it. Counted, so every worker finds the same ones.
+   */
+  private row(
+    base: string,
+    isSaved: (held: AgentJournalItemBody) => boolean
+  ): { item: string | null; earlier: string[] } {
     const known = this.chosen.get(base)
-    if (known) {
-      return known
+    const earlier: string[] = []
+    for (let attempt = 1; ; attempt += 1) {
+      const item = attempt === 1 ? base : `${base}:${attempt}`
+      if (item === known) {
+        return { item, earlier }
+      }
+      const held = this.held(this.rowItemId(item))
+      if (!held) {
+        this.chosen.set(base, item)
+        return { item, earlier }
+      }
+      if (isSaved(held)) {
+        return { item: null, earlier }
+      }
+      earlier.push(item)
     }
-    const held = this.held(this.rowItemId(base))
-    if (held && isSaved(held)) {
-      return null
-    }
-    const item = held ? `${base}:${this.deps.generation}` : base
-    this.chosen.set(base, item)
-    return item
   }
 
   private key(kind: string, id: number): string {

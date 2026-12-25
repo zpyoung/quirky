@@ -63,10 +63,29 @@ const modelRequestSchema = z.object({
 })
 export type PiDurableModelRequest = z.infer<typeof modelRequestSchema>
 
-const errorSchema = z.object({ name: z.string(), message: z.string() })
+const errorSchema = z.object({
+  name: z.string(),
+  message: z.string(),
+  /** `storage`: the disk failed it, so starting again changes nothing until a person looks. */
+  code: z.string().optional()
+})
+
+/** Whether the session needs a process: now, from a time on or for a signal, or not at all. */
+export const piDurableScheduleSchema = z.object({
+  state: z.enum(['active', 'waiting', 'idle']),
+  at: z.number().optional()
+})
+export type PiDurableSchedule = z.infer<typeof piDurableScheduleSchema>
 
 const frameSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('ready'), worker: z.string(), library: z.string() }),
+  z.object({
+    type: z.literal('ready'),
+    worker: z.string(),
+    library: z.string(),
+    /** Which claim on the session this worker writes under; absent from one that makes none. */
+    generation: z.number().optional()
+  }),
+  piDurableScheduleSchema.extend({ type: z.literal('schedule') }),
   z.object({ type: z.literal('refused'), error: errorSchema }),
   z.object({ type: z.literal('failed'), error: errorSchema }),
   chatFrameSchema,
@@ -77,6 +96,7 @@ export type PiDurableFrame = z.infer<typeof frameSchema>
 
 const KNOWN_FRAMES = new Set([
   'ready',
+  'schedule',
   'refused',
   'failed',
   'chat',
@@ -96,5 +116,17 @@ export const piDurableSubmitReplySchema = z.discriminatedUnion('outcome', [
 
 export const piDurableReceiptsSchema = z.object({
   type: z.literal('receipts'),
-  receipts: z.array(z.object({ requestId: z.string(), submission: z.string() }))
+  /** The host's id for a message, the ids the library gave it, and how far it got. A worker from
+   *  before these were read names only the first two. */
+  receipts: z.array(
+    z.object({
+      requestId: z.string(),
+      submission: z.string(),
+      conversation: z.string().optional(),
+      task: z.string().optional(),
+      status: z.enum(['queued', 'placed', 'done', 'unanswered']).optional().catch(undefined)
+    })
+  ),
+  /** The last saved entry this host's journal had; a replay starts after it. */
+  position: z.number().optional()
 })
