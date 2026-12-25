@@ -417,7 +417,8 @@ export function LoopEditForm({
     agentPlanProblem !== null &&
     (Boolean(patch.agents) || agentPlanProblem !== planProblemOf(baseline.config))
   const builder = loop.agents?.builder
-  const mainModel = builder?.isMain ? (builder.model ?? undefined) : undefined
+  const { model: ownModel, effort: ownEffort } = loop.ownAgent ?? {}
+  const mainModel = ownModel ?? (builder?.isMain ? (builder.model ?? undefined) : undefined)
   const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
   const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
   // like the host, which lets other edits through beside race settings that no longer fit
@@ -573,6 +574,10 @@ export function LoopEditForm({
                   loop={{
                     worktreeId: loop.worktreeId,
                     agent: loop.agent,
+                    overrides: {
+                      model: mainModel,
+                      ...(ownEffort === undefined ? {} : { optionValues: { effort: ownEffort } })
+                    },
                     unavailable: raceUnavailable,
                     config: isValid ? next : null
                   }}

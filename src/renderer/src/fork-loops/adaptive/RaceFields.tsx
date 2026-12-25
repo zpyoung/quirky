@@ -27,6 +27,7 @@ import {
 import { RaceBudgetLine } from './RaceBudgetLine'
 import { raceRefusalMessage } from './race-refusal-text'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
+import { LIST_ADD_FOCUS, LIST_ROW_FOCUS, useListFocus } from './use-list-focus'
 
 /** What a race would need to know about the loop it belongs to. */
 export type RaceFieldsLoop = {
@@ -93,29 +94,35 @@ function WorkerRow({
           </Button>
         ) : null}
       </div>
-      <AgentLaunchPicker
-        {...(loop.target ? { target: loop.target } : {})}
-        worktreeId={loop.worktreeId}
-        value={{
-          agent,
-          overrides: {
-            ...(model === null ? {} : { model }),
-            ...(effort === null ? {} : { optionValues: { effort } })
-          }
-        }}
-        ariaLabel={translate('fork.loops.adaptive.races.workerAgent', 'Agent for worker {{n}}', {
-          n: position
-        })}
-        onValueChange={({ agent: next, overrides }) => {
-          if (isTuiAgent(next)) {
-            onChange({ agent: next, model: overrides?.model ?? null, effort: effortOf(overrides) })
-          }
-        }}
-        allowBlankTerminal={false}
-        builtInEnginesOnly
-        hideMode
-        triggerClassName="h-9 w-full min-w-0"
-      />
+      <div {...LIST_ROW_FOCUS}>
+        <AgentLaunchPicker
+          {...(loop.target ? { target: loop.target } : {})}
+          worktreeId={loop.worktreeId}
+          value={{
+            agent,
+            overrides: {
+              ...(model === null ? {} : { model }),
+              ...(effort === null ? {} : { optionValues: { effort } })
+            }
+          }}
+          ariaLabel={translate('fork.loops.adaptive.races.workerAgent', 'Agent for worker {{n}}', {
+            n: position
+          })}
+          onValueChange={({ agent: next, overrides }) => {
+            if (isTuiAgent(next)) {
+              onChange({
+                agent: next,
+                model: overrides?.model ?? null,
+                effort: effortOf(overrides)
+              })
+            }
+          }}
+          allowBlankTerminal={false}
+          builtInEnginesOnly
+          hideMode
+          triggerClassName="h-9 w-full min-w-0"
+        />
+      </div>
       <TextField
         id={`${idPrefix}-race-hint-${key}`}
         label={translate('fork.loops.adaptive.races.hint', 'Approach to try (optional)')}
@@ -143,6 +150,7 @@ export function RaceFields({
   loop: RaceFieldsLoop
 }): React.JSX.Element {
   const id = useId()
+  const { ref, keepAt } = useListFocus()
   const title = translate('fork.loops.adaptive.races.title', 'Competing approaches')
   const { agent, config, overrides, unavailable } = loop
   if (unavailable !== null && !draft.enabled) {
@@ -151,6 +159,11 @@ export function RaceFields({
   const { approaches, order } = draft
   const change = (patch: Partial<RaceDraft>): void => update({ ...draft, ...patch })
   const main = agent && { agent, model: overrides?.model ?? null, effort: effortOf(overrides) }
+  /** `focusRow` is where the focus goes if the button that did this is gone afterwards. */
+  const setWorkers = (next: RaceApproachDraft[], focusRow: number): void => {
+    keepAt(focusRow)
+    update(withApproaches(draft, next))
+  }
   const refusal = config?.race ? raceSettingsRefusal(config) : null
   const problem = unavailable ?? (refusal && raceRefusalMessage(refusal))
   const minutesError = translate(
@@ -158,7 +171,7 @@ export function RaceFields({
     'Enter at least 1 minute.'
   )
   return (
-    <section aria-label={title} className="space-y-3">
+    <section ref={ref} aria-label={title} className="space-y-3">
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor={id}>{title}</Label>
@@ -206,11 +219,9 @@ export function RaceFields({
               onRemove={
                 approaches.length > RACE_WORKERS_MIN
                   ? () =>
-                      update(
-                        withApproaches(
-                          draft,
-                          approaches.filter(({ key }) => key !== worker.key)
-                        )
+                      setWorkers(
+                        approaches.filter(({ key }) => key !== worker.key),
+                        index
                       )
                   : null
               }
@@ -237,7 +248,8 @@ export function RaceFields({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => update(withApproaches(draft, [...approaches, newRaceApproach(main)]))}
+              {...LIST_ADD_FOCUS}
+              onClick={() => setWorkers([...approaches, newRaceApproach(main)], approaches.length)}
             >
               <Plus />
               {translate('fork.loops.adaptive.races.addWorker', 'Add a worker')}

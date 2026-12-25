@@ -232,6 +232,11 @@ export const LoopSnapshotSchema = z
     revisions: LoopRevisionsSchema.optional(),
     /** Who works now and what comes next; absent without an agent plan. */
     agents: LoopAgentsSummarySchema.optional(),
+    /** What a person chose for the loop's own agent; absent on Standard loops and when they didn't. */
+    ownAgent: z
+      .object({ model: z.string().optional(), effort: z.string().optional() })
+      .strict()
+      .optional(),
     /** The latest race; absent until the loop raced. */
     race: LoopRaceSummarySchema.optional()
   })

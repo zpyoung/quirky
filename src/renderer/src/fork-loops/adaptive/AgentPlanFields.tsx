@@ -19,6 +19,7 @@ import type { AdaptiveFieldError } from './adaptive-draft-state'
 import { explorationText, explorationTooOldText, rotationTooOldText } from './agent-plan-text'
 import { CriticFields } from './CriticFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
+import { LIST_ADD_FOCUS, LIST_ROW_FOCUS, useListFocus } from './use-list-focus'
 
 const POOL_LIMIT = 5
 
@@ -93,7 +94,7 @@ function MemberRow({
   const name = member.agent ? getAgentLabel(member.agent) : heading
   return (
     <li className="flex items-start gap-1">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" {...LIST_ROW_FOCUS}>
         <AgentLaunchPicker
           target={target}
           value={pickOf(member)}
@@ -140,9 +141,14 @@ function PoolFields({
 }: AgentPlanFieldsProps): React.JSX.Element {
   const { exploration, members } = draft
   const label = translate('fork.loops.adaptive.agents.pool.label', 'Other agents this loop may use')
-  const setMembers = (next: AgentMemberDraft[]): void => update({ members: next })
+  const { ref, keepAt } = useListFocus()
+  /** `focusRow` is where the focus goes if the button that did this is gone or off afterwards. */
+  const setMembers = (next: AgentMemberDraft[], focusRow: number): void => {
+    keepAt(focusRow)
+    update({ members: next })
+  }
   return (
-    <section aria-label={label} className="space-y-3">
+    <section ref={ref} aria-label={label} className="space-y-3">
       <div className="space-y-1">
         <h4 className="text-sm font-medium">{label}</h4>
         <p className="text-xs text-muted-foreground">
@@ -161,17 +167,27 @@ function PoolFields({
               position={index + 1}
               target={agentTarget}
               onChange={(next) =>
-                setMembers(members.map((entry) => (entry.key === next.key ? next : entry)))
+                update({
+                  members: members.map((entry) => (entry.key === next.key ? next : entry))
+                })
               }
               onMoveUp={() =>
-                setMembers([
-                  ...members.slice(0, index - 1),
-                  member,
-                  members[index - 1],
-                  ...members.slice(index + 1)
-                ])
+                setMembers(
+                  [
+                    ...members.slice(0, index - 1),
+                    member,
+                    members[index - 1],
+                    ...members.slice(index + 1)
+                  ],
+                  index - 1
+                )
               }
-              onRemove={() => setMembers(members.filter(({ key }) => key !== member.key))}
+              onRemove={() =>
+                setMembers(
+                  members.filter(({ key }) => key !== member.key),
+                  index
+                )
+              }
             />
           ))}
         </ol>
@@ -189,8 +205,12 @@ function PoolFields({
           type="button"
           variant="outline"
           size="sm"
+          {...LIST_ADD_FOCUS}
           onClick={() =>
-            setMembers([...members, { key: createBrowserUuid(), id: null, agent: null }])
+            setMembers(
+              [...members, { key: createBrowserUuid(), id: null, agent: null }],
+              members.length
+            )
           }
         >
           <Plus />

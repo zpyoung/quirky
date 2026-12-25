@@ -220,6 +220,27 @@ describe('other agents', () => {
     expect(save().agents?.pool).toEqual([{ id: 'codex-2', agent: 'codex' }])
   })
 
+  it('keeps the keyboard in the list when the button someone pressed goes away or turns off', () => {
+    openForm({
+      agents: { ...rotating, pool: [...rotating.pool, { id: 'third', agent: 'claude' }] }
+    })
+    const press = (name: string): HTMLElement => {
+      const button = screen.getByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+      return button
+    }
+    const firstRow = (): HTMLElement =>
+      within(screen.getByRole('group', { name: 'Agent 1' })).getByRole('button', { name: 'codex' })
+    expect(press('Move Claude up')).toBeDisabled()
+    expect(firstRow()).toHaveFocus()
+    press('Remove Claude')
+    expect(firstRow()).toHaveFocus()
+    press('Remove Codex')
+    expect(screen.getByRole('button', { name: 'Add agent' })).toHaveFocus()
+    expect(press('Add agent')).toHaveFocus()
+  })
+
   it('asks for the interval of a fixed rotation instead of saving agents nobody would use', () => {
     const { save } = openForm()
     click('Add agent')

@@ -24,7 +24,7 @@ vi.mock('@/store', () => ({
 }))
 
 vi.mock('@/components/agent/AgentLaunchPicker', () => ({
-  default: ({ ariaLabel }: { ariaLabel: string }) => <div aria-label={ariaLabel} />
+  default: ({ ariaLabel }: { ariaLabel: string }) => <button type="button" aria-label={ariaLabel} />
 }))
 
 vi.mock('@/runtime/local-runtime-capabilities', () => ({
@@ -379,11 +379,14 @@ describe('editing the goal of a loop', () => {
 })
 
 describe('editing competing approaches', () => {
-  const racing = (config: Partial<LoopConfig> = {}): LoopSnapshot =>
+  const racing = (
+    config: Partial<LoopConfig> = {},
+    overrides: Partial<LoopSnapshot> = {}
+  ): LoopSnapshot =>
     makeAdaptiveLoop(
       completeObjective,
       null,
-      { worktreeId: 'repo::/work' },
+      { worktreeId: 'repo::/work', ...overrides },
       { config: { race: raceOf(2), ...config } }
     )
   const turnOn = (): void => {
@@ -400,6 +403,39 @@ describe('editing competing approaches', () => {
     expect(onSave.mock.calls[0][0]).toEqual({
       race: raceOf(2, { workerMinutes: 30, workerCostUsd: null, wallMinutes: 90, maxRaces: 3 })
     })
+  })
+
+  it("starts new workers with the loop's own model and effort", () => {
+    const ownAgent = { model: 'opus', effort: 'high' }
+    const onSave = renderForm(racing({ race: undefined }, { ownAgent }))
+    openAdvanced()
+    turnOn()
+    fireEvent.click(screen.getByLabelText('This work only changes files'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a worker' }))
+    save()
+    const { approaches } = onSave.mock.calls[0][0].race
+    expect(approaches).toHaveLength(3)
+    for (const approach of approaches) {
+      expect(approach).toMatchObject({ agent: 'claude', ...ownAgent })
+    }
+  })
+
+  it('keeps the keyboard in the list when the button someone pressed goes away', () => {
+    renderForm(racing({ race: raceOf(3) }))
+    openAdvanced()
+    const press = (name: string): void => {
+      const button = screen.getByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+    }
+    press('Add a worker')
+    expect(screen.queryByRole('button', { name: 'Add a worker' })).toBeNull()
+    expect(screen.getByLabelText('Agent for worker 4')).toHaveFocus()
+    press('Remove worker 2')
+    expect(screen.getByLabelText('Agent for worker 2')).toHaveFocus()
+    press('Remove worker 3')
+    expect(screen.queryByRole('button', { name: /^Remove worker/ })).toBeNull()
+    expect(screen.getByLabelText('Agent for worker 2')).toHaveFocus()
   })
 
   it('removes them for good when they are turned off', () => {
