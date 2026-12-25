@@ -13,6 +13,7 @@ import { HeimdallBudgetClock } from '../fork-heimdall/budget-clock'
 import { HeimdallDatabase } from '../fork-heimdall/database'
 import { HeimdallEnrollmentStore } from '../fork-heimdall/enrollment-store'
 import { HeimdallKernelServiceImpl } from '../fork-heimdall/kernel-service'
+import { runningDispatch } from '../fork-heimdall/kernel-service-test-harness'
 import { HeimdallLedgerStore } from '../fork-heimdall/ledger-store'
 import type { LeaseStore } from '../fork-heimdall/lease-store'
 import type { HeimdallOrchestrationAdapter } from '../fork-heimdall/orchestration/orchestration-adapter'
@@ -562,6 +563,9 @@ describe('objective kind through the Heimdall kernel', () => {
 
   it('applies the owner answer when the second escalation arrives with its failed report', async () => {
     const { world, enrollment, watcherId, first, ownerDeviations } = await parkWithAnsweredOwner()
+    for (const entry of runningDispatch(watcherId, 'dispatch-blocked')) {
+      world.ledgerStore.append(entry)
+    }
     world.orchestration.queueWorkerEscalation(enrollment)
     world.orchestration.queueMail(enrollment, {
       type: 'worker_done',
@@ -570,6 +574,13 @@ describe('objective kind through the Heimdall kernel', () => {
 
     await world.service.reconcileForTesting(watcherId)
 
+    expect(getLatestAttempts(world.service.ledger(watcherId))).toEqual([
+      expect.objectContaining({
+        dispatchId: 'dispatch-blocked',
+        state: 'settled',
+        effect: 'indeterminate'
+      })
+    ])
     expect(ownerDeviations()).toEqual([
       expect.objectContaining({ escalationId: first.escalationId, status: 'resolved' })
     ])
