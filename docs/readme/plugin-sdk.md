@@ -576,14 +576,14 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                          |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                       |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.  |
-| `hook`       | An answer to a Pi hook that waits for one, such as `context`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it. |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                           |
-| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead.                |
+| Call         | Delivery                                                                                                                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -601,7 +601,7 @@ Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on.
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
 
 `pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
@@ -618,6 +618,23 @@ granted to the chat's project or folder, and the plugin's manifest lists it in b
 and `avatarReadActions`. Quirky takes the project from the chat, never from the extension, and
 checks all of it again on every call. The extension asks what is granted before each message, so a
 change counts from the next one. A tool that isn't a declared read is named but never offered.
+
+#### Questions about code
+
+`language-tools` asks Quirky about TypeScript and JavaScript. It can send four fixed questions, never a
+language server's own messages, and the workspace comes from the chat. Chats use the same servers as
+plugins with [`languageNavigation`](#language-navigation), through leases of their own.
+
+- **`useful`** says whether the workspace has such code. The tools are offered only then.
+- **`before-edit`** keeps, in memory, what a file holds right before the agent's first edit of it, for up to 16 files.
+- **`ask`** answers for a name on a line: `symbol`, `definition`, `references` or `implementations`. The answer has
+  the file's SHA-256 as its `version`, the positions, how many were `omitted` and why it is `partial`.
+- **`check`** lists the compiler errors of up to 8 files, `introduced` apart from `existing`. `compared` says whether
+  the two could be told apart `fully`, `partly` or not at all.
+
+An answer is about the text that is in the file when it arrives; an older one is asked again. `unavailable` comes
+with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
+of the process drops the questions under way and gives the servers back.
 
 #### Output a request leaves out
 

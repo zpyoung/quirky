@@ -53,6 +53,7 @@ until you turn them on, and the agent works the same without them:
 | `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
 | `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
 | `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan or benchmark.                                                                     | Makes changes |
+| `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                 | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
@@ -113,6 +114,33 @@ passed only if the failed checks pass on the final files and no other check fail
   covers the chat's own model calls, not those of subagents, and is unlimited when Pi doesn't know the
   model's price.
 
+### Ask about code
+
+With `language-tools` on, the agent gets five tools for TypeScript and JavaScript, served by the language
+server that is part of Quirky. They only read files, but they add to what the model is sent, so like
+every module that does, this one runs only on tested versions:
+
+| Tool                     | What it answers                                                          |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `quirky_symbol`          | The type, signature and documentation of a name                          |
+| `quirky_definition`      | Where a name is defined                                                  |
+| `quirky_references`      | Every use of a name                                                      |
+| `quirky_implementations` | What implements an interface, abstract class or method                   |
+| `quirky_diagnostics`     | Compiler errors, with the ones the agent's edits brought in listed apart |
+
+- Every answer names the files, lines and columns from 1, and the version of each file it was read from. It
+  says when it covers only part of the code or left something out. An answer about a text that changed
+  meanwhile is thrown away and asked again.
+- "New" means since the agent first used `edit` or `write` on a file, counted anew when Pi-Bolt starts again. What a shell command changed isn't
+  followed, and a check says when it couldn't compare everything. Half a second after the agent stops
+  editing, Pi-Bolt's strip shows how many new errors there are. Only `quirky_diagnostics` tells the agent.
+- Chats and plugins such as Code Intelligence share one server for each workspace and project file, and none
+  sees another's unsaved or earlier text. The tools work with Code Intelligence turned off. A server stops
+  after five minutes without a question.
+- When there is no answer, the tool says why and tells the agent to use `grep`, `find` and `read`. That is so for
+  another language, for a server that stopped, and for a workspace on another computer.
+- The tools are there from the next message on once the workspace has such a file.
+
 ### Choose tools for a task
 
 With `tool-selection` on, type one of these in a Pi-Bolt chat. The answer shows in the status strip of
@@ -120,13 +148,15 @@ Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
 
 | Command                    | Tools the model is shown                                                    |
 | -------------------------- | --------------------------------------------------------------------------- |
-| `/quirky-tools explore`    | `read`, `grep`, `find`                                                      |
-| `/quirky-tools edit`       | `read`, `grep`, `find`, `edit`, `write`                                     |
-| `/quirky-tools verify`     | `read`, `grep`, `bash`                                                      |
-| `/quirky-tools review`     | `read`, `grep`, `find`, and `bash` in a git worktree                        |
+| `/quirky-tools explore`    | `read`, `grep`, `find`, and the code tools without `quirky_diagnostics`     |
+| `/quirky-tools edit`       | `read`, `grep`, `find`, `edit`, `write` and all code tools                  |
+| `/quirky-tools verify`     | `read`, `grep`, `bash`, `quirky_diagnostics`                                |
+| `/quirky-tools review`     | `read`, `grep`, `find`, all code tools, and `bash` in a git worktree        |
 | `/quirky-tools all`        | Everything the chat started with, which is also what you get until you pick |
 | `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
 | `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
+
+The code tools are those of [`language-tools`](#ask-about-code), when that module is on.
 
 The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
 that plugins declare and that you granted to the chat's own project or folder. When its words match
