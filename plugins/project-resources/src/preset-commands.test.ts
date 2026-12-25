@@ -26,7 +26,7 @@ import type { ResourceEntry } from './resource-entry'
 const mac = prepareResourceCommands()
 const { host, call } = mac
 const { inStores, saveTarget, savePreset } = preparePresets(mac)
-const { shared, plan, sends, check } = prepareStarts(mac)
+const { shared, plan, sends, check, confirm, cancel } = prepareStarts(mac)
 const presets = prepareOpenedPresets(mac)
 const { ask, preview, press, open, startTerminal, goOn, tryAgain, refuses, filesAre, keepTabs } =
   presets
@@ -313,6 +313,31 @@ describe('what is required, right before something is sent', () => {
     await refuses(call('starts.confirm', { projectKey: APP, id, digest }), code)
     expect(startOf(await check(draft)).state).toBe('canceled')
     expect(sends()).toBe(0)
+  })
+
+  it('names the newest start that ended in its review, by a person or by what changed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const guide = await shared(APP, 'https://example.com/brief')
+    const steps = [resource(1, notes, { required: true }), agent(2)]
+    const { runId } = runOf(await open(savePreset(...steps)))
+    const preset = { runId, stepId: stepId(2) }
+    const row = async () => runOf(await ask('run', { runId })).steps[1]
+    const canceled = startOf(await plan([guide], { preset }))
+    expect(await row()).toMatchObject({ status: 'review', start: null })
+    await cancel(canceled)
+    expect(await row()).toMatchObject({
+      status: 'review',
+      start: { id: canceled.id, state: 'canceled' }
+    })
+
+    taken()
+    const refused = startOf(await plan([guide], { preset }))
+    forget(notes)
+    await refuses(confirm(refused), 'preset_blocked')
+    expect(await row()).toMatchObject({
+      status: 'review',
+      start: { id: refused.id, state: 'canceled' }
+    })
   })
 
   it('refuses an agent before the required file is open, or another agent than the step names', async () => {

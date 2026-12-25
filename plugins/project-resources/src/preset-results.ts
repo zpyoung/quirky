@@ -75,6 +75,17 @@ function canTryAgain(step: PresetStep, { status, reason }: Result, slot?: Preset
   )
 }
 
+/** A start that ended in its preview never took the step's slot, so the slot can't name it. */
+function shownStart(
+  { starts }: Pick<Stores, 'starts'>,
+  run: PresetRun,
+  stepId: string,
+  held: StartRow | null
+): StartRow | null {
+  const ended = starts.lastEnded(run.id, stepId)
+  return ended && (!held || ended.createdAt >= held.createdAt) ? ended : held
+}
+
 type Call = Pick<Stores, 'resources' | 'starts' | 'presets' | 'presetSlots' | 'presetRuns'> & {
   catalog: ProjectCatalog
   caller: Invocation
@@ -111,6 +122,7 @@ export function describeRun(call: Call, projectKey: string, runId: string) {
     const start = slot?.startId ? starts.find(slot.startId) : null
     const result = resultOf(saved, step, slot, start, run)
     const entry = step.kind === 'resource' ? resources.find(step.resourceId) : null
+    const shown = result.status === 'review' ? shownStart(call, run, step.id, start) : start
     return [
       {
         step,
@@ -120,7 +132,7 @@ export function describeRun(call: Call, projectKey: string, runId: string) {
         /** Nobody can check it any more, so only a new run offers another one. */
         isTooOld:
           step.kind === 'terminal' && result.status === 'unknown' && !!slot && isTooOld(slot),
-        start: start && describeStart(caller, start)
+        start: shown && describeStart(caller, shown)
       }
     ]
   })

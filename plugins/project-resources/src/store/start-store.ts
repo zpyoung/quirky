@@ -73,10 +73,10 @@ export class StartStore {
     return [OWNING_HOST, this.scope.projectKey]
   }
 
-  private one(where: string, value: string): StartRow | null {
+  private one(where: string, ...values: string[]): StartRow | null {
     const row = this.scope.db
       .prepare(`SELECT ${COLUMNS} FROM starts WHERE host_id = ? AND project_key = ? AND ${where}`)
-      .get(...this.at, value)
+      .get(...this.at, ...values)
     return row ? rowSchema.parse({ ...row }) : null
   }
 
@@ -96,6 +96,16 @@ export class StartStore {
 
   byDigest(digest: string): StartRow | null {
     return this.one('digest = ?', digest)
+  }
+
+  /** The newest one for a step of a preset run that ended before anything was started. */
+  lastEnded(runId: string, stepId: string): StartRow | null {
+    return this.one(
+      `preset_run_id = ? AND preset_step_id = ? AND status IN ('canceled', 'refused')
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      runId,
+      stepId
+    )
   }
 
   /** Newest first. A change of state never moves one between pages. */
