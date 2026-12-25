@@ -1,18 +1,18 @@
 /** The control arm is SQLite again, so the difference between the two is the noise. */
 export const candidateOf = (arm) => arm.replace(/-control$/, '')
 
-const nearestRank = (samples, share) => {
+export const nearestRank = (samples, share) => {
   const sorted = [...samples].sort((left, right) => left - right)
   return sorted[Math.max(Math.ceil(share * sorted.length) - 1, 0)]
 }
-const median = (values) => {
+export const median = (values) => {
   const sorted = [...values].sort((left, right) => left - right)
   const middle = sorted.length / 2
   return Number.isInteger(middle)
     ? (sorted[middle - 1] + sorted[middle]) / 2
     : sorted[Math.floor(middle)]
 }
-const round = (value) => Math.round(value * 1000) / 1000
+export const round = (value) => Math.round(value * 1000) / 1000
 
 /** One round's value of every measure the rules set a budget for, from its raw samples. */
 function measuresOf(trial, corpusBytes) {

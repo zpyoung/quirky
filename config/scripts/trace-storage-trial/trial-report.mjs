@@ -3,10 +3,10 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
-const table = (header, rows) =>
+export const table = (header, rows) =>
   [header, header.map(() => '---'), ...rows].map((row) => `| ${row.join(' | ')} |`).join('\n')
-const mebibytes = (bytes) => (bytes === undefined ? '-' : (bytes / 1024 / 1024).toFixed(1))
-const milliseconds = (value) => (value >= 100 ? value.toFixed(0) : value.toFixed(2))
+export const mebibytes = (bytes) => (bytes === undefined ? '-' : (bytes / 1024 / 1024).toFixed(1))
+export const milliseconds = (value) => (value >= 100 ? value.toFixed(0) : value.toFixed(2))
 
 function gateRows(rules, conformance) {
   return Object.keys(rules.gates).map((gate) => [

@@ -69,7 +69,10 @@ export async function startTrajectdb({ folder, candidatesFolder, cpus, engineMem
 
   async function stop() {
     child.kill('SIGTERM')
-    const stopped = await Promise.race([exited.then(() => true), delay(10_000, false)])
+    const stopped = await Promise.race([
+      exited.then(() => true),
+      delay(10_000, false, { ref: false })
+    ])
     if (!stopped) {
       child.kill('SIGKILL')
       await exited

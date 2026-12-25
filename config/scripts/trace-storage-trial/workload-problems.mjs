@@ -1,0 +1,89 @@
+import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
+
+/** The ways an answer fails the whole comparison, whichever candidate gave it. */
+export const FAILURE_CLASSES = {
+  wrongMatch: 'It gave another answer than the reference.',
+  lostEvent: 'An event that it acknowledged is missing.',
+  crossProjectLeak: 'A reader of one project got something of another.',
+  unreportedUnsupported: 'It could not answer a question and had not said so before.'
+}
+
+/** Thrown by an adapter for a question that its store can't answer. */
+export class UnsupportedQueryError extends Error {}
+
+const same = (left, right) => canonicalJson(left) === canonicalJson(right)
+const textsOf = (value) => new Set(JSON.stringify(value ?? null).match(/"[^"]+"/g) ?? [])
+
+/** Whether an answer names something that only another project holds. */
+function namesAnother(actual, foreign) {
+  return [...textsOf(actual)].some((text) => foreign.has(text.slice(1, -1)))
+}
+
+/**
+ * Judges one answer. `foreign` holds the names that only other projects use, and `unsupported` the
+ * workloads that the candidate said it can't do.
+ */
+export function judgeAnswer({ workload, expected, actual, error, foreign, unsupported = {} }) {
+  if (error) {
+    return workload in unsupported && error instanceof UnsupportedQueryError
+      ? null
+      : 'unreportedUnsupported'
+  }
+  if (same(expected, actual)) {
+    return null
+  }
+  return namesAnother(actual, foreign) ? 'crossProjectLeak' : 'wrongMatch'
+}
+
+/** Judges a read of everything that one project holds, given as pairs of an ID and a revision. */
+export function judgeHistory({ expected, actual, foreign }) {
+  const held = new Map(actual)
+  if (expected.some(([id, revision]) => !(held.get(id) >= revision))) {
+    return 'lostEvent'
+  }
+  if (actual.length !== expected.length) {
+    return actual.some(([id]) => foreign.has(id)) || held.size !== actual.length
+      ? 'crossProjectLeak'
+      : 'wrongMatch'
+  }
+  return same(expected, actual) ? null : 'wrongMatch'
+}
+
+const EXAMPLES_KEPT = 3
+
+/** Counts the failures of each class and keeps the first few of them. */
+export function createProblemLog() {
+  const problems = {}
+  return {
+    problems,
+    note(failure, workload, name, project) {
+      if (failure) {
+        problems[failure] ??= { count: 0, examples: [] }
+        problems[failure].count += 1
+        if (problems[failure].examples.length < EXAMPLES_KEPT) {
+          problems[failure].examples.push({ workload, name, project })
+        }
+      }
+    }
+  }
+}
+
+/** Every name that a project's events and graph use. */
+export const namesOf = (events, graph) => [
+  ...new Set(
+    [
+      ...textsOf(events),
+      ...textsOf(graph.attempts.map(({ nodes }) => nodes.map(({ id }) => id)))
+    ].map((text) => text.slice(1, -1))
+  )
+]
+
+/** The names that only other projects use, which no answer about this one may hold. */
+export function foreignNames(projects, index) {
+  const own = new Set(projects[index].names)
+  return new Set(
+    projects.flatMap(({ names }, at) =>
+      at === index ? [] : names.filter((name) => !own.has(name))
+    )
+  )
+}

@@ -1,15 +1,18 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { CANDIDATES } from './candidate-engines.mjs'
+import { findErasedBytes } from './erased-bytes.mjs'
 import { checkConformance } from './store-conformance.mjs'
+import { withFault } from './injected-faults.mjs'
 import { openStoredTrajectory } from './stored-trajectory.mjs'
 import { createTrialCorpus, digestOf, TRIAL_PATTERNS, TRIAL_SCOPES } from './trial-corpus.mjs'
 import { batchesOf, readHistory, referenceFor } from './trial-expectations.mjs'
+import { allocatedBytes, processCost } from './trial-process.mjs'
+import { runWorkloads } from './workload-measurement.mjs'
 
 const [mode, inputFile] = process.argv.slice(2)
 const input = JSON.parse(readFileSync(inputFile, 'utf8'))
-const CLOCK_TICKS_PER_SECOND = 100
 
 const folderOf = (name) => join(input.folder, name.replaceAll(/[^a-z0-9-]/gi, '_'))
 
@@ -37,20 +40,10 @@ function cpuSeconds(engine) {
   const { user, system } = process.cpuUsage()
   let service = 0
   if (engine.service) {
-    const stat = readFileSync(`/proc/${engine.service.processId}/stat`, 'utf8')
-    const [utime, stime] = stat
-      .slice(stat.lastIndexOf(')') + 2)
-      .split(' ')
-      .slice(11, 13)
-    service = (Number(utime) + Number(stime)) / CLOCK_TICKS_PER_SECOND
+    service = processCost(engine.service.processId).cpuSeconds
   }
   return (user + system) / 1e6 + service
 }
-
-const allocatedBytes = (folder) =>
-  readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .reduce((total, entry) => total + statSync(join(entry.parentPath, entry.name)).blocks * 512, 0)
 
 /** One round for one arm. The answers are checked on every sample, warmup included. */
 async function measure() {
@@ -171,5 +164,41 @@ async function verifyAfterKill() {
   return { acknowledgedBatches: input.acknowledgedBatches, expected, lost }
 }
 
-const modes = { measure, conformance, acceptUntilKilled, verifyAfterKill }
+/** Opens the same store each time. `fault` breaks it on purpose. */
+function openCorpusStore() {
+  const ports = []
+  return {
+    ports,
+    async open() {
+      const engine = await openEngine('corpus')
+      ports.push(...(engine.service ? [engine.service.port] : []))
+      return withFault(engine, input.fault)
+    },
+    set: JSON.parse(readFileSync(input.setFile, 'utf8')),
+    diskBytes: () => allocatedBytes(folderOf('corpus'))
+  }
+}
+
+/** One round of the six workloads for one arm. */
+async function workloads() {
+  const { ports, open, set, diskBytes } = openCorpusStore()
+  const harnessRssMiB = Math.round(process.memoryUsage.rss() / 1024 / 1024)
+  const instruments = { cpuSeconds, diskBytes }
+  const measured = await runWorkloads({ open, set, schedule: input.schedule, instruments })
+  return { ...measured, harnessRssMiB, ports }
+}
+
+async function erasedBytes() {
+  const { ports, ...corpus } = openCorpusStore()
+  return { ...(await findErasedBytes({ ...corpus, folder: folderOf('corpus') })), ports }
+}
+
+const modes = {
+  measure,
+  workloads,
+  erasedBytes,
+  conformance,
+  acceptUntilKilled,
+  verifyAfterKill
+}
 writeFileSync(input.resultFile, JSON.stringify(await modes[mode]()))

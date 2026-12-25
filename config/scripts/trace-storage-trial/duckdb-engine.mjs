@@ -100,6 +100,18 @@ export async function openDuckdbEngine({ folder, candidatesFolder, engineMemoryM
     }
   }
 
+  const remove = (targets) =>
+    inTransaction(async () => {
+      for (const [table, where] of targets) {
+        await connection.run(`delete from ${table} where ${where}`)
+      }
+    })
+
+  async function reclaim() {
+    await connection.run('checkpoint')
+    await rebuild()
+  }
+
   return {
     version: (await query('select version() as version'))[0].version,
     tables: { events: 'events', deliveries: 'deliveries' },
@@ -120,14 +132,12 @@ export async function openDuckdbEngine({ folder, candidatesFolder, engineMemoryM
         await connection.run('delete from staged_events')
         await connection.run('delete from staged_deliveries')
       }),
+    maintain: () => connection.run('checkpoint'),
+    remove,
+    reclaim,
     async erase(targets) {
-      await inTransaction(async () => {
-        for (const [table, where] of targets) {
-          await connection.run(`delete from ${table} where ${where}`)
-        }
-      })
-      await connection.run('checkpoint')
-      await rebuild()
+      await remove(targets)
+      await reclaim()
     },
     close
   }
