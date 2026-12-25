@@ -47,7 +47,8 @@ export class LiveRunHost {
       kill() {},
       onExit() {}
     }
-    this.#live = new PluginLiveResourceHost({
+    // The folder is for saved views, which no panel here opens.
+    this.#live = new PluginLiveResourceHost('/profile', {
       find: (key) => this.#plugins.get(key),
       approved: (plugin) => this.#plugins.has(plugin.pluginKey),
       ensure: async () => worker
