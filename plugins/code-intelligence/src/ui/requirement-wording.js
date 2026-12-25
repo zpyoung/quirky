@@ -169,6 +169,12 @@ export function rowName({ is, requirementId, scenarioId, title, scenario, rest }
   return [id, scenario?.title || title].filter(Boolean).join(' · ') || requirementId
 }
 
+/** A scenario in a few words, by its ID when the approved text gives it one. */
+export function scenarioName({ scenarioId, title }) {
+  const name = isDigest(scenarioId) && title ? title : scenarioId
+  return name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}…` : name
+}
+
 export const statusWords = ({ status, reason }, t) => [
   t(STATUSES[status]),
   ...(reason in REASONS ? [t(REASONS[reason])] : [])
@@ -191,6 +197,45 @@ export const requirementWords = ({ id, kind, required }, t) => [
   t(INTENTS[kind]),
   t(required ? 'Required' : 'Optional')
 ]
+
+/** What a person confirms with a link that has a rule. */
+export function ruleTexts({ expects, counts, status }, t) {
+  if (!expects) {
+    return []
+  }
+  const environments = expects.environments.join(', ')
+  return [
+    t(
+      'Rule for recorded runs: each operation completes at most once here. Checked in runs of: {environments}.',
+      { environments }
+    ),
+    ...(expects.steps ? [t('Its step manifest: {file}', { file: expects.steps })] : []),
+    ...(status === 'confirmed' && !counts
+      ? [t("Another confirmed version of this link counts, so this rule isn't checked.")]
+      : [])
+  ]
+}
+
+/** What a rejection changes about recorded runs, or null when it changes nothing. */
+export function rejectedRuleText({ expects, counts, successor, reason }, language, t) {
+  if (!counts || reason === 'not_in_workspace' || !(expects || successor?.expects)) {
+    return null
+  }
+  if (!successor) {
+    return t('After this, no rule of this link is checked against recorded runs.')
+  }
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(
+    successor.decidedAt
+  )
+  return [
+    t('After this, the version confirmed on {date} counts again.', { date }),
+    successor.expects
+      ? t('Its rule: at most once, in runs of {environments}.', {
+          environments: successor.expects.environments.join(', ')
+        })
+      : t("It has no rule, so recorded runs aren't checked.")
+  ].join(' ')
+}
 
 /** The part of each status in the whole objective, and what was approved once and isn't now. */
 export function countsText({ orphans, ...counts }, t) {

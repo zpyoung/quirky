@@ -564,7 +564,8 @@ run that recorded its digest. A rule needs a scenario and one function: it is re
 `rule_needs_scenario` for other approved text, and with `rule_needs_one_function` for a step, a test, a gap
 or several places. It is a part of the version that a person confirms, so another rule is another version.
 The version that is still `confirmed` counts, the last decision first, or else the last one that a person
-confirmed. A suggestion without a rule carries the notice `rule_left_out` when it would end one.
+confirmed. A link says so with `counts`, and `successor` names the version that counts once a person rejects it.
+A suggestion without a rule carries the notice `rule_left_out` when it would end one.
 
 Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
 reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
@@ -821,7 +822,8 @@ Opening or closing any of this adds no note, builds no index and runs no check.
 [each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
 objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
 without a link, a suggestion, a link that is out of date, one that nobody can settle, or a requirement that no
-current review verifies. **All requirements** adds the rest, and **For the selected step** shows only what leads
+current review verifies. A suggestion that would start or end a rule for recorded runs is there too, also beside a
+link that holds. **All requirements** adds the rest, and **For the selected step** shows only what leads
 to the item you selected in the tree. When you compare two versions, that can be a change, also of a function
 that moved or is gone.
 
@@ -843,6 +845,23 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
 - **Changed here** is there while you compare two versions. It names each change in the linked code, and
   **Show change** selects it in the tree. When more than one function fits, it says that nobody can tell which.
   The verdict is always about the workspace as it is now, and not about the versions you compare.
+
+**Recorded runs** below it is there when a link has a [rule](#requirements-and-code) that counts. It has what
+[`find_behavior_drift`](#where-runs-disagree) finds in runs of the versions on the screen, and no verdict:
+
+- **Observed otherwise** has one operation that completed more than once in one run, with the run, the commit it
+  says it used and each attempt. **Show source** opens the function as that run had it, and **Show recorded path**
+  draws the [path](#a-recorded-path) from the index of that commit, also when another one is open.
+- **Tried again** has attempts that failed before one completed, and **Not known** says what leaves the question open.
+- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement.
+- **To reproduce it** names the linked tests, the commit and the environment. Nothing is run or written.
+
+A line above the list counts the scenarios that a run disagrees with, and leads to each of them. The list never
+waits for runs. They are asked for when it is there, and the block says so when they couldn't be compared. When a
+run was erased, the panel drops everything it showed about runs within 15 seconds.
+
+A link with a rule says in which environments it is checked. Before **Confirm** it says what the rule needs to be
+true, and **Reject** says which rule counts afterwards.
 
 Lines above the list count the requirements and say when they were checked, what couldn't be read or compared,
 and how many changes no requirement is linked to.
@@ -874,7 +893,8 @@ doesn't tell which call started it. The path names its run and build. It goes aw
 index, and a run of another build is refused, so choose **Last commit** or the commit the run recorded.
 
 Every read checks the grant and the approval again. While a path is shown, the panel also asks every 15 seconds
-whether the run is still there, and drops the path once it isn't. A reload keeps only which run and start were
+whether the run is still there, and drops the path once it isn't. A path that you opened from a requirement is drawn
+from the index of its run. It says so, and marks no step of the tree while another index is open. A reload keeps only which run and start were
 shown, and asks for them again. A paired device sees the same answer.
 
 ### Opening it from a turn, a review or a range

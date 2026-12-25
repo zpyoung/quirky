@@ -1,5 +1,6 @@
 import { element } from './panel-element.js'
 import { createProofBlock } from './requirement-proof.js'
+import { createRunsBlock } from './requirement-runs.js'
 import {
   eventText,
   linkName,
@@ -7,9 +8,12 @@ import {
   noticeTexts,
   objectiveText,
   placeText,
+  rejectedRuleText,
   requirementWords,
   rowName,
   rowWords,
+  ruleTexts,
+  scenarioName,
   statusWords
 } from './requirement-wording.js'
 
@@ -58,6 +62,7 @@ export function createRequirementView(root, { t, language, act }) {
   }
 
   const proofOf = createProofBlock({ t, language, button, act })
+  const runsOf = createRunsBlock({ t, button, act })
 
   function field(label, key, control) {
     control.dataset.key = key
@@ -133,17 +138,20 @@ export function createRequirementView(root, { t, language, act }) {
     )
   }
 
-  const rejectForm = (row, link) =>
-    form(
+  function rejectForm(row, link) {
+    const consequence = rejectedRuleText(link, language, t)
+    return form(
       link.mappingId,
       { submit: () => act.reject(row, link), cancel: act.cancel },
       t('Reject link'),
+      consequence ? element('p', {}, consequence) : null,
       field(
         t('Why it is wrong (optional)'),
         `words:${link.mappingId}`,
         words(model.form.values, 'reason')
       )
     )
+  }
 
   function placeButtons({ mappingId }, one, at) {
     if (!one.now) {
@@ -234,6 +242,7 @@ export function createRequirementView(root, { t, language, act }) {
       element('span', { class: 'name' }, name),
       line(linkWords(link, t).join(' · ')),
       ...noticeTexts(link, t).map(line),
+      ...ruleTexts(link, t).map(line),
       element('p', {}, link.rationale),
       link.rejectionReason
         ? element('p', {}, t('Rejected because: {reason}', { reason: link.rejectionReason }))
@@ -253,6 +262,15 @@ export function createRequirementView(root, { t, language, act }) {
           )
         : null,
       several ? choices(link) : null,
+      confirmable && link.expects
+        ? element(
+            'p',
+            {},
+            t(
+              'Confirm this only if the scenario really means it. One operation ID has to stand for one piece of work in a run, and each successful call really does the work. One that returns early because the work was already done would be counted as a duplicate.'
+            )
+          )
+        : null,
       element(
         'div',
         { class: 'actions' },
@@ -316,6 +334,7 @@ export function createRequirementView(root, { t, language, act }) {
         : [line(t('Requirement {id}', { id: whole.requirementId }))]),
       ...(row.is === 'link' ? [line(statusWords(whole, t).join(' · '))] : []),
       proofOf(row, whole, model),
+      runsOf(row, whole, model),
       element('h3', {}, t('Links')),
       whole.links.length > 0
         ? element('ul', {}, ...whole.links.map((link) => linkItem(row, link)))
@@ -365,11 +384,34 @@ export function createRequirementView(root, { t, language, act }) {
     ;(node ?? root.querySelector('h2')).focus()
   }
 
+  /** The way to each scenario that a run disagrees with, also when the list leaves it out. */
+  function disagreementHint(scenarios) {
+    return element(
+      'p',
+      {},
+      t('Scenarios that recorded runs disagree with: {count}', { count: scenarios.length }),
+      ...scenarios.flatMap((scenario) => [
+        ' ',
+        button(
+          t('Show {name}', { name: scenarioName(scenario) }),
+          `disagreement:${scenario.scenarioId}`,
+          () => act.showScenario(scenario)
+        )
+      ])
+    )
+  }
+
   /** Draws the list again and keeps the keyboard, and the place in a text, where they were. */
   function draw() {
-    const held = list.contains(document.activeElement) ? document.activeElement : null
+    const { activeElement } = document
+    const held = [hints, list].some((part) => part.contains(activeElement)) ? activeElement : null
     const row = held?.closest('[data-row]')?.dataset.row
     const { selectionStart, selectionEnd } = held?.matches('textarea') ? held : {}
+    const { disagreements } = model
+    hints.replaceChildren(
+      ...model.hints.map((text) => element('p', {}, text)),
+      ...(disagreements.length > 0 ? [disagreementHint(disagreements)] : [])
+    )
     list.replaceChildren(...model.rows.map(rowItem))
     if (!held) {
       return
@@ -423,7 +465,6 @@ export function createRequirementView(root, { t, language, act }) {
       // The links of one step can belong to any objective.
       objective.disabled = model.objectives.length === 0 || model.show === 'step'
       filter.value = model.show
-      hints.replaceChildren(...model.hints.map((text) => element('p', {}, text)))
       draw()
       more.hidden = !model.more
     }

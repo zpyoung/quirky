@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
+import { driftInput } from '../drift/drift-contract'
+import { findBehaviorDrift } from '../drift/drift-query'
 import { lookUp } from '../flow/pinned-index'
 import { decisionInput, proposalInput, traceInput } from '../mapping/mapping-contract'
 import { decideMapping, deciderOf, proposeMapping } from '../mapping/mapping-proposals'
@@ -46,7 +48,10 @@ const proofInput = z.union([
 
 type Versions = Pick<GapsInput, 'workspaceId' | 'generationId' | 'before' | 'paths'>
 
-function versionsOf(store: IndexStore, input: z.output<typeof proofInput>): Versions | null {
+function versionsOf(
+  store: IndexStore,
+  input: Versions | { projectKey: string; contextId: string }
+): Versions | null {
   if (!('contextId' in input)) {
     return input
   }
@@ -79,6 +84,37 @@ export const readGaps = explorerCommand(proofInput, async ({ context, index, bud
   )
   return withoutPairedPaths(context, answer)
 })
+
+const driftAsked = { ...asked, ...driftInput.pick({ of: true, requireCurrent: true }).shape }
+const observedInput = z.union([
+  z.strictObject({ ...driftAsked, workspaceId, generationId, before }),
+  z.strictObject({ ...driftAsked, contextId: digestSchema })
+])
+
+/** Where recorded runs disagree. The verdicts and changes beside it come from `explorer.gaps`. */
+export const readDrift = explorerCommand(
+  observedInput,
+  async ({ context, index, budget, input }) => {
+    const versions = versionsOf(index.store, input)
+    if (!versions) {
+      return unavailable('context_unavailable')
+    }
+    const { of: wanted, requireCurrent: isCurrent } = input
+    const answer = await findBehaviorDrift(
+      context,
+      { ...index, budget },
+      {
+        workspaceId: versions.workspaceId,
+        generationId: versions.generationId,
+        before: versions.before,
+        of: wanted,
+        requireCurrent: isCurrent,
+        runsOnly: true
+      }
+    )
+    return withoutPairedPaths(context, answer)
+  }
+)
 
 const mappingInput = z.strictObject({
   ...asked,

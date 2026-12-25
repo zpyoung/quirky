@@ -13,14 +13,18 @@ export const rows = () =>
   )
 export const detailOf = (name: string) => rowOf(name).nextElementSibling!.textContent
 
-/** The proof of an open row, by the name of each line. */
-export const proofOf = (name: string) =>
+const factsOf = (name: string, block: string): Record<string, string> =>
   Object.fromEntries(
-    [...rowOf(name).nextElementSibling!.querySelectorAll('.proof dt')].map((term) => [
+    [...rowOf(name).nextElementSibling!.querySelectorAll(`${block} dt`)].map((term) => [
       term.textContent,
       term.nextElementSibling!.textContent
     ])
   )
+
+/** The proof of an open row, by the name of each line. */
+export const proofOf = (name: string) => factsOf(name, '.proof')
+/** What recorded runs show about an open row, by the name of each line. */
+export const runsOf = (name: string) => factsOf(name, '.runs')
 
 export async function click(name: string) {
   button(name).click()

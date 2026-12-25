@@ -6,7 +6,7 @@ import type { ExplorerCommand } from './explorer-scope'
 import { addCheckNote, readFailurePage, suggestChecks } from './failure-checks'
 import { listRuns, readObservedPath, readSpanEvidence } from './observed-path'
 import { listHandlers, listSteps } from './path-steps'
-import { changeMapping, readGaps, readRequirements } from './requirement-links'
+import { changeMapping, readDrift, readGaps, readRequirements } from './requirement-links'
 import { readContext } from './review-context'
 
 /** What the panel can ask, by the command that the manifest gives it. */
@@ -30,5 +30,6 @@ export const explorerCommands: Record<string, ExplorerCommand> = {
   'explorer.changes': readChanges,
   'explorer.requirements': readRequirements,
   'explorer.gaps': readGaps,
+  'explorer.drift': readDrift,
   'explorer.mapping': changeMapping
 }
