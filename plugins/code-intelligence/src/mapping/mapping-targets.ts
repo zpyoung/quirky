@@ -1,6 +1,6 @@
 import { nameOf, pathName } from '../behavior/function-matching'
 import { FlowBudget } from '../flow/flow-budget'
-import type { FlowStart, FlowStep } from '../flow/flow-contract'
+import { WHOLE_FLOW, type FlowStart, type FlowStep } from '../flow/flow-contract'
 import { walkFlow } from '../flow/flow-queries'
 import { IndexedModules, type FlowNode, type IndexedModule } from '../flow/indexed-modules'
 import type { PinnedIndex } from '../flow/pinned-index'
@@ -14,9 +14,6 @@ import {
   type StoredTargets,
   type TargetInput
 } from './mapping-contract'
-
-/** As far and as many as `trace_flow` can go, so it finds every step that tool can show. */
-const WHOLE_FLOW = { depth: 12, nodes: 400 }
 
 export type TargetRefusal =
   | 'step_not_found'
@@ -34,7 +31,10 @@ export type StepPlace = {
 
 type Named<Kind extends TargetInput['kind']> = Extract<TargetInput, { kind: Kind }>
 
-/** Reads the flow again, because an ID stands for a step only in the index it came from. */
+/**
+ * Reads the flow again, because an ID stands for a step only in the index it came from. It goes as
+ * far as `trace_flow` can, to find every step that tool can show.
+ */
 async function stepOf(
   { start, stepId }: { start: FlowStart; stepId: string },
   { partition, record }: PinnedIndex,
