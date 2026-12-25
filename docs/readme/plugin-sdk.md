@@ -1438,7 +1438,7 @@ another record of the same type replaced this one, add `supersededBy: { id, titl
 saved the record asks again to find out whether it changed, so keep `revision` the same until the
 record does. Opening
 a saved record shows the panel of the provider's first workspace slot, with `<type>:<id>` as its
-`resourceId`.
+`resourceId`. A provider without that slot has a record of type `view` opened under **Saved views**.
 
 ### Project activity
 

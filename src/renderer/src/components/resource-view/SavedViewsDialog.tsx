@@ -45,17 +45,32 @@ export default function SavedViewsDialog(): React.JSX.Element | null {
             )}
           </DialogDescription>
         </div>
-        <SavedViews target={target} workspace={workspace} />
+        <SavedViews
+          target={target}
+          workspace={workspace}
+          initialViewId={typeof modalData.viewId === 'string' ? modalData.viewId : null}
+        />
       </DialogContent>
     </Dialog>
   )
 }
 
-const keyOf = ({ entry, proposal }: ResourceViewRow) => `${entry.viewId}:${proposal}`
+const savedKey = (viewId: string) => `${viewId}:false`
+const keyOf = ({ entry, proposal }: ResourceViewRow) =>
+  proposal ? `${entry.viewId}:true` : savedKey(entry.viewId)
 
-function SavedViews({ target, workspace }: { target: RuntimeClientTarget; workspace: string }) {
+function SavedViews({
+  target,
+  workspace,
+  initialViewId
+}: {
+  target: RuntimeClientTarget
+  workspace: string
+  /** The saved view to show first, or null for the list. */
+  initialViewId: string | null
+}) {
   const { answer, refresh } = useResourceViewList(target, workspace)
-  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [openKey, setOpenKey] = useState(initialViewId && savedKey(initialViewId))
   const [leftKey, setLeftKey] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<string | null>(null)
   const rows = answer && !('status' in answer) ? resourceViewRows(answer.views) : []

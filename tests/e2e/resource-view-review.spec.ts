@@ -23,7 +23,7 @@ import {
 import { DEMO_PROJECT, DEMO_RUN, seedDemoProject, setSeen } from './helpers/paired-live-run-clients'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { capture } from './helpers/plugin-agent-chat-steps'
-import { press, resources, savedIn } from './helpers/project-resources-profile'
+import { press, resources, runResources, savedIn } from './helpers/project-resources-profile'
 import { expect } from './helpers/quirky-app'
 import {
   adjustRun,
@@ -74,7 +74,7 @@ async function openSavedViews(page: Page) {
   return dialog
 }
 
-/** Saves a reference to the saved view in Project Resources, from where the view is shown. */
+/** Saves a reference to the saved view in Project Resources, and opens the view from it. */
 async function saveToResources(page: Page, testInfo: TestInfo) {
   const dialog = await openSavedViews(page)
   await dialog.getByRole('button', { name: title }).click()
@@ -91,11 +91,21 @@ async function saveToResources(page: Page, testInfo: TestInfo) {
   await expect(frame.locator('#review [role="status"]')).toHaveText('Saved.')
   await press(frame, 'Close')
   await expect(page.locator('iframe[title="Project Resources"]')).toHaveCount(0)
-  expect(await savedIn(page, DEMO_PROJECT)).toMatchObject([
-    { source: { kind: 'record', name: title } }
-  ])
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
+  const saved = await savedIn(page, DEMO_PROJECT)
+  expect(saved).toMatchObject([{ source: { kind: 'record', name: title } }])
+  const close = async () => {
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await close()
+  const reference = { projectKey: DEMO_PROJECT, id: saved[0]?.id }
+  expect(await runResources(page, 'resources.open', reference)).toMatchObject({
+    ok: true,
+    value: { opened: true }
+  })
+  await expect(dialog).toContainText('$2.30', { timeout: 30_000 })
+  await expect(dialog.getByRole('button', { name: 'Remove view' })).toBeVisible()
+  await close()
 }
 
 test('a view that an agent proposed in its chat is kept only once the owner saves it, and loses what is revoked on every client', async ({

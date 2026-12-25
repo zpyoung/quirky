@@ -6,6 +6,7 @@ import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import type { CaptureWindowTarget } from '../../../shared/plugins/capture-draft'
 import { openPluginPanelFromHost } from './ensure-plugin-tab'
+import { localProjectWorkspace } from './local-workspace-project'
 import {
   activateStructuredAgentSessionTab,
   findStructuredAgentSessionTab
@@ -49,6 +50,16 @@ function openChat({
   return opened
 }
 
+function openSavedView(viewId: string, projectKey: string): boolean {
+  const state = useAppStore.getState()
+  const worktreeId = localProjectWorkspace(state, projectKey)
+  if (!worktreeId) {
+    return false
+  }
+  state.openModal('saved-views', { worktreeId, viewId })
+  return true
+}
+
 function openRecord({
   pluginKey,
   type,
@@ -60,7 +71,8 @@ function openRecord({
     .plugins.find((candidate) => candidate.pluginKey === pluginKey)
   const slot = plugin?.slots?.find(({ location, panel }) => location === 'workspace' && panel)
   if (!slot?.panel) {
-    return false
+    // The app shows the views that a plugin proposed, so that plugin needs no panel for them.
+    return type === 'view' && openSavedView(id, projectKey)
   }
   openPluginPanelFromHost(pluginKey, slot.panel, {
     slotId: slot.id,

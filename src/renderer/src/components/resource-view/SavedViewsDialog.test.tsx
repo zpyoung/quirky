@@ -188,6 +188,18 @@ it('offers a saved view of this Mac, and never a proposal, to a plugin that take
   expect(named('Library')).toHaveLength(0)
 })
 
+it('starts at the saved view that a reference names, and goes back to the list', async () => {
+  host.state.revision = 1
+  useAppStore.setState({ modalData: { worktreeId: PROJECT, viewId: VIEW } })
+  await openDialog()
+  await settle(() => {})
+  expect(shown()).toContain('$1.20')
+  expect(shown()).not.toContain('Nothing is saved yet')
+  expect(buttons('Remove view')).toHaveLength(1)
+  await press('All views')
+  expect(buttons(VIEW_TITLE)).toHaveLength(2)
+})
+
 it('shows in its chat what waits, and then what was saved', async () => {
   const place = { projectKey: PROJECT }
   const target = { kind: 'environment', environmentId: 'env-1' } as const
