@@ -139,10 +139,10 @@ for the work is up to its owner. Nothing here marks a requirement or evidence as
 
 ## Saving from other places
 
-Someone can pick a web page, a chat message, a decision card, terminal text, an artifact, an issue or a
-pipeline run where it is shown. The host holds that one thing as a versioned draft in memory and opens
-this panel to review it. [`capture-review.js`](./src/ui/capture-review.js) is the review and
-[`capture-commands.ts`](./src/capture-commands.ts) has its commands.
+Someone can pick a web page, a chat message, a decision card, terminal text, an artifact, an issue, a
+pipeline run or a saved view where it is shown. The host holds that one thing as a versioned draft in
+memory and opens this panel to review it. [`capture-review.js`](./src/ui/capture-review.js) is the review
+and [`capture-commands.ts`](./src/capture-commands.ts) has its commands.
 
 By default only a reference is saved and only people can use it. The review shows any text that came
 with the draft, up to 2,000 characters, and saves it only when the user ticks the box. Nothing leads

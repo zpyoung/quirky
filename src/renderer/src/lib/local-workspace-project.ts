@@ -25,3 +25,11 @@ export function localWorkspaceProject(
   const projectKey = repo && localProjectKey(repo)
   return projectKey ? { projectKey, workspaceId: `worktree:${id}`, root: tree.path } : undefined
 }
+
+/** A workspace of this Mac in the project, the open one if it is there. */
+export function localProjectWorkspace(state: AppState, projectKey: string): string | undefined {
+  const worktrees = Object.values(state.worktreesByRepo).flat()
+  return [state.activeWorktreeId, projectKey, ...worktrees.map(({ id }) => id)].find(
+    (id): id is string => !!id && localWorkspaceProject(state, id)?.projectKey === projectKey
+  )
+}

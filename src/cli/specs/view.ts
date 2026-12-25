@@ -1,6 +1,9 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
-import { VIEW_PRODUCER_EXAMPLES } from '../../shared/view-spec/view-producer-examples'
+import {
+  DEFINITION_EXAMPLE_NAME,
+  VIEW_PRODUCER_EXAMPLES
+} from '../../shared/view-spec/view-producer-examples'
 
 const SESSION_NOTE =
   'Runs only inside a Quirky chat: the chat is the one named by QUIRKY_AGENT_SESSION_ID.'
@@ -27,6 +30,7 @@ export const VIEW_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Read-only. The guide covers what the connected host supports.',
       `--example prints one spec, ready for quirky view open, and needs no host. Examples: ${Object.keys(VIEW_PRODUCER_EXAMPLES).join(', ')}.`,
+      `--example ${DEFINITION_EXAMPLE_NAME} prints a view for a project to keep. A plugin's agent tool takes it, not quirky view open.`,
       'quirky view list and quirky view show are about saved workspace views, not views in a chat.'
     ],
     examples: [

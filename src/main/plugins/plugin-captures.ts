@@ -77,7 +77,11 @@ export class PluginCaptures {
   }
 
   /** Only for the app's own window, after the user picked something there. */
-  async offer(plugin: ValidDiscoveredPlugin, input: unknown): Promise<{ captureId: string }> {
+  async offer(
+    plugin: ValidDiscoveredPlugin,
+    input: unknown,
+    approved: (pluginKey: string) => ValidDiscoveredPlugin | null
+  ): Promise<{ captureId: string }> {
     const port = this.requirePort()
     const offer = captureOffer.parse(input)
     const { workspaceId, source } = offer
@@ -139,10 +143,22 @@ export class PluginCaptures {
           source: { kind: 'terminal' }
         })
       }
+      case 'record': {
+        const { pluginKey, type, id, revision } = source
+        const provider = approved(pluginKey)
+        if (!shownIn || !provider) {
+          throw new Error('source_unavailable')
+        }
+        return this.offerRecord(plugin, provider, {
+          projectKey: shownIn,
+          title: offer.title,
+          record: { type, id, revision }
+        })
+      }
     }
   }
 
-  /** `provider` is the plugin whose panel the user was in, as the host authenticated it. */
+  /** `provider` is the plugin that owns the record, as the host authenticated it. */
   async offerRecord(
     plugin: ValidDiscoveredPlugin,
     provider: ValidDiscoveredPlugin,

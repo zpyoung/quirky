@@ -19,6 +19,7 @@ import { PINNED_VIEW, RUN_COST_VIEW } from '../../packages/plugin-sdk/resource-v
 import { toolResult } from '../../shared/plugins/plugin-tools'
 import type { OpenedResourceView } from '../../shared/plugins/resource-view-review'
 import { resourceViewMethods } from '../../shared/plugins/resource-views'
+import { VIEW_DEFINITION_EXAMPLE } from '../../shared/view-spec/view-producer-examples'
 import {
   DESKTOP,
   livePipelineHost,
@@ -213,6 +214,23 @@ describe('a cost and progress view of one run', () => {
     ])
   })
 
+  it('keeps the chat guide’s example, and shows no value from it once its provider is gone', async () => {
+    const { definition: example } = VIEW_DEFINITION_EXAMPLE
+    const sources = example.sources.map((source) => ({ ...source, key: RUN }))
+    const viewId = await propose({ definition: { ...example, sources } })
+    expect(await decide(viewId, 'save')).toEqual({ status: 'saved', revision: 1 })
+    expect(shown(await openFor(phone, viewId))).toMatch(/2 \/ 2.*\$1\.20/)
+
+    live.host.uninstall(PIPELINES)
+    for (const who of [owner, phone]) {
+      const withoutProvider = await openFor(who, viewId)
+      expect(withoutProvider.sources).toMatchObject([
+        { state: 'unavailable', reason: 'not_enabled', records: [] }
+      ])
+      expect(shown(withoutProvider)).not.toMatch(/2 \/ 2|\$1\.20/)
+    }
+  })
+
   it('marks a sample and reads nothing for it', async () => {
     const viewId = await propose({ definition, sample: true })
     const calls = live.host.calls.length
@@ -359,10 +377,8 @@ describe('a view that another plugin pinned', () => {
   const homeManifest = {
     ...readerManifest('project-resources'),
     publisher: 'quirky',
-    requires: { ...readerManifest().requires, resourceViews: 1, requests: 1 },
-    capabilities: [...readerManifest().capabilities, { kind: 'requests:send' }],
+    requires: { ...readerManifest().requires, resourceViews: 1 },
     contributes: {
-      requests: [{ pluginKey: HISTORY, name: 'captures.resolve', version: 1 }],
       liveResourceReads: ['run-delivery', 'run-status', 'run-cost', 'run-verification'].map(
         (type) => ({ pluginKey: PIPELINES, type, schemas: [1] })
       )
@@ -409,8 +425,8 @@ describe('a view that another plugin pinned', () => {
     expect(await openPin(home, reference)).toEqual(PINNED_VIEW.removed)
   })
 
-  it('names a saved view for the plugin that pinned it', async () => {
-    const home = live.host.install(homeManifest, [PROJECT])
+  it('names a saved view for Project Resources, and neither a proposal nor a removed one', async () => {
+    const home = live.host.install(shippedManifest('plugins/project-resources'), [PROJECT])
     live.host.hooks.provide = (input, invocation) => {
       const caller = pluginCaller.parse(invocation)
       return resolveViewReference(
@@ -427,7 +443,7 @@ describe('a view that another plugin pinned', () => {
         input
       )
     }
-    const viewId = await saved()
+    const viewId = await propose()
     const resolve = () =>
       home.call(
         'requests.send',
@@ -440,6 +456,8 @@ describe('a view that another plugin pinned', () => {
         },
         DESKTOP
       )
+    expect(await resolve()).toEqual({ available: true, result: { state: 'missing' } })
+    await decide(viewId, 'save')
     expect(await resolve()).toEqual({
       available: true,
       result: { state: 'found', title: definition.title, revision: '1' }

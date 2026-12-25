@@ -90,7 +90,7 @@ Ask an agent for a dashboard to keep, such as the cost and progress of one run. 
 - Nothing is kept until you select Save view. Quirky then keeps the layout and the names of what it reads, and none of the data. An unanswered preview is gone after a day or a restart.
 - Every open checks today's permissions again. If Pipelines stops sharing a field, it disappears from the view.
 - Under Saved views, you can bring back an earlier version or remove the view. The run, the chat and both plugins stay as they are.
-- `quirky.project-resources` can keep a reference to a saved view. It holds the view's ID and version, so removing the view leaves the reference without a target.
+- On the Mac that keeps the views, a saved view has a button that saves a reference in `quirky.project-resources`. It holds the view's ID and version, so removing the view leaves the reference without a target.
 
 ## What it holds
 

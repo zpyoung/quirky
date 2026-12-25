@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
+import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { composeResourceView } from '../../src/packages/plugin-sdk/resource-view-composition'
 import { RUN_COST_VIEW } from '../../src/packages/plugin-sdk/resource-views-fixtures'
 import type {
@@ -11,6 +11,7 @@ import type {
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { buildLiveRunProvider } from './helpers/live-run-provider'
+import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
 import { waitForPairedClientWorktree } from './helpers/paired-client-host-session'
 import { setEveryDeviceProjects } from './helpers/paired-device-grants'
@@ -22,6 +23,7 @@ import {
 import { DEMO_PROJECT, DEMO_RUN, seedDemoProject, setSeen } from './helpers/paired-live-run-clients'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { capture } from './helpers/plugin-agent-chat-steps'
+import { press, resources, runResources, savedIn } from './helpers/project-resources-profile'
 import { expect } from './helpers/quirky-app'
 import {
   adjustRun,
@@ -53,7 +55,8 @@ test.use({
   quirkyAppExtraEnv: {
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
       [history]: [DEMO_PROJECT],
-      [pipelines]: [DEMO_PROJECT]
+      [pipelines]: [DEMO_PROJECT],
+      [resources]: [DEMO_PROJECT]
     })
   },
   profileSetup: {
@@ -69,6 +72,40 @@ async function openSavedViews(page: Page) {
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   return dialog
+}
+
+/** Saves a reference to the saved view in Project Resources, and opens the view from it. */
+async function saveToResources(page: Page, testInfo: TestInfo) {
+  const dialog = await openSavedViews(page)
+  await dialog.getByRole('button', { name: title }).click()
+  await expect(dialog).toContainText('$2.30', { timeout: 30_000 })
+  const save = dialog.getByRole('button', { name: 'Save to Project Resources', exact: true })
+  await expect(save).toBeVisible()
+  await capture(page, testInfo, 'resource-view-save-to-resources')
+  await save.click()
+  const frame = page.frameLocator('iframe[title="Project Resources"]')
+  await expect(frame.locator('#review [name="title"]')).toHaveValue(title, { timeout: 30_000 })
+  await expect(frame.locator('#review [name="project"]')).toHaveValue(DEMO_PROJECT)
+  expect(await savedIn(page, DEMO_PROJECT)).toEqual([])
+  await press(frame, 'Save')
+  await expect(frame.locator('#review [role="status"]')).toHaveText('Saved.')
+  await press(frame, 'Close')
+  await expect(page.locator('iframe[title="Project Resources"]')).toHaveCount(0)
+  const saved = await savedIn(page, DEMO_PROJECT)
+  expect(saved).toMatchObject([{ source: { kind: 'record', name: title } }])
+  const close = async () => {
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await close()
+  const reference = { projectKey: DEMO_PROJECT, id: saved[0]?.id }
+  expect(await runResources(page, 'resources.open', reference)).toMatchObject({
+    ok: true,
+    value: { opened: true }
+  })
+  await expect(dialog).toContainText('$2.30', { timeout: 30_000 })
+  await expect(dialog.getByRole('button', { name: 'Remove view' })).toBeVisible()
+  await close()
 }
 
 test('a view that an agent proposed in its chat is kept only once the owner saves it, and loses what is revoked on every client', async ({
@@ -87,6 +124,7 @@ test('a view that an agent proposed in its chat is kept only once the owner save
   const provider = await buildLiveRunProvider(base, true)
   await linkAndApprove(page, provider, pipelines)
   await linkAndApprove(page, (await buildPilot(base)).root, history)
+  await linkAndApprove(page, (await buildIssuePilot(base, 'project-resources')).root, resources)
   await page.evaluate(
     (worktree) => window.api.runtime.call({ method: 'terminal.create', params: { worktree } }),
     `path:${repo}`
@@ -162,6 +200,7 @@ test('a view that an agent proposed in its chat is kept only once the owner save
   await card.getByRole('button', { name: 'Save view' }).click()
   await expect(card).toContainText('Saved view, version 1', { timeout: 30_000 })
   expect(await savedForAgents()).toMatchObject({ value: { views: [{ title, revision: 1 }] } })
+  await saveToResources(page, testInfo)
 
   const web = await launchPairedWebClient(electronApp, await createRuntimeDesktopPairingOffer(page))
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))

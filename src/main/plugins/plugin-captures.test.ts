@@ -86,6 +86,7 @@ const tracker = (consumers: string[]) =>
 function captureHost() {
   const chats = new Map([['chat-1', { workspace: MAIN, parts: ['answer-1', 'flow:decision'] }]])
   const artifacts = new Map([['plan.html', 'r1']])
+  const approved = new Map<string, ReturnType<typeof plugin>>()
   const shown: CaptureTarget[] = []
   const grants: Record<string, string[]> = {
     'lab.library': [PROJECT, FOLDER],
@@ -141,7 +142,13 @@ function captureHost() {
       captures.dispatch(caller, `captures.${method}`, input, () => {})
     return {
       offer: async (offer: Partial<CaptureOffer> & Pick<CaptureOffer, 'source'>) =>
-        (await captures.offer(caller, { title: 'Rate limits', ...offer })).captureId,
+        (
+          await captures.offer(
+            caller,
+            { title: 'Rate limits', ...offer },
+            (key) => approved.get(key) ?? null
+          )
+        ).captureId,
       read: async (captureId: string) =>
         captureReadResult.parse(await call('read', { projectKey: PROJECT, captureId })),
       confirm: async (captureId: string, projectKey = PROJECT) =>
@@ -155,6 +162,7 @@ function captureHost() {
   return {
     captures,
     as,
+    approved,
     chats,
     artifacts,
     grants,
@@ -330,6 +338,31 @@ it('takes a record only when both plugins declare the route and may use the proj
   await expect(captures.offerRecord(library, tracker(['lab.library']), offer)).rejects.toThrow(
     'scope_denied'
   )
+})
+
+it('takes a record the app shows only from its own approved plugin, for the project it is shown in', async () => {
+  const host = captureHost()
+  const library = host.as()
+  const source = {
+    kind: 'record',
+    pluginKey: 'lab.tracker',
+    type: 'view',
+    id: 'view_1',
+    revision: '2'
+  } as const
+  const view = { source, workspaceId: MAIN }
+  await expect(library.offer(view)).rejects.toThrow('source_unavailable')
+  host.approved.set('lab.tracker', tracker(['lab.rival']))
+  await expect(library.offer(view)).rejects.toThrow('scope_denied')
+
+  host.approved.set('lab.tracker', tracker(['lab.library']))
+  for (const workspaceId of [undefined, 'worktree:other']) {
+    await expect(library.offer({ source, workspaceId })).rejects.toThrow('source_unavailable')
+  }
+  expect(await library.confirm(await library.offer(view))).toMatchObject({
+    status: 'ready',
+    draft: { projectKey: PROJECT, source }
+  })
 })
 
 it('opens a saved source after a relaunch, for its own plugin and project only', async () => {
