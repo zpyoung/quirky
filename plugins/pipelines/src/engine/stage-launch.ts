@@ -187,9 +187,6 @@ export async function launchStageWorkerForRun(
     attemptKey
   })
   freshStage.round = round
-  if (input.role !== 'check') {
-    delete freshStage.latestFindings
-  }
   if (fresh.oneOff && input.role !== 'check' && freshStage.declaredTest) {
     // an earlier agent chose this test, so it must not decide what this one makes.
     freshStage.declaredTest = null

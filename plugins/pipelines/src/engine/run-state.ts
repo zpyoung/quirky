@@ -200,8 +200,6 @@ export type StageRunState = {
   sessions: StageSessionBinding[]
   verdicts: StageVerdict[]
   lastFailFindingsSignature: string | null
-  /** What the latest rejection found, held only until the agent that revises the work starts. */
-  latestFindings?: string[]
   gateResults: MemberGateCheckResult[]
   /** Per-member commands chosen for the latest check; absent when the gate names its own. */
   testCommands?: Record<string, MemberTestCommand>

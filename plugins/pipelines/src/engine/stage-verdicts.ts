@@ -1,11 +1,6 @@
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import {
-  findingName,
-  findingText,
-  storeFindings,
-  type ReportedFinding
-} from '../replay/reported-findings'
+import { findingName, storeFindings, type ReportedFinding } from '../replay/reported-findings'
 import { reviewKey } from '../replay/stage-records'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
@@ -72,12 +67,6 @@ export async function commitStageVerdicts(
       ),
       ...(input.independenceUnchecked ? { independenceUnchecked: true } : {})
     })
-  }
-
-  if (input.status === 'fail') {
-    stageState.latestFindings = reported.map(findingText)
-  } else {
-    delete stageState.latestFindings
   }
 
   let capReason: string | null = null

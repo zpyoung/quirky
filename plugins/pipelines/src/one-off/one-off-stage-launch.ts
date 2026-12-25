@@ -74,9 +74,7 @@ function revisionContext(state: StageRunState, role: StageSessionRole): string |
     const verdict = state.verdicts.at(-1)
     const check = state.gateResults.at(-1)
     if (verdict?.status === 'fail') {
-      const findings = (state.latestFindings ?? verdict.findingKeys).map(
-        (finding) => `- ${finding}`
-      )
+      const findings = verdict.findingKeys.map((finding) => `- ${finding}`)
       parts.push(
         `A reviewer rejected that work:\n${[verdict.summary, ...findings].join('\n').slice(0, REVIEW_FINDINGS_MAX)}`
       )

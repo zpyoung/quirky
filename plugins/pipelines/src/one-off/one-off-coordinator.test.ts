@@ -560,9 +560,7 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
 
     const { decisionId } = await fail({
       id: 'search-misses-titles',
-      title: 'Titles are never matched',
-      expected: 'a result for the title',
-      reproduction: 'search for "Cafe"'
+      title: 'Titles are never matched'
     })
     expect(decisionId).not.toBeNull()
     await tick()
@@ -582,10 +580,9 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     expect(roles()).toEqual(['check', 'fix', 'check', 'fix'])
     const { prompt } = startWorker.mock.lastCall![1]
     expect(prompt).toContain('Found search-misses-titles')
-    expect(prompt).toContain('search-misses-titles: Titles are never matched')
-    expect(prompt).toContain('reproduction: search for "Cafe"')
+    // a finding's details can hold what an evaluator keeps from the agent it judges.
+    expect(prompt).not.toContain('Titles are never matched')
     const run = runs.getRun('project:p1', runId)!
-    expect(run.stages.review!.latestFindings).toBeUndefined()
     const attempts = runs.replay.ledger
       .records('project:p1', runId)
       .filter((record) => record.record === 'attempt')
