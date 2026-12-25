@@ -17,6 +17,7 @@ import { operationDigest } from '../plugins/plugin-workflow-store'
 import { attemptCost } from './loop-budget-accounting'
 import { hasCarriedSpending } from './loop-budget-carry'
 import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
+import { needsEvaluator } from './loop-config-support'
 import type { StoredLoop } from './loop-database'
 import { evaluatorCliForAgent } from './loop-evaluator'
 
@@ -104,16 +105,6 @@ function objectiveOf({ config, objective }: StoredLoop): LoopRecord['objective']
     }
   }
   return { class: adaptive.objective.kind, revision: objective?.revision ?? null, signals }
-}
-
-function hasJudge({ adaptive, done }: StoredLoop['config']): boolean {
-  if (!adaptive) {
-    return done.evaluator !== undefined
-  }
-  const { objective } = adaptive
-  return objective.kind === 'complete'
-    ? objective.signals.some(({ probe }) => probe.kind !== 'command')
-    : objective.kind === 'improve' && objective.comparison !== undefined
 }
 
 function modelOf({ launchOverrides }: StoredLoop): string | null {
@@ -352,7 +343,7 @@ export function loopRecordOf(source: LoopHistorySource): LoopRecord {
     policy: policyOf(loop),
     roles: {
       worker: { agent: loop.agent, model: modelOf(loop) },
-      judge: hasJudge(loop.config) ? evaluatorCliForAgent(loop.agent) : null
+      judge: needsEvaluator(loop.config) ? evaluatorCliForAgent(loop.agent) : null
     },
     total: totalOf(source),
     interventions: {
