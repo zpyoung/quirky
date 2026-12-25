@@ -34,6 +34,8 @@ export async function openPhonePage(
     laterStorage?: Record<string, string>
   }
 ): Promise<PhonePage> {
+  // The app's own window opens after launch, so it must not be taken for the page's.
+  await app.firstWindow({ timeout: 120_000 })
   const { server, origin } = await createBundleServer({
     outDir: path.join(process.cwd(), 'out', 'mobile-web'),
     cspHeader: await readShellCsp(),

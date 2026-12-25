@@ -271,16 +271,11 @@ describe("this phone's own Auto card layout", () => {
     client.sendRequest.mockImplementation(async (method: string) =>
       reply(method === 'settings.update' ? { settings: {} } : null)
     )
-    const errors: string[] = []
-    const state = {
-      ...screenState({ current: client }, []),
-      setActionError: (note: string) => errors.push(note)
-    }
+    const state = screenState({ current: client }, [])
     state.viewRef.current = { ...INITIAL_MOBILE_VIEW, ...view }
     const hook = await mountViewSettings(client, state)
     return {
       hook,
-      errors,
       view: () => state.viewRef.current,
       methods: () => client.sendRequest.mock.calls.map(([method]) => method),
       choose: (layout: 'detailed' | 'compact' | 'auto') =>
@@ -323,11 +318,13 @@ describe("this phone's own Auto card layout", () => {
     expect(view().compactWorktreeCards).toBe(true)
   })
 
-  it('says so when this phone cannot keep it', async () => {
+  it('says so when this phone cannot keep it, until a choice sticks', async () => {
     phoneStore.refuse = true
-    const { hook, choose, errors } = await mountCardLayout()
+    const { hook, choose } = await mountCardLayout()
     await choose('auto')
     expect(hook.current.autoCardLayout).toBe(false)
-    expect(errors).toEqual(['Couldn’t save the card layout on this phone.'])
+    expect(hook.current.cardLayoutError).toBe('Couldn’t save the card layout on this phone.')
+    await choose('compact')
+    expect(hook.current.cardLayoutError).toBeNull()
   })
 })

@@ -55,7 +55,6 @@ function omitViewListLayout(patch: MobileViewPatch): MobileViewPatch {
 }
 
 const REFUSED_NOTE = 'The desktop did not take that change.'
-const CARD_LAYOUT_NOT_SAVED_NOTE = 'Couldn’t save the card layout on this phone.'
 const NO_HOST_CAPABILITIES: readonly string[] = []
 const NOTHING_PENDING: PendingViewStatus = { pending: [], stale: false }
 
@@ -74,7 +73,7 @@ export function useHostViewSettings(args: {
   )
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef } = state
 
-  const { autoCardLayout, saveAutoCardLayout } = useAutoCardLayoutChoice()
+  const { autoCardLayout, cardLayoutError, chooseAutoCardLayout } = useAutoCardLayoutChoice()
   const localEditsRef = useRef(0)
   // Null unless the page lists from the feed: the changes the desktop has not answered.
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
@@ -285,13 +284,6 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
-  const chooseAutoCardLayout = useCallback(
-    (on: boolean) => {
-      void saveAutoCardLayout(on).catch(() => setActionError(CARD_LAYOUT_NOT_SAVED_NOTE))
-    },
-    [saveAutoCardLayout, setActionError]
-  )
-
   // Why both halves: a layout is a preset, so the desktop also resets the shown properties.
   // Why the setting first: a host that refuses it must not be left with the other layout's preset.
   const setCardLayout = useCallback(
@@ -318,9 +310,7 @@ export function useHostViewSettings(args: {
         } catch {
           return
         }
-        if (autoCardLayout) {
-          chooseAutoCardLayout(false)
-        }
+        chooseAutoCardLayout(false)
         persistViewSettings(
           {
             worktreeCardProperties: updates.ui.worktreeCardProperties,
@@ -366,6 +356,7 @@ export function useHostViewSettings(args: {
   return {
     /** This phone's own choice; the host's layout stays in `state.view`. */
     autoCardLayout,
+    cardLayoutError,
     canSaveViews,
     saveView,
     clearFilters,

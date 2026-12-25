@@ -45,12 +45,14 @@ type SheetOptions = {
   activeViewId?: string
   view?: Partial<MobileViewState>
   autoCardLayout?: boolean
+  cardLayoutError?: string
   saveView?: (request: ViewSaveRequest) => Promise<string | null>
 }
 
 function buildController(options: SheetOptions) {
   const settings = {
     autoCardLayout: options.autoCardLayout ?? false,
+    cardLayoutError: options.cardLayoutError ?? null,
     clearFilters: vi.fn(),
     handleGroupChange: vi.fn(),
     handleSortChange: vi.fn(),
@@ -336,6 +338,13 @@ describe('the phone Workspace options sheet', () => {
     expect(texts()).not.toContain('Hover')
     press('Card layout, Auto')
     expect(texts()).toContain(PHONE_AUTO_CARD_LAYOUT_NOTE)
+  })
+
+  it('says on the Card layout page that the choice did not stick', () => {
+    render({ newCardStyle: false, hideSleeping: false, cardLayoutError: 'Not saved' })
+    expect(texts()).not.toContain('Not saved')
+    press('Card layout, Detailed')
+    expect(texts()).toContain('Not saved')
   })
 
   it('writes each control to the shared value it names', () => {

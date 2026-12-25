@@ -6,9 +6,9 @@ FAB-192, [#767](https://github.com/zpyoung/quirky/issues/767). The desktop's Aut
 
 Auto helps on a phone, but only for some list lengths, so it ships as an opt-in and Detailed stays the default.
 
-- **It helps with about 8 to 13 workspaces on a phone in portrait**, up to 10 on a small phone and more on a tablet. Every workspace stays on screen, and the ones that matter most keep their branch and agent rows.
+- **It helps over a narrow range**: about 10 to 13 workspaces on a phone in portrait, 8 to 10 on a small phone and 18 to 24 on a tablet. There every workspace stays on screen, and the ones that matter most keep their branch and agent rows.
 - **Below that it matches Detailed**, because every card fits expanded.
-- **Above that, and on any phone in landscape, it matches Compact**, because even the compact list scrolls.
+- **Above that it matches Compact**, because even the compact list scrolls. A phone in landscape gets there at four workspaces.
 - **It does not hide actions or move cards on its own**, given the rules under [Movement](#movement).
 
 ## How much fits
@@ -63,7 +63,7 @@ Each change is fitted at once from known or estimated heights, then corrected fr
 - **A new selection waits.** The newly selected card expands at the next fit, as on the desktop.
 - **A growing card can make the list scroll.** Agents that arrive in an expanded card don't trigger a fit; the next change does.
 - **The desktop's Auto doesn't turn on the phone's.** The two screens differ too much for one choice to suit both.
-- **Mixed versions.** An older host's page has no Auto option. A newer host's page in an older phone app says the choice can't be saved, because that app would drop it.
+- **Mixed versions.** An older host's page has no Auto option. A newer host's page in an older phone app says on the Card layout page that the choice can't be saved, because that app would drop it.
 - **The experimental card style has one look**, so Auto does nothing there.
 
 ## Not yet verified

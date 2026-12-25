@@ -4,13 +4,17 @@ import { persistMirrored, subscribeMirroredKey } from '../storage/mirrored-stora
 
 const KEY = 'quirky:autoCardLayout'
 const ON = 'true'
+const NOT_SAVED_NOTE = 'Couldn’t save the card layout on this phone.'
 
 /** Whether this phone fits its cards to the screen. Kept on the phone: a host never reads or writes it. */
 export function useAutoCardLayoutChoice(): {
   autoCardLayout: boolean
-  saveAutoCardLayout: (on: boolean) => Promise<void>
+  /** Why the last choice did not stick, for the page it was made on. */
+  cardLayoutError: string | null
+  chooseAutoCardLayout: (on: boolean) => void
 } {
   const [autoCardLayout, setAutoCardLayout] = useState(false)
+  const [cardLayoutError, setCardLayoutError] = useState<string | null>(null)
   useEffect(() => {
     let stale = false
     let written = false
@@ -31,6 +35,14 @@ export function useAutoCardLayoutChoice(): {
       unsubscribe()
     }
   }, [])
-  const saveAutoCardLayout = useCallback((on: boolean) => persistMirrored(KEY, on ? ON : null), [])
-  return { autoCardLayout, saveAutoCardLayout }
+  const chooseAutoCardLayout = useCallback(
+    (on: boolean) => {
+      setCardLayoutError(null)
+      if (on !== autoCardLayout) {
+        persistMirrored(KEY, on ? ON : null).catch(() => setCardLayoutError(NOT_SAVED_NOTE))
+      }
+    },
+    [autoCardLayout]
+  )
+  return { autoCardLayout, cardLayoutError, chooseAutoCardLayout }
 }

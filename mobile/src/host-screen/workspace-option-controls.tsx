@@ -256,21 +256,32 @@ function TagsPage({ controller }: WorkspaceOptionProps) {
 function choicePage<Id extends string>(
   choices: readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
-  onSelect: (controller: HostScreenController) => (id: Id) => void
+  onSelect: (controller: HostScreenController) => (id: Id) => void,
+  error?: (controller: HostScreenController) => string | null
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
   return {
     kind: 'page',
     value: ({ controller }) => choiceLabel(choices, selected(controller)),
     // Picking keeps the page open, as the desktop keeps its submenu open.
-    Page: ({ controller }) => (
-      <View style={styles.filterGroup}>
-        <ChoiceRows
-          choices={choices}
-          selected={selected(controller)}
-          onSelect={onSelect(controller)}
-        />
-      </View>
-    )
+    Page: ({ controller }) => {
+      const failure = error?.(controller)
+      return (
+        <>
+          {failure ? (
+            <Text style={styles.optionError} accessibilityRole="alert">
+              {failure}
+            </Text>
+          ) : null}
+          <View style={styles.filterGroup}>
+            <ChoiceRows
+              choices={choices}
+              selected={selected(controller)}
+              onSelect={onSelect(controller)}
+            />
+          </View>
+        </>
+      )
+    }
   }
 }
 
@@ -398,7 +409,8 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
         : controller.state.view.compactWorktreeCards
           ? 'compact'
           : 'detailed',
-    (controller) => controller.settings.setCardLayout
+    (controller) => controller.settings.setCardLayout,
+    (controller) => controller.settings.cardLayoutError
   ),
   cardProperties: propertiesPage(() => CARD_PROPERTY_CHOICES, {
     value: showPropertiesValue,
