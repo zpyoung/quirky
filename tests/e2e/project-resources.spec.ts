@@ -460,6 +460,8 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await rm(plan)
     frame = await openResources(page)
     await showScope(frame, project)
+    // The open panel already checked this row, and a check runs again only when someone asks for it.
+    await press(frame, 'Refresh')
     await expect(row('src/plan.ts:2-3')).toContainText("This isn't there any more.")
     await expect(
       frame.getByRole('button', { name: 'Choose again: src/plan.ts:2-3', exact: true })
