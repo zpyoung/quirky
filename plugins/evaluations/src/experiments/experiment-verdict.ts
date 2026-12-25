@@ -229,7 +229,7 @@ function decideArm(
   const ofArm = (armId: string): TrialEvidence[] => all.filter(({ trial }) => trial.armId === armId)
   const own = ofArm(arm.armId)
   const evidence = [...ofArm(plan.baseline.armId), ...own]
-  const report = pairedEffects(frozen, all, arm.armId)
+  const report = pairedEffects(frozen, ledger, all, arm.armId)
   const { source } = report
   const constraints = assessConstraints(plan, ledger, own)
   const baselineConstraints = assessConstraints(plan, ledger, ofArm(plan.baseline.armId))
