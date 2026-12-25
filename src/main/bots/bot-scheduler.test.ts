@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -273,6 +273,44 @@ describe('bot item limits', () => {
     await runtime.deliver(trigger)
     expect(store.getItem(item.id)).toMatchObject({ status: 'done', cappedAt: null })
     expect(raises).toEqual([])
+  })
+})
+
+describe('undoing a tidy-up', () => {
+  it('files the moved lines again when the Undo is undone, and takes them out on the next Undo', async () => {
+    addBot()
+    const facts = Array.from({ length: 10 }, (_, i) => `- 2026-02-${i + 10} fact ${i}`)
+    const [archived, filed, ...kept] = facts
+    const original = `# Memory\n\n${facts.join('\n')}\n`
+    const tidied = `# Memory\n\n${kept.join('\n')}\n`
+    await mkdir(join(home, 'memory'))
+    await writeFile(join(home, 'MEMORY.md'), original)
+    vi.spyOn(runtime, 'runToolFree').mockResolvedValue(
+      `BEGIN MEMORY.md\n${tidied}END MEMORY.md\nBEGIN memory/release.md\n${filed}\nEND memory/release.md`
+    )
+    const files = () =>
+      Promise.all(
+        ['MEMORY.md', 'memory/release.md', 'memory/archive.md'].map((name) =>
+          readFile(join(home, name), 'utf8')
+        )
+      )
+    const undoLatest = async () => {
+      const latest = store.listMemoryHistory(definition.id).find((row) => !row.undone)
+      return runtime.undoMemory(definition.id, latest?.id ?? '')
+    }
+    const filedAway = [tidied, expect.stringContaining(filed), expect.stringContaining(archived)]
+    const takenBack = [
+      original,
+      expect.not.stringContaining(filed),
+      expect.not.stringContaining(archived)
+    ]
+
+    await expect(scheduler.tidyUp(definition, now)).resolves.toBe('applied')
+    expect(await files()).toEqual(filedAway)
+    for (const expected of [takenBack, filedAway, takenBack, filedAway]) {
+      expect(await undoLatest()).toBe(true)
+      expect(await files()).toEqual(expected)
+    }
   })
 })
 
