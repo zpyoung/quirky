@@ -26,7 +26,8 @@ const manifest = z
   .object({
     contributes: z.object({
       commands: z.array(z.object({ id: z.string() })),
-      provides: z.array(z.object({ handler: z.string() }))
+      provides: z.array(z.object({ handler: z.string() })),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(
@@ -208,7 +209,8 @@ async function setup(workspaces: Record<string, Workspace>) {
   } as unknown as Context
   const invoke = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((command) => command.id),
-    ...manifest.contributes.provides.map((provided) => provided.handler)
+    ...manifest.contributes.provides.map((provided) => provided.handler),
+    ...manifest.contributes.liveResources.map((resource) => resource.handler)
   ])
   const created = await lifecycle.create({
     operationId: 'create',

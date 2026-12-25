@@ -1,5 +1,13 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState, type ComponentProps, type Ref } from 'react'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type View as NativeView
+} from 'react-native'
 import { Check } from 'lucide-react-native'
 import { MobileMarkdown } from '../../components/MobileMarkdown'
 import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
@@ -8,6 +16,11 @@ import type { ChatActionStyle } from '../../../../src/shared/plugins/chat-workfl
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatVisualFrame } from '../MobileNativeChatVisualFrame'
+import { scaledType } from '../mobile-native-chat-message-styles'
+
+/** The chat's zoom, for a surface that follows it; elsewhere the sheet's own size stands. */
+const scaled = (size: number, fontScale: number | undefined) =>
+  fontScale === undefined ? undefined : scaledType(size, fontScale)
 
 /** Agent markdown, drawn by the chat's own markdown renderer. */
 export function WorkflowMarkdown({ text }: { text: string }): React.JSX.Element {
@@ -74,7 +87,9 @@ export function WorkflowChoiceRow({
   multi = false,
   disabled,
   onPress,
-  children
+  children,
+  fontScale,
+  ref
 }: {
   label: string
   description?: string
@@ -84,12 +99,19 @@ export function WorkflowChoiceRow({
   disabled: boolean
   onPress: () => void
   children?: React.ReactNode
+  fontScale?: number
+  ref?: Ref<NativeView>
 }): React.JSX.Element {
   useMobileColorScheme()
   return (
     <View>
       <Pressable
-        style={[styles.choice, selected && styles.choiceSelected]}
+        ref={ref}
+        style={[
+          styles.choice,
+          fontScale !== undefined && styles.touchTarget,
+          selected && styles.choiceSelected
+        ]}
         disabled={disabled}
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: selected, disabled }}
@@ -105,11 +127,15 @@ export function WorkflowChoiceRow({
           {selected ? <Check size={12} color={colors.bgBase} strokeWidth={3} /> : null}
         </View>
         <View style={styles.choiceBody}>
-          <Text style={styles.choiceLabel}>
+          <Text style={[styles.choiceLabel, scaled(typography.bodySize, fontScale)]}>
             {label}
             {badge ? <Text style={styles.badge}>{`  ${badge}`}</Text> : null}
           </Text>
-          {description ? <Text style={styles.choiceDescription}>{description}</Text> : null}
+          {description ? (
+            <Text style={[styles.choiceDescription, scaled(typography.metaSize, fontScale)]}>
+              {description}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       {children}
@@ -122,18 +148,37 @@ export function WorkflowTextField({
   onChangeText,
   placeholder,
   disabled,
-  multiline = true
+  multiline = true,
+  fontScale,
+  ref,
+  ...input
 }: {
   value: string
   onChangeText: (text: string) => void
   placeholder: string
   disabled: boolean
   multiline?: boolean
-}): React.JSX.Element {
+  fontScale?: number
+  ref?: Ref<TextInput>
+} & Pick<
+  ComponentProps<typeof TextInput>,
+  | 'accessibilityLabel'
+  | 'accessibilityHint'
+  | 'autoCapitalize'
+  | 'autoCorrect'
+  | 'inputMode'
+  | 'onBlur'
+  | 'onFocus'
+>): React.JSX.Element {
   useMobileColorScheme()
   return (
     <TextInput
-      style={[styles.input, multiline && styles.inputMultiline]}
+      ref={ref}
+      style={[
+        styles.input,
+        fontScale !== undefined && { fontSize: TEXT_INPUT_FONT_SIZE * Math.max(1, fontScale) },
+        multiline && styles.inputMultiline
+      ]}
       value={value}
       editable={!disabled}
       onChangeText={onChangeText}
@@ -141,6 +186,7 @@ export function WorkflowTextField({
       placeholder={placeholder}
       placeholderTextColor={colors.textMuted}
       multiline={multiline}
+      {...input}
     />
   )
 }
@@ -149,18 +195,24 @@ export function WorkflowButton({
   label,
   onPress,
   disabled,
-  variant
+  variant,
+  busy = false,
+  fontScale
 }: {
   label: string
   onPress: () => void
   disabled: boolean
   variant?: ChatActionStyle
+  /** The press is on its way: says so beside the label. */
+  busy?: boolean
+  fontScale?: number
 }): React.JSX.Element {
   useMobileColorScheme()
   return (
     <Pressable
       style={[
         styles.button,
+        fontScale !== undefined && styles.touchTarget,
         variant === 'warning'
           ? styles.buttonWarning
           : variant === 'primary'
@@ -172,10 +224,18 @@ export function WorkflowButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled, busy }}
     >
+      {busy ? (
+        <ActivityIndicator
+          size="small"
+          color={variant === 'primary' ? colors.bgBase : colors.textPrimary}
+        />
+      ) : null}
       <Text
         style={[
           styles.buttonText,
+          scaled(typography.bodySize, fontScale),
           variant === 'primary' && styles.buttonTextPrimary,
           variant === 'warning' && styles.buttonTextWarning
         ]}
@@ -231,6 +291,7 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  touchTarget: { minHeight: 44 },
   checkCircle: { borderRadius: 9 },
   checkSquare: { borderRadius: 4 },
   checkOn: { backgroundColor: colors.statusGreen, borderColor: colors.statusGreen },
@@ -257,6 +318,9 @@ const styles = themedStyleSheet(() => ({
   },
   error: { color: colors.statusRed, fontSize: typography.metaSize, marginTop: spacing.xs },
   button: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: spacing.sm,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.button,
@@ -271,6 +335,11 @@ const styles = themedStyleSheet(() => ({
     borderColor: colors.borderSubtle
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
+  buttonText: {
+    flexShrink: 1,
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    fontWeight: '600'
+  },
   buttonTextPrimary: { color: colors.bgBase, fontWeight: '700' }
 }))

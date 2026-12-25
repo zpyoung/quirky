@@ -9,7 +9,9 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
-  LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../shared/fork-loops/capability'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import {
@@ -18,6 +20,7 @@ import {
 } from '../../../../shared/runtime-host-contact'
 import type { LoopBudgetSetupProblem } from '../../../../shared/fork-loops/loop-budget-setup'
 import type { RubricSetupProblem } from '../../../../shared/fork-loops/loop-rubric-setup'
+import type { TradeoffSetupProblem } from '../../../../shared/fork-loops/loop-tradeoff-setup'
 
 /** What a loop's host says it supports; null until it has answered. */
 export function useLoopHostCapabilities(
@@ -44,6 +47,7 @@ export type AdaptiveHostSupport = {
   budget: boolean
   rubric: boolean
   suggestions: boolean
+  tradeoffs: boolean
 }
 
 export function adaptiveHostSupport(capabilities: readonly string[] | null): AdaptiveHostSupport {
@@ -63,7 +67,8 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
             ),
     budget: has(LOOPS_BUDGET_RUNTIME_CAPABILITY),
     rubric: has(LOOPS_RUBRIC_RUNTIME_CAPABILITY),
-    suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY)
+    suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
+    tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
   }
 }
 
@@ -134,6 +139,27 @@ export function rubricSetupProblemText(problem: RubricSetupProblem): string {
       return translate(
         'fork.loops.adaptive.rubric.problem.screenshots',
         "This host's assessor can't read screenshots yet."
+      )
+  }
+}
+
+/** Says the same as `TRADEOFF_SETUP_PROBLEM_TEXT`, which the CLI prints when the host refuses. */
+export function tradeoffSetupProblemText(problem: TradeoffSetupProblem): string {
+  switch (problem) {
+    case 'needs-checkpoints':
+      return translate(
+        'fork.loops.adaptive.tradeoffs.problem.needsCheckpoints',
+        'Trade-offs compare checkpoints, so the loop has to keep them.'
+      )
+    case 'folder-needs-outputs':
+      return translate(
+        'fork.loops.adaptive.tradeoffs.problem.folderNeedsOutputs',
+        'A folder workspace has no history, so name the files to keep for each result.'
+      )
+    case 'folder-protected-paths':
+      return translate(
+        'fork.loops.adaptive.tradeoffs.problem.folderProtectedPaths',
+        "Trade-offs can't be used with protected paths in a folder workspace, where they can't be checked."
       )
   }
 }

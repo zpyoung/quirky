@@ -24,6 +24,7 @@ describe('workspace view UI state', () => {
       savedWorkspaceViews: [],
       workspaceTagFilter: [],
       hiddenBuiltinViews: [],
+      workspaceViewSections: [],
       pendingTagCatalogOps: []
     })
     state.ui.groupBy = 'tag'
@@ -64,6 +65,16 @@ describe('workspace view UI state', () => {
     expect(state.ui.hiddenBuiltinViews).toEqual(['needs-you'])
     expect(state.ui.workspaceTagFilter).toEqual(['urgent'])
     expect(operations.scheduleSave).toHaveBeenCalled()
+  })
+
+  it('keeps the section list through an update from a client that predates it', () => {
+    const state = getDefaultPersistedState('/home/test')
+    const sections = [{ viewId: 'v1', name: 'Urgent' }]
+    updatePersistedUI(operationsFor(state), { workspaceViewSections: sections })
+
+    updatePersistedUI(operationsFor(state), { savedWorkspaceViews: [] })
+
+    expect(getPersistedUI(state, 'terminal').workspaceViewSections).toEqual(sections)
   })
 
   it('drops a pending tag op older than 30 days when the next update arrives', () => {

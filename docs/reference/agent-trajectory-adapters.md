@@ -114,6 +114,9 @@ Each finding is `match`, `mismatch` or `unknown`. `unknown` is a signal you list
 you list one and report it anyway, that is a `mismatch`. The check also delivers the reads again and
 backwards, and looks for the private text. It knows no provider.
 
+If your agent edits files or starts child agents through tool calls, as Claude does, pass
+`alsoCalls: ['edit', 'child-outcome']` so those calls are expected too.
+
 `journalConformanceReads` has the same stories as Codex and Claude journal rows.
 
 ## Pi-Bolt

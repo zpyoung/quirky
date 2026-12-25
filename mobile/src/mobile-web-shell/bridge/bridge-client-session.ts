@@ -39,6 +39,8 @@ export type BridgeShellSession = {
   /** The allowlisted keys `storage` could not carry because the app's value is over the page's cap
    *  (ruling 33.6). Empty for a shell too old to name them, which is what it was before. */
   storageOversize: readonly string[]
+  /** The later keys this shell keeps; absent for a shell that would drop a write to one. */
+  laterStorage?: Readonly<Record<string, string>>
   /** Whether the shell gave this page the whole host area; false for every shell before it. */
   ownsHostArea: boolean
 }
@@ -65,6 +67,7 @@ export function readShellSession(
     host: message.host ?? null,
     storage: message.storage ?? {},
     storageOversize: message.storageOversize ?? [],
+    ...(message.laterStorage === undefined ? {} : { laterStorage: message.laterStorage }),
     ownsHostArea: message.ownsHostArea === true
   }
 }

@@ -5,7 +5,8 @@ import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
-  LOOPS_RUNTIME_CAPABILITY
+  LOOPS_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
 import type {
   CheckOutcome,
@@ -183,12 +184,15 @@ describe('loops RPC registration', () => {
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
     expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY)
+    expect(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY).toBe('loops.tradeoffs.v1')
   })
 })
 
 describe('loop checkpoint RPC', () => {
   const params = {
     [LOOP_CHECKPOINT_CHANNELS.list]: { loopId: 'loop-seed' },
+    [LOOP_CHECKPOINT_CHANNELS.choose]: { loopId: 'loop-seed', checkpoint: 1 },
     [LOOP_CHECKPOINT_CHANNELS.preview]: { loopId: 'loop-seed', checkpoint: 1 },
     [LOOP_CHECKPOINT_CHANNELS.apply]: {
       loopId: 'loop-seed',

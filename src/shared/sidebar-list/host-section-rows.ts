@@ -12,6 +12,7 @@ import type { RuntimeCompatVerdict } from '../protocol-compat'
 import type { RuntimeHostBlockedReason } from '../runtime-host-status'
 import type { SshConnectionStatus } from '../ssh-types'
 import type { Repo } from '../repo-types'
+import { isViewSectionKey } from './group-keys'
 import type { Row } from './row-types'
 import { getFolderWorkspaceHostId } from './folder-workspace-host-id'
 
@@ -92,6 +93,8 @@ function countWorkspaceRows(rows: readonly Row[]): number {
   const seenWorktreeIds = new Set<string>()
   let pendingHeader: Extract<Row, { type: 'header' }> | null = null
   let pendingHeaderHadWorkspaces = false
+  // A saved view's section lists copies, so counting it would count its workspaces twice.
+  let inViewSection = false
   const flushHeader = (): void => {
     if (pendingHeader && !pendingHeaderHadWorkspaces) {
       if (pendingHeader.worktreeIds) {
@@ -114,7 +117,11 @@ function countWorkspaceRows(rows: readonly Row[]): number {
   for (const row of rows) {
     if (row.type === 'header') {
       flushHeader()
-      pendingHeader = row
+      inViewSection = isViewSectionKey(row.key)
+      pendingHeader = inViewSection ? null : row
+      continue
+    }
+    if (inViewSection) {
       continue
     }
     if (row.type === 'item') {
@@ -236,6 +243,13 @@ export function addHostSectionRows(args: {
   }
 
   for (const row of args.rows) {
+    // A saved view's section knows its hosts up front; an empty one belongs to none, so it stays global.
+    if (row.type === 'header' && isViewSectionKey(row.key)) {
+      flushUnusedPendingRows(pendingRows)
+      pendingRows = []
+      flushUnusedPendingRows([row])
+      continue
+    }
     const rowHostId = getRowHostId(row, args.defaultHostId)
     if (rowHostId) {
       const hostRows = rowsByHostId.get(rowHostId) ?? []

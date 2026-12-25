@@ -18,6 +18,12 @@
   border-color: var(--primary);
 }
 
+/* sized by the chat, not the view: a long question or status must not push the chat out */
+.native-chat-panel-panel[data-visual-panel] {
+  flex: none;
+  width: 50%;
+}
+
 .native-chat-workflow-panel {
   width: calc(var(--spacing) * 72);
 }
@@ -636,6 +642,37 @@
   fill: var(--foreground);
   font-family: cursive;
   font-size: var(--text-sm);
+}
+
+.native-chat-view-answer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* nothing to say: give back the gap the card leaves above it */
+.native-chat-view-answer:not(:has(p)) {
+  margin-top: calc(var(--spacing) * -3);
+}
+
+.native-chat-view-answer[data-view-answer='answered'] {
+  color: var(--foreground);
+}
+
+.native-chat-view-answer[data-attention] {
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+  border: 1px solid var(--status-warning-border);
+  background: var(--status-warning-background);
+  color: var(--status-warning-foreground);
+}
+
+.native-chat-view-answer:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .native-chat-view-image {

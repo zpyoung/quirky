@@ -7,7 +7,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
-import { freezeExperimentPlan, trialLimits, type FrozenPlan } from './experiment-plan'
+import { freezeExperimentPlan, isLedgerCost, trialLimits, type FrozenPlan } from './experiment-plan'
 import {
   CALL_WINDOW_MS,
   changeExperiment,
@@ -25,6 +25,8 @@ import {
   foldTrialLedger,
   openTrialLedger,
   outstandingTrials,
+  trialEvidence,
+  type TrialLedger,
   type TrialOutcome
 } from './trial-ledger'
 import type { TrialLauncher, TrialScorer, TrialSend } from './trial-ports'
@@ -42,6 +44,7 @@ type OpenedExperiment =
   | { ok: false; reasons: DecisionReason[] }
 
 const isOpenSend = ({ status }: Send): boolean => status !== 'closed'
+const hasEnded = (send: Send): boolean => workerNote(send).endedAt !== null
 
 /**
  * One operation ID opens at most one experiment, and a repeat gets its key. A new operation ID
@@ -129,7 +132,7 @@ export function cancelExperiment(
 /** An omitted trial frees its place in the ledger while its worker may still run, so rows count. */
 function hasFreeSlot(frozen: FrozenPlan, sends: readonly Send[], trial: PlannedTrial): boolean {
   const { experiment, perArm } = frozen.plan.limits
-  const working = sends.filter((send) => isOpenSend(send) && workerNote(send).endedAt === null)
+  const working = sends.filter((send) => isOpenSend(send) && !hasEnded(send))
   const inArm = working.filter(
     ({ subjectId }) => plannedTrial(frozen, subjectId)?.armId === trial.armId
   )
@@ -172,6 +175,23 @@ function takeNextTrial(run: ExperimentRun, now: number): TrialSend | null {
   })
 }
 
+/** A late reading can still show that a success broke its limits. It can't undo a failure. */
+function awaitsDecidingUsage(frozen: FrozenPlan, ledger: TrialLedger): boolean {
+  const { phase, awaitedUsage } = ledger
+  if (phase === 'cancelled' || awaitedUsage.length === 0) {
+    return false
+  }
+  const isDecidedByCost = frozen.plan.metrics.some(
+    ({ role, definition }) => role !== 'observed' && isLedgerCost(definition)
+  )
+  return trialEvidence(frozen, ledger).some(
+    ({ trial, result, usage }) =>
+      result !== null &&
+      awaitedUsage.includes(trial.operationId) &&
+      (result.status === 'completed' || (isDecidedByCost && usage.costQuality !== 'reported'))
+  )
+}
+
 /** The verdicts are stored once and don't wait for a worker whose trial was left out. */
 function concludeExperiment(
   run: ExperimentRun,
@@ -182,7 +202,11 @@ function concludeExperiment(
   const { projectKey } = key
   return changeExperiment(run, now, ({ ledger: before, sends }) => {
     const ledger = foldOrThrow(frozen, before, { type: 'advance', now })
-    if (ledger.phase === 'running' || outstandingTrials(ledger).length > 0) {
+    if (
+      ledger.phase === 'running' ||
+      outstandingTrials(ledger).length > 0 ||
+      awaitsDecidingUsage(frozen, ledger)
+    ) {
       return { ledger, result: 'waiting' }
     }
     if (records.document(projectKey, VERDICT_LIST_DOCUMENT, frozen.digest) === null) {
@@ -221,7 +245,7 @@ export async function advanceExperiment(
     .sends(key)
     .filter((send) => isOpenSend(send) && isDue(send, clock.now()))
     .sort((left, right) => left.dueAt - right.dueAt)
-  for (const { operationId } of due) {
+  for (const { operationId } of due.filter((send) => !hasEnded(send))) {
     if (hasTime()) {
       await settleTrial(run, ports, operationId, clock)
     }
@@ -232,6 +256,12 @@ export async function advanceExperiment(
       break
     }
     await launchTrial(run, ports.launcher, request, clock)
+  }
+  // these may wait for a day, so they come after work that is running or could run
+  for (const { operationId } of due.filter(hasEnded)) {
+    if (hasTime()) {
+      await settleTrial(run, ports, operationId, clock)
+    }
   }
   return concludeExperiment(run, ports.evaluator, clock.now())
 }

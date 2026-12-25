@@ -22,7 +22,7 @@ export type LoopCheckpointControlsDeps = {
   publish(loopId: string): void
 }
 
-/** What a person can do with a loop's checkpoints: compare, preview, copy out, restore or keep. */
+/** What a person can do with a loop's checkpoints: compare, choose, preview, copy out, restore or keep. */
 export class LoopCheckpointControls {
   private readonly restoring = new Set<string>()
   private settling: Promise<void> = Promise.resolve()
@@ -123,6 +123,20 @@ export class LoopCheckpointControls {
 
   async export(loopId: string, checkpoint: number): Promise<LoopCheckpointResults['export']> {
     return this.deps.recording.restores.export(this.loop(loopId), checkpoint)
+  }
+
+  /** Keeps the files of the result a person prefers, or of none. It writes nothing in the workspace. */
+  async choose(
+    loopId: string,
+    checkpoint: number | null,
+    caller?: LoopCaller
+  ): Promise<LoopCheckpointResults['choose']> {
+    // on a Standard loop too: clearing would let go of files its owner chose under an earlier goal
+    assertNotOwnAgent({ loop: this.loop(loopId), caller, runtime: this.deps.runtime })
+    await this.settling
+    await this.deps.recording.checkpoints.choose(loopId, checkpoint, caller)
+    this.deps.publish(loopId)
+    return this.list(loopId)
   }
 
   /** Accepts the files as they are: no iteration so far counts against the allowance any more. */

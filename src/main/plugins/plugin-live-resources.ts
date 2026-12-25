@@ -66,6 +66,9 @@ function readTarget(
   return null
 }
 
+/** The owner's other devices get only versions that are marked `paired` and that they can show. */
+export type LiveResourceAudience = 'host' | { pairedSchemas: readonly number[] }
+
 /** One reader's current right to one resource, with the version and fields it may see. */
 export type LiveResourceGrant = {
   reader: ValidDiscoveredPlugin
@@ -79,7 +82,8 @@ export type LiveResourceGrant = {
 export function authorizeLiveResource(
   reader: ValidDiscoveredPlugin,
   { projectKey, resource }: Pick<LiveResourceOpenParams, 'projectKey' | 'resource'>,
-  { find, approved, ensure, projectGrants }: LiveResourcePorts
+  { find, approved, ensure, projectGrants }: LiveResourcePorts,
+  audience: LiveResourceAudience = 'host'
 ): { status: 'granted'; grant: LiveResourceGrant } | LiveResourceUnavailable {
   if (!approved(reader) || !holdsProjectGrant(reader, projectKey, projectGrants)) {
     throw new Error('scope_denied')
@@ -114,10 +118,18 @@ export function authorizeLiveResource(
   ) {
     throw new Error('scope_denied')
   }
-  const version = resolveResourceVersion(saved, offered, {
-    contracts: [reader.manifest.requires?.liveResources ?? 0],
-    schemas
-  })
+  const versions = offered.versions.filter(
+    ({ schema, paired }) =>
+      audience === 'host' || (paired && audience.pairedSchemas.includes(schema))
+  )
+  const version = resolveResourceVersion(
+    saved,
+    { ...offered, versions },
+    {
+      contracts: [reader.manifest.requires?.liveResources ?? 0],
+      schemas
+    }
+  )
   if (!version.ok) {
     return unavailable(version.reason)
   }
@@ -140,6 +152,23 @@ export function authorizeLiveResource(
       }
     }
   }
+}
+
+/** Why a paired reader has no version. Call it only after its other access was granted. */
+export function offersPairedVersion(
+  reader: ValidDiscoveredPlugin,
+  resource: LiveResourceOpenParams['resource'],
+  { find }: LiveResourcePorts
+): boolean {
+  const target = readTarget(resource)
+  if (!target) {
+    return true
+  }
+  const { pluginKey, type } = declaredRead(reader, target.locator)
+  const offered = find(pluginKey)?.manifest.contributes.liveResources
+  return Boolean(
+    offered?.some((entry) => entry.type === type && entry.versions.some(({ paired }) => paired))
+  )
 }
 
 /** Throws `scope_denied` without the project, and `stale_generation` once either plugin changed. */

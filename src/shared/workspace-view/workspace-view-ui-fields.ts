@@ -14,8 +14,16 @@ export const WORKSPACE_VIEW_UI_FIELDS = [
   'workspaceHostScope'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
+/** The view lists a phone also shows, so a view saved on one device reaches the others. */
+const WORKSPACE_VIEW_LIST_UI_FIELDS = [
+  'savedWorkspaceViews',
+  'hiddenBuiltinViews',
+  'workspaceViewSections'
+] as const satisfies readonly (keyof PersistedUIState)[]
+
 /** Every UI field behind the phone's Workspace options: the filters plus the fields above. */
 export const ALL_WORKSPACE_VIEW_UI_FIELDS: readonly (keyof PersistedUIState)[] = [
   ...Object.values(WORKSPACE_ROW_FILTER_UI_FIELDS),
-  ...WORKSPACE_VIEW_UI_FIELDS
+  ...WORKSPACE_VIEW_UI_FIELDS,
+  ...WORKSPACE_VIEW_LIST_UI_FIELDS
 ]

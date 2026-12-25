@@ -31,6 +31,11 @@ import {
 import { getSidebarLineageChildren } from './pinned-section-worktrees'
 import { emitPinnedGroup } from './pinned-group-rows'
 import {
+  appendViewSectionRows,
+  planViewSections,
+  type SidebarViewSection
+} from './view-section-rows'
+import {
   appendWorktreeRows,
   buildFolderWorkspaceRow,
   buildImportedWorktreesCardRow,
@@ -86,6 +91,8 @@ export type SidebarRowPlanInputs = {
   divertedWorkspaceKeys?: ReadonlySet<string>
   /** How Group by tag reads tags (inherited-tags.ts); absent reads only the workspace's own. */
   workspaceTags?: WorkspaceTagReader
+  /** Saved views that list their matches again above the groups, in display order. */
+  viewSections?: readonly SidebarViewSection[]
 }
 
 function omitAvatarHome(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
@@ -145,6 +152,11 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
   // Membership is decided once, above the groupBy switch: every mode renders the
   // same set of folder workspaces and only chooses where they land (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
+  const viewSectionPlan = planViewSections(
+    inputs.viewSections ?? [],
+    worktrees,
+    renderableFolderWorkspaces
+  )
   const pendingByRepo = new Map<string, PendingCreationRef[]>()
   for (const creation of pendingCreations) {
     const list = pendingByRepo.get(creation.repoId) ?? []
@@ -209,18 +221,16 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
           revealPath: { key, parent: revealPath }
         }
       })
-      return [...sections, ...looseSections]
+      return [...sections, ...looseSections, ...viewSectionPlan.occurrenceSections]
     }
   })
   const pinnedSectionWorktrees =
     occurrencePlan.sections.find((section) => section.key === PINNED_GROUP_KEY)?.group.items ?? []
   const orderedGroups: OrderedGroupEntry[] = occurrencePlan.sections
-    .filter(
-      (section) => section.key !== PINNED_GROUP_KEY && !isLooseWorktreeSectionKey(section.key)
-    )
+    .filter((section) => section.placement === 'natural' && !isLooseWorktreeSectionKey(section.key))
     .map((section) => [section.key, section.group])
   const naturalWorktrees = occurrencePlan.sections
-    .filter((section) => section.key !== PINNED_GROUP_KEY)
+    .filter((section) => section.placement === 'natural')
     .flatMap((section) => section.group.items)
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] = []
@@ -272,6 +282,13 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
       noticeHostContextLabelByRepoId,
       mixedWorktreeHostContextLabels
     )
+    appendViewSectionRows(result, viewSectionPlan.placements, {
+      repoMap,
+      defaultHostId,
+      collapsedGroups,
+      occurrencePlan,
+      hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels
+    })
     const appendUnplacedNotices = (): void => {
       if (groupBy === 'repo' || importedWorktreesByRepo.size === 0) {
         return

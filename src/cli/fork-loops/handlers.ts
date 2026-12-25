@@ -1,16 +1,8 @@
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
-  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
-  LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
-  LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
-import {
-  missingLoopSettingCapability,
-  type LoopSettingCapability
-} from '../../shared/fork-loops/loop-config-capabilities'
-import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
 import {
   defaultSessionPolicyForPreset,
   type LoopConfig,
@@ -32,11 +24,11 @@ import {
 } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
-import { readAdaptiveOptions, withoutDoneFlags, type LoopGoalSource } from './adaptive-options'
+import { withoutDoneFlags } from './adaptive-options'
 import { LOOP_BUDGET_HANDLERS } from './budget-commands'
-import { readBudgetOptions } from './budget-options'
 import { LOOP_DECISION_HANDLERS } from './decision-commands'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
+import { readGoalSettings, type GoalSettings } from './goal-settings'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 
 type Flags = Map<string, string | boolean>
@@ -56,41 +48,6 @@ async function requireLoopsCapability(context: HandlerContext): Promise<readonly
     )
   }
   return status.result.capabilities
-}
-
-const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
-  [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
-  [LOOPS_BUDGET_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
-  [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file."
-}
-
-type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget'>
-
-/** The goal and budget the flags ask for, refused here when the host would reject or drop them. */
-async function readGoalSettings(
-  flags: Flags,
-  capabilities: readonly string[],
-  source: LoopGoalSource & { currentBudget?: LoopConfig['budget'] }
-): Promise<GoalSettings> {
-  const adaptive = await readAdaptiveOptions(flags, source)
-  const requestedBudget = readBudgetOptions(flags, source.currentBudget)
-  const budget = adaptive === null && source.currentBudget ? null : requestedBudget
-  const staysAdaptive = adaptive ?? (adaptive === undefined && source.current?.adaptive)
-  if (requestedBudget && !staysAdaptive) {
-    throw invalid(BUDGET_NEEDS_ADAPTIVE)
-  }
-  const settings: GoalSettings = {
-    ...(adaptive === undefined ? {} : { adaptive }),
-    ...(budget === undefined ? {} : { budget })
-  }
-  const missing = missingLoopSettingCapability(settings, capabilities)
-  if (missing) {
-    throw new RuntimeClientError('incompatible_runtime', MISSING_SETTING_TEXT[missing])
-  }
-  return settings
 }
 
 export function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
@@ -510,8 +467,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const goal = await readGoalSettings(flags, capabilities, {
       cwd,
       isQueue: config.promptSource.kind === 'queue',
-      current: config,
-      currentBudget: config.budget
+      current: config
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)

@@ -40,6 +40,8 @@ import type {
 import { hostSortsByStamps, sortWorktrees } from './workspace-list-ordering'
 import { getWorktreeRowIdentity } from './worktree-host-row-identity'
 import { resolveWorktreeHostId } from './worktree-host-context-labels'
+import { buildMobileViewSectionRows } from './mobile-view-section-rows'
+import type { SidebarViewSection } from '../../../src/shared/sidebar-list/view-section-rows'
 import type { ExecutionHostId } from '../../../src/shared/execution-host'
 import {
   buildProjectGroupingIndex,
@@ -225,7 +227,8 @@ export function buildMobileWorkspacePlan(
   workspaceStatuses: readonly WorkspaceStatusDefinition[] = DEFAULT_WORKSPACE_STATUSES,
   _collapsedGroups: ReadonlySet<string> = new Set(),
   showPinnedInGroups = false,
-  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map()
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
+  viewSections: readonly SidebarViewSection[] = []
 ) {
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, 'local')
   const filterRepoIds = hiddenProjects.filterIds(filters.filterRepoIds)
@@ -342,11 +345,23 @@ export function buildMobileWorkspacePlan(
           }
         }
       }
-      return sections.map((section): Section & WorktreeOccurrenceSection<Worktree> => ({
+      const placed = sections.map((section): Section & WorktreeOccurrenceSection<Worktree> => ({
         ...section,
         items: section.data,
         placement: section.key === 'pinned' ? 'pinned' : 'natural'
       }))
+      // Below Pinned and above the groups, as the desktop lists them.
+      placed.splice(
+        pinned.length > 0 ? 1 : 0,
+        0,
+        ...buildMobileViewSectionRows(
+          viewSections,
+          sorted,
+          repoHostIdByRepoId,
+          search.trim() !== ''
+        )
+      )
+      return placed
     }
   })
   return {
@@ -356,6 +371,7 @@ export function buildMobileWorkspacePlan(
         key: section.key,
         title: section.title,
         ...(section.icon ? { icon: section.icon } : {}),
+        ...(section.note ? { note: section.note } : {}),
         ...(section.repo ? { repo: section.repo } : {}),
         data: getMobileOccurrenceRows(occurrencePlan, section.key, collapsed)
       }))

@@ -1,8 +1,6 @@
 // The writes behind `quirky view`: each is admitted by operation id like any other command, so a
 // retry after a lost reply answers from the first run's receipt instead of writing again.
 
-import { AGENT_SESSION_RUNTIME_CAPABILITIES } from '../../../shared/agent-session-runtime-capabilities'
-import { viewInteractionSupport } from '../../../shared/agent-session-view-reply-capabilities'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionWireRefusal
@@ -50,6 +48,7 @@ export type StructuredAgentSessionViews = ReturnType<typeof createHostViews>
 /** Takes the context fresh per call, as the host's other mutations do. */
 export function createHostViews(context: () => StructuredAgentSessionMutationContext) {
   const visuals = createHostVisuals(() => context().deps)
+  const takesAnswers = () => context().deps.takesViewAnswers?.() !== false
 
   async function publish(
     method: string,
@@ -86,7 +85,13 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
           ...(ctx.operationReceipt ? { receipt: ctx.operationReceipt } : {})
         })
         if (!written.ok) {
-          throw viewRefusalError(written)
+          // never the view, the chat or its content: which command, and why it was refused
+          host.deps.logger.warn('a change to a view was refused', {
+            scope: 'view-publish',
+            method,
+            reason: written.reason
+          })
+          throw viewRefusalError(written, takesAnswers())
         }
         return { ok: true, value: written.view }
       },
@@ -99,7 +104,7 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
     if (!result.ok) {
       throw operationRefusalError(result.refusal)
     }
-    return { ...viewReport(result.value), replayed: result.replayed }
+    return { ...viewReport(result.value, takesAnswers()), replayed: result.replayed }
   }
 
   return {
@@ -124,10 +129,10 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
       const { journal } = await host.conversation(sessionId)
       const read = visuals.read(journal, { viewId })
       if (!read.ok) {
-        throw viewRefusalError(read)
+        throw viewRefusalError(read, takesAnswers())
       }
       const superseded = isViewSuperseded(journal, host.deps.store.getRecord(sessionId), viewId)
-      return { ...viewReport(read.view, superseded), spec: read.spec }
+      return { ...viewReport(read.view, takesAnswers() && !superseded), spec: read.spec }
     },
     /** One chat's reports, for the host's own modules; no client can reach them. */
     reports: (sessionId: string) => {
@@ -143,14 +148,13 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
 
 function viewReport(
   { viewId, version, closed, status }: VisualStanding,
-  superseded = false
+  takesAnswers: boolean
 ): AgentSessionViewReport {
-  const answers = viewInteractionSupport(AGENT_SESSION_RUNTIME_CAPABILITIES) === 'reply'
   return {
     viewId,
     version,
     closed,
-    interaction: status && { status, answerable: status === 'available' && answers && !superseded }
+    interaction: status && { status, answerable: status === 'available' && takesAnswers }
   }
 }
 
@@ -193,7 +197,7 @@ function receiptExists(
   )
 }
 
-function viewRefusalError(refusal: VisualRefusal): AgentSessionViewError {
+function viewRefusalError(refusal: VisualRefusal, takesAnswers: boolean): AgentSessionViewError {
   switch (refusal.reason) {
     case 'invalid-spec': {
       const errors = listViewErrors(refusal.errors)
@@ -207,7 +211,7 @@ function viewRefusalError(refusal: VisualRefusal): AgentSessionViewError {
       const { viewId, version } = refusal.view
       const { message, nextSteps } = standingRefusalWords(refusal.reason, viewId, version)
       return new AgentSessionViewError(refusal.reason, message, {
-        ...viewReport(refusal.view),
+        ...viewReport(refusal.view, takesAnswers),
         ...(nextSteps ? { nextSteps } : {})
       })
     }

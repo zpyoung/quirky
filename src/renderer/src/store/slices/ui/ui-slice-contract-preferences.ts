@@ -25,7 +25,8 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar-usage-
 import type {
   HiddenBuiltinView,
   PendingTagCatalogOp,
-  SavedWorkspaceView
+  SavedWorkspaceView,
+  WorkspaceViewSection
 } from '../../../../../shared/workspace-view/workspace-view-ui'
 import type { PersistedUIWriteBaseline } from '../persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
@@ -82,6 +83,9 @@ export type UISlicePreferences = {
   setWorkspaceTagFilter: (names: readonly string[]) => void
   hiddenBuiltinViews: HiddenBuiltinView[]
   setHiddenBuiltinViews: (views: HiddenBuiltinView[]) => void
+  /** Saved views that also list their matches as a section on All, in display order. */
+  workspaceViewSections: WorkspaceViewSection[]
+  setWorkspaceViewSections: (sections: WorkspaceViewSection[]) => void
   pendingTagCatalogOps: PendingTagCatalogOp[]
   setPendingTagCatalogOps: (ops: PendingTagCatalogOp[]) => void
   /** Agents-view scope filters, independent from workspace navigation filters. */

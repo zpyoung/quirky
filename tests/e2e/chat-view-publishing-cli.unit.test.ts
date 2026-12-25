@@ -31,6 +31,11 @@ import {
 import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../src/shared/agent-session-caller-env'
 import { AGENT_SESSION_RUNTIME_CAPABILITIES } from '../../src/shared/agent-session-runtime-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../src/shared/remote-runtime-client-capabilities'
+import { AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY } from '../../src/shared/agent-session-view-reply-capabilities'
+import {
+  CHOICE_REVISION,
+  VIEW_PRODUCER_EXAMPLES
+} from '../../src/shared/view-spec/view-producer-examples'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../src/shared/view-spec/view-spec-catalog-interaction'
 
 const DECISION = INTERACTIVE_VIEW_EXAMPLES.action
@@ -53,11 +58,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function hostClient(options: { loseReply?: boolean } = {}): RuntimeClient {
+function hostClient(options: { loseReply?: boolean; takesAnswers?: boolean } = {}): RuntimeClient {
   const client = new RuntimeClient(hostTestState().root, 60_000, null, null)
   vi.spyOn(client, 'call').mockImplementation(async (name, params) => {
     if (name === 'status.get') {
-      const result = { capabilities: [...AGENT_SESSION_RUNTIME_CAPABILITIES] }
+      const result = {
+        capabilities: AGENT_SESSION_RUNTIME_CAPABILITIES.filter(
+          (capability) =>
+            options.takesAnswers !== false ||
+            capability !== AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+        )
+      }
       return { id: 'status', ok: true, result, _meta: META }
     }
     let result: unknown
@@ -123,25 +134,33 @@ describe.each([
   {
     chat: 'a Git worktree read on this machine',
     workspaceKind: 'git-worktree',
-    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+    drawsControls: true
   },
   {
     chat: 'a plain folder read from a paired machine',
     workspaceKind: 'folder',
-    clientCapabilities: remoteRuntimeClientCapabilities()
+    clientCapabilities: remoteRuntimeClientCapabilities(),
+    drawsControls: false
   },
   {
     chat: 'a Git worktree read from a paired machine',
     workspaceKind: 'git-worktree',
-    clientCapabilities: remoteRuntimeClientCapabilities()
+    clientCapabilities: remoteRuntimeClientCapabilities(),
+    drawsControls: false
   }
-] as const)('a decision card in $chat', ({ workspaceKind, clientCapabilities }) => {
+] as const)('a decision card in $chat', ({ workspaceKind, clientCapabilities, drawsControls }) => {
   /** The view rows the person's client is sent. */
   async function shownViews() {
     const history = await hostTestState().host.history({ sessionId: SESSION, direction: 'tail' })
     return projectV1ItemHistory({ clientKind: 'runtime', clientCapabilities }, history)
       .page.items.flatMap((item) => (item.body.kind === 'visual' ? [item.body] : []))
-      .map(({ version, closed, spec }) => ({ version, closed, spec: JSON.parse(spec.head) }))
+      .map(({ version, closed, spec, interaction }) => ({
+        version,
+        closed,
+        spec: JSON.parse(spec.head),
+        interaction
+      }))
   }
 
   it('opens, reads back, updates, patches and closes as one row', async () => {
@@ -180,8 +199,10 @@ describe.each([
     const [shown, ...others] = await shownViews()
     expect(others).toEqual([])
     expect(shown).toMatchObject({ version: 3, spec: { title: 'Patched' } })
-    expect(JSON.stringify(shown?.spec)).toContain(DECISION.interaction?.text)
-    expect(JSON.stringify(shown?.spec)).not.toContain('"button"')
+    expect(shown?.interaction).toMatchObject({ text: DECISION.interaction?.text })
+    const spec = JSON.stringify(shown?.spec)
+    expect(spec.includes(DECISION.interaction?.text ?? '')).toBe(!drawsControls)
+    expect(spec.includes('"button"')).toBe(drawsControls)
 
     expect(await quirkyView('close', { id, 'expected-version': '3' })).toMatchObject({
       version: 4,
@@ -209,6 +230,62 @@ describe.each([
       version: 1,
       replayed: true,
       operationId
+    })
+    expect(await shownViews()).toHaveLength(1)
+  })
+
+  it.each(Object.entries(VIEW_PRODUCER_EXAMPLES))(
+    'opens the %s example straight from the guide',
+    async (name, { spec }) => {
+      await openChat(workspaceKind)
+      await VIEW_HANDLERS['view guide']?.({
+        flags: new Map([['example', name]]),
+        client: hostClient(),
+        cwd: hostTestState().root,
+        json: true
+      })
+      await writeFile(join(hostTestState().root, 'view.json'), printed.pop() ?? '')
+
+      const opened = await quirkyView('open', { spec: '@view.json' })
+
+      expect(await quirkyView('get', { id: String(opened.viewId) })).toMatchObject({ spec })
+      const [shown] = await shownViews()
+      const drawn = JSON.stringify(shown?.spec)
+      // a person who cannot press the buttons still reads the question
+      const text = 'interaction' in spec ? spec.interaction?.text : undefined
+      expect(drawn.includes('"button"')).toBe(text !== undefined && drawsControls)
+      if (text !== undefined && !drawsControls) {
+        expect(drawn).toContain(text)
+      }
+    }
+  )
+
+  it('applies the guide’s patch to the choice only from the version it was read at', async () => {
+    await openChat(workspaceKind)
+    const { spec } = VIEW_PRODUCER_EXAMPLES.choice
+    const id = String((await quirkyView('open', { spec: JSON.stringify(spec) })).viewId)
+    const patch = JSON.stringify(CHOICE_REVISION)
+
+    expect(await quirkyView('patch', { id, patch, 'expected-version': '1' })).toMatchObject({
+      version: 2
+    })
+    expect(
+      await commandFailure(quirkyView('patch', { id, patch, 'expected-version': '1' }))
+    ).toMatchObject({ code: 'stale-version', data: { version: 2 } })
+  })
+
+  it('says to ask in text while the host takes no answers, and still shows the card', async () => {
+    await openChat(workspaceKind)
+
+    const opened = await quirkyView(
+      'open',
+      { spec: JSON.stringify(DECISION) },
+      hostClient({ takesAnswers: false })
+    )
+
+    expect(opened).toMatchObject({
+      version: 1,
+      nextSteps: [expect.stringContaining('also ask in your message')]
     })
     expect(await shownViews()).toHaveLength(1)
   })

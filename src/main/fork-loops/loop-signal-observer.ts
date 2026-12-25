@@ -1,6 +1,7 @@
 import {
   OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AdaptiveLoopConfig
 } from '../../shared/fork-loops/adaptive-objective'
 import {
@@ -14,6 +15,7 @@ import {
   type VersionComparison
 } from '../../shared/fork-loops/adaptive-version-comparison'
 import { withinBounds } from '../../shared/fork-loops/adaptive-evidence-groups'
+import { environmentEvidence } from '../../shared/fork-loops/loop-checkpoint-measures'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import type { CheckOutcome, EvaluatorVerdict } from '../../shared/fork-loops/loop-types'
 import type { ComparisonConstraint } from '../../packages/plugin-sdk/objective-comparison'
@@ -49,6 +51,9 @@ function probesById(adaptive: AdaptiveLoopConfig): Map<string, Probe> {
     if (objective.kind === 'improve' && objective.comparison) {
       probes.set(OBJECTIVE_COMPARISON_ID, { kind: 'comparison', rubric: objective.comparison })
     }
+    tradeoffMetrics(objective).forEach((metric) =>
+      probes.set(metric.id, { kind: 'metric', ...metric })
+    )
   }
   adaptive.constraints?.forEach(({ id, probe }) => probes.set(id, probe))
   return probes
@@ -154,6 +159,8 @@ export type SignalObservationArgs = {
   /** Whether the workspace is still as `iteration` left it; its output says nothing of any other. */
   isAsLeftBy(iteration: StoredIteration): Promise<boolean>
   input: string | null
+  /** The machine this round runs on, for a goal that compares results. */
+  environment?: string | null
   targets: LoopTargets | null
   tools: Pick<LoopEvidenceTools, 'runCheck' | 'evaluate' | 'assessRubric' | 'compareVersions'>
   /** Pays for every call; absent on a loop with no budget ledger. */
@@ -285,6 +292,7 @@ export async function observeSignals(
       evidence: [
         ...(iteration ? [`iteration:${iteration.n}.${iteration.attempt}`] : []),
         ...(args.input === null ? [] : [args.input]),
+        ...(args.environment ? [environmentEvidence(args.environment)] : []),
         ...(probe.kind === 'comparison' && args.compare
           ? [incumbentEvidence(args.compare.incumbent.input)]
           : []),

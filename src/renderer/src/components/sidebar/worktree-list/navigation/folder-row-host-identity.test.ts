@@ -7,7 +7,9 @@ import { getRenderRowKey, type RenderRow } from '../listing/render-row'
 import { getWorktreeOptionId } from '../rows/option-dom'
 import { getActiveDescendantOptionId, getRenderRowOptionId } from './active-descendant-option'
 import { getKnownSidebarWorktreeById, sidebarWorkspaceStillExists } from './folder-reveal'
+import { getViewSectionKey } from '../../../../../../shared/sidebar-list/group-keys'
 import {
+  findPreferredRenderRowIndexForWorktreeIdentity,
   getRenderRowSidebarKey,
   renderRowContainsWorktree,
   rowKeyMatchesRenderRow
@@ -87,3 +89,22 @@ it.each(['local', 'runtime:host'] as const)(
     }
   }
 )
+
+it('gives a saved-view copy its own DOM id and reveals the folder at its own row', () => {
+  const own = rows[0]
+  const sectionKey = getViewSectionKey('urgent')
+  const copy: (typeof rows)[number] = { ...own, key: `copy@${sectionKey}`, sectionKey }
+
+  expect(getRenderRowOptionId(copy)).not.toBe(getRenderRowOptionId(own))
+  expect(getRenderRowSidebarKey(copy)).toBe(copy.key)
+  expect(rowKeyMatchesRenderRow(copy, `local|${workspaceId}`)).toBe(false)
+  expect(rowKeyMatchesRenderRow(copy, workspaceId)).toBe(false)
+  const find = (candidates: RenderRow[]) =>
+    findPreferredRenderRowIndexForWorktreeIdentity(
+      candidates,
+      { id: workspaceId, hostId: 'local' },
+      'single-location'
+    )
+  expect(find([copy, own])).toBe(1)
+  expect(find([copy])).toBe(0)
+})

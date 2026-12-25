@@ -5,8 +5,11 @@ import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
 import { pluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../renderer/src/web/web-runtime-client-capabilities'
 import {
+  clientReadsOptionsWithoutModel,
   clientReadsStructuredSessionAgent,
   createSupportFollowsHostSetting,
   installPluginAgentDriverSource,
@@ -108,6 +111,34 @@ describe('supportsStructuredAgentSessions', () => {
       )
     }
   )
+})
+
+// Both draw chats with the desktop's renderer, so a host must refuse neither what it lists.
+describe.each([
+  ['desktop', ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES],
+  ['browser', WEB_RUNTIME_CLIENT_CAPABILITIES]
+] as const)('a paired %s', (_client, clientCapabilities) => {
+  const context = { clientKind: 'runtime', clientCapabilities } as const
+
+  it('is admitted to chats, model-less ones included', () => {
+    expect(supportsStructuredAgentSessions(context)).toBe(true)
+    expect(clientReadsOptionsWithoutModel(context)).toBe(true)
+  })
+
+  it.each([
+    'claude',
+    'codex',
+    'grok',
+    'pi',
+    'kimi',
+    'copilot',
+    'cursor',
+    'hermes',
+    'mercury-supervisor',
+    pluginAgentId('local.pi-bolt', 'pi-bolt')
+  ])('reads a %s chat', (agent) => {
+    expect(clientRendersStructuredAgent(clientCapabilities, agent)).toBe(true)
+  })
 })
 
 describe('createSupportFollowsHostSetting', () => {

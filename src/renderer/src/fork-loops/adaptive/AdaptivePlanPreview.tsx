@@ -1,8 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
-import { DEFAULT_CONFIRM_READINGS } from '../../../../shared/fork-loops/adaptive-objective'
+import { limitBounds } from '../../../../shared/fork-loops/adaptive-evidence-groups'
+import {
+  DEFAULT_CONFIRM_READINGS,
+  tradeoffMetrics
+} from '../../../../shared/fork-loops/adaptive-objective'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import { boundsText } from './adaptive-goal-text'
+import { measuredName } from './loop-result-text'
 
 function rubricText(count: number): string {
   return count === 1
@@ -42,10 +47,64 @@ function sampleText(command: string, minutes: number): string {
       )
 }
 
+/** The other numbers results are compared on, and who picks between the results. */
+function tradeoffSentences(adaptive: AdaptiveLoopConfig): string[] {
+  const { objective } = adaptive
+  const metrics = tradeoffMetrics(objective)
+  if (objective.kind !== 'improve' || metrics.length === 0) {
+    return []
+  }
+  const order = objective.tradeoffs?.order
+  return [
+    ...metrics.flatMap((metric) => {
+      const { command, confirmReadings: count = DEFAULT_CONFIRM_READINGS, id, unit } = metric
+      const name = measuredName(adaptive, id)
+      const better =
+        metric.direction === 'increase'
+          ? translate('fork.loops.adaptive.preview.higher', 'Higher {{unit}} is better.', { unit })
+          : translate('fork.loops.adaptive.preview.lower', 'Lower {{unit}} is better.', { unit })
+      const bounds = limitBounds(metric)
+      return [
+        count === 1
+          ? translate(
+              'fork.loops.adaptive.preview.alsoMeasures_one',
+              'Also measures {{name}}: runs {{command}} once after each iteration. {{better}}',
+              { name, command, better }
+            )
+          : translate(
+              'fork.loops.adaptive.preview.alsoMeasures_other',
+              'Also measures {{name}}: runs {{command}} {{count}} times after each iteration. {{better}}',
+              { name, command, count, better }
+            ),
+        ...(bounds
+          ? [
+              translate(
+                'fork.loops.adaptive.preview.boundedConstraint',
+                'Must also hold: {{command}} stays {{bounds}}',
+                { command, bounds: boundsText(bounds, unit) }
+              )
+            ]
+          : [])
+      ]
+    }),
+    order
+      ? translate(
+          'fork.loops.adaptive.preview.picksResult',
+          'Prefers the result that does best, in this order: {{names}}. Asks you when that settles nothing.',
+          { names: order.map((id) => measuredName(adaptive, id)).join(', ') }
+        )
+      : translate(
+          'fork.loops.adaptive.preview.asksResult',
+          'Asks you which result to prefer when they trade one number for another.'
+        )
+  ]
+}
+
 /** What a goal measures and what must also hold, in the words both setup views use. */
 export function planSentences(adaptive: AdaptiveLoopConfig): string[] {
   return [
     ...goalSentences(adaptive),
+    ...tradeoffSentences(adaptive),
     ...(adaptive.constraints ?? []).map(({ probe }) =>
       probe.kind === 'command'
         ? translate('fork.loops.adaptive.preview.constraint', 'Must also hold: {{command}}', {

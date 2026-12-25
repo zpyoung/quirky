@@ -132,6 +132,13 @@ describe('QueuedList actions', () => {
     expect(queue.remove).toHaveBeenCalledWith('a')
   })
 
+  it("offers no Edit on a decision's accepted answer", () => {
+    const answer: QueuedMessageCard = { ...card('v', 'Ship it'), answersView: true }
+    render(<QueuedList queue={queueOf({ cards: [answer] })} working />)
+    expect(screen.queryByRole('button', { name: 'Edit queued message' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Delete queued message' })).toBeTruthy()
+  })
+
   it('renders nothing for an empty queue', () => {
     const { container } = render(<QueuedList queue={queueOf({ cards: [] })} working />)
     expect(container.textContent).toBe('')
