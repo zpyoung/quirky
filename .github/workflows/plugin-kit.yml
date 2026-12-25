@@ -203,6 +203,7 @@ jobs:
           npm run trace:repository -- "$RUNNER_TEMP/plugin-kit/code-intelligence-trace.json" "$GITHUB_WORKSPACE"
           npm run replay:recovery -- "$RUNNER_TEMP/plugin-kit/code-intelligence-replay.json" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/plugin-kit/recovery-spans"
           npm run measure:queries -- "$RUNNER_TEMP/plugin-kit/code-intelligence-query-cost.json" "$GITHUB_WORKSPACE"
+          QUIRKY_DRIFT_REPORT="$RUNNER_TEMP/plugin-kit/code-intelligence-drift.json" npx vitest run src/drift/drift-measurement.test.ts
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do
