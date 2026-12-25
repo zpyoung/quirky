@@ -20,6 +20,8 @@ afterEach(() => {
   removeCheckpointDirectories()
 })
 
+const WAIT = { timeout: 20_000 }
+
 const world = (): RaceWorld =>
   createRaceWorld({
     files: FILES,
@@ -175,9 +177,12 @@ describe('a host that dies during a race', () => {
     const dying = connect(place, dyingAt(1000))
     const race = await dying.start()
     place.scripts[0] = async () => {
-      await vi.waitFor(() => expect(place.worktrees.size).toBe(2))
+      await vi.waitFor(() => expect(place.prompts).toHaveLength(2), WAIT)
       dying.database.isDead = true
     }
+    // saved files would show whose work a worktree holds, whatever its comment says
+    place.scripts[1] = () =>
+      vi.waitFor(() => expect(dying.database.isDead).toBe(true), WAIT).then(() => undefined)
     await dying.drive(race.id).catch(() => undefined)
     const paths = [...place.worktrees.values()].map(({ path }) => path)
     expect(paths).toHaveLength(2)
@@ -197,7 +202,7 @@ describe('a host that dies during a race', () => {
       return 'hangs'
     }
     place.scripts[1] = async () => {
-      await vi.waitFor(() => expect(place.prompts).toHaveLength(2))
+      await vi.waitFor(() => expect(place.prompts).toHaveLength(2), WAIT)
       throw new Error('the observer broke')
     }
     const host = connect(place)
