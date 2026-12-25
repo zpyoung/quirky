@@ -7,6 +7,7 @@ import {
   openDatasetFixture,
   smallCase
 } from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import { EvaluationsDb } from '../../plugins/evaluations/src/store/evaluations-db'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { approvePlugin, listedPlugin } from './helpers/plugin-approval'
 import { expect, test } from './helpers/quirky-app'
