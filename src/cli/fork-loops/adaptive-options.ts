@@ -465,16 +465,17 @@ export async function readAdaptiveOptions(
         ? improveFrom(flags, stored?.objective, rubric, await readTradeoffsOption(flags, cwd))
         : maintainFrom(flags, stored?.objective)
   }
-  const canFinish =
+  // neither a goal that never finishes nor one that compares whole results is about one queue item
+  const canProveItems =
     objective.kind === 'complete' ||
-    (objective.kind === 'improve' && objective.target !== undefined)
-  const wantsItems = stored
-    ? stored.evidenceScope === 'queue-item'
-    : isQueue && tradeoffMetrics(objective).length === 0
+    (objective.kind === 'improve' &&
+      objective.target !== undefined &&
+      tradeoffMetrics(objective).length === 0)
+  const wantsItems = stored ? stored.evidenceScope === 'queue-item' : isQueue
   return parseGoal(
     {
       version: ADAPTIVE_LOOP_VERSION,
-      evidenceScope: canFinish && wantsItems ? 'queue-item' : 'loop',
+      evidenceScope: canProveItems && wantsItems ? 'queue-item' : 'loop',
       objective,
       ...(constraints.length > 0 ? { constraints } : {})
     },

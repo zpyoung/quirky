@@ -131,6 +131,15 @@ describe('trade-offs from the command line', () => {
     })
   })
 
+  it('compares the whole loop when they are added to a goal about each item', async () => {
+    const perItem = makeAdaptiveLoop(improveObjective, null, undefined, {
+      goal: { evidenceScope: 'queue-item' }
+    })
+    expect(await edit([FROM_FILE], perItem)).toMatchObject({
+      patch: { adaptive: { evidenceScope: 'loop', objective: { ...improveObjective, tradeoffs } } }
+    })
+  })
+
   it('keeps them and the stored policy when another setting changes', async () => {
     const params = await edit([['target', '80']], trading())
     expect(params).toMatchObject({
