@@ -3,8 +3,20 @@ import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
 import type { ViewNode, ViewSpec } from '../../../../../../shared/view-spec/view-spec-types'
 import { openPanelLink, openPanelPreview, type PanelLinkOpener } from '../panel-link-opening'
+import { useViewAnswerFocus } from '../view-reply/use-view-answer-focus'
+import {
+  useViewAnswering,
+  type ViewAnswering,
+  type ViewAnswerSource
+} from '../view-reply/use-view-answering'
+import { ViewAnswerStatus } from './ViewAnswerStatus'
 import { ViewNodeRenderer } from './ViewNodeRenderer'
-import { ViewRuntimeContext, type ViewRuntime, type WorkspaceImage } from './view-runtime'
+import {
+  ViewAnsweringContext,
+  ViewRuntimeContext,
+  type ViewRuntime,
+  type WorkspaceImage
+} from './view-runtime'
 import { readLocalWorkspaceImage } from './workspace-image-read'
 
 export type ViewCardProps = {
@@ -21,13 +33,18 @@ export type ViewCardProps = {
   onOpenLink?: PanelLinkOpener
   /** Reads a workspace image where the default local-disk read cannot, as on a remote workspace. */
   readWorkspaceImage?: (relativePath: string) => Promise<WorkspaceImage>
+  /** Lets the view's controls answer it; without one they are drawn and say they cannot. */
+  answers?: ViewAnswerSource
 }
 
 const hasInteractiveHtml = (node: ViewNode): boolean =>
   (node.type === 'html' && node.props?.interactive === true) ||
   (node.children ?? []).some(hasInteractiveHtml)
 
-/** One validated view spec: its title and content. Buttons and fields render but answer nothing. */
+const hasControls = (node: ViewNode): boolean =>
+  node.type === 'button' || node.type === 'field' || (node.children ?? []).some(hasControls)
+
+/** One validated view spec: its title and content, and where answering it stands. */
 export function ViewCard({
   spec,
   viewId,
@@ -36,8 +53,14 @@ export function ViewCard({
   framed = true,
   worktreeId,
   onOpenLink,
-  readWorkspaceImage
+  readWorkspaceImage,
+  answers
 }: ViewCardProps) {
+  const answering = useViewAnswering(spec, answers)
+  const { cardRef, statusRef, onFocus, onBlur, focusField, focusFirstControl } = useViewAnswerFocus(
+    answering.engage,
+    answering.disengage
+  )
   const runtime = useMemo<ViewRuntime>(
     () => ({
       viewId,
@@ -50,7 +73,25 @@ export function ViewCard({
     }),
     [viewId, workspaceRoot, onOpenLink, worktreeId, readWorkspaceImage]
   )
-  if (closed) {
+  const answeringHere = useMemo<ViewAnswering>(
+    () => ({
+      ...answering,
+      press: (actionId) => {
+        const blockedBy = answering.press(actionId)
+        if (blockedBy !== null) {
+          focusField(blockedBy)
+        }
+        return blockedBy
+      },
+      review: (keepEntries) => {
+        answering.review(keepEntries)
+        focusFirstControl()
+      }
+    }),
+    [answering, focusField, focusFirstControl]
+  )
+  // a decision keeps its content once closed, so what was asked and answered stays readable
+  if (closed && !answers?.standing) {
     return (
       <p role="status" className="native-chat-view-muted" data-view-record={viewId}>
         {translate('components.chat.viewRender.viewClosed', '{{title}} closed', {
@@ -61,6 +102,9 @@ export function ViewCard({
   }
   return (
     <article
+      ref={cardRef}
+      onFocus={onFocus}
+      onBlur={onBlur}
       className="native-chat-view-card"
       data-framed={framed || undefined}
       data-view-card={viewId}
@@ -75,8 +119,13 @@ export function ViewCard({
         )}
       </header>
       <ViewRuntimeContext.Provider value={runtime}>
-        <ViewNodeRenderer node={spec.root} />
+        <ViewAnsweringContext.Provider value={answeringHere}>
+          <ViewNodeRenderer node={spec.root} />
+        </ViewAnsweringContext.Provider>
       </ViewRuntimeContext.Provider>
+      {(answers?.standing || hasControls(spec.root)) && (
+        <ViewAnswerStatus ref={statusRef} answering={answeringHere} />
+      )}
     </article>
   )
 }

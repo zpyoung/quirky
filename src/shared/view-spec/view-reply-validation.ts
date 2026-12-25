@@ -166,6 +166,16 @@ function readReplyFields(
   return fields
 }
 
+/** Reads each answer on its own: the ones that can be sent, and why each of the others cannot. */
+export function readViewAnswers(
+  questions: readonly ViewFieldQuestion[],
+  values: Record<string, unknown>
+): { fields: ViewReplyField[]; errors: ViewValidationError[] } {
+  const check = newCheck()
+  const fields = readReplyFields(questions, values, check)
+  return { fields, errors: check.errors }
+}
+
 /** Why submitted values are too large to accept, else undefined. */
 export function replySizeError(values: unknown): string | undefined {
   const size = encodedSize(values)
@@ -213,10 +223,9 @@ export function checkViewReply(
       errors: [{ path: 'values', message: tooLarge }]
     }
   }
-  const check = newCheck()
-  const fields = readReplyFields(questions, input.values, check)
-  return check.errors.length > 0
-    ? { ok: false, reason: 'invalid-values', errors: check.errors }
+  const { fields, errors } = readViewAnswers(questions, input.values)
+  return errors.length > 0
+    ? { ok: false, reason: 'invalid-values', errors }
     : { ok: true, reply: { actionId: action.id, actionLabel: action.label, fields } }
 }
 

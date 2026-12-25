@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
+import { readOnlyViewSummary } from '../../../../../shared/view-spec/read-only-view-summary'
+import { storedVisual } from '../../../../../shared/view-spec/view-interaction.test-fixture'
+import { viewControls } from '../../../../../shared/view-spec/view-reply-validation'
+import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../../shared/view-spec/view-spec-catalog-interaction'
 import {
   latestVisualsNewestFirst,
   loadVisualSpec,
@@ -85,6 +89,24 @@ describe('loadVisualSpec', () => {
     const state = await loadVisualSpec(shortened, readFull)
     expect(readFull).toHaveBeenCalledTimes(1)
     expect(state.kind).toBe('ready')
+  })
+
+  it('keeps the controls of a decision, and draws one sent as its summary without them', async () => {
+    const decision = INTERACTIVE_VIEW_EXAMPLES.action
+    const whole = storedVisual(decision)
+    const summary = JSON.stringify(
+      readOnlyViewSummary({
+        content: JSON.parse(whole.spec.head),
+        interaction: { ...decision.interaction! }
+      })
+    )
+    const drawn = async (head: string) => {
+      const item = visual('a', { ...whole, spec: { ...whole.spec, head } })
+      const state = await loadVisualSpec(item, vi.fn())
+      return state.kind === 'ready' ? viewControls(state.spec.root).actions.length : state.kind
+    }
+    expect(await drawn(whole.spec.head)).toBe(2)
+    expect(await drawn(summary)).toBe(0)
   })
 
   it('fails when the fetched item is still truncated', async () => {

@@ -123,25 +123,33 @@ describe.each([
   {
     chat: 'a Git worktree read on this machine',
     workspaceKind: 'git-worktree',
-    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+    clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
+    drawsControls: true
   },
   {
     chat: 'a plain folder read from a paired machine',
     workspaceKind: 'folder',
-    clientCapabilities: remoteRuntimeClientCapabilities()
+    clientCapabilities: remoteRuntimeClientCapabilities(),
+    drawsControls: false
   },
   {
     chat: 'a Git worktree read from a paired machine',
     workspaceKind: 'git-worktree',
-    clientCapabilities: remoteRuntimeClientCapabilities()
+    clientCapabilities: remoteRuntimeClientCapabilities(),
+    drawsControls: false
   }
-] as const)('a decision card in $chat', ({ workspaceKind, clientCapabilities }) => {
+] as const)('a decision card in $chat', ({ workspaceKind, clientCapabilities, drawsControls }) => {
   /** The view rows the person's client is sent. */
   async function shownViews() {
     const history = await hostTestState().host.history({ sessionId: SESSION, direction: 'tail' })
     return projectV1ItemHistory({ clientKind: 'runtime', clientCapabilities }, history)
       .page.items.flatMap((item) => (item.body.kind === 'visual' ? [item.body] : []))
-      .map(({ version, closed, spec }) => ({ version, closed, spec: JSON.parse(spec.head) }))
+      .map(({ version, closed, spec, interaction }) => ({
+        version,
+        closed,
+        spec: JSON.parse(spec.head),
+        interaction
+      }))
   }
 
   it('opens, reads back, updates, patches and closes as one row', async () => {
@@ -180,8 +188,10 @@ describe.each([
     const [shown, ...others] = await shownViews()
     expect(others).toEqual([])
     expect(shown).toMatchObject({ version: 3, spec: { title: 'Patched' } })
-    expect(JSON.stringify(shown?.spec)).toContain(DECISION.interaction?.text)
-    expect(JSON.stringify(shown?.spec)).not.toContain('"button"')
+    expect(shown?.interaction).toMatchObject({ text: DECISION.interaction?.text })
+    const spec = JSON.stringify(shown?.spec)
+    expect(spec.includes(DECISION.interaction?.text ?? '')).toBe(!drawsControls)
+    expect(spec.includes('"button"')).toBe(drawsControls)
 
     expect(await quirkyView('close', { id, 'expected-version': '3' })).toMatchObject({
       version: 4,
