@@ -43,6 +43,8 @@ export type StageSessionBinding = {
   startedAt: string
   endedAt: string | null
   outcome: string
+  /** The launch that bound this session; an agent names it when it hands its stage over. */
+  launchOperationId?: string
 }
 
 export type StageVerdict = {
@@ -196,6 +198,8 @@ export type OneOffMetadata = {
   outcome: 'finished' | 'stopped' | 'worktree-removed' | null
   prUrl: string | null
   trackerRef: Record<string, unknown> | null
+  /** Set on new runs: an agent's hand-over must name the launch that is bound to the stage. */
+  launchFence?: true
 }
 
 export type PipelineRunRecord = {

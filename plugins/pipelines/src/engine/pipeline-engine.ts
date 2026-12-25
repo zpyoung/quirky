@@ -16,7 +16,8 @@ import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
-import { launchStageWorkerForRun } from './stage-launch'
+import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
+import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
   advanceCurrentStage,
   type StageAdvanceInput,
@@ -221,9 +222,7 @@ export class PipelineEngine {
       promptOverride?: string
       relaunchOf?: string | null
     }
-  ): Promise<
-    { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
-  > {
+  ): Promise<StageLaunchResult> {
     const run = this.requireRunning(projectKey, input.runId)
     const stage = this.stageDef(run, input.stageId)
     return launchStageWorkerForRun(
@@ -238,6 +237,11 @@ export class PipelineEngine {
       stage,
       input
     )
+  }
+
+  hasUnresolvedLaunch(projectKey: string, runId: string, stageId: string): boolean {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    return run !== null && unresolvedStageLaunch(this.deps.runs, run, stageId) !== null
   }
 
   /** Records a reviewer verdict and enforces no-progress detection and round caps. */
@@ -365,6 +369,12 @@ export class PipelineEngine {
     const initial = this.requireRunning(projectKey, input.runId)
     if (initial.currentStageId !== input.stageId) {
       return { outcome: 'stale-discarded', run: initial }
+    }
+    // its agent may be running, so moving on could leave two agents alive for one run.
+    if (initial.oneOff && unresolvedStageLaunch(this.deps.runs, initial, input.stageId)) {
+      throw new Error(
+        'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
+      )
     }
     return advanceCurrentStage(
       {

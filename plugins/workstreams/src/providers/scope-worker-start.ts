@@ -1,0 +1,245 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { canonicalEffectInput } from '@quirky/plugin-sdk/effect-receipts'
+import { z } from 'zod'
+import {
+  scopeStartWorkerResult,
+  type ScopeStartWorkerParams,
+  type ScopeStartWorkerResult
+} from '../contracts/scope-v1'
+import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
+import type { WorkstreamsDb } from '../store/workstreams-db'
+import { ensureHostLease } from './scope-lease-ops'
+import type { ScopeProviderPorts } from './scope-provider'
+
+type RefusalCode = Extract<ScopeStartWorkerResult, { status: 'refused' }>['code']
+type LeaseCheck =
+  | { ok: true; lease: ScopeLeaseRecord; ws: WorkstreamRecord }
+  | { ok: false; code: RefusalCode; reason: string }
+
+type Deps = {
+  db: WorkstreamsDb
+  ports: ScopeProviderPorts
+  nowMs: () => number
+  validate: () => LeaseCheck
+}
+
+type Launched = {
+  sessionId: string
+  surface: 'chat' | 'terminal'
+  model: string | null
+  startedAt: string
+}
+
+const savedIntent = z.object({ digest: z.string() })
+
+// a retry may carry a new lease, so only what decides the agent's work has to match.
+function inputDigest(params: ScopeStartWorkerParams): string {
+  const input = {
+    ...params,
+    operationId: undefined,
+    leaseId: undefined,
+    token: undefined,
+    expectedMembershipRevision: undefined
+  }
+  return createHash('sha256').update(canonicalEffectInput(input)).digest('hex')
+}
+
+/**
+ * Starts one worker per operation. The request is noted before the launch, and the session and its
+ * receipt are saved together, so a retry after any exit finds the same session or starts it once.
+ */
+export async function startScopeWorker(
+  deps: Deps,
+  projectKey: string,
+  params: ScopeStartWorkerParams
+): Promise<ScopeStartWorkerResult> {
+  const { db, nowMs } = deps
+  const receiptId = `scope.startWorker:${params.operationId}`
+  const intentId = `scope.startWorker.intent:${params.operationId}`
+  const refused = (code: RefusalCode, reason: string): ScopeStartWorkerResult =>
+    scopeStartWorkerResult.parse({
+      status: 'refused',
+      operationId: params.operationId,
+      code,
+      reason
+    })
+  const digest = inputDigest(params)
+  const intent = db.getReceipt(projectKey, intentId)
+  if (intent && savedIntent.parse(intent.result).digest !== digest) {
+    return refused('scope_denied', 'This operation was already used with different input.')
+  }
+  const prior = db.getReceipt(projectKey, receiptId)
+  if (prior) {
+    return scopeStartWorkerResult.parse(prior.result)
+  }
+  const check = deps.validate()
+  if (!check.ok) {
+    return refused(check.code, check.reason)
+  }
+  const { ws, lease } = check
+  const member = ws.members.find((m) => m.memberKey === params.memberKey)
+  if (!member) {
+    return refused(
+      ws.restricted ? 'restricted_scope_violation' : 'not_found',
+      `Member ${params.memberKey} is not in scope ${ws.id}.`
+    )
+  }
+  if (!intent) {
+    db.saveReceipt(projectKey, intentId, 'scope.startWorker.intent', { v: 1, digest }, nowMs())
+  }
+  // nothing started for this operation, so a corrected request may use its id again.
+  const nothingStarted = (code: RefusalCode, reason: string): ScopeStartWorkerResult => {
+    if (!intent) {
+      db.deleteReceipt(projectKey, intentId)
+    }
+    return refused(code, reason)
+  }
+  if (ws.restricted) {
+    await endEarlierOneOffWorkers(deps, projectKey, ws, params.operationId)
+  }
+  const current = db.getWorkstream(projectKey, ws.id) ?? ws
+  if (current.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length >= ws.workerCap) {
+    return nothingStarted(
+      'worker_limit_reached',
+      `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
+    )
+  }
+
+  let launched: Launched = {
+    sessionId: `wsess_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    surface: params.interactive ? 'terminal' : 'chat',
+    startedAt: new Date(nowMs()).toISOString(),
+    model: params.model ?? null
+  }
+  const { sessions, executionLeases } = deps.ports
+  if (sessions) {
+    if (executionLeases) {
+      const held = await ensureHostLease(executionLeases, current, lease, nowMs())
+      if (held.status !== 'acquired') {
+        return nothingStarted('scope_denied', held.reason)
+      }
+    }
+    const started = await sessions.launch({
+      operationId: `scope-worker:${params.operationId}`,
+      projectKey,
+      workspaceId: member.workspaceId,
+      hostId: params.hostId,
+      agent: params.agent,
+      model: params.model,
+      effort: params.effort,
+      prompt: params.prompt,
+      continueSessionId: params.continueSessionId,
+      interactive: params.interactive,
+      leaseId: params.leaseId
+    })
+    if (started.status !== 'started') {
+      const code =
+        started.code === 'worker_cap_reached'
+          ? 'worker_limit_reached'
+          : started.code === 'peer_offline'
+            ? 'peer_unreachable'
+            : 'scope_denied'
+      return nothingStarted(code, started.reason)
+    }
+    launched = started
+  }
+
+  const result = scopeStartWorkerResult.parse({
+    status: 'started',
+    operationId: params.operationId,
+    sessionId: launched.sessionId,
+    surface: launched.surface,
+    agent: params.agent,
+    model: launched.model,
+    startedAt: launched.startedAt
+  })
+  const recorded = db.transaction(
+    (): ScopeStartWorkerResult | { code: RefusalCode; reason: string } => {
+      const saved = db.getReceipt(projectKey, receiptId)
+      if (saved) {
+        return scopeStartWorkerResult.parse(saved.result)
+      }
+      const latest = db.getWorkstream(projectKey, ws.id)
+      if (latest?.status !== 'active') {
+        return { code: 'scope_inactive', reason: 'The workstream closed while the agent started.' }
+      }
+      if (latest.lifecycleEpoch !== ws.lifecycleEpoch) {
+        return { code: 'epoch_mismatch', reason: 'The workstream changed while the agent started.' }
+      }
+      if (!latest.members.some((m) => m.memberKey === member.memberKey)) {
+        return { code: 'not_found', reason: 'The workspace left while the agent started.' }
+      }
+      if (!latest.sessions.some((s) => s.sessionId === launched.sessionId)) {
+        const prevRev = latest.revision
+        latest.sessions.push({
+          sessionId: launched.sessionId,
+          role: 'worker',
+          memberKey: member.memberKey,
+          hostId: params.hostId,
+          agent: params.agent,
+          model: launched.model,
+          startedAt: launched.startedAt,
+          stoppedAt: null
+        })
+        latest.revision += 1
+        latest.updatedAt = nowMs()
+        if (!db.updateWorkstreamCas(latest, prevRev)) {
+          throw new Error('workstream_revision_conflict')
+        }
+      }
+      db.saveReceipt(projectKey, receiptId, 'scope.startWorker', result, nowMs())
+      return result
+    }
+  )
+  if ('status' in recorded) {
+    return recorded
+  }
+  await sessions?.stop({
+    operationId: `scope-worker-closed:${params.operationId}`,
+    projectKey,
+    sessionId: launched.sessionId
+  })
+  return refused(recorded.code, recorded.reason)
+}
+
+/**
+ * A one-off run asks for one agent per stage, in turn, and only once the stage before it was
+ * handed over, so its earlier agents are closed to give their slot to the next one.
+ */
+async function endEarlierOneOffWorkers(
+  { db, ports, nowMs }: Deps,
+  projectKey: string,
+  ws: WorkstreamRecord,
+  operationId: string
+): Promise<void> {
+  const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+  const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
+  if (toEnd.length === 0) {
+    return
+  }
+  for (const session of toEnd) {
+    await ports.sessions?.stop({
+      operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
+      projectKey,
+      sessionId: session.sessionId
+    })
+  }
+  const ended = new Set(toEnd.map((session) => session.sessionId))
+  db.transaction(() => {
+    const latest = db.getWorkstream(projectKey, ws.id)
+    if (!latest) {
+      return
+    }
+    const prevRev = latest.revision
+    for (const session of latest.sessions) {
+      if (ended.has(session.sessionId)) {
+        session.stoppedAt ??= new Date(nowMs()).toISOString()
+      }
+    }
+    latest.revision += 1
+    latest.updatedAt = nowMs()
+    if (!db.updateWorkstreamCas(latest, prevRev)) {
+      throw new Error('workstream_revision_conflict')
+    }
+  })
+}

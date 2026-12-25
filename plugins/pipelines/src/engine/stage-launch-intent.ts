@@ -1,0 +1,123 @@
+import {
+  canonicalEffectInput,
+  decideEffect,
+  type EffectIdentity
+} from '@quirky/plugin-sdk/effect-receipts'
+import { z } from 'zod'
+import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
+import { modelFamilySchema } from '../domain/pipeline-schema'
+import { sha256Hex } from '../store/pipelines-db'
+import type { PipelineRunRecord } from './run-state'
+import type { PipelineRunStore, StoredEffect } from './run-store'
+
+export const STAGE_LAUNCH = 'stage.launch'
+const UNRESOLVED = ['executing', 'unknown'] as const
+
+const effectIdentity = z.object({
+  v: z.literal(1),
+  kind: z.string(),
+  operationId: z.string(),
+  hostId: z.string(),
+  workspaceId: z.string().nullable(),
+  taskId: z.string().nullable(),
+  attempt: z.number().nullable(),
+  inputDigest: z.string(),
+  observedRevision: z.string().nullable(),
+  authorizedBy: z.object({
+    kind: z.enum(['job-lease', 'scope-lease', 'owner']),
+    id: z.string(),
+    epoch: z.number().nullable()
+  }),
+  policy: z.enum(['never', 'after-failure', 'same-operation'])
+})
+
+/** What one stage launch asks for, saved before it is sent. Never holds the lease or its token. */
+const stageLaunchIntent = z.object({
+  v: z.literal(1),
+  identity: effectIdentity,
+  runId: z.string(),
+  stageId: z.string(),
+  attempts: z.number(),
+  round: z.number(),
+  family: modelFamilySchema,
+  castReason: z.string(),
+  relaunchOf: z.string().nullable(),
+  request: scopeStartWorkerParams.omit({ leaseId: true, token: true })
+})
+
+export type StageLaunchIntent = z.infer<typeof stageLaunchIntent>
+
+const launchPosition = z.object({
+  attempts: z.number(),
+  round: z.number(),
+  request: z.object({ expectedEpoch: z.number() })
+})
+
+export function stageLaunchIdentity(
+  request: StageLaunchIntent['request'],
+  context: { workspaceId: string | null; runId: string; attempt: number; leaseId: string }
+): EffectIdentity {
+  // the membership revision only fences the request; it does not change what the agent does.
+  const input = { ...request, expectedMembershipRevision: undefined }
+  return {
+    v: 1,
+    kind: STAGE_LAUNCH,
+    operationId: request.operationId,
+    hostId: request.hostId,
+    workspaceId: context.workspaceId,
+    taskId: context.runId,
+    attempt: context.attempt,
+    inputDigest: sha256Hex(canonicalEffectInput(input)),
+    observedRevision: null,
+    authorizedBy: { kind: 'scope-lease', id: context.leaseId, epoch: request.expectedEpoch },
+    // Workstreams refuses a repeated operation ID, so an unanswered launch may be asked again.
+    policy: 'same-operation'
+  }
+}
+
+/**
+ * The stage's launch that has no answer yet. Its operation ID and request are the ones to reuse.
+ * One left from an earlier attempt, round or scope epoch no longer speaks for the stage. A row that
+ * can't be read holds the stage as unknown with no intent, so it is never sent again.
+ */
+export function unresolvedStageLaunch(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stageId: string
+): { status: string; intent: StageLaunchIntent | null } | null {
+  const key = { runId: run.runId, stageId }
+  const row = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, UNRESOLVED)
+  const state = run.stages[stageId]
+  if (!row || !state) {
+    return null
+  }
+  const position = launchPosition.safeParse(row.payload)
+  if (
+    position.success &&
+    (position.data.attempts !== state.attempts ||
+      position.data.round !== state.round ||
+      position.data.request.expectedEpoch !== run.scopeEpoch)
+  ) {
+    return null
+  }
+  const intent = stageLaunchIntent.safeParse(row.payload)
+  return intent.success
+    ? { status: row.status, intent: intent.data }
+    : { status: 'unknown', intent: null }
+}
+
+/** Whether a saved receipt lets this launch be sent. The Workstreams boundary has no lookup. */
+export function decideStageLaunch(
+  stored: StoredEffect | null,
+  current: EffectIdentity
+): ReturnType<typeof decideEffect> {
+  // nothing started, so a changed request under this ID replaces the old one.
+  if (!stored || stored.status === 'failed') {
+    return 'execute'
+  }
+  const state = z
+    .enum(['prepared', 'executing', 'succeeded', 'canceled', 'unknown'])
+    .parse(stored.status)
+  const { identity } = z.object({ identity: effectIdentity }).parse(stored.payload)
+  return decideEffect({ stored: { identity, state }, current, observed: 'unsupported' })
+}

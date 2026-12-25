@@ -23,7 +23,12 @@ export const PIPELINES_LOCALES = {
     stagePassedAccepted: 'passed · accepted with findings',
     stagePassedInputChanged: 'passed · its input changed after it was checked',
     stagePassedInputsUnknown: 'passed · checked, but Quirky cannot confirm on what',
-    stageSkipped: 'skipped'
+    stageSkipped: 'skipped',
+    launchUnknown:
+      'Quirky could not confirm the agent started. Check Agent sessions, or stop this run.',
+    launchPending: 'Waiting for the agent to be confirmed.',
+    launchRefused: 'The agent did not start:',
+    startInputChanged: 'This start was already sent with different input. Press Run pipeline again.'
   },
   es: {
     title: 'Pipelines',
@@ -49,7 +54,12 @@ export const PIPELINES_LOCALES = {
     stagePassedAccepted: 'superada · aceptada con observaciones',
     stagePassedInputChanged: 'superada · su contenido cambió tras la comprobación',
     stagePassedInputsUnknown: 'superada · comprobada, pero Quirky no puede confirmar sobre qué',
-    stageSkipped: 'omitida'
+    stageSkipped: 'omitida',
+    launchUnknown:
+      'Quirky no pudo confirmar que el agente se iniciara. Revisa las sesiones de agentes o detén esta ejecución.',
+    launchPending: 'Esperando la confirmación del agente.',
+    launchRefused: 'El agente no se inició:',
+    startInputChanged: 'Este inicio ya se envió con otros datos. Vuelve a pulsar Run pipeline.'
   },
   fr: {
     title: 'Pipelines',
@@ -76,7 +86,13 @@ export const PIPELINES_LOCALES = {
     stagePassedInputChanged: 'réussie · le contenu a changé après la vérification',
     stagePassedInputsUnknown:
       'réussie · vérifiée, mais Quirky ne peut pas confirmer sur quel contenu',
-    stageSkipped: 'ignorée'
+    stageSkipped: 'ignorée',
+    launchUnknown:
+      'Quirky n’a pas pu confirmer que l’agent a démarré. Consultez les sessions d’agent ou arrêtez cette exécution.',
+    launchPending: 'En attente de la confirmation de l’agent.',
+    launchRefused: 'L’agent n’a pas démarré :',
+    startInputChanged:
+      'Ce démarrage a déjà été envoyé avec d’autres données. Appuyez de nouveau sur Run pipeline.'
   },
   ja: {
     title: 'パイプライン',
@@ -102,7 +118,13 @@ export const PIPELINES_LOCALES = {
     stagePassedAccepted: '合格 · 指摘事項ありで受け入れ',
     stagePassedInputChanged: '合格 · 確認後に内容が変更されました',
     stagePassedInputsUnknown: '合格 · 確認済みですが、対象の内容は特定できません',
-    stageSkipped: 'スキップ'
+    stageSkipped: 'スキップ',
+    launchUnknown:
+      'エージェントが起動したことを確認できませんでした。エージェントのセッションを確認するか、この実行を停止してください。',
+    launchPending: 'エージェントの確認を待っています。',
+    launchRefused: 'エージェントは起動しませんでした:',
+    startInputChanged:
+      'この開始は別の入力ですでに送信されています。もう一度 Run pipeline を押してください。'
   },
   ko: {
     title: '파이프라인',
@@ -128,7 +150,13 @@ export const PIPELINES_LOCALES = {
     stagePassedAccepted: '통과 · 지적 사항을 감수하고 수락',
     stagePassedInputChanged: '통과 · 확인 후 내용이 변경됨',
     stagePassedInputsUnknown: '통과 · 확인했지만 대상 내용을 특정할 수 없음',
-    stageSkipped: '건너뜀'
+    stageSkipped: '건너뜀',
+    launchUnknown:
+      '에이전트가 시작되었는지 확인할 수 없습니다. 에이전트 세션을 확인하거나 이 실행을 중지하세요.',
+    launchPending: '에이전트 확인을 기다리는 중입니다.',
+    launchRefused: '에이전트가 시작되지 않았습니다:',
+    startInputChanged:
+      '이 시작 요청은 이미 다른 입력으로 전송되었습니다. Run pipeline을 다시 누르세요.'
   },
   zh: {
     title: '流水线',
@@ -154,7 +182,11 @@ export const PIPELINES_LOCALES = {
     stagePassedAccepted: '已通过 · 带问题接受',
     stagePassedInputChanged: '已通过 · 检查后内容已更改',
     stagePassedInputsUnknown: '已通过 · 已检查，但无法确认检查了哪些内容',
-    stageSkipped: '已跳过'
+    stageSkipped: '已跳过',
+    launchUnknown: 'Quirky 无法确认智能体已启动。请检查智能体会话，或停止此次运行。',
+    launchPending: '正在等待确认智能体。',
+    launchRefused: '智能体未启动：',
+    startInputChanged: '此启动请求已使用其他输入发送过。请再次按 Run pipeline。'
   }
 }
 

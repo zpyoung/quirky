@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import {
@@ -12,7 +11,6 @@ import {
   scopeRequestDecisionParams,
   scopeRequestDecisionResult,
   scopeStartWorkerParams,
-  scopeStartWorkerResult,
   type ScopeAcquireResult,
   type ScopeChangesResult,
   type ScopeGetResult,
@@ -31,7 +29,8 @@ import {
   PIPELINE_APPLIED_REPORT_KIND,
   queuePipelineHandoff
 } from '../domain/pipeline-handoff-delivery'
-import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
+import { acquireScopeLease, releaseScopeLease, renewRestrictedLease } from './scope-lease-ops'
+import { startScopeWorker } from './scope-worker-start'
 
 export type ScopeProviderPorts = {
   sessions?: Context['sessions']
@@ -80,12 +79,13 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'scope_denied', reason: 'Invalid or mismatched scope lease token.' }
     }
-    if (lease.releasedAt !== null || lease.expiresAt <= now) {
-      return {
-        ok: false,
-        code: 'scope_inactive',
-        reason: 'Scope lease has been released or expired.'
-      }
+    const gone = {
+      ok: false as const,
+      code: 'scope_inactive' as const,
+      reason: 'Scope lease has been released or expired.'
+    }
+    if (lease.releasedAt !== null || (lease.expiresAt <= now && !lease.restricted)) {
+      return gone
     }
     const ws = this.db.getWorkstream(projectKey, scopeId)
     if (!ws) {
@@ -106,7 +106,11 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
     }
-    return { ok: true, lease, ws }
+    if (lease.expiresAt > now) {
+      return { ok: true, lease, ws }
+    }
+    const renewed = renewRestrictedLease(this.db, ws, lease, now)
+    return renewed ? { ok: true, lease: renewed, ws } : gone
   }
 
   get(projectKey: string, rawInput: unknown): ScopeGetResult {
@@ -160,151 +164,24 @@ export class WorkstreamsScopeProvider {
 
   async startWorker(projectKey: string, rawInput: unknown): Promise<ScopeStartWorkerResult> {
     const params = scopeStartWorkerParams.parse(rawInput)
-    const prior = this.db.getReceipt(projectKey, `scope.startWorker:${params.operationId}`)
-    if (prior) {
-      return scopeStartWorkerResult.parse(prior.result)
-    }
-    const check = this.validateLease(
+    return startScopeWorker(
+      {
+        db: this.db,
+        ports: this.ports,
+        nowMs: this.nowMs,
+        validate: () =>
+          this.validateLease(
+            projectKey,
+            params.leaseId,
+            params.token,
+            params.scopeId,
+            params.expectedEpoch,
+            params.expectedMembershipRevision
+          )
+      },
       projectKey,
-      params.leaseId,
-      params.token,
-      params.scopeId,
-      params.expectedEpoch,
-      params.expectedMembershipRevision
+      params
     )
-    if (!check.ok) {
-      return scopeStartWorkerResult.parse({
-        status: 'refused',
-        operationId: params.operationId,
-        code: check.code,
-        reason: check.reason
-      })
-    }
-    const { ws } = check
-    const member = ws.members.find((m) => m.memberKey === params.memberKey)
-    if (!member) {
-      return scopeStartWorkerResult.parse({
-        status: 'refused',
-        operationId: params.operationId,
-        code: ws.restricted ? 'restricted_scope_violation' : 'not_found',
-        reason: `Member ${params.memberKey} is not in scope ${ws.id}.`
-      })
-    }
-    if (ws.restricted) {
-      await this.endEarlierOneOffWorkers(projectKey, ws, params.operationId)
-    }
-    const activeWorkers = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length
-    if (activeWorkers >= ws.workerCap) {
-      return scopeStartWorkerResult.parse({
-        status: 'refused',
-        operationId: params.operationId,
-        code: 'worker_limit_reached',
-        reason: `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
-      })
-    }
-
-    const now = this.nowMs()
-    let sessionId = `wsess_${randomUUID().replace(/-/g, '').slice(0, 12)}`
-    let surface: 'chat' | 'terminal' = params.interactive ? 'terminal' : 'chat'
-    let startedAt = new Date(now).toISOString()
-    let model = params.model ?? null
-
-    if (this.ports.sessions) {
-      const launched = await this.ports.sessions.launch({
-        operationId: `scope-worker:${params.operationId}`,
-        projectKey,
-        workspaceId: member.workspaceId,
-        hostId: params.hostId,
-        agent: params.agent,
-        model: params.model,
-        effort: params.effort,
-        prompt: params.prompt,
-        continueSessionId: params.continueSessionId,
-        interactive: params.interactive,
-        leaseId: params.leaseId
-      })
-      if (launched.status !== 'started') {
-        const code =
-          launched.code === 'worker_cap_reached'
-            ? 'worker_limit_reached'
-            : launched.code === 'peer_offline'
-              ? 'peer_unreachable'
-              : 'scope_denied'
-        return scopeStartWorkerResult.parse({
-          status: 'refused',
-          operationId: params.operationId,
-          code,
-          reason: launched.reason
-        })
-      }
-      sessionId = launched.sessionId
-      surface = launched.surface
-      startedAt = launched.startedAt
-      model = launched.model
-    }
-
-    const prevRev = ws.revision
-    ws.sessions.push({
-      sessionId,
-      role: 'worker',
-      memberKey: member.memberKey,
-      hostId: params.hostId,
-      agent: params.agent,
-      model,
-      startedAt,
-      stoppedAt: null
-    })
-    ws.revision += 1
-    ws.updatedAt = now
-    this.db.updateWorkstreamCas(ws, prevRev)
-
-    const result: ScopeStartWorkerResult = scopeStartWorkerResult.parse({
-      status: 'started',
-      operationId: params.operationId,
-      sessionId,
-      surface,
-      agent: params.agent,
-      model,
-      startedAt
-    })
-    this.db.saveReceipt(
-      projectKey,
-      `scope.startWorker:${params.operationId}`,
-      'scope.startWorker',
-      result,
-      now
-    )
-    return result
-  }
-
-  /**
-   * A one-off run asks for one agent per stage, in turn, and only once the stage before it was
-   * handed over, so its earlier agents are closed to give their slot to the next one.
-   */
-  private async endEarlierOneOffWorkers(
-    projectKey: string,
-    ws: WorkstreamRecord,
-    operationId: string
-  ): Promise<void> {
-    const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
-    const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
-    if (toEnd.length === 0) {
-      return
-    }
-    const prevRev = ws.revision
-    for (const session of toEnd) {
-      if (this.ports.sessions) {
-        await this.ports.sessions.stop({
-          operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
-          projectKey,
-          sessionId: session.sessionId
-        })
-      }
-      session.stoppedAt = new Date(this.nowMs()).toISOString()
-    }
-    ws.revision += 1
-    ws.updatedAt = this.nowMs()
-    this.db.updateWorkstreamCas(ws, prevRev)
   }
 
   report(projectKey: string, rawInput: unknown): ScopeReportResult {

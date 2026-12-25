@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { scopeStartWorkerParams, type ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { DefinitionLibrary } from '../library/definition-library'
 import {
@@ -9,33 +11,52 @@ import type { PipelineRunRecord, StageDecisionKind, StageSessionRole } from './r
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { fileStageDecision } from './stage-decision-filing'
+import {
+  decideStageLaunch,
+  STAGE_LAUNCH,
+  stageLaunchIdentity,
+  unresolvedStageLaunch,
+  type StageLaunchIntent
+} from './stage-launch-intent'
+
+type LaunchDeps = {
+  runs: PipelineRunStore
+  library: DefinitionLibrary
+  scope: WorkstreamsScopePort
+  nowIso: () => string
+}
+
+type StageLaunchInput = {
+  memberKey: string
+  role: StageSessionRole
+  operationId: string
+  enabledAgents: readonly EnabledAgentDescriptor[]
+  skillAvailability?: SkillAvailabilityLookup | null
+  promptOverride?: string
+  relaunchOf?: string | null
+}
+
+export type StageLaunchResult =
+  | { status: 'started'; sessionId: string }
+  /** The agent started, but the stage had moved on, so the run does not name it. */
+  | { status: 'superseded'; sessionId: string }
+  | { status: 'decision-filed'; decisionId: string }
+
+type Started = Extract<
+  Awaited<ReturnType<WorkstreamsScopePort['startWorker']>>,
+  { status: 'started' }
+>
 
 export async function launchStageWorkerForRun(
-  deps: {
-    runs: PipelineRunStore
-    library: DefinitionLibrary
-    scope: WorkstreamsScopePort
-    nowIso: () => string
-  },
+  deps: LaunchDeps,
   projectKey: string,
   run: PipelineRunRecord,
   stage: PipelineStage,
-  input: {
-    memberKey: string
-    role: StageSessionRole
-    operationId: string
-    enabledAgents: readonly EnabledAgentDescriptor[]
-    skillAvailability?: SkillAvailabilityLookup | null
-    promptOverride?: string
-    relaunchOf?: string | null
-  }
-): Promise<
-  { status: 'started'; sessionId: string } | { status: 'decision-filed'; decisionId: string }
-> {
+  input: StageLaunchInput
+): Promise<StageLaunchResult> {
   if (run.currentStageId !== stage.id || !run.lease) {
     throw new Error('stage_not_current')
   }
-  const stageState = run.stages[stage.id]!
   const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
     throw new Error(`scope_unreachable:${error instanceof Error ? error.message : String(error)}`)
   })
@@ -51,7 +72,111 @@ export async function launchStageWorkerForRun(
   ) {
     throw new Error('stale_run_revision')
   }
-  const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
+
+  const open = unresolvedStageLaunch(deps.runs, run, stage.id)
+  if (open && !open.intent) {
+    throw new Error('stage_launch_held:unknown')
+  }
+  const unresolved = open?.intent
+  // a check never reuses the author's unanswered launch, or the reverse.
+  let intent =
+    unresolved?.request.role === input.role && unresolved.request.memberKey === input.memberKey
+      ? unresolved
+      : undefined
+  if (!intent) {
+    const prepared = await prepareStageLaunch(
+      deps,
+      projectKey,
+      run,
+      stage,
+      input,
+      fetched.snapshot.members
+    )
+    if ('decisionId' in prepared) {
+      return { status: 'decision-filed', decisionId: prepared.decisionId }
+    }
+    intent = prepared
+  }
+
+  const { operationId } = intent.request
+  const settled = () => settledLaunchResult(deps.runs, projectKey, run.runId, stage.id, operationId)
+  const already = settled()
+  if (already) {
+    return already
+  }
+  const stored = deps.runs.readEffect(projectKey, operationId, STAGE_LAUNCH)
+  const decision = decideStageLaunch(stored, intent.identity)
+  if (decision !== 'execute') {
+    throw new Error(`stage_launch_held:${decision}`)
+  }
+  const mayHaveStarted = stored?.status === 'executing' || stored?.status === 'unknown'
+  deps.runs.beginEffect(projectKey, operationId, STAGE_LAUNCH, intent)
+  const settle = (status: 'failed' | 'unknown', code: string, reason: string) =>
+    deps.runs.settleEffect(projectKey, {
+      operationId,
+      kind: STAGE_LAUNCH,
+      status,
+      result: { code, reason: reason.slice(0, 512) }
+    })
+
+  let started: Awaited<ReturnType<WorkstreamsScopePort['startWorker']>>
+  try {
+    started = await deps.scope.startWorker(projectKey, {
+      ...intent.request,
+      expectedMembershipRevision: run.membershipRevision,
+      leaseId: run.lease.leaseId,
+      token: run.lease.token
+    })
+  } catch (error) {
+    settle('unknown', 'no_answer', error instanceof Error ? error.message : String(error))
+    // a second send of this launch may have been answered while this one waited.
+    const answered = settled()
+    if (answered) {
+      return answered
+    }
+    throw error
+  }
+  if (started.status !== 'started') {
+    // a refusal says nothing about an earlier attempt that got no answer.
+    settle(mayHaveStarted ? 'unknown' : 'failed', started.code, started.reason)
+    const answered = settled()
+    if (answered) {
+      return answered
+    }
+    throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
+  }
+  return bindStageSession(deps, projectKey, run.runId, stage, intent, started)
+}
+
+const settledLaunch = z.object({ sessionId: z.string() })
+
+function settledLaunchResult(
+  runs: PipelineRunStore,
+  projectKey: string,
+  runId: string,
+  stageId: string,
+  operationId: string
+): StageLaunchResult | null {
+  const stored = runs.readEffect(projectKey, operationId, STAGE_LAUNCH)
+  if (stored?.status !== 'succeeded') {
+    return null
+  }
+  const { sessionId } = settledLaunch.parse(stored.result)
+  const sessions = runs.getRun(projectKey, runId)?.stages[stageId]?.sessions ?? []
+  const bound = sessions.some((s) => s.sessionId === sessionId)
+  return { status: bound ? 'started' : 'superseded', sessionId }
+}
+
+async function prepareStageLaunch(
+  deps: LaunchDeps,
+  projectKey: string,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  input: StageLaunchInput,
+  members: ScopeSnapshot['members']
+): Promise<StageLaunchIntent | { decisionId: string }> {
+  const stageState = run.stages[stage.id]!
+  const member = members.find((m) => m.memberKey === input.memberKey)
   if (!member) {
     throw new Error('member_not_in_scope')
   }
@@ -101,15 +226,12 @@ export async function launchStageWorkerForRun(
       [],
       deps.nowIso()
     )
-    return { status: 'decision-filed', decisionId }
+    return { decisionId }
   }
 
-  const prompt = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
-  const expectedRevision = run.revision
-  const started = await deps.scope.startWorker(projectKey, {
+  // checked before it is saved, so a request the boundary would reject is never held as unanswered.
+  const parsed = scopeStartWorkerParams.omit({ leaseId: true, token: true }).safeParse({
     operationId: input.operationId,
-    leaseId: run.lease.leaseId,
-    token: run.lease.token,
     scopeId: run.scopeId,
     expectedEpoch: run.scopeEpoch,
     expectedMembershipRevision: run.membershipRevision,
@@ -120,53 +242,123 @@ export async function launchStageWorkerForRun(
     model: cast.model,
     effort: cast.effort,
     skill: stageState.allowPromptOnly ? null : stageSkill,
-    prompt,
+    prompt: input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`,
     interactive: stage.interactive
   })
-  if (started.status !== 'started') {
-    throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`)
+    const reason = `The agent request is not valid. ${issues.join('; ')}`.slice(0, 512)
+    // nothing was sent, so this launch is proven never to have started.
+    deps.runs.beginEffect(projectKey, input.operationId, STAGE_LAUNCH, {
+      v: 1,
+      runId: run.runId,
+      stageId: stage.id,
+      attempts: stageState.attempts,
+      round: stageState.round
+    })
+    deps.runs.settleEffect(projectKey, {
+      operationId: input.operationId,
+      kind: STAGE_LAUNCH,
+      status: 'failed',
+      result: { code: 'invalid_request', reason }
+    })
+    throw new Error(`worker_start_refused:invalid_request: ${reason}`)
   }
-
-  const fresh = deps.runs.getRun(projectKey, run.runId)
-  if (
-    !fresh ||
-    fresh.status !== 'running' ||
-    fresh.revision !== expectedRevision ||
-    fresh.currentStageId !== stage.id
-  ) {
-    throw new Error('stale_run_revision')
-  }
-  const freshStage = fresh.stages[stage.id]!
-  freshStage.sessions.push({
-    sessionId: started.sessionId,
-    role: input.role,
-    memberKey: member.memberKey,
-    hostId: member.hostId,
-    surface: started.surface,
-    agent: started.agent,
-    model: started.model,
+  const request = parsed.data
+  return {
+    v: 1,
+    identity: stageLaunchIdentity(request, {
+      workspaceId: member.workspaceId,
+      runId: run.runId,
+      attempt: stageState.attempts + 1,
+      leaseId: run.lease!.leaseId
+    }),
+    runId: run.runId,
+    stageId: stage.id,
+    attempts: stageState.attempts,
+    round: stageState.round,
     family: cast.family,
     castReason: cast.reason,
-    round: stage.rounds ? freshStage.round : null,
-    attempt: freshStage.attempts + 1,
     relaunchOf: input.relaunchOf ?? null,
-    taintedAsAuthor: false,
-    startedAt: started.startedAt,
-    endedAt: null,
-    outcome: 'running'
+    request
+  }
+}
+
+/** Binds the session and settles its receipt in one write, unless the stage has moved on. */
+function bindStageSession(
+  deps: LaunchDeps,
+  projectKey: string,
+  runId: string,
+  stage: PipelineStage,
+  intent: StageLaunchIntent,
+  started: Started
+): StageLaunchResult {
+  const { memberKey, hostId, role, operationId, expectedEpoch } = intent.request
+  const { sessionId } = started
+  const settlement = (bound: 'bound' | 'superseded') => ({
+    operationId,
+    kind: STAGE_LAUNCH,
+    status: 'succeeded' as const,
+    result: { sessionId, workspaceId: intent.identity.workspaceId, hostId, bound }
   })
-  if (input.role === 'work' || input.role === 'fix') {
-    if (!fresh.authorSessionIds.includes(started.sessionId)) {
-      fresh.authorSessionIds.push(started.sessionId)
+  for (let tries = 1; ; tries += 1) {
+    const fresh = deps.runs.getRun(projectKey, runId)
+    const state = fresh?.stages[stage.id]
+    if (state?.sessions.some((s) => s.sessionId === sessionId)) {
+      deps.runs.settleEffect(projectKey, settlement('bound'))
+      return { status: 'started', sessionId }
     }
-    const famList = fresh.authorFamiliesByMember[member.memberKey] ?? []
-    if (!famList.includes(cast.family)) {
-      famList.push(cast.family)
-      fresh.authorFamiliesByMember[member.memberKey] = famList
+    if (
+      !fresh ||
+      !state ||
+      fresh.status !== 'running' ||
+      fresh.currentStageId !== stage.id ||
+      fresh.scopeEpoch !== expectedEpoch ||
+      state.attempts !== intent.attempts ||
+      state.round !== intent.round
+    ) {
+      deps.runs.settleEffect(projectKey, settlement('superseded'))
+      return { status: 'superseded', sessionId }
+    }
+    state.sessions.push({
+      sessionId,
+      role,
+      memberKey,
+      hostId,
+      surface: started.surface,
+      agent: started.agent,
+      model: started.model,
+      family: intent.family,
+      castReason: intent.castReason,
+      round: stage.rounds ? state.round : null,
+      attempt: state.attempts + 1,
+      relaunchOf: intent.relaunchOf,
+      taintedAsAuthor: false,
+      startedAt: started.startedAt,
+      endedAt: null,
+      outcome: 'running',
+      launchOperationId: operationId
+    })
+    if (role === 'work' || role === 'fix') {
+      if (!fresh.authorSessionIds.includes(sessionId)) {
+        fresh.authorSessionIds.push(sessionId)
+      }
+      const famList = fresh.authorFamiliesByMember[memberKey] ?? []
+      if (!famList.includes(intent.family)) {
+        famList.push(intent.family)
+        fresh.authorFamiliesByMember[memberKey] = famList
+      }
+    }
+    const expectedRevision = fresh.revision
+    fresh.revision += 1
+    fresh.updatedAt = deps.nowIso()
+    try {
+      deps.runs.commitRun(fresh, expectedRevision, settlement('bound'))
+      return { status: 'started', sessionId }
+    } catch (error) {
+      if (tries >= 3 || !(error instanceof Error) || error.message !== 'stale_run_revision') {
+        throw error
+      }
     }
   }
-  fresh.revision += 1
-  fresh.updatedAt = deps.nowIso()
-  deps.runs.commitRun(fresh, expectedRevision)
-  return { status: 'started', sessionId: started.sessionId }
 }

@@ -522,7 +522,7 @@ it('applies an answer settled while Pipelines was removed', async () => {
   expectMovedOnce(host)
 })
 
-it('applies an answer given after the lease expired, and starts no agent for it', async () => {
+it('applies an answer given hours later, and starts the next agent on a renewed lease', async () => {
   const host = await openHost()
   await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
   host.advance(3 * 60 * 60_000)
@@ -531,7 +531,7 @@ it('applies an answer given after the lease expired, and starts no agent for it'
   await runDueJob(host)
 
   expectMovedOnce(host)
-  expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 1 })
+  expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 2 })
 })
 
 it('still asks for usage when the Workstreams feed uses up the scope time', async () => {

@@ -294,6 +294,24 @@ export function sessionsOwner(
     openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
 
   return {
+    async recordedLaunch(pluginKey, params, custodyProjectKey) {
+      const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
+      const session = row?.session
+      if (!row || !session) {
+        return 'none'
+      }
+      return row.workspaceId === params.workspaceId &&
+        row.hostId === (params.hostId ?? 'local') &&
+        session.agent === params.agent &&
+        session.model === (params.model ?? null)
+        ? 'session'
+        : 'mismatch'
+    },
+
+    async forgetLaunch(pluginKey, operationId, custodyProjectKey) {
+      await launches.delete(operationKey(pluginKey, custodyProjectKey, operationId))
+    },
+
     launch(pluginKey, params, custodyProjectKey = params.projectKey) {
       const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
       const active = launching.get(key)

@@ -1,3 +1,4 @@
+import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
@@ -5,7 +6,7 @@ import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engi
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
-const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
+export const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
   { agent: 'claude', defaultModel: null, isStructuredNativeChat: true }
 ]
 
@@ -30,17 +31,39 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
   return stage.prompt ?? `Execute stage ${stage.name}`
 }
 
+type BriefRun = Pick<PipelineRunRecord, 'runId' | 'projectKey' | 'pipelineName'> & {
+  oneOff?: Pick<
+    NonNullable<PipelineRunRecord['oneOff']>,
+    'goal' | 'workspaceId' | 'launchFence'
+  > | null
+}
+
+/** Whether every brief this run could send stays within what an agent start accepts. */
+export function oneOffBriefsFit(run: BriefRun, stages: readonly PipelineStage[]): boolean {
+  // as long as a real launch ID, which isn't known before the run is.
+  const launch = `stage_${'0'.repeat(24)}`
+  return stages.every((stage) =>
+    (['work', 'check', 'fix'] as const).every((role) => {
+      const brief = oneOffStageBrief(run, stage, role, run.oneOff?.workspaceId, launch)
+      return scopeStartWorkerParams.shape.prompt.safeParse(brief).success
+    })
+  )
+}
+
 /** Builds the brief a one-off stage agent starts with: the stage's task, the owner's request, and how to hand the stage over. */
 export function oneOffStageBrief(
-  run: PipelineRunRecord,
+  run: BriefRun,
   stage: PipelineStage,
   role: StageSessionRole,
-  memberKey?: string
+  memberKey?: string,
+  launchOperationId?: string
 ): string {
   const goal = run.oneOff?.goal.trim()
+  const launch = run.oneOff?.launchFence ? launchOperationId : undefined
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    ...(launch ? { launch } : {}),
     handoffNote: 'What this stage produced, in a sentence or two.',
     ...(stage.gate.kind === 'evidence' && stage.gate.check === 'test-fails-now'
       ? {
@@ -56,6 +79,7 @@ export function oneOffStageBrief(
   const verdictInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
+    ...(launch ? { launch } : {}),
     status: 'pass or fail',
     summary: 'What you found, in a sentence or two.',
     ...(run.oneOff?.workspaceId.startsWith('worktree:')
@@ -156,20 +180,25 @@ export async function launchOneOffStageAgent(
   if (!stage || !state || !role) {
     return { status: 'not-needed' }
   }
+  const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}`).slice(0, 24)}`
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {
       runId: run.runId,
       stageId: stage.id,
       memberKey,
       role,
-      operationId: `stage_${sha256Hex(`${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}`).slice(0, 24)}`,
+      operationId,
       enabledAgents: ONE_OFF_STAGE_AGENTS,
-      promptOverride: oneOffStageBrief(run, stage, role, memberKey)
+      promptOverride: oneOffStageBrief(run, stage, role, memberKey, operationId)
     })
-    return { status: launched.status }
+    return { status: launched.status === 'superseded' ? 'not-needed' : launched.status }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error('Could not start the one-off stage agent', run.runId, stage.id, error)
+    // an unanswered launch may have started an agent, whatever stopped this attempt.
+    if (engine.hasUnresolvedLaunch(run.projectKey, run.runId, stage.id)) {
+      return { status: 'unknown' }
+    }
     if (REFUSED_BEFORE_START.some((prefix) => message.startsWith(prefix))) {
       return {
         status: 'refused',

@@ -211,6 +211,17 @@ export function onlyRun(host: PluginRecoveryHost, projectKey: string) {
   return run
 }
 
+/** The launch ID the stage's agent was given in its brief, once that launch is bound. */
+export function boundLaunch(
+  host: PluginRecoveryHost,
+  projectKey: string,
+  runId: string,
+  stageId: string
+): string | undefined {
+  const run = readRuns(host, projectKey).find((entry) => entry.runId === runId)
+  return run?.stages[stageId]?.sessions.at(-1)?.launchOperationId
+}
+
 /** Calls `stage_advance` as the stage's agent does. */
 export function advanceStage(
   host: PluginRecoveryHost,
@@ -218,6 +229,7 @@ export function advanceStage(
   runId: string,
   stageId: string
 ): Promise<unknown> {
+  const launch = boundLaunch(host, target.projectKey, runId, stageId)
   return host.invoke(
     'pipelines',
     'tools.dispatch',
@@ -225,7 +237,7 @@ export function advanceStage(
       method: 'call',
       projectKey: target.projectKey,
       name: 'stage_advance',
-      input: { runId, stageId }
+      input: { runId, stageId, ...(launch ? { launch } : {}) }
     },
     target.caller
   )

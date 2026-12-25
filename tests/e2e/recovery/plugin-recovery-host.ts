@@ -3,8 +3,8 @@ import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { build } from 'esbuild'
 import { afterAll, afterEach, vi } from 'vitest'
+import { z } from 'zod'
 import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
 import { AvatarHold } from '../../../src/main/avatar/avatar-hold'
 import { AvatarHeldItemsFile } from '../../../src/main/avatar/avatar-hold-persistence'
@@ -40,8 +40,9 @@ import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-proto
 import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
 import { CountedAgentRuntime } from './counted-agent-runtime'
 import { EXITED, ExitBoundaries } from './exit-boundaries'
+import { PLUGINS, removeWorkerBundles, workerBundles } from './recovery-worker-bundles'
 
-export const PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
+export { PLUGINS }
 export type PluginName = (typeof PLUGINS)[number]
 
 export const PAIRED_DEVICE = 'paired-client'
@@ -51,56 +52,6 @@ export const GIT_WORKTREE = 'service-repo::/work/service'
 
 const START_TIME = Date.parse('2026-12-01T10:00:00Z')
 const DESKTOP: PluginCaller = { kind: 'desktop', subject: 'owner' }
-
-// A worker has its own Date, so it reads the fixture's clock from the file beside it.
-const CLOCK_BANNER = `import { readFileSync as __readClock } from 'node:fs'
-const __now = () => Number(__readClock(new URL('./clock', import.meta.url), 'utf8'))
-globalThis.Date = class extends Date {
-  constructor(...args) { super(...(args.length ? args : [__now()])) }
-  static now() { return __now() }
-}`
-
-let bundles: Promise<string> | null = null
-
-/** Bundles the real worker entries once per test file; each host copies them. */
-function workerBundles(): Promise<string> {
-  bundles ??= (async () => {
-    const out = await mkdtemp(join(tmpdir(), 'quirky-recovery-bundles-'))
-    await Promise.all([
-      build({
-        entryPoints: [resolve('src/main/plugins/plugin-host-entry.ts')],
-        outfile: join(out, 'host.cjs'),
-        bundle: true,
-        platform: 'node',
-        format: 'cjs',
-        logLevel: 'silent'
-      }),
-      ...PLUGINS.map((name) =>
-        build({
-          entryPoints: [resolve(`plugins/${name}/src/worker.ts`)],
-          outfile: join(out, name, 'worker.mjs'),
-          bundle: true,
-          // The options `quirky plugin build` packs a release with.
-          platform: 'neutral',
-          external: ['node:*'],
-          format: 'esm',
-          target: 'es2022',
-          banner: { js: CLOCK_BANNER },
-          alias: {
-            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
-            '@quirky/plugin-sdk/effect-receipts': resolve(
-              'src/packages/plugin-sdk/effect-receipts.js'
-            ),
-            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js')
-          },
-          logLevel: 'silent'
-        })
-      )
-    ])
-    return out
-  })()
-  return bundles
-}
 
 async function readManifest(name: PluginName) {
   const text = await readFile(resolve(`plugins/${name}/quirky-plugin.json`), 'utf8')
@@ -451,6 +402,22 @@ export class PluginRecoveryHost {
     )
   }
 
+  /** Sends one plugin's declared request to another, through the host's broker. */
+  async request(
+    from: PluginName,
+    params: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: unknown
+    }
+  ): Promise<unknown> {
+    const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
+    const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
+    return result
+  }
+
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */
   async runJob(name: PluginName): Promise<boolean> {
     const { jobs } = this.running()
@@ -543,11 +510,7 @@ export function recoveryHosts(): (name?: string) => Promise<PluginRecoveryHost> 
       vi.unstubAllEnvs()
     }
   })
-  afterAll(async () => {
-    if (bundles) {
-      await rm(await bundles, { recursive: true, force: true })
-    }
-  })
+  afterAll(removeWorkerBundles)
   return async (name) => {
     const host = await PluginRecoveryHost.open(name)
     hosts.push(host)

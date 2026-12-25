@@ -515,4 +515,39 @@ describe('plugin sessions', () => {
       dispatch(plugin(false), owner, 'sessions.list', { projectKey: 'project:a' })
     ).rejects.toThrow('unsupported_contract')
   })
+
+  it('replays a recorded launch past the worker cap, and only with the same settings', async () => {
+    const { host, call } = fakeHost()
+    const owner = sessionsOwner(store, runtime, profile(), host)
+    const subject = plugin()
+    const leases = new PluginExecutionLeaseRegistry()
+    leases.acquire(subject.pluginKey, subject.generation ?? '', {
+      operationId: 'lease-op',
+      leaseId: 'lease-1',
+      projectKey: 'project:a',
+      allowedWorkspaceIds: [WORKTREE_A],
+      maxConcurrentWorkers: 1,
+      allowExpansion: false,
+      ttlMs: 60_000
+    })
+    const send = (patch: Partial<typeof launch> & { model?: string } = {}) =>
+      dispatchScopedSessionOperation(
+        subject,
+        'sessions.launch',
+        { ...launch, leaseId: 'lease-1', ...patch },
+        catalog,
+        owner,
+        leases,
+        () => {}
+      )
+
+    const first = await send()
+
+    expect(await send()).toEqual(first)
+    expect(await send({ operationId: 'op-2' })).toMatchObject({ code: 'worker_cap_reached' })
+    for (const changed of [{ agent: 'codex' }, { model: 'other' }]) {
+      expect(await send(changed)).toMatchObject({ status: 'refused', code: 'launch_failed' })
+    }
+    expect(call).toHaveBeenCalledTimes(1)
+  })
 })

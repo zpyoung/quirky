@@ -14,6 +14,58 @@ import type { WorkstreamsDb } from '../store/workstreams-db'
 
 const LEASE_TTL_MS = 60 * 60 * 1000
 
+function acquireHostLease(
+  executionLeases: Context['executionLeases'],
+  ws: WorkstreamRecord,
+  lease: Pick<ScopeLeaseRecord, 'leaseId' | 'operationId' | 'projectKey'>,
+  ttlMs: number
+) {
+  return executionLeases.acquire({
+    operationId: `host-lease:${lease.operationId}`,
+    projectKey: lease.projectKey,
+    leaseId: lease.leaseId,
+    allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
+    maxConcurrentWorkers: ws.workerCap,
+    ttlMs,
+    allowExpansion: !ws.restricted
+  })
+}
+
+/** Takes back the host lease a restart dropped. A live one is returned unchanged. */
+export function ensureHostLease(
+  executionLeases: Context['executionLeases'],
+  ws: WorkstreamRecord,
+  lease: ScopeLeaseRecord,
+  now: number
+) {
+  const ttlMs = Math.min(LEASE_TTL_MS, Math.max(5_000, lease.expiresAt - now))
+  return acquireHostLease(executionLeases, ws, lease, ttlMs)
+}
+
+/**
+ * A one-off's lease outlives its hour while nothing replaced it, or a long run could neither
+ * start its next agent nor confirm the last one. An attached workstream's lease still expires.
+ */
+export function renewRestrictedLease(
+  db: WorkstreamsDb,
+  ws: WorkstreamRecord,
+  lease: ScopeLeaseRecord,
+  now: number
+): ScopeLeaseRecord | null {
+  if (
+    !lease.restricted ||
+    lease.releasedAt !== null ||
+    ws.status !== 'active' ||
+    lease.lifecycleEpoch !== ws.lifecycleEpoch ||
+    db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
+  ) {
+    return null
+  }
+  const renewed = { ...lease, expiresAt: now + LEASE_TTL_MS }
+  db.saveLease(renewed)
+  return renewed
+}
+
 export async function acquireScopeLease(
   db: WorkstreamsDb,
   lifecycle: WorkstreamLifecycle,
@@ -111,15 +163,7 @@ export async function acquireScopeLease(
     releasedAt: null
   }
   if (executionLeases && ws.members.length > 0) {
-    const hostLease = await executionLeases.acquire({
-      operationId: `host-lease:${params.operationId}`,
-      projectKey,
-      leaseId,
-      allowedWorkspaceIds: ws.members.map((m) => m.workspaceId),
-      maxConcurrentWorkers: ws.workerCap,
-      ttlMs: LEASE_TTL_MS,
-      allowExpansion: !ws.restricted
-    })
+    const hostLease = await acquireHostLease(executionLeases, ws, leaseRecord, LEASE_TTL_MS)
     if (hostLease.status !== 'acquired') {
       if (ws.restricted) {
         db.releaseAllClaimsForWorkstream(ws.id)
