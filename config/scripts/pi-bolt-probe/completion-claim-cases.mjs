@@ -370,14 +370,9 @@ export const completionClaimCases = [
     modules: ['edit-versions', 'pinned-context', 'project-knowledge'],
     async run(chat, { host }) {
       const undo = openUndoHost(host, chat)
-      const isLearned = async (expected) => {
-        const { entries } = await chat.knowledge()
-        assert.deepEqual(
-          entries.map(({ status, basis }) => ({ status, basis })),
-          [expected]
-        )
-      }
-      const waiting = { status: 'provisional', basis: null }
+      const learned = async () =>
+        (await chat.knowledge()).entries.map(({ status, basis }) => ({ status, basis }))
+      const waiting = [{ status: 'provisional', basis: null }]
       await ask(chat, write('broken\n'), CHECK)
       const turnId = await undo.play(() => ask(chat, write('fixed\n'), CHECK))
       const { previewId } = await undo.preview(turnId)
@@ -392,15 +387,20 @@ export const completionClaimCases = [
       }
       await ask(chat, { name: 'project_knowledge', input: lesson }, report('passed'))
       await claimSays(chat, `${UNIT} contradicted`)
-      await isLearned(waiting)
+      assert.deepEqual(await learned(), waiting)
 
       await ask(chat, write('fixed again\n'), report('passed'))
       await claimSays(chat, `${UNIT} stale`)
-      await isLearned(waiting)
+      assert.deepEqual(await learned(), waiting)
 
       await ask(chat, CHECK)
       await claimSays(chat)
-      await isLearned({ status: 'active', basis: 'verified' })
+      // The extension asks for this once the turn is over, beside the claim.
+      await eventually('the pass to show the lesson', async () => {
+        const [entry] = await learned()
+        return entry.basis === 'verified'
+      })
+      assert.deepEqual(await learned(), [{ status: 'active', basis: 'verified' }])
     }
   },
   {
