@@ -6,6 +6,7 @@ import {
 } from '../../shared/fork-loops/adaptive-objective'
 import { LoopCheckpointPolicySchema } from '../../shared/fork-loops/loop-checkpoint-policy'
 import { LoopHandoffConfigSchema } from '../../shared/fork-loops/loop-handoff'
+import { LoopRefereeConfigSchema } from '../../shared/fork-loops/loop-referee'
 import {
   CheckOutcomeSchema,
   DiffStatsSchema,
@@ -42,6 +43,7 @@ import {
 } from './loop-checkpoint-schema'
 import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { encodeHandoffPauseReason, LOOP_SCHEMA_V4_SQL } from './loop-handoff-schema'
+import { LOOP_SCHEMA_V5_SQL } from './loop-referee-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
@@ -49,7 +51,7 @@ import {
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
 
-export const LOOP_DATABASE_SCHEMA_VERSION = 4
+export const LOOP_DATABASE_SCHEMA_VERSION = 5
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 /** Lazily owns the profile-scoped loop persistence database. */
@@ -63,7 +65,13 @@ export class LoopDatabase {
       subdirectory: 'fork-loops',
       filename: 'loops.db',
       schemaVersion: LOOP_DATABASE_SCHEMA_VERSION,
-      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL, LOOP_SCHEMA_V3_SQL, LOOP_SCHEMA_V4_SQL],
+      migrations: [
+        LOOP_SCHEMA_V1_SQL,
+        LOOP_SCHEMA_V2_SQL,
+        LOOP_SCHEMA_V3_SQL,
+        LOOP_SCHEMA_V4_SQL,
+        LOOP_SCHEMA_V5_SQL
+      ],
       busyTimeoutMs: LOOP_DATABASE_BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Loop persistence requires a profile storage directory',
       readOnlyMessage: 'Loop database schema is newer than this build; database is read-only'
@@ -257,6 +265,7 @@ const LoopRowSchema = z.object({
   since_json: z.string().nullable(),
   checkpoints_json: z.string().nullable(),
   handoff_json: z.string().nullable(),
+  referee_json: z.string().nullable(),
   restore_epoch: z.number(),
   explored_through: z.number()
 })
@@ -304,7 +313,7 @@ export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
   created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, checkpoints_json,
-  handoff_pause_reason, handoff_json`
+  handoff_pause_reason, handoff_json, referee_json`
 export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
@@ -342,6 +351,7 @@ export function encodeConfig({
   adaptive: _adaptive,
   checkpoints: _checkpoints,
   handoff: _handoff,
+  referee: _referee,
   ...config
 }: LoopConfig): string {
   return JSON.stringify(config)
@@ -360,6 +370,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'config_json', patch.config, encodeConfig)
   assign(out, 'checkpoints_json', patch.config, ({ checkpoints }) => nullableJson(checkpoints))
   assign(out, 'handoff_json', patch.config, ({ handoff }) => nullableJson(handoff))
+  assign(out, 'referee_json', patch.config, ({ referee }) => nullableJson(referee))
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
@@ -428,7 +439,10 @@ export function toStoredLoop(raw: unknown): StoredLoop {
       ...(checkpoints ? { checkpoints } : {}),
       ...(row.handoff_json === null
         ? {}
-        : { handoff: parseJson(LoopHandoffConfigSchema, row.handoff_json) })
+        : { handoff: parseJson(LoopHandoffConfigSchema, row.handoff_json) }),
+      ...(row.referee_json === null
+        ? {}
+        : { referee: parseJson(LoopRefereeConfigSchema, row.referee_json) })
     },
     state: row.state,
     pauseReason:

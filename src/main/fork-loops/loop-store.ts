@@ -13,6 +13,7 @@ import type Database from '../sqlite/sync-database'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
 import { pruneHandoffs } from './loop-handoff-records'
 import { encodeHandoffPauseReason } from './loop-handoff-schema'
+import { pruneRefereeAdvice } from './loop-referee-records'
 import {
   boundCheck,
   encodeConfig,
@@ -79,7 +80,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -110,7 +111,8 @@ export class LoopStore {
         encodeCheckpointPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.checkpoints),
         encodeHandoffPauseReason(input.pauseReason ?? null),
-        nullableJson(input.config.handoff)
+        nullableJson(input.config.handoff),
+        nullableJson(input.config.referee)
       )
       writeObjective(db, input.id, null, input.config.adaptive, timestamp)
       return this.requireLoop(db, input.id)
@@ -406,6 +408,7 @@ export class LoopStore {
         )
         .run(keep)
       pruneHandoffs(db)
+      pruneRefereeAdvice(db)
       pruneObservations(db, null)
       return Number(result.changes)
     })

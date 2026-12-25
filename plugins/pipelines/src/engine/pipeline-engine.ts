@@ -1,3 +1,4 @@
+import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
@@ -36,6 +37,8 @@ export type PipelineEngineDeps = {
   checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
   /** Absent sources count as no answer: a required input pauses the start, and advice is skipped. */
   handoffs?: StageHandoffSources
+  /** Asked in place of the shared rules. None ships: no host contract offers a bounded model call. */
+  refereeProvider?: RefereeProvider
   nowMs?: () => number
 }
 
@@ -339,7 +342,8 @@ export class PipelineEngine {
         scope: this.deps.scope,
         gates: this.deps.gates,
         testCommands: this.deps.library.testCommands,
-        nowIso: () => this.nowIso()
+        nowIso: () => this.nowIso(),
+        refereeProvider: this.deps.refereeProvider
       },
       initial,
       this.stageDef(initial, input.stageId),

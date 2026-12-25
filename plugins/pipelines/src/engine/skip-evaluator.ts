@@ -122,5 +122,11 @@ export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label
         { id: 'skip', label: 'Skip stage' },
         { id: 'stop', label: 'Stop pipeline' }
       ]
+    case 'progress-stalled':
+      return [
+        { id: 'go-on', label: 'Let it go on' },
+        { id: 'skip', label: 'Skip stage' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
   }
 }

@@ -81,10 +81,20 @@ notes, remaining limits and any `--handoff-file`; no policy passes earlier trans
 | `adaptive`      | chosen for each iteration from the loop's progress                 |
 
 A `--handoff-file` that is not text is left out, because its content can't be checked.
+In `loop edit` it replaces the list; a file already on it keeps its approved digest.
 The new session works in the same folder, so it can still read files that earlier ones left there.
 `edit --handoff-checkpoint <n>` names a verified result that must stay current, and `edit
 --no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
 safely; the detail says why.
+
+### Ask whether the approach still pays off
+
+`QUIRKY loop edit <loopId> --referee advise` records, after each iteration of a loop that has an
+objective, whether to keep going, start over, go back or ask, with the iterations it is based on. The
+rail shows it on the iteration. Nothing else changes. `--referee act` also lets the loop follow it:
+wait, pause as `no-progress`, start a new session (with `--handoff adaptive`), or restore a checkpoint
+(with automatic recovery). Limits, stops and `--no-progress` always come first, and advice never
+completes a loop. `--no-referee` turns it off.
 
 ### Set limits
 

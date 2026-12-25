@@ -66,6 +66,16 @@ export const LoopHandoffConfigSchema = z
   .strict()
 export type LoopHandoffConfig = z.infer<typeof LoopHandoffConfigSchema>
 
+/** `paths` as the new file list. A path already on it keeps the digest someone approved. */
+export function handoffArtifacts(
+  paths: readonly string[],
+  current: LoopHandoffConfig | undefined
+): NonNullable<LoopHandoffConfig['artifacts']> {
+  return paths.map(
+    (path) => current?.artifacts?.find((artifact) => artifact.path === path) ?? { path }
+  )
+}
+
 const LimitSchema = z
   .object({ limit: z.number().nullable(), spent: z.number().nullable() })
   .strict()

@@ -60,6 +60,12 @@ const INHERITS = {
   adaptive: 'chosen at each new session from how the last one went'
 } as const
 
+const AFTER_A_FAILED_CHECK = {
+  advise: 'records whether the approach still pays off, and changes nothing',
+  act: 'records whether the approach still pays off, and may go on, start a new session or ask the owner',
+  experiment: 'records whether the approach still pays off, and may go on or start a new session'
+} as const
+
 function gateLabel({ gate }: PipelineStage): string {
   switch (gate.kind) {
     case 'approval':
@@ -114,6 +120,7 @@ export function explainPipeline(definition: PipelineDefinition, tiers: TierOverr
       }),
       writes: stage.outputs.map(({ key, path }) => `${path} (${key})`),
       passesWhen: gateLabel(stage),
+      ...(stage.referee ? { afterAFailedCheck: AFTER_A_FAILED_CHECK[stage.referee.mode] } : {}),
       skippedWhen: stage.skipConditions.map(skipLabel)
     })),
     commands: [...pipelineCommands(definition)].map(([where, command]) => `${where}: ${command}`),

@@ -8,6 +8,8 @@ import {
   type HandoffManifest
 } from '../../packages/plugin-sdk/handoff'
 import { HANDOFF_FIXTURES } from '../../packages/plugin-sdk/handoff-fixtures'
+import { assessProgress, type RefereeRecord } from '../../packages/plugin-sdk/referee'
+import { REFEREE_FIXTURES } from '../../packages/plugin-sdk/referee-fixtures'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
@@ -16,6 +18,7 @@ import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { LoopHandoffRecords } from './loop-handoff-records'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
+import { LoopRefereeRecords } from './loop-referee-records'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -459,6 +462,33 @@ describe('iteration retention', () => {
     expect(records.list('ended').map(({ n }) => n)).toEqual([4])
     expect(records.list('live')).toHaveLength(4)
   })
+
+  it('drops the advice about the iterations it removes and lists the newest', () => {
+    const records = new LoopRefereeRecords(database)
+    const [{ input }] = REFEREE_FIXTURES
+    const record: RefereeRecord = {
+      version: 1,
+      policyRevision: 1,
+      at: input.at,
+      basis: { subject: input.subject, objective: input.objective, attempt: '1' },
+      mode: 'advise',
+      source: 'rules',
+      recommendation: assessProgress(input),
+      veto: { reason: 'advisory_only', subject: null },
+      effective: null,
+      cost: { ms: 0, usd: 0 },
+      outcome: null
+    }
+    store.insertLoop(loopInput('ended'))
+    addIterations('ended', 4)
+    for (const n of [1, 2, 3, 4]) {
+      records.add('ended', { n, attempt: 0 }, record)
+    }
+    expect(records.list('ended', 2).map(({ n }) => n)).toEqual([3, 4])
+    store.updateLoop('ended', { state: 'completed' })
+    store.pruneEndedLoopIterations(1)
+    expect(records.list('ended')).toEqual([{ seq: 4, n: 4, attempt: 0, record }])
+  })
 })
 
 describe('adaptive objectives', () => {
@@ -489,16 +519,17 @@ describe('adaptive objectives', () => {
   })
 
   it('round-trips an objective and its pause while an older build can still read the row', () => {
-    store.insertLoop(loopInput('a', { config }))
+    const referee = { version: 1, mode: 'act' } as const
+    store.insertLoop(loopInput('a', { config: { ...config, referee } }))
     const pauseReason = 'measurement-unavailable'
     expect(store.updateLoop('a', { state: 'paused', pauseReason })).toMatchObject({
-      config,
+      config: { ...config, referee },
       pauseReason,
       objective: { revision: 1 }
     })
     const readRow = () =>
       database.connection().prepare('SELECT config_json, pause_reason FROM loops').get()
-    expect(JSON.stringify(readRow())).not.toContain('adaptive')
+    expect(JSON.stringify(readRow())).not.toMatch(/adaptive|referee/)
     expect(readRow()).toMatchObject({ pause_reason: 'unverifiable' })
     expect(store.updateLoop('a', { pauseReason: 'cap-time' }).pauseReason).toBe('cap-time')
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()

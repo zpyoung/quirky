@@ -87,6 +87,7 @@ async function startHost(issuesManifest: PluginManifest) {
             'src/packages/plugin-sdk/effect-receipts.js'
           ),
           '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+          '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
           '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
         },
         // yaml's CommonJS build requires node builtins, which an ESM bundle cannot do on its own.

@@ -70,6 +70,30 @@ A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fi
 
 The policy rules and the manifest come from [`@quirky/plugin-sdk/handoff`](../../docs/readme/plugin-sdk.md#handoffs), which Loops uses too.
 
+## Progress advice
+
+A stage can ask after each failed check whether its approach still pays off. Without `referee`, nothing here applies.
+
+```yaml
+stages:
+  - id: build
+    handoff:
+      policy: adaptive
+    referee:
+      mode: advise # or act, or experiment
+      minConfidence: 0.6 # optional
+      cooldown: 2 # optional: attempts between two new sessions
+```
+
+- **`advise`** records the advice with the run and changes nothing. **Run History** shows it next to the checks.
+- **`act`** may also follow it: keep the session, start a new one, or ask the owner. A new session needs an `adaptive` handoff on a one-off run.
+- **`experiment`** is for comparing runs under the same limits, so it may only keep or replace the session.
+- **Not supported:** waiting, going back, another approach, another agent, parallel attempts and stopping. They are recorded as `unsupported_action`.
+- **Limits stay:** the attempt cap, round limits, relaunches, gates and open decisions come first, and advice never passes a stage or adds an attempt.
+- **What it compares:** which workspaces pass, the check output without times and line numbers, the names of review findings, and the commits. Pipelines doesn't record which files an attempt touched, so it can't tell two approaches apart if they fail the same way.
+
+The rules come from [`@quirky/plugin-sdk/referee`](../../docs/readme/plugin-sdk.md#progress-referee), which Loops uses too. They ask no model.
+
 ## Run history and cost
 
 A run keeps its definition version, stage times, attempts, checks, agents and decisions after it is stopped, switched or archived. Secrets are removed from check output before it is saved.

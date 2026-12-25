@@ -14,6 +14,7 @@ import {
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
 import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
+import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
@@ -21,6 +22,7 @@ import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
 import type { LoopHandoffRecord } from './loop-handoff-records'
+import type { LoopRefereeAdvice } from './loop-referee-records'
 import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
@@ -59,6 +61,14 @@ function manifestOf(
 ): Pick<IterationDetail, 'handoff'> {
   const record = handoffs.find((entry) => entry.n === n && entry.attempt === attempt)
   return record ? { handoff: record.manifest } : {}
+}
+
+function adviceOf(
+  advice: readonly LoopRefereeAdvice[],
+  { n, attempt }: LoopAttempt
+): Pick<IterationDetail, 'referee'> {
+  const latest = advice.findLast((entry) => entry.n === n && entry.attempt === attempt)
+  return latest ? { referee: latest.record } : {}
 }
 
 function slugFor(name: string, id: string): string {
@@ -155,7 +165,9 @@ export class LoopService {
   listIterations(loopId: string, opts: { limit?: number } = {}): IterationDetail[] {
     this.getOrThrow(loopId)
     const details: IterationDetail[] = []
-    const handoffs = this.deps.driverDeps.handoffs.records.list(loopId)
+    const { driverDeps } = this.deps
+    const handoffs = driverDeps.handoffs.records.list(loopId)
+    const advice = driverDeps.referee?.records.list(loopId) ?? []
     for (const row of this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })) {
       if (row.endedAt === null || row.endReason === null) {
         continue
@@ -177,7 +189,8 @@ export class LoopService {
         checkpointCommit: row.checkpointCommit,
         ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim }),
         outputTail: row.outputTail,
-        ...manifestOf(handoffs, row)
+        ...manifestOf(handoffs, row),
+        ...adviceOf(advice, row)
       })
     }
     return details
@@ -319,17 +332,22 @@ export class LoopService {
     const {
       adaptive = loop.config.adaptive,
       checkpoints = loop.config.checkpoints,
-      handoff = loop.config.handoff
+      handoff = loop.config.handoff,
+      referee = loop.config.referee
     } = patch
     if (patch.checkpoints && !adaptive) {
       fail('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
+    }
+    if (patch.referee && !adaptive) {
+      fail('loop_invalid_transition', REFEREE_NEEDS_OBJECTIVE)
     }
     const config = LoopConfigSchema.parse({
       ...loop.config,
       ...configPatch,
       adaptive: adaptive ?? undefined,
       checkpoints: (adaptive && checkpoints) || undefined,
-      handoff: handoff ?? undefined
+      handoff: handoff ?? undefined,
+      referee: (adaptive && referee) || undefined
     })
     if (configPatch.done || patch.adaptive || patch.checkpoints) {
       this.validateConfig(loop.agent, config)

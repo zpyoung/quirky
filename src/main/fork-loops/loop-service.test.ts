@@ -752,9 +752,12 @@ describe('LoopService adaptive objectives', () => {
     expect(objective).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
     const capped = await h.service.edit('loop-seed', { caps: { maxIterations: 9 } })
     expect(capped).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
+    const referee = { version: 1, mode: 'advise' } as const
+    expect((await h.service.edit('loop-seed', { referee })).config).toMatchObject({ referee })
     const standard = await h.service.edit('loop-seed', { adaptive: null, done: CONFIG.done })
     expect(standard.config).toEqual({ ...CONFIG, caps: { maxIterations: 9 } })
     expect(standard.objective).toBeUndefined()
+    expect(await codeOf(h.service.edit('loop-seed', { referee }))).toBe('loop_invalid_transition')
   })
 
   it('takes a resume as approval of the protected-path hits it paused for', async () => {

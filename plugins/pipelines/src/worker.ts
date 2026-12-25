@@ -2,6 +2,7 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { stageAdviceSummary } from './engine/stage-referee'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -170,7 +171,17 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       }
       await syncProjectUsage(context, history, projectKey)
       const detail = history.getRunDetail(projectKey, input.runId)
-      return detail && { ...detail, handoffs: opened.runs.replay.handoffs(projectKey, input.runId) }
+      const run = opened.runs.getRun(projectKey, input.runId)
+      return (
+        detail && {
+          ...detail,
+          handoffs: opened.runs.replay.handoffs(projectKey, input.runId),
+          stages: detail.stages.map((stage) => ({
+            ...stage,
+            advice: stageAdviceSummary(run, stage.stageId)
+          }))
+        }
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {

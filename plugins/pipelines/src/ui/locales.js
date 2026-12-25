@@ -93,7 +93,21 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: 'Started with: {policy} (you chose {requested}: {reason})',
     handoffCounts: '{passed} passed on, {withheld} left out',
     handoffShared:
-      'It shared the workspace with earlier agents, and Quirky could not check the agent’s own memory.'
+      'It shared the workspace with earlier agents, and Quirky could not check the agent’s own memory.',
+    adviceGiven: 'Advice: {action} ({reason})',
+    adviceFollowed: 'Followed',
+    adviceVetoed: 'Not followed: {reason}',
+    adviceOutcome: 'Next attempt: {progress}',
+    adviceCost: 'Advice cost: {cost}',
+    adviceContinue: 'keep going',
+    adviceReset: 'start a new session',
+    advicePivot: 'try a different approach',
+    adviceRotate: 'hand it to a different agent',
+    adviceBacktrack: 'go back to the best result',
+    adviceExplore: 'try alternatives side by side',
+    adviceWait: 'wait',
+    adviceEscalate: 'ask you',
+    adviceTerminate: 'stop'
   },
   es: {
     title: 'Pipelines',
@@ -195,7 +209,21 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: 'Empezó con: {policy} (elegiste {requested}: {reason})',
     handoffCounts: '{passed} transmitidos, {withheld} excluidos',
     handoffShared:
-      'Compartió el espacio de trabajo con agentes anteriores y Quirky no pudo comprobar la memoria propia del agente.'
+      'Compartió el espacio de trabajo con agentes anteriores y Quirky no pudo comprobar la memoria propia del agente.',
+    adviceGiven: 'Consejo: {action} ({reason})',
+    adviceFollowed: 'Seguido',
+    adviceVetoed: 'No seguido: {reason}',
+    adviceOutcome: 'Intento siguiente: {progress}',
+    adviceCost: 'Coste del consejo: {cost}',
+    adviceContinue: 'continuar',
+    adviceReset: 'empezar una sesión nueva',
+    advicePivot: 'probar otro enfoque',
+    adviceRotate: 'pasárselo a otro agente',
+    adviceBacktrack: 'volver al mejor resultado',
+    adviceExplore: 'probar alternativas en paralelo',
+    adviceWait: 'esperar',
+    adviceEscalate: 'preguntarte',
+    adviceTerminate: 'detenerse'
   },
   fr: {
     title: 'Pipelines',
@@ -299,7 +327,21 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: 'Démarré avec : {policy} (vous aviez choisi {requested} : {reason})',
     handoffCounts: '{passed} transmis, {withheld} écartés',
     handoffShared:
-      'Il partageait l’espace de travail avec les agents précédents, et Quirky n’a pas pu vérifier la mémoire propre à l’agent.'
+      'Il partageait l’espace de travail avec les agents précédents, et Quirky n’a pas pu vérifier la mémoire propre à l’agent.',
+    adviceGiven: 'Conseil : {action} ({reason})',
+    adviceFollowed: 'Suivi',
+    adviceVetoed: 'Non suivi : {reason}',
+    adviceOutcome: 'Tentative suivante : {progress}',
+    adviceCost: 'Coût du conseil : {cost}',
+    adviceContinue: 'continuer',
+    adviceReset: 'ouvrir une nouvelle session',
+    advicePivot: 'essayer une autre approche',
+    adviceRotate: 'confier la tâche à un autre agent',
+    adviceBacktrack: 'revenir au meilleur résultat',
+    adviceExplore: 'essayer plusieurs solutions en parallèle',
+    adviceWait: 'attendre',
+    adviceEscalate: 'vous demander',
+    adviceTerminate: 's’arrêter'
   },
   ja: {
     title: 'パイプライン',
@@ -399,7 +441,21 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: '開始方法：{policy}（選択したのは {requested}：{reason}）',
     handoffCounts: '{passed} 件を引き継ぎ、{withheld} 件を除外',
     handoffShared:
-      '前のエージェントとワークスペースを共有していました。エージェント自身の記憶は Quirky では確認できませんでした。'
+      '前のエージェントとワークスペースを共有していました。エージェント自身の記憶は Quirky では確認できませんでした。',
+    adviceGiven: '助言: {action}（{reason}）',
+    adviceFollowed: '従いました',
+    adviceVetoed: '従いませんでした: {reason}',
+    adviceOutcome: '次の試行: {progress}',
+    adviceCost: '助言の費用: {cost}',
+    adviceContinue: '続ける',
+    adviceReset: '新しいセッションを始める',
+    advicePivot: '別のやり方を試す',
+    adviceRotate: '別の Agent に任せる',
+    adviceBacktrack: '最も良い結果に戻る',
+    adviceExplore: '複数の案を並行して試す',
+    adviceWait: '待つ',
+    adviceEscalate: '確認を求める',
+    adviceTerminate: 'やめる'
   },
   ko: {
     title: '파이프라인',
@@ -498,7 +554,21 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: '시작 방식: {policy} (선택한 방식 {requested}: {reason})',
     handoffCounts: '{passed}개 전달, {withheld}개 제외',
     handoffShared:
-      '이전 에이전트와 작업 공간을 공유했으며, 에이전트 자체의 기억은 Quirky가 확인할 수 없었습니다.'
+      '이전 에이전트와 작업 공간을 공유했으며, 에이전트 자체의 기억은 Quirky가 확인할 수 없었습니다.',
+    adviceGiven: '조언: {action} ({reason})',
+    adviceFollowed: '따름',
+    adviceVetoed: '따르지 않음: {reason}',
+    adviceOutcome: '다음 시도: {progress}',
+    adviceCost: '조언 비용: {cost}',
+    adviceContinue: '계속하기',
+    adviceReset: '새 세션 시작',
+    advicePivot: '다른 방식 시도',
+    adviceRotate: '다른 에이전트에게 맡기기',
+    adviceBacktrack: '가장 좋은 결과로 돌아가기',
+    adviceExplore: '여러 방안을 나란히 시도',
+    adviceWait: '기다리기',
+    adviceEscalate: '사용자에게 묻기',
+    adviceTerminate: '그만두기'
   },
   zh: {
     title: '流水线',
@@ -589,7 +659,21 @@ export const PIPELINES_LOCALES = {
     handoffUsed: '启动方式：{policy}',
     handoffUsedInstead: '启动方式：{policy}（你选择了 {requested}：{reason}）',
     handoffCounts: '已传递 {passed} 项，排除 {withheld} 项',
-    handoffShared: '它与之前的代理共用工作区，Quirky 无法检查代理自身的记忆。'
+    handoffShared: '它与之前的代理共用工作区，Quirky 无法检查代理自身的记忆。',
+    adviceGiven: '建议：{action}（{reason}）',
+    adviceFollowed: '已遵循',
+    adviceVetoed: '未遵循：{reason}',
+    adviceOutcome: '下一次尝试：{progress}',
+    adviceCost: '建议费用：{cost}',
+    adviceContinue: '继续',
+    adviceReset: '开启新会话',
+    advicePivot: '尝试另一种做法',
+    adviceRotate: '交给另一个智能体',
+    adviceBacktrack: '回到最佳结果',
+    adviceExplore: '并行尝试多种方案',
+    adviceWait: '等待',
+    adviceEscalate: '询问你',
+    adviceTerminate: '停止'
   }
 }
 

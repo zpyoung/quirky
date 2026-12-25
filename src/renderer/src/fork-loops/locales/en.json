@@ -270,6 +270,62 @@
           "workspaceShared": "The new session worked in the same folder, so files left there were visible to it.",
           "memoryNotVerified": "Quirky could not check what the agent remembers from earlier sessions."
         }
+      },
+      "referee": {
+        "label": "When the approach stops paying off",
+        "actHint": "It can wait, ask you, go back to a checkpoint it may restore, or start a new session if new iterations inherit whatever fits their progress.",
+        "off": "Use only the loop’s limits",
+        "advise": "Show advice, change nothing",
+        "act": "Follow the advice",
+        "unsupportedHost": "This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.",
+        "heading": "Progress advice",
+        "because": "{{action}}: {{reason}}.",
+        "vetoed": "Nothing changed: {{reason}}.",
+        "followed": "The loop followed this advice.",
+        "costUnknown": "Cost of the advice: unknown",
+        "cost": "Cost of the advice: ${{usd}}",
+        "action": {
+          "continue": "Keep going",
+          "reset": "Start again in a new session",
+          "pivot": "Try a different approach",
+          "rotate": "Hand it to a different agent",
+          "backtrack": "Go back to the best result",
+          "explore": "Try alternatives side by side",
+          "wait": "Wait",
+          "escalate": "Ask you",
+          "terminate": "Stop"
+        },
+        "reason": {
+          "externalWait": "it is waiting for something else",
+          "allowanceSpent": "a limit is used up",
+          "acceptanceUndecided": "every check passes, but the loop has not confirmed the result",
+          "insufficientData": "the last result was not measured",
+          "makingGains": "the last iteration was a real gain",
+          "stillExploring": "it is too early to judge",
+          "repeatedOnce": "the same result came back only once",
+          "novelWork": "it is trying something new",
+          "resultsChanging": "the results still change",
+          "worseThanCheckpoint": "the results stay worse than the best checkpoint",
+          "alternatingApproaches": "it goes back and forth between approaches that failed",
+          "gainsTooSmall": "the same approach brings gains too small to count",
+          "approachRepeated": "the same approach keeps ending in the same failure",
+          "noGainAfterReset": "a new session did not help either"
+        },
+        "veto": {
+          "advisoryOnly": "this loop only shows advice",
+          "unsupported": "this loop is not set up to do it",
+          "lowConfidence": "the evidence is not strong enough",
+          "coolingDown": "it changed course too recently",
+          "overtaken": "the loop was stopped, paused or changed in the meantime",
+          "unusable": "the advice could not be used ({{code}})"
+        },
+        "outcome": {
+          "gain": "Next iteration: a real gain",
+          "smallGain": "Next iteration: a gain too small to count",
+          "none": "Next iteration: no gain",
+          "worse": "Next iteration: worse",
+          "unknown": "Next iteration: not measured"
+        }
       }
     }
   }

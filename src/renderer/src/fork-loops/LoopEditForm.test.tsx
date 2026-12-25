@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
 import {
   LoopEditPatchSchema,
   type LoopConfig,
@@ -10,15 +11,21 @@ import {
 } from '../../../shared/fork-loops/loop-types'
 import { LoopEditForm } from './LoopEditForm'
 
-type MockRepo = { id: string; kind?: 'git' | 'folder' }
+type MockRepo = { id: string; kind?: 'git' | 'folder'; executionHostId?: string }
 
 const mocks = vi.hoisted(() => {
   const repos: MockRepo[] = []
-  return { state: { repos } }
+  return { state: { repos }, supportsCapability: vi.fn() }
 })
 
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
+}))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  runtimeEnvironmentSupportsCapability: mocks.supportsCapability
 }))
 
 // Radix Select mounts its content in a portal only once opened; the native swap keeps every
@@ -61,6 +68,22 @@ const BASE_CONFIG: LoopConfig = {
   checkpointCommits: false,
   askBeforeNext: false,
   resumeAtLimitReset: false
+}
+
+const OBJECTIVE: AdaptiveLoopConfig = {
+  version: 1,
+  evidenceScope: 'loop',
+  objective: {
+    kind: 'complete',
+    signals: [
+      {
+        id: 'tests',
+        required: true,
+        runWhen: 'every-iteration',
+        probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
+      }
+    ]
+  }
 }
 
 function makeLoop(config: Partial<LoopConfig> = {}, overrides: Partial<LoopSnapshot> = {}) {
@@ -210,6 +233,61 @@ describe('LoopEditForm', () => {
     save()
 
     expect(savedPatch(onSave)).toEqual({ handoff: null })
+  })
+
+  it('says a paired host is too old for the handoff policy instead of sending it', async () => {
+    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
+    mocks.supportsCapability.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const onSave = renderForm(makeLoop())
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
+    save()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This host is too old')
+    expect(mocks.supportsCapability).toHaveBeenCalledWith('env-1', 'loops.handoff.v1')
+    expect(onSave).not.toHaveBeenCalled()
+
+    save()
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('saves nothing once it is closed, even when the host answers afterwards', async () => {
+    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
+    const host = Promise.withResolvers<boolean>()
+    mocks.supportsCapability.mockReturnValueOnce(host.promise)
+    const onSave = renderForm(makeLoop())
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
+    save()
+    cleanup()
+    host.resolve(true)
+    await host.promise
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('offers progress advice only to a loop with an objective, and only on a host that has it', async () => {
+    renderForm(makeLoop())
+    openAdvanced()
+    expect(screen.queryByText('When the approach stops paying off')).not.toBeInTheDocument()
+    cleanup()
+
+    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
+    mocks.supportsCapability.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const onSave = renderForm(
+      makeLoop({ adaptive: OBJECTIVE, referee: { version: 1, mode: 'advise', cooldown: 4 } })
+    )
+    openAdvanced()
+    fireEvent.change(selectWithOption('advise'), { target: { value: 'act' } })
+    save()
+    expect(await screen.findByRole('alert')).toHaveTextContent('too old to give progress advice')
+    expect(mocks.supportsCapability).toHaveBeenLastCalledWith('env-1', 'loops.referee.v1')
+    expect(onSave).not.toHaveBeenCalled()
+
+    save()
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(savedPatch(onSave)).toEqual({ referee: { version: 1, mode: 'act', cooldown: 4 } })
   })
 
   it('submits a rename on its own', () => {

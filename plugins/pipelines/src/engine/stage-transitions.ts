@@ -1,3 +1,4 @@
+import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
@@ -10,6 +11,7 @@ import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
 import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody } from './stage-approval-text'
 import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
+import { consultStageReferee, stalledStageBody, withdrawEscalation } from './stage-referee'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -212,6 +214,7 @@ export async function commitGateEvaluation(deps: {
   defaultHostId: string
   lockedTestContents?: string
   nowIso: string
+  refereeProvider?: RefereeProvider
 }): Promise<{
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
   run: PipelineRunRecord | null
@@ -337,6 +340,28 @@ export async function commitGateEvaluation(deps: {
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
+  const advice = await consultStageReferee(
+    { runs, provider: deps.refereeProvider, nowMs: Date.parse(nowIso) },
+    run,
+    stage
+  )
+  if (advice?.effective?.action === 'escalate') {
+    try {
+      await fileStageDecision(
+        runs,
+        scope,
+        run,
+        stage,
+        'progress-stalled',
+        stalledStageBody(stage, advice),
+        [],
+        nowIso
+      )
+    } catch (error) {
+      console.error('Could not ask about a stalled stage', run.runId, stage.id, error)
+      withdrawEscalation(runs, run, stage)
+    }
+  }
   if (st.attempts >= cap) {
     await fileStageDecision(
       runs,
@@ -349,5 +374,5 @@ export async function commitGateEvaluation(deps: {
       nowIso
     )
   }
-  return { outcome: 'failed', run }
+  return { outcome: 'failed', run: advice ? runs.getRun(run.projectKey, run.runId) : run }
 }
