@@ -93,6 +93,34 @@ owns the files previews and applies it, and a client sends back only the id of t
 The [undo cases](../../config/scripts/pi-bolt-probe/turn-undo-cases.mjs) of the Pi-Bolt compatibility workflow run it
 on edits of the real programs, and kill it between any two writes.
 
+#### Starting a stalled chat fresh
+
+"Start fresh" makes a new Pi-Bolt chat for the request a stalled one is on. It is a new session, never a
+branch, so none of the old conversation is in it. The host that runs the chat owns the
+[start](../../src/main/native-chat/fresh-start/fresh-start-records.ts), and a client sends back only the id
+of the preview it was shown.
+
+- **Write order.** Compare the preview → save the start as `preparing`, with the ids of the new chat and its first
+  message → stop the old agent with proof that it ended → compare again → carry the goal, pins, checks and what
+  corrections have used → create the chat and its first message together → `started` → tell the old chat.
+- **What the new agent gets.** One [handoff](../../src/packages/plugin-sdk/handoff.js) ahead of the first
+  message, made from the files as they are when it goes out. A check result for other files is left out. Claims
+  nobody verified are labelled, and what the old agent wrote is never quoted.
+- **When it holds.** A file the person named has changed or is missing: nothing is sent, the chat names the file,
+  and sending again accepts the files as they are.
+- **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
+  cost already used stay used, also when the new chat is deleted and the request is started once more.
+- **After an exit.** Before the chat was created, the next press goes on with the same ids. After it, a first
+  message that never went out is a queued card, and whichever message goes first takes the handoff. An exit between
+  Pi taking the handoff and the host noting it can give the agent the handoff twice.
+- **Afterwards.** The old chat and the files stay as they are. An answer that arrives late for its stopped agent
+  changes neither chat.
+
+**Test**: [fresh-start](../../src/main/native-chat/fresh-start) and
+[check-corrections.test.ts](../../src/main/native-chat/check-plan/check-corrections.test.ts). The
+[fresh start cases](../../config/scripts/pi-bolt-probe/fresh-start-cases.mjs) of the Pi-Bolt compatibility workflow
+run it on the real programs with a stand-in model, and kill the host around each write.
+
 ### Pi Durable chats
 
 A [Pi Durable](pi-durable-decision.md#who-owns-a-session-and-what-wakes-it) chat has a second database, the worker's own.
