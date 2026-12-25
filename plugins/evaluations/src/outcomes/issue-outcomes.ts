@@ -296,7 +296,9 @@ export function issueOutcomes(
   records: OutcomeRecords,
   { runsOfIssue, issuesOfPullRequest, pullRequestsOfRun }: Attribution,
   rule: OutcomeRule,
-  now: number
+  now: number,
+  /** Issues with work that isn't a run, such as a loop. */
+  alsoWorkedOn: ReadonlySet<string> = new Set()
 ): IssueOutcome[] {
   const facts = factsBySubject(records.observations)
   const knownPullRequests = new Map(records.pullRequests.map((pr) => [pr.key, pr]))
@@ -307,7 +309,7 @@ export function issueOutcomes(
         (a.startedMs ?? Infinity) - (b.startedMs ?? Infinity) || a.runId.localeCompare(b.runId)
     )
     const live = all.filter(isLive)
-    if (live.length === 0) {
+    if (live.length === 0 && !alsoWorkedOn.has(issue.key)) {
       return []
     }
     const own = facts.get(`issue\0${issue.key}`) ?? []

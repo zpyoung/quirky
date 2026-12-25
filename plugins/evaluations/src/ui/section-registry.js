@@ -4,6 +4,7 @@ import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import experimentTexts from './translations-experiments.json'
 import frontierTexts from './translations-frontier.json'
+import loopTexts from './translations-loops.json'
 import outcomeTexts from './translations-outcomes.json'
 import reasonTexts from './translations-reasons.json'
 import verificationTexts from './translations-verification.json'
@@ -19,8 +20,7 @@ export const SECTIONS = [
   {
     id: 'outcomes',
     nameKey: 'outcomes.tab',
-    // Place for the texts of loops, which open inside this tab.
-    texts: [outcomeTexts, verificationTexts],
+    texts: [outcomeTexts, verificationTexts, loopTexts],
     panel: outcomesPanel
   },
   { id: 'datasets', nameKey: 'datasets', panel: datasetsPanel, texts: [] },
