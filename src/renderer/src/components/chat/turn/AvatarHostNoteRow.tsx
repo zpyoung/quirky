@@ -1,69 +1,39 @@
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session-journal-item-key'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../../shared/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
+import type { AvatarHostNote } from '../../../../../shared/avatar/avatar-envelopes'
 import {
-  readAvatarHostNote,
-  type AvatarHeldCallNote,
-  type AvatarHostNote
-} from '../../../../../shared/avatar/avatar-envelopes'
+  AVATAR_HOST_NOTE_COPY as COPY,
+  avatarHostNoteIn,
+  avatarHostNoteLines,
+  type AvatarHostNoteSay
+} from '../../../../../shared/avatar/avatar-host-note'
 import { translate } from '@/i18n/i18n'
 
-function heldCallLine(note: AvatarHeldCallNote): string {
-  switch (note) {
-    case 'ran':
-      return translate(
-        'components.chat.turn.avatarHeldCallRan',
-        'An action you approved on a card ran'
-      )
-    case 'unanswered':
-      return translate(
-        'components.chat.turn.avatarHeldCallUnanswered',
-        "A card got no answer, so its action didn't run"
-      )
-    case 'failed':
-      return translate(
-        'components.chat.turn.avatarHeldCallFailed',
-        'An action you approved on a card failed'
-      )
-    case 'not-run':
-      return translate(
-        'components.chat.turn.avatarHeldCallNotRun',
-        "An action from a card didn't run"
-      )
+const say: AvatarHostNoteSay = (id, values) => {
+  switch (id) {
+    case 'report':
+      return translate('components.chat.turn.avatarReport', COPY.report, values)
+    case 'actedOnCard':
+      return translate('components.chat.turn.avatarActedOnCard', COPY.actedOnCard)
+    case 'answered':
+      return translate('components.chat.turn.avatarAnswered', COPY.answered, values)
+    case 'heldCallRan':
+      return translate('components.chat.turn.avatarHeldCallRan', COPY.heldCallRan)
+    case 'heldCallUnanswered':
+      return translate('components.chat.turn.avatarHeldCallUnanswered', COPY.heldCallUnanswered)
+    case 'heldCallFailed':
+      return translate('components.chat.turn.avatarHeldCallFailed', COPY.heldCallFailed)
+    case 'heldCallNotRun':
+      return translate('components.chat.turn.avatarHeldCallNotRun', COPY.heldCallNotRun)
+    case 'rulesSent':
+      return translate('components.chat.turn.avatarRulesSent', COPY.rulesSent)
   }
-}
-
-function avatarHostNoteLines(note: AvatarHostNote): string[] {
-  return [
-    ...note.reports.map((report) =>
-      translate('components.chat.turn.avatarReport', 'Passed to the avatar: {{report}}', {
-        report
-      })
-    ),
-    ...note.answers.map((answer) =>
-      answer === null
-        ? translate('components.chat.turn.avatarActedOnCard', 'You acted on a card')
-        : translate('components.chat.turn.avatarAnswered', 'You answered: {{answer}}', { answer })
-    ),
-    ...note.heldCalls.map(heldCallLine),
-    ...(note.rulesChanged
-      ? [
-          translate(
-            'components.chat.turn.avatarRulesSent',
-            'The avatar was given your current rules'
-          )
-        ]
-      : [])
-  ]
 }
 
 /** Quirky's own note to the avatar, one quiet line per thing it said, never as the user's bubble. */
 export function AvatarHostNoteRow({ note }: { note: AvatarHostNote }): React.JSX.Element {
   return (
     <div className="flex min-w-0 flex-col" data-chat-row="avatar-host-note">
-      {avatarHostNoteLines(note).map((line, index) => (
+      {avatarHostNoteLines(note, say).map((line, index) => (
         <p key={index} className="truncate text-xs text-chat-foreground-faint" title={line}>
           {line}
         </p>
@@ -72,30 +42,13 @@ export function AvatarHostNoteRow({ note }: { note: AvatarHostNote }): React.JSX
   )
 }
 
-/** Quirky's own note in a message it sent itself; null for a person's or an agent's words. */
+/** `avatarHostNoteIn` for a journal item. */
 export function hostNoteOf(
   user: Pick<AgentJournalRenderItem, 'itemId' | 'body'>,
   hostSentItemIds: ReadonlySet<string> | undefined
 ): AvatarHostNote | null {
-  const body = user.body
-  if (body.kind !== 'message' || body.from !== undefined || !hostSentItemIds?.has(user.itemId)) {
-    return null
-  }
-  return readAvatarHostNote(
-    body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
-  )
-}
-
-/** Ids of user items Quirky sent itself; a person's send or card, or no origin, is left out. */
-export function hostSentItemIds(submissions: readonly AgentJournalSubmission[]): Set<string> {
-  return new Set(
-    submissions.flatMap((row) =>
-      row.origin === 'host' && row.queuedMessageId === undefined && row.source === undefined
-        ? [
-            agentJournalSubmissionKey(row.clientMessageId),
-            ...(row.providerItemId === null ? [] : [row.providerItemId])
-          ]
-        : []
-    )
-  )
+  const { itemId, body } = user
+  return body.kind === 'message'
+    ? avatarHostNoteIn({ itemId, from: body.from, blocks: body.blocks }, hostSentItemIds)
+    : null
 }

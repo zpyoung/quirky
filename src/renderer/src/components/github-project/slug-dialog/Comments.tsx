@@ -199,6 +199,7 @@ export function NewCommentForm({
   return (
     <div className="flex flex-col gap-2">
       <textarea
+        disabled={submitting}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         placeholder={translate(

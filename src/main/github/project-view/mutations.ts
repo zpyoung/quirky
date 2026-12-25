@@ -11,6 +11,7 @@ import {
   runRest,
   validateSlugArgs
 } from './internals'
+import { closeIssueWithReason } from '../issue-close-reason'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
 import type { GitHubProjectMutationResult } from '../../../shared/github/project-result-types'
 import type { UpdateIssueBySlugArgs } from '../../../shared/github/project-request-types'
@@ -106,26 +107,23 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
   if (guard.blocked) {
     return { ok: false, error: rateLimitedError(guard) }
   }
-  const stateArgs =
-    state === 'closed'
-      ? ['issue', 'close', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-      : ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-  if (state === 'closed') {
-    if (stateReason === 'completed') {
-      stateArgs.push('--reason', 'completed')
-    } else if (stateReason === 'not_planned') {
-      stateArgs.push('--reason', 'not planned')
-    } else if (stateReason === 'duplicate') {
-      stateArgs.push('--duplicate-of', String(duplicateOf))
-    }
-  }
+  const execOptions = { encoding: 'utf-8' as const, ...projectGhExecOptions(args.host) }
   await acquire()
-  noteRepositoryRateLimitSpend(args, 'graphql')
   try {
-    await ghExecFileAsync(stateArgs, {
-      encoding: 'utf-8',
-      ...projectGhExecOptions(args.host)
-    })
+    if (state === 'closed' && stateReason) {
+      noteRepositoryRateLimitSpend(args, 'graphql', 2)
+      await closeIssueWithReason(
+        { owner: args.owner, repo: args.repo, number: args.number, stateReason, duplicateOf },
+        execOptions
+      )
+    } else {
+      noteRepositoryRateLimitSpend(args, 'graphql')
+      const verb = state === 'closed' ? 'close' : 'reopen'
+      await ghExecFileAsync(
+        ['issue', verb, String(args.number), '--repo', `${args.owner}/${args.repo}`],
+        execOptions
+      )
+    }
     return { ok: true }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)

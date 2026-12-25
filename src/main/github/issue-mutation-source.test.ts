@@ -136,6 +136,31 @@ describe('issue mutations follow the issue source preference', () => {
     )
   })
 
+  it('passes each label to gh as one CSV field', async () => {
+    ghExecFileAsyncMock.mockResolvedValue({ stdout: '' })
+
+    await updateIssue('/repo-root', 5, {
+      addLabels: ['bug, needs triage'],
+      removeLabels: ['wontfix, stale', 'say "hi"']
+    })
+
+    expect(ghExecFileAsyncMock.mock.calls.map(([args]) => args)).toEqual([
+      [
+        'issue',
+        'edit',
+        '5',
+        '--repo',
+        'upstream-owner/widgets',
+        '--add-label',
+        '"bug, needs triage"',
+        '--remove-label',
+        '"wontfix, stale"',
+        '--remove-label',
+        '"say ""hi"""'
+      ]
+    ])
+  })
+
   it('refuses unresolved Origin mutations instead of using ambient gh', async () => {
     resolveIssueSourceMock.mockResolvedValue({ source: null, fellBack: false })
 

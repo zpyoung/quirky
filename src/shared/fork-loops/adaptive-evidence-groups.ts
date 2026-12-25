@@ -10,6 +10,8 @@ import type { AdaptiveDecisionContext, LoopQueueItemView } from './loop-decision
 import type { IterationRecord } from './loop-types'
 
 export const LOOP_EVIDENCE_SCOPE = 'loop'
+/** An item-scoped queue with no item in flight, so nothing taken for an item counts. */
+export const BETWEEN_ITEMS_SCOPE = 'item:none'
 /** Failed tries per signal and workspace state before its reading counts as unavailable. */
 export const MEASUREMENT_ATTEMPTS = 2
 
@@ -43,6 +45,28 @@ export function isQueueItemScoped(config: {
   return config.adaptive?.evidenceScope === 'queue-item' && config.promptSource.kind === 'queue'
 }
 
+/** What evidence taken now is about: the whole loop, or only the queue item in flight. */
+export function evidenceScopeOf(
+  config: Parameters<typeof isQueueItemScoped>[0],
+  queue: readonly LoopQueueItemView[]
+): string {
+  if (!isQueueItemScoped(config)) {
+    return LOOP_EVIDENCE_SCOPE
+  }
+  const inFlight = queue.find((item) => item.state === 'in-flight')
+  return inFlight ? queueClaimKey(inFlight) : BETWEEN_ITEMS_SCOPE
+}
+
+/** The iterations that finished working on `scope`, in the order given. */
+export function settledIterationsOf<
+  T extends { endReason: IterationRecord['endReason'] | null; queueClaim?: string | null }
+>(iterations: readonly T[], scope: string): T[] {
+  return iterations.filter(
+    ({ endReason, queueClaim }) =>
+      endReason === 'settled' && (scope === LOOP_EVIDENCE_SCOPE || queueClaim === scope)
+  )
+}
+
 function sameIteration(a: LoopObservation['iteration'], b: LoopObservation['iteration']): boolean {
   return a?.n === b?.n && a?.attempt === b?.attempt
 }
@@ -57,11 +81,7 @@ export function collectScopeEvidence(
   history: readonly IterationRecord[],
   scope: string
 ): ScopeEvidence {
-  const settled = history.filter(
-    (record) =>
-      record.endReason === 'settled' &&
-      (scope === LOOP_EVIDENCE_SCOPE || record.queueClaim === scope)
-  )
+  const settled = settledIterationsOf(history, scope)
   const last = settled.at(-1)
   const current: EvidenceGroup = {
     iteration: last ? { n: last.n, attempt: last.attempt } : null,

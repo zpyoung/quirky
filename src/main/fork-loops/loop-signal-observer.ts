@@ -5,6 +5,7 @@ import {
   type AdaptiveLoopConfig
 } from '../../shared/fork-loops/adaptive-objective'
 import {
+  JUDGED_WORKSPACE_CHANGED,
   parseMetricReading,
   type NewLoopObservation,
   type ObservationValue
@@ -155,6 +156,8 @@ export type SignalObservationArgs = {
   /** The last settled iteration; an evaluator judges its output and has nothing to judge before. */
   iteration: StoredIteration | null
   lastAssistantMessage: string | undefined
+  /** Whether the workspace is still as `iteration` left it; its output says nothing of any other. */
+  isAsLeftBy(iteration: StoredIteration): Promise<boolean>
   input: string | null
   /** The machine this round runs on, for a goal that compares results. */
   environment?: string | null
@@ -189,23 +192,27 @@ export async function observeSignals(
       return unavailable('the workspace is unavailable')
     }
     if (probe.kind === 'evaluator') {
-      return iteration
-        ? pay({ kind: 'evaluator', signalId, timeoutMs: EVALUATOR_TIMEOUT_MS }, async (grant) =>
-            judgementOf(
-              await tools.evaluate({
-                condition: probe.condition,
-                agent: args.loop.agent,
-                checkOutcome: iteration.check,
-                outputTail: iteration.outputTail ?? '',
-                signal,
-                ...(args.meter ? { grant } : {}),
-                ...(args.lastAssistantMessage
-                  ? { lastAssistantMessage: args.lastAssistantMessage }
-                  : {})
-              })
-            )
-          )
-        : unavailable('no iteration has finished yet')
+      if (!iteration) {
+        return unavailable('no iteration has finished yet')
+      }
+      if (!(await args.isAsLeftBy(iteration))) {
+        return unavailable(JUDGED_WORKSPACE_CHANGED)
+      }
+      return pay({ kind: 'evaluator', signalId, timeoutMs: EVALUATOR_TIMEOUT_MS }, async (grant) =>
+        judgementOf(
+          await tools.evaluate({
+            condition: probe.condition,
+            agent: args.loop.agent,
+            checkOutcome: iteration.check,
+            outputTail: iteration.outputTail ?? '',
+            signal,
+            ...(args.meter ? { grant } : {}),
+            ...(args.lastAssistantMessage
+              ? { lastAssistantMessage: args.lastAssistantMessage }
+              : {})
+          })
+        )
+      )
     }
     if (probe.kind === 'rubric') {
       if (!tools.assessRubric) {

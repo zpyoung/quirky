@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import type { PRComment } from '../../../../../shared/github/comment-types'
 import { createModel } from './checks-panel-polling-test-model'
 import { useChecksPanelPolling } from './use-checks-panel-polling'
 
@@ -267,6 +268,32 @@ describe('checks detail polling ownership', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(fetch.mock.calls[1]?.[3]).toBe('new-head')
     expect(model.setChecks).toHaveBeenLastCalledWith(settled)
+  })
+
+  it('keeps loaded comments across a head push and clears them for another review', async () => {
+    let comments: PRComment[] = []
+    const model = createModel({
+      setComments: (next) => {
+        comments = typeof next === 'function' ? next(comments) : next
+      }
+    })
+    const hook = renderHook(({ input }) => useChecksPanelPolling(input), {
+      initialProps: { input: model }
+    })
+    await advance(0)
+    const loaded: PRComment[] = [
+      { id: 1, author: 'alice', authorAvatarUrl: '', body: 'Please fix', createdAt: '', url: '' }
+    ]
+    comments = loaded
+    vi.mocked(model.setChecks).mockClear()
+
+    const pushed = { ...model, pr: model.pr ? { ...model.pr, headSha: 'head-2' } : null }
+    hook.rerender({ input: pushed })
+    expect(model.setChecks).toHaveBeenCalledWith([])
+    expect(comments).toBe(loaded)
+
+    hook.rerender({ input: { ...pushed, prNumber: 43 } })
+    expect(comments).toEqual([])
   })
 
   it('retains GitLab failure backoff when the same panel is reopened', async () => {

@@ -293,6 +293,26 @@ describe('Heimdall escalations in the inbox', () => {
     expect(onlyItem(w).id).not.toBe(first.id)
   })
 
+  it('gives the deviation a fresh owner turn when its parked watcher is enrolled again', async () => {
+    const w = await world()
+    await escalate(w)
+    const first = onlyItem(w)
+
+    w.clock.now += 1_000
+    await expect(w.service.enroll(input())).resolves.toMatchObject({ status: 're-armed' })
+    expect(openItems(w)).toEqual([])
+
+    observe(w)
+    await tick(w)
+    await expect(w.service.blockedOperations(w.watcherId)).resolves.toMatchObject([
+      { kind: 'owner-decision', responder: { kind: 'owner' }, openedAtMs: w.clock.now }
+    ])
+
+    await tick(w, OWNER_STALL_THRESHOLD_MS)
+    await tick(w, OWNER_STALL_THRESHOLD_MS)
+    expect(onlyItem(w).id).not.toBe(first.id)
+  })
+
   it('takes up a deviation an earlier release left escalated across a disarm', async () => {
     const w = await world()
     await escalate(w)

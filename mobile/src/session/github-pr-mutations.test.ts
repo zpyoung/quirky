@@ -102,35 +102,42 @@ describe('Enterprise PR repo forwarding', () => {
 })
 
 describe('fetchUpdateIssueComment / fetchDeleteIssueComment — slug-addressed envelope', () => {
-  it('sends owner/repo/commentId(+body) and reads the { ok } envelope', async () => {
+  it('sends owner/repo/commentId(+body) with the repo whose account edits, and reads the { ok } envelope', async () => {
     const comment = { ...SLUG_COMMENT, host: 'github.acme.test' }
     const editClient = replying({ ok: true })
     await expect(
-      fetchUpdateIssueComment(editClient, { ...comment, body: 'edited' })
+      fetchUpdateIssueComment(editClient, WORKTREE_ID, { ...comment, body: 'edited' })
     ).resolves.toEqual({ ok: true })
     expect(editClient.sendRequest).toHaveBeenCalledWith('github.project.updateIssueCommentBySlug', {
       ...comment,
-      body: 'edited'
+      body: 'edited',
+      accountRepo: { repo: 'id:repo-42' }
     })
 
     const deleteClient = replying({ ok: true })
-    await expect(fetchDeleteIssueComment(deleteClient, comment)).resolves.toEqual({ ok: true })
+    await expect(fetchDeleteIssueComment(deleteClient, WORKTREE_ID, comment)).resolves.toEqual({
+      ok: true
+    })
     expect(deleteClient.sendRequest).toHaveBeenCalledWith(
       'github.project.deleteIssueCommentBySlug',
-      comment
+      { ...comment, accountRepo: { repo: 'id:repo-42' } }
     )
   })
 
   it('surfaces a host object error { type, message } as failure', async () => {
     const client = replying({ ok: false, error: { type: 'permission', message: 'not authorized' } })
-    await expect(fetchUpdateIssueComment(client, { ...SLUG_COMMENT, body: 'x' })).resolves.toEqual({
+    await expect(
+      fetchUpdateIssueComment(client, WORKTREE_ID, { ...SLUG_COMMENT, body: 'x' })
+    ).resolves.toEqual({
       ok: false,
       error: 'not authorized'
     })
   })
 
   it('normalizes a transport rejection', async () => {
-    await expect(fetchDeleteIssueComment(rejecting('offline'), SLUG_COMMENT)).resolves.toEqual({
+    await expect(
+      fetchDeleteIssueComment(rejecting('offline'), WORKTREE_ID, SLUG_COMMENT)
+    ).resolves.toEqual({
       ok: false,
       error: 'offline'
     })

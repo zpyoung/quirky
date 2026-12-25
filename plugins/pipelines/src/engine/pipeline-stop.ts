@@ -17,7 +17,7 @@ export async function stopPipelineRun(
     return null
   }
   if (run.status !== 'running') {
-    await finalizeTerminalRun(scope, run, run.status === 'completed' ? 'finished' : 'stopped', runs)
+    await finalizeTerminalRun(scope, run, runs)
     return run
   }
   const expectedRevision = run.revision
@@ -43,11 +43,6 @@ export async function stopPipelineRun(
   }
   run.revision += 1
   runs.commitRun(run, expectedRevision)
-  await finalizeTerminalRun(
-    scope,
-    run,
-    reason === 'worktree-removed' ? 'worktree-removed' : 'stopped',
-    runs
-  )
+  await finalizeTerminalRun(scope, run, runs)
   return run
 }

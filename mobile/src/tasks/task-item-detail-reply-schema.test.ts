@@ -57,6 +57,14 @@ describe('the GitHub detail pane', () => {
   it('requires nothing inside, because the sheet reads every member behind ?? or ?.', () => {
     expect(reads(githubWorkItemDetailSchema, {})).toEqual({})
   })
+
+  it('reads the PR to merge first and drops one the merge gate could not name', () => {
+    const mergeDependency = { number: 37, headRefName: 'feature/parent' }
+    const item = (value: unknown) =>
+      reads(githubWorkItemDetailSchema, { item: { labels: [], mergeDependency: value } })?.item
+    expect(item(mergeDependency)?.mergeDependency).toEqual(mergeDependency)
+    expect(item({ headRefName: 'feature/parent' })?.mergeDependency).toBeUndefined()
+  })
 })
 
 describe('the GitLab detail pane', () => {

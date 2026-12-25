@@ -1,16 +1,21 @@
 import { createHash } from 'node:crypto'
-import { QUIRKY_OWNERSHIP_MAP, type OwnershipMap } from '@quirky/plugin-sdk/ownership'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import type { OwnershipMap } from '@quirky/plugin-sdk/ownership'
 
 export const MAP_FILE = 'ownership-map.json'
 export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
-export const original = (path: string) => `// ${path}\n`
+export const original = (file: string) => `// ${file}\n`
 
 /** The reviewed Quirky map over small stand-in files, so product edits can't make it stale. */
 export function fixtureMap(): OwnershipMap {
+  const reviewed: OwnershipMap = JSON.parse(
+    readFileSync(path.join(process.cwd(), 'config', 'ownership-map.json'), 'utf8')
+  )
   return {
-    ...QUIRKY_OWNERSHIP_MAP,
+    ...reviewed,
     revision: 1,
-    mechanisms: QUIRKY_OWNERSHIP_MAP.mechanisms.map((mechanism) => ({
+    mechanisms: reviewed.mechanisms.map((mechanism) => ({
       ...mechanism,
       authority: {
         ...mechanism.authority,
@@ -25,6 +30,6 @@ export function fixtureMap(): OwnershipMap {
 
 export const mappedFiles = (map: OwnershipMap) =>
   map.mechanisms.flatMap(({ authority, readers }) => [
-    ...authority.modules.map(({ path }) => path),
+    ...authority.modules.map((module) => module.path),
     ...readers.flatMap(({ paths }) => paths)
   ])

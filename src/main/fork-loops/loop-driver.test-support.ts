@@ -215,7 +215,7 @@ export function createHarness(options: {
       async (_sessionId: string): Promise<{ costUsd: number | null; totalTokens: number } | null> =>
         null
     ),
-    readUsageLimit: vi.fn(() => null)
+    readUsageLimit: vi.fn((): ReturnType<LoopEvidenceTools['readUsageLimit']> => null)
   } satisfies LoopEvidenceTools
 
   const observeIteration = vi.fn(
