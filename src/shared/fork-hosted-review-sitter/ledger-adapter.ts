@@ -75,7 +75,15 @@ function isHostedReviewAttemptEntry(entry: AttemptEntry): entry is HostedReviewA
 }
 
 function asHostedReviewAttempt(entry: AttemptEntry): HostedReviewAttemptEntry | null {
-  return isHostedReviewAttemptEntry(entry) ? entry : null
+  if (isHostedReviewAttemptEntry(entry)) {
+    return entry
+  }
+  if (entry.action.kind !== 'prepare-fix' && entry.action.kind !== 'prepare-conflict-resolution') {
+    return null
+  }
+  // a settled preparation's result is its worker's free-form report, not an action result
+  const { result: _workerReport, ...preparation } = entry
+  return isHostedReviewAttemptEntry(preparation) ? preparation : null
 }
 
 export function getLatestHostedReviewAttempts(

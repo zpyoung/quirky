@@ -32,7 +32,7 @@ type ActionLedgerEntry = {
   action: HostedReviewSitterAction
   state: 'attempted' | 'running' | 'completed' | 'failed'
   effect?: 'landed' | 'not-landed' | 'indeterminate'
-  result?: HostedReviewSitterActionResult
+  result?: HostedReviewSitterActionResult | string
   reason?: string
 }
 
@@ -527,6 +527,26 @@ describe('PR sitter desired-action safety policy', () => {
     ).toMatchObject({ kind: 'prepare-conflict-resolution', headSha: HEAD, baseSha: 'base-2' })
   })
 
+  it('publishes a conflict resolution whose worker settled with a report body', () => {
+    const conflicted = review({
+      conflicts: 'present',
+      providerReadiness: { verdict: 'blocked', blockers: ['conflicts'] }
+    })
+    const preparation = buildPrepareConflictAction(conflicted)
+    const history = ledger([completedAction(preparation, { result: 'Merged the base branch.' })])
+
+    expect(
+      computeDesiredAction(conflicted, sitter(), history, {
+        sourceHeadSha: HEAD,
+        preparedCommitSha: 'prepared-head',
+        preparationAttemptFingerprint: hostedReviewAttemptFingerprint(preparation)
+      })
+    ).toMatchObject({
+      kind: 'publish-conflict-resolution',
+      preparedCommitSha: 'prepared-head'
+    })
+  })
+
   it('still holds conflict resolution on a draft review', () => {
     const conflicted = review({
       draft: true,
@@ -644,11 +664,7 @@ describe('PR sitter desired-action safety policy', () => {
     if (!preparation || preparation.kind !== 'prepare-fix') {
       throw new Error('expected a fix preparation')
     }
-    const history = ledger([
-      completedAction(preparation, {
-        result: { kind: 'worker-dispatched', dispatchId: 'dispatch-1' }
-      })
-    ])
+    const history = ledger([completedAction(preparation, { result: 'Fixed the widget test.' })])
     const preparedCommit: HostedReviewPreparedCommit = {
       sourceHeadSha: preparation.headSha,
       preparedCommitSha: 'prepared-head',
@@ -673,9 +689,7 @@ describe('PR sitter desired-action safety policy', () => {
     if (!preparation || preparation.kind !== 'prepare-fix') {
       throw new Error('expected a fix preparation')
     }
-    const prepared = completedAction(preparation, {
-      result: { kind: 'worker-dispatched', dispatchId: 'dispatch-1' }
-    })
+    const prepared = completedAction(preparation, { result: 'Fixed the widget test.' })
     const preparedCommit: HostedReviewPreparedCommit = {
       sourceHeadSha: HEAD,
       preparedCommitSha: 'prepared-head',
