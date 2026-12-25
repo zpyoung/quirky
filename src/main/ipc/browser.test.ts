@@ -11,6 +11,7 @@ const {
   getWebContentsIdByTabIdMock,
   getWorktreeIdForTabMock,
   getAuthorizedGuestMock,
+  getRendererContextForGuestMock,
   setGrabModeMock,
   openDevToolsMock,
   setAnnotationViewportBridgeMock,
@@ -28,6 +29,7 @@ const {
   getWebContentsIdByTabIdMock: vi.fn(() => new Map()),
   getWorktreeIdForTabMock: vi.fn(),
   getAuthorizedGuestMock: vi.fn(),
+  getRendererContextForGuestMock: vi.fn(),
   setGrabModeMock: vi.fn(),
   openDevToolsMock: vi.fn().mockResolvedValue(true),
   setAnnotationViewportBridgeMock: vi.fn().mockResolvedValue(true),
@@ -64,6 +66,8 @@ vi.mock('../browser/browser-manager', () => ({
     getWebContentsIdByTabId: getWebContentsIdByTabIdMock,
     getWorktreeIdForTab: getWorktreeIdForTabMock,
     getAuthorizedGuest: getAuthorizedGuestMock,
+    getRendererContextForGuest: getRendererContextForGuestMock,
+    isGuestDevToolsActive: () => false,
     setGrabMode: setGrabModeMock,
     cancelGrabOp: vi.fn(),
     openDevTools: openDevToolsMock,
@@ -73,6 +77,8 @@ vi.mock('../browser/browser-manager', () => ({
 }))
 
 import { registerBrowserHandlers, setAgentBrowserBridgeRef, type BrowserGuestArgs } from './browser'
+import { trackBrowserGuestEdits } from '../browser/browser-guest-edit-state'
+import { BROWSER_GUEST_EDIT_REPORT_CHANNEL } from '../../shared/browser-guest-discard-protection'
 import { resetGrabModeState } from '../browser/browser-grab-mode-sequencer'
 import {
   waitForAnyTabRegistration,
@@ -102,6 +108,7 @@ describe('registerBrowserHandlers', () => {
     getWebContentsIdByTabIdMock.mockReturnValue(new Map())
     getWorktreeIdForTabMock.mockReset()
     getAuthorizedGuestMock.mockReset()
+    getRendererContextForGuestMock.mockReset()
     setGrabModeMock.mockReset()
     setGrabModeMock.mockResolvedValue(true)
     openDevToolsMock.mockReset()
@@ -915,5 +922,53 @@ describe('registerBrowserHandlers', () => {
 
     expect(result).toBe(false)
     expect(setAnnotationViewportBridgeMock).not.toHaveBeenCalled()
+  })
+
+  it('protects typed input from eviction even while a debugger is attached', () => {
+    const trustedSender = {
+      id: 91,
+      isDestroyed: () => false,
+      getType: () => 'window',
+      getURL: () => 'file:///renderer/index.html'
+    }
+    const createDebuggedGuest = (id: number) =>
+      Object.assign(new EventEmitter(), {
+        id,
+        isDestroyed: () => false,
+        isCurrentlyAudible: () => false,
+        isBeingCaptured: () => false,
+        isLoading: () => false,
+        debugger: { isAttached: () => true },
+        navigationHistory: { getActiveIndex: () => 0, getEntryAtIndex: () => undefined }
+      })
+    const edited = createDebuggedGuest(101)
+    const untouched = createDebuggedGuest(102)
+    const guestIdByPage = new Map([
+      ['page-edited', edited.id],
+      ['page-untouched', untouched.id]
+    ])
+    getGuestWebContentsIdMock.mockImplementation((pageId: string) => guestIdByPage.get(pageId))
+    getRendererContextForGuestMock.mockReturnValue({ renderer: trustedSender })
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === edited.id ? edited : untouched
+    )
+    for (const guest of [edited, untouched]) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: edit tracking only subscribes to the guest's events.
+      trackBrowserGuestEdits(guest as unknown as Electron.WebContents)
+    }
+    edited.emit('ipc-message', {}, BROWSER_GUEST_EDIT_REPORT_CHANNEL)
+    registerBrowserHandlers()
+    const listProtected = handleMock.mock.calls.find(
+      ([channel]) => channel === 'browser:listEvictionProtectedGuests'
+    )?.[1]
+    const guests = [...guestIdByPage].map(([browserPageId, webContentsId]) => ({
+      browserPageId,
+      webContentsId
+    }))
+
+    expect(listProtected({ sender: trustedSender }, guests)).toEqual(['page-edited'])
+    expect(() =>
+      listProtected({ sender: { ...trustedSender, getType: () => 'webview' } }, guests)
+    ).toThrow()
   })
 })
