@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { expect } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
 import { test } from './helpers/structured-claude-stub'
+import { installTerminalClaudeStub } from './helpers/terminal-claude-stub'
 
 const projectKey = 'folder:needs-you-delivery'
 const pipelines = 'quirky.pipelines'
@@ -41,7 +41,7 @@ test('a stage question says the liaison has it, then shows beside its one card o
   await page.evaluate(
     (command) =>
       window.__store?.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
-    buildFakeAgentCommandOverride(claudeStub.command)
+    (await installTerminalClaudeStub(claudeStub)).command
   )
   for (const name of ['workstreams', 'pipelines'] as const) {
     await linkPilot(page, (await buildIssuePilot(base, name)).root)
