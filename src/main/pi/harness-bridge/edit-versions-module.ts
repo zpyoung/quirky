@@ -1,4 +1,5 @@
 import { EDIT_VERSIONS_CONTRACT } from '../../../shared/harness-bridge/edit-versions-contract'
+import { quotedFileName } from '../../native-chat/turn-review/revert/file-change-notes'
 import type { HarnessChat } from './chat-capabilities'
 import { EditVersionCapture } from './edit-version-capture'
 import type { EditVersionReason, EditVersions } from './edit-versions'
@@ -52,7 +53,7 @@ class NotCaptured {
     this.files.set(path, reason)
     const named = [...this.files]
       .slice(0, FILES_NAMED)
-      .map(([file, why]) => `${file} (${WHY[why]})`)
+      .map(([file, why]) => `${quotedFileName(file).slice(1, -1)} (${WHY[why]})`)
     const more = this.files.size - named.length
     this.say?.(`Not captured: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`)
   }
