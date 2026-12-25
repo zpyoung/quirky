@@ -22,6 +22,8 @@ import { DEFAULT_OWNERSHIP_MAP_PATH } from './ownership-review-mode'
 import {
   createRequirementTrackingHost,
   planTask,
+  requirementMapping,
+  requirementResults,
   type WorkerAnswer
 } from './requirement-tracking-test-host'
 
@@ -72,6 +74,7 @@ type RunOptions = {
   /** The map file's content; false for none. */
   map?: unknown
   tier?: 'express' | 'standard'
+  requirements?: 'advisory' | 'enforced'
 }
 
 const writer = (taskKey: string, path: string): [ObjectivePlanTask, DeclaredOwnership] => [
@@ -138,6 +141,14 @@ async function ownershipHost(options: RunOptions) {
   const report = ({ tasks, ownership }: Plan) => ({
     plan: tasks,
     assumptions: [],
+    ...(options.requirements
+      ? {
+          requirements: requirementMapping(
+            1,
+            Object.fromEntries(tasks.map(({ taskKey }) => [taskKey, ['R1']]))
+          )
+        }
+      : {}),
     ...(options.mode === null || options.mode === 'off' || ownership === null
       ? {}
       : { ownership: { version: 1, changes: ownership } })
@@ -200,7 +211,8 @@ async function ownershipHost(options: RunOptions) {
             result: 'pass',
             note: 'Checked.'
           })),
-          summary: 'Every criterion passes.'
+          summary: 'Every criterion passes.',
+          ...requirementResults(prompt)
         }
     }
   }
@@ -209,7 +221,8 @@ async function ownershipHost(options: RunOptions) {
     contract: {
       objectiveText: 'Recover lost launches.',
       writeTerritory: ['plugins/**'],
-      tier: options.tier ?? 'standard'
+      tier: options.tier ?? 'standard',
+      ...(options.requirements ? { requirements: { version: 1, mode: options.requirements } } : {})
     },
     answer,
     prepare,
@@ -416,6 +429,27 @@ describe('ownership review of a running objective', () => {
       expect(action?.kind ?? null).toBe(waiting)
       expect(landed(run)).toBe(landings)
       expect(codes(run)).toEqual(tier === 'express' ? ['unreviewed-writer'] : [])
+    }
+  )
+
+  it.each([
+    ['enforced', null, 1, []],
+    ['advisory', 'approve-ownership', 0, ['unreviewed-writer']]
+  ] as const)(
+    'counts the requirement reviewer of an express run as its independent review (%s)',
+    async (requirements, waiting, landings, asked) => {
+      const run = await ownershipHost({
+        mode: 'enforce',
+        plan: plan(writer('receipt', RUN_STORE)),
+        tier: 'express',
+        requirements
+      })
+      run.approve((await run.run()).action)
+      const { action } = await run.run()
+
+      expect(action?.kind ?? null).toBe(waiting)
+      expect(landed(run)).toBe(landings)
+      expect(codes(run)).toEqual(asked)
     }
   )
 

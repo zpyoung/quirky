@@ -355,7 +355,8 @@ export function createObjectiveKind(args: {
         contract,
         target,
         projection,
-        contentIdentity
+        contentIdentity,
+        requirements
       })
       let world = ObjectiveWorldSchema.parse({
         contract,

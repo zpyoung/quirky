@@ -13,8 +13,12 @@ import type {
 } from '../../shared/fork-heimdall-objective/ownership-review-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import { activeObjectiveRevision } from '../../shared/fork-heimdall-objective/decision-context'
-import type { ObjectiveProjection } from '../../shared/fork-heimdall-objective/detail-types'
+import type {
+  ObjectiveProjection,
+  ObjectiveWorld
+} from '../../shared/fork-heimdall-objective/detail-types'
 import type { ObjectivePlan } from '../../shared/fork-heimdall-objective/plan-schema'
+import { requirementProofHolds } from '../../shared/fork-heimdall-objective/requirement-verification'
 import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objective/revision-amendment'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
@@ -43,6 +47,7 @@ type ReviewScope = {
   target: ObjectiveWorkspaceTarget
   projection: ObjectiveProjection
   contentIdentity: string
+  requirements: ObjectiveWorld['requirements']
 }
 type Subject = {
   target: OwnershipTarget
@@ -61,14 +66,11 @@ const NOTHING_TO_LOOK_UP: OwnershipLookupResult = {
   providerProblem: null
 }
 
-/** False until a review has judged this content; no landing comes before that. */
+/** False while a review of this content is still due; no landing comes before that. */
 function reviewedOnlyByWriters(
-  { contract, projection, contentIdentity }: ReviewScope,
+  { contract, projection, contentIdentity, requirements }: ReviewScope,
   revisionId: string
 ): boolean {
-  if (contract.tier === 'express') {
-    return true
-  }
   const writers = new Set(projection.nodes.map(({ dispatchId }) => dispatchId))
   const approvals = projection.verdicts.filter(
     (verdict) =>
@@ -77,11 +79,11 @@ function reviewedOnlyByWriters(
       verdict.verdict === 'approve' &&
       verdict.contentIdentity === contentIdentity
   )
-  return (
-    approvals.length > 0 &&
-    approvals.every(
-      ({ synthesizedByOwner, dispatchId }) => synthesizedByOwner === true || writers.has(dispatchId)
-    )
+  if (approvals.length === 0) {
+    return contract.tier === 'express' && requirementProofHolds(requirements)
+  }
+  return approvals.every(
+    ({ synthesizedByOwner, dispatchId }) => synthesizedByOwner === true || writers.has(dispatchId)
   )
 }
 
