@@ -139,8 +139,13 @@ it.each(WORK_TARGETS)(
       status: 'succeeded',
       result: { bound: 'bound' }
     })
+    // a paired device never gets a path of this computer.
+    const workspaceId =
+      target.caller.kind === 'paired-device'
+        ? target.workspaceId.replace(/\/.*/, '[redacted-path]')
+        : target.workspaceId
     expect(await callPipelines(host, target, 'runs_get', { runId })).toMatchObject({
-      launch: { state: 'confirmed', stageId: 'work', workspaceId: target.workspaceId }
+      launch: { state: 'confirmed', stageId: 'work', workspaceId }
     })
   }
 )
