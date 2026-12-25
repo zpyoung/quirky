@@ -39,7 +39,7 @@ export function MobileNativeChatPeerSessionBanner({
   const consult = useContext(MobileNativeChatConsultContext)
   const { busy, run } = useConsultCall()
   const { peerKey } = peer
-  const { t } = useMobileTranslation()
+  const t = useMobileTranslation()
   return (
     <View testID="native-chat-peer-session-banner" style={styles.banner} accessibilityRole="text">
       <Text style={styles.text}>{peer.delegated ? taskText(peer.retired, t) : peerText(peer)}</Text>
