@@ -47,6 +47,7 @@ import { MobileNativeChatLiveLine } from './MobileNativeChatLiveLine'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileNativeChatFloatingControls } from './MobileNativeChatFloatingControls'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
+import { nativeChatTextWithFileReferences } from './mobile-native-chat-file-attachment'
 import {
   MobileNativeChatComposer,
   type MobileNativeChatStructuredComposer
@@ -302,8 +303,18 @@ export function MobileNativeChatView({
       const route =
         !attachments?.length &&
         workflow.routes.find((r) => text.startsWith(`/${r.workflow.slashCommand} `))
+      const files =
+        structuredComposer?.files.flatMap(({ id, path }) =>
+          path === null ? [] : [{ id, path }]
+        ) ?? []
       const accepted = route
-        ? await workflow.start(route, text.slice(route.workflow.slashCommand.length + 2))
+        ? await workflow.start(
+            route,
+            nativeChatTextWithFileReferences(
+              text.slice(route.workflow.slashCommand.length + 2),
+              files
+            )
+          )
         : intent
           ? await onSend(text, intent)
           : await onSend(text)
@@ -313,6 +324,10 @@ export function MobileNativeChatView({
       if (!accepted) {
         return false
       }
+      if (route) {
+        // `onSend` drops the files it carried; a workflow start skips it.
+        files.forEach((file) => structuredComposer?.onRemoveFile(file.id))
+      }
       // The route-owned banner outlives this send; a success must retire it too,
       // or a stale "Message not sent" sits above the delivered message.
       onClearSendError?.()
@@ -320,7 +335,7 @@ export function MobileNativeChatView({
       jumpToTail()
       return true
     },
-    [onSend, onClearSendError, jumpToTail, attachments, workflow]
+    [onSend, onClearSendError, jumpToTail, attachments, structuredComposer, workflow]
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(pageSettled), [onLoadEarlier, pageSettled])
