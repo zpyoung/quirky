@@ -1,6 +1,20 @@
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { provideBehavior } from '../../../plugins/code-intelligence/src/behavior-provider'
+import { provideDrift } from '../../../plugins/code-intelligence/src/drift/drift-provider'
+import {
+  ONCE,
+  ruledWorkspace
+} from '../../../plugins/code-intelligence/src/fixtures/drift-case-workspace'
+import {
+  DUPLICATED_RUN,
+  LOOP_STEPS,
+  loopBinding
+} from '../../../plugins/code-intelligence/src/fixtures/interrupted-loop'
+import {
+  LOOP_SESSION,
+  LOOP_WORKSPACE
+} from '../../../plugins/code-intelligence/src/fixtures/interrupted-loop-workspace'
 import {
   LATER_EDIT,
   UNDO_FILE,
@@ -9,6 +23,7 @@ import {
 import { reviewedWorkspace } from '../../../plugins/code-intelligence/src/fixtures/reviewed-workspace'
 import { UNDO_WORKSPACE } from '../../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
 import { provideGaps } from '../../../plugins/code-intelligence/src/gaps-provider'
+import { provideObservations } from '../../../plugins/code-intelligence/src/observation-provider'
 import { providePinnedIndex } from '../../../plugins/code-intelligence/src/pinned-index-provider'
 import { withRequirementText } from '../../shared/behavior-review/requirement-text'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
@@ -30,20 +45,24 @@ const phone: ProviderReader = { kind: 'paired-device', subject: 'phone' }
 const question = z.object({ name: z.string(), input: z.unknown() })
 const jsonObject = z.record(z.string(), z.json())
 
+type Workspace = Awaited<ReturnType<typeof reviewedWorkspace>>
+
 const provided = {
   compare_behavior: provideBehavior,
+  find_behavior_drift: provideDrift,
   find_verification_gaps: provideGaps,
-  index_pinned_tree: providePinnedIndex
+  index_pinned_tree: providePinnedIndex,
+  observation_status: (...asked: Parameters<typeof provideDrift>) =>
+    provideObservations('observation_status', ...asked)
 }
 const isProvided = (name: string): name is keyof typeof provided => Object.hasOwn(provided, name)
 
-/** A review of two versions by the real analyzer, over what Heimdall answered about a real objective. */
-async function reviewed(before: Record<string, string>, after: Record<string, string>) {
-  const workspace = await reviewedWorkspace({
-    files: before,
-    pins: { [BEFORE]: before, [AFTER]: after }
-  })
-  const { host, directory, open, approval } = workspace
+/** Reads a review of the two pinned versions of a workspace by the real analyzer. */
+function reviewsOf(
+  { host, directory, open }: Pick<Workspace, 'host' | 'directory' | 'open'>,
+  path: string,
+  now: () => number
+) {
   const analyzer: AnalyzerPort = {
     providers: {
       check: async () => {
@@ -62,12 +81,8 @@ async function reviewed(before: Record<string, string>, after: Record<string, st
       }
     }
   }
-  let now = 0
-  const reviews = new BehaviorReviews(
-    () => analyzer,
-    () => now
-  )
-  const read = (reader = desktop) =>
+  const reviews = new BehaviorReviews(() => analyzer, now)
+  return (reader = desktop) =>
     reviews.read(
       {
         key: 'pair',
@@ -75,13 +90,24 @@ async function reviewed(before: Record<string, string>, after: Record<string, st
         comparison: {
           workspaceId: host.workspaceId,
           versions: { basis: 'pinned-trees', pins: { before: () => BEFORE, after: () => AFTER } },
-          paths: [UNDO],
+          paths: [path],
           folder: null
         }
       },
       reader,
       { start: true }
     )
+}
+
+/** The same over what Heimdall answered about a real objective. */
+async function reviewed(before: Record<string, string>, after: Record<string, string>) {
+  const workspace = await reviewedWorkspace({
+    files: before,
+    pins: { [BEFORE]: before, [AFTER]: after }
+  })
+  const { approval } = workspace
+  let now = 0
+  const read = reviewsOf(workspace, UNDO, () => now)
   return {
     ...workspace,
     read,
@@ -174,3 +200,32 @@ it.each([desktop, phone])(
   },
   60_000
 )
+
+it('says what a run of the new version shows, until somebody erases that run', async () => {
+  const after = { ...LOOP_WORKSPACE, [ONCE.steps]: LOOP_STEPS }
+  const before = { ...after, [LOOP_SESSION]: after[LOOP_SESSION].replace("'tidy'", "'clean up'") }
+  const workspace = await ruledWorkspace({ pins: { [BEFORE]: before, [AFTER]: after } })
+  const { host, record, refresh, tool } = workspace
+  await refresh({ tree: 'head' })
+  const binding = loopBinding(host.workspaceId, DUPLICATED_RUN.run)
+  const approvalId = await record(binding, DUPLICATED_RUN.text)
+  const read = reviewsOf(workspace, LOOP_SESSION, () => 0)
+  await vi.waitFor(
+    async () =>
+      expect(await read()).toMatchObject({
+        requirements: {
+          state: 'ready',
+          observed: {
+            findings: [{ scenarioId: 'SC-1', run: binding.run, side: 'after', completions: 2 }],
+            notCompared: 0
+          }
+        }
+      }),
+    { timeout: 20_000 }
+  )
+
+  await tool('erase_observations', { approvalId })
+  const erased = await read(phone)
+  expect(erased).toMatchObject({ requirements: { state: 'ready' } })
+  expect(JSON.stringify(erased)).not.toContain(binding.run)
+}, 60_000)

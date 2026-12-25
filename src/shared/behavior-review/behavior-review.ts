@@ -233,13 +233,38 @@ const requirementFindings = z.object({
   unlinkedChanges: count
 })
 
+/** What recorded runs of the two versions show about approved scenarios. It is no verdict. */
+const observedRunResults = z.object({
+  /** The same in plain English, exactly as `summary` ends with it. */
+  text: z.string(),
+  /** Operations that completed more than once where a person confirmed at most once. */
+  findings: z.array(
+    z.object({
+      scenarioId: z.string(),
+      title: z.string(),
+      symbol: z.string(),
+      run: z.string(),
+      environment: z.string(),
+      /** The version that the run says it used. */
+      side: z.enum(['before', 'after']),
+      completions: count
+    })
+  ),
+  omitted: count,
+  /** Runs whose version isn't indexed on the host. */
+  notCompared: count,
+  /** Set when all of those used one commit. */
+  missingCommit: z.string().optional()
+})
+
 /** What the owner's verifier says about the approved requirements, beside a comparison. */
 const requirementResults = z.object({
   state: openEnum(['reading', 'ready', 'objective_needed', 'failed'], 'failed'),
   /** The same in plain English, exactly as `summary` ends with it. */
   text: z.string(),
   /** Set when `ready`. */
-  findings: requirementFindings.optional()
+  findings: requirementFindings.optional(),
+  observed: observedRunResults.optional().catch(undefined)
 })
 
 export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
@@ -269,6 +294,7 @@ export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
 export type BehaviorReviewState = z.infer<typeof BehaviorReviewStateSchema>
 export type BehaviorReview = z.infer<typeof BehaviorReviewSchema>
 export type RequirementResults = z.infer<typeof requirementResults>
+export type ObservedRunResults = z.infer<typeof observedRunResults>
 export type RequirementFindings = z.infer<typeof requirementFindings>
 export type RequirementReason = (typeof REQUIREMENT_REASONS)[number]
 export type BehaviorChange = z.infer<typeof change>

@@ -437,8 +437,9 @@ A project has up to 32 approvals and 20,000 spans, and an approval up to 64 expo
 in a project; a second gets `busy` and nothing is queued.
 
 - **Stop** ends importing at once, also for an import under way. Spans stay readable until they expire.
-- **Erase** deletes them. Every read is refused from then on, and nothing else holds a copy: no answer is
-  cached. `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
+- **Erase** deletes them. Every read is refused from then on. A review can keep a sentence about a run for at most
+  2 minutes. It asks whether the run is still there before it shows that sentence. Nothing else holds a copy.
+  `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
   call or sweep tries again.
 - **Expiry** erases after `keepDays`, 7 unless the owner approved another number up to 30.
 - When a project or workspace is no longer granted, its spans are removed by the next call or sweep, also when
@@ -642,6 +643,10 @@ The host asks it with `show: "changed"` for each comparison of a turn or a revie
 which approved requirements they touch and whether each one is verified. That verdict is about the workspace
 now, not about the two versions. The phone app gets it as the last lines of the summary. Without an approved
 objective, or with a version of this plugin from before this operation, the comparison stays as it was.
+
+With the same answer it asks `find_behavior_drift` about runs of exactly these two versions, and adds up to three
+findings and how many runs name a version that isn't indexed. A review compares trees, so a run of a commit counts
+only when a `head` or `base` index of that commit is there. Each line names its run, and none of them is a verdict.
 
 ### Where runs disagree
 

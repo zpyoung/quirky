@@ -13,6 +13,7 @@ import {
   type BehaviorComparison
 } from './behavior-comparison'
 import { explorerPlaceOf } from './explorer-context'
+import type { ObservedRuns } from './observed-runs'
 import { RequirementGaps } from './requirement-gaps'
 
 export const BEHAVIOR_ANALYZER = SYSTEM_EXPLORER.pluginKey
@@ -65,6 +66,9 @@ export class BehaviorReviews {
     reader: ProviderReader,
     { start, retry = false }: { start: boolean; retry?: boolean }
   ): Promise<BehaviorReviewState> {
+    // First, since the grant can end while the analyzer looks for the runs.
+    const ask = this.askAs(request, reader)
+    const runs = await this.jobs.get(request.key)?.gaps?.readableRuns(ask)
     const allowed = await this.admitted(request, reader)
     const known = this.jobs.get(request.key)
     if (!allowed.available) {
@@ -84,7 +88,7 @@ export class BehaviorReviews {
       this.jobs.delete(request.key)
       this.jobs.set(request.key, job)
       // Nothing may wait between the check of the grant and this answer.
-      return this.answerOf(job, reader)
+      return this.answerOf(job, ask, runs ?? null)
     }
     if (!start) {
       return { state: 'idle' }
@@ -105,11 +109,15 @@ export class BehaviorReviews {
     return started.state
   }
 
-  private answerOf({ state, gaps, request }: Job, reader: ProviderReader): BehaviorReviewState {
+  private answerOf(
+    { state, gaps }: Job,
+    ask: AskAnalyzer,
+    runs: ObservedRuns | null
+  ): BehaviorReviewState {
     if (state.state !== 'ready' || !gaps) {
       return state
     }
-    const requirements = gaps.latest(this.askAs(request, reader))
+    const requirements = gaps.latest(ask, runs)
     return requirements ? { ...state, requirements } : state
   }
 

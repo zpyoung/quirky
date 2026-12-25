@@ -434,6 +434,42 @@ it('tells on request which requirements lost their pass, and only while the host
   expect(button(LIMIT)).toBeInTheDocument()
 })
 
+it('says beside the requirements what a recorded run of one version shows', async () => {
+  const { requirements: results, ...ready } = readyWithRequirements()
+  const observed = {
+    text: 'Told by the host.',
+    findings: [
+      {
+        scenarioId: 'SC-1',
+        title: 'A prompt is sent once',
+        symbol: 'sendAgentPrompt',
+        run: 'ci-4821',
+        environment: 'ci',
+        side: 'after',
+        completions: 2
+      }
+    ],
+    omitted: 0,
+    notCompared: 2,
+    missingCommit: '9c8b7a6'
+  }
+  host.answer = () =>
+    about(FIRST_HEAD, { ...ready, requirements: Object.assign({ observed }, results) })
+  show()
+  await open()
+  const toggle = await requirements()
+  expect(screen.queryByText(/^Recorded run/)).toBeNull()
+  fireEvent.click(toggle)
+  expect(
+    screen.getByText(
+      'Recorded run ci-4821 (ci) says it used the new version. In it, sendAgentPrompt completed 2 times for one operation; the spans don’t show whether each one had the effect. SC-1 “A prompt is sent once” expects once. This is one occurrence, not a verdict.'
+    )
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('2 recorded runs couldn’t be compared: commit 9c8b7a6 isn’t indexed.')
+  ).toBeInTheDocument()
+})
+
 it('keeps no verdict with the comparison from before a push', async () => {
   host.answer = (_method, params) => about(comparedHead(params), readyWithRequirements())
   const { push } = show()

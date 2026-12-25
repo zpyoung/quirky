@@ -188,7 +188,16 @@
         "comparedInPart": "Tout n’a pas été comparé. Des modifications peuvent donc manquer ici.",
         "approvalInPart": "Toutes les exigences approuvées n’ont pas été lues. Certaines peuvent donc manquer.",
         "unlinkedOne": "{{count}} modification ici n’est liée à aucune exigence.",
-        "unlinkedMany": "{{count}} modifications ici ne sont liées à aucune exigence."
+        "unlinkedMany": "{{count}} modifications ici ne sont liées à aucune exigence.",
+        "runUsedBefore": "L’exécution enregistrée {{run}} ({{environment}}) dit avoir utilisé l’ancienne version.",
+        "runUsedAfter": "L’exécution enregistrée {{run}} ({{environment}}) dit avoir utilisé la nouvelle version.",
+        "runCompleted": "{{symbol}} s’y est terminé {{count}} fois pour une même opération ; les spans ne montrent pas si chacune a produit l’effet.",
+        "runExpectsOnce": "{{scenario}} attend une seule fois. C’est une seule occurrence, pas un verdict.",
+        "runsOmitted": "Autres constats dans des exécutions enregistrées : {{count}}.",
+        "runNotCompared": "{{count}} exécution enregistrée n’a pas pu être comparée : sa version n’est pas indexée.",
+        "runsNotCompared": "{{count}} exécutions enregistrées n’ont pas pu être comparées : leurs versions ne sont pas indexées.",
+        "runCommitMissing": "{{count}} exécution enregistrée n’a pas pu être comparée : le commit {{commit}} n’est pas indexé.",
+        "runsCommitMissing": "{{count}} exécutions enregistrées n’ont pas pu être comparées : le commit {{commit}} n’est pas indexé."
       }
     }
   }

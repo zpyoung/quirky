@@ -3,7 +3,10 @@ import { ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type { RequirementResults } from '../../../../shared/behavior-review/behavior-review'
-import { requirementLines } from '../../../../shared/behavior-review/requirement-text'
+import {
+  observedRunLines,
+  requirementLines
+} from '../../../../shared/behavior-review/requirement-text'
 import { requirementWords } from './requirement-gap-words'
 
 /** What the verifier says about the approved requirements beside a comparison, closed until asked for. */
@@ -14,12 +17,16 @@ export function RequirementGapLines({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const linesId = useId()
-  const { findings } = results
-  const lines = requirementLines(results, requirementWords())
-  if (!findings) {
+  const { findings, observed } = results
+  const words = requirementWords()
+  const lines = [
+    ...requirementLines(results, words),
+    ...(observed ? observedRunLines(observed, words) : [])
+  ]
+  if (!findings && !observed) {
     return <p className="text-xs text-muted-foreground">{lines.join(' ')}</p>
   }
-  const count = findings.changed.length + findings.changedOmitted
+  const count = findings ? findings.changed.length + findings.changedOmitted : 0
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <button

@@ -188,7 +188,16 @@
         "comparedInPart": "No se comparó todo, así que pueden faltar cambios aquí.",
         "approvalInPart": "No se leyeron todos los requisitos aprobados, así que pueden faltar algunos.",
         "unlinkedOne": "{{count}} cambio de aquí no está vinculado a ningún requisito.",
-        "unlinkedMany": "{{count}} cambios de aquí no están vinculados a ningún requisito."
+        "unlinkedMany": "{{count}} cambios de aquí no están vinculados a ningún requisito.",
+        "runUsedBefore": "La ejecución grabada {{run}} ({{environment}}) dice que usó la versión antigua.",
+        "runUsedAfter": "La ejecución grabada {{run}} ({{environment}}) dice que usó la versión nueva.",
+        "runCompleted": "En ella, {{symbol}} se completó {{count}} veces para una misma operación; los spans no muestran si cada una tuvo el efecto.",
+        "runExpectsOnce": "{{scenario}} espera que ocurra una sola vez. Es un solo caso, no un veredicto.",
+        "runsOmitted": "Más hallazgos en ejecuciones grabadas: {{count}}.",
+        "runNotCompared": "No se pudo comparar {{count}} ejecución grabada: su versión no está indexada.",
+        "runsNotCompared": "No se pudieron comparar {{count}} ejecuciones grabadas: sus versiones no están indexadas.",
+        "runCommitMissing": "No se pudo comparar {{count}} ejecución grabada: el commit {{commit}} no está indexado.",
+        "runsCommitMissing": "No se pudieron comparar {{count}} ejecuciones grabadas: el commit {{commit}} no está indexado."
       }
     }
   }

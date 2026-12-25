@@ -208,6 +208,70 @@ export function requirementWords(): RequirementWords {
             'components.behaviorReview.requirements.unlinkedMany',
             '{{count}} changes here aren’t linked to any requirement.',
             { count }
+          ),
+    runs: observedRunWords()
+  }
+}
+
+function observedRunWords(): RequirementWords['runs'] {
+  return {
+    used: {
+      before: (run, environment) =>
+        translate(
+          'components.behaviorReview.requirements.runUsedBefore',
+          'Recorded run {{run}} ({{environment}}) says it used the old version.',
+          { run, environment }
+        ),
+      after: (run, environment) =>
+        translate(
+          'components.behaviorReview.requirements.runUsedAfter',
+          'Recorded run {{run}} ({{environment}}) says it used the new version.',
+          { run, environment }
+        )
+    },
+    completed: (symbol, count) =>
+      translate(
+        'components.behaviorReview.requirements.runCompleted',
+        'In it, {{symbol}} completed {{count}} times for one operation; the spans don’t show whether each one had the effect.',
+        { symbol, count }
+      ),
+    expectsOnce: (scenario) =>
+      translate(
+        'components.behaviorReview.requirements.runExpectsOnce',
+        '{{scenario}} expects once. This is one occurrence, not a verdict.',
+        { scenario }
+      ),
+    omitted: (count) =>
+      translate(
+        'components.behaviorReview.requirements.runsOmitted',
+        'More findings in recorded runs: {{count}}.',
+        { count }
+      ),
+    notCompared: (count, commit) => {
+      if (commit === undefined) {
+        return count === 1
+          ? translate(
+              'components.behaviorReview.requirements.runNotCompared',
+              '{{count}} recorded run couldn’t be compared: its version isn’t indexed.',
+              { count }
+            )
+          : translate(
+              'components.behaviorReview.requirements.runsNotCompared',
+              '{{count}} recorded runs couldn’t be compared: their versions aren’t indexed.',
+              { count }
+            )
+      }
+      return count === 1
+        ? translate(
+            'components.behaviorReview.requirements.runCommitMissing',
+            '{{count}} recorded run couldn’t be compared: commit {{commit}} isn’t indexed.',
+            { count, commit }
           )
+        : translate(
+            'components.behaviorReview.requirements.runsCommitMissing',
+            '{{count}} recorded runs couldn’t be compared: commit {{commit}} isn’t indexed.',
+            { count, commit }
+          )
+    }
   }
 }

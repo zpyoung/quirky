@@ -188,7 +188,16 @@
         "comparedInPart": "전부 비교하지는 않아서 여기에 빠진 변경이 있을 수 있습니다.",
         "approvalInPart": "승인된 요구 사항을 전부 읽지는 않아서 빠진 것이 있을 수 있습니다.",
         "unlinkedOne": "여기의 변경 {{count}}개는 어떤 요구 사항에도 연결되어 있지 않습니다.",
-        "unlinkedMany": "여기의 변경 {{count}}개는 어떤 요구 사항에도 연결되어 있지 않습니다."
+        "unlinkedMany": "여기의 변경 {{count}}개는 어떤 요구 사항에도 연결되어 있지 않습니다.",
+        "runUsedBefore": "실행 기록 {{run}}({{environment}})은(는) 이전 버전을 사용했다고 합니다.",
+        "runUsedAfter": "실행 기록 {{run}}({{environment}})은(는) 새 버전을 사용했다고 합니다.",
+        "runCompleted": "그 안에서 {{symbol}}이(가) 한 작업에 대해 {{count}}번 완료되었습니다. 매번 효과가 발생했는지는 스팬에 나타나지 않습니다.",
+        "runExpectsOnce": "{{scenario}}은(는) 한 번만 일어나야 합니다. 이는 한 번 발생한 사례이며 판정이 아닙니다.",
+        "runsOmitted": "실행 기록에서 더 발견된 항목: {{count}}개.",
+        "runNotCompared": "실행 기록 {{count}}개를 비교할 수 없었습니다. 해당 버전이 인덱싱되지 않았습니다.",
+        "runsNotCompared": "실행 기록 {{count}}개를 비교할 수 없었습니다. 해당 버전들이 인덱싱되지 않았습니다.",
+        "runCommitMissing": "실행 기록 {{count}}개를 비교할 수 없었습니다. 커밋 {{commit}}이(가) 인덱싱되지 않았습니다.",
+        "runsCommitMissing": "실행 기록 {{count}}개를 비교할 수 없었습니다. 커밋 {{commit}}이(가) 인덱싱되지 않았습니다."
       }
     }
   }

@@ -188,7 +188,16 @@
         "comparedInPart": "并未比较全部内容，因此此处可能遗漏更改。",
         "approvalInPart": "并未读取所有已批准的需求，因此可能有遗漏。",
         "unlinkedOne": "此处有 {{count}} 项更改未关联任何需求。",
-        "unlinkedMany": "此处有 {{count}} 项更改未关联任何需求。"
+        "unlinkedMany": "此处有 {{count}} 项更改未关联任何需求。",
+        "runUsedBefore": "运行记录 {{run}}（{{environment}}）声称使用了旧版本。",
+        "runUsedAfter": "运行记录 {{run}}（{{environment}}）声称使用了新版本。",
+        "runCompleted": "其中 {{symbol}} 针对同一操作完成了 {{count}} 次；span 无法显示每次是否都产生了效果。",
+        "runExpectsOnce": "{{scenario}} 要求只发生一次。这只是一次发生的情况，并非结论。",
+        "runsOmitted": "运行记录中的更多发现：{{count}} 项。",
+        "runNotCompared": "{{count}} 次运行记录无法比较：其版本未编入索引。",
+        "runsNotCompared": "{{count}} 次运行记录无法比较：它们的版本未编入索引。",
+        "runCommitMissing": "{{count}} 次运行记录无法比较：提交 {{commit}} 未编入索引。",
+        "runsCommitMissing": "{{count}} 次运行记录无法比较：提交 {{commit}} 未编入索引。"
       }
     }
   }
