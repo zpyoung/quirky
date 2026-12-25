@@ -470,6 +470,11 @@ describe('Claude accepted message choices', () => {
           await expect(chat.send(id, { model: 'sonnet', effort: 'xhigh' })).resolves.toMatchObject({
             state: 'admitted'
           })
+          claudeFrame(chat.connection, {
+            type: 'system',
+            subtype: 'init',
+            model: 'claude-sonnet-5'
+          })
         }
         expect(chat.writes()).toEqual([{ subtype: 'set_model', params: { model: 'sonnet' } }])
         expect(chat.connection.sent).toHaveLength(2)
