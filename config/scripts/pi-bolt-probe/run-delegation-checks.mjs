@@ -22,9 +22,15 @@ const DYING_HOST = '--dying-host'
 const RESTARTED = {
   title: 'a host that died leaves no program behind, and the next one tells the lead once',
   async run(openChat, command) {
-    const left = await workOfADeadHost(command)
-    const chat = await openChat({ files: {}, repository: false, earlierRoot: left.root })
-    await inChat(chat, () => workIsSettledOnce(chat, left))
+    // A killed host cleans nothing up, so everything it makes goes where this can.
+    const folder = mkdtempSync(path.join(tmpdir(), 'quirky-dead-host-'))
+    try {
+      const left = await workOfADeadHost(command, folder)
+      const chat = await openChat({ files: {}, repository: false, earlierRoot: left.root })
+      await inChat(chat, () => workIsSettledOnce(chat, left))
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   }
 }
 
@@ -40,8 +46,9 @@ async function inChat(chat, run) {
 }
 
 /** A host in a process of its own, killed with work running. */
-async function workOfADeadHost(command) {
+async function workOfADeadHost(command, folder) {
   const child = spawn(process.execPath, [import.meta.filename, command, DYING_HOST], {
+    env: { ...process.env, TMPDIR: folder },
     stdio: ['ignore', 'pipe', 'inherit']
   })
   const died = new Promise((resolve) => child.once('exit', resolve))
