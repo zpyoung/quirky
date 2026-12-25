@@ -170,13 +170,21 @@ export async function executeCommitLocalBranch(
   }
   await args.context.lease.assertHeld()
   for (let index = 0; index < paths.inside.length; index += OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE) {
-    await runGit([
-      'add',
+    const batch = paths.inside.slice(index, index + OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE)
+    const listed = await runGit([
+      'ls-files',
+      '--cached',
+      '--others',
+      '-z',
       '--',
-      ...paths.inside
-        .slice(index, index + OBJECTIVE_GIT_EXEC_PATH_BATCH_SIZE)
-        .map((path) => `:(literal)${path}`)
+      ...batch.map((path) => `:(literal)${path}`)
     ])
+    // git add rejects the whole batch if a path left both the index and the disk (git rm, git mv).
+    const addable = new Set(listed.stdout.split('\0'))
+    const pathspecs = batch.filter((path) => addable.has(path)).map((path) => `:(literal)${path}`)
+    if (pathspecs.length > 0) {
+      await runGit(['add', '--', ...pathspecs])
+    }
   }
   await args.context.lease.assertHeld()
   const message = `${revisionTitle(args.binding)}\n\n${ATTEMPT_TRAILER}: ${args.action.attemptTrailer}`

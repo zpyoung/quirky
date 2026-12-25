@@ -365,6 +365,57 @@ describe('landing action executor Git effects', () => {
     expect(await readFile(join(fixture.root, 'outside.txt'), 'utf8')).toBe('outside staged\n')
   })
 
+  it.each([
+    {
+      command: 'git rm',
+      args: ['rm', '--', 'src/result.txt'],
+      committed: 'D\tsrc/result.txt'
+    },
+    {
+      command: 'git mv',
+      args: ['mv', '--', 'src/result.txt', 'src/renamed.txt'],
+      committed: 'R100\tsrc/result.txt\tsrc/renamed.txt'
+    }
+  ])('lands an uncommitted $command', async ({ args, committed }) => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, args)
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+
+    const outcome = await executeCommitLocalBranch({
+      action: await commitAction(fixture, contentIdentity),
+      binding: binding(fixture, 'committed-local-branch'),
+      context: context(fixture, contentIdentity, 'committed-local-branch'),
+      objectiveStore: fixture.store,
+      forge: noForge
+    })
+
+    expect(outcome).toMatchObject({ effect: 'landed', result: { kind: 'commit-recorded' } })
+    expect(await gitText(fixture.root, ['show', '--format=', '--name-status', '-M', 'HEAD'])).toBe(
+      committed
+    )
+    expect(await gitText(fixture.root, ['status', '--short'])).toBe('')
+  })
+
+  it('does not commit a newly ignored file back into tracking after git rm --cached', async () => {
+    const fixture = await repositoryFixture()
+    await git(fixture.root, ['rm', '--cached', '--', 'src/result.txt'])
+    await writeFile(join(fixture.root, 'src', '.gitignore'), 'result.txt\n')
+    const contentIdentity = await computeWorkspaceContentIdentity(fixture.target)
+    const action = await commitAction(fixture, contentIdentity)
+
+    await expect(
+      executeCommitLocalBranch({
+        action,
+        binding: binding(fixture, 'committed-local-branch'),
+        context: context(fixture, contentIdentity, 'committed-local-branch'),
+        objectiveStore: fixture.store,
+        forge: noForge
+      })
+    ).rejects.toThrow()
+    expect(await gitText(fixture.root, ['rev-parse', 'HEAD'])).toBe(action.headSha)
+    expect(await gitText(fixture.root, ['ls-files', '--', 'src/result.txt'])).toBe('')
+  })
+
   it('reports nothing to commit when only an outside-territory path is dirty', async () => {
     const fixture = await repositoryFixture()
     await writeFile(join(fixture.root, 'outside.txt'), 'outside only\n')
