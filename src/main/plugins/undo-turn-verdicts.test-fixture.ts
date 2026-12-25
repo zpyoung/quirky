@@ -19,7 +19,7 @@ import {
   approvedRequirementsReader,
   MAIN_WORKTREE
 } from './approved-requirements-reader.test-fixture'
-import { approvedUndoTurn, portOf } from './undo-turn-approved-scope.test-fixture'
+import { approvedUndoTurn, portOf } from './approved-scope.test-fixture'
 
 /** SC-3, which keeps a later edit. Every case is about this one, and the others passed. */
 export const LATER_EDIT = 'R4'

@@ -28,6 +28,12 @@ person has to choose. Say in the rationale why the code carries out the scenario
 match. Only a person can confirm or reject a link, in System Explorer. Don't propose again what was
 rejected, and don't ask somebody to confirm what you didn't check.
 
+expects adds a rule for recorded runs: {"rule": "once", "environments": ["ci"]} says that each operation
+completes at most once in that function, in runs of those environments. Add it only when the scenario
+says so in its own words, one operation ID stands for one piece of work, and the target is one function.
+steps names the step manifest that the runs recorded. A confirmed rule stays until a person confirms a
+version without it, so repeat expects when you suggest that link again.
+
 "confirmed" says where a requirement lives in the code. It never says that the code works. In
 trace_requirements, checkOutcomes and ownership are always "unavailable", so never report an obligation
 as passed, failed or ready to deliver because of a link. "stale" and "unresolved" give a reason: look

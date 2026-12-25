@@ -139,6 +139,19 @@ it.each([
   expect(button('Confirm')).toBeUndefined()
 })
 
+it('warns before somebody confirms a suggestion that ends a rule', async () => {
+  const workspace = mappedWorkspace()
+  await workspace.index()
+  const expects = { rule: 'once', environments: ['ci'] }
+  await workspace.link(UNDO_LINES, { ...ONE_FILE, expects })
+  await workspace.propose(UNDO_LINES, ONE_FILE)
+  await openPanelOver(workspace)
+  await click('Requirements')
+  await show('all')
+  await openRow('SC-2')
+  expect(detailOf('SC-2')).toContain('This version has no rule.')
+})
+
 it('links the selected step and closes a gap, and keeps what is written meanwhile', async () => {
   const workspace = mappedWorkspace()
   await workspace.index()

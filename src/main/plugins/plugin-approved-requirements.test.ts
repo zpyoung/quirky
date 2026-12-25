@@ -17,10 +17,12 @@ import type {
 } from './plugin-approved-requirements'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import {
+  approvedPromptOnce,
   approvedUndoTurn,
   portOf,
+  PROMPT_ONCE_FIXTURES,
   UNDO_TURN_FIXTURES
-} from './undo-turn-approved-scope.test-fixture'
+} from './approved-scope.test-fixture'
 
 vi.mock('electron', () => ({}))
 
@@ -121,21 +123,27 @@ const portWith = (...objectives: EnrolledObjective[]): ApprovedRequirementsPort 
 })
 
 describe('approved requirements from a real objective', () => {
-  it('writes the approved scope that the Code Intelligence tests read', async () => {
-    const host = await approvedUndoTurn(temporaryDirectories)
-    cleanups.push(() => host.close())
-    const reader = await requirementsReader(portOf(host, { worktreeId: MAIN_WORKTREE }))
-    const scope = {
-      list: await reader.list(),
-      revisions: await Promise.all(
-        [1, 2, 3].map((revision) => reader.read(host.watcherId, { revision }))
+  it.each([
+    { approved: approvedUndoTurn, folder: UNDO_TURN_FIXTURES, revisions: [1, 2, 3] },
+    { approved: approvedPromptOnce, folder: PROMPT_ONCE_FIXTURES, revisions: [1] }
+  ])(
+    'writes the approved scope that the Code Intelligence tests read ($approved.name)',
+    async ({ approved, folder, revisions }) => {
+      const host = await approved(temporaryDirectories)
+      cleanups.push(() => host.close())
+      const reader = await requirementsReader(portOf(host, { worktreeId: MAIN_WORKTREE }))
+      const scope = {
+        list: await reader.list(),
+        revisions: await Promise.all(
+          revisions.map((revision) => reader.read(host.watcherId, { revision }))
+        )
+      }
+
+      await expect(`${JSON.stringify(scope, null, 2)}\n`).toMatchFileSnapshot(
+        join(folder, 'approved-scope.json')
       )
     }
-
-    await expect(`${JSON.stringify(scope, null, 2)}\n`).toMatchFileSnapshot(
-      join(UNDO_TURN_FIXTURES, 'approved-scope.json')
-    )
-  })
+  )
 
   it('never shows what a pending proposal says, and tells apart what is not approved', async () => {
     const host = await createRequirementTrackingHost({

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 import type { SourceRange } from '../extraction/module-facts'
 import { flowInput } from '../flow/flow-contract'
+import { identifier } from '../observation/run-binding'
 import { indexView, relativePath } from '../refresh/index-view'
 
 /** Raise this when a digest in the evidence is made another way, `functionDigest` included. */
@@ -63,6 +64,16 @@ const obligation = {
   scenarioId: scenarioId.nullable()
 }
 
+/** What recorded runs are held against. Only a person can say that the scenario means it. */
+export const runRule = z.strictObject({
+  /** Each operation completes at most once in the linked function. */
+  rule: z.literal('once'),
+  /** `deployment.environment.name` of the runs this may be held against. */
+  environments: z.array(identifier).min(1).max(5),
+  /** Step manifest in the workspace. Used only when a run recorded its digest. */
+  steps: relativePath.optional()
+})
+
 export const proposalInput = z.strictObject({
   workspaceId: indexView.workspaceId,
   generationId: digestSchema,
@@ -81,7 +92,9 @@ export const proposalInput = z.strictObject({
   rationale: words,
   confidence: z.enum(['low', 'medium', 'high']),
   /** The gap that this link closes once a person confirms it. */
-  replaces: digestSchema.optional()
+  replaces: digestSchema.optional(),
+  /** Needs one function without a twin, and a scenario. */
+  expects: runRule.optional()
 })
 
 /** Everything approved for one objective, or one requirement or scenario of it. */
@@ -193,6 +206,7 @@ export const storedTargets = z.strictObject({
   alternatives: z.array(alternative).min(1).max(MAPPING_LIMITS.alternatives)
 })
 
+export type RunRule = z.output<typeof runRule>
 export type TargetInput = z.output<typeof targetInput>
 export type ProposalInput = z.output<typeof proposalInput>
 export type ObligationQuestion = z.output<typeof obligationQuestion>
@@ -229,7 +243,12 @@ export type LinkStatus =
   | { status: 'stale'; reason: StaleReason }
   | { status: 'unresolved'; reason: UnresolvedReason }
   | { status: 'unavailable'; reason: UnavailableReason }
-export type LinkNotice = 'source_advanced' | 'requirement_changed' | 'moved'
+export type LinkNotice =
+  | 'source_advanced'
+  | 'requirement_changed'
+  | 'moved'
+  /** Confirming this version ends the rule that counts now. */
+  | 'rule_left_out'
 
 export type ObligationStatus =
   | { status: 'confirmed' | 'proposed' }
@@ -266,6 +285,7 @@ export type LinkView = {
   choice: number | null
   rationale: string
   confidence: ProposalInput['confidence']
+  expects: RunRule | null
   proposer: Proposer
   decidedOn: Exclude<Proposer, 'agent'> | null
   rejectionReason: string | null

@@ -36,7 +36,8 @@ const REASONS = {
 const NOTICES = {
   source_advanced: 'The requirements were approved again after this link was made',
   requirement_changed: 'Something else in this requirement changed',
-  moved: 'The code moved to {path}'
+  moved: 'The code moved to {path}',
+  rule_left_out: 'This version has no rule. Confirming it stops the check against recorded runs.'
 }
 
 const KINDS = { step: 'Step', range: 'Function', test: 'Test', missing: 'Missing code' }

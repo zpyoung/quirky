@@ -1,0 +1,245 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "loop-recovery"
+            }
+          },
+          {
+            "key": "deployment.environment.name",
+            "value": {
+              "stringValue": "ci"
+            }
+          },
+          {
+            "key": "quirky.run.id",
+            "value": {
+              "stringValue": "loop-recovered-and-duplicated"
+            }
+          },
+          {
+            "key": "quirky.build.digest",
+            "value": {
+              "stringValue": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          {
+            "key": "quirky.observation.version",
+            "value": {
+              "intValue": "1"
+            }
+          },
+          {
+            "key": "quirky.steps.digest",
+            "value": {
+              "stringValue": "a77d10650965ac6d0694778ee37057bf44fbf2001677ba59ea1de73b0353fe58"
+            }
+          },
+          {
+            "key": "quirky.sampling.ratio",
+            "value": {
+              "intValue": "1"
+            }
+          },
+          {
+            "key": "quirky.coverage.expected",
+            "value": {
+              "intValue": "6"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "f28f3c06f00556c7",
+              "startTimeUnixNano": "1000000",
+              "endTimeUnixNano": "2000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:1"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "loop.send-prompt"
+                  }
+                }
+              ],
+              "status": {
+                "code": 2
+              }
+            },
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "8d49be940ae2cf99",
+              "startTimeUnixNano": "3000000",
+              "endTimeUnixNano": "4000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "2"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:1"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "loop.launch-agent"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "e9fcf33164b10ea1",
+              "links": [
+                {
+                  "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+                  "spanId": "f28f3c06f00556c7"
+                }
+              ],
+              "startTimeUnixNano": "5000000",
+              "endTimeUnixNano": "8000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "3"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:1"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "loop.send-prompt"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "0d2fdc4fe910e18d",
+              "parentSpanId": "e9fcf33164b10ea1",
+              "startTimeUnixNano": "6000000",
+              "endTimeUnixNano": "7000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "4"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:1"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "agent.write-prompt"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "5e1c7a90b3d24f68",
+              "startTimeUnixNano": "9000000",
+              "endTimeUnixNano": "11000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "5"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:2"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "loop.send-prompt"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            },
+            {
+              "traceId": "e4f3549bb3d0b918fc9c52394da9cf67",
+              "spanId": "c2076d4be95a183f",
+              "startTimeUnixNano": "12000000",
+              "endTimeUnixNano": "14000000",
+              "attributes": [
+                {
+                  "key": "quirky.sequence",
+                  "value": {
+                    "intValue": "6"
+                  }
+                },
+                {
+                  "key": "quirky.operation.id",
+                  "value": {
+                    "stringValue": "loop-1:2"
+                  }
+                },
+                {
+                  "key": "quirky.step.id",
+                  "value": {
+                    "stringValue": "loop.send-prompt"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

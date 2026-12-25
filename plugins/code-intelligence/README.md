@@ -155,7 +155,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `erase_observations`     | `approvalId`, or `all`                                                                               |
 | `list_scenarios`         | `workspaceId`, `path`, `cursor?`                                                                     |
 | `trace_requirements`     | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
-| `propose_mapping`        | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
+| `propose_mapping`        | an obligation, `targets`, `rationale`, `confidence`, `replaces?`, `expects?`                         |
 | `find_verification_gaps` | `workspaceId`, `generationId?`, `of?`, `before?`, `paths?`, `requireCurrent?`, `show?`, `cursor?`    |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
@@ -549,6 +549,21 @@ behavior without code. Several targets are alternatives for one place. When anot
 and could be meant as well, or a contract has several handlers, the plugin adds them, and a person has to
 choose.
 
+`expects` adds a rule for recorded runs, because the text of a scenario is prose and nothing guesses
+"exactly once" from its words:
+
+```json
+{ "rule": "once", "environments": ["ci"], "steps": "traces/steps.json" }
+```
+
+`once` says that each operation completes at most once in the linked function, in runs of one of these
+environments. `steps` names a [step manifest](#observed-paths) of the workspace, and it counts only for a
+run that recorded its digest. A rule needs a scenario and one function: it is refused with
+`rule_needs_scenario` for other approved text, and with `rule_needs_one_function` for a step, a test, a gap
+or several places. It is a part of the version that a person confirms, so another rule is another version.
+The version that is still `confirmed` counts, the last decision first, or else the last one that a person
+confirmed. A suggestion without a rule carries the notice `rule_left_out` when it would end one.
+
 Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
 reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
 paired device can open a panel too, so the record says where a decision was made, not that a person was proven.
@@ -559,7 +574,7 @@ The status of a link is worked out on every read, against the approval and the i
 | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `confirmed`   | A person confirmed it, and the scenario and the code are both the same                               |
 | `proposed`    | It holds, and nobody decided yet                                                                     |
-| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces`                  |
+| `rejected`    | A person said no. An agent can't suggest the same again, with or without `replaces` or a rule        |
 | `stale`       | The scenario, the function, the test or what the function calls changed or is gone                   |
 | `unresolved`  | Nobody can tell: several candidates, no code yet, a limit, an incomplete index, or another workspace |
 | `unavailable` | There is no index, approval or file of links to compare                                              |
@@ -569,13 +584,16 @@ A function that went to another file keeps its link, with the notice `moved`, wh
 this code in a complete index. Two states of a workspace can't tell a move from a copy whose original was
 deleted, so both look like a move. `source_advanced` says that the brief changed around the same words.
 
+A rejected version with a rule blocks that rule there, also for other environments. The link without a rule
+can still be suggested.
+
 An obligation is `confirmed` when a step or a range is. A test alone leaves it `unmapped` with the reason
 `tests_only`. A confirmed gap keeps it `unresolved` until a person confirms a link that names the gap in
 `replaces`, or rejects the gap. An edit to the scenario or to the function that the gap is near doesn't fill
 it: the obligation is then `stale`, also when another link holds. A link closes a gap only for as long as it
 is `confirmed` itself, and only a gap that was there before it.
 
-`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected a
+`code-mappings.db` holds IDs, digests, places, rules, decisions and the words of whoever suggested or rejected a
 link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
 project, 20 decided versions of one link and 100 events for each. Past a limit, a new one is refused with
 `too_many_mappings`, and no link that somebody ever decided about makes way. Links are deleted when the

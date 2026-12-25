@@ -13,7 +13,7 @@ import {
   REQUIRES
 } from './approved-requirements-reader.test-fixture'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
-import { portOf, UNDO_TURN_FIXTURES } from './undo-turn-approved-scope.test-fixture'
+import { portOf, UNDO_TURN_FIXTURES } from './approved-scope.test-fixture'
 import {
   answered,
   LATER_EDIT,

@@ -2,10 +2,10 @@ import { digestOf } from '../content-digest'
 import type { IndexedCode } from './indexed-code'
 import { MAPPING_LIMITS, type LinkView, type ObligationStatus } from './mapping-contract'
 import {
-  closersIn,
   evaluate,
   linkView,
   obligationStatus,
+  otherLinks,
   type Approved,
   type EvaluatedLink
 } from './mapping-currency'
@@ -43,12 +43,12 @@ export async function evaluateLinks(
 }
 
 function shownLinks(links: readonly EvaluatedLink[]): ShownLinks {
-  const closers = closersIn(links)
+  const others = otherLinks(links)
   const sorted = links.toSorted(
     (a, b) => ORDER.indexOf(a.status.status) - ORDER.indexOf(b.status.status)
   )
   return {
-    links: sorted.slice(0, MAPPING_LIMITS.shownLinks).map((link) => linkView(link, closers)),
+    links: sorted.slice(0, MAPPING_LIMITS.shownLinks).map((link) => linkView(link, others)),
     linksOmitted: Math.max(0, links.length - MAPPING_LIMITS.shownLinks)
   }
 }

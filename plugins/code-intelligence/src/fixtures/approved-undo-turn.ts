@@ -29,19 +29,23 @@ export type VerdictCase =
   | 'corrected'
   | 'unreadable'
 
-const recorded = (name: string) =>
-  JSON.parse(readFileSync(join(import.meta.dirname, 'undo-turn', name), 'utf8'))
+type RecordedScope = 'undo-turn' | 'prompt-once'
+
+const recorded = (folder: RecordedScope, name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dirname, folder, name), 'utf8'))
 
 /** Written by a host test from a real objective, in the order the owner approved the revisions. */
-const RECORDED: { list: Answer<'list'>; revisions: Answer<'read'>[] } =
-  recorded('approved-scope.json')
-export const UNDO_OBJECTIVE = RECORDED.list.objectives[0]!.objectiveId
+const recordedScope = (
+  folder: RecordedScope
+): { list: Answer<'list'>; revisions: Answer<'read'>[] } => recorded(folder, 'approved-scope.json')
+const objectiveOf = ({ list }: ReturnType<typeof recordedScope>) => list.objectives[0]!.objectiveId
+export const UNDO_OBJECTIVE = objectiveOf(recordedScope('undo-turn'))
 
 /** What Heimdall really answered in each case, about the third revision. */
 export const RECORDED_VERDICTS: {
   cases: Record<VerdictCase, Answer<'verdicts'>>
   earlierReviews: Answer<'verdicts'>
-} = recorded('verdicts.json')
+} = recorded('undo-turn', 'verdicts.json')
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -70,14 +74,18 @@ function verdictOn(
   }
 }
 
+export const approvedUndoTurn = () => approvedObjective('undo-turn')
+
 /** Stands in for the host's approved requirements of one objective. */
-export function approvedUndoTurn() {
+export function approvedObjective(folder: RecordedScope) {
+  const scope = recordedScope(folder)
+  const objective = objectiveOf(scope)
   const state = {
     running: true,
     listed: true,
     status: 'approved' as ObjectiveRequirementsStatus['status'],
     revision: 1,
-    revisions: structuredClone(RECORDED.revisions),
+    revisions: scope.revisions,
     /** The workspace that the objective runs in. Null once its worktree was removed. */
     workspaceId: null as string | null,
     ended: false,
@@ -115,7 +123,7 @@ export function approvedUndoTurn() {
             objectives: state.listed
               ? [
                   {
-                    objectiveId: UNDO_OBJECTIVE,
+                    objectiveId: objective,
                     workspaceId: state.workspaceId,
                     ended: state.ended,
                     ...status()
@@ -132,7 +140,7 @@ export function approvedUndoTurn() {
         return { state: 'unavailable' }
       }
       state.beforeRead?.()
-      if (!state.listed || objectiveId !== UNDO_OBJECTIVE) {
+      if (!state.listed || objectiveId !== objective) {
         throw new Error('scope_denied')
       }
       const known = { state: 'ok' as const, objectiveId, cursor: null }
@@ -151,7 +159,7 @@ export function approvedUndoTurn() {
       }
       state.verified += 1
       await state.whileVerifying?.()
-      if (!state.listed || objectiveId !== UNDO_OBJECTIVE) {
+      if (!state.listed || objectiveId !== objective) {
         throw new Error('scope_denied')
       }
       const { asOfMs, workspaceRead, requirements } = RECORDED_VERDICTS.cases[state.reviews]
@@ -198,5 +206,5 @@ export function approvedUndoTurn() {
     return revision
   }
 
-  return { state, approvedRequirements, approve }
+  return { objectiveId: objective, state, approvedRequirements, approve }
 }

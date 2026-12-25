@@ -1,8 +1,9 @@
 import type { Invocation } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { approvedUndoTurn, UNDO_OBJECTIVE } from './approved-undo-turn'
+import { approvedObjective } from './approved-undo-turn'
 import { explorerCaller } from './explorer-caller'
 import { indexedWorkspace } from './indexed-workspace'
+import { LOOP_SESSION, LOOP_WORKSPACE } from './interrupted-loop-workspace'
 import type { SourceHostOptions } from './source-host'
 import { UNDO_WORKSPACE } from './undo-turn-workspace'
 
@@ -13,6 +14,7 @@ const link = z.looseObject({
   status: z.string(),
   reason: z.string().optional(),
   notices: z.array(z.string()),
+  expects: z.looseObject({ environments: z.array(z.string()) }).nullable(),
   alternatives: z.array(
     z.looseObject({
       path: z.string().nullable(),
@@ -54,11 +56,15 @@ export const says = ({ status, reason }: { status: string; reason?: string | und
 
 /** A workspace whose objective was approved, with an agent that suggests and a person who decides. */
 export function mappedWorkspace({
-  files = UNDO_WORKSPACE,
+  scope = 'undo-turn',
+  files = scope === 'undo-turn' ? UNDO_WORKSPACE : LOOP_WORKSPACE,
   ...options
-}: SourceHostOptions & { files?: Record<string, string> } = {}) {
-  const approval = approvedUndoTurn()
-  const { approvedRequirements } = approval
+}: SourceHostOptions & {
+  files?: Record<string, string>
+  scope?: Parameters<typeof approvedObjective>[0]
+} = {}) {
+  const approval = approvedObjective(scope)
+  const { approvedRequirements, objectiveId } = approval
   const workspace = indexedWorkspace(files, undefined, { ...options, approvedRequirements })
   const { host, call, refresh } = workspace
   const { workspaceId } = host
@@ -72,7 +78,7 @@ export function mappedWorkspace({
   const proposal = (target: object | object[], obligation: object) => ({
     workspaceId,
     generationId,
-    objectiveId: UNDO_OBJECTIVE,
+    objectiveId,
     approvalRevision: approval.state.revision,
     targets: [target].flat(),
     rationale: 'It writes the earlier contents back.',
@@ -92,7 +98,7 @@ export function mappedWorkspace({
     panel().ask('explorer.mapping', { change: { action: 'reject', mappingId, revision, reason } })
   const trace = (of?: object, input: object = {}) =>
     tool('trace_requirements', { workspaceId, ...(of ? { of } : {}), ...input })
-  const rows = async () => traced.parse(await trace({ objectiveId: UNDO_OBJECTIVE })).obligations
+  const rows = async () => traced.parse(await trace({ objectiveId })).obligations
 
   return {
     ...workspace,
@@ -144,5 +150,8 @@ export const UNDO_TEST = {
   suites: ['undo'],
   title: 'undoes one file'
 }
+/** The function that a rule for recorded runs is about. */
+export const SEND_PROMPT = { kind: 'range', path: LOOP_SESSION, symbol: 'sendAgentPrompt' }
+export const PROMPT_ONCE = { requirementId: 'R1', scenarioId: 'SC-1' }
 export const ONE_FILE = { requirementId: 'R3', scenarioId: 'SC-2' }
 export const LATER_EDIT = { requirementId: 'R4', scenarioId: 'SC-3' }
