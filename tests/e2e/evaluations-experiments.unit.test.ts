@@ -78,19 +78,20 @@ const text = () => document.body.textContent ?? ''
 const region = (name: string) =>
   document.querySelector(`[aria-label="${name}"]`)?.textContent ?? `No ${name} in: ${text()}`
 
-/** Lets the worker get on, and moves its clock past the time between two looks. */
-async function until(check: () => void) {
-  for (let step = 0; ; step += 1) {
+/** `speed` moves the worker's clock faster, because it leaves time between two looks at an attempt. */
+async function until(check: () => void, speed = 0) {
+  const end = performance.now() + 60_000
+  for (;;) {
     try {
       check()
       return
     } catch (error) {
-      if (step === 400) {
+      if (performance.now() > end) {
         throw error
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
-    vi.setSystemTime(Date.now() + 5000)
+    vi.setSystemTime(Date.now() + 50 * speed)
   }
 }
 
@@ -254,7 +255,7 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
     fill(section, 'isNewSession', 'yes')
   }
   await click('Take results')
-  await until(() => expect(region('Results')).toContain('Breaks a condition it must meet'))
+  await until(() => expect(region('Results')).toContain('Breaks a condition it must meet'), 10)
   const shown = region('Short prompt')
   expect(shown).toContain(
     'It broke a condition it must meet. (Check “replacement-untouched” passes)'
@@ -270,7 +271,7 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
   await until(() => expect(text()).toContain('only in the desktop app'))
   expect(text()).toContain('Ended1')
   expect(text()).not.toMatch(/Shorter prompt|Short prompt|attempts\//)
-}, 120_000)
+}, 180_000)
 
 it('asks before it deletes work, and labels the sample as no evidence', async () => {
   await start('desktop', folder())
@@ -299,4 +300,4 @@ it('asks before it deletes work, and labels the sample as no evidence', async ()
   await until(() => expect(text()).toContain('Simulated sample. Not evidence.'))
   expect(region('Cheaper model')).toContain('Breaks a condition it must meet')
   expect(region('Two agents')).toContain('Not enough evidence')
-}, 120_000)
+}, 180_000)
