@@ -39,11 +39,11 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * The turn Undo, chat cost and completion claim screens measure 9,705,040 budgeted bytes. Round
- * up to the next 32 KiB boundary (27,056 bytes of headroom); the first-route, chunk-count and
+ * With the text about approved requirements near a change it measures 9,734,474 budgeted bytes.
+ * Round up to the next 32 KiB boundary (30,390 bytes of headroom); the first-route, chunk-count and
  * asset-count limits stay put.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 288 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 320 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024
