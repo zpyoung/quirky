@@ -25,6 +25,26 @@ function runDidEarlierWork(run: PipelineRunRecord, stage: PipelineStage): boolea
   )
 }
 
+// the host's review cache keeps a found review this long.
+const REVIEW_CACHE_MS = 60_000
+
+/** A head mismatch counts only once it has outlasted the cache with both heads unchanged. */
+export function isUnconfirmedHeadMismatch(
+  history: readonly MemberGateCheckResult[],
+  result: MemberGateCheckResult
+): boolean {
+  return (
+    result.reason === 'review_head_mismatch' &&
+    !history.some(
+      (earlier) =>
+        earlier.reason === result.reason &&
+        earlier.memberKey === result.memberKey &&
+        earlier.diagnostic === result.diagnostic &&
+        Date.parse(result.at) - Date.parse(earlier.at) > REVIEW_CACHE_MS
+    )
+  )
+}
+
 export async function evaluateDraftPrMember(
   run: PipelineRunRecord,
   stage: PipelineStage,
@@ -110,6 +130,17 @@ export async function evaluateDraftPrMember(
     )
   }
   if (review.state === 'draft' || review.state === 'open') {
+    // retryable, since the host caches a found review and can answer from before a push.
+    if (review.headSha && state.headOid && review.headSha !== state.headOid) {
+      return {
+        result: record(
+          'check-error',
+          'review_head_mismatch',
+          `Quirky read the pull request at ${review.headSha.slice(0, 8)}, but the workspace is at ${state.headOid.slice(0, 8)}. That read can be up to a minute old. Push any unpushed commits, or update the workspace if the pull request is ahead, then retry.`,
+          review.headSha
+        )
+      }
+    }
     const host = review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'
     return {
       result: record(

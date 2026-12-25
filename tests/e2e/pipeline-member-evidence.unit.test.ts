@@ -185,7 +185,11 @@ async function draftPr(
         const state = reviews[query.repoId]!
         return state === 'none' || state === 'unknown'
           ? { state }
-          : { state, identity: { provider: 'github', repo: 'o/r', number: 1 }, headSha: head }
+          : {
+              state,
+              identity: { provider: 'github', repo: 'o/r', number: 1 },
+              headSha: query.headCommit
+            }
       }
     },
     Object.keys(reviews).map((key) => [key, 'git'])

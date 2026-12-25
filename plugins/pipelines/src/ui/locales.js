@@ -21,6 +21,8 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: 'passed · approved by you, not verified',
     stagePassedLiaisonApproved: 'passed · approved by the liaison, not verified',
     stagePassedAccepted: 'passed · accepted with findings',
+    stagePassedInputChanged: 'passed · its input changed after it was checked',
+    stagePassedInputsUnknown: 'passed · checked, but Quirky cannot confirm on what',
     stageSkipped: 'skipped'
   },
   es: {
@@ -45,6 +47,8 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: 'superada · aprobada por ti, sin verificar',
     stagePassedLiaisonApproved: 'superada · aprobada por el enlace, sin verificar',
     stagePassedAccepted: 'superada · aceptada con observaciones',
+    stagePassedInputChanged: 'superada · su contenido cambió tras la comprobación',
+    stagePassedInputsUnknown: 'superada · comprobada, pero Quirky no puede confirmar sobre qué',
     stageSkipped: 'omitida'
   },
   fr: {
@@ -69,6 +73,9 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: 'réussie · approuvée par vous, non vérifiée',
     stagePassedLiaisonApproved: 'réussie · approuvée par la liaison, non vérifiée',
     stagePassedAccepted: 'réussie · acceptée avec réserves',
+    stagePassedInputChanged: 'réussie · le contenu a changé après la vérification',
+    stagePassedInputsUnknown:
+      'réussie · vérifiée, mais Quirky ne peut pas confirmer sur quel contenu',
     stageSkipped: 'ignorée'
   },
   ja: {
@@ -93,6 +100,8 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: '合格 · あなたが承認、未検証',
     stagePassedLiaisonApproved: '合格 · 連絡担当が承認、未検証',
     stagePassedAccepted: '合格 · 指摘事項ありで受け入れ',
+    stagePassedInputChanged: '合格 · 確認後に内容が変更されました',
+    stagePassedInputsUnknown: '合格 · 確認済みですが、対象の内容は特定できません',
     stageSkipped: 'スキップ'
   },
   ko: {
@@ -117,6 +126,8 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: '통과 · 직접 승인함, 검증되지 않음',
     stagePassedLiaisonApproved: '통과 · 연락 담당이 승인, 검증되지 않음',
     stagePassedAccepted: '통과 · 지적 사항을 감수하고 수락',
+    stagePassedInputChanged: '통과 · 확인 후 내용이 변경됨',
+    stagePassedInputsUnknown: '통과 · 확인했지만 대상 내용을 특정할 수 없음',
     stageSkipped: '건너뜀'
   },
   zh: {
@@ -141,6 +152,8 @@ export const PIPELINES_LOCALES = {
     stagePassedApproved: '已通过 · 由你批准，未验证',
     stagePassedLiaisonApproved: '已通过 · 由联络人批准，未验证',
     stagePassedAccepted: '已通过 · 带问题接受',
+    stagePassedInputChanged: '已通过 · 检查后内容已更改',
+    stagePassedInputsUnknown: '已通过 · 已检查，但无法确认检查了哪些内容',
     stageSkipped: '已跳过'
   }
 }

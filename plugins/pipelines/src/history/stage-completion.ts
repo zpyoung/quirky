@@ -2,6 +2,7 @@ import type { PipelineRunRecord, StageRunState } from '../engine/run-state'
 
 export type StageCompletion =
   | { kind: 'verified' | 'review-unchecked' | 'approved' | 'liaison-approved' | 'accepted' }
+  | { kind: 'input-changed' | 'inputs-unknown' }
   | { kind: 'skipped'; reason: string | null }
 
 /** Judges only the last check, since an earlier one may have recorded members this one didn't need. */
@@ -20,6 +21,10 @@ function stageCompletion(state: StageRunState): StageCompletion | null {
   if (state.status !== 'passed') {
     return null
   }
+  const proof = Object.values(state.applicability ?? {})
+  if (proof.some((entry) => entry.applicability === 'stale')) {
+    return { kind: 'input-changed' }
+  }
   const answer = state.decisions.findLast(
     (d) => d.state === 'settled' && (d.optionId === 'approve' || d.optionId === 'accept')
   )
@@ -34,6 +39,9 @@ function stageCompletion(state: StageRunState): StageCompletion | null {
   }
   if (!lastCheckVerified(state)) {
     return passedBy === 'approved' ? { kind: 'approved' } : null
+  }
+  if (proof.some((entry) => entry.applicability !== 'applies')) {
+    return { kind: 'inputs-unknown' }
   }
   const unchecked = state.verdicts.some(
     (v) => v.round === state.round && v.independenceUnchecked === true
@@ -54,7 +62,11 @@ export function withStageCompletions<S extends { stageId: string }, T extends { 
     ...rest,
     stages: stages.map((stage) => {
       const state = run?.stages[stage.stageId]
-      return { ...stage, completion: state ? stageCompletion(state) : null }
+      return {
+        ...stage,
+        completion: state ? stageCompletion(state) : null,
+        applicability: state?.applicability ?? null
+      }
     })
   }
 }

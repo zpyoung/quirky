@@ -150,6 +150,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
         memberKey: {
           type: 'string',
           description: 'Only this workspace of the workstream. Leave out to cover all of them.'
+        },
+        reviewedCommit: {
+          type: 'string',
+          description:
+            'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
         }
       }
     }
@@ -297,7 +302,11 @@ export async function dispatchPipelineTools(
             status: z.enum(['pass', 'fail']),
             summary: z.string().min(1),
             findings: z.array(z.string().min(1)).optional(),
-            memberKey: z.string().min(1).optional()
+            memberKey: z.string().min(1).optional(),
+            reviewedCommit: z
+              .string()
+              .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+              .optional()
           })
           .parse(args)
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
@@ -311,7 +320,8 @@ export async function dispatchPipelineTools(
             status: input.status,
             summary: input.summary,
             findingKeys: input.findings,
-            memberKey: input.memberKey
+            memberKey: input.memberKey,
+            reviewedCommit: input.reviewedCommit
           })
         }
       }

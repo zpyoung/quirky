@@ -1,5 +1,6 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { isUnconfirmedHeadMismatch } from '../gates/draft-pr-member-result'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { lockDeclaredTest } from '../gates/locked-test'
 import type { PipelineRunRecord } from './run-state'
@@ -8,6 +9,8 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
 import { stageApprovalBody } from './stage-approval-text'
 import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
+import { applyAnsweredProof, type AnsweredInputs } from './stage-answer-proof'
+import type { StageProofBinding } from './stage-proof'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -123,8 +126,9 @@ export function applySettledDecisionToRun(
   run: PipelineRunRecord,
   stage: PipelineStage,
   event: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>,
-  nowIso: string
-): 'applied' | 'ignored' {
+  nowIso: string,
+  answered: AnsweredInputs = { members: [], reads: new Map() }
+): 'applied' | 'ignored' | 'input-changed' {
   if (event.lifecycleEpoch !== run.scopeEpoch) {
     return 'ignored'
   }
@@ -137,7 +141,7 @@ export function applySettledDecisionToRun(
   const dec = stageState.decisions.find(
     (d) => d.decisionId === event.decisionId && d.state === 'pending'
   )
-  if (!dec || (stage.required && event.settledBy === 'liaison')) {
+  if (!dec || ((stage.required || dec.covers?.length) && event.settledBy === 'liaison')) {
     return filed ? 'applied' : 'ignored'
   }
   dec.state = 'settled'
@@ -152,6 +156,12 @@ export function applySettledDecisionToRun(
   }
 
   const opt = event.optionId
+  if (
+    (opt === 'approve' || opt === 'accept' || opt === 'skip') &&
+    applyAnsweredProof(run, stage, dec, answered, nowIso) === 'input-changed'
+  ) {
+    return 'input-changed'
+  }
   if (opt === 'approve' || opt === 'accept') {
     // an owner can pass a reproduction whose check was unavailable; the fix still needs its test.
     if (opt === 'approve') {
@@ -204,11 +214,14 @@ export async function commitGateEvaluation(deps: {
   evaluation: GateEvaluationSummary
   expectedRevision: number
   nowIso: string
+  proof?: StageProofBinding
 }): Promise<{
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
   run: PipelineRunRecord | null
 }> {
   const { runs, scope, run, stage, evaluation, expectedRevision, nowIso } = deps
+  const { changes = [], ...binding } = deps.proof ?? {}
+  const changed = changes.join(' ')
   const st = run.stages[stage.id]!
   st.gateResults.push(...evaluation.results)
 
@@ -217,11 +230,7 @@ export async function commitGateEvaluation(deps: {
     if (evaluation.prUrl && run.oneOff) {
       run.oneOff.prUrl = evaluation.prUrl
     }
-    if (evaluation.skipReason) {
-      st.status = 'skipped'
-      st.skippedBy = 'condition'
-      st.skipReason = evaluation.skipReason
-    } else if (stage.handoffApproval) {
+    if (changed || (stage.handoffApproval && !evaluation.skipReason)) {
       st.status = 'waiting-on-you'
       run.revision += 1
       run.updatedAt = nowIso
@@ -232,13 +241,18 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'handoff-approval',
-        stageApprovalBody(run, stage, null),
+        stageApprovalBody(run, stage, changed || null),
         [],
-        nowIso
+        nowIso,
+        binding
       )
       return { outcome: 'needs-approval', run: runs.getRun(run.projectKey, run.runId) }
     }
-    if (!evaluation.skipReason) {
+    if (evaluation.skipReason) {
+      st.status = 'skipped'
+      st.skippedBy = 'condition'
+      st.skipReason = evaluation.skipReason
+    } else {
       st.status = 'passed'
       st.passedBy = 'gate'
     }
@@ -275,9 +289,16 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'stage-approval',
-        stageApprovalBody(run, stage, stage.gate.kind === 'approval' ? null : evaluation.reason),
+        stageApprovalBody(
+          run,
+          stage,
+          [stage.gate.kind === 'approval' ? '' : evaluation.reason, changed]
+            .filter(Boolean)
+            .join(' ') || null
+        ),
         evaluation.degradedReasons,
-        nowIso
+        nowIso,
+        binding
       )
     } catch (error) {
       if (!evaluation.results.some((result) => result.outcome === 'unavailable')) {
@@ -289,21 +310,26 @@ export async function commitGateEvaluation(deps: {
   }
 
   if (evaluation.outcome === 'check-error') {
-    st.consecutiveCheckErrors += 1
+    // a pull request head the host may still be caching doesn't count towards asking the owner.
+    const counts = !evaluation.results
+      .filter((result) => result.outcome === 'check-error')
+      .every((result) => isUnconfirmedHeadMismatch(st.gateResults, result))
+    st.consecutiveCheckErrors += counts || evaluation.results.length === 0 ? 1 : 0
     st.status = stage.rounds ? 'in-round' : 'open'
     run.revision += 1
     run.updatedAt = nowIso
     runs.commitRun(run, expectedRevision)
-    if (st.consecutiveCheckErrors >= 3) {
+    if (counts && st.consecutiveCheckErrors >= 3) {
       await fileStageDecision(
         runs,
         scope,
         run,
         stage,
         'check-errors',
-        'Gate check errored 3 consecutive times.',
+        ['Gate check errored 3 consecutive times.', changed].filter(Boolean).join(' '),
         [],
-        nowIso
+        nowIso,
+        binding
       )
     }
     return { outcome: 'check-error', run }
@@ -323,9 +349,12 @@ export async function commitGateEvaluation(deps: {
       run,
       stage,
       'attempts-exhausted',
-      `Stage failed verification after ${st.attempts} attempt(s).`,
+      [`Stage failed verification after ${st.attempts} attempt(s).`, changed]
+        .filter(Boolean)
+        .join(' '),
       [],
-      nowIso
+      nowIso,
+      binding
     )
   }
   return { outcome: 'failed', run }

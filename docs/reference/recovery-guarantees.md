@@ -291,6 +291,30 @@ Reopening a decision removes its answer from the feed if Pipelines hasn't read i
 already applied stays applied. Event text over the 4096 characters v1 allows is shortened on the feed, and
 the Workstreams decision keeps all of it.
 
+### Proof accepted before an input changed
+
+**Tests**: [pipeline-proof-invalidation.unit.test.ts](../../tests/e2e/pipeline-proof-invalidation.unit.test.ts) and
+[pipeline-proof-approvals.unit.test.ts](../../tests/e2e/pipeline-proof-approvals.unit.test.ts), in one process
+with a simulated remote host.
+
+| Changed                                                             | What happens                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A workspace, while another workspace of the same gate is checked    | Its result is discarded as `member_changed` and the stage can be checked again                                |
+| A commit after a `required` stage passed                            | The next required, last or Draft PR stage files one card naming what changed                                  |
+| The same, on a check that fails or errors                           | The stored proof is marked, and a card asking to skip or retry says what changed                              |
+| A commit between an approval card and its answer                    | The approval isn't applied, and one new card says what changed                                                |
+| The same commit restored after Pipelines read another               | A machine result holds again. An owner's approval given before the change doesn't                             |
+| A commit in a workspace the card's stage doesn't check              | Nothing. The approval applies                                                                                 |
+| Uncommitted files approved, then committed                          | Nothing. An approval on an uncommitted tree isn't tied to a commit, unless the card answers for changed proof |
+| The process exits while replacing an approval                       | The new card is saved in the same write that settles the old answer, so `job.tick` sends it                   |
+| The workspace holding the required proof leaves the workstream      | The next required, last or Draft PR stage asks the owner                                                      |
+| Pull request head differs from the workspace                        | The Draft PR check errors and spends no attempt. It counts towards asking the owner after a minute unchanged  |
+| A folder, uncommitted files, an unreadable or unsupported workspace | The proof is recorded `unavailable`, isn't shown as verified, and doesn't block                               |
+| A run saved before results recorded their inputs                    | Read as `unavailable`, so it doesn't block                                                                    |
+
+Nothing is re-run and no agent starts. A change that's undone before Pipelines next reads the workspace
+is never seen.
+
 ### The installed Issues to Pipeline to Workstreams path
 
 [one-off-route.unit.test.ts](../../tests/e2e/recovery/one-off-route.unit.test.ts) counts runs separately from

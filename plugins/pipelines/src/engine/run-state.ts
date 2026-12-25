@@ -1,3 +1,4 @@
+import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
   CastSelector,
@@ -74,6 +75,8 @@ export type MemberGateCheckResult = {
   /** Which reviewer verdict a reviewer gate read; absent on other gates and older records. */
   reviewVerdictDigest?: string
   at: string
+  /** What the result was bound to when accepted; absent on older runs, which read as unknown. */
+  checkResult?: CheckResult
 }
 
 export type LockedTest = {
@@ -110,6 +113,14 @@ export type StageDecisionRecord = {
   optionId: string | null
   degradedReasons?: string[]
   settledBy?: string
+  /** The commit of each Git workspace the card was asked about. */
+  inputs?: Record<string, string>
+  /** Earlier stages whose changed proof the card named, so approving it answers for them. */
+  covers?: string[]
+  /** Workspaces the card said had left the workstream while holding required proof. */
+  gone?: string[]
+  /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
+  staleMembers?: string[]
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -123,8 +134,14 @@ export type StageDecisionFiling = {
     round: number | null
     at: string
     degradedReasons: string[]
+    inputs?: Record<string, string>
+    covers?: string[]
+    gone?: string[]
   }
 }
+
+/** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
+export type StageApplicability = CheckApplicability & { at: string }
 
 export type DeclaredTest = {
   memberKey: string
@@ -162,6 +179,7 @@ export type StageRunState = {
   handoffNote: string | null
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
+  applicability?: Record<string, StageApplicability>
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
   skipReason: string | null

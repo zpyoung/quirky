@@ -10,6 +10,9 @@ import type { PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
 import { releaseFailedPipelineStart } from './pipeline-startup'
+import { observeAnsweredInputs } from './stage-answer-proof'
+import { sendStageFiling } from './stage-decision-filing'
+import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -284,6 +287,7 @@ export class PipelineEngine {
       summary: string
       findingKeys?: string[]
       memberKey?: string
+      reviewedCommit?: string
     }
   ): Promise<{
     recordedFor: string[]
@@ -308,8 +312,12 @@ export class PipelineEngine {
     if (input.memberKey !== undefined && members.length === 0) {
       throw new Error('member_not_in_scope')
     }
+    if (input.reviewedCommit && members.length !== 1) {
+      throw new Error('reviewed_commit_needs_member_key')
+    }
     const ports = scopeGateExecution(initial, this.deps.gates)
     const pinned: ReviewedMember[] = []
+    const reads = new Map<string, ExecutionSnapshotStateResult>()
     for (const member of members) {
       const state =
         member.kind === 'git'
@@ -319,8 +327,18 @@ export class PipelineEngine {
               hostId: member.hostId
             })
           : null
-      pinned.push(reviewedMember(member.memberKey, state))
+      if (state) {
+        reads.set(member.memberKey, state)
+      }
+      const current = reviewedMember(member.memberKey, state)
+      // the gate compares it with HEAD, so a late pass for an older commit doesn't count.
+      pinned.push(
+        current.reviewedHeadOid && input.reviewedCommit
+          ? { ...current, reviewedHeadOid: input.reviewedCommit }
+          : current
+      )
     }
+    retireSeenApprovals(this.deps.runs, projectKey, input.runId, reads, this.nowIso())
     const run = this.requireRunning(projectKey, input.runId)
     const before = initial.stages[input.stageId]!
     const after = run.stages[input.stageId]!
@@ -363,7 +381,7 @@ export class PipelineEngine {
 
   /** Consumes scope lifecycle and decision settlement events idempotently. */
   async handleScopeEvent(projectKey: string, event: ScopeEvent): Promise<boolean> {
-    const run = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
+    let run = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
     if (!run || event.lifecycleEpoch < run.scopeEpoch) {
       return false
     }
@@ -382,15 +400,32 @@ export class PipelineEngine {
     if (event.kind !== 'scope.decision.settled' || !run.currentStageId) {
       return false
     }
-    const stage = this.stageDef(run, run.currentStageId)
+    const observed = await observeAnsweredInputs(this.deps, run, event)
+    // the reads gave other callers time to move or stop the run.
+    const latest = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
+    if (!latest?.currentStageId || latest.runId !== run.runId) {
+      return false
+    }
+    run = latest
+    const stage = this.stageDef(run, latest.currentStageId)
     const expectedRevision = run.revision
     const nowIso = this.nowIso()
-    if (applySettledDecisionToRun(run, stage, event, nowIso) === 'ignored') {
+    const applied = applySettledDecisionToRun(run, stage, event, nowIso, observed)
+    if (applied === 'ignored') {
       return false
     }
     run.revision += 1
     run.updatedAt = nowIso
     this.deps.runs.commitRun(run, expectedRevision)
+    const replacement = run.stages[stage.id]!.filing
+    if (applied === 'input-changed' && replacement) {
+      // saved with the answer it replaces, so the tick sends it again if this doesn't.
+      await sendStageFiling(this.deps.runs, this.deps.scope, run, stage, replacement, nowIso).catch(
+        (error: unknown) => {
+          console.error('Could not ask again after the workspace changed', run.runId, error)
+        }
+      )
+    }
     if (run.status === 'completed' || run.status === 'stopped') {
       await finalizeTerminalRun(
         this.deps.scope,

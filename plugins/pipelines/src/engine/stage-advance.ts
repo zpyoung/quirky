@@ -1,9 +1,15 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { sendStageFiling } from './stage-decision-filing'
+import {
+  applyStageProof,
+  markSeenCommits,
+  observeStageProof,
+  type StageObservations
+} from './stage-proof'
 import { commitGateEvaluation } from './stage-transitions'
 
 export type StageAdvanceInput = {
@@ -22,20 +28,26 @@ export type StageAdvanceResult = {
 // module-level because every command builds its own engine; empty again after a worker restart.
 const runningChecks = new Set<string>()
 
-/** Reopens a stage whose check will never record a result. */
+/** Reopens a stage whose check will never record a result, keeping which commits it saw. */
 function releaseGate(
   runs: PipelineRunStore,
   run: PipelineRunRecord,
   stage: PipelineStage,
-  nowIso: string
+  nowIso: string,
+  observed?: StageObservations
 ): void {
   const latest = runs.getRun(run.projectKey, run.runId)
-  const state = latest?.stages[stage.id]
-  if (latest?.status !== 'running' || state?.status !== 'checking-gate') {
+  if (latest?.status !== 'running') {
     return
   }
   const expected = latest.revision
-  state.status = stage.rounds ? 'in-round' : 'open'
+  const marked = !!observed && markSeenCommits(latest, observed)
+  const state = latest.stages[stage.id]
+  if (state?.status === 'checking-gate') {
+    state.status = stage.rounds ? 'in-round' : 'open'
+  } else if (!marked) {
+    return
+  }
   latest.revision += 1
   latest.updatedAt = nowIso
   runs.commitRun(latest, expected)
@@ -117,10 +129,9 @@ export async function advanceCurrentStage(
   runningChecks.add(checkKey)
   let checking = true
   try {
-    const evaluation = await evaluateStageGate(
+    const { evaluation, observed } = await observeStageProof(
       run,
       stage,
-      state,
       fetched.snapshot.members,
       deps.gates
     )
@@ -143,9 +154,17 @@ export async function advanceCurrentStage(
       postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
       postScope.snapshot.membershipRevision !== origin.membershipRevision
     ) {
-      releaseGate(runs, run, stage, deps.nowIso())
+      releaseGate(runs, run, stage, deps.nowIso(), observed)
       return { outcome: 'stale-discarded', run: current() }
     }
+    const accepted = applyStageProof(
+      latest,
+      stage,
+      evaluation,
+      observed,
+      fetched.snapshot.members,
+      deps.nowIso()
+    )
     // the commit ends the check; a later advance of this run may start while this one still reports.
     checking = false
     runningChecks.delete(checkKey)
@@ -154,7 +173,7 @@ export async function advanceCurrentStage(
       scope,
       run: latest,
       stage,
-      evaluation,
+      ...accepted,
       expectedRevision: origin.runRevision,
       nowIso: deps.nowIso()
     })

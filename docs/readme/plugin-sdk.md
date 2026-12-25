@@ -816,8 +816,14 @@ pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is 
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
-The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
-yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+The caller supplies `environment` and `grant`. The engine derives the environment from the member's
+host and the grant from the run's lease, stores each accepted result beside its gate result, and
+reassesses `required` earlier stages before another required stage, the last stage or a Draft PR
+stage passes. It never edits the stored result, and `runs_get` reports each stage's `applicability`
+separately. Only `stale` blocks: the stage waits on one owner card that says what changed.
+`unavailable` is recorded and doesn't block. Nothing is re-run. The same comparison runs before an
+owner's approval is applied.
+`src/shared/required-check-assessment.ts` reads these values without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
 non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its

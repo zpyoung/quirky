@@ -32,22 +32,24 @@ export const ran = (exitCode: number | null, stderr = '') => ({
   durationMs: 1
 })
 
-function member(memberKey: string, kind: 'git' | 'folder') {
+type SeededMember = [key: string, kind: 'git' | 'folder', hostId?: string]
+
+function member(memberKey: string, kind: 'git' | 'folder', hostId = 'local') {
   return scopeMemberSchema.parse({
     memberKey,
     workspaceId: `${kind === 'git' ? 'worktree' : 'folder'}:${memberKey}`,
-    hostId: 'local',
+    hostId,
     repoId: kind === 'git' ? memberKey : null,
     label: memberKey,
     kind,
     ownership: 'owned',
-    remote: false
+    remote: hostId !== 'local'
   })
 }
 
 export function setupGateRun(
   gates: Partial<GateExecutionPorts> = {},
-  members: [string, 'git' | 'folder'][] = [['service', 'git']]
+  members: SeededMember[] = [['service', 'git']]
 ) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
   const library = new DefinitionLibrary(db, { persistFiles: false })
@@ -57,7 +59,7 @@ export function setupGateRun(
   ws.seedScope({
     scopeId: 'ws_1',
     projectKey: project,
-    members: members.map(([key, kind]) => member(key, kind))
+    members: members.map((seeded) => member(...seeded))
   })
   const engine = new PipelineEngine({
     runs,
@@ -80,14 +82,19 @@ export function setupGateRun(
     ).runId
   const read = (runId: string) => runs.getRun(project, runId)!
   /** Answers the stage's open card and lets the run consume the answer. */
-  const answer = async (runId: string, stageId: string, optionId: string) => {
+  const answer = async (
+    runId: string,
+    stageId: string,
+    optionId: string,
+    settledBy: 'owner' | 'liaison' = 'owner'
+  ) => {
     const card = read(runId).stages[stageId]!.decisions.find((d) => d.state === 'pending')!
     ws.settleDecision({
       scopeId: 'ws_1',
       decisionId: card.decisionId,
       optionId,
       text: null,
-      settledBy: 'owner'
+      settledBy
     })
     const changes = await scope.changes(project, { scopeId: 'ws_1' })
     await engine.handleScopeEvent(project, changes.events.at(-1)!)

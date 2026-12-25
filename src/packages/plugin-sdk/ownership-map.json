@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 1,
+  "revision": 2,
   "sourceRevision": "e9ddd5766d8840e01f533a41ee2c232115d7ac4a",
   "scope": {
     "project": "zpyoung/quirky",
@@ -99,6 +99,7 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
             "plugins/pipelines/src/one-off/one-off-coordinator.ts"
           ]
         }
@@ -173,7 +174,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Record the answer to a Workstream decision exactly once",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -208,6 +209,8 @@
             "plugins/pipelines/src/engine/pipeline-engine.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/worker-scope-events.ts",
+            "plugins/pipelines/src/engine/stage-decision-filing.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
           ]
         },
@@ -222,7 +225,7 @@
         }
       ],
       "constraints": [
-        "A settled decision is never settled again.",
+        "A settled decision is never settled again unless its owner reopens it, which removes its unread settlement from the feed.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner."
       ],
       "reviewRule": {
@@ -234,7 +237,7 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
@@ -264,13 +267,17 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
-            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/engine/stage-advance.ts",
+            "plugins/pipelines/src/engine/stage-proof.ts",
+            "plugins/pipelines/src/engine/stage-answer-proof.ts"
           ]
         }
       ],
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
-        "Only a passed gate, a settled decision or a met skip condition closes a stage."
+        "Only a passed gate, a settled decision or a met skip condition closes a stage.",
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

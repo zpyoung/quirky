@@ -649,7 +649,9 @@ function stageStatusText(stage) {
     'review-unchecked': t.stagePassedReviewUnchecked,
     approved: t.stagePassedApproved,
     'liaison-approved': t.stagePassedLiaisonApproved,
-    accepted: t.stagePassedAccepted
+    accepted: t.stagePassedAccepted,
+    'input-changed': t.stagePassedInputChanged,
+    'inputs-unknown': t.stagePassedInputsUnknown
   }[completion.kind]
 }
 

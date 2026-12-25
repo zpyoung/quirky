@@ -57,7 +57,10 @@ export function oneOffStageBrief(
     runId: run.runId,
     stageId: stage.id,
     status: 'pass or fail',
-    summary: 'What you found, in a sentence or two.'
+    summary: 'What you found, in a sentence or two.',
+    ...(run.oneOff?.workspaceId.startsWith('worktree:')
+      ? { reviewedCommit: 'the full ID of the commit you reviewed' }
+      : {})
   })
   const parts = [
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
