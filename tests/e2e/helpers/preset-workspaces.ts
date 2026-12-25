@@ -212,6 +212,38 @@ export async function openFolder(page: Page) {
 const processesIn = (page: Page) =>
   page.evaluate(async () => (await window.api.pty.listSessions()).map(({ id }) => id).sort())
 
+/** Adds terminals to the workspace that is shown until it has this many. */
+export async function addShells(page: Page, workspaceId: string, count: number) {
+  await page.evaluate(
+    ({ id, count }) => {
+      const state = window.__store!.getState()
+      const missing = count - (state.tabsByWorktree[id] ?? []).length
+      for (let added = 0; added < missing; added += 1) {
+        state.createTab(id)
+      }
+    },
+    { id: workspaceId, count }
+  )
+  await expectShells(page, workspaceId, count)
+}
+
+/** Ends the processes of a workspace that isn't shown, and keeps its terminal tabs. */
+export async function endShells(page: Page, workspaceId: string, count: number) {
+  const processes = await watchProcesses(page)
+  await page.evaluate(
+    (id) => window.__store!.getState().shutdownWorktreeTerminals(id, { keepIdentifiers: true }),
+    workspaceId
+  )
+  await expect.poll(processes.ended, { timeout: 30_000 }).toBe(count)
+}
+
+/** The processes that each terminal tab of the workspace is connected to. */
+export const connectedTo = (page: Page, workspaceId: string) =>
+  page.evaluate((id) => {
+    const { ptyIdsByTabId, tabsByWorktree } = window.__store!.getState()
+    return (tabsByWorktree[id] ?? []).map((tab) => ptyIdsByTabId[tab.id] ?? [])
+  }, workspaceId)
+
 /** Waits until each terminal tab of the workspace has its process. */
 export async function expectShells(page: Page, workspaceId: string, count: number) {
   await expect

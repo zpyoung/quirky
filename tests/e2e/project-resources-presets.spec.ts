@@ -25,8 +25,11 @@ import {
   terminalStep
 } from './helpers/preset-panel'
 import {
+  addShells,
   commitSetup,
+  connectedTo,
   createUnopenedWorktree,
+  endShells,
   expectShells,
   FILES,
   FOLDER_NAME,
@@ -65,6 +68,7 @@ import {
   draftOf,
   expectOnlyAdded,
   readTabLayout,
+  terminalNames,
   watchWhatIsShown
 } from './helpers/workspace-tab-layout'
 
@@ -153,6 +157,7 @@ async function openTwice(
   await expectReady(frame, { done: 4, total: 4, workspace })
   await expect.poll(processes.started, { timeout: 30_000 }).toBe(1)
   await expectOnlyAdded(page, id, before, ['browser', 'editor', 'terminal'])
+  await expect.poll(() => terminalNames(page, id), { timeout: 30_000 }).toContain(shell)
   if (capture) {
     await capturePanel(page, frame, 'preset-results')
   }
@@ -305,6 +310,42 @@ test('keeps one tab for a page that moved and holds the terminal back until it i
       )
       expect(await shownPages(page)).toEqual([site.landed])
       expect(await tabsOf(page, folder, 'browser')).toHaveLength(1)
+    })
+  })
+})
+
+test('opens a page in a workspace behind the shown one without starting its terminals', async () => {
+  test.setTimeout(300_000)
+  await withRepository(async (base, repository) => {
+    await withPresetApp(test.info(), { base, repository }, {}, async (host) => {
+      const elsewhere = await waitForActiveWorktree(host.page)
+      await openFolder(host.page)
+      await addShells(host.page, folder, 3)
+      const saved = await saveResource(host.page, folder, guide, link(site.moved))
+      await savePreset(host.page, folder, PRESET, [resourceStep(saved)])
+      await switchToWorktree(host.page, elsewhere)
+      await endShells(host.page, folder, 3)
+      // Only a workspace that wasn't shown since the start still has to be mounted.
+      await host.relaunch()
+
+      const { page } = host
+      expect(await waitForActiveWorktree(page)).toBe(elsewhere)
+      await expectShells(page, elsewhere, 1)
+      const frame = await openPresets(page, folder)
+      const processes = await watchProcesses(page)
+      const layout = await readTabLayout(page, folder)
+      expect(layout.tabs).toHaveLength(3)
+      const connected = await connectedTo(page, folder)
+
+      await previewPreset(frame, PRESET, folder)
+      await expectPreview(frame, [[guide, WILL_OPEN]])
+      await openButton(frame).dispatchEvent('click')
+      await expectReady(frame, { done: 1, total: 1, workspace: FOLDER_NAME })
+      // It was loaded, so the workspace behind is there now.
+      await expect.poll(() => shownPages(page), { timeout: 30_000 }).toEqual([site.landed])
+      await expectOnlyAdded(page, folder, layout, ['browser'])
+      expect(await connectedTo(page, folder)).toEqual(connected)
+      expect(await processes.started()).toBe(0)
     })
   })
 })

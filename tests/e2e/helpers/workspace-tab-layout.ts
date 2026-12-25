@@ -28,6 +28,17 @@ export async function readTabLayout(page: Page, workspaceId: string) {
     }
   }, workspaceId)
 }
+
+/** The names that the terminal tabs of a workspace were given. */
+export const terminalNames = (page: Page, workspaceId: string) =>
+  page.evaluate(
+    (id) =>
+      (window.__store!.getState().tabsByWorktree[id] ?? []).flatMap(({ customTitle }) =>
+        customTitle ? [customTitle] : []
+      ),
+    workspaceId
+  )
+
 export type TabLayout = Awaited<ReturnType<typeof readTabLayout>>
 
 export const addedTabs = (before: TabLayout, now: TabLayout) =>
