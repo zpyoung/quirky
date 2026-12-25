@@ -1,7 +1,9 @@
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PluginAgentModelOutcome } from '../../shared/plugins/plugin-agent-model'
 import { RuntimeClient } from '../runtime-client'
 import { pluginApproveModel } from './plugin-agent-models'
+import { askHidden } from './plugin-approval-terminal'
 
 const KEY = 'canary-key-0123456789'
 const saved: PluginAgentModelOutcome = {
@@ -19,8 +21,9 @@ const FLAGS: [string, string | boolean][] = [
 
 function fixture({
   answer = 'yes',
-  outcome = saved
-}: { answer?: string; outcome?: PluginAgentModelOutcome } = {}) {
+  outcome = saved,
+  typed = `${KEY}\r`
+}: { answer?: string; outcome?: PluginAgentModelOutcome; typed?: string } = {}) {
   const client = new RuntimeClient('/temporary-profile')
   const sent: { method: string; params: unknown }[] = []
   vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
@@ -37,7 +40,13 @@ function fixture({
   vi.spyOn(console, 'log').mockImplementation((line: string) => {
     printed.push(line)
   })
-  const askSecret = vi.fn(async () => KEY)
+  const screen = new PassThrough()
+  const askSecret = vi.fn((question: string) => {
+    const keyboard = Object.assign(new PassThrough(), { isTTY: true })
+    const asked = askHidden(keyboard, screen, question)
+    keyboard.write(typed)
+    return asked
+  })
   const run = (flags = FLAGS) =>
     pluginApproveModel({ interactive: () => true, ask: async () => answer, askSecret })({
       client,
@@ -45,7 +54,7 @@ function fixture({
       json: false,
       flags: new Map(flags)
     })
-  return { run, sent, askSecret, output: () => printed.join('\n') }
+  return { run, sent, askSecret, output: () => [...printed, screen.read()].join('\n') }
 }
 
 beforeEach(() => vi.stubEnv('QUIRKY_AGENT_SESSION_ID', ''))
@@ -77,6 +86,25 @@ it('says what a model costs, then sends the typed key and never prints it', asyn
     }
   ])
   expect(cli.output()).not.toContain(KEY)
+})
+
+it.each([
+  ['Ctrl-C', '\u0003'],
+  ['Ctrl-C after part of a key', 'canary\u0003'],
+  ['Ctrl-D', '\u0004']
+])('sends nothing when %s leaves the key prompt', async (_name, typed) => {
+  const cli = fixture({ typed })
+  await cli.run()
+  expect(cli.askSecret).toHaveBeenCalled()
+  expect(cli.sent).toEqual([])
+  expect(cli.output()).toContain('Nothing changed')
+})
+
+it('takes an empty answer for an endpoint that needs no key', async () => {
+  const cli = fixture({ typed: '\r' })
+  await cli.run()
+  expect(cli.sent).toHaveLength(1)
+  expect(cli.sent[0]?.params).not.toHaveProperty('apiKey')
 })
 
 it('asks for no key and sends nothing without a yes', async () => {

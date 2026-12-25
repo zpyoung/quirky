@@ -149,7 +149,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     effort: '--effort <effort>     Reasoning effort to offer; repeat for more',
     'max-output': '--max-output <n>      Tokens one answer may have (default 8192)',
     'daily-limit': '--daily-limit <n>     Dollars this agent may spend a day',
-    'allow-unattended': '--allow-unattended    Let it be called when no person has just asked',
+    'allow-unattended':
+      '--allow-unattended    Let it be called when no person has just asked. Needs a limit unless --flat',
     'no-unattended': '--no-unattended       Take that back'
   },
   'plugin remove-model': {

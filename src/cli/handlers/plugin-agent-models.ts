@@ -115,7 +115,7 @@ function describeModels({ title, models, unattended, spending }: PluginAgentMode
         ({ period, limitMicros, usedMicros }) =>
           `  Spent this ${period}: ${dollars(usedMicros)}${limitMicros === null ? '' : ` of ${dollars(limitMicros)}`}`
       ),
-    `  Without a person asking: ${unattended ? 'allowed, within a limit' : 'not allowed'}`
+    `  Without a person asking: ${unattended ? 'allowed, within a limit unless its price is flat' : 'not allowed'}`
   ].join('\n')
 }
 
@@ -260,6 +260,10 @@ export function pluginApproveModel(terminal: SecretTerminal = processTerminal): 
       const key = await terminal.askSecret(
         kind === 'key' ? 'API key: ' : 'API key, or nothing if it needs none: '
       )
+      if (key === null) {
+        console.log('Not approved. Nothing changed.')
+        return
+      }
       if (key.trim()) {
         request.apiKey = key.trim()
       }
