@@ -47,6 +47,7 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 | two hosts start together on work that is due                              | 9      | none   |
 | a replaced host wakes and reports what its old worker said                | 11     | none   |
 | an old worker commits after its lock was lost                             | 10     | none   |
+| worker killed with two messages waiting for it                            | 1      | none   |
 | a worker that no lease names still runs when a host opens the chat        | 10     | none   |
 | the lease ran out while its host still runs, then after it died           | 9      | none   |
 | the machine that owns the chat cannot be reached                          | 10     | none   |
@@ -65,9 +66,9 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 
 Some of these depend on timing. In this run:
 
-- host killed in the middle of an answer, after 150 characters. Shown 220 characters, saved 392.
-- host quit in the middle of an answer, after 150 characters. Shown 212 characters, saved 248.
-- host quit in the middle of an answer, after 400 characters. Shown 468 characters, saved 468.
-- host quit in the middle of an answer, after 700 characters. Shown 712 characters, saved 752.
+- host killed in the middle of an answer, after 150 characters. Shown 208 characters, saved 424.
+- host quit in the middle of an answer, after 150 characters. Shown 212 characters, saved 244.
+- host quit in the middle of an answer, after 400 characters. Shown 476 characters, saved 476.
+- host quit in the middle of an answer, after 700 characters. Shown 708 characters, saved 748.
 - two hosts send to one chat at the same moment. Taken: the message from-a.
 - two hosts send at the same moment while no worker runs. Taken: the message from-a and the message from-b.

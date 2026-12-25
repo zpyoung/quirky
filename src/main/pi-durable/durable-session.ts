@@ -49,6 +49,7 @@ import { piDurableOwnerEnvironment, type PiDurableHostIdentity } from './durable
 const EXIT_DRAIN_MS = 2_000
 const STOP_TIMEOUT_MS = 5_000
 const LAST_WORDS_MS = 2_000
+const EXIT_SEEN_MS = 10_000
 
 export type PiDurableSessionDeps = {
   profile: PiDurableAgentProfile
@@ -237,6 +238,9 @@ export class PiDurableSession {
     } catch (error) {
       // It may have been saved before the answer was lost. The next open asks what was.
       this.unknownSends.add(clientMessageId)
+      if (this.connection.closed) {
+        await this.exitSeen()
+      }
       return { state: 'unknown', reason: asError(error).message }
     } finally {
       this.heldSends.delete(clientMessageId)
@@ -289,6 +293,11 @@ export class PiDurableSession {
   /** Resolves once this child's exit is in the journal and with the host. */
   whenExited(): Promise<void> {
     return this.exited.promise
+  }
+
+  /** The output of a dead worker ends first, and the host gives it messages until its exit. */
+  exitSeen(): Promise<void> {
+    return withTimeout(this.exited.promise, EXIT_SEEN_MS, undefined)
   }
 
   async retire(): Promise<void> {
