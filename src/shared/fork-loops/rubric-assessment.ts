@@ -5,6 +5,7 @@ import type {
 } from '../../packages/plugin-sdk/objective-comparison'
 
 const RUBRIC_CRITERION_LIMIT = 20
+export const RUBRIC_LEVEL_LIMIT = 6
 export const RUBRIC_QUOTE_MIN_CHARS = 12
 const RATIONALE_MAX_CHARS = 500
 
@@ -24,7 +25,7 @@ function isUnique(values: readonly unknown[]): boolean {
 
 /** `test-report` is only output of a command the host ran, never a file a worker wrote. */
 export const RubricEvidenceKindSchema = z.enum(['text', 'diff', 'test-report', 'screenshot'])
-type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
+export type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
 
 const RubricCriterionSchema = z
   .object({
@@ -36,7 +37,7 @@ const RubricCriterionSchema = z
     anchors: z
       .array(z.object({ score: z.number().int(), observable: boundedText(1000) }).strict())
       .min(2)
-      .max(6)
+      .max(RUBRIC_LEVEL_LIMIT)
       .refine((anchors) =>
         anchors.every(({ score }, index) => score > (anchors[index - 1]?.score ?? -Infinity))
       ),

@@ -6,9 +6,7 @@ import {
   AdaptiveLoopConfigSchema,
   tradeoffMetrics
 } from '../../../../shared/fork-loops/adaptive-objective'
-import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
-import type { RubricCriterion } from '../../../../shared/fork-loops/rubric-assessment'
 import {
   agentPlanDraftFrom,
   createAgentPlanDraft,
@@ -17,26 +15,9 @@ import {
 } from './agent-plan-draft'
 import { createRaceDraft, raceDraftFrom, type RaceDraft, type RaceFieldError } from './race-draft'
 import { recoveryDraftFrom, type RecoveryChoice } from './recovery-choice'
+import { rubricDraftOf, type RubricDraft } from './rubric-draft'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
-export type RubricCriterionRole = RubricCriterion['role']
-export type RubricEvidenceSource = 'text' | 'diff' | 'test-report'
-
-export type RubricCriterionDraft = {
-  key: string
-  name: string
-  role: RubricCriterionRole
-  passes: string
-  fails: string
-  source: RubricEvidenceSource
-  path: string
-}
-
-/** `stored` is a rubric the form can't express, so it's kept as it is or removed. */
-export type RubricDraft =
-  | { kind: 'none' }
-  | { kind: 'criteria'; criteria: RubricCriterionDraft[] }
-  | { kind: 'stored'; rubric: LoopRubric }
 
 /** One more number to compare results on; `key` is its id once it was saved. */
 export type TradeoffDraft = {
@@ -110,6 +91,7 @@ export type AdaptiveFieldError =
   | 'recoverySamples'
   | 'rubric'
   | 'rubricChecks'
+  | 'rubricTooLarge'
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'
   | 'goal'
@@ -172,60 +154,6 @@ function lineCommands(entries: readonly { probe: { kind: string; command?: strin
 
 export function isLineCommand(command: string): boolean {
   return command !== '' && command === command.trim() && !command.includes('\n')
-}
-
-function criterionDraft(
-  rubric: LoopRubric,
-  criterion: RubricCriterion
-): RubricCriterionDraft | null {
-  const { anchors, evidence, id, name, passAt, role } = criterion
-  const [source] = evidence
-  const [fails, passes] = anchors
-  const artifacts = rubric.artifacts.filter(
-    ({ id: artifactId, kind }) =>
-      kind === source && (criterion.artifacts?.includes(artifactId) ?? true)
-  )
-  const [artifact] = artifacts
-  if (
-    anchors.length !== 2 ||
-    evidence.length !== 1 ||
-    artifacts.length !== 1 ||
-    source === 'screenshot' ||
-    source === undefined ||
-    fails === undefined ||
-    passes?.score !== passAt ||
-    artifact === undefined
-  ) {
-    return null
-  }
-  return {
-    key: id,
-    name,
-    role,
-    passes: passes.observable,
-    fails: fails.observable,
-    source,
-    path: 'path' in artifact ? artifact.path : ''
-  }
-}
-
-/** The rubric as the form shows it, or whole when the form would lose something it says. */
-export function rubricDraftOf(
-  rubric: LoopRubric | undefined,
-  comparesVersions: boolean
-): RubricDraft {
-  if (!rubric) {
-    return { kind: 'none' }
-  }
-  const { criteria, minimumScored } = rubric.rubric
-  const drafts = criteria.flatMap((criterion) => criterionDraft(rubric, criterion) ?? [])
-  const isPlain =
-    drafts.length === criteria.length &&
-    minimumScored === criteria.filter(({ role }) => role === 'scored').length &&
-    rubric.requirements === undefined &&
-    rubric.maxSamples === 1 &&
-    rubric.pairwise === comparesVersions
-  return isPlain ? { kind: 'criteria', criteria: drafts } : { kind: 'stored', rubric }
 }
 
 /** Reads a goal this version can edit; null when a newer Quirky wrote something it doesn't know. */
@@ -296,7 +224,7 @@ export function adaptiveDraftFrom(
       checks: [...new Set(lineCommands(commands))].join('\n'),
       checksOnClaim: commands.length > 0 && commands.every(({ runWhen }) => runWhen === 'on-claim'),
       judgedCondition: judged[0] ?? '',
-      rubric: rubricDraftOf(rubric[0], false)
+      rubric: rubricDraftOf(rubric[0])
     }
   }
   const { metric } = objective
@@ -315,7 +243,7 @@ export function adaptiveDraftFrom(
         target: text(objective.target),
         tradeoffs: tradeoffDraftsOf(objective),
         resultOrder: objective.tradeoffs?.order ?? null,
-        rubric: rubricDraftOf(objective.comparison, true)
+        rubric: rubricDraftOf(objective.comparison)
       }
     : {
         ...measured,

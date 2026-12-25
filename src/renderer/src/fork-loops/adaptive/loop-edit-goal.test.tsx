@@ -10,6 +10,7 @@ import {
   makeAdaptiveLoop,
   raceOf
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
+import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import { tradeoffObjective } from '../../../../shared/fork-loops/loop-result-comparison.test-fixture'
 import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
 import type {
@@ -227,6 +228,70 @@ describe('editing the goal of a loop', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({
       adaptive: { objective: { signals }, constraints: [{ probe: { command: 'pnpm lint' } }] }
     })
+  })
+
+  it('edits one word of a rubric from a file and sends the rest as the file had it', () => {
+    const rubric: LoopRubric = {
+      rubric: {
+        version: 1,
+        id: 'brief',
+        revision: 2,
+        criteria: [
+          {
+            id: 'sources',
+            name: 'Sources',
+            role: 'scored',
+            anchors: [0, 5, 10].map((score) => ({ score, observable: `Looks like ${score}` })),
+            passAt: 5,
+            evidence: ['diff', 'text']
+          },
+          {
+            id: 'tone',
+            name: 'Tone',
+            role: 'scored',
+            anchors: [0, 1].map((score) => ({ score, observable: `Sounds like ${score}` })),
+            passAt: 1,
+            evidence: ['text']
+          }
+        ],
+        minimumScored: 1
+      },
+      requirements: 'Explain the outage',
+      artifacts: [
+        { id: 'changes', kind: 'diff' },
+        { id: 'brief', kind: 'text', path: 'brief.md' }
+      ],
+      maxSamples: 3,
+      pairwise: false
+    }
+    const [check] = completeObjective.signals
+    const signal = { ...check, id: 'quality', probe: { kind: 'rubric' as const, rubric } }
+    const onSave = renderForm(
+      makeAdaptiveLoop({ ...completeObjective, signals: [signal] }, null, {
+        worktreeId: 'repo::/work'
+      })
+    )
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    const tone = screen.getByRole('group', { name: 'Criterion 2' })
+    fireEvent.change(within(tone).getByLabelText('What is judged'), { target: { value: 'Voice' } })
+    save()
+    const [sources, voice] = rubric.rubric.criteria
+    expect(onSave.mock.calls[0][0]).toHaveProperty('adaptive.objective.signals', [
+      {
+        ...signal,
+        probe: {
+          kind: 'rubric',
+          rubric: {
+            ...rubric,
+            rubric: {
+              ...rubric.rubric,
+              revision: 3,
+              criteria: [sources, { ...voice, name: 'Voice' }]
+            }
+          }
+        }
+      }
+    ])
   })
 
   it('still renames a stored loop whose evaluator a new goal could not have', () => {
