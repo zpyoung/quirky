@@ -111,7 +111,7 @@ async function setup() {
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
   const scopes = new FakeWorkstreamsProvider()
   const context = (invocation: Context['invocation']): Context =>
-    // SAFETY: the Pipelines tools use only these context ports.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Pipelines tools use only these context ports.
     ({
       invocation,
       profile: { directory: async () => ({ path: directory, generation: GENERATION }) },
@@ -179,13 +179,13 @@ async function setup() {
         caller
       )
   }
-  // SAFETY: these RPC handlers only use the action ports implemented by this host fixture.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these RPC handlers only use the action ports implemented by this host fixture.
   setPluginServiceForRpc(plugins as PluginService)
   const harness = createGateHarness(userTurn('Make the Feature pipeline in Shop run the tests'), {
     holdForYou: (input) => holdForYou(host.registry, input)
   })
   cleanups.push(() => harness.stores.database.close())
-  // SAFETY: action handlers use only the transport caller and never access the runtime.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: action handlers use only the transport caller and never access the runtime.
   const rpcContext = { caller: { kind: 'avatar', sessionId: SESSION_ID } } as RpcContext
   for (const name of ['plugins.listActions', 'plugins.runAction']) {
     const method = eraseRpcMethods(PLUGIN_METHODS).find((entry) => entry.name === name)
