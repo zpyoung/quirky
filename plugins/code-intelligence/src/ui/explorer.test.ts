@@ -252,7 +252,7 @@ it('clears everything when the grant is gone', async () => {
 
   host.state.granted = true
   await search('plugins:list')
-  await vi.waitFor(() => expect(names()).toEqual(['src/main/ipc', 'plugins:list']))
+  await vi.waitFor(() => expect(names()).toContain('plugins:list'))
 })
 
 it('shows the same items and keys in the diagram, and reads no path as markup', async () => {

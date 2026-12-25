@@ -367,8 +367,8 @@ function showQuery(query, { contextId = null, place = null } = {}) {
 
 function search() {
   if (!state.key) {
-    // Nothing is open after a lost connection or before a grant, and either can be back.
-    void start().then(() => state.key && search())
+    // The connection or a grant can be back, perhaps for another project than the question is about.
+    void start()
     return
   }
   const query = queryFrom(question.value)
