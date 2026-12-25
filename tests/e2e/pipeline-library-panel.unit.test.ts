@@ -40,9 +40,7 @@ const definition = z.object({
 
 type Send = Context['requests']['send']
 
-async function open(
-  send: Send = async () => ({ available: false, reason: 'not_enabled' })
-) {
+async function open(send: Send = async () => ({ available: false, reason: 'not_enabled' })) {
   const directory = mkdtempSync(join(tmpdir(), 'pipeline-library-panel-'))
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
   // SAFETY: the library commands use only these host capabilities.
