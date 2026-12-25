@@ -4,6 +4,7 @@ import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
+import type { MobileDecisionHost } from './decisions/mobile-decision-host-context'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -67,6 +68,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     imagePreviewsByMessageId: Record<string, string[]>
     /** The owner's consult and debate calls, acting on the lead chat; null where the host serves none. */
     consultActions: MobileConsultActions | null
+    /** How this chat's decision cards are answered; null until the tab's session is known. */
+    decisions: MobileDecisionHost | null
     messageAgent: string | null
     pickMessageAgent: (agent: string | null) => void
     /** Moves this chat to another harness against the fence the transcript last read. */

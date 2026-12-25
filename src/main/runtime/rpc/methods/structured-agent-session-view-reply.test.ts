@@ -167,13 +167,21 @@ describe('one answer wins', () => {
     expect(await answersInChat()).toEqual({ messages: 1, cards: 0, answered: 1 })
   })
 
+  const RETITLE = { patch: { ops: [{ op: 'replace', path: '/title', value: 'x' }] } }
+
   it.each([
-    ['patch', { patch: { ops: [{ op: 'replace', path: '/title', value: 'x' }] } }, 'stale-version'],
-    ['close', {}, 'closed']
+    ['idle', 'patch', RETITLE, 'stale-version'],
+    ['idle', 'close', {}, 'closed'],
+    // the message would wait as a card, which the same transaction holds
+    ['working', 'patch', RETITLE, 'stale-version'],
+    ['working', 'close', {}, 'closed']
   ] as const)(
-    'or none does, when a %s lands between the check and the write',
-    async (verb, fields, reason) => {
+    'or none does in an %s chat, when a %s lands between the check and the write',
+    async (chat, verb, fields, reason) => {
       const viewId = await openView(DECISION)
+      if (chat === 'working') {
+        await rig.workingSend()
+      }
       const accept = JournalViewReplyAcceptor.prototype.accept
       vi.spyOn(JournalViewReplyAcceptor.prototype, 'accept').mockImplementationOnce(async function (
         this: JournalViewReplyAcceptor,

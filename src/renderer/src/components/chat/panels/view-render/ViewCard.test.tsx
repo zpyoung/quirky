@@ -43,10 +43,10 @@ describe('image nodes', () => {
 })
 
 describe('controls', () => {
-  it('render disabled with a visible hint', () => {
+  it('are off in a card with no chat to answer, which says what to do instead', () => {
     card({ type: 'button', props: { label: 'Ship it', action: 'ship' } })
     expect(screen.getByRole('button', { name: 'Ship it' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText("Answering from the panel isn't available yet")).toBeTruthy()
+    expect(screen.getByText("This card can't take an answer. Reply in a message.")).toBeTruthy()
   })
 })
 

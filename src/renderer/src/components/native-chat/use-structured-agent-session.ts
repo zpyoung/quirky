@@ -393,6 +393,8 @@ export function useStructuredAgentSession(args: {
     }),
     stopPressed: stopControl.pressed,
     queuedMessages: queuedController,
+    /** The host's queued cards as published, before this pane's own sends join them. */
+    publishedQueuedMessages: transportState.queuedMessages,
     /** The runtime fence the queued list was read under; null until the host publishes one. */
     fence: transportState.fence,
     /** A send made now while the agent works is held as a queued card: the host queues, and this

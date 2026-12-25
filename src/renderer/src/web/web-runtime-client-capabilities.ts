@@ -1,3 +1,4 @@
+import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from '../../../shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../shared/agent-session-current-requests-capability'
 import {
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
@@ -63,5 +64,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a chat row shows as Chat with its engine as detail.
   CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
-  AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY
+  AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
+  // Same renderer as the desktop: it draws a decision card's buttons and fields itself.
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
 ] as const

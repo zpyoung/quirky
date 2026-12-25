@@ -1,5 +1,5 @@
 import { ChatMarkdown } from '../../markdown'
-import { asString, type NodeProps } from './view-prop-readers'
+import { asString, type NodeProps } from '../../../../../../shared/view-spec/view-prop-readers'
 import { useViewRuntime } from './view-runtime'
 
 /** A fence long enough that nothing inside the Mermaid source can close it early. */

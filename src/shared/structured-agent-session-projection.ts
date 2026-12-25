@@ -42,7 +42,7 @@ import { structuredAgentSessionStatusStartedAt } from './structured-agent-sessio
 import { structuredAgentSessionProseQuestionItem } from './structured-agent-session-prose-question'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
 import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
-import { readStoredViewInteraction } from './view-spec/view-interaction-record'
+import { viewInteractionText } from './view-spec/view-interaction-record'
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
 import { skillUseItemDowngradeText } from './agent-session-skill-use-item'
 import { mentionItemDowngradeText } from './agent-session-mention-item'
@@ -113,7 +113,7 @@ function v1ChatItemText(body: AgentJournalItemBody): string | null {
       return `${count} ${count === 1 ? 'file' : 'files'} changed\n${names}`.trim()
     }
     case 'visual': {
-      const decision = readStoredViewInteraction(body.interaction)?.text
+      const decision = viewInteractionText(body.interaction)
       const summary = `Visual${body.title ? `: ${body.title}` : ''}. Open on desktop.`
       return decision ? `${summary}\n${decision}` : summary
     }
