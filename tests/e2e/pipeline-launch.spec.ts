@@ -264,8 +264,10 @@ export default definePlugin({ prepare(registry) {
       // A theme change reloads the panel, which closes the opened run, and it can do so after a click.
       const recheck = frame.getByText(/^Checked again for Simplify/)
       await expect(async () => {
-        await frame.getByRole('tab', { name: 'Run History' }).click({ timeout: 2_000 })
-        await frame.getByRole('button', { name: /Feature · stopped/ }).click({ timeout: 2_000 })
+        await frame.getByRole('tab', { name: 'Run History' }).dispatchEvent('click')
+        await frame
+          .getByRole('button', { name: /Feature · stopped/ })
+          .dispatchEvent('click', undefined, { timeout: 5_000 })
         await expect(recheck).toBeVisible({ timeout: 2_000 })
       }).toPass({ timeout: 30_000 })
       await recheck.scrollIntoViewIfNeeded()

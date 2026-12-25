@@ -4,6 +4,7 @@
  * approves the run. A finding never changes the verdict, and an erased run leaves nothing behind.
  */
 
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
 import {
@@ -76,7 +77,12 @@ const { run: RUN, spans: SPANS } = RECORDED_RUNS.duplicated
 const SEND = "  await runtime.sendTerminalAgentPrompt('tidy')\n"
 const GUARD = "  if (runtime.hasReceived('tidy')) {\n    return\n  }\n"
 
-const FINDING = `Operation loop-1:2 completed 2 times in run ${RUN} · loop-recovery (ci). The spans don't show whether each one had the effect.`
+/** An operation as the plugin shows it: the start of the digest that its README describes. */
+const shownOperation = (project: string, operation: string) =>
+  createHash('sha256')
+    .update(JSON.stringify(['operation', 'local', project, operation]))
+    .digest('hex')
+    .slice(0, 7)
 const REVIEW_LINE = `Recorded run ${RUN} (ci) says it used the new version. In it, sendAgentPrompt completed 2 times for one operation; the spans don’t show whether each one had the effect. ${ONCE} “${TITLE}” expects once. This is one occurrence, not a verdict.`
 const NO_RUN = 'No recorded run of this workspace can be compared.'
 const SHOW_RUN = `Show recorded path of run ${RUN}`
@@ -111,13 +117,18 @@ async function createLoopRepo(): Promise<TurnChangesRepo> {
 
 /** Exactly one finding, with the operation that was only tried again kept apart from it. */
 async function expectOneFinding(frame: FrameLocator) {
+  const project = await frame.locator('#scope').inputValue()
+  const retried = shownOperation(project, 'loop-1:1')
   const otherwise = saysOfRuns(frame, 'Observed otherwise')
-  await expect(otherwise).toContainText(FINDING, { timeout: 30_000 })
+  await expect(otherwise).toContainText(
+    `Operation ${shownOperation(project, 'loop-1:2')} completed 2 times in run ${RUN} · loop-recovery (ci). The spans don't show whether each one had the effect.`,
+    { timeout: 30_000 }
+  )
   await expect(otherwise).toContainText("This is one occurrence. It isn't a verdict.")
-  await expect(otherwise).not.toContainText('loop-1:1')
+  await expect(otherwise).not.toContainText(retried)
   await expect(buttonOf(frame, SHOW_RUN)).toHaveCount(1)
   await expect(saysOfRuns(frame, 'Tried again')).toContainText(
-    'Operation loop-1:1 failed and then completed'
+    `Operation ${retried} failed and then completed`
   )
   await expect(hintsOf(frame)).toContainText('Scenarios that recorded runs disagree with: 1')
 }

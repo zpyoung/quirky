@@ -889,7 +889,8 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
 [`find_behavior_drift`](#where-runs-disagree) finds in runs of the versions on the screen, and no verdict:
 
 - **Observed otherwise** has one operation that completed more than once in one run, with the run, the commit it
-  says it used and each attempt. **Show source** opens the function as that run had it, and **Show recorded path**
+  says it used and each attempt. The operation is named by the start of its [digest](#recorded-spans), because its ID isn't
+  stored. **Show source** opens the function as that run had it, and **Show recorded path**
   draws the [path](#a-recorded-path) from the index of that commit, also when another one is open.
 - **Tried again** has attempts that failed before one completed, and **Not known** says what leaves the question open.
 - **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement. Runs of
