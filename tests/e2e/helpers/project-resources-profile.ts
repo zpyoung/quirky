@@ -30,7 +30,8 @@ export async function seedProfile(
   userDataDir: string,
   base: string,
   repository: string,
-  otherPlugins: string[] = []
+  otherPlugins: string[] = [],
+  otherRepos: { id: string; path: string; displayName: string }[] = []
 ) {
   const directory = await realpath(userDataDir)
   const now = Date.now()
@@ -74,14 +75,9 @@ export async function seedProfile(
     JSON.stringify({
       ...profile,
       repos: [
-        {
-          id: 'release-app',
-          path: repository,
-          displayName: 'Release app',
-          badgeColor: 'blue',
-          addedAt: 1
-        }
-      ],
+        { id: 'release-app', path: repository, displayName: 'Release app' },
+        ...otherRepos
+      ].map((repo) => ({ ...repo, badgeColor: 'blue', addedAt: 1 })),
       projectGroups: [group],
       folderWorkspaces: [workspace],
       settings: { ...profile.settings, pluginSystemEnabled: true, devPluginPaths }
