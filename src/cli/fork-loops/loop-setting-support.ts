@@ -8,6 +8,7 @@ import {
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
+  LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
@@ -40,7 +41,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_RACES_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't race approaches. Update Quirky on the host, or retry without --race.",
   [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out."
+    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out.",
+  [LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't ask before a fresh session. Update Quirky on the host, or retry without --ask-before-reset."
 }
 
 /** Refuses settings that the host would reject or drop. */

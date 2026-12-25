@@ -32,7 +32,7 @@ import { rubricOf } from './loop-rubric.test-support'
 import { LoopRaceStore } from './loop-race-store'
 import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
-import { LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
+import { LOOP_RACE_RECORDS_SCHEMA_SQL, LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -668,12 +668,20 @@ describe('adaptive objectives', () => {
   it('keeps a budget, a checkpoint policy and races out of the config an older build reads', () => {
     const budget = { required: ['time' as const], maxResets: 2 }
     const checkpoints = { version: 1, explorationIterations: 2, recovery: 'ask' } as const
+    const race = raceOf(3)
     store.insertLoop(
-      loopInput('a', { config: { ...config, budget, checkpoints, race: raceOf(3) } })
+      loopInput('a', { config: { ...config, budget, checkpoints, race, resetApproval: 'ask' } })
     )
-    expect(store.getLoop('a')?.config).toMatchObject({ budget, checkpoints, race: raceOf(3) })
+    expect(store.getLoop('a')?.config).toMatchObject({
+      budget,
+      checkpoints,
+      race,
+      resetApproval: 'ask'
+    })
     const readRow = () => database.connection().prepare('SELECT config_json FROM loops').get()
-    expect(JSON.stringify(readRow())).not.toMatch(/maxResets|explorationIterations|approaches/)
+    expect(JSON.stringify(readRow())).not.toMatch(
+      /maxResets|explorationIterations|approaches|resetApproval/
+    )
     expect(store.updateLoop('a', { config }).config).toEqual(config)
   })
 
@@ -731,7 +739,8 @@ describe('adaptive objectives', () => {
         LOOP_HANDOFF_SCHEMA_SQL,
         LOOP_REFEREE_SCHEMA_SQL,
         LOOP_AGENT_PLAN_SCHEMA_SQL,
-        LOOP_RACE_SCHEMA_SQL
+        LOOP_RACE_SCHEMA_SQL,
+        LOOP_RACE_RECORDS_SCHEMA_SQL
       ]
       steps.slice(0, version).forEach((sql) => old.exec(sql))
       old.pragma(`user_version = ${version}`)
@@ -754,7 +763,7 @@ describe('adaptive objectives', () => {
     }
   }
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])(
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       upgradeFrom(
@@ -778,7 +787,8 @@ describe('adaptive objectives', () => {
             referee: { version: 1, mode: 'advise' },
             flowQueries: true,
             agents: TWO_AGENTS,
-            race: raceOf(2)
+            race: raceOf(2),
+            resetApproval: 'ask'
           } as const
           expect(
             loops.updateLoop('old', { config: { ...config, ...added }, flowBaseline: 'start' })

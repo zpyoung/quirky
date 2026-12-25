@@ -28,3 +28,5 @@ export const LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY = 'loops.agent-rotation.v1'
  * rejects the key.
  */
 export const LOOPS_RACES_RUNTIME_CAPABILITY = 'loops.races.v1' as const
+/** The host asks before a fresh session under `config.resetApproval`; older hosts reject the key. */
+export const LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY = 'loops.reset-approval.v1' as const

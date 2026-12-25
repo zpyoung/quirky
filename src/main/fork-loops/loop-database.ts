@@ -57,6 +57,7 @@ import {
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
 import { LOOP_RACE_RECORDS_SCHEMA_SQL, LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
+import { LOOP_RESET_APPROVAL_SCHEMA_SQL } from './loop-reset-approval-schema'
 import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 
 /** One step per version, in order; an entry's place is its version. */
@@ -71,7 +72,8 @@ const LOOP_MIGRATIONS = [
   LOOP_REFEREE_SCHEMA_SQL,
   LOOP_AGENT_PLAN_SCHEMA_SQL,
   LOOP_RACE_SCHEMA_SQL,
-  LOOP_RACE_RECORDS_SCHEMA_SQL
+  LOOP_RACE_RECORDS_SCHEMA_SQL,
+  LOOP_RESET_APPROVAL_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000

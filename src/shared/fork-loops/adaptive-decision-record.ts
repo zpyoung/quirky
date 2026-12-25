@@ -80,6 +80,7 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
     referee: _referee,
     agents: _agents,
     race: _race,
+    resetApproval: _resetApproval,
     ...loop
   } = input.loop
   return {

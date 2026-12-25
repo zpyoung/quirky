@@ -21,6 +21,7 @@ export function encodeConfig({
   flowQueries: _flowQueries,
   agents: _agents,
   race: _race,
+  resetApproval: _resetApproval,
   ...config
 }: LoopConfig): string {
   return JSON.stringify(config)

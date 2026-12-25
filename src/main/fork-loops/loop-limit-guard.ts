@@ -75,7 +75,8 @@ export function assertMayEditLoop(
   const loosens =
     addsIterations ||
     loopLimitRelaxations(loop.config, after).length > 0 ||
-    agentPlanRelaxations(loop.config.agents, after.agents).length > 0
+    agentPlanRelaxations(loop.config.agents, after.agents).length > 0 ||
+    (isAdaptive && loop.config.resetApproval !== undefined && !after.resetApproval)
   if (loosens || (isAdaptive && args.isEdit)) {
     assertNotOwnAgent(args)
   }

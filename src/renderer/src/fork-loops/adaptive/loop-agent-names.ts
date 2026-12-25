@@ -57,16 +57,3 @@ export function changeAgentNames(
     to: nameOf(to, of(to).find(({ startedAt }) => startedAt >= at) ?? of(to).at(-1))
   }
 }
-
-/** Who made an attempt: the last session that had come up by the time it ended, or null. */
-export function attemptSession(
-  { time }: { time: { endedAt: number } },
-  sessions: readonly LoopAgentSessionView[]
-): LoopAgentSessionView | null {
-  return (
-    sessions.findLast(
-      ({ state, startedAt }) =>
-        state !== 'starting' && state !== 'failed' && startedAt <= time.endedAt
-    ) ?? null
-  )
-}

@@ -1,6 +1,7 @@
 import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
 import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
+import { RESET_APPROVAL_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-reset-approval'
 import {
   LoopConfigSchema,
   type LoopConfig,
@@ -18,6 +19,7 @@ export function editedLoopConfig(
     checkpoints = current.checkpoints,
     handoff = current.handoff,
     referee = current.referee,
+    resetApproval = current.resetApproval,
     flowQueries = current.flowQueries
   } = patch
   const {
@@ -30,6 +32,9 @@ export function editedLoopConfig(
   }
   if (patch.referee && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', REFEREE_NEEDS_OBJECTIVE)
+  }
+  if (patch.resetApproval && !adaptive) {
+    throw new LoopStoreError('loop_invalid_transition', RESET_APPROVAL_NEEDS_OBJECTIVE)
   }
   if (patch.race && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', RACE_NEEDS_ADAPTIVE)
@@ -44,6 +49,7 @@ export function editedLoopConfig(
     referee: (adaptive && referee) || undefined,
     agents: agents ?? undefined,
     race: race ?? undefined,
+    resetApproval: (adaptive && resetApproval) || undefined,
     // off is stored as absent, so turning off what is already off changes nothing
     flowQueries: flowQueries || undefined
   })

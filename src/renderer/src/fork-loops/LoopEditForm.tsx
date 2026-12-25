@@ -75,7 +75,7 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
 /** Flow queries aren't shown. A checkpoint policy is saved only when trade-offs need another one. */
-type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'flowQueries'>
+type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'flowQueries' | 'resetApproval'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
 const EDITED_CONFIG: Record<EditedKey, true> = {

@@ -9,6 +9,7 @@ import {
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
+  LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
 import type { LoopAgentPlan } from './loop-agent-plan'
@@ -39,6 +40,9 @@ it('names what an older host lacks before it gets settings it would refuse', () 
   expect(missingLoopSettingCapability(settings, known)).toBeNull()
   expect(missingLoopSettingCapability({ race: raceOf(2) }, known)).toBe(
     LOOPS_RACES_RUNTIME_CAPABILITY
+  )
+  expect(missingLoopSettingCapability({ resetApproval: 'ask' }, known)).toBe(
+    LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY
   )
   // removing the policy sends the key as well
   expect(missingLoopSettingCapability({ checkpoints: null }, [])).toBe(

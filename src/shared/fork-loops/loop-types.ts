@@ -16,6 +16,7 @@ import { LoopRaceConfigSchema, RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 import { LoopHandoffConfigSchema } from './loop-handoff'
 import { LoopRefereeConfigSchema, REFEREE_NEEDS_OBJECTIVE } from './loop-referee'
+import { LoopResetApprovalSchema, RESET_APPROVAL_NEEDS_OBJECTIVE } from './loop-reset-approval'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -101,7 +102,9 @@ export const LoopConfigSchema = z
     /** Adaptive loops only: other approaches, other agents and an independent critic. */
     agents: LoopAgentPlanSchema.optional(),
     /** Adaptive loops only. Absent, the loop never races approaches. */
-    race: LoopRaceConfigSchema.optional()
+    race: LoopRaceConfigSchema.optional(),
+    /** Adaptive loops only. Absent, the host starts a fresh session for stuck work without asking. */
+    resetApproval: LoopResetApprovalSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -315,6 +318,10 @@ export const LoopCreateInputSchema = z
     message: RACE_NEEDS_ADAPTIVE,
     path: ['config', 'race']
   })
+  .refine(({ config }) => !config.resetApproval || config.adaptive !== undefined, {
+    message: RESET_APPROVAL_NEEDS_OBJECTIVE,
+    path: ['config', 'resetApproval']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -484,7 +491,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null leaves the loop to its own agent alone. */
     agents: LoopAgentPlanSchema.nullable().optional(),
     /** Null stops racing. */
-    race: LoopRaceConfigSchema.nullable().optional()
+    race: LoopRaceConfigSchema.nullable().optional(),
+    /** Null lets the host start fresh sessions without asking. */
+    resetApproval: LoopResetApprovalSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>
