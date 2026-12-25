@@ -349,10 +349,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   }
 
   /** Mercury's record of a chat's sends; it reads the profile's recorded sessions after they
-   *  reconciled, and starts no chat. Undefined when the profile can't be asked. */
+   *  reconciled, and starts no chat. A fenced chat's own record never settles again, so it isn't
+   *  read. Undefined when the profile can't be asked. */
   async admissions(sessionId: string): Promise<MercuryStoredAdmission[] | undefined> {
     const live = this.sessions.get(sessionId)
-    if (live && !live.closed) {
+    if (live && !live.closed && !live.chat.isFenced) {
       return live.chat.admissions()
     }
     const session = this.deps.resolveSession(sessionId)
@@ -368,6 +369,9 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
     const live = this.live(input.sessionId)
+    if (live.chat.isFenced) {
+      return { cancelled: false, refusal: {} }
+    }
     const turnId = input.resolveLiveTurnId
       ? input.resolveLiveTurnId()
       : (live.lane?.openTurnId ?? null)
@@ -422,6 +426,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   holdsLiveProviderProcess(sessionId: string, acquisitionGeneration: string): boolean {
     const live = this.sessions.get(sessionId)
     return live?.generation === acquisitionGeneration && !live.closed
+  }
+
+  /** Stopping the profile fences its chats for good; only a new acquisition opens another. */
+  providerChildSuperseded(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.chat.isFenced === true
   }
 
   /** Every chat on a profile shares its owner, so ending one chat never signals that process. */

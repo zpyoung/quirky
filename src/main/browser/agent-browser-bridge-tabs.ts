@@ -30,6 +30,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
   protected pointAgentAt(webContentsId: number, worktreeId?: string): void {
     for (const key of routingKeys(worktreeId)) {
       this.setRoutedWebContentsId(key, webContentsId)
+      this.displacedRoutes.delete(key)
     }
     // Mark the new tab now, or a person's pick before the agent's next command would take it.
     const browserPageId = this.resolveTabIdSafe(webContentsId)
@@ -44,13 +45,67 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
   // A person's pick never pulls an agent off the tab it is driving; it applies once that tab goes idle.
   private selectForPerson(webContentsId: number, worktreeId?: string): void {
     for (const key of routingKeys(worktreeId)) {
-      const current = this.routedWebContentsId(key)
-      if (current !== null && current !== webContentsId && this.isAgentUsingTab(current)) {
-        this.heldPersonSelections.set(key, webContentsId)
-      } else {
-        this.setRoutedWebContentsId(key, webContentsId)
-        this.heldPersonSelections.delete(key)
+      this.displacedRoutes.delete(key)
+      this.selectRouteForPerson(key, webContentsId)
+    }
+  }
+
+  private selectRouteForPerson(key: string | undefined, webContentsId: number): void {
+    const current = this.routedWebContentsId(key)
+    if (current !== null && current !== webContentsId && this.isAgentUsingTab(current)) {
+      this.heldPersonSelections.set(key, webContentsId)
+    } else {
+      this.setRoutedWebContentsId(key, webContentsId)
+      this.heldPersonSelections.delete(key)
+    }
+  }
+
+  /** Remembers the routes a page is about to lose with its guest, for `onGuestRebuilt`. */
+  protected recordDisplacedRoutes(
+    webContentsId: number,
+    browserPageId: string,
+    worktreeId: string | undefined
+  ): void {
+    // Settle a due pick first, so only a page an agent still drives comes back ahead of one.
+    this.applyHeldPersonSelections(worktreeId)
+    for (const key of routingKeys(worktreeId)) {
+      const routed = this.routedWebContentsId(key) === webContentsId
+      const heldPersonSelection = this.heldPersonSelections.get(key)
+      if (!routed && heldPersonSelection !== webContentsId) {
+        continue
       }
+      const displaced = this.displacedRoutes.get(key) ?? []
+      displaced.push({
+        browserPageId,
+        agentDriven: routed && this.isAgentUsingTab(webContentsId),
+        heldPersonSelection: routed ? heldPersonSelection : undefined
+      })
+      this.displacedRoutes.set(key, displaced)
+    }
+  }
+
+  /** A page that lost its guest has a new one: it takes back the routes nobody pointed elsewhere since. */
+  onGuestRebuilt(browserPageId: string, webContentsId: number): void {
+    let restored = false
+    for (const [key, displaced] of this.displacedRoutes) {
+      const index = displaced.findIndex((route) => route.browserPageId === browserPageId)
+      if (index === -1) {
+        continue
+      }
+      const [route] = displaced.splice(index)
+      if (route.agentDriven) {
+        this.browserManager.resumeAgentActivity(browserPageId)
+        this.setRoutedWebContentsId(key, webContentsId)
+        if (route.heldPersonSelection !== undefined) {
+          this.heldPersonSelections.set(key, route.heldPersonSelection)
+        }
+      } else {
+        this.selectRouteForPerson(key, webContentsId)
+      }
+      restored = true
+    }
+    if (restored) {
+      this.options.onTabsChanged?.(this.browserManager.getWorktreeIdForTab(browserPageId))
     }
   }
 
