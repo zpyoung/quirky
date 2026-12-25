@@ -54,7 +54,7 @@ const readAnswer = z.discriminatedUnion('found', [
     /** The agent had a tool it shouldn't have, so nothing it said counts. */
     refusal: z.object({ code: z.string(), reason: z.string() }).optional(),
     /** Its prompt never arrived, so no answer will come. */
-    undelivered: z.unknown().optional(),
+    undelivered: z.object({ operationId: z.string(), reason: z.string() }).nullish(),
     hasOtherMessages: z.boolean(),
     newestTurn: turn.nullable()
   })

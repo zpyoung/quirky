@@ -163,6 +163,17 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
     ['prompt_not_delivered', (chat) => answered(chat, CLEAN)],
     ['model_differs', (chat) => reply(chat, { model: null })],
     ['unusable_report', (chat) => reply(chat, { text: `\`\`\`\n${CLEAN}\n\`\`\`` })],
+    [
+      'prompt_not_delivered',
+      (chat) => ({
+        ...answered(chat, CLEAN),
+        undelivered: { operationId: chat.request.operationId, reason: 'It quit.' },
+        reply: null
+      })
+    ],
+    ['reply_failed', (chat) => reply(chat, { outcome: 'interrupted', isComplete: false })],
+    ['model_differs', (chat) => reply(chat, { model: chat.request.model.slice(0, -2) })],
+    ['other_messages', (chat) => reply(chat, { operationId: 'another-start' })],
     ['reply_failed', (chat) => reply(chat, { outcome: 'failed', isComplete: false })],
     ['reply_failed', (chat) => ({ ...reply(chat, { outcome: 'running' }), state: 'ended' })],
     ['unverifiable', (chat) => reply(chat, { outcome: 'unknown' })],
@@ -179,12 +190,12 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
     }
     return answers[chatHost.chats.indexOf(chat)]?.[1](chat) ?? answered(chat, CLEAN)
   })
-  chatHost.promptDelivered = (chat) =>
-    answers[chatHost.chats.indexOf(chat)]?.[0] !== 'prompt_not_delivered'
+  const atStart = answers.findIndex(([reason]) => reason === 'prompt_not_delivered')
+  chatHost.promptDelivered = (chat) => chatHost.chats.indexOf(chat) !== atStart
   const reviewId = await begin(livePlan({ repeats: answers.length / 4 }))
   await goOn(reviewId)
 
-  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 20 })
+  expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 24 })
   const ended = await reviews(reviewId)
   expect(ended.map(({ reason }) => reason).toSorted()).toEqual(
     answers.map(([reason]) => reason).toSorted()

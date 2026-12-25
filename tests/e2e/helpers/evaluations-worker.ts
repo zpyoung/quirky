@@ -105,9 +105,9 @@ export const livePlan = (changes: Record<string, unknown> = {}) => ({
   })),
   repeats: 1,
   budget: {
-    maxReviews: 20,
+    maxReviews: 24,
     minutesPerReview: 10,
-    maxSpend: { currency: 'USD', micros: '20000000' }
+    maxSpend: { currency: 'USD', micros: '24000000' }
   },
   runner: { kind: 'sessions' },
   ...changes
