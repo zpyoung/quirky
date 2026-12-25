@@ -2,7 +2,7 @@ import type { CitationCheck, CitedLines, Context, Invocation } from '@quirky/plu
 import type { ReviewNotesContext } from '@quirky/plugin-sdk'
 import { explorerCommands } from '../explorer/explorer-commands'
 import type { ExplorerContext } from '../explorer/explorer-scope'
-import { pairedWorkspaceId } from '../paired-workspace-ids'
+import { pairedWorkspaceId, pairedWorkspaceKey } from '../paired-workspace-ids'
 import type { IndexContext } from '../refresh/index-context'
 import type { indexedWorkspace } from './indexed-workspace'
 
@@ -77,11 +77,11 @@ export function reviewNotes() {
 }
 
 /** The answer a paired device gets when a window gets this one. */
-export const pairedAnswer = (answer: unknown, workspaceId: string): unknown =>
+export const pairedAnswer = (answer: unknown, workspaceId: string, directory: string): unknown =>
   JSON.parse(
     JSON.stringify(answer).replaceAll(
       JSON.stringify(workspaceId),
-      JSON.stringify(pairedWorkspaceId(workspaceId))
+      JSON.stringify(pairedWorkspaceId(workspaceId, pairedWorkspaceKey(directory)))
     )
   )
 

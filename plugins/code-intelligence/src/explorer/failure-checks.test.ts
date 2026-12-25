@@ -34,7 +34,9 @@ it('shows a phone what a window shows, and changes nothing for either', async ()
   for (const command of ['explorer.failure', 'explorer.checks']) {
     const answer = await ask(command, question)
     expect(answer).toMatchObject({ status: 'ok', generation: { id: question.generationId } })
-    expect(await paired.ask(command, question)).toEqual(pairedAnswer(answer, host.workspaceId))
+    expect(await paired.ask(command, question)).toEqual(
+      pairedAnswer(answer, host.workspaceId, workspace.directory)
+    )
   }
   expect(review.writes + paired.review.writes).toBe(0)
   expect(citations.cited).toEqual([])

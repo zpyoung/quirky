@@ -595,7 +595,8 @@ Changed or deleted source is never shown or opened. A paired device reads the sa
 and can open nothing.
 
 A worktree ID ends in a path on the host. In every answer to a paired device, `workspaceId` and
-`workspaces` hold an ID of the form `worktree:<digest>/<folder name>` instead. The panel, the tools
+`workspaces` hold an ID of the form `worktree:<digest>/<folder name>` instead. The digest is keyed with
+a secret of this host, so a device can't check a guessed path against it. The panel, the tools
 and the provider reads take that ID back, and the real one too.
 
 While it is shown, the panel asks every 15 seconds whether its project is still granted and its index

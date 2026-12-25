@@ -31,7 +31,7 @@ it('gives a window and a paired device the same recorded path, also after a rest
   restart()
   const paired = explorerCaller(workspace, 'paired-device')
   expect(await paired.ask('explorer.observed', input)).toEqual(
-    pairedAnswer(answer, host.workspaceId)
+    pairedAnswer(answer, host.workspaceId, workspace.directory)
   )
   expect(await paired.ask('explorer.evidence', { approvalId, ids })).toMatchObject({
     status: 'ok',
