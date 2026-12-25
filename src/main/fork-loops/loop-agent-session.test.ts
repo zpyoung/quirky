@@ -94,17 +94,22 @@ describe('awaitAgentReady readiness failures', () => {
     expect(read).toHaveBeenCalledWith('pty-1')
   })
 
+  const LIVE: PtyLivenessVerdict = { status: 'live', ptyIds: ['pty-1'] }
+
   it.each([
-    ['agent', 'ready'],
-    ['unknown', 'ready'],
-    ['shell', 'crashed']
+    ['live', 'agent', 'ready', LIVE],
+    ['live', 'unknown', 'ready', LIVE],
+    ['live', 'shell', 'crashed', LIVE],
+    ['not yet inventoried', 'agent', 'ready', null],
+    ['not yet inventoried', 'shell', 'crashed', null],
+    ['exited', 'unknown', 'crashed', { status: 'exited' }]
   ] as const)(
-    'reads a live pty with no ready signal at the deadline and %s in front as %s',
-    async (foreground, readiness) => {
+    'at the deadline, reads a silent agent whose pty is %s with %s in front as %s',
+    async (_pty, foreground, readiness, verdict) => {
       const clock = { now: 0 }
       const { args } = readyArgs({
         waitForTerminal: failingWait('timeout', clock),
-        getPtyLivenessVerdict: () => ({ status: 'live', ptyIds: ['pty-1'] }),
+        getPtyLivenessVerdict: () => verdict,
         readLaunchedAgentForeground: async () => foreground
       })
 

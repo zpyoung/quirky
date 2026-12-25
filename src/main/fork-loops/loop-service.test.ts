@@ -531,13 +531,15 @@ describe('LoopService first prompt to a just-launched agent', () => {
     expect(h.runtime.launchAgentTerminal).toHaveBeenCalledTimes(1)
   })
 
-  it('prompts a live agent that never signals it is ready, without relaunching it', async () => {
+  it('prompts an agent that never signals it is ready, without relaunching it', async () => {
     const h = createHarness()
     const runtime: LoopServiceRuntime = h.runtime
     runtime.waitForTerminal = async (_handle, options) => {
       h.state.clock += options?.timeoutMs ?? 0
       throw new Error('timeout')
     }
+    // no inventory has covered a pty this new
+    runtime.getPtyLivenessVerdict = () => null
 
     const { id } = await h.service.create(INPUT)
     await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))

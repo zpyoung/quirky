@@ -224,10 +224,12 @@ function ptyStatus(args: AgentReadyArgs): PtyLivenessVerdict['status'] | undefin
 
 /**
  * The verdict on an agent that gave no ready signal and shows no dialog. Some agents never signal,
- * so a live one is sent its prompt, unless a shell is in front and would run that prompt.
+ * so one is sent its prompt unless a shell is in front and would run it. No verdict is usual for a
+ * new pty, which no inventory has covered yet, so only a verdict against it is a failure.
  */
 async function silentAgentReadiness(args: AgentReadyArgs): Promise<AgentReadiness> {
-  if (!args.ptyId || ptyStatus(args) !== 'live') {
+  const status = ptyStatus(args)
+  if (!args.ptyId || status === 'exited' || status === 'unverifiable') {
     return readinessFailure(args)
   }
   const foreground = await args.runtime.readLaunchedAgentForeground?.(args.ptyId, args.agent)
