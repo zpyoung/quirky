@@ -35,7 +35,7 @@ export type LoopUsageLimitDeps = {
   now?(): number
 }
 
-function usageProviderFor(agent: string): LoopUsageProvider | null {
+export function usageProviderFor(agent: string): LoopUsageProvider | null {
   return agent === 'claude' || agent === 'codex' ? agent : null
 }
 
