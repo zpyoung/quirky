@@ -179,6 +179,26 @@ describe('suspending a running objective task', () => {
     expect(host.dispatchesOf('b')).toEqual([])
   })
 
+  it('asks about the next suspended task after the first decision was refused', async () => {
+    const host = await parallelHost([planTask('a'), planTask('c'), planTask('b')])
+    await host.run()
+    for (const taskKey of ['a', 'c']) {
+      await host.finish(taskKey, { dependencyRequest: dependencyRequest('b', ['src/b.ts']) })
+    }
+    await host.tick()
+    await host.tick()
+    await host.tick({ answer: { kind: 'skip-node', taskKey: 'b', rationale: 'Not needed' } })
+    const first = await host.run()
+    expect(first.action).toMatchObject({ kind: 'resume-suspended-task', taskKey: 'a' })
+
+    host.approve(first.action, 'rejected')
+    const second = await host.run()
+    expect(second.action).toMatchObject({ kind: 'resume-suspended-task', taskKey: 'c' })
+    host.approve(second.action)
+    await host.run()
+    expect(host.runningTasks()).toEqual(['c'])
+  })
+
   it('checks what an already applied provider left behind before it resumes the task', async () => {
     const host = await parallelHost(ABC)
     await host.run()

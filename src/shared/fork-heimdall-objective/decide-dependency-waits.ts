@@ -1,3 +1,5 @@
+import { approvalScopeForAction } from '../fork-heimdall/gate'
+import { getLatestApproval } from '../fork-heimdall/ledger-queries'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import {
@@ -14,6 +16,7 @@ import {
 import {
   dependencyWaitIsOpen,
   ObjectiveDependencyProblemSchema,
+  type ObjectiveDependencyProblem,
   type ObjectiveDependencyWait
 } from './dependency-wait-types'
 import type { ObjectiveRevisionProjection, ObjectiveWorld } from './detail-types'
@@ -88,6 +91,7 @@ function resumeDispatch(
   ) {
     return null
   }
+  const { ownerAmendedSpec, ownerAgent } = asked.action
   const failures = tries.filter(({ attempt }) => attempt.reason !== 'objective-train-paused').length
   if (failures > OBJECTIVE_INFRA_REDISPATCH_CAP) {
     return 'exhausted'
@@ -104,7 +108,9 @@ function resumeDispatch(
       depsOrchestrationIds: asked.action.depsOrchestrationIds,
       retryOf: wait.rootEvidenceKey,
       resumeOf: wait.operationId,
-      approvedContentIdentity: asked.action.approvedContentIdentity ?? asked.action.contentIdentity
+      approvedContentIdentity: asked.action.approvedContentIdentity ?? asked.action.contentIdentity,
+      ...(ownerAmendedSpec === undefined ? {} : { ownerAmendedSpec }),
+      ...(ownerAgent === undefined ? {} : { ownerAgent })
     }
   }
 }
@@ -196,32 +202,45 @@ export function scheduleSuspendedTasks(
 }
 
 /** What a suspended task needs once nothing else can be dispatched: a decision, or more time. */
-export function decideSuspendedTask({
-  snapshot,
-  ledger,
-  attempts,
-  revision
-}: DecisionInput): ObjectiveDecisionOutcome | null {
-  const revisionId = revision.id
-  const suspended = [...objectiveSuspendedTasks(snapshot.world, revisionId).values()]
-  const blocked = suspended.find(({ state }) => state === 'blocked')
-  const problem = ObjectiveDependencyProblemSchema.safeParse(blocked?.reason)
-  if (!blocked || !problem.success) {
-    return suspended[0]
+export function decideSuspendedTask(input: DecisionInput): ObjectiveDecisionOutcome | null {
+  const suspended = [...objectiveSuspendedTasks(input.snapshot.world, input.revision.id).values()]
+  const decisions = suspended.flatMap((wait) => {
+    const problem = ObjectiveDependencyProblemSchema.safeParse(wait.reason)
+    return wait.state === 'blocked' && problem.success
+      ? [blockedTaskDecision(input, wait, problem.data)]
+      : []
+  })
+  // a refused question stays open, but must not hide the next one
+  const unanswered = decisions.find(
+    ({ action }) =>
+      action !== null &&
+      getLatestApproval(input.ledger, approvalScopeForAction(action))?.decision !== 'rejected'
+  )
+  return (
+    unanswered ??
+    decisions[0] ??
+    (suspended[0]
       ? objectiveNoAction(
           'implementation',
           'task-waiting-for-dependency',
           `${suspended[0].taskKey} waits for ${suspended[0].providerTaskKey}`
         )
-      : null
-  }
+      : null)
+  )
+}
+
+function blockedTaskDecision(
+  { snapshot, ledger, attempts, revision }: DecisionInput,
+  blocked: ObjectiveDependencyWait,
+  problem: ObjectiveDependencyProblem
+): ObjectiveDecisionOutcome {
   const { disposition, retrySuffix } = objectiveApprovalHistory(
     attempts,
     ledger,
     (prior) =>
       prior.kind === 'resume-suspended-task' &&
       prior.operationId === blocked.operationId &&
-      prior.problem === problem.data
+      prior.problem === problem
   )
   if (disposition === 'in-flight' || disposition === 'indeterminate') {
     return objectiveNoAction('implementation', 'dependency-decision-in-flight', blocked.taskKey)
@@ -242,12 +261,12 @@ export function decideSuspendedTask({
       visibility: 'local',
       recovery: 'replay-safe',
       contentIdentity: snapshot.contentIdentity,
-      evidenceKey: `${blocked.operationId}:${problem.data}${retrySuffix}`,
-      revisionId,
+      evidenceKey: `${blocked.operationId}:${problem}${retrySuffix}`,
+      revisionId: revision.id,
       taskKey: blocked.taskKey,
       operationId: blocked.operationId,
       providerTaskKey: blocked.providerTaskKey,
-      problem: problem.data,
+      problem,
       requiredPaths: blocked.requiredPaths,
       requestReason: blocked.requestReason,
       approvalRequired: true

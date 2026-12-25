@@ -132,7 +132,8 @@ export async function settleDependencyWaits(args: SettlementArgs): Promise<boole
     )
     let verdict: Verdict = { state: wait.state, reason: wait.reason }
     if (cancelled) {
-      verdict = { state: 'cancelled', reason: cancelled }
+      // the wait keeps the slot and workspace until its worker can no longer write there
+      verdict = stopped ? { state: 'cancelled', reason: cancelled } : WAITING
     } else if (target) {
       // an unreadable workspace proves nothing, so the wait stays as it was
       verdict = await dependencyVerdict(

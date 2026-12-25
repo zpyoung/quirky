@@ -932,13 +932,13 @@ The worker does what it can without the other task, then adds one key to its nor
 - **Resuming.** One conditional update uses up the wake, so a restart, a second host or a repeated event
   cannot start a second worker. It needs the lease, an approved plan, an unchanged task and the applied
   provider. The new worker keeps the approval, retry count, turns and time of the task. It starts on the
-  current branch with the saved edits on top and gets a short handoff. Edits that no longer apply go
-  through `resolving-conflict`.
+  current branch with the saved edits on top and gets a short handoff. If three resumes fail to start,
+  `retry-node` uses the same wake. Edits that no longer apply go through `resolving-conflict`.
 - **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
 - **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
   and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.
-- **Plan changes.** A dropped task or a replaced plan cancels its wait. An amended task starts over
-  without the old edits. The old worktree is kept for inspection.
+- **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
+  amended task starts over without the old edits. The old worktree is kept for inspection.
 
 What the run cannot settle opens a `resume-suspended-task` escalation, even with `implement` on. It
 waits for you as a [blocked operation](#blocked-operations-who-can-move-it-forward), so you can answer

@@ -253,7 +253,7 @@ export function objectiveParallelSlotState(
   }
   // a suspended worker keeps its slot until it is known to have stopped writing
   const stoppingCount = (world.dependencyWaits ?? []).filter(
-    (wait) => wait.isolated && wait.workerStoppedAtMs === null && dependencyWaitIsOpen(wait)
+    (wait) => wait.workerStoppedAtMs === null && dependencyWaitIsOpen(wait)
   ).length
   const runningCount = (world.parallel?.runningCount ?? 0) + appendedRunningCount + stoppingCount
   return {

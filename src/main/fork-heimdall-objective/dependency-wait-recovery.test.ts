@@ -1,3 +1,5 @@
+import { renameSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import {
@@ -25,8 +27,16 @@ afterEach(async () => {
 const REQUEST_B = { dependencyRequest: dependencyRequest('b', ['src/b.ts']) }
 const B_DONE = { files: { 'src/b.ts': 'b\n' } }
 
-async function parallelHost(plan: ObjectivePlanTask[] = [planTask('a'), planTask('b')]) {
-  const host = await createDependencyWaitHost({ workspace: 'git', plan, temporaryDirectories })
+async function parallelHost(
+  plan: ObjectivePlanTask[] = [planTask('a'), planTask('b')],
+  capabilities: Parameters<typeof createDependencyWaitHost>[0]['capabilities'] = {}
+) {
+  const host = await createDependencyWaitHost({
+    workspace: 'git',
+    plan,
+    temporaryDirectories,
+    capabilities
+  })
   hosts.push(host)
   await host.run()
   return host
@@ -108,6 +118,79 @@ describe('suspended objective tasks across restarts and lost authority', () => {
     await host.finish('a', { filesModified: ['src/a.ts'] })
     await host.run()
     expect(await host.enrolledFile('src/a.ts')).toBe('half of a')
+  })
+
+  it('restores conflicting edits again when the host stops before their worker starts', async () => {
+    const host = await suspendedHost()
+    await host.finish('b', { files: { 'src/a.ts': 'from b\n', 'src/b.ts': 'b\n' } })
+    await host.tick()
+    await host.tick()
+    expect((await host.tick({ crash: true })).action).toMatchObject({ taskKey: 'a' })
+    host.restart()
+    let retry = await host.tick({ crash: true })
+    while (retry.action?.kind !== 'dispatch-node') {
+      retry = await host.tick({ crash: true })
+    }
+    host.restart()
+    await host.run()
+
+    expect(host.dispatchesOf('a')).toHaveLength(2)
+    const { target, prompt } = host.worker('a')
+    expect(prompt).toContain('CONFLICT')
+    expect(await gitText(target.workspacePath, ['show', 'HEAD:src/a.ts'])).toBe('half of a')
+  })
+
+  it("lets the owner's retry use a wake that the host could not turn into a worker", async () => {
+    const host = await resumableHost()
+    const repository = join(host.root, '.git')
+    for (let resume = 0; resume < 3; resume += 1) {
+      const { outcome } = await host.tick({
+        beforeExecute: () => renameSync(repository, `${repository}-gone`)
+      })
+      renameSync(`${repository}-gone`, repository)
+      expect(outcome).toMatchObject({ effect: 'not-landed' })
+    }
+    expect((await host.run()).held).toBe('node-retry-exhausted')
+
+    await host.tick({ answer: { kind: 'retry-node', taskKey: 'a' } })
+    expect(host.worker('a').prompt).toContain('The first half is done.')
+    expect(claimAgain(host)).toBe(false)
+  })
+
+  it('resumes under the approval the task was started with', async () => {
+    const host = await parallelHost(undefined, { implement: 'gated' })
+    const approved: string[] = []
+    const approveAll = async () => {
+      let result = await host.run()
+      while (result.held === 'awaiting-approval' && result.action) {
+        approved.push(
+          `${result.action.kind}:${'taskKey' in result.action && result.action.taskKey}`
+        )
+        host.approve(result.action)
+        result = await host.run()
+      }
+    }
+    await approveAll()
+    await host.finish('a', { files: { 'src/a.ts': 'half of a\n' }, ...REQUEST_B })
+    await host.finish('b', B_DONE)
+    await approveAll()
+    expect(host.dispatchesOf('a')).toHaveLength(2)
+    expect(approved.filter((approval) => approval === 'dispatch-node:a')).toHaveLength(1)
+  })
+
+  it("keeps the owner's correction of the task through the suspension", async () => {
+    const host = await parallelHost()
+    while (host.runningTasks().includes('a')) {
+      await host.fail('a')
+      await host.run()
+    }
+    const amendedSpec = 'Use the new layout'
+    await host.tick({ answer: { kind: 'retry-node', taskKey: 'a', amendedSpec } })
+    await host.finish('a', { files: { 'src/a.ts': 'half of a\n' }, ...REQUEST_B })
+    await host.finish('b', B_DONE)
+    await host.run()
+    expect(host.worker('a').prompt).toContain('RESUMED TASK')
+    expect(host.worker('a').prompt).toContain(amendedSpec)
   })
 
   it('neither wakes nor resumes a task without the lease', async () => {

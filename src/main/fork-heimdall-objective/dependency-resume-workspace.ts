@@ -21,27 +21,42 @@ export function continuedDependencyWait(args: {
 }): StoredDependencyWait | null {
   const { dependencyWaits } = args.objectiveStore
   const { action } = args
+  const latest = dependencyWaits.latest(action.revisionId, action.taskKey)
+  // the owner's retry may use the wake too, or a resume that kept failing would hold the task forever
+  const ends =
+    action.resumeOf ??
+    (action.retryOf !== undefined && latest?.state === 'woken' ? latest.operationId : undefined)
   const holder = dependencyWaits
     .open(args.watcherId)
     .find(
       (wait) =>
-        wait.operationId !== action.resumeOf &&
+        wait.operationId !== ends &&
         (!wait.isolated ||
           (wait.revisionId === action.revisionId && wait.taskKey === action.taskKey))
     )
   if (holder) {
     throw new Error(`Objective task ${holder.taskKey} is suspended and still owns its edits`)
   }
-  const latest = dependencyWaits.latest(action.revisionId, action.taskKey)
-  if (action.resumeOf === undefined) {
+  if (ends === undefined) {
     return latest?.state === 'resumed' && latest.planTaskDigest === args.planTaskDigest
       ? latest
       : null
   }
-  if (latest?.operationId !== action.resumeOf || latest.planTaskDigest !== args.planTaskDigest) {
+  if (latest?.operationId !== ends || latest.planTaskDigest !== args.planTaskDigest) {
     throw new Error('The suspended task changed before it could resume')
   }
   return latest
+}
+
+/**
+ * A conflict some worker's report ran into. One without a worker comes from restoring suspended
+ * edits, and a restart before the launch means they are restored again.
+ */
+export function reportedDispatchConflict({
+  state,
+  dispatchId
+}: Pick<ObjectiveDispatchRecord, 'state' | 'dispatchId'>): boolean {
+  return state === 'resolving-conflict' && dispatchId !== null
 }
 
 /**
@@ -57,7 +72,7 @@ export async function claimDependencyWait(args: {
 }): Promise<void> {
   await args.lease.assertHeld()
   if (
-    args.action.resumeOf !== undefined &&
+    (args.action.resumeOf !== undefined || args.wait.state === 'woken') &&
     !args.objectiveStore.dependencyWaits.claim(
       args.wait.operationId,
       args.attemptFingerprint,
@@ -66,13 +81,18 @@ export async function claimDependencyWait(args: {
   ) {
     throw new Error('The suspended task may no longer resume from this wait')
   }
-  for (const record of args.objectiveStore.listDispatches(args.wait.watcherId)) {
+  const records = args.objectiveStore
+    .listDispatches(args.wait.watcherId)
+    .filter(
+      ({ revisionId, taskKey }) =>
+        revisionId === args.wait.revisionId && taskKey === args.wait.taskKey
+    )
+  const reportedConflict = records.some(reportedDispatchConflict)
+  for (const record of records) {
     if (
-      record.revisionId === args.wait.revisionId &&
-      record.taskKey === args.wait.taskKey &&
       record.attemptFingerprint !== args.attemptFingerprint &&
       record.dispatchId === null &&
-      record.state === 'running'
+      (record.state === 'running' || (record.state === 'resolving-conflict' && !reportedConflict))
     ) {
       args.objectiveStore.saveDispatch({ ...record, state: 'failed', setupState: 'retained' })
     }

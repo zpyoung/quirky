@@ -16,6 +16,7 @@ import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './c
 import {
   claimDependencyWait,
   holdsSuspendedEdits,
+  reportedDispatchConflict,
   restoreSuspendedEdits,
   untouchedSuspendedWorkspace
 } from './dependency-resume-workspace'
@@ -239,7 +240,9 @@ function originalConflictRecord(args: {
       candidates.push(record)
     }
   }
-  return candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0] ?? null
+  return candidates.some(reportedDispatchConflict)
+    ? candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0]
+    : null
 }
 
 /**

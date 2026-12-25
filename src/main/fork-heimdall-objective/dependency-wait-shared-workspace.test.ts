@@ -60,6 +60,25 @@ describe.each(['folder', 'git'] as const)('one shared %s workspace', (workspace)
     expect(host.dispatchesOf('a')).toHaveLength(2)
   })
 
+  it('starts no other writer after the task was dropped while its worker still writes', async () => {
+    const host = await sharedHost(workspace, ['a', 'b'])
+    const { dispatchId } = host.worker('a')
+    host.holdRelease(dispatchId, true)
+    await host.finish('a', {
+      files: { 'src/a.txt': 'half of a\n' },
+      dependencyRequest: dependencyRequest('b', ['src/b.txt'])
+    })
+    await host.run()
+    await host.tick({ answer: { kind: 'skip-node', taskKey: 'a', rationale: 'Not needed' } })
+    await host.run()
+    expect(host.runningTasks()).toEqual([])
+
+    host.holdRelease(dispatchId, false)
+    await host.run()
+    expect(host.runningTasks()).toEqual(['b'])
+    expect(host.waits()).toEqual([])
+  })
+
   it('resumes in place on an applied result once the worker stopped', async () => {
     const host = await sharedHost(workspace, ['b', 'a', 'c'])
     await host.finish('b', { files: { 'src/b.txt': 'b\n' } })
