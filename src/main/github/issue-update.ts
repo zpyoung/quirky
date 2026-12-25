@@ -6,6 +6,7 @@ import {
   resolveIssueGitHubApiRepositorySource,
   type GitHubApiRepository
 } from './github-api-repository'
+import { ghLabelFlagValue } from './gh-label-flag-value'
 import { acquire, classifyGhError, ghExecFileAsync, release } from './gh-utils'
 
 // Use the selected source for issue-number edits.
@@ -97,11 +98,11 @@ export async function updateIssue(
     hasEditArgs = true
   }
   for (const label of updates.addLabels ?? []) {
-    editArgs.push('--add-label', label)
+    editArgs.push('--add-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const label of updates.removeLabels ?? []) {
-    editArgs.push('--remove-label', label)
+    editArgs.push('--remove-label', ghLabelFlagValue(label))
     hasEditArgs = true
   }
   for (const assignee of updates.addAssignees ?? []) {
