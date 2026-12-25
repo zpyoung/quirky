@@ -81,6 +81,25 @@ describe('v1 chat item capability at the RPC boundary', () => {
     expect(projectV1Item(STRUCTURED_CLIENT, PLAN_ITEM)).toEqual(PLACEHOLDER_ITEM)
   })
 
+  it('keeps a decision readable for a reader without the capability', () => {
+    const visual: AgentJournalRenderItem = {
+      ...PLAN_ITEM,
+      body: {
+        kind: 'visual',
+        viewId: 'view-1',
+        version: 1,
+        placement: 'inline',
+        spec: { head: '{}', byteLength: 2, digest: 'd', truncated: false },
+        interaction: { version: 1, mode: 'action', text: 'Ship it or wait?' }
+      }
+    }
+    expect(projectV1Item(STRUCTURED_CLIENT, visual)?.body).toEqual({
+      ...PLACEHOLDER_ITEM.body,
+      text: 'Ship it or wait?\nUpdate the app to see this.'
+    })
+    expect(projectV1Item(CURRENT_CLIENT, visual)).toBe(visual)
+  })
+
   it.each([
     ['capable client', CURRENT_CLIENT],
     ['in-process caller', {}]

@@ -36,6 +36,7 @@ import type { MercuryAccounts } from './mercury-accounts'
 import { MercuryAvatarConnections } from './mercury-avatar-connections'
 import { MercuryProfileSpending, type MercuryTurnBudget } from './mercury-profile-spending'
 import {
+  revokeAndRetireOwner,
   stopMercuryProfile,
   MercuryStopIncompleteError,
   type MercuryStopStep
@@ -255,7 +256,11 @@ export class MercuryProfileService {
     return this.status(slot)
   }
 
-  setConsent(slot: MercuryProfileSlot, revision: number, accepted: boolean): MercuryProfileStatus {
+  async setConsent(
+    slot: MercuryProfileSlot,
+    revision: number,
+    accepted: boolean
+  ): Promise<MercuryProfileStatus> {
     if (accepted) {
       this.connections.requireLegacy(slot)
     }
@@ -266,7 +271,7 @@ export class MercuryProfileService {
       consent: accepted ? { acceptedAt: this.now(), revision } : null
     }))
     if (!accepted) {
-      this.deps.relay.revokeProfile(mercuryProfileKey(this.ref(slot)))
+      await revokeAndRetireOwner(this.deps, this.ref(slot))
     }
     return this.status(slot)
   }

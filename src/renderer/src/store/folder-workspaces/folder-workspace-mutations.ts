@@ -1,4 +1,5 @@
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/runtime-workspace-attachment-capabilities'
+import { assertTargetAssignsCreateTags } from '../../runtime/runtime-create-tags-capability'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
@@ -76,6 +77,9 @@ export function createFolderWorkspaceMutationActions(
         // Why: a new folder has no row yet, so creation goes to the host the caller picked.
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
         await assertWorkspaceAttachmentWriteCapability(target, args)
+        if (args.tags?.length) {
+          await assertTargetAssignsCreateTags(target)
+        }
         if (
           target.kind === 'environment' &&
           (args.linkedTask?.provider === 'jira' ||

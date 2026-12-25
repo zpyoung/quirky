@@ -8,6 +8,8 @@ import {
 } from '../../../../shared/editor-save-events'
 import { requestEditorFileSave, requestEditorSaveQuiesce } from './editor-autosave'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
+import { clearCombinedDiffViewMemory } from './combined-diff/remember-view/combined-diff-view-cache'
+import { rememberCombinedDiffDraft } from './combined-diff/remember-view/combined-diff-draft.test-fixture'
 import { registerPendingEditorFlush } from './editor-pending-flush'
 import { __clearSelfWriteRegistryForTests, hasRecentSelfWrite } from './editor-self-write-registry'
 import {
@@ -17,7 +19,7 @@ import {
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { emptyTabLayoutState } from '../../store/slices/editor-slice-test-harness'
-import { withLoadedBaselines } from './editor-autosave-controller-test-fixture'
+import { stubEditorWindow, withLoadedBaselines } from './editor-autosave-controller-test-fixture'
 import { makeFolderWorkspace } from '@/store/slices/worktrees-slice-test-fixtures'
 
 const mocks = vi.hoisted(() => ({
@@ -665,6 +667,24 @@ describe('attachEditorAutosaveController', () => {
       expect(writeFile).not.toHaveBeenCalled()
     } finally {
       cleanup()
+    }
+  })
+
+  it('rejects hot exit while View all changes holds unsaved edits', async () => {
+    stubEditorWindow()
+    const store = createEditorStore()
+    store.setState(makeSessionReadyState())
+    rememberCombinedDiffDraft('view', '/repo', 'src/file.ts')
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await expect(requestEditorHotExitBackup()).rejects.toThrow('View all changes')
+
+      clearCombinedDiffViewMemory()
+      await expect(requestEditorHotExitBackup()).resolves.toBeUndefined()
+    } finally {
+      cleanup()
+      clearCombinedDiffViewMemory()
     }
   })
 

@@ -23,6 +23,15 @@ import {
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
 describe('QuirkyRuntimeService', () => {
+  it('refuses a bad tag name before it makes a checkout', async () => {
+    const runtime = new QuirkyRuntimeService({ ...store, assignWorktreeTags: () => [] })
+
+    await expect(
+      runtime.createManagedWorktree({ repoSelector: 'id:repo-1', name: 'tagged', tags: [' '] })
+    ).rejects.toThrow('invalid_tag_name')
+    expect(addWorktreeMock).not.toHaveBeenCalled()
+  })
+
   it('creates additional workspace metadata for folder-mode repos through runtime create', async () => {
     const folderRepo = {
       id: 'folder-repo',

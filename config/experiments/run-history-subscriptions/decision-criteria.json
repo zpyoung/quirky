@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "reference": "native-subscription",
+  "decisions": [
+    {
+      "id": "native-subscription",
+      "question": "Replace the panel's cursor reads with a small native subscription?",
+      "candidate": "native-subscription",
+      "reference": "cursor-reads",
+      "outcomes": { "adopt": "use native subscription", "keep": "keep cursor reads" },
+      "rules": [
+        { "metric": "desktopLatencyP95Ms", "kind": "gain", "ratio": 0.5, "runs": [10, 100, 1000] },
+        { "metric": "phoneDownlinkBytes", "kind": "gain", "ratio": 0.5, "runs": [100, 1000] },
+        { "metric": "cpuMs", "kind": "limit", "ratio": 1, "runs": [100, 1000] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.5, "runs": [1000] }
+      ]
+    },
+    {
+      "id": "watch",
+      "question": "Wrap Chord Watch instead of the native delivery loop?",
+      "candidate": "chord-watch",
+      "reference": "native-subscription",
+      "outcomes": { "adopt": "wrap Chord watch", "keep": "use native code" },
+      "rules": [
+        { "metric": "cpuMs", "kind": "gain", "ratio": 0.9, "runs": [100, 1000] },
+        { "metric": "desktopLatencyP95Ms", "kind": "limit", "ratio": 1.1, "runs": [10, 100, 1000] },
+        { "metric": "phoneLatencyP95Ms", "kind": "limit", "ratio": 1.1, "runs": [10, 100, 1000] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.1, "runs": [1000] },
+        { "metric": "gzipBytes", "kind": "limit", "addedBytes": 4096 },
+        { "metric": "sourceLines", "kind": "gain", "ratio": 0.8 }
+      ]
+    },
+    {
+      "id": "delta",
+      "question": "Wrap Chord delta instead of sending whole changed records?",
+      "candidate": "chord-delta",
+      "reference": "native-subscription",
+      "outcomes": { "adopt": "wrap Chord delta", "keep": "use native code" },
+      "rules": [
+        { "metric": "phoneLiveBytes", "kind": "gain", "ratio": 0.5, "runs": [100, 1000] },
+        { "metric": "phoneLatencyP95Ms", "kind": "gain", "ratio": 0.8, "runs": [1000] },
+        { "metric": "cpuMs", "kind": "limit", "ratio": 1.25, "runs": [100, 1000] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.25, "runs": [1000] },
+        { "metric": "resumeMs", "kind": "limit", "ratio": 1.1, "runs": [100, 1000] },
+        { "metric": "gzipBytes", "kind": "limit", "addedBytes": 16384 }
+      ]
+    },
+    {
+      "id": "output",
+      "question": "Wrap Chord OutputBuffer instead of RecentPtyOutputBuffer with a line bound?",
+      "candidate": "output-chord",
+      "reference": "output-native",
+      "outcomes": { "adopt": "wrap Chord output", "keep": "use native code" },
+      "rules": [
+        { "metric": "cpuMs", "kind": "gain", "ratio": 0.7, "runs": [0] },
+        { "metric": "retainedHeapBytes", "kind": "limit", "ratio": 1.1, "runs": [0] },
+        { "metric": "gzipBytes", "kind": "limit", "addedBytes": 4096 }
+      ]
+    }
+  ]
+}

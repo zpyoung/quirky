@@ -3,6 +3,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { asRecord } from './mercury-provider-wire'
 import {
+  MercuryTransportError,
   NOUS_PORTAL_ORIGIN,
   assertTrustedHttpsOrigin,
   assertTrustedNousPortalUrl,
@@ -236,6 +237,20 @@ export async function initiateDeviceFlow(
   }
 }
 
+async function settlePoll(
+  request: ReturnType<typeof fetchBoundedText>
+): Promise<Awaited<typeof request> | 'retry'> {
+  try {
+    const res = await request
+    return res.status === 429 || res.status >= 500 ? 'retry' : res
+  } catch (error) {
+    if (error instanceof MercuryTransportError) {
+      return 'retry'
+    }
+    throw error
+  }
+}
+
 export async function pollDeviceFlow(
   login: PendingLogin,
   fetchFn: MercuryFetch,
@@ -244,6 +259,9 @@ export async function pollDeviceFlow(
 ): Promise<{ tokenState: SealedTokenState; label: string; codexAccountId: string | null }> {
   let intervalSec = login.intervalSec
   const signal = login.abortController.signal
+  const backOff = (): void => {
+    intervalSec = Math.min(60, intervalSec + 5)
+  }
   while (true) {
     const remainingMs = login.expiresAtMs - nowMs()
     if (remainingMs <= 0) {
@@ -259,19 +277,25 @@ export async function pollDeviceFlow(
     const nowSec = Math.floor(nowMs() / 1000)
     switch (login.secret.kind) {
       case 'openai-codex': {
-        const pollRes = await fetchBoundedText(
-          fetchFn,
-          `${CODEX_ISSUER}/api/accounts/deviceauth/token`,
-          {
-            method: 'POST',
-            headers: { accept: 'application/json', 'content-type': 'application/json' },
-            body: JSON.stringify({
-              device_auth_id: login.secret.deviceAuthId,
-              user_code: login.secret.userCode
-            })
-          },
-          { signal }
+        const pollRes = await settlePoll(
+          fetchBoundedText(
+            fetchFn,
+            `${CODEX_ISSUER}/api/accounts/deviceauth/token`,
+            {
+              method: 'POST',
+              headers: { accept: 'application/json', 'content-type': 'application/json' },
+              body: JSON.stringify({
+                device_auth_id: login.secret.deviceAuthId,
+                user_code: login.secret.userCode
+              })
+            },
+            { signal }
+          )
         )
+        if (pollRes === 'retry') {
+          backOff()
+          continue
+        }
         if (pollRes.status === 403 || pollRes.status === 404) {
           continue
         }
@@ -310,18 +334,20 @@ export async function pollDeviceFlow(
         return { tokenState, label: info.label, codexAccountId: info.codexAccountId }
       }
       case 'nous': {
-        const res = await postForm(
-          fetchFn,
-          `${NOUS_PORTAL_ORIGIN}/api/oauth/token`,
-          {
-            grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-            client_id: NOUS_CLIENT_ID,
-            device_code: login.secret.deviceCode
-          },
-          { signal }
+        const res = await settlePoll(
+          postForm(
+            fetchFn,
+            `${NOUS_PORTAL_ORIGIN}/api/oauth/token`,
+            {
+              grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+              client_id: NOUS_CLIENT_ID,
+              device_code: login.secret.deviceCode
+            },
+            { signal }
+          )
         )
-        if (res.status === 429 || res.status >= 500) {
-          intervalSec = Math.min(60, intervalSec + 5)
+        if (res === 'retry') {
+          backOff()
           continue
         }
         const body = parseJsonRecord(res.text)
@@ -336,7 +362,7 @@ export async function pollDeviceFlow(
           continue
         }
         if (body.error === 'slow_down') {
-          intervalSec = Math.min(60, intervalSec + 5)
+          backOff()
           continue
         }
         if (body.error === 'access_denied') {
@@ -348,16 +374,22 @@ export async function pollDeviceFlow(
         throw new Error(extractProviderErrorMessage(res.status, res.text))
       }
       case 'xai-oauth': {
-        const res = await postForm(
-          fetchFn,
-          login.secret.tokenEndpoint,
-          {
-            grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-            client_id: XAI_CLIENT_ID,
-            device_code: login.secret.deviceCode
-          },
-          { signal }
+        const res = await settlePoll(
+          postForm(
+            fetchFn,
+            login.secret.tokenEndpoint,
+            {
+              grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+              client_id: XAI_CLIENT_ID,
+              device_code: login.secret.deviceCode
+            },
+            { signal }
+          )
         )
+        if (res === 'retry') {
+          backOff()
+          continue
+        }
         const body = parseJsonRecord(res.text)
         if (res.status >= 200 && res.status < 300) {
           const tokenState = decodeStandardToken(body, null, nowSec, login.secret.tokenEndpoint)
@@ -368,7 +400,7 @@ export async function pollDeviceFlow(
           continue
         }
         if (body.error === 'slow_down') {
-          intervalSec = Math.min(60, intervalSec + 5)
+          backOff()
           continue
         }
         if (body.error === 'access_denied') {
@@ -380,17 +412,23 @@ export async function pollDeviceFlow(
         throw new Error(extractProviderErrorMessage(res.status, res.text))
       }
       case 'minimax-oauth': {
-        const res = await postForm(
-          fetchFn,
-          `${MINIMAX_PORTAL}/oauth/token`,
-          {
-            grant_type: 'urn:ietf:params:oauth:grant-type:user_code',
-            client_id: MINIMAX_CLIENT_ID,
-            user_code: login.secret.userCode,
-            code_verifier: login.secret.verifier
-          },
-          { followHttpsSuffix: 'minimax.io', signal }
+        const res = await settlePoll(
+          postForm(
+            fetchFn,
+            `${MINIMAX_PORTAL}/oauth/token`,
+            {
+              grant_type: 'urn:ietf:params:oauth:grant-type:user_code',
+              client_id: MINIMAX_CLIENT_ID,
+              user_code: login.secret.userCode,
+              code_verifier: login.secret.verifier
+            },
+            { followHttpsSuffix: 'minimax.io', signal }
+          )
         )
+        if (res === 'retry') {
+          backOff()
+          continue
+        }
         if (res.status < 200 || res.status >= 300) {
           throw new Error(
             extractProviderErrorMessage(res.status, res.text, [login.secret.verifier])

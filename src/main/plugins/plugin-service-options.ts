@@ -7,6 +7,7 @@ import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { SessionsPort } from './plugin-sessions'
+import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
@@ -44,6 +45,7 @@ export type PluginServiceOptions = {
   dispatchProjectAlert?: DispatchProjectAlert
   inspectRepository?: InspectRepository
   executionSnapshots?: ExecutionSnapshotsPort
+  sourceSnapshots?: SourceSnapshotsPort
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort

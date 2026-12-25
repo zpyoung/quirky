@@ -39,6 +39,7 @@ export type QuickCreationRequestInput = {
   branchNameOverride: string | undefined
   branchIntent?: WorktreeCreationRequest['branchIntent']
   parentWorktreeId: string | null
+  tags: readonly string[]
   workspaceStatus: WorktreeCreationRequest['workspaceStatus']
   linkedGitLabMR: number | null
   linkedGitLabIssue: number | null
@@ -108,6 +109,7 @@ export function buildQuickCreationRequest(
     ...(input.branchNameOverride ? { branchNameOverride: input.branchNameOverride } : {}),
     ...(input.branchIntent ? { branchIntent: input.branchIntent } : {}),
     ...(input.parentWorktreeId ? { parentWorktreeId: input.parentWorktreeId } : {}),
+    ...(input.tags.length > 0 ? { tags: [...input.tags] } : {}),
     ...(input.workspaceStatus ? { workspaceStatus: input.workspaceStatus } : {}),
     ...(input.includeGitLabLinks && input.linkedGitLabMR != null
       ? { linkedGitLabMR: input.linkedGitLabMR }

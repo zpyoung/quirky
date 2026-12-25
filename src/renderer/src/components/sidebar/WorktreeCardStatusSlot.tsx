@@ -12,7 +12,10 @@ import StatusIndicator from './StatusIndicator'
 import { StatusRingGlyph } from './StatusRingGlyph'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'
 import { useIsSleepingWorktree } from './use-worktree-sleep-state'
-import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  getCardReviewChecksStatus,
+  type WorktreeCardPrDisplay
+} from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import { getReviewLabel, ReviewIcon } from './worktree-review-helpers'
 import type { WorkspaceReviewChecksSummary } from '../../../../shared/workspace-review-checks'
 import {

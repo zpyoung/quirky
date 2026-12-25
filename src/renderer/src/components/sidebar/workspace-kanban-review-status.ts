@@ -12,7 +12,7 @@ import {
 } from '@/store/host-workspace-status-columns'
 import { findRepoForHost } from '@/store/slices/repo-host-identity'
 import { getWorkspaceReviewCacheEntries } from './fork-workspace-review-filters/workspace-review-filter'
-import { resolveWorkspaceReview } from './fork-workspace-review-filters/workspace-review-resolution'
+import { resolveWorkspaceReview } from '../../../../shared/sidebar-list/workspace-review-resolution'
 
 export type WorkspaceKanbanReviewContext = Pick<
   AppState,
