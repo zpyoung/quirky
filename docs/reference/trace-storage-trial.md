@@ -39,38 +39,40 @@ balanced order. A second SQLite arm measures the noise.
 From the [full report](../../config/scripts/trace-storage-trial/results/trial-report.md) and
 [raw samples](../../config/scripts/trace-storage-trial/results/trial-results.json), 11,674 events:
 
-| Measure                                 | SQLite 3.54.1 | DuckDB 2.0.1 | TrajectDB 1.13.2        |
-| --------------------------------------- | ------------- | ------------ | ----------------------- |
-| Result                                  | adequate      | adequate     | rejected, `erasedText`  |
-| Pattern query p50 / p95, ms             | 7.0 / 15.6    | 21.3 / 45.1  | 106 / 272 (over budget) |
-| Accept a batch of 256, p95, ms          | 39.6          | 97.6         | 108                     |
-| Erase one scope and reclaim, median, ms | 89            | 296          | 1,140                   |
-| Peak memory of the process tree, MiB    | 154           | 327          | 361                     |
-| Disk, MiB                               | 14.1          | 5.5          | 9.4                     |
-| Installed size, MiB                     | 0             | 94           | 116                     |
+| Measure                                 | SQLite 3.54.1 | DuckDB 2.0.1 | TrajectDB 1.13.2       |
+| --------------------------------------- | ------------- | ------------ | ---------------------- |
+| Result                                  | adequate      | adequate     | rejected, `erasedText` |
+| Pattern query p50 / p95, ms             | 5.8 / 9.7     | 19.7 / 32.7  | 89 / 208 (over budget) |
+| Accept a batch of 256, p95, ms          | 21.1          | 66.2         | 85                     |
+| Erase one scope and reclaim, median, ms | 95            | 268          | 845                    |
+| Peak memory of the process tree, MiB    | 153           | 333          | 352                    |
+| Disk, MiB                               | 14.1          | 5.5          | 9.4                    |
+| Installed size, MiB                     | 0             | 94           | 116                    |
 
 No candidate dropped an event, returned a wrong match from the adapter's queries, or lost an acknowledged
 batch when its processes were killed.
 
-**Noise.** The machine was shared, with a load of 4 to 13 on four processors. The two identical SQLite arms
-differed by a factor of 1.33 at the median and 1.84 at most. The rules call a run inconclusive above
-1.5 at the median. An earlier complete run under the same rules reached the same outcome, with 1.23 and
-1.58. SQLite had the lowest p95 in every round of both, so the order is reliable and the exact
-milliseconds aren't.
+**Noise.** The machine was shared, with a load of 2 to 6 on four processors. The two identical SQLite arms
+differed by a factor of 1.05 at the median and 1.49 at most. The rules call a run inconclusive above
+1.5 at the median. Two earlier complete runs on a busier machine, before fixes to the trial's checks,
+reached the same outcome with 1.23 and 1.33 at the median. SQLite had the lowest p95 in every round of all
+three, so the order is reliable and the exact milliseconds aren't.
 
 ## Reported separately, not as gates
 
 - **Engine-enforced grants.** SQLite and DuckDB have no roles, so only the adapter's filter keeps projects
   apart. TrajectDB's row policies hid other projects without that filter.
-- **Built-in trajectory operator.** SQLite and DuckDB have none. TrajectDB's can't tell the same tool with
-  different arguments apart, matches tool names by substring, and mixes projects that reuse a trace
-  ID. A correlated subquery on its built-in `spans` table also returned a wrong row. The adapter
-  uses custom tables and plain SQL instead, so none of this counted against it.
+- **Built-in trajectory operator.** SQLite and DuckDB have none. TrajectDB's has no way to name a
+  step's arguments, so it can't ask whether the same call failed twice. Of the four other questions put
+  to it and its `spans` table, picked to find faults, three got a wrong answer: it matches tool names by
+  substring, it mixes projects that reuse a trace ID, and a correlated subquery returned a wrong row.
+  The adapter uses custom tables and plain SQL instead, so none of this counted against it.
 
 ## Findings to carry into an adapter
 
 All three failed `erasedText` in a functional check before any timing. SQLite and DuckDB pass after the
 rebuilds below. TrajectDB still fails after its delete, optimize and vacuum steps.
+The files are scanned right after the erase, before a later read can name the erased project again.
 
 - **SQLite:** `secure_delete` left an erased identifier in a page. A `VACUUM` after the erase removed it.
 - **DuckDB:** a checkpoint left erased identifiers in column statistics. Copying the database into a new
@@ -91,7 +93,7 @@ rebuilds below. TrajectDB still fails after its delete, optimize and vacuum step
 
 ## Run it again
 
-It needs Linux x64 and Node 24, takes about 14 minutes, and doesn't start Quirky, read a real history or
+It needs Linux x64 and Node 24, takes 12 to 14 minutes, and doesn't start Quirky, read a real history or
 use a credential. No product code emits or reads a trajectory yet, so there is no tracing to turn off.
 The report lists any file that starts to.
 
@@ -100,10 +102,13 @@ node config/scripts/trace-storage-trial/install-candidates.mjs /tmp/trace-candid
 node config/scripts/trace-storage-trial/run-trace-storage-trial.mjs /tmp/trace-candidates /tmp/trace-report
 ```
 
-The first command only unpacks pinned archives and runs no install script. Without it, the trial covers
-SQLite alone, which is the local fallback, and lists the other two as unavailable. The
-[Trace storage trial](../../.github/workflows/trace-storage-trial.yml) workflow runs both commands on a
-disposable runner and uploads the report.
+The first command only unpacks pinned archives and runs no install script. It fails on a wrong digest.
+Without it, the trial covers SQLite alone, which is the local fallback, and lists the other two as
+unavailable, with the reason.
 
-The command fails if a process, port or file is left behind. FAB-70 can reuse the corpus, gates and runner
-with its own workload and budgets.
+The second command fails if SQLite fails a gate, no candidate is usable, or a process, port or file is left
+behind. With `--require-candidates` it also fails unless every candidate finished every round. The
+[Trace storage trial](../../.github/workflows/trace-storage-trial.yml) workflow uses that flag on a
+disposable runner and uploads the report. An inconclusive run doesn't fail, so read the outcome.
+
+FAB-70 can reuse the corpus, gates and runner with its own workload and budgets.
