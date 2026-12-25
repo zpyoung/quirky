@@ -13,17 +13,23 @@ import {
   type AskOwnerOutcome
 } from './workstream-decision-dispatch'
 import { appendSettledEvent } from './workstream-decision-event'
+import { isCloseApproval } from './workstream-close-request'
 import { discardRequest, returnToLiaison } from './workstream-decision-refusal'
+import {
+  DECISION_NOT_FOUND,
+  settlementRefusal,
+  type DecisionSettlement
+} from './workstream-decision-settlement'
 import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
 import { askLiaison, liaisonAnswersBy, moveToOwner } from './workstream-liaison-routing'
-import {
-  LIAISON_ROUTING_POLICY,
-  type DecisionFloor,
-  type ScopeLeaseRecord,
-  type WorkstreamDecision,
-  type WorkstreamDecisionOption,
-  type WorkstreamRecord,
-  type WorkstreamRule
+import type {
+  DecisionFloor,
+  ScopeLeaseRecord,
+  WorkstreamCloseRequest,
+  WorkstreamDecision,
+  WorkstreamDecisionOption,
+  WorkstreamRecord,
+  WorkstreamRule
 } from './workstream-types'
 
 type DecisionOutcome =
@@ -71,6 +77,7 @@ export class WorkstreamDecisions {
     requestedBy: string
     /** Asks a domain owner instead of the liaison, or you when `answerBy` says so. */
     consultation?: { domain: string; answerBy: 'domain-owner' | 'owner' }
+    closeRequest?: WorkstreamCloseRequest
   }): Promise<DecisionOutcome> {
     const prior = this.db.getReceipt(input.projectKey, input.operationId)
     if (prior) {
@@ -98,6 +105,7 @@ export class WorkstreamDecisions {
         decision.todoId === (input.todoId ?? null) &&
         decision.correlationId === (input.correlationId ?? null) &&
         decision.consultation?.domain === input.consultation?.domain &&
+        decision.closeRequest?.digest === input.closeRequest?.digest &&
         decision.question === input.question &&
         JSON.stringify(decision.options) === JSON.stringify(input.options ?? [])
     )
@@ -137,8 +145,11 @@ export class WorkstreamDecisions {
       ...(mustAskOwner && this.ports.ownerApprovals
         ? { submitOperationId: submitOperationId(`${input.operationId}:approval`, decisionId) }
         : {}),
-      ...(input.consultation ? { consultation: { domain: input.consultation.domain } } : {})
+      ...(input.consultation ? { consultation: { domain: input.consultation.domain } } : {}),
+      ...(input.closeRequest ? { closeRequest: input.closeRequest } : {})
     }
+    // a close request goes on to list checkouts, which not every device may see
+    const asked = input.closeRequest ? input.question.split('\n', 1)[0] : input.question
 
     const outcome = this.db.transaction(() => {
       const latest = this.db.getWorkstream(input.projectKey, input.workstreamId)
@@ -159,7 +170,7 @@ export class WorkstreamDecisions {
         kind: 'decision',
         actor: input.requestedBy,
         summary: mustAskOwner
-          ? `Decision requested for owner: ${input.question}`
+          ? `Decision requested for owner: ${asked}`
           : `Decision queued for ${input.consultation ? `the ${input.consultation.domain} owner` : 'liaison'}: ${input.question}`,
         payload: { decisionId, floor, state: decision.state },
         createdAt: now
@@ -175,14 +186,14 @@ export class WorkstreamDecisions {
       this.db.saveReceipt(input.projectKey, input.operationId, 'decision.request', outcome, now)
       return outcome
     }
-    const asked = mustAskOwner
+    const sent = mustAskOwner
       ? await trackFirstAsk(decisionId, () =>
           this.ask(input.projectKey, input.workstreamId, decisionId)
         )
       : await askLiaison(this.db, this.ports, { ...input, decisionId }, this.nowMs)
-    if (refusesRequest(asked)) {
+    if (refusesRequest(sent)) {
       discardRequest(this.db, this.nowMs, input, decisionId)
-      throw asked.error
+      throw sent.error
     }
     return this.unlessArchived(input, this.current(input.projectKey, outcome))
   }
@@ -314,93 +325,19 @@ export class WorkstreamDecisions {
   }
 
   /** Settles an open decision exactly once: by you, by the liaison citing a rule, or by the domain owner it was filed for. */
-  async settleDecision(input: {
-    projectKey: string
-    workstreamId: string
-    decisionId: string
-    expectedEpoch?: number
-    /** The reopen count the answer was given for. */
-    expectedGeneration?: number
-    optionId?: string | null
-    text?: string | null
-    actor: string
-    role: 'owner' | 'liaison' | 'domain-owner'
-    precedentId?: string | null
-    /** The domain that answers, for the `domain-owner` role. */
-    domain?: string
-  }): Promise<DecisionOutcome> {
+  async settleDecision(
+    input: DecisionSettlement & { projectKey: string; workstreamId: string; decisionId: string }
+  ): Promise<DecisionOutcome> {
     const now = this.nowMs()
     const result = this.db.transaction(() => {
       const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
       if (!ws) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
       }
-      if (input.expectedEpoch !== undefined && ws.lifecycleEpoch !== input.expectedEpoch) {
-        return { ok: false as const, code: 'epoch_mismatch', reason: 'Stale workstream epoch.' }
-      }
       const dec = ws.decisions.find((d) => d.id === input.decisionId)
-      if (!dec) {
-        return { ok: false as const, code: 'decision_not_found', reason: 'Decision not found.' }
-      }
-      if (dec.state === 'settled') {
-        return {
-          ok: false as const,
-          code: 'already_settled',
-          reason: 'Decision was already settled.'
-        }
-      }
-      if (input.expectedGeneration !== undefined && dec.reopenCount !== input.expectedGeneration) {
-        return {
-          ok: false as const,
-          code: 'stale_generation',
-          reason: 'The answer is for an earlier opening of this decision.'
-        }
-      }
-      if (
-        input.role === 'domain-owner' &&
-        (dec.state !== 'awaiting-liaison' ||
-          !dec.consultation ||
-          dec.consultation.domain !== input.domain)
-      ) {
-        return {
-          ok: false as const,
-          code: 'owner_required',
-          reason: 'This decision is not waiting for that domain owner.'
-        }
-      }
-      if (input.role === 'liaison') {
-        if (dec.consultation) {
-          return {
-            ok: false as const,
-            code: 'owner_required',
-            reason: 'A consultation is answered by its domain owner or by you.'
-          }
-        }
-        if (dec.floor && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(dec.floor)) {
-          return {
-            ok: false as const,
-            code: 'owner_required',
-            reason: `Decisions with floor "${dec.floor}" must be answered by the owner.`
-          }
-        }
-        if (!input.precedentId || !ws.rules.some((r) => r.id === input.precedentId)) {
-          return {
-            ok: false as const,
-            code: 'precedent_required',
-            reason: 'Liaison settlement requires an existing standing rule ID.'
-          }
-        }
-      }
-      if (
-        input.optionId &&
-        dec.options.length > 0 &&
-        !dec.options.some((o) => o.id === input.optionId)
-      ) {
-        return {
-          ok: false as const,
-          code: 'invalid_option',
-          reason: `Unknown option ${input.optionId}.`
-        }
+      const refusal = settlementRefusal(ws, dec, input)
+      if (!dec || refusal) {
+        return { ok: false as const, ...(refusal ?? DECISION_NOT_FOUND) }
       }
       const prevRev = ws.revision
       dec.state = 'settled'
@@ -409,6 +346,18 @@ export class WorkstreamDecisions {
       dec.answeredBy = input.actor
       dec.answeredAt = now
       dec.precedentId = input.precedentId ?? null
+      if (
+        dec.closeRequest &&
+        input.acceptedAt !== undefined &&
+        isCloseApproval(input.optionId, input.actor)
+      ) {
+        dec.closeRequest.run = {
+          state: 'approved',
+          reason: null,
+          approvedAt: input.acceptedAt,
+          tries: 0
+        }
+      }
       ws.activity.push({
         id: `act_${randomUUID().slice(0, 8)}`,
         kind: 'decision',
@@ -420,7 +369,10 @@ export class WorkstreamDecisions {
       ws.revision += 1
       ws.updatedAt = now
       this.db.updateWorkstreamCas(ws, prevRev)
-      queueDecisionDelivery(this.db, ws, dec, now)
+      // the coordinator didn't ask for the close, and the plugin carries it out itself
+      if (!dec.closeRequest) {
+        queueDecisionDelivery(this.db, ws, dec, now)
+      }
       if (input.role !== 'domain-owner') {
         appendSettledEvent(this.db, ws, dec, { role: input.role, actor: input.actor }, now)
       }
@@ -456,6 +408,13 @@ export class WorkstreamDecisions {
       }
       if (dec.state !== 'settled') {
         return { ok: false as const, code: 'not_settled', reason: 'Decision is already open.' }
+      }
+      if (dec.closeRequest) {
+        return {
+          ok: false as const,
+          code: 'close_request',
+          reason: 'A request to close the workstream has to be made again.'
+        }
       }
       const prevRev = ws.revision
       dec.state = 'waiting-on-you'

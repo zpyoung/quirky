@@ -5,7 +5,7 @@ export const WORKSTREAM_TOOL_CATALOG = {
   skill: {
     name: 'quirky-workstreams',
     instructions:
-      'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. When work is for a filed issue, read that issue and pass its tracker identity to workstreams_create. If a known issue already has a workstream with tracker null, verify the issue identity and repair it with workstreams_tracker_set before reporting progress. Do not file another issue or infer a link from a title alone. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason and offer workstreams_restart with its current revision. Use workstreams_close_preview then workstreams_close_commit to close it instead; leave removeMemberKeys empty to preserve all workspaces.'
+      'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. When work is for a filed issue, read that issue and pass its tracker identity to workstreams_create. If a known issue already has a workstream with tracker null, verify the issue identity and repair it with workstreams_tracker_set before reporting progress. Do not file another issue or infer a link from a title alone. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason and offer workstreams_restart with its current revision. Use workstreams_close_preview then workstreams_close_commit to close it instead; leave removeMemberKeys empty to preserve all workspaces. From a paired device, workstreams_close_commit closes nothing itself: it asks the owner in Needs you and returns a status. Tell the person it waits for the owner, and read the outcome later with workstreams_show in decisions[].closeRequest.'
   },
   tools: [
     {
@@ -112,7 +112,8 @@ export const WORKSTREAM_TOOL_CATALOG = {
     },
     {
       name: 'workstreams_decision_settle',
-      description: 'Settle an open workstream decision.',
+      description:
+        'Settle an open workstream decision. A request to close the workstream can only be answered by the owner in Needs you.',
       inputSchema: {
         type: 'object',
         required: ['id', 'decisionId'],
@@ -170,7 +171,7 @@ export const WORKSTREAM_TOOL_CATALOG = {
     {
       name: 'workstreams_close_commit',
       description:
-        'Commit a safe close using a fresh preview ID and selected owned member removals.',
+        'Commit a safe close using a fresh preview ID and selected owned member removals. From an agent on a paired device this asks the owner in Needs you and closes nothing by itself. It returns { status, closed, decisionId, reason, message }, where status is waiting_for_owner, approved, declined, closed, partly_closed, not_closed or withdrawn. Asking again while the owner has not answered returns the same question. If a member or a checkout to delete changed before the close runs, nothing is closed and reason says what changed. When the host cannot ask the owner, it is refused with owner_approval_unsupported.',
       inputSchema: {
         type: 'object',
         required: ['id', 'previewId'],

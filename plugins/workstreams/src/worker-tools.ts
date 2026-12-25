@@ -10,6 +10,7 @@ import {
   settleDecisionArgs,
   setTrackerArgs
 } from './workstream-tool-inputs'
+import { requestClose } from './domain/close-request-filing'
 import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
@@ -18,7 +19,8 @@ import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { memberProjectKey, workspaceIdentity } from './domain/member-project'
-import type { WorkstreamRecord } from './domain/workstream-types'
+import type { CloseRequestState } from './domain/workstream-close-request'
+import type { WorkstreamDecision, WorkstreamRecord } from './domain/workstream-types'
 import { workstreamAnswers } from './paired-workstreams'
 import { WORKSTREAM_TOOL_CATALOG } from './workstream-tool-catalog'
 import { sha256Hex, type WorkstreamsDb } from './store/workstreams-db'
@@ -40,6 +42,33 @@ const toolRequestSchema = z.object({
   name: z.string().optional(),
   input: z.record(z.string(), z.unknown()).optional()
 })
+
+const CLOSE_REQUEST_MESSAGES: Record<CloseRequestState['status'], string> = {
+  waiting_for_owner:
+    'Nothing is closed yet. The owner was asked in Needs you. Read this decision with workstreams_show to see the outcome.',
+  approved: 'The owner approved. Quirky closes the workstream within a few minutes.',
+  declined: 'The owner chose to keep the workstream open. Nothing was closed.',
+  closed: 'The workstream is closed.',
+  partly_closed: 'The owner approved, but the workstream was only partly closed.',
+  not_closed: 'The owner approved, but nothing was closed.',
+  withdrawn: 'The question was withdrawn. Nothing was closed because of it.'
+}
+
+function closeRequestAnswer(
+  filed: { decision: WorkstreamDecision },
+  state: CloseRequestState | null
+): object {
+  const { decision } = filed
+  const { notice } = noteUndelivered({ ok: true, decision })
+  const status = state?.status ?? 'not_closed'
+  return {
+    status,
+    closed: status === 'closed',
+    decisionId: decision.id,
+    reason: state?.reason ?? null,
+    message: notice ? `Nothing is closed yet. ${notice}` : CLOSE_REQUEST_MESSAGES[status]
+  }
+}
 
 export async function dispatchWorkstreamTool(
   context: Context,
@@ -304,6 +333,27 @@ export async function dispatchWorkstreamTool(
       const before = services.db.getWorkstream(req.projectKey, parsed.id)
       if (!before) {
         return NOT_FOUND
+      }
+      const caller = context.invocation?.kind
+      if (caller === 'paired-device') {
+        const asked = await requestClose(context, services, {
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          previewId: parsed.previewId,
+          givenKeys: parsed.removeMemberKeys,
+          removeMemberKeys: shown.memberKeys(before, parsed.removeMemberKeys),
+          requestedBy: actor
+        })
+        return asked.ok
+          ? { ok: true, value: closeRequestAnswer(asked, shown.closeState(asked)) }
+          : { ok: false, code: asked.code, message: asked.reason }
+      }
+      if (caller !== 'desktop' && caller !== 'local-cli' && caller !== 'avatar') {
+        return {
+          ok: false,
+          code: 'scope_denied',
+          message: 'Nothing was closed. This caller may not close a workstream.'
+        }
       }
       const result = await services.closer.commit({
         operationId: `close_${randomUUID().slice(0, 10)}`,

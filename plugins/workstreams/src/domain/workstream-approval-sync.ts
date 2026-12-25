@@ -46,7 +46,8 @@ async function applyResolution(
     optionId: item.optionId,
     text: item.text,
     actor: item.actor ?? 'owner',
-    role: 'owner'
+    role: 'owner',
+    acceptedAt: item.resolvedAt
   })
   return result.ok
 }
