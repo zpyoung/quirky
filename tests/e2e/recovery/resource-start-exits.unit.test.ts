@@ -84,12 +84,12 @@ class ReviewedStart {
       host.invoke('project-resources', command, { projectKey, ...input })
     const target = { kind: 'url', url: GUIDE }
     const saved = entryReply.parse(
-      await call('resources.save', { operationId: 'save-1', target, label: 'Guide' })
+      await call('resources.save', { operationId: 'save-guide', target, label: 'Guide' })
     )
     const { id, revision } = saved.value.entry
     const shared = entryReply.parse(
       await call('resources.share', {
-        operationId: 'share-1',
+        operationId: 'share-guide',
         id,
         expectedRevision: revision,
         visibility: 'agents'
@@ -152,7 +152,7 @@ class ReviewedStart {
   rename(): Promise<unknown> {
     const { id, revision: expectedRevision } = this.resource
     return this.call('resources.rename', {
-      operationId: 'rename-1',
+      operationId: 'rename-guide',
       id,
       expectedRevision,
       label: 'Newer guide'

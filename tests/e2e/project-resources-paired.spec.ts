@@ -8,7 +8,13 @@ import { openMobilePanelView } from './helpers/mobile-panel-view'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { launchPairedElectronClient, launchPairedWebClient } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
-import { launchResourcesHost, savedLink, savedPlan } from './helpers/project-resources-paired-host'
+import {
+  launchResourcesHost,
+  savedLink,
+  savedPlan,
+  seedStartedTask,
+  startedTask
+} from './helpers/project-resources-paired-host'
 import {
   capturePanel,
   folder,
@@ -53,6 +59,30 @@ async function expectReadOnly(frame: FrameLocator) {
   await expect(shownRows(frame).filter({ hasText: handoff })).toHaveCount(3)
   await expect(shownRows(frame).filter({ hasText: savedLink.label })).not.toContainText(handoff)
   await expect(frame.getByRole('button', { name: /^(Remove|Rename|Pin|Open) / })).toHaveCount(0)
+}
+
+/** A paired device reads what was started and where, and has nothing to start work with. */
+async function expectStartedWork(page: Page, frame: FrameLocator, name: string) {
+  await press(frame, 'Refresh')
+  await settled(frame)
+  const used = shownRows(frame).filter({ hasText: savedLink.label }).locator('[data-started]')
+  await expect(used).toHaveText(`Used in Agent in ${startedTask.place}`)
+  await expect(used.getByRole('button')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Start work', exact: true })).toHaveCount(0)
+  await press(frame, 'Started work')
+  const starts = frame.locator('li[data-start]')
+  await expect(starts).toHaveCount(1)
+  await expect(starts).toContainText(startedTask.place)
+  await expect(starts.locator('[data-status]')).toHaveText('Agent started.')
+  await expect(starts.getByRole('button')).toHaveCount(0)
+  await expect(frame.locator('#start')).toContainText(
+    'Start work on the computer that has this project.'
+  )
+  await expect(frame.locator('#start').getByRole('textbox')).toHaveCount(0)
+  await expect(frame.locator('main')).not.toContainText(startedTask.goal)
+  await capturePanel(page, frame, name)
+  await press(frame, 'Started work')
+  await expect(shownRows(frame).first()).toBeVisible()
 }
 
 /** Records what the default browser of this process would show instead of opening it. */
@@ -123,21 +153,20 @@ async function readOnPhone(base: string, repository: string) {
       throw new Error('Project Resources did not open')
     }
     expect(ready.opensLinks).toBe(true)
-    const forged = await request('plugins.mobile.panelAction', {
-      handle,
-      sessionToken: ready.sessionToken,
-      action: 'commands.invoke',
-      params: {
-        id: 'resources.unlink',
-        args: {
-          projectKey: folder,
-          operationId: 'forged-on-phone',
-          id: planId,
-          expectedRevision: 3
-        }
-      }
-    })
-    expect(JSON.stringify(forged)).toContain('read_only')
+    seedStartedTask(host.userDataDir)
+    const { id: startId, digest } = startedTask
+    for (const [id, args] of [
+      ['resources.unlink', { operationId: 'forged-on-phone', id: planId, expectedRevision: 3 }],
+      ['starts.confirm', { id: startId, digest }]
+    ] as const) {
+      const forged = await request('plugins.mobile.panelAction', {
+        handle,
+        sessionToken: ready.sessionToken,
+        action: 'commands.invoke',
+        params: { id, args: { projectKey: folder, ...args } }
+      })
+      expect(JSON.stringify(forged)).toContain('read_only')
+    }
     expect((await summaries()).result.value.total).toBe(saved.length)
 
     const page = await openMobilePanelView(host.app, request, handle, ready, 'Project Resources')
@@ -149,6 +178,7 @@ async function readOnPhone(base: string, repository: string) {
         await frame.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
       ).toBe(true)
       await capturePanel(page, frame, 'project-resources-phone')
+      await expectStartedWork(page, frame, 'project-resources-phone-started-work')
 
       await frame.locator('#query').fill('runner')
       await expect(frame.locator('#feedback')).toHaveText('1 of 1 results')
@@ -240,6 +270,8 @@ async function readOnClient(kind: 'desktop' | 'browser', base: string, repositor
       }
       expect(await onHost.jsonValue()).toEqual([])
       await capturePanel(page, frame, `project-resources-paired-${kind}`)
+      seedStartedTask(host.userDataDir)
+      await expectStartedWork(page, frame, `project-resources-paired-${kind}-started-work`)
 
       if (desktop) {
         await host.restartServeProcess()

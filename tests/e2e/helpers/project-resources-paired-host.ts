@@ -25,12 +25,48 @@ const insertLink = (() => {
   return `INSERT INTO resources VALUES ('local', 'project:app', '${id}', 3, ${identityText}, ${sourceText}, ${userText}, '{"savedFrom":"desktop"}', 1, 1790000001800, 1790000001800, NULL, NULL);`
 })()
 
-/** Leaves what an older version saved, in both the project and the folder. */
-async function seedOlderStore(userDataDir: string) {
-  const directory = profileDataDirectory(
+/** Its goal is only for the person who started it, so no paired device may read it. */
+export const startedTask = {
+  id: 'stt_00000000-0000-4000-8000-000000000001',
+  digest: 'a'.repeat(64),
+  goal: 'Ask why the July invoice doubled',
+  place: 'Release desk'
+}
+
+const storeDirectory = (userDataDir: string) =>
+  profileDataDirectory(
     getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
     resources
   )
+
+/** Leaves what this version saves for a started task, once the plugin has upgraded the store. */
+export function seedStartedTask(userDataDir: string) {
+  const db = new DatabaseSync(join(storeDirectory(userDataDir), 'project-resources.db'))
+  const { id, digest, goal, place } = startedTask
+  const at = 1790000002000
+  try {
+    db.exec('PRAGMA busy_timeout = 5000')
+    for (const key of [project, folder]) {
+      db.prepare(
+        `INSERT INTO starts (host_id, project_key, id, target, summary, place_name, subject, digest,
+           expires_at, status, sent_at, reference, worker, prompt, created_at, updated_at)
+         VALUES ('local', ?, ?, 'task', ?, ?, 'desktop', ?, ?, 'applied', ?, 'session-1', 'started',
+           'sent', ?, ?)`
+      ).run(key, id, goal, place, digest, at, at, at, at)
+      db.prepare(
+        `INSERT INTO start_resources
+           (host_id, project_key, start_id, resource_id, revision, binding_revision, listed)
+         VALUES ('local', ?, ?, ?, 3, 1, 1)`
+      ).run(key, id, savedLink.id)
+    }
+  } finally {
+    db.close()
+  }
+}
+
+/** Leaves what an older version saved, in both the project and the folder. */
+async function seedOlderStore(userDataDir: string) {
+  const directory = storeDirectory(userDataDir)
   await mkdir(directory, { recursive: true })
   const older = await readFile(
     resolve('plugins/project-resources/src/fixtures/store-v3.sql'),
