@@ -277,6 +277,7 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.renew", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.release", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.startWorker", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },

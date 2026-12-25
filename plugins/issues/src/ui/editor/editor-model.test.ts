@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkflowDefinition } from '../../workflows/workflow-types'
-import { insertStepOnEdge, primaryEdgeOf } from './editor-model'
+import { insertStepOnEdge, primaryEdgeOf, workflowStepSummary } from './editor-model'
 
 function definitionWithStepNamedTrigger(): WorkflowDefinition {
   return {
@@ -46,4 +46,11 @@ describe('insertStepOnEdge with a step named trigger', () => {
       output: 'next'
     })
   })
+})
+
+it('names where a new workstream starts, never a default pipeline it would not run', () => {
+  const step = { type: 'action', action: 'new_workstream', done: 'end' } as const
+  expect(workflowStepSummary({ ...step, repo: 'api' })).toBe('api')
+  expect(workflowStepSummary(step)).toBe("The project's only repo")
+  expect(workflowStepSummary({ ...step, action: 'worktree_run' })).toBe('Default pipeline')
 })
