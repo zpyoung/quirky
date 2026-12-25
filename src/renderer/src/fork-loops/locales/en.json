@@ -371,7 +371,8 @@
             "unknown": "unknown"
           },
           "noOperations": "Nothing has been spent yet.",
-          "omitted": "{{count}} older entries not shown",
+          "omitted_one": "1 older entry not shown",
+          "omitted_other": "{{count}} older entries not shown",
           "changes": "Limit changes",
           "refused": "Refused: {{detail}} ({{by}})",
           "granted": "{{detail}} ({{by}})",
@@ -545,7 +546,8 @@
           "claimed": "Agent said: {{approach}}",
           "advice": "Advice from Quirky. It doesn't change the loop.",
           "empty": "No attempts recorded yet",
-          "omitted": "{{count}} older attempts not shown",
+          "omitted_one": "1 older attempt not shown",
+          "omitted_other": "{{count}} older attempts not shown",
           "title": "Attempts",
           "timeUnknown": "time not measured",
           "action": {
@@ -671,7 +673,8 @@
           "restores_other": "Will restore {{count}} files",
           "removes_one": "Will remove 1 file",
           "removes_other": "Will remove {{count}} files",
-          "moreFiles": "{{count}} more not listed",
+          "moreFiles_one": "1 more not listed",
+          "moreFiles_other": "{{count}} more not listed",
           "file": {
             "restore": "Restore",
             "remove": "Remove",

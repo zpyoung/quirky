@@ -316,9 +316,13 @@ function AttemptReport({
       )}
       {omitted > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {translate('fork.loops.adaptive.attempts.omitted', '{{count}} older attempts not shown', {
-            count: omitted
-          })}
+          {omitted === 1
+            ? translate('fork.loops.adaptive.attempts.omitted_one', '1 older attempt not shown')
+            : translate(
+                'fork.loops.adaptive.attempts.omitted_other',
+                '{{count}} older attempts not shown',
+                { count: omitted }
+              )}
         </p>
       ) : null}
     </>

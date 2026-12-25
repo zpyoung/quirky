@@ -371,7 +371,8 @@
             "unknown": "desconocido"
           },
           "noOperations": "Todavía no se ha gastado nada.",
-          "omitted": "{{count}} entradas anteriores no mostradas",
+          "omitted_one": "1 entrada anterior no mostrada",
+          "omitted_other": "{{count}} entradas anteriores no mostradas",
           "changes": "Cambios de límites",
           "refused": "Rechazado: {{detail}} ({{by}})",
           "granted": "{{detail}} ({{by}})",
@@ -545,7 +546,8 @@
           "claimed": "El agente dijo: {{approach}}",
           "advice": "Consejo de Quirky. No cambia el bucle.",
           "empty": "Aún no hay intentos registrados",
-          "omitted": "{{count}} intentos anteriores no mostrados",
+          "omitted_one": "1 intento anterior no mostrado",
+          "omitted_other": "{{count}} intentos anteriores no mostrados",
           "title": "Intentos",
           "timeUnknown": "tiempo sin medir",
           "action": {
@@ -671,7 +673,8 @@
           "restores_other": "Restaurará {{count}} archivos",
           "removes_one": "Eliminará 1 archivo",
           "removes_other": "Eliminará {{count}} archivos",
-          "moreFiles": "{{count}} más sin mostrar",
+          "moreFiles_one": "1 más sin mostrar",
+          "moreFiles_other": "{{count}} más sin mostrar",
           "file": {
             "restore": "Restaurar",
             "remove": "Eliminar",

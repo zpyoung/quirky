@@ -43,9 +43,15 @@ function fileCounts({ files, moreFiles }: PendingLoopDecision['preview']): strin
     ...(moreFiles === 0
       ? []
       : [
-          translate('fork.loops.adaptive.decision.moreFiles', '{{count}} more not listed', {
-            count: moreFiles
-          })
+          moreFiles === 1
+            ? translate('fork.loops.adaptive.decision.moreFiles_one', '1 more not listed')
+            : translate(
+                'fork.loops.adaptive.decision.moreFiles_other',
+                '{{count}} more not listed',
+                {
+                  count: moreFiles
+                }
+              )
         ])
   ]
 }
