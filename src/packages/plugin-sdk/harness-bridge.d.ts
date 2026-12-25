@@ -329,6 +329,8 @@ export type PiHookContext = {
   hasPendingMessages?(): boolean
   /** Ends the run, as a person's stop does. */
   abort?(): void
+  /** The folder the chat works in. */
+  cwd?: string
   sessionManager: {
     getLeafId(): string | null
     getEntry(id: string): { id: string; parentId: string | null } | undefined

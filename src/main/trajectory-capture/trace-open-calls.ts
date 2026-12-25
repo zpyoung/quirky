@@ -17,13 +17,10 @@ export type JournaledToolCall = Pick<AgentJournalToolCallItem, 'callId' | 'state
 type Started = Extract<TrajectoryEvent, { phase: 'started' }>
 type Ending = Pick<HostTraceFact, 'body' | 'missing' | 'recovery'>
 
-const EXITED: Pick<Ending, 'missing' | 'recovery'> = {
-  missing: ['harness_ending'],
-  recovery: {
-    version: 1,
-    interruption: { cause: 'process_exited', effect: { unknown: 'not_observed' } }
-  }
-}
+export const PROCESS_EXITED = {
+  version: 1,
+  interruption: { cause: 'process_exited', effect: { unknown: 'not_observed' } }
+} as const
 
 function journalOutcome({ state, endedAs }: JournaledToolCall): TrajectoryOutcome | null {
   if (state === 'completed') {
@@ -45,7 +42,7 @@ function endedBody(started: Started, outcome: TrajectoryOutcome): TrajectoryBody
       }
 }
 
-function remember<T>(held: Map<string, T>, key: string, value: T): void {
+export function remember<T>(held: Map<string, T>, key: string, value: T): void {
   held.set(key, value)
   if (held.size > REMEMBERED_CALLS) {
     held.delete(held.keys().next().value ?? key)
@@ -101,7 +98,11 @@ export class TraceOpenCalls {
         started,
         outcome
           ? { body: endedBody(started, outcome), missing: ['harness_ending'] }
-          : { body: endedBody(started, 'interruption'), ...EXITED }
+          : {
+              body: endedBody(started, 'interruption'),
+              missing: ['harness_ending'],
+              recovery: PROCESS_EXITED
+            }
       )
     })
   }

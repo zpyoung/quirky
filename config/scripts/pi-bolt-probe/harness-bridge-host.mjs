@@ -65,7 +65,7 @@ export { AgentJournalRenderItemSchema } from './src/shared/agent-session-journal
 `
 
 /** Code from the Quirky source in `resolveDir` as one module, written to `outfile`. */
-async function loadQuirky(contents, resolveDir, outfile, plugins = []) {
+export async function loadQuirky(contents, resolveDir, outfile, plugins = []) {
   await build({
     stdin: { contents, resolveDir, loader: 'ts' },
     nodePaths: [path.join(ROOT, 'node_modules')],

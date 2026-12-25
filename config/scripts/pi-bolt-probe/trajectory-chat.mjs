@@ -27,7 +27,7 @@ export const openGate = {
 /** The shipped extension, writing down every connection it tries and every frame it sends, with ways
  *  to break its connection. */
 export const WATCHED_EXTENSION = `
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { Socket } from 'node:net'
 import shipped from './pi-bolt'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
@@ -71,6 +71,7 @@ Socket.prototype.on = function (name, listener) {
 }
 export default (pi) => {
   appendFileSync(file('loads'), '.')
+  writeFileSync(file('pid'), String(process.pid))
   shipped(pi)
   pi.registerTool({
     name: 'cut_connection', label: 'Cut', description: 'Cut',
@@ -84,8 +85,8 @@ export default (pi) => {
 }
 `
 
-/** Stand-ins for what a user installs: a permission gate, a subagents extension and a tool that
- *  doesn't stop when told to. */
+/** Stand-ins for what a user installs: a permission gate, a subagents extension, a tool that doesn't
+ *  stop when told to and one whose first call always fails, `first` or `last` of two in a message. */
 const USER_EXTENSION = `
 import { existsSync, writeFileSync } from 'node:fs'
 const file = (name) => process.env.PI_CODING_AGENT_DIR + '/' + name
@@ -126,6 +127,20 @@ export default (pi) => {
       return { content: text('${MARKER}'), details: {} }
     }
   })
+  const races = {}
+  pi.registerTool({
+    name: 'race', label: 'Race', description: 'Race',
+    parameters: { type: 'object', properties: { fails: { type: 'string' } } },
+    execute: async (_id, { fails }) => {
+      races[fails] = (races[fails] ?? 0) + 1
+      const call = races[fails]
+      if (call <= 2 && (call === 1) === (fails === 'last')) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (call === 1) throw new Error('${MARKER}')
+      return { content: text('${MARKER}'), details: {} }
+    }
+  })
   pi.registerCommand('squeeze', { description: '', handler: async (_args, ctx) => { ctx.compact() } })
   pi.registerCommand('back-to-first-reply', { description: '', handler: async (_args, ctx) => {
     const first = ctx.sessionManager.getEntries().find(({ message }) => message?.role === 'assistant')
@@ -137,6 +152,14 @@ export default (pi) => {
 `
 
 export const bash = (command, more) => ({ name: 'bash', input: { command, ...more } })
+export const agent = (id, status) => ({
+  name: 'Agent',
+  input: { description: MARKER, id, status }
+})
+export const race = (fails) => ({ name: 'race', input: { fails } })
+export const isEnd = (type) => (event) => event.type === type && event.phase === 'ended'
+export const over = (chat, count) => async () =>
+  (await chat.turns()).filter(({ state }) => state !== 'running').length >= count
 
 /** Answers each request the agent makes with the next reply; Pi's own summary requests get text. */
 function scripted(replies) {
@@ -158,6 +181,7 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
   })
   const memory = createMemoryTrajectory()
   const receipts = []
+  const deliveries = []
   const details = []
   const trace = { open: true, hold: null, project: 'project-1', key: FINGERPRINT_KEY }
   globalThis.answerTraceGate = () =>
@@ -169,6 +193,7 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
           consumer: {
             async accept(batch) {
               await trace.hold
+              deliveries.push(structuredClone(batch))
               const answer = await memory.accept(batch)
               receipts.push(...answer)
               return answer
@@ -195,6 +220,8 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
     trace,
     memory,
     receipts,
+    /** Every batch the consumer was handed, repeated ones too. */
+    deliveries,
     details,
     events,
     agentFile,
@@ -220,6 +247,14 @@ export async function openTracedChat(host, { command, replies = [], modules, ...
     connections: () => marks('connections'),
     /** Returns once Quirky answered, so a case sees all of what follows. */
     start: () => (modules ? chat.start() : answered(chat.start)),
+    /** Ends Pi's process as a crash does, and returns once the host has seen that. */
+    async kill() {
+      process.kill(Number(chat.readAgentFile('pid')), 'SIGKILL')
+      await eventually('the end of the turn', async () =>
+        (await chat.turns()).every(({ state }) => state !== 'running')
+      )
+      await chat.stop()
+    },
     reload: () => answered(() => chat.send('/load-again', () => true)),
     turnModuleOffAndOn: () =>
       answered(async () => {

@@ -372,6 +372,7 @@ export class PiRpcSession {
     } finally {
       clearTimeout(timer)
     }
+    this.harness?.chatEnded()
     const cause = this.failedCause ?? error
     this.deps.onLifecycle({
       type: 'ended',

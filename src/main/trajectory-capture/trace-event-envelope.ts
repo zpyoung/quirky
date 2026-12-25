@@ -28,7 +28,7 @@ export type TraceProducer = {
 
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 /** What a harness may say about itself; the host writes launches. */
-const HARNESS_FACTS = ['usage', 'tool', 'child', 'compaction', 'intervention', 'settlement']
+const HARNESS_FACTS = ['usage', 'tool', 'child', 'edit', 'compaction', 'intervention', 'settlement']
 
 /** An ID the event format has no room for travels as its fingerprint. */
 export function traceToken(key: string, value: string): string {

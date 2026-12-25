@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  trajectoryFileFingerprint,
   trajectoryFingerprint,
   trajectoryInputFingerprint
 } from '../packages/plugin-sdk/trajectory-fingerprint'
@@ -22,6 +23,16 @@ it('can’t be matched under another key, or with another use of the same value'
   const print = trajectoryFingerprint(KEY, 'call', 'value')
   expect(trajectoryFingerprint('another-key', 'call', 'value')).not.toBe(print)
   expect(trajectoryFingerprint(KEY, 'event', 'value')).not.toBe(print)
+})
+
+it('prints a file by its place in the project, however its path was written', () => {
+  const print = trajectoryFileFingerprint(KEY, '/work/one', 'src/a.ts')
+  expect(trajectoryFileFingerprint(KEY, '/work/one', './lib/../src/a.ts')).toBe(print)
+  expect(trajectoryFileFingerprint(KEY, '/work/two', '/work/two/src/a.ts')).toBe(print)
+  expect(trajectoryFileFingerprint(KEY, '/work/one', '/work/two/src/a.ts')).not.toBe(print)
+  expect(trajectoryFileFingerprint(KEY, '/work/one', '../a.ts')).not.toBe(
+    trajectoryFileFingerprint(KEY, '/home/one', '../a.ts')
+  )
 })
 
 it('gives up on an input too large or too deep to read at once', () => {
