@@ -391,6 +391,34 @@ describe('ChatSession', () => {
     })
   })
 
+  it('opens the waiting plan from its chip and closes it again', async () => {
+    fakeHost.start({
+      items: [
+        userRow('u1', 1, 'go'),
+        approvalRow('ask-1', 2),
+        journalRow('plan-1', 3, {
+          kind: 'plan',
+          version: 1,
+          status: 'waiting',
+          text: 'Rename the module first.',
+          approvalItemId: 'ask-1'
+        })
+      ]
+    })
+    open()
+    expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Review plan' }))
+
+    const panel = screen.getByRole('region', { name: 'Plan' })
+    expect(await within(panel).findByText('Rename the module first.')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Keep planning' })).toBeInTheDocument()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close plan' }))
+    expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull()
+  })
+
   it('shows a peer session its footer in place of the composer', async () => {
     fakeHost.start({
       items: [userRow('u1', 1, 'go')],

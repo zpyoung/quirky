@@ -36,6 +36,7 @@ import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-liste
 import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
+import { startTraceObservation } from '../trace-observation/trace-observation-startup'
 import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
@@ -387,6 +388,8 @@ async function startQuirkydRuntime(
   if (cleanupRunner) {
     registerCleanup(() => cleanupRunner.stop())
   }
+  const traceObservation = startTraceObservation(runtime, profileStore)
+  registerCleanup(() => traceObservation?.stop())
   console.error(`[quirkyd] ${describeQuirkydBindExposure(bindHost)}`)
 
   const readiness = await buildQuirkydServeReadiness({

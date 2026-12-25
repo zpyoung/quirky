@@ -1,3 +1,4 @@
+import type { AdaptiveIterationDetail } from './adaptive-iteration-detail'
 import type {
   IterationRecord,
   LoopCreateInput,
@@ -25,17 +26,28 @@ export const LOOPS_CHANNELS = {
 export const LOOPS_CHANGED_CHANNEL = 'loops:changed' as const
 
 /** A finished iteration plus the tail of the agent's output, which `IterationRecord` omits. */
-export type IterationDetail = IterationRecord & { outputTail: string | null }
+export type IterationDetail = IterationRecord & {
+  outputTail: string | null
+  /** Adaptive loops only. */
+  adaptive?: AdaptiveIterationDetail
+}
 
 export type LoopsApi = {
   create: (input: LoopCreateInput) => Promise<LoopSnapshot>
   list: (filter?: { worktreeId?: string }) => Promise<LoopSnapshot[]>
   get: (loopId: string) => Promise<LoopSnapshot>
   pause: (loopId: string, mode: 'after-iteration') => Promise<LoopSnapshot>
-  resume: (loopId: string, opts?: { addIterations?: number }) => Promise<LoopSnapshot>
+  resume: (
+    loopId: string,
+    opts?: { addIterations?: number; expectedRevision?: number }
+  ) => Promise<LoopSnapshot>
   stop: (loopId: string, mode: 'after-iteration' | 'now') => Promise<LoopSnapshot>
   steer: (loopId: string, text: string) => Promise<LoopSnapshot>
-  edit: (loopId: string, patch: LoopEditPatch) => Promise<LoopSnapshot>
+  edit: (
+    loopId: string,
+    patch: LoopEditPatch,
+    opts?: { expectedRevision?: number }
+  ) => Promise<LoopSnapshot>
   queue: (loopId: string, op: QueueOp) => Promise<LoopSnapshot>
   bindTab: (loopId: string, tab: { tabId: string; paneKey: string }) => Promise<LoopSnapshot>
   detach: (loopId: string) => Promise<LoopSnapshot>

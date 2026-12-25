@@ -6,6 +6,7 @@ import { PipelinesDb } from '../store/pipelines-db'
 import { PipelineEngine } from '../engine/pipeline-engine'
 import { PipelineRunStore } from '../engine/run-store'
 import { createFakeScopePort } from '../engine/scope-port'
+import { findingName, type ReportedFinding } from '../replay/reported-findings'
 import { OneOffCoordinator } from './one-off-coordinator'
 import { startWaitingOneOffStageAgents } from './one-off-stage-launch'
 
@@ -537,13 +538,13 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     const tick = () =>
       startWaitingOneOffStageAgents('project:p1', { runs, engine, scope }, Number.POSITIVE_INFINITY)
     const advance = () => engine.advanceStage('project:p1', { runId, stageId: 'review' })
-    const fail = (finding: string) =>
+    const fail = (finding: ReportedFinding) =>
       engine.recordReviewerVerdict('project:p1', {
         runId,
         stageId: 'review',
         bySessionId: 'tool:reviewer',
         status: 'fail',
-        summary: `Found ${finding}`,
+        summary: `Found ${findingName(finding)}`,
         findingKeys: [finding]
       })
     const roles = () => startWorker.mock.calls.map(([, request]) => request.role)
@@ -557,7 +558,10 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     await tick()
     expect(roles()).toEqual(['check', 'fix', 'check'])
 
-    const { decisionId } = await fail('search-misses-titles')
+    const { decisionId } = await fail({
+      id: 'search-misses-titles',
+      title: 'Titles are never matched'
+    })
     expect(decisionId).not.toBeNull()
     await tick()
     expect(roles()).toHaveLength(3)
@@ -574,7 +578,17 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     // the fixer must keep the stage until it hands over, though the last check still lacked a verdict.
     await tick()
     expect(roles()).toEqual(['check', 'fix', 'check', 'fix'])
-    expect(startWorker.mock.lastCall?.[1].prompt).toContain('Found search-misses-titles')
+    const { prompt } = startWorker.mock.lastCall![1]
+    expect(prompt).toContain('Found search-misses-titles')
+    // a finding's details can hold what an evaluator keeps from the agent it judges.
+    expect(prompt).not.toContain('Titles are never matched')
+    const run = runs.getRun('project:p1', runId)!
+    const attempts = runs.replay.ledger
+      .records('project:p1', runId)
+      .filter((record) => record.record === 'attempt')
+    expect(attempts.map(({ round }) => round)).toEqual(
+      run.stages.review!.sessions.map(({ round }) => round)
+    )
     db.close()
   })
 

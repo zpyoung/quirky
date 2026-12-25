@@ -17,6 +17,7 @@ import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverRuntime, LoopEvidenceTools } from './loop-driver-types'
 import type { IterationSettlement } from './iteration-observer'
+import type { IterationOutcome } from './loop-iteration-prompt'
 import { appendLoopLogLine, type LoopWorkspaceTarget } from './loop-notes-file'
 import { usageDelta } from './loop-usage'
 
@@ -168,6 +169,20 @@ async function checkpointCommit(
   }
 }
 
+/** An unconfirmed send ends `interrupted`, so resuming runs the same iteration number again. */
+export function iterationEndReason(
+  outcome: IterationOutcome,
+  stopped: boolean
+): IterationEndReason {
+  if (stopped) {
+    return 'stopped'
+  }
+  if (outcome.kind === 'unconfirmed') {
+    return 'interrupted'
+  }
+  return outcome.kind === 'crashed' ? 'crashed' : 'settled'
+}
+
 /** The persisted evidence of an attempt; a missing gather (aborted or crashed) leaves it empty. */
 export function iterationEvidenceOf(gathered: GatheredEvidence | null, ctx: IterationContext) {
   return {
@@ -294,6 +309,7 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
   const usageAfter = ctx.loop.paneKey
     ? await tools.readUsage(ctx.loop.paneKey, ctx.loop.worktreeId, agent)
     : null
+  ctx.usageAfter = usageAfter
   return {
     check: checkOutcome,
     evaluator,

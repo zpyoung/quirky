@@ -1,12 +1,15 @@
+import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
 import { composeIterationPrompt } from '../../shared/fork-loops/loop-prompt'
 import type { IterationPhase, IterationRecord } from '../../shared/fork-loops/loop-types'
 import {
   abortableSleep,
   errorMessage,
   LoopAgentAwaitingUserError,
+  LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
+import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
@@ -47,11 +50,32 @@ export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  /** The budget refused at the last moment, so nothing was written. */
+  | { kind: 'refused'; pause: BudgetPause }
+  | { kind: 'unconfirmed'; message: string }
+
+/** An adaptive loop's hold on its budget, taken right before the prompt is written. */
+export type PromptPayment = {
+  dispatch(): BudgetPause | null
+  notSent(): void
+}
+
+/** How an iteration ended: what the observer saw, or a send whose outcome is unknown. */
+export type IterationOutcome = IterationSettlement | { kind: 'unconfirmed' }
+
+export function unsentOutcome(
+  delivery: Exclude<PromptDelivery, { kind: 'sent' | 'refused' }>
+): IterationOutcome {
+  if (delivery.kind === 'failed') {
+    return { kind: 'crashed', exitCode: null }
+  }
+  return { kind: delivery.kind }
+}
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write refused before
  * any byte, because the user typed after the idle check or the agent shows a dialog, returns its
- * steer notes and waits again; any other write failure also returns them so the retry carries them.
+ * steer notes and waits again; any other send failure also returns them so the next send carries them.
  * The loop needs the user for as long as such a dialog holds the prompt back.
  */
 export async function deliverIterationPrompt(args: {
@@ -64,20 +88,23 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  payment?: PromptPayment
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
   onNeedsYou(): void
-  onResumed(): void
+  onResumed(phase: IterationPhase): void
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
   let needsYou = false
-  const setNeedsYou = (next: boolean): void => {
+  const setNeedsYou = (next: boolean, resumedIn: IterationPhase = 'sending'): void => {
     if (next !== needsYou) {
       needsYou = next
       if (next) {
         args.onNeedsYou()
       } else {
-        args.onResumed()
+        args.onResumed(resumedIn)
       }
     }
   }
@@ -89,6 +116,11 @@ export async function deliverIterationPrompt(args: {
       : null
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {
+      const refused = args.payment?.dispatch()
+      if (refused) {
+        setNeedsYou(false)
+        return { kind: 'refused', pause: refused }
+      }
       const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
       const prompt = composeLoopPrompt({
         loop,
@@ -108,6 +140,7 @@ export async function deliverIterationPrompt(args: {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
       try {
+        await args.onSending?.()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         setNeedsYou(false)
         return { kind: 'sent', sentAt }
@@ -115,12 +148,19 @@ export async function deliverIterationPrompt(args: {
         for (const body of notes) {
           deps.store.addSteerNote(loop.id, body)
         }
+        const isUnknown = error instanceof LoopPromptOutcomeUnknownError
+        if (!isUnknown) {
+          args.payment?.notSent()
+          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+        }
         dialogOpen = error instanceof LoopAgentAwaitingUserError
         if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
           setNeedsYou(false)
+          if (isUnknown) {
+            return { kind: 'unconfirmed', message: error.message }
+          }
           return { kind: 'failed', message: errorMessage(error) }
         }
-        deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
       }
       if (signal.aborted || args.stopped()) {
         return { kind: 'aborted' }
@@ -135,7 +175,8 @@ export async function deliverIterationPrompt(args: {
     const idle = await waitForInputIdle(deps, loop.paneKey, signal, args.stopped, (activity) => {
       // an idle reading does not clear a refused write; only the next write tells
       if (activity !== 'idle') {
-        setNeedsYou(activity === 'awaiting-user')
+        // a budget doesn't charge the loop for the turn the user's answer started
+        setNeedsYou(activity === 'awaiting-user', args.payment ? 'waiting' : 'sending')
       }
     })
     if (!idle) {

@@ -31,12 +31,23 @@ import {
 } from '../desktop-browser-bridge-protocol'
 import { RegisterDeviceKeyParamsSchema } from '../device-key-registration-contract'
 import {
+  ObjectiveRequirementProposalRequestSchema,
+  ObjectiveRequirementsRequestSchema
+} from '../fork-heimdall-objective/requirement-api'
+import {
   BlockedOperationAnswerRequestSchema,
   EmptyHeimdallRequestSchema,
   HeimdallUnsubscribeRequestSchema,
   WatcherCommandRequestSchema,
   WatcherTargetSchema
 } from '../fork-heimdall/api'
+import {
+  LoopAcceptUnmeasuredParamsSchema,
+  LoopAttemptsParamsSchema,
+  LoopBudgetParamsSchema,
+  LoopDecideParamsSchema,
+  LoopDraftObjectiveParamsSchema
+} from '../fork-loops/adaptive-loop-api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
@@ -899,6 +910,14 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
+import {
+  TraceObservationEnableParams,
+  TraceObservationIngestParams,
+  TraceObservationOpenParams,
+  TraceObservationReadParams,
+  TraceObservationScopeParams,
+  TraceObservationStatusParams
+} from './trace-observation-params'
 import { TrajectoryStoreConfigureParams } from './trajectory-store-params'
 import {
   UnsavedTextAnswerParams,
@@ -1521,6 +1540,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
   'heimdall:objectiveDetail': WatcherTargetSchema,
+  'heimdall:objectiveRequirements': ObjectiveRequirementsRequestSchema,
+  'heimdall:proposeObjectiveRequirements': ObjectiveRequirementProposalRequestSchema,
   'heimdall:subscribe': EmptyHeimdallRequestSchema,
   'heimdall:unsubscribe': HeimdallUnsubscribeRequestSchema,
   'host.gitBash.isAvailable': null,
@@ -1612,7 +1633,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.teamStates': TeamId,
   'linear.testConnection': WorkspaceSelection,
   'linear.updateIssue': IssueUpdateOfLinearParams,
+  'loops:acceptUnmeasured': LoopAcceptUnmeasuredParamsSchema,
+  'loops:attempts': LoopAttemptsParamsSchema,
+  'loops:budget': LoopBudgetParamsSchema,
   'loops:create': LoopCreateInputSchema,
+  'loops:decide': LoopDecideParamsSchema,
+  'loops:draftObjective': LoopDraftObjectiveParamsSchema,
   'managedRuntime.cancel': ManagedRuntimeCancelParams,
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
@@ -1955,6 +1981,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'traceObservation.enable': TraceObservationEnableParams,
+  'traceObservation.erase': TraceObservationScopeParams,
+  'traceObservation.ingest': TraceObservationIngestParams,
+  'traceObservation.open': TraceObservationOpenParams,
+  'traceObservation.read': TraceObservationReadParams,
+  'traceObservation.status': TraceObservationStatusParams,
+  'traceObservation.stop': TraceObservationScopeParams,
   'trajectoryStore.check': null,
   'trajectoryStore.configure': TrajectoryStoreConfigureParams,
   'trajectoryStore.status': null,
@@ -2029,15 +2062,21 @@ export const RPC_METHODS_WITHOUT_SHARED_PARAMS: readonly string[] = [
   'heimdall:list',
   'ledger.request',
   'ledger.ui',
+  'loops:applyRestore',
   'loops:bindTab',
+  'loops:checkpoints',
   'loops:detach',
   'loops:edit',
+  'loops:exportCheckpoint',
   'loops:get',
   'loops:iterations',
+  'loops:keepCurrent',
   'loops:list',
   'loops:openTab',
   'loops:pause',
+  'loops:previewRestore',
   'loops:queue',
+  'loops:recordEffect',
   'loops:resume',
   'loops:steer',
   'loops:stop',

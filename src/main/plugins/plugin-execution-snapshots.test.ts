@@ -1,19 +1,7 @@
-import { execFile } from 'node:child_process'
 import { createServer } from 'node:net'
-import {
-  chmod,
-  mkdtemp,
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  symlink,
-  truncate,
-  writeFile
-} from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
@@ -25,42 +13,10 @@ import {
   createExecutionSnapshotsHost,
   reconcileOwnedExecutionSnapshots
 } from './plugin-execution-snapshot-owner'
+import { createRepo, git, makeTempDir, removeTempDirs } from './snapshot-repo-fixtures'
 import { PluginWorkflows } from './plugin-workflows'
 
-const execFileAsync = promisify(execFile)
 type Overlay = { relativePath: string; content: string }
-const tempDirs: string[] = []
-
-async function makeTempDir(prefix: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), prefix))
-  tempDirs.push(dir)
-  return dir
-}
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Test',
-      GIT_AUTHOR_EMAIL: 'test@example.com',
-      GIT_COMMITTER_NAME: 'Test',
-      GIT_COMMITTER_EMAIL: 'test@example.com'
-    }
-  })
-  return stdout.trim()
-}
-
-async function createRepo(): Promise<{ repoDir: string; initialHead: string }> {
-  const repoDir = await makeTempDir('quirky-snap-repo-')
-  await git(repoDir, ['init'])
-  await git(repoDir, ['checkout', '-b', 'main'])
-  await writeFile(join(repoDir, 'app.txt'), 'v1\n', 'utf8')
-  await git(repoDir, ['add', 'app.txt'])
-  await git(repoDir, ['commit', '-m', 'init'])
-  const initialHead = await git(repoDir, ['rev-parse', 'HEAD'])
-  return { repoDir, initialHead }
-}
 
 async function addUnpluggedWorktree(repoDir: string) {
   const worktree = join(await makeTempDir('quirky-snap-volume-'), 'wt')
@@ -129,12 +85,7 @@ function probePlugin(projectScopes: string[]) {
   return result
 }
 
-afterEach(async () => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
-  }
-})
+afterEach(removeTempDirs)
 
 describe('executionSnapshots@1', () => {
   it('runs write-capable checks in an isolated snapshot without mutating user edits or staged index', async () => {
@@ -453,6 +404,19 @@ describe('executionSnapshots@1', () => {
     expect(
       await host.readState({ projectKey: 'project:p1', workspaceId: 'worktree:remote-wt' })
     ).toEqual({ state: 'unavailable', reason: 'peer_unsupported' })
+    expect(
+      await host.run(
+        'lab.snapshot-probe',
+        {
+          operationId: 'op-remote',
+          projectKey: 'project:p1',
+          workspaceId: 'worktree:remote-wt',
+          command: 'echo hi',
+          timeoutSeconds: 10
+        },
+        new AbortController().signal
+      )
+    ).toEqual({ status: 'unavailable', reason: 'peer_unsupported' })
   })
 
   it('rejects path escapes, forbidden env keys, and cross-project workspace access', async () => {

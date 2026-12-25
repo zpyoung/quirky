@@ -334,7 +334,9 @@ export const NEEDS_YOU_METHODS = [
       if (projectNeedsYouApproval(item, context).answerShape !== item.answerShape) {
         throw needsYouError(
           'item_answer_on_source',
-          'Open its source to read the full command before deciding.'
+          item.review === undefined
+            ? 'Open its source to read the full command before deciding.'
+            : 'Update Quirky on this device to review the whole change before deciding.'
         )
       }
       const isChatPrompt = item.kind === 'chat-prompt'

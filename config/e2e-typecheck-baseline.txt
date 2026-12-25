@@ -78,7 +78,6 @@
 4 tests/e2e/terminal-osc8-cold-park-restore.spec.ts
 2 tests/e2e/terminal-pane-divider-capture-loss.spec.ts
 3 tests/e2e/terminal-raw-emoji-table-scroll-restore.spec.ts
-2 tests/e2e/terminal-search-results.spec.ts
 1 tests/e2e/terminal-shortcuts.spec.ts
 1 tests/e2e/terminal-sleep-wake-restore.spec.ts
 1 tests/e2e/terminal-tab-switch-visual-restore.spec.ts
