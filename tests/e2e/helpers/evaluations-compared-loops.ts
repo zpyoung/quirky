@@ -1,0 +1,63 @@
+import {
+  DeliveryOutcomeFixture,
+  OUTCOME_RULE
+} from '../../../plugins/evaluations/src/contracts/delivery-outcome-fixture'
+import { LOOP_MINIMUM } from '../../../plugins/evaluations/src/loops/loop-cohorts'
+import { loopRecordSchema } from '../../../plugins/evaluations/src/loops/loop-record'
+import { hostLoop } from '../../../plugins/evaluations/src/loops/loop-scenario.fixture'
+import { StoredLoops } from '../../../plugins/evaluations/src/loops/loop-store'
+
+/** The project that `DeliveryOutcomeFixture` stores. */
+export const SHOP = 'project:shop'
+
+/**
+ * Stores enough loops of two setups to compare them, in the database of the installed plugin. The
+ * work of those with new sessions held up, and that of the others was mostly reverted.
+ */
+export function storeComparedLoops(directory: string): void {
+  const delivery = new DeliveryOutcomeFixture(directory, {
+    ...OUTCOME_RULE,
+    requireChecks: false,
+    requireReview: false
+  })
+  try {
+    const { db, ledger } = delivery
+    const loops = new StoredLoops(db, SHOP)
+    const deliveredAt = delivery.clock
+    for (const sessionPolicy of ['fresh', 'continue']) {
+      for (let index = 0; index < LOOP_MINIMUM.loops; index += 1) {
+        const id = `${sessionPolicy}-${index}`
+        const record = hostLoop(id)
+        const summary = loopRecordSchema.parse({
+          ...record,
+          policy: { ...record.policy, sessionPolicy }
+        })
+        loops.saveRead(id, summary.revision, summary, Date.now())
+        const issueKey = ledger.write(() =>
+          ledger.addIssue({ namespace: 'linear', id, uid: null }, deliveredAt)
+        )
+        loops.link(id, { issueKey, by: 'owner', at: deliveredAt, note: 'This loop did it.' })
+        delivery.clock = deliveredAt
+        delivery.say(id, 'task-class', 'bug-fix')
+        delivery.say(id, 'risk', 'low')
+        delivery.say(id, 'delivered')
+        if (sessionPolicy === 'continue' && index % 4 > 0) {
+          delivery.say(id, 'reverted')
+        }
+        delivery.passDays(OUTCOME_RULE.windowDays + 1)
+        delivery.say(id, 'follow-up-clear')
+      }
+    }
+    const now = Date.now()
+    loops.saveSync({
+      checkedAt: now,
+      completeAt: now,
+      isPartial: false,
+      waiting: 0,
+      gaps: [],
+      problem: null
+    })
+  } finally {
+    delivery.close()
+  }
+}
