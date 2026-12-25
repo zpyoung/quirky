@@ -142,7 +142,7 @@ async function replay(scratch) {
       const question = {
         approvalId,
         index: { generationId: refreshed.generation.id },
-        start: { path: `${FOLDER}/loop-driver.ts`, symbol: 'LoopDriver.runIteration' },
+        start: { path: `${FOLDER}/loop-iteration-run.ts`, symbol: 'runIteration' },
         depth: 3,
         nodes: 400,
         files: [{ text: steps }]
