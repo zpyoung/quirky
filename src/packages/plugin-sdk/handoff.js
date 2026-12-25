@@ -1,7 +1,7 @@
 import { asSavedData, frozenInputLabel } from './frozen-input.js'
 import { DIGEST, TOKEN, hasExactKeys, isName, matches } from './wire-values.js'
 
-export { asSavedData, frozenInputFound } from './frozen-input.js'
+export { asSavedData, frozenInputFound, frozenInputLabel } from './frozen-input.js'
 export const HANDOFF_VERSION = 1
 /** Raise when the rules below pass different material for the same request. */
 export const HANDOFF_POLICY_REVISION = 1

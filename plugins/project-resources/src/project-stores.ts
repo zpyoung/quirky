@@ -4,6 +4,7 @@ import type { ResourceContext } from './approved-projects'
 import { AssociationStore } from './store/association-store'
 import { BindingStore } from './store/binding-store'
 import { CollectionStore } from './store/collection-store'
+import { FrozenInputStore } from './store/frozen-input-store'
 import { HealthStore } from './store/health-store'
 import { HomeStore } from './store/home-store'
 import { MembershipStore } from './store/membership-store'
@@ -29,6 +30,7 @@ export type Stores = {
   presetSlots: PresetSlotStore
   presetRuns: PresetRunStore
   home: HomeStore
+  inputs: FrozenInputStore
 }
 
 /** `permit` answers which projects can be read, or throws before the store is opened. */
@@ -75,6 +77,7 @@ export function storesOf(db: DatabaseSync, projectKey: string) {
     presetSlots,
     presetRuns: new PresetRunStore(scope),
     home: new HomeStore(scope),
+    inputs: new FrozenInputStore(scope),
     receipts: new OperationReceipts(scope)
   }
 }

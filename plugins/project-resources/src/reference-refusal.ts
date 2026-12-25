@@ -38,6 +38,14 @@ export type RefusalCode =
   | 'preset_changed'
   | 'preset_blocked'
   | 'workspace_not_opened'
+  | 'copy_too_large'
+  | 'copy_unreadable'
+  | 'copy_protected'
+  | 'copy_changed'
+  | 'copy_remote'
+  | 'copy_reference_only'
+  | 'copy_limit'
+  | 'copy_failed'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -79,7 +87,15 @@ const MESSAGES: Record<RefusalCode, string> = {
   other_workspace: 'One of these files is in another workspace.',
   preset_changed: 'Something changed after you reviewed this. Preview it again.',
   preset_blocked: 'Something that this preset requires is not available now.',
-  workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.'
+  workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.',
+  copy_too_large: 'This is too large for an exact copy.',
+  copy_unreadable: 'Only plain text can be copied exactly.',
+  copy_protected: 'This file may hold secrets, so it cannot be copied.',
+  copy_changed: 'This changed while it was being copied. Try again.',
+  copy_remote: 'This file is on another computer, so it cannot be copied exactly yet.',
+  copy_reference_only: 'This can only be linked to. No exact copy of it can be kept.',
+  copy_limit: 'This project already has 200 exact copies.',
+  copy_failed: 'This could not be copied now.'
 }
 
 export class ReferenceRefusal extends Error {

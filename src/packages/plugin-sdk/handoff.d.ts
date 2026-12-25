@@ -182,6 +182,8 @@ export function handoffResourceItem(
 ): HandoffItem
 /** Marks every line, so no saved text can read as something Quirky says. */
 export function asSavedData(text: string): string
+/** A name as one line of at most 200 characters, or null when nothing of it is left. */
+export function frozenInputLabel(value: unknown): string | null
 /**
  * What the owning host's `{ ok, value }` answer about a frozen input means for a handoff. Null when
  * it can't be read. The host's digest covers a salt, a NUL and the text; `digestOf` is a SHA-256.

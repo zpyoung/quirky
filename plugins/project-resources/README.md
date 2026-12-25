@@ -30,6 +30,7 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 8       | The order and shelf of pins, and each project's handoff note and layout    |
 | 9       | Work started from resources, and which ones it was started from            |
 | 10      | Workspace presets, what each step holds in a workspace, and their runs     |
+| 11      | Exact copies of resources, and which loops and runs opened them            |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
@@ -37,8 +38,9 @@ directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql)
 [`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
 [`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
 [`store-v6.sql`](./src/fixtures/store-v6.sql), [`store-v7.sql`](./src/fixtures/store-v7.sql),
-[`store-v8.sql`](./src/fixtures/store-v8.sql) and [`store-v9.sql`](./src/fixtures/store-v9.sql) are the
-older files that the upgrade tests start from.
+[`store-v8.sql`](./src/fixtures/store-v8.sql), [`store-v9.sql`](./src/fixtures/store-v9.sql) and
+[`store-v10.sql`](./src/fixtures/store-v10.sql) are the older files that the upgrade tests
+start from.
 
 ## Entry v5
 

@@ -654,7 +654,15 @@
     "Open the required items first.": "Abre primero los elementos obligatorios.",
     "{done} of {total} ready in {workspace}. The tabs are in {workspace}.": "{done} de {total} listos en {workspace}. Las pestañas están en {workspace}.",
     "1 left out because only people can use it.": "Se dejó fuera 1 porque solo lo pueden usar personas.",
-    "{count} left out because only people can use them.": "Se dejaron fuera {count} porque solo los pueden usar personas."
+    "{count} left out because only people can use them.": "Se dejaron fuera {count} porque solo los pueden usar personas.",
+    "This is too large for an exact copy. Save the lines you need instead.": "Es demasiado grande para una copia exacta. Guarda solo las líneas que necesites.",
+    "Only plain text can be copied exactly.": "Solo se puede copiar exactamente el texto sin formato.",
+    "This file may hold secrets, so it can't be copied.": "Este archivo puede contener secretos, así que no se puede copiar.",
+    "This changed while Quirky was copying it. Try again.": "Esto cambió mientras Quirky lo copiaba. Vuelve a intentarlo.",
+    "This file is on another computer, so Quirky can't copy it exactly yet.": "Este archivo está en otro ordenador, así que Quirky todavía no puede copiarlo exactamente.",
+    "Quirky can only link to this. It can't keep an exact copy of it.": "Quirky solo puede enlazar a esto. No puede guardar una copia exacta.",
+    "This project already has 200 exact copies. Delete one first.": "Este proyecto ya tiene 200 copias exactas. Elimina una primero.",
+    "Quirky couldn't copy this now. Try again.": "Quirky no pudo copiar esto ahora. Vuelve a intentarlo."
   },
   "fr": {
     "Project Resources": "Ressources du projet",
@@ -1311,7 +1319,15 @@
     "Open the required items first.": "Ouvrez d’abord les éléments obligatoires.",
     "{done} of {total} ready in {workspace}. The tabs are in {workspace}.": "{done} sur {total} prêts dans {workspace}. Les onglets sont dans {workspace}.",
     "1 left out because only people can use it.": "1 élément omis, car seules les personnes peuvent l’utiliser.",
-    "{count} left out because only people can use them.": "{count} éléments omis, car seules les personnes peuvent les utiliser."
+    "{count} left out because only people can use them.": "{count} éléments omis, car seules les personnes peuvent les utiliser.",
+    "This is too large for an exact copy. Save the lines you need instead.": "C’est trop volumineux pour une copie exacte. Enregistrez plutôt les lignes dont vous avez besoin.",
+    "Only plain text can be copied exactly.": "Seul le texte brut peut être copié à l’identique.",
+    "This file may hold secrets, so it can't be copied.": "Ce fichier peut contenir des secrets, donc il ne peut pas être copié.",
+    "This changed while Quirky was copying it. Try again.": "Le contenu a changé pendant que Quirky le copiait. Réessayez.",
+    "This file is on another computer, so Quirky can't copy it exactly yet.": "Ce fichier se trouve sur un autre ordinateur, donc Quirky ne peut pas encore le copier à l’identique.",
+    "Quirky can only link to this. It can't keep an exact copy of it.": "Quirky peut seulement créer un lien vers cet élément. Il ne peut pas en garder une copie exacte.",
+    "This project already has 200 exact copies. Delete one first.": "Ce projet a déjà 200 copies exactes. Supprimez-en une d’abord.",
+    "Quirky couldn't copy this now. Try again.": "Quirky n’a pas pu copier ceci pour le moment. Réessayez."
   },
   "ja": {
     "Project Resources": "プロジェクトのリソース",
@@ -1968,7 +1984,15 @@
     "Open the required items first.": "先に必須の項目を開いてください。",
     "{done} of {total} ready in {workspace}. The tabs are in {workspace}.": "{workspace} で {total} 件中 {done} 件の準備ができました。タブは {workspace} にあります。",
     "1 left out because only people can use it.": "人のみが使用できるため、1 件を除外しました。",
-    "{count} left out because only people can use them.": "人のみが使用できるため、{count} 件を除外しました。"
+    "{count} left out because only people can use them.": "人のみが使用できるため、{count} 件を除外しました。",
+    "This is too large for an exact copy. Save the lines you need instead.": "正確なコピーには大きすぎます。必要な行だけを保存してください。",
+    "Only plain text can be copied exactly.": "正確にコピーできるのはプレーンテキストだけです。",
+    "This file may hold secrets, so it can't be copied.": "このファイルには秘密情報が含まれている可能性があるため、コピーできません。",
+    "This changed while Quirky was copying it. Try again.": "Quirky がコピーしている間に変更されました。もう一度お試しください。",
+    "This file is on another computer, so Quirky can't copy it exactly yet.": "このファイルは別のコンピューターにあるため、Quirky ではまだ正確にコピーできません。",
+    "Quirky can only link to this. It can't keep an exact copy of it.": "Quirky ではこの項目へのリンクのみ可能です。正確なコピーは保存できません。",
+    "This project already has 200 exact copies. Delete one first.": "このプロジェクトにはすでに200件の正確なコピーがあります。先に1件削除してください。",
+    "Quirky couldn't copy this now. Try again.": "Quirky は現在これをコピーできませんでした。もう一度お試しください。"
   },
   "ko": {
     "Project Resources": "프로젝트 리소스",
@@ -2625,7 +2649,15 @@
     "Open the required items first.": "먼저 필수 항목을 여세요.",
     "{done} of {total} ready in {workspace}. The tabs are in {workspace}.": "{workspace}에서 {total}개 중 {done}개 준비됨. 탭은 {workspace}에 있습니다.",
     "1 left out because only people can use it.": "사람만 사용할 수 있어 1개를 제외했습니다.",
-    "{count} left out because only people can use them.": "사람만 사용할 수 있어 {count}개를 제외했습니다."
+    "{count} left out because only people can use them.": "사람만 사용할 수 있어 {count}개를 제외했습니다.",
+    "This is too large for an exact copy. Save the lines you need instead.": "정확한 사본을 만들기에는 너무 큽니다. 필요한 행만 저장하세요.",
+    "Only plain text can be copied exactly.": "일반 텍스트만 정확히 복사할 수 있습니다.",
+    "This file may hold secrets, so it can't be copied.": "이 파일에는 비밀 정보가 들어 있을 수 있어 복사할 수 없습니다.",
+    "This changed while Quirky was copying it. Try again.": "Quirky가 복사하는 동안 변경되었습니다. 다시 시도하세요.",
+    "This file is on another computer, so Quirky can't copy it exactly yet.": "이 파일은 다른 컴퓨터에 있어 Quirky가 아직 정확히 복사할 수 없습니다.",
+    "Quirky can only link to this. It can't keep an exact copy of it.": "Quirky는 이 항목에 연결만 할 수 있습니다. 정확한 사본은 보관할 수 없습니다.",
+    "This project already has 200 exact copies. Delete one first.": "이 프로젝트에는 이미 정확한 사본이 200개 있습니다. 먼저 하나를 삭제하세요.",
+    "Quirky couldn't copy this now. Try again.": "Quirky가 지금 이 항목을 복사하지 못했습니다. 다시 시도하세요."
   },
   "zh": {
     "Project Resources": "项目资源",
@@ -3282,6 +3314,14 @@
     "Open the required items first.": "请先打开必需项。",
     "{done} of {total} ready in {workspace}. The tabs are in {workspace}.": "{workspace} 中已就绪 {done}/{total}。标签页位于 {workspace} 中。",
     "1 left out because only people can use it.": "已排除 1 项，因为它仅限人员使用。",
-    "{count} left out because only people can use them.": "已排除 {count} 项，因为它们仅限人员使用。"
+    "{count} left out because only people can use them.": "已排除 {count} 项，因为它们仅限人员使用。",
+    "This is too large for an exact copy. Save the lines you need instead.": "内容太大，无法保留精确副本。请只保存你需要的行。",
+    "Only plain text can be copied exactly.": "只能精确复制纯文本。",
+    "This file may hold secrets, so it can't be copied.": "此文件可能包含机密信息，因此无法复制。",
+    "This changed while Quirky was copying it. Try again.": "Quirky 复制时内容发生了变化。请重试。",
+    "This file is on another computer, so Quirky can't copy it exactly yet.": "此文件位于另一台计算机上，因此 Quirky 暂时无法精确复制。",
+    "Quirky can only link to this. It can't keep an exact copy of it.": "Quirky 只能链接到此项，无法保留它的精确副本。",
+    "This project already has 200 exact copies. Delete one first.": "此项目已有 200 个精确副本。请先删除一个。",
+    "Quirky couldn't copy this now. Try again.": "Quirky 目前无法复制此项。请重试。"
   }
 }
