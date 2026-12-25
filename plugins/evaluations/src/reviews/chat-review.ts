@@ -1,4 +1,4 @@
-import type { ChatReading, ChatTurn, FoundChat } from './host-chat-contract'
+import type { SessionChatsContext } from '@quirky/plugin-sdk'
 import type { Spend } from './review-plan'
 import { MAX_REPORT_BYTES } from './review-report'
 
@@ -6,6 +6,14 @@ import { MAX_REPORT_BYTES } from './review-report'
 const STARTING_MS = 60_000
 /** The last charge can arrive a little after the reply. */
 const LATE_COST_MS = 60_000
+type ChatReading = Awaited<ReturnType<SessionChatsContext['readChat']>>
+type FoundChat = Extract<ChatReading, { found: true }>
+type ChatReply = Extract<
+  Awaited<ReturnType<SessionChatsContext['readReply']>>,
+  { found: true }
+>['reply']
+type ChatTurn = NonNullable<FoundChat['newestTurn']>
+
 const DATED = /^[-@]\d{8}$/
 const FENCED = /^```json[ \t]*\r?\n([\s\S]*)\n```$/
 
@@ -23,8 +31,16 @@ export type ChatReview =
 /** The start that must have been answered, and the model that must have answered it. */
 type Asked = { operationId: string; model: string }
 
-const between = (from: number | null, to: number | null) =>
-  from === null || to === null ? null : Math.max(0, to - from)
+/** The host gives times as ISO text, or null when nobody recorded one. */
+export function millisecondsOf(time: string | null): number | null {
+  const at = Date.parse(time ?? '')
+  return Number.isNaN(at) ? null : at
+}
+
+function between(from: string, to: string | null): number | null {
+  const [start, end] = [millisecondsOf(from), millisecondsOf(to)]
+  return start === null || end === null ? null : Math.max(0, end - start)
+}
 
 /** What stops anyone from using what the chat says, however good it looks. */
 function spoiledBy(chat: FoundChat): string | null {
@@ -56,15 +72,12 @@ function unusableTurn(turn: ChatTurn, { operationId, model }: Asked): string | n
   if (turn.outcome !== 'completed') {
     return 'reply_failed'
   }
-  if (!isSameModel(model, turn.model)) {
-    return 'model_differs'
-  }
-  return turn.isComplete ? null : 'reply_cut'
+  return isSameModel(model, turn.model) ? null : 'model_differs'
 }
 
 /** The report is the whole reply, bare or in one json fence. Anything else gives a reason. */
 export function reportFromReply(
-  reply: (ChatTurn & { text: string }) | null,
+  reply: ChatReply,
   asked: Asked
 ): { report: string } | { reason: string } {
   if (!reply) {
@@ -73,6 +86,9 @@ export function reportFromReply(
   const reason = unusableTurn(reply, asked)
   if (reason) {
     return { reason }
+  }
+  if (!reply.isComplete) {
+    return { reason: 'reply_cut' }
   }
   if (Buffer.byteLength(reply.text) > MAX_REPORT_BYTES) {
     return { reason: 'reply_too_long' }
@@ -120,7 +136,7 @@ export function reviewFromChat(
     return incomplete('asked_for_input')
   }
   if (!newestTurn) {
-    const isStarting = state === 'idle' && startedAt !== null && now - startedAt < STARTING_MS
+    const isStarting = state === 'idle' && now - (millisecondsOf(startedAt) ?? 0) < STARTING_MS
     return isStarting ? { state: 'running' } : incomplete('no_report')
   }
   if (newestTurn.outcome === 'running') {
@@ -136,7 +152,8 @@ export function reviewFromChat(
     return incomplete('time_unknown')
   }
   const mayStillCost =
-    !cost.isComplete && now - (newestTurn.finishedAt ?? repliedAt ?? now) < LATE_COST_MS
+    !cost.isComplete &&
+    now - (millisecondsOf(newestTurn.finishedAt) ?? repliedAt ?? now) < LATE_COST_MS
   return mayStillCost && !isLastLook ? { state: 'running' } : { state: 'ended', durationMs }
 }
 

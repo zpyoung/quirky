@@ -162,28 +162,30 @@ export class EvaluationWorkspaces {
     return patch ? { kind: 'patch', patch } : null
   }
 
-  /** How many lines each path had when the participant got it, or null without such a file. */
+  /**
+   * How many lines each path had at the commit a reviewer got, or null without such a file. Reads
+   * the reviewer's own folder, because the project's repository may be gone by now.
+   */
   async givenLines(
     id: string,
-    inputs: ParticipantInputs,
+    commit: string,
     paths: readonly string[]
   ): Promise<Map<string, number | null>> {
     const directory = this.directory(id)
     if (paths.length === 0 || !directory) {
       return new Map()
     }
-    return this.withFresh(directory, inputs, async (cwd) => {
-      const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd })
-      const given = new Set(listed.split('\0'))
-      const lines = new Map<string, number | null>()
-      for (const path of new Set(paths)) {
-        const text = given.has(path)
-          ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd })
-          : null
-        lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
-      }
-      return lines
-    })
+    const cwd = join(directory, 'repository')
+    const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', commit], { cwd })
+    const given = new Set(listed.split('\0'))
+    const lines = new Map<string, number | null>()
+    for (const path of new Set(paths)) {
+      const text = given.has(path)
+        ? await isolatedGit(['cat-file', 'blob', `${commit}:${path}`], { cwd })
+        : null
+      lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
+    }
+    return lines
   }
 
   /** A file a participant left beside its repository, or null. Links and large files are refused. */
@@ -241,14 +243,26 @@ export class EvaluationWorkspaces {
   }
 
   private mayHoldReviewer(id: string): boolean {
-    return (
-      this.store.db
-        .prepare(
-          `SELECT 1 FROM reviewer_reviews
-             WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
-        )
-        .get(id, Date.now() - RELEASE_GRACE_MS) !== undefined
-    )
+    return this.reviewerIn(id) === 'at-work'
+  }
+
+  /** By its time alone, because nobody follows a review whose project was taken back. */
+  private reviewerIn(id: string): 'at-work' | 'gone' | null {
+    const row = this.store.db
+      .prepare(
+        `SELECT deadline_at > ? AS isAtWork FROM reviewer_reviews
+           WHERE workspace_id = ? AND state = 'running'`
+      )
+      .get(Date.now() - RELEASE_GRACE_MS, id)
+    return row ? (row.isAtWork === 1 ? 'at-work' : 'gone') : null
+  }
+
+  private isOccupied({ workspace_id: id, path, at }: z.infer<typeof workspaceRow>): boolean {
+    const reviewer = this.reviewerIn(id)
+    // The system may clear its temporary folder, but a new row's folder may not exist yet.
+    return reviewer === null
+      ? existsSync(path) || Date.now() - at < CREATE_GRACE_MS
+      : reviewer === 'at-work'
   }
 
   /** Deletes the folders of attempts that were taken or whose case was erased. */
@@ -303,8 +317,7 @@ export class EvaluationWorkspaces {
     const path = join(await realpath(tmpdir()), `quirky-${id}`)
     this.store.transaction(() => {
       const other = this.open(audience === 'evaluator' ? 'participant' : 'evaluator')
-      // The system may clear its temporary folder, but a new row's folder may not exist yet.
-      if (other.some(({ path, at }) => existsSync(path) || Date.now() - at < CREATE_GRACE_MS)) {
+      if (other.some((row) => this.isOccupied(row))) {
         throw new DatasetProblem(audience === 'evaluator' ? 'participant_at_work' : 'tests_running')
       }
       this.store.db

@@ -8,7 +8,6 @@ import {
 } from '../dataset/evaluation-workspaces'
 import type { FamilyPartitions } from '../dataset/family-partitions'
 import { isolatedGit } from '../dataset/participant-repository'
-import { MAX_PROMPT } from './host-chat-contract'
 import {
   armSubject,
   budgetReached,
@@ -26,7 +25,7 @@ import type {
   StoredReview
 } from './review-store'
 import type { ReviewProgress, Reviewer } from './reviewer'
-import { CHANGE_FILE, REPORT_FILE, reviewerBrief, sharedBrief } from './reviewer-brief'
+import { CHANGE_FILE, MAX_PROMPT, REPORT_FILE, reviewerBrief, sharedBrief } from './reviewer-brief'
 
 /** Nothing is wrong with the review, so it waits for its turn. */
 const TRY_LATER = ['tests_running']
@@ -333,7 +332,8 @@ export class ReviewRuns {
       const launched = await this.launch(experiment, experimentId, review, true)
       return launched === 'unknown' ? 'waiting' : 'working'
     }
-    const mustRelease = !directory || now >= deadlineAt + RELEASE_GRACE_MS
+    // An agent may still be at work when its folder is gone, so only its time ends the wait.
+    const mustRelease = now >= deadlineAt + RELEASE_GRACE_MS || (!directory && !isLive)
     if (!sessionId) {
       if (!mustRelease && isLive) {
         return 'waiting'
@@ -362,20 +362,26 @@ export class ReviewRuns {
     }
     // Before anything is read or deleted, so the agent can't write in between.
     const stopped =
-      progress || mustRelease
+      progress || mustRelease || !directory
         ? await attempt(() => reviewer.stop(sessionId, operationOf(reviewId, position)))
         : null
     if (!stopped && !mustRelease) {
       return 'waiting'
     }
-    const end: ReviewEnd = {
-      ...(await this.outcome(experimentId, review, progress, {
+    const outcome = await attempt(() =>
+      this.outcome(review, progress, {
         cutShort,
         isOverdue,
         hasFolder: directory !== null,
         elapsedMs: now - startedAt,
         limitMs: timeLimit(plan)
-      })),
+      })
+    )
+    if (!outcome && !mustRelease) {
+      return 'waiting'
+    }
+    const end: ReviewEnd = {
+      ...(outcome?.answer ?? incomplete('unverifiable', null)),
       ran: true,
       spend: stopped?.answer ?? null
     }
@@ -393,7 +399,6 @@ export class ReviewRuns {
 
   /** What a stopped review comes to. Only a readable report in time completes it. */
   private async outcome(
-    experimentId: string,
     review: StoredReview,
     progress: ReviewProgress | undefined,
     {
@@ -410,12 +415,6 @@ export class ReviewRuns {
       limitMs: number
     }
   ): Promise<Pick<ReviewEnd, 'state' | 'reason' | 'report' | 'durationMs'>> {
-    const incomplete = (reason: string, durationMs: number | null) => ({
-      state: 'incomplete' as const,
-      reason,
-      report: null,
-      durationMs
-    })
     if (!progress) {
       return incomplete('unverifiable', null)
     }
@@ -432,17 +431,14 @@ export class ReviewRuns {
     if (!hasFolder) {
       return incomplete('workspace_lost', durationMs)
     }
-    const report = await this.readReport(experimentId, review)
+    const report = await this.readReport(review)
     return report && 'findings' in report
       ? { state: 'completed', reason: null, report, durationMs }
       : { ...incomplete(report ? 'unusable_report' : 'no_report', durationMs), report }
   }
 
-  private async readReport(
-    experimentId: string,
-    { taskId, workspaceId }: StoredReview
-  ): Promise<StoredReport | null> {
-    const { experiments, workspaces } = this.datasets
+  private async readReport({ workspaceId, input }: StoredReview): Promise<StoredReport | null> {
+    const { workspaces } = this.datasets
     const text = await workspaces.readLeftFile(workspaceId ?? '', REPORT_FILE, MAX_REPORT_BYTES)
     if (text === null) {
       return null
@@ -452,10 +448,9 @@ export class ReviewRuns {
       return report
     }
     const places = report.findings.flatMap((finding) => [finding, ...finding.evidence])
-    const lines = await experiments.givenLines(
-      experimentId,
-      taskId,
+    const lines = await workspaces.givenLines(
       workspaceId ?? '',
+      input?.commit ?? '',
       places.map(({ path }) => path)
     )
     const exists = ({ path, line }: { path: string; line: number | null }) =>
@@ -504,11 +499,17 @@ async function attempt<T>(ask: () => Promise<T>): Promise<{ answer: T } | null> 
   try {
     return { answer: await ask() }
   } catch (error) {
-    console.error('A reviewer’s host didn’t answer', error)
+    console.error('Could not finish a step of a review', error)
     return null
   }
 }
 
+const incomplete = (reason: string, durationMs: number | null) => ({
+  state: 'incomplete' as const,
+  reason,
+  report: null,
+  durationMs
+})
 const operationOf = (reviewId: string, position: number) => `${reviewId}:${position}`
 const notRun = (reason: string | null): ReviewEnd => ({
   state: 'incomplete',

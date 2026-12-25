@@ -3,9 +3,14 @@ import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { DatasetProblem } from '../dataset/case-store'
 import type { HostFolders } from '../dataset/evaluation-workspaces'
-import { isSameModel, reportFromReply, reviewFromChat, spendFromChat } from './chat-review'
+import {
+  isSameModel,
+  millisecondsOf,
+  reportFromReply,
+  reviewFromChat,
+  spendFromChat
+} from './chat-review'
 import { hostAnswer } from './host-answer-limit'
-import { hostChats } from './host-chat-contract'
 import { reviewSpendLimit, type ReviewPlan } from './review-plan'
 import type { Reviewer } from './reviewer'
 import { REPORT_FILE } from './reviewer-brief'
@@ -23,6 +28,8 @@ const HELD_BY = {
 } as const satisfies Record<string, readonly string[]>
 
 const AGENT = 'claude'
+/** The most that a host holds one chat to. */
+const MAX_COST_MICROS = 1_000_000_000n
 const TOOLS = ['Read', 'Grep', 'Glob']
 /** The same for every review, because other agents can read the titles of chats. */
 const TITLE = 'Reviewer comparison'
@@ -46,7 +53,7 @@ export function assertLivePlan({ arms, budget }: ReviewPlan): void {
   }
   const { maxSpend, maxReviews } = budget
   const share = maxSpend ? reviewSpendLimit(maxSpend.micros, maxReviews) : 0n
-  if (maxSpend?.currency !== 'USD' || share < 1n || share > BigInt(Number.MAX_SAFE_INTEGER)) {
+  if (maxSpend?.currency !== 'USD' || share < 1n || share > MAX_COST_MICROS) {
     throw new DatasetProblem('live_budget')
   }
 }
@@ -56,12 +63,12 @@ export async function assertReadOnlyAccess(
   { sessions }: SessionPorts,
   projectKey: string
 ): Promise<void> {
-  const support = await hostChats(sessions)
-    .accessSupport({ projectKey, agent: AGENT })
-    .catch((error: unknown) => {
+  const support = await hostAnswer(sessions.accessSupport({ projectKey, agent: AGENT })).catch(
+    (error: unknown) => {
       console.error('Could not ask how reviewers are contained', error)
       return null
-    })
+    }
+  )
   const tools = support?.readOnlyTools?.toSorted().join()
   if (!support?.isolated || tools !== TOOLS.toSorted().join()) {
     throw new DatasetProblem('access_not_limited', support?.reason ?? null)
@@ -97,9 +104,8 @@ export function sessionReviewer(
   projectKey: string,
   now: () => number = Date.now
 ): Reviewer {
-  const chats = hostChats(sessions)
   const spendOf = (sessionId: string) =>
-    chats.readChat({ projectKey, sessionId }).then(spendFromChat, () => null)
+    hostAnswer(sessions.readChat({ projectKey, sessionId })).then(spendFromChat, () => null)
   return {
     async start({ operationId, arm, brief, hostWorkspaceId, limits: { activeMs, costMicros } }) {
       if (!hostWorkspaceId) {
@@ -108,8 +114,8 @@ export function sessionReviewer(
       if (sessionRefusals(contracts).length > 0) {
         return { refused: 'launch_refused' }
       }
-      const started = await chats
-        .startChat({
+      const started = await hostAnswer(
+        sessions.startChat({
           operationId,
           projectKey,
           workspaceId: hostWorkspaceId,
@@ -121,10 +127,10 @@ export function sessionReviewer(
           limits: { activeMs, ...(costMicros !== null && { costMicros }) },
           access: 'read-only'
         })
-        .catch((error: unknown) => {
-          console.error('Could not tell whether a reviewer started', error)
-          return null
-        })
+      ).catch((error: unknown) => {
+        console.error('Could not tell whether a reviewer started', error)
+        return null
+      })
       // The host doesn't say what happened to the review that has this ID.
       const isReused = started?.status === 'refused' && started.code === 'operation_reused'
       if (!started || isReused) {
@@ -138,16 +144,19 @@ export function sessionReviewer(
       const problem = promptDelivered === false ? 'prompt_not_delivered' : null
       return {
         sessionId,
-        startedAt,
+        startedAt: millisecondsOf(startedAt),
         problem: model !== null && !isSameModel(arm.model, model) ? 'model_differs' : problem
       }
     },
     async poll(sessionId, { operationId, arm, directory, isLastLook }) {
       const asked = { operationId, model: arm.model }
-      const chat = await chats.readChat({ projectKey, sessionId })
+      const chat = await hostAnswer(sessions.readChat({ projectKey, sessionId }))
       const at = now()
       const isUntimed =
-        chat.found && chat.newestTurn?.isComplete && chat.newestTurn.finishedAt === null
+        chat.found &&
+        chat.newestTurn !== null &&
+        chat.newestTurn.outcome !== 'running' &&
+        chat.newestTurn.finishedAt === null
       const review = reviewFromChat(chat, {
         asked,
         now: at,
@@ -158,7 +167,7 @@ export function sessionReviewer(
         return review
       }
       const { durationMs } = review
-      const answer = await chats.readReply({ projectKey, sessionId })
+      const answer = await hostAnswer(sessions.readReply({ projectKey, sessionId }))
       if (!answer.found) {
         return { state: 'incomplete', reason: 'session_lost', durationMs }
       }

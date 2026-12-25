@@ -422,8 +422,9 @@ time. It uses your Claude account, and it sends the requirements and code of eac
 plan needs:
 
 - `"agent": "claude"` and `"tools": ["Read", "Grep", "Glob"]` for every reviewer, exactly like this,
-- the full name of the model, because a review on any other name is incomplete, and
-- `maxSpend` in `USD`.
+- the full name of a Claude model whose price Quirky knows, because a review on any other name is
+  incomplete, and
+- `maxSpend` in `USD`, at most 1,000 dollars for each of `maxReviews`.
 
 Quirky must offer the contracts `sessions.chats@1`, `sessions.readOnly@1` and `sessions.limits@1`.
 Without them the plan is refused when you add it, with a list of what can't be held to it, and everything

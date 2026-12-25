@@ -124,11 +124,14 @@ it('reads the same change when it is asked for twice at once', async () => {
   const [first, second, lines] = await Promise.all([
     workspaces.collect(id, participant),
     workspaces.collect(id, participant),
-    workspaces.givenLines(id, participant, ['answer.js'])
+    workspaces.givenLines(id, git(path, 'rev-parse', 'HEAD').trim(), ['answer.js', 'other.js'])
   ])
   expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
   expect(second).toEqual(first)
-  expect(lines.get('answer.js')).toBe(1)
+  expect([...lines]).toEqual([
+    ['answer.js', 1],
+    ['other.js', null]
+  ])
   await workspaces.close(id)
 })
 

@@ -8,10 +8,10 @@ import evaluations from '../../plugins/evaluations/src/worker'
 import {
   freezeStaleCompletions,
   hostContracts,
-  livePlan,
   PROJECT,
   startEvaluations
 } from './helpers/evaluations-worker'
+import { ASYNC_REVIEWER, FAULTY_CHANGE, livePlan, STALE_FINDING } from './helpers/live-comparison'
 import { answered, reviewerChatHost } from './helpers/reviewer-chat-host'
 
 const cleanups: (() => void)[] = []
@@ -247,22 +247,15 @@ it('refuses to start agents, and says which settings this version of Quirky canâ
   expect(chatHost.chats).toEqual([])
 })
 
-const STALE = {
-  path: 'src/stage-gate.js',
-  line: 13,
-  severity: 'high',
-  expected: 'A late result counts only for the run it was started for.',
-  observed: 'Only the stage ID is compared, so a late result moves a replacement run on.',
-  reproduction: null,
-  evidence: [{ path: 'src/stage-gate.js', line: 13 }]
-}
-
 it('compares two real reviewers from adding the plan to scored results', async () => {
   const profile = folder()
   const chatHost = reviewerChatHost(profile, (chat) => {
-    const isAsync = chat.request.prompt.includes('asynchronous')
-    const isFaulty = chat.change.includes('latest.stages[latest.position] !== stage')
-    const report = JSON.stringify({ version: 1, findings: isAsync && isFaulty ? [STALE] : [] })
+    const isAsync = chat.request.prompt.includes(ASYNC_REVIEWER)
+    const isFaulty = chat.change.includes(FAULTY_CHANGE)
+    const report = JSON.stringify({
+      version: 1,
+      findings: isAsync && isFaulty ? [STALE_FINDING] : []
+    })
     return answered(chat, isAsync ? `\`\`\`json\n${report}\n\`\`\`` : report)
   })
   const contracts = hostContracts({ readOnlyChats: true })
@@ -288,6 +281,7 @@ it('compares two real reviewers from adding the plan to scored results', async (
     expect(files).toEqual(['change.diff', 'repository'])
     expect(existsSync(directory)).toBe(false)
     expect(stops).toBe(1)
+    expect(request).toMatchObject({ agent: 'claude', model: 'a-model', effort: 'high' })
     expect(request.limits).toEqual({ costMicros: 1_000_000, activeMs: 600_000 })
     expect(JSON.stringify(request)).not.toMatch(
       /issue-1012|clean-control|stage-id-is-not-identity|replacement-untouched|Async-state/
@@ -307,9 +301,11 @@ it('says that a cost per defect is an estimate, and how many times are unknown',
   const profile = folder()
   const chatHost = reviewerChatHost(profile, (chat) => {
     const isCatch =
-      chat.request.prompt.includes('asynchronous') &&
-      chat.change.includes('latest.stages[latest.position] !== stage')
-    const whole = answered(chat, JSON.stringify({ version: 1, findings: isCatch ? [STALE] : [] }))
+      chat.request.prompt.includes(ASYNC_REVIEWER) && chat.change.includes(FAULTY_CHANGE)
+    const whole = answered(
+      chat,
+      JSON.stringify({ version: 1, findings: isCatch ? [STALE_FINDING] : [] })
+    )
     return { ...whole, reply: { ...whole.reply, finishedAt: null } }
   })
   await start('desktop', profile, {
@@ -327,6 +323,7 @@ it('says that a cost per defect is an estimate, and how many times are unknown',
   await click('Approve and start')
   await vi.waitFor(() => expect(text()).toContain('Reviews ended: 6/6'), { timeout: 20_000 })
   expect(region('Results')).toContain('Reviews without a known time: 6.')
+  expect(region('2 or 3 reviewers')).toContain('Extra review timeUnknown')
   expect(region('2 or 3 reviewers')).toContain(
     'Extra cost$0.50 (Estimated)Extra cost per extra defect$0.50 (Estimated)'
   )

@@ -1,6 +1,8 @@
 import type { ParticipantTask } from '../dataset/dataset-experiments'
 import type { ReviewerArm } from './review-plan'
 
+/** The longest prompt that a host takes. */
+export const MAX_PROMPT = 65_536
 export const REPORT_FILE = 'review.json'
 export const CHANGE_FILE = 'change.diff'
 

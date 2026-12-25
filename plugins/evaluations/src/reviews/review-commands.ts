@@ -261,6 +261,7 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
   const experiment = store.get(wanted)
   const judged = judgeExperiment(datasets.experiments, store, experiment)
   const { plan } = experiment
+  const eligible = new Set(judged.cases.filter((item) => item.eligible).map(({ taskId }) => taskId))
   const byTitle = [...judged.cases].sort(
     (a, b) => a.title.localeCompare(b.title) || b.label.localeCompare(a.label)
   )
@@ -270,6 +271,14 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
     results: experiment.experimentId ? shownResults(reviewResults(experiment, judged)) : null,
     // Totals of time leave these out.
     unknownTimes: unknownTimes(judged.reviews),
+    addedTimes: plan.arms.map(({ id }) => {
+      const own = judged.reviews.filter(({ taskId, armId }) => armId === id && eligible.has(taskId))
+      return {
+        armId: id,
+        measured: own.filter(({ durationMs }) => durationMs !== null).length,
+        missing: unknownTimes(own)
+      }
+    }),
     offset: from,
     pageSize: CASE_PAGE,
     caseCount: judged.cases.length,

@@ -9,11 +9,11 @@ import evaluations from '../../plugins/evaluations/src/worker'
 import {
   freezeStaleCompletions,
   hostContracts,
-  livePlan,
   PROJECT,
   startEvaluations,
   type Ask
 } from './helpers/evaluations-worker'
+import { livePlan, STALE_FINDING } from './helpers/live-comparison'
 import { answered, reviewerChatHost, type FakeChat } from './helpers/reviewer-chat-host'
 
 const MINUTE = 60_000
@@ -148,7 +148,10 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
   const answers: [string, (chat: FakeChat) => object][] = [
     [
       'tools_not_limited',
-      (chat) => ({ ...answered(chat, CLEAN), refusal: { code: 'x', reason: 'Bash' } })
+      (chat) => ({
+        ...answered(chat, CLEAN),
+        refusal: { code: 'access_unsupported', reason: 'It had Bash.' }
+      })
     ],
     ['other_messages', (chat) => ({ ...answered(chat, CLEAN), hasOtherMessages: true })],
     ['spend_limit', (chat) => limited(chat, 'cost')],
@@ -173,7 +176,7 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
       })
     ],
     ['reply_failed', (chat) => reply(chat, { outcome: 'interrupted', isComplete: false })],
-    ['model_differs', (chat) => reply(chat, { model: chat.request.model.slice(0, -2) })],
+    ['model_differs', (chat) => reply(chat, { model: livePlan().arms[0]?.model.slice(0, -2) })],
     ['other_messages', (chat) => reply(chat, { operationId: 'another-start' })],
     ['reply_failed', (chat) => reply(chat, { outcome: 'failed', isComplete: false })],
     ['reply_failed', (chat) => ({ ...reply(chat, { outcome: 'running' }), state: 'ended' })],
@@ -189,7 +192,11 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
       planted.add(chat)
       writeFileSync(join(chat.directory, 'review.json'), CLEAN)
     }
-    return answers[chatHost.chats.indexOf(chat)]?.[1](chat) ?? answered(chat, CLEAN)
+    const index = chatHost.chats.indexOf(chat)
+    const answer = answers[index]?.[1](chat) ?? answered(chat, CLEAN)
+    return 'cost' in answer
+      ? { ...answer, cost: { ...answered(chat, CLEAN).cost, micros: index + 1 } }
+      : answer
   })
   const atStart = answers.findIndex(([reason]) => reason === 'prompt_not_delivered')
   chatHost.promptDelivered = (chat) => chatHost.chats.indexOf(chat) !== atStart
@@ -198,8 +205,13 @@ it('counts every answer it can’t trust as incomplete, with its reason', async 
 
   expect((await read(reviewId)).experiment).toMatchObject({ state: 'finished', done: 24 })
   const ended = await reviews(reviewId)
-  expect(ended.map(({ reason }) => reason).toSorted()).toEqual(
-    answers.map(([reason]) => reason).toSorted()
+  // Each chat has a cost of its own, which tells whose reason it is.
+  expect(new Set(ended.map(({ reason, spend }) => `${reason} ${spend?.micros}`))).toEqual(
+    new Set(
+      answers.map(
+        ([reason], index) => `${reason} ${reason === 'session_lost' ? undefined : index + 1}`
+      )
+    )
   )
   expect(new Set(ended.map(({ outcome }) => outcome))).toEqual(new Set(['incomplete']))
 })
@@ -490,6 +502,58 @@ it('gives up on a host that no longer answers, well after the reviewer’s time'
   expect(existsSync(chatHost.chats[0]?.directory ?? '')).toBe(false)
 })
 
+it('keeps asking a reviewer to stop when its folder is gone', async () => {
+  const { ask, chatHost, begin, goOn, read, reviews } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    state: 'working',
+    reply: null
+  }))
+  const reviewId = await begin()
+  await goOn(reviewId)
+  rmSync(chatHost.chats[0]?.directory ?? '', { recursive: true })
+  chatHost.stop = () => {
+    throw new Error('The chat could not be stopped.')
+  }
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  expect(await hiddenTestsProblem(ask)).toBe('participant_at_work')
+
+  chatHost.stop = () => {}
+  await goOn(reviewId)
+  expect(chatHost.chats[0]?.stops).toBe(1)
+  expect(await reviews(reviewId)).toContainEqual(
+    expect.objectContaining({ outcome: 'incomplete', reason: 'workspace_lost' })
+  )
+})
+
+it('gives up on a report whose code can’t be read, well after the reviewer’s time', async () => {
+  const { begin, goOn, read, reviews } = await open((chat) => {
+    rmSync(join(chat.directory, 'repository', '.git'), { recursive: true, force: true })
+    return answered(chat, JSON.stringify({ version: 1, findings: [STALE_FINDING] }))
+  })
+  const reviewId = await begin()
+  await goOn(reviewId)
+  expect((await read(reviewId)).experiment.done).toBe(0)
+  later(16 * MINUTE)
+  await goOn(reviewId)
+  expect(await reviews(reviewId)).toContainEqual(
+    expect.objectContaining({ outcome: 'incomplete', reason: 'unverifiable' })
+  )
+})
+
+it('lets hidden tests run once a reviewer that nobody follows any more must be gone', async () => {
+  const { ask, begin, goOn } = await open((chat) => ({
+    ...answered(chat, CLEAN),
+    state: 'working',
+    reply: null
+  }))
+  await goOn(await begin())
+  later(14 * MINUTE)
+  expect(await hiddenTestsProblem(ask)).toBe('participant_at_work')
+  later(2 * MINUTE)
+  expect(await hiddenTestsProblem(ask)).toBeNull()
+})
+
 it('deletes no unreadable cases while a reviewer may be at work in any project', async () => {
   const { ask, begin, goOn } = await open((chat) => ({
     ...answered(chat, CLEAN),
@@ -517,7 +581,14 @@ it('refuses a plan that Quirky can’t run as written, and asks about access aga
   for (const [plan, problem] of [
     [withArms({ agent: 'codex' }), 'live_agent'],
     [withArms({ tools: ['Read', 'Grep', 'Glob', 'Bash'] }), 'live_tools'],
-    [livePlan({ budget: { ...budget, maxSpend: { currency: 'EUR', micros: '5' } } }), 'live_budget']
+    [
+      livePlan({ budget: { ...budget, maxSpend: { currency: 'EUR', micros: '24000000' } } }),
+      'live_budget'
+    ],
+    [
+      livePlan({ budget: { ...budget, maxSpend: { currency: 'USD', micros: '25000000000' } } }),
+      'live_budget'
+    ]
   ] as const) {
     expect(await added(plan)).toMatchObject({ problem })
   }

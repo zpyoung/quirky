@@ -3,7 +3,6 @@ import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { z } from 'zod'
 import evaluations from '../../../plugins/evaluations/src/worker'
-import { sampleComparison } from '../../../plugins/evaluations/src/seeds/sample-comparison'
 import { PLUGIN_V2_CONTRACTS } from '../../../src/shared/plugins/plugin-manifest-fields'
 
 export const PROJECT = 'project:shop'
@@ -91,24 +90,3 @@ export async function freezeStaleCompletions(ask: Ask): Promise<void> {
   }
   await act({ action: 'freeze', partitions: { [FAMILY]: 'development' } })
 }
-
-/** The sample's two reviewers, asked for real. */
-export const livePlan = (changes: Record<string, unknown> = {}) => ({
-  ...sampleComparison,
-  name: 'Real reviewers',
-  arms: sampleComparison.arms.map((arm) => ({
-    ...arm,
-    agent: 'claude',
-    model: 'a-model',
-    effort: 'high',
-    tools: ['Read', 'Grep', 'Glob']
-  })),
-  repeats: 1,
-  budget: {
-    maxReviews: 24,
-    minutesPerReview: 10,
-    maxSpend: { currency: 'USD', micros: '24000000' }
-  },
-  runner: { kind: 'sessions' },
-  ...changes
-})

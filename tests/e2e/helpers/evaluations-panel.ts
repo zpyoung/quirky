@@ -100,6 +100,35 @@ export async function openInstalledEvaluations(page: Page, electronApp: Electron
   }
 }
 
+/** Checks, admits and freezes both built-in cases of a family, from the list of datasets. */
+export async function freezeBuiltInFamily(
+  {
+    frame,
+    region,
+    press
+  }: Pick<Awaited<ReturnType<typeof openInstalledEvaluations>>, 'frame' | 'region' | 'press'>,
+  family: string
+) {
+  const cases = region('Cases').locator('tbody tr')
+  await expect(cases).toHaveCount(6)
+  for (const label of ['Faulty', 'Clean control']) {
+    await cases
+      .filter({ hasText: family })
+      .filter({ hasText: label })
+      .getByRole('button')
+      .dispatchEvent('click')
+    await frame.getByLabel('What did you check, or why?').fill('Read the whole case.')
+    await press('Run checks')
+    await expect(frame.locator('#status-line')).toHaveText('Done.', { timeout: 60000 })
+    await press('Admit')
+    await expect(region('History')).toContainText('Admitted')
+    await press('Back to datasets')
+  }
+  await frame.getByLabel(family).selectOption('development')
+  await press('Freeze partitions')
+  await expect(region('Partitions')).toContainText('Freeze 1')
+}
+
 /** Says that an attempt is done, in a new session and under the conditions of the plan. */
 export async function stateAttempt(
   attempt: Locator,

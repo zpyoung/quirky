@@ -59,7 +59,8 @@ export type PanelComparison = {
   > & {
     /** Of the defects compared, those that only the added reviewer ever caught. */
     onlyAdded: ShareEstimate
-    perCatch: CostPerSuccess
+    /** Estimated also when other charges are unknown, which the total can't say. */
+    perCatch: CostPerSuccess & { isEstimated: boolean }
     perRound: AddedPerRound
   }
   /** With any of these, neither panel can be called better. */
@@ -230,10 +231,15 @@ function comparePanel(
         count: uniqueDefects,
         of: compared.reduce((sum, { defects }) => sum + defects.length, 0)
       }),
-      perCatch: costPerSuccess(
-        { ...addedSpend, priced: 0, unpriced: 0 },
-        { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
-      ),
+      perCatch: {
+        ...costPerSuccess(
+          { ...addedSpend, priced: 0, unpriced: 0 },
+          { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
+        ),
+        isEstimated: reviews.some(
+          ({ armId, spend }) => armId === addedId && spend?.quality === 'estimated'
+        )
+      },
       perRound: addedPerRound(
         known,
         reviews.filter((review) => review.armId === addedId && matched.has(roundOf(review)))

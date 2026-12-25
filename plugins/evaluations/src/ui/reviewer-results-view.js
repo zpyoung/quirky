@@ -20,6 +20,13 @@ function shareText({ t, language }, { count, of }) {
 const untilDecided = ({ t }, value, show) =>
   value === null ? t('hiddenUntilDecided') : show(value)
 
+/** Never zero for a reviewer that ran for a time that nobody knows. */
+function addedTime(context, { measured, missing }, ms) {
+  return measured === 0
+    ? context.values.duration(missing === 0 ? 0 : null)
+    : detectorValues(context).time({ ms, measured, missing })
+}
+
 function endings(context, { completed, planned, incomplete, notRun = 0 }) {
   const { t } = context
   return [
@@ -272,7 +279,7 @@ function panelGroups(groups, title, context) {
 /** Whether one more reviewer was worth it, or why this comparison can't say. */
 export function panelSection(
   { smaller, larger, added, counts, doubts, groups },
-  addedName,
+  { name: addedName, timed },
   context
 ) {
   const { t, values } = context
@@ -309,12 +316,9 @@ export function panelSection(
       [t('comparedRounds'), shareText(context, added.pairs)],
       [t('panel.onlyAdded'), show.share(added.onlyAdded)],
       [t('addedFalseAlarms'), String(added.addedFalseAlarms)],
-      [t('addedTime'), values.duration(added.addedTimeMs)],
+      [t('addedTime'), addedTime(context, timed, added.addedTimeMs)],
       [t('addedCost'), values.totalWithQuality(added.addedSpend)],
-      [
-        t('panel.costPerCatch'),
-        show.perCatch({ ...added.perCatch, isEstimated: added.addedSpend.quality === 'estimated' })
-      ],
+      [t('panel.costPerCatch'), show.perCatch(added.perCatch)],
       [t('panel.costPerRound'), costPerRound(context, added.perRound)],
       [t('panel.timePerRound'), timePerRound(context, added.perRound)]
     ]),
@@ -323,7 +327,8 @@ export function panelSection(
   )
 }
 
-function resultsSection({ experiment, plan, results, unknownTimes }, context) {
+function resultsSection({ experiment, plan, results, unknownTimes, addedTimes }, context) {
+  const timedOf = (id) => addedTimes.find(({ armId }) => armId === id)
   const { t, values } = context
   const { arms, combinations, panels, counts, exploratory } = results
   const nameOf = (armId) => arms.find((arm) => arm.armId === armId)?.name ?? armId
@@ -350,11 +355,14 @@ function resultsSection({ experiment, plan, results, unknownTimes }, context) {
         [t('addedCatches'), String(item.addedCatches)],
         [t('sharedCatches'), String(item.sharedCatches)],
         [t('addedFalseAlarms'), String(item.addedFalseAlarms)],
-        [t('addedTime'), values.duration(item.addedTimeMs)],
+        [t('addedTime'), addedTime(context, timedOf(item.addedId), item.addedTimeMs)],
         [t('addedCost'), values.totalWithQuality(item.addedSpend)]
       ])
     ]),
-    panels.map((panel) => panelSection(panel, nameOf(panel.addedId), context))
+    panels.map((panel) => {
+      const { addedId } = panel
+      return panelSection(panel, { name: nameOf(addedId), timed: timedOf(addedId) }, context)
+    })
   )
 }
 
@@ -478,7 +486,9 @@ export function reviewedCaseResults(data, context) {
         armNames[review.armId],
         review.outcome === 'completed'
           ? t('ending.completed')
-          : reasonText(context, 'ending', review.reason ?? 'not_run'),
+          : review.outcome === 'not-run' && !context.has(`ending.${review.reason ?? 'not_run'}`)
+            ? t('ending.code_unavailable')
+            : reasonText(context, 'ending', review.reason ?? 'not_run'),
         review.findings === null ? t('hiddenUntilDecided') : String(review.findings),
         values.duration(review.durationMs),
         reviewCost(review, context)
