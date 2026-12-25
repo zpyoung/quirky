@@ -14,11 +14,12 @@ import { providerSpawnedProcessIdentity } from '../provider-process/provider-spa
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
+import { DELEGATION_CONTRACT } from '../../shared/harness-bridge/delegation-contract'
 import {
   PINNED_CONTEXT_CONTRACT,
   PRESENT_CONTRACT
 } from '../../shared/harness-bridge/harness-module-contracts'
-import type { ChatDelegation } from '../native-chat/delegation/host-delegations'
+import type { ChatDelegation } from '../native-chat/delegation/chat-delegation'
 import type { ChatKnowledge } from '../native-chat/project-knowledge/host-project-knowledge'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
@@ -51,6 +52,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     reportViews: (sessionId: string) => ChatReports | null
     /** What a chat may hand to specialists; null while no host can. */
     delegation: (sessionId: string) => ChatDelegation | null
+    /** The person turned delegation off, for chats whose program is gone too. */
+    delegationTurnedOff: (agent: string) => void
   }
 }
 
@@ -59,7 +62,15 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
   private readonly retiring = new Set<Promise<void>>()
-  constructor(private readonly deps: PiRpcSessionAdapterDeps) {}
+  private readonly stopFollowing: (() => void) | undefined
+  constructor(private readonly deps: PiRpcSessionAdapterDeps) {
+    const { profile, harness } = deps
+    this.stopFollowing = profile?.harnessExtension?.onChanged(() => {
+      if (!profile.harnessExtension?.approved()?.modules.includes(DELEGATION_CONTRACT.id)) {
+        harness?.delegationTurnedOff(profile.agent)
+      }
+    })
+  }
 
   supportsLocation = supportsSupervisedProviderChildLocation
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
@@ -387,6 +398,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     void retirement.then(() => this.retiring.delete(retirement))
   }
   async closeAll(): Promise<void> {
+    this.stopFollowing?.()
     await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
   }
   async drainObservedExits(): Promise<void> {

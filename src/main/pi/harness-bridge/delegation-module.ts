@@ -1,8 +1,5 @@
 import { DELEGATION_CONTRACT } from '../../../shared/harness-bridge/delegation-contract'
-import type {
-  ChatDelegation,
-  DelegationAnswer
-} from '../../native-chat/delegation/host-delegations'
+import type { ChatDelegation, DelegationAnswer } from '../../native-chat/delegation/chat-delegation'
 import {
   defineHostModule,
   HarnessBridgeError,

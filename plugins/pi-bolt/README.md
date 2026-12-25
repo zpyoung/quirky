@@ -270,7 +270,8 @@ its model does:
 
 If you stop the agent, what it waits for stops too, and closing the chat stops all of its specialists. So does
 **Start fresh**: the new chat starts once their programs are proven gone, and it is told how many answered but nothing they
-wrote. What they cost and the consults they used still count. Results of background tasks come with your next message. If
+wrote. What they cost and the consults they used still count. Turning the module off, or declining the extension, stops
+the specialists of every chat too, and the agent gets nothing they hadn't answered it with. Results of background tasks come with your next message. If
 Quirky quits, it ends the programs that are left when it starts again and tells the agent once what is
 missing; edits that weren't finished are lost.
 

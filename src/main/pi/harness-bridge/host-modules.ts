@@ -5,7 +5,7 @@ import {
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
-import type { ChatDelegation } from '../../native-chat/delegation/host-delegations'
+import type { ChatDelegation } from '../../native-chat/delegation/chat-delegation'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import { changeImpactModule } from './change-impact-module'

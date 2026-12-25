@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { meet, plan, saidTo, says, toolResults, uses } from './delegating-chat.mjs'
+import { isAlive, meet, plan, saidTo, says, toolResults, uses } from './delegating-chat.mjs'
 import {
   delegates,
   handed,
@@ -12,6 +12,7 @@ import {
   nothingRuns,
   pendingQuestion,
   read,
+  runningCard,
   STALLS,
   states,
   task,
@@ -31,6 +32,21 @@ const HOST_DEFAULTS = { paths: [], minutes: 10, budgetUsd: 1 }
 
 const cardOf = async (chat, title) =>
   (await chat.cards()).find(({ peer }) => peer.name.endsWith(title))
+
+/** Every task is over and paid for, and the lead's next message brings nothing of them. */
+async function endedUntold(chat) {
+  await eventually('every delegation to end', () =>
+    states(chat).every((state) => state === 'closed')
+  )
+  const endless = (await chat.cards()).filter(({ peer }) => peer.name.includes('Endless'))
+  assert.ok(endless.length > 0)
+  assert.ok(endless.every(({ failure }) => failure?.reason === 'stopped'))
+  const before = leadRequests(chat).length
+  await chat.post(plan(says('Thanks.')))
+  await eventually('the lead to ask', () => leadRequests(chat).length > before)
+  const told = saidTo(leadRequests(chat).at(-1)).join()
+  assert.ok(!told.includes('Unwanted answer.') && !told.includes('tasks answered'), told)
+}
 
 export const delegationLimitCases = [
   {
@@ -180,6 +196,52 @@ export const delegationLimitCases = [
       await eventually('every delegation to end', () =>
         states(chat).every((state) => state === 'closed')
       )
+    }
+  },
+  {
+    title: 'turning delegation off ends every specialist, and the lead gets none of their answers',
+    async run(chat) {
+      await chat.start()
+      const tasks = (when) => [
+        task('investigate', `Quick ${when}`, [says('Unwanted answer.')]),
+        task('investigate', `Endless ${when}`, [STALLS])
+      ]
+      await chat.post(plan(delegates(tasks('behind'), { background: true }), says('I carry on.')))
+      await chat.settled(1)
+      await chat.post(plan(delegates(tasks('awaited').slice(1)), says('Went on alone.')))
+      await runningCard(chat, 'Endless behind')
+      await runningCard(chat, 'Endless awaited')
+      await eventually(
+        'the quick one to end',
+        async () => (await cardOf(chat, 'Quick behind')).state === 'replied'
+      )
+      const pids = chat.taskPids()
+      await chat.decide('extension', { modules: ['run-summary'], allowUntested: true })
+      await chat.settled(2)
+      assert.match(handed(chat), /Carry on by yourself/)
+      await nothingRuns(chat, pids)
+      await endedUntold(chat)
+    }
+  },
+  {
+    title: 'a background specialist outlives its lead’s program, but not a declined extension',
+    async run(chat) {
+      await chat.start()
+      const endless = delegates([task('investigate', 'Endless', [STALLS])], { background: true })
+      await chat.post(plan(endless, says('I carry on.')))
+      await chat.settled(1)
+      await runningCard(chat, 'Endless')
+      const pids = chat.taskPids()
+      const program = chat.programPid()
+      process.kill(program)
+      await eventually('the lead’s program to end', () => !isAlive(program))
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      assert.ok(pids.length > 0 && pids.every(isAlive))
+      assert.equal((await cardOf(chat, 'Endless')).state, 'running')
+
+      await chat.decide('extension', {}, 'decline')
+      await nothingRuns(chat, pids)
+      await endedUntold(chat)
     }
   },
   {

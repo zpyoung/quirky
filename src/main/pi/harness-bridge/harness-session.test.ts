@@ -29,6 +29,7 @@ const CODE = Buffer.from('export default () => {}\n')
 
 let stateDirectory: string
 let approved: ApprovedAgentExtension | null
+const delegationTurnedOff = vi.fn()
 const followers = new Set<() => void>()
 const sockets: Socket[] = []
 
@@ -85,7 +86,8 @@ async function start(beforeSpawn: () => void = () => {}) {
       projectKnowledge: () => null,
       capabilities: { plugins: null },
       reportViews: () => null,
-      delegation: () => null
+      delegation: () => null,
+      delegationTurnedOff
     },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
@@ -213,6 +215,21 @@ it('follows a person turning a module off and on again in a running chat', async
   await expect(chat.notes()).resolves.toEqual([
     'Run summary is on, but Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
   ])
+})
+
+it('says when delegation is turned off, for a chat whose program is gone too', async () => {
+  approved = approved && { ...approved, modules: ['delegation', 'run-summary'] }
+  const chat = await start()
+  delegationTurnedOff.mockClear()
+  decide({ modules: ['delegation'] })
+  chat.connection.exit()
+  expect(delegationTurnedOff).not.toHaveBeenCalled()
+
+  decide({ modules: ['run-summary'] })
+  expect(delegationTurnedOff.mock.calls).toEqual([['pi']])
+  await chat.adapter.closeAll()
+  decide(null)
+  expect(delegationTurnedOff).toHaveBeenCalledOnce()
 })
 
 it('stops an untested module in a running chat once untested versions are not allowed', async () => {

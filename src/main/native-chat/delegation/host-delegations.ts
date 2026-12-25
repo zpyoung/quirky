@@ -4,11 +4,7 @@
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
-import {
-  delegatedPeerKey,
-  DELEGATION_LIMITS,
-  type DelegatedTaskRequest
-} from '../../../shared/delegation/delegated-task'
+import { delegatedPeerKey, DELEGATION_LIMITS } from '../../../shared/delegation/delegated-task'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { budgetQuestionItemId } from '../consult/consult-budget'
 import { dropLeadNote, queueLeadNote } from '../consult/consult-lead-delivery'
@@ -17,6 +13,7 @@ import type { ConsultSessionLifecycle } from '../consult/consult-session-lifecyc
 import type { LeadReplacement } from '../consult/lead-replacement'
 import { waitForConsultEnvelope } from '../consult/consult-wait-envelope'
 import { answerHostQuestion } from '../consult/host-question-prompts'
+import type { ChatDelegation, DelegationAnswer, DelegationStart } from './chat-delegation'
 import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
 import { endDelegatedPrograms } from './delegated-programs'
 import { delegatedTasksFolder } from './delegated-task-guard'
@@ -31,43 +28,11 @@ import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
 import { DelegationReports } from './delegation-reports'
 import { ALONE_WITHOUT_REVIEW, delegatedTaskName, delegationStatusText } from './delegation-results'
 
-type DelegationStart = {
-  /** Names the request, so a repeated one starts nothing. */
-  callId: string
-  background: boolean
-  tasks: readonly DelegatedTaskRequest[]
-  /** What the lead may do now. */
-  leadTools: readonly string[]
-}
-
-export type DelegationAnswer =
-  | { status: 'running' | 'settled'; id: string; text: string }
-  | { status: 'refused'; text: string }
-
-/** One lead's delegations. */
-export type ChatDelegation = {
-  /** An aborted `signal` says that nobody reads the answer any more. */
-  start(request: DelegationStart, signal: AbortSignal): Promise<DelegationAnswer>
-  /** Waits up to `waitMs` for the results. Handed to a tool call, they count as delivered once Pi
-   *  says that call ended well. */
-  results(
-    request: { callId: string; id: string | null; waitMs: number },
-    signal: AbortSignal
-  ): Promise<DelegationAnswer>
-  /** Without an `id`: what the tool call `callId` started and waited for. */
-  stop(target: {
-    id: string | null
-    taskId: string | null
-    callId: string
-  }): Promise<DelegationAnswer>
-  toolEnded(callId: string, isError: boolean): void
-  /** The lead's program is gone, with every call it had open. */
-  leadStopped(): void
-}
-
 type Delegation = {
   root: LedgerRoot
   leadSessionId: string
+  /** The lead's agent as it asked. */
+  agent: string
   background: boolean
   /** Null for one that was over before this start of Quirky. */
   consult: Consult | null
@@ -93,6 +58,8 @@ const NOT_OWED: DelegationAnswer = {
   status: 'refused',
   text: 'No such results wait for you in this chat. What you had already is on its cards.'
 }
+
+const ENDED = refused('Quirky ended this delegation while you waited for it.')
 
 const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
@@ -257,6 +224,7 @@ export class HostDelegations {
     const delegation: Delegation = {
       root,
       leadSessionId,
+      agent: lead.provider,
       background: request.background,
       consult,
       settled: false,
@@ -366,6 +334,9 @@ export class HostDelegations {
     const { consult, root } = delegation
     if (consult && !delegation.settled && waitMs > 0) {
       await waitForConsultEnvelope(consult, waitMs, this.ports.engine.ports.now)
+      if (this.delegations.get(root.id) !== delegation) {
+        return ENDED
+      }
     }
     if (!delegation.settled || signal.aborted) {
       return this.status(delegation)
@@ -380,7 +351,6 @@ export class HostDelegations {
     leadSessionId: string,
     { id, taskId, callId }: { id: string | null; taskId: string | null; callId: string }
   ): Promise<DelegationAnswer> {
-    const { engine } = this.ports
     const delegation = this.ofLead(leadSessionId).find((each) =>
       id === null ? each.startedBy === callId : each.root.id === id
     )
@@ -391,23 +361,30 @@ export class HostDelegations {
     if (taskId !== null && !consult.runs.has(delegatedPeerKey(taskId))) {
       return { status: 'refused', text: `Delegation ${delegation.root.id} has no task ${taskId}.` }
     }
-    if (!delegation.settled) {
-      if (taskId === null) {
-        this.ledger.cancel(delegation.root)
-      }
-      if (consult.status === 'asking') {
-        answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
-      }
-      for (const [key, run] of consult.runs) {
-        if (taskId === null || key === delegatedPeerKey(taskId)) {
-          engine.stopRun(run)
-        }
-      }
-    }
+    this.stopTasks(delegation, taskId)
     if (id === null) {
       this.stopWaiting(delegation)
     }
     return this.status(delegation, 'Stopping.')
+  }
+
+  /** Stops one task, or all of them for a null `taskId`. */
+  private stopTasks(delegation: Delegation, taskId: string | null): void {
+    const { root, leadSessionId, consult, settled } = delegation
+    if (!consult || settled) {
+      return
+    }
+    if (consult.status === 'asking') {
+      answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
+    }
+    for (const [key, run] of consult.runs) {
+      if (taskId === null || key === delegatedPeerKey(taskId)) {
+        this.ports.engine.stopRun(run)
+      }
+    }
+    if (taskId === null) {
+      this.ledger.cancel(root)
+    }
   }
 
   private async status(delegation: Delegation, ahead?: string): Promise<DelegationAnswer> {
@@ -427,7 +404,30 @@ export class HostDelegations {
     }
   }
 
-  /** A lead whose chat was closed, rewound or replaced takes no results any more. */
+  /** The person took delegation away from the chats of `agent`. It reaches one whose own program is
+   *  gone as well, which its specialists may outlive. */
+  private turnedOff(agent: string): void {
+    const { store } = this.ports.engine.ports
+    const leads = new Set([
+      ...[...this.delegations.values()]
+        .filter((delegation) => delegation.agent === agent)
+        .map(({ leadSessionId }) => leadSessionId),
+      ...[...this.starting.keys()].filter((id) => store.getRecord(id)?.provider === agent)
+    ])
+    for (const leadSessionId of leads) {
+      void this.afterStarts(leadSessionId, () => {
+        for (const delegation of this.ofLead(leadSessionId)) {
+          this.stopTasks(delegation, null)
+        }
+        return this.abandon(leadSessionId)
+      }).catch((error: unknown) =>
+        this.warn('the specialists of a chat could not be stopped', leadSessionId, error)
+      )
+    }
+  }
+
+  /** A lead whose chat was closed, rewound or replaced, or that may not delegate any more, takes no
+   *  results. */
   private async abandon(leadSessionId: string): Promise<void> {
     await Promise.all(
       this.ofLead(leadSessionId).map(async (delegation) => {
@@ -475,6 +475,7 @@ export class HostDelegations {
       ...lifecycle,
       replacement: this.replacement(lifecycle.replacement),
       delegationOf: (sessionId) => this.of(sessionId),
+      delegationTurnedOff: (agent) => this.turnedOff(agent),
       beforeRewind: async (leadSessionId, cutItemId) => {
         const { afterRewind } = await this.afterStarts(leadSessionId, () =>
           lifecycle.beforeRewind(leadSessionId, cutItemId)
@@ -504,9 +505,11 @@ export class HostDelegations {
       try {
         this.ledger.resume(root)
         await endDelegatedPrograms(this.ports, this.ledger, root)
+        const lead = engine.ports.store.getRecord(leadSessionId)
         const delegation: Delegation = {
           root,
           leadSessionId,
+          agent: lead?.provider ?? '',
           background: true,
           consult: null,
           settled: true,
@@ -518,7 +521,7 @@ export class HostDelegations {
         const told = delegatedSessions(engine, leadSessionId, root.id).some(
           ({ grant }) => grant.toldAt !== undefined
         )
-        if (told || !engine.ports.store.getRecord(leadSessionId)) {
+        if (told || !lead) {
           await this.delivered(delegation)
           continue
         }

@@ -41,7 +41,9 @@ function createPiRpcAdapter(
       projectKnowledge: (sessionId) => context.host()?.projectKnowledge.of(sessionId) ?? null,
       capabilities,
       reportViews: (sessionId) => context.host()?.views.reports(sessionId) ?? null,
-      delegation: (sessionId) => context.host()?.consultLifecycle?.delegationOf?.(sessionId) ?? null
+      delegation: (sessionId) =>
+        context.host()?.consultLifecycle?.delegationOf?.(sessionId) ?? null,
+      delegationTurnedOff: (agent) => context.host()?.consultLifecycle?.delegationTurnedOff?.(agent)
     },
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),

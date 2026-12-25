@@ -16,7 +16,7 @@ import type { StructuredAgentSessionCloseCause } from '../agent-session-wire/str
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import type { StructuredAgentSessionStatusSubscriber } from '../agent-session-wire/structured-agent-session-status-feed-deps'
 import type { StructuredAgentSessionStatusSink } from '../agent-session-wire/structured-agent-session-status-ownership'
-import type { ChatDelegation } from '../delegation/host-delegations'
+import type { ChatDelegation } from '../delegation/chat-delegation'
 import { forgetConsultLeadDelivery } from './consult-lead-delivery'
 import type { HostConsultService } from './consult-service'
 import { createLeadReplacement, type LeadReplacement } from './lead-replacement'
@@ -226,6 +226,8 @@ export type ConsultSessionLifecycle = {
   replacement: LeadReplacement
   /** What this chat may hand to specialists; null for one that works for another chat. */
   delegationOf?: (sessionId: string) => ChatDelegation | null
+  /** The person doesn't let the chats of `agent` delegate any more. */
+  delegationTurnedOff?: (agent: string) => void
 }
 
 /** Runs a lead's rewind between the consult hooks: cancelled first, cut peers retired after. */
