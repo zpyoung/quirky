@@ -181,6 +181,25 @@ describe('evaluateIteration', () => {
     expect(request.args).toEqual(expect.arrayContaining(['--sandbox', 'read-only']))
   })
 
+  it.each([
+    ['claude', '--no-session-persistence'],
+    ['codex', '--ephemeral']
+  ] as const)(
+    'leaves no %s session behind when a budget pays for the call',
+    async (agent, flag) => {
+      const paid = cliReturning('VERDICT: met\nREASON: ok')
+      await evaluateIteration(
+        { ...baseArgs, agent, grant: { maxCostUsd: null, report: vi.fn() } },
+        paid
+      )
+      const standard = cliReturning('VERDICT: met\nREASON: ok')
+      await evaluateIteration({ ...baseArgs, agent }, standard)
+
+      expect(vi.mocked(paid.run).mock.calls[0]![0].args).toContain(flag)
+      expect(vi.mocked(standard.run).mock.calls[0]![0].args).not.toContain(flag)
+    }
+  )
+
   it('uses claude for agents the evaluator does not support', async () => {
     const cli = cliReturning('VERDICT: met\nREASON: ok')
     await evaluateIteration({ ...baseArgs, agent: 'gemini' }, cli)

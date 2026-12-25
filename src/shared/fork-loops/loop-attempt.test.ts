@@ -9,6 +9,7 @@ import {
 import { ATTEMPT_HISTORY_FIXTURES } from '../../packages/plugin-sdk/attempt-history-fixtures'
 import {
   LoopAttemptSchema,
+  amendLoopAttempt,
   checkFailureSignature,
   createLoopAttempt,
   toAttemptHistory,
@@ -134,7 +135,9 @@ describe('createLoopAttempt', () => {
     })
     expect(attempt.evidence).toHaveLength(16)
     expect(attempt.evidence[0]?.ref).toBe('iteration:1')
-    expect(attempt.dropped).toEqual({ observations: 5, evidence: 2, operationIds: 0 })
+    const dropped = { observations: 5, evidence: 2, operationIds: 0 }
+    expect(attempt.dropped).toEqual(dropped)
+    expect(amendLoopAttempt(attempt, { actionTaken: 'paused: cap-cost' }).dropped).toEqual(dropped)
   })
 
   it('never stores half of a character at the length limit', () => {

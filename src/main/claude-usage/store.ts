@@ -9,7 +9,7 @@ import type {
   ClaudeUsageSnapshot,
   ClaudeUsageSummary
 } from '../../shared/claude-usage-types'
-import type { AutomationRunUsage } from '../../shared/automations-types'
+import type { AutomationSessionUsage } from '../usage/provider-session-cost'
 import type { ClaudeUsagePersistedState } from './types'
 import {
   scanClaudeUsageFilesViaWorker,
@@ -138,7 +138,7 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
     return buildRecentSessions(this.state, scope, range, limit)
   }
 
-  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationRunUsage> {
+  async getAutomationRunUsage(input: AutomationUsageLookupInput): Promise<AutomationSessionUsage> {
     await this.whenLoaded()
     return resolveAutomationRunUsage(input, {
       getState: () => this.state,

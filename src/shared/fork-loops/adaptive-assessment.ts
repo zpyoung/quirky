@@ -4,7 +4,11 @@ import type {
   HardConstraint,
   ImproveObjective
 } from './adaptive-objective'
-import { DEFAULT_CONFIRM_READINGS, OBJECTIVE_METRIC_ID } from './adaptive-objective'
+import {
+  DEFAULT_CONFIRM_READINGS,
+  OBJECTIVE_COMPARISON_ID,
+  OBJECTIVE_METRIC_ID
+} from './adaptive-objective'
 import {
   JUDGED_WORKSPACE_CHANGED,
   type ObjectiveReading,
@@ -24,6 +28,13 @@ import {
   type EvidenceStatus,
   type ScopeEvidence
 } from './adaptive-evidence-groups'
+import {
+  comparisonResult,
+  describeComparison,
+  pendingComparison,
+  preferredVerdict,
+  type VersionComparison
+} from './adaptive-version-comparison'
 import type { ObservationReason } from './loop-decision-rules'
 import { isNoProgress } from './loop-progress'
 import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
@@ -31,7 +42,12 @@ import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
 /** What the evidence says, before caps, approvals and pacing have their say. */
 export type ObjectiveAssessment = {
   next:
-    | { kind: 'observe'; signals: string[]; reason: ObservationReason }
+    | {
+        kind: 'observe'
+        signals: string[]
+        reason: ObservationReason
+        compare?: VersionComparison
+      }
     | { kind: 'accept' }
     | { kind: 'watch'; until: number }
     | { kind: 'unmeasurable' }
@@ -253,8 +269,12 @@ export function assessImprove(
   const outcomes = new Map<EvidenceGroup, GroupOutcome>()
   let baseline: EvidenceGroup | null = null
   let best: EvidenceGroup | null = null
+  // the metric is always read against `best`, so preferences can't add up to a worse reading
+  let preferred: EvidenceGroup | null = null
+  let rival: EvidenceGroup | null = null
   let worthConfirming = true
   for (const group of evidence.groups) {
+    rival = null
     const readings = metricReadings(group)
     const confirmed = readings.length >= confirm
     const sound = constraintsHold(group, constraints)
@@ -264,6 +284,7 @@ export function assessImprove(
       if (confirmed) {
         baseline = group
         best = sound ? group : null
+        preferred = best
       }
       continue
     }
@@ -272,15 +293,31 @@ export function assessImprove(
       readings,
       objectiveReading(reference, metric.unit)?.value ?? Number.NaN
     )
-    const verdict = seen !== 'no-material-change' && !confirmed ? 'unknown' : seen
-    const advanced = confirmed && sound && (best === null || verdict === 'progress')
+    const measured = seen !== 'no-material-change' && !confirmed ? 'unknown' : seen
+    const advanced = confirmed && sound && (best === null || measured === 'progress')
+    if (
+      objective.comparison &&
+      sound &&
+      !advanced &&
+      measured === 'no-material-change' &&
+      preferred?.input !== group.input
+    ) {
+      rival = preferred
+    }
+    const verdict = rival ? preferredVerdict(comparisonResult(group, rival)) : measured
     worthConfirming =
       seen !== 'no-material-change' || (best === null && sound) || meetsTarget(objective, readings)
     if (readings.length > 0 || group.observations.length > 0) {
-      outcomes.set(group, { verdict, advanced })
+      outcomes.set(group, {
+        verdict,
+        advanced: advanced || (rival !== null && verdict === 'progress')
+      })
     }
     if (advanced) {
       best = group
+    }
+    if (advanced || (rival !== null && verdict === 'progress')) {
+      preferred = group
     }
   }
 
@@ -313,6 +350,7 @@ export function assessImprove(
     ...(outcomes.get(group)?.verdict === 'unknown' ? [{ status: 'unavailable' as const }] : []),
     ...constraints.map((constraint) => constraintEvidence(group, constraint))
   ])
+  const compare = pendingComparison(evidence, rival, baseline)
   const describe = (name: string, reading: ObjectiveReading | null): string =>
     reading ? `${name} ${reading.value} ${unit}` : `${name} unknown`
   return {
@@ -327,12 +365,15 @@ export function assessImprove(
           ? { kind: 'unmeasurable' }
           : reached && sound && settled.length > 0
             ? { kind: 'accept' }
-            : unreadable
-              ? { kind: 'unmeasurable' }
-              : { kind: 'work' },
+            : compare
+              ? { kind: 'observe', signals: [OBJECTIVE_COMPARISON_ID], reason: 'compare', compare }
+              : unreadable
+                ? { kind: 'unmeasurable' }
+                : { kind: 'work' },
     detail: [
       describe('baseline', baselineReading),
       describe('best verified', bestReading),
+      ...describeComparison(current, rival),
       // with a target, the unmet target below already says why
       ...(objective.target === undefined && metricEvidence.status === 'unavailable'
         ? [`could not measure (${metricEvidence.detail ?? 'workspace unknown'})`]

@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { structuralValuesEqualIgnoringUndefined } from '../structural-value-equality'
+import { LoopRubricSchema, type LoopRubric } from './loop-rubric'
 
 export const ADAPTIVE_LOOP_VERSION = 1
 /** The id observations of an Improve or Maintain metric are filed under; no signal may take it. */
 export const OBJECTIVE_METRIC_ID = 'metric'
+/** The id an Improve goal's version comparisons are filed under. */
+export const OBJECTIVE_COMPARISON_ID = 'comparison'
 export const DEFAULT_CONFIRM_READINGS = 2
 
 const EvidenceIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/)
@@ -51,7 +54,8 @@ export const AcceptanceSignalSchema = z
     runWhen: z.enum(['every-iteration', 'on-claim']),
     probe: z.discriminatedUnion('kind', [
       CommandProbeSchema,
-      z.object({ kind: z.literal('evaluator'), condition: z.string().min(1) }).strict()
+      z.object({ kind: z.literal('evaluator'), condition: z.string().min(1) }).strict(),
+      z.object({ kind: z.literal('rubric'), rubric: LoopRubricSchema }).strict()
     ]),
     requirementIds: z.array(z.string().min(1)).optional()
   })
@@ -113,7 +117,12 @@ const ImproveObjectiveSchema = z
     direction: z.enum(['increase', 'decrease']),
     /** In the metric's unit; anything smaller is noise, not progress. */
     minimumChange: z.number().positive(),
-    target: z.number().optional()
+    target: z.number().optional(),
+    /** Compares two versions the metric can't tell apart. It never decides a target or a constraint. */
+    comparison: LoopRubricSchema.refine(({ pairwise }) => pairwise, {
+      path: ['pairwise'],
+      message: 'A comparison needs pairwise judging'
+    }).optional()
   })
   .strict()
 export type ImproveObjective = z.infer<typeof ImproveObjectiveSchema>
@@ -142,6 +151,7 @@ export const LoopObjectiveSchema = z.discriminatedUnion('kind', [
 ])
 export type LoopObjective = z.infer<typeof LoopObjectiveSchema>
 
+type AdaptiveLoopSettings = { objective: LoopObjective; constraints?: HardConstraint[] }
 type SchemaIssue = { path: (string | number)[]; message: string }
 
 function requirementIssues(objective: CompleteObjective): SchemaIssue[] {
@@ -178,6 +188,43 @@ function requirementIssues(objective: CompleteObjective): SchemaIssue[] {
   return issues
 }
 
+function readsTestReport({ artifacts }: LoopRubric): boolean {
+  return artifacts.some(({ kind }) => kind === 'test-report')
+}
+
+/** A test report is what the host saw when it ran a command, so there has to be one. */
+function checkOutputIssues({ objective, constraints }: AdaptiveLoopSettings): SchemaIssue[] {
+  if (constraints?.length) {
+    return []
+  }
+  if (objective.kind === 'improve') {
+    return objective.comparison && readsTestReport(objective.comparison)
+      ? [
+          {
+            path: ['objective', 'comparison', 'artifacts'],
+            message: 'A test report needs a constraint to take its output from'
+          }
+        ]
+      : []
+  }
+  if (
+    objective.kind !== 'complete' ||
+    objective.signals.some(({ probe }) => probe.kind === 'command')
+  ) {
+    return []
+  }
+  return objective.signals.flatMap(({ probe }, index) =>
+    probe.kind === 'rubric' && readsTestReport(probe.rubric)
+      ? [
+          {
+            path: ['objective', 'signals', index, 'probe', 'rubric', 'artifacts'],
+            message: 'A test report needs a command signal or a constraint to take its output from'
+          }
+        ]
+      : []
+  )
+}
+
 /**
  * Opts a loop into an objective the host verifies. `evidenceScope` says what evidence proves: the
  * whole loop, or only the queue item in flight, which then stays in flight until it is proven.
@@ -197,6 +244,7 @@ export const AdaptiveLoopConfigSchema = z
     }
     const ids = [
       OBJECTIVE_METRIC_ID,
+      ...(objective.kind === 'improve' && objective.comparison ? [OBJECTIVE_COMPARISON_ID] : []),
       ...(objective.kind === 'complete' ? objective.signals : []).map(({ id }) => id),
       ...(config.constraints ?? []).map(({ id }) => id)
     ]
@@ -221,6 +269,7 @@ export const AdaptiveLoopConfigSchema = z
       }
       requirementIssues(objective).forEach(report)
     }
+    checkOutputIssues(config).forEach(report)
   })
 export type AdaptiveLoopConfig = z.infer<typeof AdaptiveLoopConfigSchema>
 
@@ -243,30 +292,72 @@ function evidenceDefinitions(config: AdaptiveLoopConfig): Map<string, unknown> {
     constraints.map((rule) => [rule.id, { evidenceScope, rule }])
   )
   if (objective.kind === 'complete') {
+    const commands = objective.signals.flatMap(({ id, probe }) =>
+      probe.kind === 'command' ? [{ id, probe }] : []
+    )
     const digests = new Map(objective.requirements?.required.map(({ id, digest }) => [id, digest]))
     for (const { label: _label, ...signal } of objective.signals) {
       const requirements = (signal.requirementIds ?? []).map((id) => digests.get(id))
-      definitions.set(signal.id, { evidenceScope, signal, requirements })
+      definitions.set(signal.id, {
+        evidenceScope,
+        signal,
+        requirements,
+        // a judgment respects the constraints and reads what the commands printed
+        ...(signal.probe.kind === 'rubric' ? { constraints, commands } : {})
+      })
     }
     return definitions
   }
   const { label: _label, ...metric } = objective.metric
+  const { comparison, ...measured } =
+    objective.kind === 'improve' ? objective : { ...objective, comparison: undefined }
+  if (comparison) {
+    // which versions meet depends on the metric and the constraints, and both are shown their output
+    definitions.set(OBJECTIVE_COMPARISON_ID, {
+      evidenceScope,
+      objective: { ...objective, metric },
+      constraints
+    })
+  }
   definitions.set(OBJECTIVE_METRIC_ID, {
     evidenceScope,
-    objective: { ...objective, metric },
+    objective: { ...measured, metric },
     // a Maintain sample is healthy only if its constraints held, so new constraints restart the watch
     ...(objective.kind === 'maintain' ? { constraints } : {})
   })
   return definitions
 }
 
-/** The revision after `next` replaces `current`; an unchanged objective keeps its revision. */
+/** The rubrics that take their requirements from the loop's prompt. */
+function promptJudges({ objective }: AdaptiveLoopConfig): string[] {
+  if (objective.kind === 'complete') {
+    return objective.signals.flatMap(({ id, probe }) =>
+      probe.kind === 'rubric' && probe.rubric.requirements === undefined ? [id] : []
+    )
+  }
+  return objective.kind === 'improve' &&
+    objective.comparison &&
+    objective.comparison.requirements === undefined
+    ? [OBJECTIVE_COMPARISON_ID]
+    : []
+}
+
+/**
+ * The revision after `next` replaces `current`; an unchanged objective keeps its revision. A new
+ * prompt voids the evidence of a rubric that takes its requirements from it.
+ */
 export function reviseObjective(
   current: { adaptive: AdaptiveLoopConfig; objective: ObjectiveRevision } | null,
   next: AdaptiveLoopConfig,
-  lastRevision: number
+  lastRevision: number,
+  promptChanged = false
 ): ObjectiveRevision {
-  if (current && structuralValuesEqualIgnoringUndefined(current.adaptive, next)) {
+  const voided = new Set(promptChanged ? promptJudges(next) : [])
+  if (
+    current &&
+    voided.size === 0 &&
+    structuralValuesEqualIgnoringUndefined(current.adaptive, next)
+  ) {
     return current.objective
   }
   const revision = lastRevision + 1
@@ -274,7 +365,9 @@ export function reviseObjective(
   const since: Record<string, number> = {}
   for (const [id, definition] of evidenceDefinitions(next)) {
     const unchanged =
-      previous.has(id) && structuralValuesEqualIgnoringUndefined(previous.get(id), definition)
+      !voided.has(id) &&
+      previous.has(id) &&
+      structuralValuesEqualIgnoringUndefined(previous.get(id), definition)
     since[id] = unchanged ? (current?.objective.since[id] ?? revision) : revision
   }
   return { revision, since }
