@@ -22,6 +22,8 @@ function toolCallFor(step) {
       return fauxToolCall('read_note', { name: value })
     case 'edit':
       return fauxToolCall('apply_edit', { operation: value })
+    case 'wait':
+      return fauxToolCall('wait', { seconds: Number(value) })
     case 'ci':
       return fauxToolCall('run_ci', { ref: value })
     case 'delegate':

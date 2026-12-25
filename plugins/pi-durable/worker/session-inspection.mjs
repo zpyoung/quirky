@@ -14,7 +14,15 @@ import { messageText } from './message-text.mjs'
  * What a drill reads and does that Quirky does not: the whole session state, and the CI and
  * approval waits that have no real source yet.
  */
-export function inspectSession({ harness, root, context, hold, reports, receiptState }) {
+export function inspectSession({
+  harness,
+  root,
+  context,
+  hold,
+  reports,
+  receiptState,
+  addingWork
+}) {
   const slots = async () => {
     const { tasks } = await harness.inspect(context)
     const live = []
@@ -93,7 +101,9 @@ export function inspectSession({ harness, root, context, hold, reports, receiptS
     pendingApprovals,
     async approve(taskId, operation, allow) {
       const key = approvalKey({ operation })
-      const outcome = await harness.signal(taskId, Approval, key, { allow }, context)
+      const outcome = await addingWork(() =>
+        harness.signal(taskId, Approval, key, { allow }, context)
+      )
       hold('approval:before-acknowledgement')
       return outcome
     },
@@ -101,7 +111,11 @@ export function inspectSession({ harness, root, context, hold, reports, receiptS
       const outcomes = []
       for (const slot of await slots()) {
         if (slot.tool === CI_TOOL) {
-          outcomes.push(await harness.signal(slot.taskId, CiResult, CI_KEY, { status }, context))
+          outcomes.push(
+            await addingWork(() =>
+              harness.signal(slot.taskId, CiResult, CI_KEY, { status }, context)
+            )
+          )
           hold('ci:before-acknowledgement')
         }
       }

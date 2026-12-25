@@ -4,7 +4,7 @@ import { EditIntents, unprovenEdits } from './edit-intents.mjs'
 import { messageText } from './message-text.mjs'
 
 /** The last entry the host's chat has saved, so a reopen sends only what it may have missed. */
-const ChatCursor = defineDoc({
+export const ChatCursor = defineDoc({
   kind: 'quirky.chat-cursor',
   version: 1,
   scope: 'session',
@@ -18,7 +18,7 @@ const PAGE = 100
  * Tells the host what the chat shows: every saved entry after the cursor, then the live state.
  * Everything is read back from the database, never from memory, so a replay says the same thing.
  */
-export function createChatFeed(session, send) {
+export function createChatFeed(session, send, fail) {
   const { harness, root, context, receiptState } = session
   const runs = createChatRuns()
   const sentTools = new Map()
@@ -210,7 +210,7 @@ export function createChatFeed(session, send) {
       }
       publish().catch((error) => {
         observation.detach()
-        send({ type: 'failed', error: { name: error.name, message: error.message } })
+        fail(error)
       })
     },
     end: () => {}
