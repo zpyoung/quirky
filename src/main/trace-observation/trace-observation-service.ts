@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -38,10 +39,10 @@ import {
 import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
+import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
-const DAY_MS = 24 * 60 * 60_000
 
 export class TraceObservationError extends Error {
   constructor(readonly refusal: TraceObservationRefusal) {
@@ -235,6 +236,11 @@ export class TraceObservationService {
     }
   }
 
+  /** What a chat's own process may fingerprint with. Observe's own fingerprints can't be made with it. */
+  captureKey(collection: string): string {
+    return createHmac('sha256', this.requireKey(collection)).update('capture').digest('hex')
+  }
+
   async ingest(
     caller: TraceSessionCaller,
     collection: string,
@@ -344,7 +350,7 @@ export class TraceObservationService {
     const rows = events.after(collection, from, {
       limit: query.limit + 1,
       run: query.run,
-      receivedSince: this.now() - grant.limits.maxAgeDays * DAY_MS
+      receivedSince: receivedSince(grant, this.now())
     })
     const shown = rows.slice(0, query.limit)
     const { refused, removed } = events.tally(collection)
@@ -362,6 +368,12 @@ export class TraceObservationService {
   private async admit(caller: TraceSessionCaller): Promise<Admission> {
     if (!caller.holdsProof) {
       throw new TraceObservationError('session_unproven')
+    }
+    // Asked first, so a chat that nobody observes never reads the catalog.
+    const control = await this.openControl()
+    const { provider } = caller.record
+    if (!control?.scopes().some((scope) => scope.agent === provider && isObserving(scope))) {
+      throw new TraceObservationError('not_enabled')
     }
     const place = placeTraceSession(caller.record, await this.deps.catalog())
     if (!place) {
@@ -407,7 +419,9 @@ export class TraceObservationService {
       if (await this.openControl()) {
         this.purgeHost()
         this.applyLimits()
-        this.forgetEmptyCollections()
+        if (this.control && this.events) {
+          forgetEmptyCollections(this.control, this.events)
+        }
         this.events?.discardDeletedBytes()
         this.control?.discardDeletedKeys()
         this.dispatch.wake()
@@ -442,42 +456,8 @@ export class TraceObservationService {
   private applyLimits(only?: TraceScopeRecord): void {
     const { control } = this
     const events = control && this.openEvents()
-    if (!control || !events) {
-      return
-    }
-    for (const scope of only ? [only] : control.scopes()) {
-      const collections = control.collections(scope.id).map(({ id }) => id)
-      const limits = {
-        receivedSince: this.now() - scope.limits.maxAgeDays * DAY_MS,
-        maxBytes: scope.limits.maxBytes
-      }
-      for (;;) {
-        const past = events.pastLimits(collections, limits)
-        if (past.positions.length === 0) {
-          break
-        }
-        control.bury(scope.id, past.tags)
-        events.remove(past.positions)
-      }
-    }
-  }
-
-  private forgetEmptyCollections(): void {
-    const { control, events } = this
-    for (const scope of (events && control?.scopes()) ?? []) {
-      const empty = control
-        ?.collections(scope.id)
-        .filter(
-          ({ id, closedAt }) =>
-            closedAt !== null &&
-            events?.tally(id).events === 0 &&
-            control.exposedTo(id).length === 0
-        )
-        .map(({ id }) => id)
-      if (empty?.length) {
-        events?.purge(empty)
-        control?.forget(empty)
-      }
+    if (control && events) {
+      removePastLimits(control, events, only ? [only] : control.scopes(), this.now())
     }
   }
 

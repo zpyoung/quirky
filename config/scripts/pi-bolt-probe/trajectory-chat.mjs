@@ -13,17 +13,6 @@ export const TRACE_STATUS = 'status:quirky:trajectory'
 const FINGERPRINT_KEY = 'a-key-only-this-check-has-0123456789'
 const LAST_PAGE = 5000
 
-/** The host with its closed gate swapped, at build time only, for one a check answers. */
-export const openGate = {
-  name: 'answered-trace-gate',
-  setup(build) {
-    build.onLoad({ filter: /trace-collection-gate\.ts$/ }, () => ({
-      contents: `export const traceCollectionGate = (scope) => globalThis.answerTraceGate(scope)`,
-      loader: 'ts'
-    }))
-  }
-}
-
 /** The shipped extension, writing down every connection it tries and every frame it sends, with ways
  *  to break its connection. */
 export const WATCHED_EXTENSION = `
@@ -170,37 +159,39 @@ function scripted(replies) {
       : { text: `summary ${MARKER}`, usage: { input_tokens: 40, output_tokens: 6 } }
 }
 
-/** One chat over the real program, with an in-memory consumer behind the gate `mayCollect`. */
-export async function openTracedChat(host, { command, replies = [], modules, ...options }) {
-  const chat = await openHost(host, {
-    command,
-    extension: await buildExtension(WATCHED_EXTENSION),
-    reply: scripted(replies),
-    userExtension: USER_EXTENSION,
-    ...options
-  })
+/** One chat over the real program, with an in-memory consumer behind a gate that a check opens. */
+export async function openTracedChat(
+  host,
+  { command, replies = [], modules, capabilities, ...options }
+) {
   const memory = createMemoryTrajectory()
   const receipts = []
   const deliveries = []
   const details = []
   const trace = { open: true, hold: null, project: 'project-1', key: FINGERPRINT_KEY }
-  globalThis.answerTraceGate = () =>
+  const traces = () =>
     trace.open
       ? {
-          project: trace.project,
+          scope: { project: trace.project, host: 'local', session: chat.sessionId },
           fingerprintKey: trace.key,
           recordToolDetails: (batch) => details.push(...batch),
-          consumer: {
-            async accept(batch) {
-              await trace.hold
-              deliveries.push(structuredClone(batch))
-              const answer = await memory.accept(batch)
-              receipts.push(...answer)
-              return answer
-            }
+          async accept(batch) {
+            await trace.hold
+            deliveries.push(structuredClone(batch))
+            const answer = await memory.accept(batch)
+            receipts.push(...answer)
+            return answer
           }
         }
       : null
+  const chat = await openHost(host, {
+    command,
+    extension: await buildExtension(WATCHED_EXTENSION),
+    reply: scripted(replies),
+    userExtension: USER_EXTENSION,
+    ...options,
+    capabilities: { plugins: null, traces, ...capabilities }
+  })
   await chat.decide('extension', {
     modules: modules ?? ['run-summary', 'trajectory'],
     allowUntested: true

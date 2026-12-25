@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import { parseArgs } from '../args'
 import { COMMAND_SPECS } from '../specs'
 import { OBSERVE_HANDLERS } from './observe'
 
 const SCOPE = {
   project: 'project:alpha',
-  agent: 'pi',
+  agent: PI_BOLT_AGENT_ID,
   state: 'observing',
   limits: { maxAgeDays: 7, maxBytes: 1024 * 1024 },
   workspaces: null,
@@ -53,13 +54,14 @@ it('enables a project by name with every repeated flag, and prints a deletion th
 
   expect(call).toHaveBeenLastCalledWith('traceObservation.enable', {
     project: 'project:alpha',
-    agent: 'pi',
+    agent: PI_BOLT_AGENT_ID,
     branches: ['main', 'release'],
     holdouts: [],
     exportTo: [],
     maxAgeDays: 7,
     maxBytes: 1024 * 1024
   })
+  expect(output.mock.calls.join('\n')).toContain('project:alpha  pi-bolt  observing')
   expect(output.mock.calls.join('\n')).toContain('fake.exporter  waiting (offline, 2 attempts)')
 })
 

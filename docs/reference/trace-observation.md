@@ -2,12 +2,15 @@
 
 Observe lets the host keep [trajectory events](../readme/plugin-sdk.md#agent-trajectories) from one
 agent in one project. It is off until a person turns it on. Until then the host creates no file and
-refuses every event. No agent sends events yet, so turning it on collects nothing for now.
+refuses every event.
+
+One agent sends events: Pi-Bolt, from the chats on the host that runs them. Its **Activity trace**
+module must be on, and Observe must be on for the project. Either one alone collects nothing.
 
 ## Commands
 
 ```sh
-quirky observe enable --project my-app            # one project and agent (pi unless --agent)
+quirky observe enable --project my-app            # one project and agent (pi-bolt unless --agent)
 quirky observe status                             # grants, stored events, pending deletions
 quirky observe history --project my-app           # the stored events
 quirky observe stop --project my-app              # ends collection, keeps history
@@ -19,8 +22,10 @@ files, and the CLI reaches the same methods there (`traceObservation.*`, capabil
 `trace-observation.v1`). Folder workspaces use `--project folder:<id>`. A project that is only on an
 SSH host is refused, because its sessions can't prove who they are to this host.
 
-There is no switch in the desktop settings and none on phones. A switch would suggest that something
-is being collected. Phones can't call these methods.
+There is no switch in the desktop settings and none on phones, and phones can't call these methods.
+
+A chat that is already open is collected from its next message on, or from that message's second model
+request. `stop` ends collection at once: the host refuses whatever is still on its way.
 
 ## What a grant covers
 
@@ -51,6 +56,11 @@ An unlisted reason is kept as `other_<fingerprint>`, and a count too large to be
 are then off and show as `needs-consent`.
 
 ## For producers
+
+A Pi-Bolt chat reaches Observe inside the host, through `observed-chat-collection.ts`. It opens the
+same collection and gets the same checks and receipts as below, again for every delivery. The chat's
+own process gets a key derived from the collection's, so it can't make Observe's fingerprints. An
+agent that calls in from outside does this:
 
 1. Call `traceObservation.open` with your `TrajectoryCapabilities` as `offer`. It returns the
    collection, the `scope` handles for project, host and session, and the agreed version.

@@ -3,8 +3,8 @@
 A Quirky host can connect one local [TrajectDB](https://github.com/future-agi/trajectdb) and keep
 trajectory events in it. The store is optional and off by default. Chats start and run without it.
 
-Quirky sends no chat to the store. [Observe](trace-observation.md) has the consent and redaction that
-capture needs, but it keeps its own copy and doesn't use this store. Today only synthetic events reach it. The chat journal stays the record of what a chat did.
+Quirky sends no chat to the store. [Observe](trace-observation.md) collects chats that a person allowed,
+but it keeps its own copy and doesn't use this store. Today only synthetic events reach it. The chat journal stays the record of what a chat did.
 
 The store implements the `TrajectoryStore` contract in the
 [plugin SDK](../readme/plugin-sdk.md). Its code is in `src/main/trajectory-store/`.

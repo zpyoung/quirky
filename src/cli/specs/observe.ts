@@ -3,7 +3,7 @@ import { GLOBAL_FLAGS } from '../args'
 
 const SCOPE_FLAGS = ['project', 'agent']
 const PROJECT_NOTE =
-  '--project takes a project name or ID, or folder:<id> for a folder workspace. --agent defaults to pi.'
+  '--project takes a project name or ID, or folder:<id> for a folder workspace. --agent defaults to pi-bolt, the one agent that sends events today. Its Activity trace module must be on.'
 const HOST_NOTE =
   'Applies to one host: this computer, or a paired server with --environment or --pairing-code. That host must hold the project’s files; a project that is only on an SSH host is not supported.'
 

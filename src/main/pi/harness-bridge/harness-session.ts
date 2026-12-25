@@ -12,7 +12,6 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
-import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import {
   ChatCapabilities,
@@ -102,7 +101,7 @@ export class HarnessSession {
       generation: scope.generation,
       producer: PRODUCER,
       producerVersion: plan.build?.version ?? null,
-      gate: traceCollectionGate,
+      gate: input.capabilities.traces ?? (() => null),
       log
     })
     const chat = { ...scope, workspaceKind: input.workspaceKind }

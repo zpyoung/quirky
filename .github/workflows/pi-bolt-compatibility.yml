@@ -28,6 +28,7 @@ on:
       - 'src/main/plugins/plugin-language-navigation.ts'
       - 'src/main/plugins/plugin-project-scopes.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
+      - 'src/main/trace-observation/**'
       - 'src/main/trajectory-capture/**'
       - 'src/packages/plugin-sdk/check-results.*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
@@ -105,7 +106,7 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" released-quirky | tee -a "$RUNNER_TEMP/summary.txt"
-      - name: Trace chats of the program with the gate closed, then with an in-memory consumer
+      - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}
         run: |
           set -o pipefail

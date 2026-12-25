@@ -12,6 +12,7 @@ import {
   type WithheldCapability
 } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { LanguageHost } from '../../language-navigation/language-lease'
+import type { TraceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { authorizedResourceSource, type AuthorizedResourceCatalog } from './authorized-resources'
 import { rankByWords } from './capability-search-rank'
 
@@ -65,6 +66,8 @@ export type HarnessCapabilitySources = {
   resources?: AuthorizedResourceCatalog
   /** The language servers this host's plugins use too. */
   languages?: LanguageHost
+  /** Says whether a chat's activity is collected. Without it none is. */
+  traces?: TraceCollectionGate
 }
 
 type Named = OfferedCapability & Pick<GrantedCapability, 'access'>

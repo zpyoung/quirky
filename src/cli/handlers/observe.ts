@@ -1,4 +1,5 @@
 import type { TraceObservationScope, TraceObservationStatus } from '../../shared/trace-observation'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -10,7 +11,8 @@ import { printResult } from '../format'
 import { resolveProjectIdSelector } from '../project-selector'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
 
-const DEFAULT_AGENT = 'pi'
+/** What a person calls the one agent that sends events today. */
+const PI_BOLT = 'pi-bolt'
 const MEBIBYTE = 1024 * 1024
 
 type HistoryPage =
@@ -51,11 +53,14 @@ async function scopeParams({
   flags,
   client
 }: HandlerContext): Promise<{ project: string; agent: string }> {
+  const agent = getOptionalStringFlag(flags, 'agent') ?? PI_BOLT
   return {
     project: await projectKey(client, getRequiredStringFlag(flags, 'project')),
-    agent: getOptionalStringFlag(flags, 'agent') ?? DEFAULT_AGENT
+    agent: agent === PI_BOLT ? PI_BOLT_AGENT_ID : agent
   }
 }
+
+const agentName = (agent: string): string => (agent === PI_BOLT_AGENT_ID ? PI_BOLT : agent)
 
 const megabytes = (bytes: number): string => `${(bytes / MEBIBYTE).toFixed(1)} MB`
 
@@ -64,7 +69,7 @@ function formatScope(scope: TraceObservationScope): string {
     ? `${scope.stored.events} events, ${megabytes(scope.stored.bytes)}`
     : 'event storage is offline'
   const lines = [
-    `${scope.project}  ${scope.agent}  ${scope.state}`,
+    `${scope.project}  ${agentName(scope.agent)}  ${scope.state}`,
     `  stored      ${stored} (limit ${scope.limits.maxAgeDays} days, ${megabytes(scope.limits.maxBytes)})`,
     ...(scope.workspaces ? [`  workspaces  ${scope.workspaces.join(', ')}`] : []),
     ...(scope.branches ? [`  branches    ${scope.branches.join(', ')}`] : []),
@@ -153,7 +158,7 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
     if (!context.flags.has('yes')) {
       throw new RuntimeClientError(
         'needs_confirmation',
-        `Add --yes to delete the trace history of ${params.project} for ${params.agent}, here and in every store that got it. This can’t be undone.`
+        `Add --yes to delete the trace history of ${params.project} for ${agentName(params.agent)}, here and in every store that got it. This can’t be undone.`
       )
     }
     const result = await callObserve<TraceObservationScope>(context.client, 'erase', params)

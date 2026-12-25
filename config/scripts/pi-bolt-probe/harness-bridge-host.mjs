@@ -56,6 +56,8 @@ export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plug
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
+export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
 export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
@@ -526,6 +528,7 @@ export async function openHost(
     return {
       log,
       sessionId,
+      record: () => store.getRecord(sessionId),
       views: () => views.reports(sessionId),
       projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
       /** Quirky's own reading of the chat's checks, which needs no module. */
