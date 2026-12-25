@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
@@ -177,9 +178,11 @@ export default definePlugin({
 
     // CLI / MCP tool catalog
     registry.command('tools.dispatch', (context, rawInput) =>
-      withServices(context, (services) =>
-        dispatchWorkstreamTool(context, rawInput, services, requireProject)
-      )
+      withServices(context, async (services) => {
+        const answer = await dispatchWorkstreamTool(context, rawInput, services, requireProject)
+        // A refusal can name a workspace by its path.
+        return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+      })
     )
 
     // UI slot commands

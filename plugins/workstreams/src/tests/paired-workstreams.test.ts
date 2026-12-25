@@ -1,16 +1,19 @@
 import type { Context } from '@quirky/plugin-sdk'
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { WorkstreamClose } from '../domain/workstream-close'
 import type { WorkstreamProgress } from '../domain/workstream-progress'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { workstreamAnswers } from '../paired-workstreams'
 import { WorkstreamsDb } from '../store/workstreams-db'
+import { dispatchWorkstreamTool, type WorkstreamServices } from '../worker-tools'
 
 const SHOP = 'project:shop'
 const PRIVATE =
   /\/Users\/|\/work\/|worktree:|folder:|Unannounced|secret-launch|private-worker|OPS-7/
 
 const db = new WorkstreamsDb(':memory:')
-afterEach(() => db.close())
+afterAll(() => db.close())
 
 const catalog: Awaited<ReturnType<Context['projects']['catalog']>> = {
   approved: [SHOP, 'project:secret'],
@@ -189,4 +192,68 @@ it('gives a paired device no host paths, workspace IDs or members of other proje
       members: [{ memberKey: 'member:0', label: 'Unannounced' }, { memberKey: 'member:1' }]
     }
   })
+})
+
+it('answers a paired agent the same way, and takes back the member keys it gave', async () => {
+  const { workstream } = await recorded()
+  const shop = workstream.members[1]!
+  shop.kind = 'owned'
+  db.updateWorkstreamCas(workstream, workstream.revision)
+  const removeWorktree = vi.fn(async () => ({ status: 'removed' }))
+  // SAFETY: showing and closing a workstream use only these ports and services.
+  const context = {
+    invocation: { kind: 'paired-device', subject: 'phone', projectKeys: [SHOP] },
+    projects: { catalog: async () => catalog },
+    workspaces: {
+      inspect: async () => ({
+        exists: true,
+        reachable: true,
+        kind: 'git',
+        branch: 'checkout',
+        headOid: 'a'.repeat(40),
+        dirty: false,
+        dirtyPaths: [],
+        unpushedCommits: 0,
+        merged: true,
+        activeSessions: 0
+      }),
+      removeWorktree
+    }
+  } as unknown as Context
+  // SAFETY: as above.
+  const services = { db, closer: new WorkstreamClose(db, context) } as unknown as WorkstreamServices
+  const call = (name: string, input: object = {}) =>
+    dispatchWorkstreamTool(
+      context,
+      { method: 'call', projectKey: SHOP, name, input: { id: workstream.id, ...input } },
+      services,
+      async () => {}
+    )
+  const shown = await call('workstreams_show')
+  expect(shown).toMatchObject({
+    ok: true,
+    value: {
+      members: [{ memberKey: 'member:1' }],
+      progress: { members: [{ memberKey: 'member:1' }] }
+    }
+  })
+  const preview = await call('workstreams_close_preview')
+  expect(preview).toMatchObject({
+    value: { members: [{ memberKey: 'member:1', canRemove: true }] }
+  })
+  const { previewId } = z
+    .object({ value: z.object({ previewId: z.string() }) })
+    .parse(preview).value
+  const closed = await call('workstreams_close_commit', {
+    previewId,
+    removeMemberKeys: ['member:1']
+  })
+  expect(closed).toMatchObject({
+    ok: true,
+    value: { status: 'archived', resources: [{ memberKey: 'member:1', action: 'removed' }] }
+  })
+  expect(removeWorktree).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ workspaceId: shop.workspaceId })
+  )
+  expect(JSON.stringify([shown, preview, closed])).not.toMatch(PRIVATE)
 })

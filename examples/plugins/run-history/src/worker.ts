@@ -25,8 +25,13 @@ function projectKey(ctx: Context, input: unknown): string {
   return fromInput
 }
 
+function isReadable({ invocation }: Context, view: unknown): boolean {
+  const project = view && typeof view === 'object' && 'project' in view ? view.project : undefined
+  return typeof project !== 'string' || !invocation || invocation.projectKeys.includes(project)
+}
+
 /** A check's output, a branch or a workspace ID can name a path on the host. */
-function forPanel(read: (ctx: Context, input: unknown) => Promise<unknown>) {
+function forCaller(read: (ctx: Context, input: unknown) => Promise<unknown>) {
   return async (ctx: Context, input: unknown) => {
     const answer = await read(ctx, input)
     return ctx.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
@@ -52,7 +57,8 @@ export default definePlugin({
     })
     registry.command('history.filter', async (ctx) => {
       const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
-      return { ...filter, view: view.value }
+      // The plugin can lose the project the view was saved in.
+      return { ...filter, view: isReadable(ctx, view.value) ? view.value : null }
     })
     registry.command('history.save', async (ctx, input) => {
       if (input && typeof input === 'object' && 'view' in input) {
@@ -151,19 +157,20 @@ export default definePlugin({
     registry.command('history.list', listRuns)
     registry.command('history.get', getRun)
     registry.command('history.changes', readChanges)
-    registry.command('panel.list', forPanel(listRuns))
-    registry.command('panel.get', forPanel(getRun))
-    registry.command('panel.changes', forPanel(readChanges))
+    registry.command('panel.list', forCaller(listRuns))
+    registry.command('panel.get', forCaller(getRun))
+    registry.command('panel.changes', forCaller(readChanges))
     registry.command(
       'panel.follow',
-      forPanel((ctx, input) => followRun(ctx, projectKey(ctx, input), input))
+      forCaller((ctx, input) => followRun(ctx, projectKey(ctx, input), input))
     )
     registry.command(
       'panel.stages',
-      forPanel((ctx, input) => readStages(ctx, projectKey(ctx, input), input))
+      forCaller((ctx, input) => readStages(ctx, projectKey(ctx, input), input))
     )
-    registry.command('tools.dispatch', (ctx, input) =>
-      runAgentTool(ctx, projectKey(ctx, input), input)
+    registry.command(
+      'tools.dispatch',
+      forCaller((ctx, input) => runAgentTool(ctx, projectKey(ctx, input), input))
     )
     registry.command('provide.captures.resolve', resolveViewReference)
     registry.command('panel.unfollow', (ctx, input) =>

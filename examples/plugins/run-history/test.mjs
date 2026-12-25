@@ -55,6 +55,23 @@ test('queries quirky.pipelines v1 exports with scoped project grants', async () 
   assert.equal(sent[0].pluginKey, 'quirky.pipelines')
 })
 
+test('restores a saved view only while its project is granted', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const view = { version: 1, selected: 'r1', scroll: 40, project: 'project:other' }
+  const saved = { status: { value: 'running' }, view: { value: view } }
+  const shownTo = (projectKeys) =>
+    invoke(
+      'history.filter',
+      {
+        invocation: { ...invocation, projectKeys },
+        storage: { get: async (key) => saved[key] }
+      },
+      {}
+    )
+  assert.deepEqual(await shownTo([PROJECT, 'project:other']), { value: 'running', view })
+  assert.deepEqual(await shownTo([PROJECT]), { value: 'running', view: null })
+})
+
 test('shows a paired device only its own projects and no host paths', async () => {
   const invoke = await preparePlugin(plugin, COMMANDS)
   const paired = { kind: 'paired-device', subject: 'phone', projectKeys: [PROJECT] }
@@ -158,9 +175,9 @@ test('gives an agent the followed summary with its gaps, or the reason that ther
     opened.push(input)
     return answers.shift()
   }
-  const call = (input) => {
+  const call = (input, caller = invocation) => {
     const request = { method: 'call', projectKey: PROJECT, name: 'run_delivery', input }
-    return invoke('tools.dispatch', { invocation, liveResources: { open } }, request)
+    return invoke('tools.dispatch', { invocation: caller, liveResources: { open } }, request)
   }
   const { ok, value } = await call({ runId: 'r1' })
   assert.equal(ok, true)
@@ -174,6 +191,11 @@ test('gives an agent the followed summary with its gaps, or the reason that ther
   assert.equal((await call({ runId: 'r2' })).code, 'missing')
   assert.equal((await call({})).code, 'invalid_input')
   assert.equal(opened.length, 2)
+
+  const branch = { id: 'summary', value: { runId: 'r3', member: 'worktree:repo::/srv/app' } }
+  answers.push({ status: 'open', frame: frame('snapshot', 0, [branch]) })
+  const shown = await call({ runId: 'r3' }, { ...invocation, kind: 'paired-device' })
+  assert.deepEqual(shown.value.summary, { runId: 'r3', member: 'worktree:repo::[redacted-path]' })
 })
 
 test('offers the resource tools and lets no agent widen what they reach', async () => {

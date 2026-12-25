@@ -338,8 +338,8 @@ async function handleTools(context: Context, rawInput: unknown) {
   })
 }
 
-/** Check output and member keys can name a path on the host. */
-function forPanel(handle: (context: Context, input: unknown) => Promise<unknown>) {
+/** Check output, member keys and workspace IDs can name a path on the host. */
+function forCaller(handle: (context: Context, input: unknown) => Promise<unknown>) {
   return async (context: Context, input: unknown) => {
     const answer = await handle(context, input)
     return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
@@ -376,9 +376,9 @@ export default definePlugin({
       }
       return { projects: entries }
     })
-    registry.command('panel.read', forPanel(handlePanelRead))
-    registry.command('panel.action', forPanel(handlePanelAction))
-    registry.command('tools.dispatch', handleTools)
+    registry.command('panel.read', forCaller(handlePanelRead))
+    registry.command('panel.action', forCaller(handlePanelAction))
+    registry.command('tools.dispatch', forCaller(handleTools))
     registry.command('job.tick', async (context, rawInput) => {
       const parsed = z
         .object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
