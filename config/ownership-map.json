@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "b6a2954642764637aca076eb63850160f83a489d",
+  "sourceRevision": "546c7cba1e5ce2dfeee42e8a4eff37d98cd4a07e",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -127,7 +127,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "f1349a3c3a3c60b858dd197ec4dfe35d1c1f62700f4591535f5bb29ed5c150e5"
+            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -268,7 +268,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "86054f4b85d0478db22ffa55339aece8c20d48bda55a8684e94181a5a3429ac9"
+            "digest": "f24b496a4695a8fb16ff106122836b48539b1252a0ee41f9e3fb5878a913027f"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "6815db573bafa32f0cc9490e4936ae490bbdc28a3943ce6fa24d207c89d7ce3d"
+            "digest": "07b08000cc4331c361b2518d37cd0f268bc3a28529430069ca8c2199b4303290"
           }
         ],
         "provider": {
