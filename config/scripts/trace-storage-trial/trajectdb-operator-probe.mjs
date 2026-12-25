@@ -26,6 +26,8 @@ const SPANS = [
   span('probe-a', 'other-arguments', 1, 'shell', 'ERROR', 'op-test'),
   span('probe-a', 'other-arguments', 3, 'shell', 'ERROR', 'op-other'),
   span('probe-a', 'longer-name', 1, 'deploy_preview', 'ERROR', 'op-deploy'),
+  span('probe-a', 'own-trace', 1, 'fetch', 'ERROR', 'op-fetch'),
+  span('probe-a', 'own-trace', 2, 'fetch', 'OK', 'op-fetch'),
   span('probe-a', 'shared-trace', 1, 'fetch', 'ERROR', 'op-fetch'),
   span('probe-a', 'shared-trace', 3, 'fetch', 'OK', 'op-fetch'),
   span('probe-b', 'shared-trace', 2, 'list', 'OK', 'op-list')
@@ -35,6 +37,11 @@ const traces = (pattern, where = '') =>
   `select distinct trace_id as answer from spans where project_id = 'probe-a' and trajectory '${pattern}'${where} order by trace_id`
 
 const CASES = [
+  {
+    name: 'A failed shell call',
+    sql: traces('TOOL(shell, ERROR)'),
+    expected: ['other-arguments', 'same-arguments']
+  },
   {
     name: 'A repeated failure with the same arguments, filtered by tool_args',
     sql: traces('TOOL(shell, ERROR) -> TOOL(shell, ERROR)', " and tool_args = 'op-test'"),
@@ -48,7 +55,7 @@ const CASES = [
   {
     name: 'Two adjacent calls, when another project reuses the trace ID',
     sql: traces('TOOL(fetch, ERROR) -> TOOL(fetch, OK)'),
-    expected: ['shared-trace']
+    expected: ['own-trace', 'shared-trace']
   },
   {
     name: 'Pairs with no earlier step before the second, by a correlated subquery on a self-join',

@@ -112,6 +112,7 @@ export function renderTrialReport(
     ...(probes.length > 0
       ? [
           '### Answers of the built-in trajectory operator and span table',
+          'The questions were picked to find wrong answers, so the share says nothing about typical use.',
           table(
             ['Question', 'Expected', 'Answered', 'Agrees'],
             probes.map(({ name, expected, actual, agrees }) => [
@@ -142,7 +143,7 @@ function operationText({ unimplemented, operations }, operation) {
   }
   const probed = operations?.[operation]
   if (Array.isArray(probed)) {
-    return `${probed.filter(({ agrees }) => agrees).length} of ${probed.length} answers right`
+    return `wrong on ${probed.filter(({ agrees }) => !agrees).length} of ${probed.length} questions below`
   }
   return probed?.status ?? '-'
 }
@@ -151,7 +152,7 @@ const describeComparisons = (comparisons) =>
   Object.entries(comparisons)
     .map(
       ([name, { against, medianSpeedup, smallestSpeedup, savingMs, replaces }]) =>
-        `${name} is ${medianSpeedup} times as fast as ${against} at the median (${smallestSpeedup} in its worst round) and saves ${savingMs} ms, so it ${replaces ? 'replaces' : 'does not replace'} it.`
+        `${against} takes ${medianSpeedup} times as long as ${name} at the median and ${smallestSpeedup} times in ${name}'s worst round, a difference of ${savingMs} ms. ${name} ${replaces ? 'replaces' : 'does not replace'} it.`
     )
     .join(' ') || 'nothing to compare.'
 

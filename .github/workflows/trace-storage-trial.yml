@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/trace-storage-trial.yml'
       - 'config/scripts/trace-storage-trial/**'
+      - '!config/scripts/trace-storage-trial/results/**'
       - 'src/packages/plugin-sdk/trajectory*.js'
   workflow_dispatch:
 
