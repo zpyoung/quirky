@@ -13,7 +13,8 @@ import {
   extendFrontier,
   intendedCandidate,
   invalidateFrontier,
-  isWithdrawnBy
+  isWithdrawnBy,
+  type WithdrawableResults
 } from './cohort-frontier'
 import {
   frontierDigest,
@@ -25,7 +26,6 @@ import {
   intendedCandidateDigest,
   intendedCandidateSchema,
   storedFrontierSchema,
-  type FrontierEntry,
   type FrontierEvent,
   type FrontierRecord,
   type FrontierRules,
@@ -169,7 +169,7 @@ function knownEvents(records: EvaluationRecords, projectKey: string): FrontierEv
 export function knownWithdrawal(
   records: EvaluationRecords,
   projectKey: string,
-  results: Pick<FrontierEntry, 'basis' | 'result'>
+  results: WithdrawableResults
 ): FrontierEvent['kind'] | null {
   return (
     knownEvents(records, projectKey).find((event) => isWithdrawnBy(results, event))?.kind ?? null

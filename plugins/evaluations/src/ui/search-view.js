@@ -11,7 +11,8 @@ import {
   prose,
   reasonLine,
   reasonList,
-  subjectText
+  subjectText,
+  withdrawnText
 } from './experiment-view.js'
 import { pageButtons } from './reviewer-results-view.js'
 
@@ -318,7 +319,10 @@ function draftsSection({ file, progress }, context) {
           'div',
           {},
           listOf(
-            draft.reasons.map((reason) => reasonLine(reason, context)),
+            [
+              ...(draft.withdrawal ? [withdrawnText(context, draft.withdrawal)] : []),
+              ...draft.reasons.map((reason) => reasonLine(reason, context))
+            ],
             draft.moreReasons
           )
         ),
@@ -332,7 +336,7 @@ function draftsSection({ file, progress }, context) {
 
 function shortlistSection({ progress: { shortlist }, proposalId }, context) {
   const { t, values, freeze, copyShortlist, openChange } = context
-  const { digest, names, frozenAt } = shortlist
+  const { digest, names, withdrawals, frozenAt } = shortlist
   return el(
     'section',
     { 'aria-label': t('searches.shortlist') },
@@ -340,7 +344,13 @@ function shortlistSection({ progress: { shortlist }, proposalId }, context) {
     el(
       'ol',
       { 'aria-label': t('searches.shortlist') },
-      names.map((name) => el('li', {}, name))
+      names.map((name, index) =>
+        el(
+          'li',
+          {},
+          withdrawals[index] ? `${name} (${withdrawnText(context, withdrawals[index])})` : name
+        )
+      )
     ),
     frozenAt === null
       ? [

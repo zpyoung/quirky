@@ -272,6 +272,9 @@ export function measured(context, unit, { value, uncertainty }) {
     : `${text} (${low === null ? '?' : amountText(context, unit, low)} – ${high === null ? '?' : amountText(context, unit, high)})`
 }
 
+export const withdrawnText = ({ t }, withdrawal) =>
+  t('tradeoffs.withdrawn', { reason: t(`tradeoffs.${withdrawal}`) })
+
 const REJECTIONS = new Map([
   ['constraint_failed', 'experiments.breaks'],
   ['limit_failed', 'experiments.breaks'],
@@ -295,9 +298,7 @@ function candidateSection(candidate, context) {
     { 'aria-label': name },
     el('h3', {}, name),
     el('p', {}, el('strong', {}, verdictText(context, candidate))),
-    withdrawal
-      ? el('p', {}, t('tradeoffs.withdrawn', { reason: t(`tradeoffs.${withdrawal}`) }))
-      : null,
+    withdrawal ? el('p', {}, withdrawnText(context, withdrawal)) : null,
     reasonList('experiments.reasons', reasons, context),
     facts([
       [t('experiments.families'), String(coverage.units)],

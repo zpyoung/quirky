@@ -96,8 +96,14 @@ function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   }
 }
 
+/** All that a withdrawal can name. */
+export type WithdrawableResults = {
+  basis: Pick<FrontierEntry['basis'], 'dataset' | 'providers'>
+  result: Pick<FrontierEntry['result'], 'configurationDigest'>
+}
+
 export function isWithdrawnBy(
-  entry: Pick<FrontierEntry, 'basis' | 'result'>,
+  entry: WithdrawableResults,
   { kind, subject }: FrontierEvent
 ): boolean {
   return (

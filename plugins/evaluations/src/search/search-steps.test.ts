@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os'
 import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { configurationDigest } from '../evidence/evidence-records'
 import {
   closeFolder,
   forgetOpeningFolders,
@@ -17,10 +18,12 @@ import {
   type RecordedFixture
 } from '../experiments/recorded-experiment.fixture'
 import { awaitedWork, checkId, checkProgress, searchFolders } from './check-attempts'
+import { invalidateFrontiers } from './frontier-store'
 import { addDraft, draftingAttempt } from './imported-drafts'
 import { searchFile, setup } from './manual-search.fixture'
 import { addManualSearch, awaitedCheck, loadManualSearch, searchState } from './manual-search'
 import { previewSearch, searchPorts, startSearch } from './search-opening'
+import { readSearch } from './search-pages'
 import { advanceManualSearch, endSearch } from './search-steps'
 
 const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
@@ -153,6 +156,24 @@ it('deletes it also when the search ended before it had a score, and gets no pas
     Date.now() + 30_000
   )
   expect(openFolderCount(store)).toBe(0)
+}, 60_000)
+
+it('says that a draft was withdrawn, also when that came after it was tried', async () => {
+  const { store } = fixture
+  const attemptId = bringDraft()
+  await advance()
+  await makeAttempts()
+  await advance()
+  const shown = async () => (await readSearch(store, searchId, 0)).progress?.drafts
+  expect(await shown()).toContainEqual(
+    expect.objectContaining({ attemptId, state: 'scored', withdrawal: null })
+  )
+
+  const candidate = searchState(store, searchId)?.attempts[attemptId].candidate
+  const subject = candidate ? configurationDigest(candidate.configuration) : ''
+  const kind = 'candidate-withdrawn'
+  invalidateFrontiers(store.records, store.projectKey, { kind, subject, at: now() })
+  expect(await shown()).toContainEqual(expect.objectContaining({ attemptId, withdrawal: kind }))
 }, 60_000)
 
 it.each([
