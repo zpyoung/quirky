@@ -10,10 +10,11 @@ import {
 import type { AdaptiveIterationDetail } from '../../../../shared/fork-loops/adaptive-iteration-detail'
 import { IterationEvidenceSection } from './IterationEvidenceSection'
 
-function parts(detail: AdaptiveIterationDetail): Record<string, string> {
+function parts(detail: AdaptiveIterationDetail, goalRevision = 1): Record<string, string> {
   render(
     <IterationEvidenceSection
       adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
+      goalRevision={goalRevision}
       detail={detail}
     />
   )
@@ -70,6 +71,19 @@ describe('IterationEvidenceSection', () => {
       'What Quirky did': 'Started another iteration',
       Why: '0 of 2 required signals pass; missing pnpm test parser: failed (exit 1)'
     })
+  })
+
+  it.each([
+    [1, 'No test was skipped'],
+    [2, 'condition-1']
+  ])('names a check that did not run while the goal is the same (now %i)', (revision, name) => {
+    const explanation = makeExplanation({
+      detail: '1 of 2 required signals pass; missing condition-1 unclaimed',
+      unmet: [{ kind: 'signal', id: 'condition-1', status: 'unclaimed' }]
+    })
+    expect(parts({ observations: [], decision: { at: 2, explanation } }, revision).Why).toBe(
+      `1 of 2 required signals pass; missing ${name}: runs when the agent says it is done`
+    )
   })
 
   it('shows advice the loop did not follow beside what it did', () => {

@@ -185,6 +185,7 @@ export function LoopIterationDetail({
   host,
   iteration,
   adaptive,
+  goalRevision,
   onBack
 }: {
   loopId: string
@@ -192,6 +193,7 @@ export function LoopIterationDetail({
   iteration: IterationSummary
   /** The loop's goal, for naming what was measured; absent on a Standard loop. */
   adaptive?: AdaptiveLoopConfig
+  goalRevision?: number
   onBack: () => void
 }): React.JSX.Element {
   const output = useIterationOutput(loopId, host, iteration)
@@ -270,6 +272,7 @@ export function LoopIterationDetail({
         <>
           <IterationEvidenceSection
             adaptive={adaptive}
+            goalRevision={goalRevision}
             detail={output.detail?.adaptive ?? { observations: [], decision: null }}
           />
           {(output.detail?.adaptive?.judgments ?? []).map((judgment) => (
