@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import {
@@ -152,6 +152,19 @@ describe('a race of competing approaches', () => {
         symlinkSync('app.ts', join(root, 'src/link.ts'))
       },
       reason: "it can't be applied: src/link.ts: a link, a submodule or a file over 5 MB"
+    },
+    {
+      name: 'an executable bit that a restore could not set',
+      winner: ({ root, write }: WorkerHands) => {
+        write('score.txt', '10\n')
+        chmodSync(join(root, 'valid.txt'), 0o755)
+      },
+      reason: "it can't be applied: valid.txt: its executable bit changed"
+    },
+    {
+      name: 'a file too large to save',
+      winner: scores(10, { 'video.mov': 'x'.repeat(5 * 1024 * 1024 + 1) }),
+      reason: "it can't be applied: video.mov: a link, a submodule or a file over 5 MB"
     },
     { name: 'a number nobody can read', winner: scores(Number.NaN), reason: null }
   ])('never picks a result because of $name', async ({ winner, reason }) => {
