@@ -26,6 +26,7 @@ type TrialScript = {
   durationMs?: number
   /** Null is unknown. */
   costMicros?: number | null
+  isCostEstimated?: boolean
   currency?: string
   /** False when the launcher can't say how long an ended trial took. */
   isTimeKnown?: boolean
@@ -82,6 +83,7 @@ export class ScriptedTrials implements TrialLauncher, TrialScorer {
   private progressOf({ trial, startedAt, endsAt, isStopped }: Run): TrialProgress {
     const {
       costMicros = 100,
+      isCostEstimated = false,
       currency = 'USD',
       isTimeKnown = true,
       isUsageFinal = false
@@ -93,7 +95,7 @@ export class ScriptedTrials implements TrialLauncher, TrialScorer {
     return {
       status: 'ended',
       cost,
-      quality: costMicros === null ? 'unavailable' : 'reported',
+      quality: costMicros === null ? 'unavailable' : isCostEstimated ? 'estimated' : 'reported',
       activeMs: isTimeKnown ? Math.min(this.now, endsAt) - startedAt : null,
       isFinal: isUsageFinal
     }

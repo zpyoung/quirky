@@ -115,8 +115,9 @@ tests do, with a scripted launcher.
   A trial that had already ended by then still counts as stopped if it went over its time or cost.
   Every request carries the limits of its trial. A plan with `enforced` bounds opens only with a
   launcher that sets `enforcesLimits`, which promises that no trial can pass them between two looks.
-- A trial is scored as soon as it ends. If its cost or time is still unknown, the runner keeps
-  asking for up to a day, and a verdict that depends on it waits. After that it stays unknown, and
-  its limit stays held. A launcher that knows no better reading will come says so with `isFinal`, and
-  then nothing waits.
+- A trial is scored as soon as it ends. If its cost or time is still unknown or its cost is an
+  estimate, the runner keeps asking for up to a day, and a verdict that depends on it waits. A
+  launcher that knows no better reading will come says so with `isFinal`, and then nothing waits.
+- A cost or time that stays unknown keeps its limit held. A completed trial with one may have broken
+  that limit, so its pair is left out. An agent that never reports its cost can't win.
 - A plan has at most 800 trials, because each step saves the whole experiment.

@@ -110,7 +110,8 @@ function allowanceProblems(
   return (
     [
       ['repairs_over_allowance', result.repairs !== null && result.repairs > plan.maximumRepairs],
-      // it may have passed its time limit
+      // it may have passed that limit
+      ['cost_unknown', !isCompleteQuality(usage.costQuality)],
       ['time_unknown', usage.elapsedMs === null]
     ] as const
   ).flatMap(([code, isProblem]) => (isProblem ? [decisionReason(code, trial.operationId)] : []))

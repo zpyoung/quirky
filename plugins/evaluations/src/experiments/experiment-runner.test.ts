@@ -848,9 +848,69 @@ describe('verdicts', () => {
     expect(outcomeOf(experiment)).toMatchObject({ spent: null, held: 40_000 })
   })
 
-  it('takes a trial whose time stays unknown as neither a loss nor a pass', async () => {
+  it('keeps that word when every later look is lost', async () => {
+    const experiment = wide(1)
+    const { trials, wait } = experiment
+    trials.scriptOf = () => ({ costMicros: null, isUsageFinal: true })
+    trials.isScorerReady = false
+    for (let step = 0; step < 8; step += 1) {
+      await wait()
+    }
+    trials.faultOf = (call) => (call === 'observe' ? 'lose-request' : null)
+    trials.isScorerReady = true
+    const scoredAt = trials.now
+    await experiment.finish()
+    expect(trials.now - scoredAt).toBeLessThan(HOUR)
+  })
+
+  it('waits for the exact cost behind an estimate, also after a lost look', async () => {
     const experiment = wide(20)
-    experiment.trials.scriptOf = (trial) => ({ isTimeKnown: !isCandidate(trial) })
+    const { trials, wait } = experiment
+    let exact = false
+    trials.scriptOf = (trial) => ({
+      ...(isCandidate(trial) ? { costMicros: exact ? 1_500 : 900, isCostEstimated: !exact } : {}),
+      result: scored(isCandidate(trial) ? 1 : 0)
+    })
+    for (let step = 0; step < 60; step += 1) {
+      await wait()
+    }
+    trials.faultOf = (call) => (call === 'observe' ? 'lose-request' : null)
+    await wait(MINUTE)
+    expect(experiment.verdicts()).toEqual([])
+    trials.faultOf = () => null
+    exact = true
+    await experiment.finish()
+    expect(experiment.verdicts()).toMatchObject([{ outcome: 'rejected' }])
+  })
+
+  it.each([14_500, 15_500])('passes a trial of %i ms that costs its whole limit', async (ms) => {
+    const planned = limits(8, 4)
+    const experiment = wide(20, {
+      trialTimeoutMs: MINUTE,
+      limits: {
+        ...planned,
+        experiment: { ...planned.experiment, activeMs: HOUR },
+        perArm: { ...planned.perArm, activeMs: HOUR },
+        perTrial: { ...planned.perTrial, activeMs: MINUTE }
+      }
+    })
+    experiment.trials.scriptOf = (trial) => ({
+      durationMs: ms,
+      costMicros: 1_000,
+      result: scored(isCandidate(trial) ? 1 : 0)
+    })
+    await experiment.finish()
+    expect(experiment.trials.stops).toEqual([])
+    expect(experiment.verdicts()).toMatchObject([{ outcome: 'eligible' }])
+  })
+
+  it.each([
+    ['time', { isTimeKnown: false }],
+    ['cost', { costMicros: null }],
+    ['cost in this currency', { currency: 'EUR', costMicros: 1_500 }]
+  ])('takes a trial whose %s stays unknown as neither a loss nor a pass', async (_, unknown) => {
+    const experiment = wide(20)
+    experiment.trials.scriptOf = (trial) => (isCandidate(trial) ? unknown : {})
     await experiment.finish(HOUR)
     expect(experiment.verdicts()).toMatchObject([
       { outcome: 'inconclusive', coverage: { completePairs: 0, omittedPairs: 20 } }

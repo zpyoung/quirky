@@ -50,7 +50,7 @@ export type TrialProgress =
       quality: BudgetQuality
       /** From `startedAt` to the end, because the time limit counts it. Null is unknown. */
       activeMs: number | null
-      /** No later answer will know more, such as when the agent never reports its cost. */
+      /** No later answer will know more. Say it for an estimate that nothing will correct, too. */
       isFinal: boolean
     }
 

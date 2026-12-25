@@ -283,7 +283,7 @@ function brokenLimit(
     ? null
     : askedAt - progress.startedAt >= plan.trialTimeoutMs
       ? 'time_limit'
-      : (knownMicros(plan, progress) ?? 0) >= plan.limits.perTrial.costMicros
+      : (knownMicros(plan, progress) ?? 0) > plan.limits.perTrial.costMicros
         ? 'cost_limit'
         : null
 }
@@ -328,9 +328,14 @@ function settleProgress(
     // an end that lies ahead was noted before the clock went back
     const endedAt = Math.min(note.endedAt ?? now, now)
     const failures = note.endedAt === null ? 0 : send.failures
+    const { state, readings } = ledger.budget.operations[currentOperation(ledger, operationId)]
     const isMeasured =
-      ledger.budget.operations[currentOperation(ledger, operationId)].state === 'settled'
-    const isLastWord = progress.status === 'ended' && progress.isFinal
+      state === 'settled' && Object.values(readings).every(({ quality }) => quality === 'reported')
+    // a lost look takes nothing back that the launcher said before
+    const isLastWord =
+      progress.status === 'ended'
+        ? progress.isFinal
+        : note.endedAt !== null && !ledger.awaitedUsage.includes(operationId)
     const isAwaited =
       !isMeasured && !isLastWord && !isGivenUp(now, endedAt + ENDED_WAIT_MS, failures + 1)
     const next = foldOrThrow(frozen, ledger, { type: 'await-usage', operationId, isAwaited, now })

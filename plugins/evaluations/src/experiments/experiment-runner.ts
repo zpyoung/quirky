@@ -3,7 +3,6 @@ import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
   decisionReasonSchema,
-  isCompleteQuality,
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
@@ -189,7 +188,7 @@ function awaitsDecidingUsage(frozen: FrozenPlan, ledger: TrialLedger): boolean {
     ({ trial, result, usage }) =>
       result !== null &&
       awaitedUsage.includes(trial.operationId) &&
-      (result.status === 'completed' || (isDecidedByCost && !isCompleteQuality(usage.costQuality)))
+      (result.status === 'completed' || (isDecidedByCost && usage.costQuality !== 'reported'))
   )
 }
 
