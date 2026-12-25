@@ -81,6 +81,7 @@ export type ViewReceipt = {
     | 'behavior-review.v1'
     | 'plan.v1'
     | 'benchmark.v1'
+    | 'progress.v1'
 }
 /** The question the rows of a report answer. It says what may be chosen, never what was. */
 export type DecisionDescriptor = {

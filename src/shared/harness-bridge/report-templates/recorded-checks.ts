@@ -15,8 +15,11 @@ import type { TemplateEvidence } from './template-fields'
 /** The host's own checklist for the files as they are now; null when the chat has none. */
 export type RecordedChecks = VerificationChecklist | 'unreadable' | null
 
+/** Why a check that still ran has no result here: the person went on to something else. */
+export const NOT_FOLLOWED = 'not_followed'
+
 type AskedCheck = TemplateEvidence['checks'][number]
-type CheckRow = Required<StatusListProps['items'][number]>
+export type CheckRow = Required<StatusListProps['items'][number]>
 
 const CLAIMS = {
   passed: 'the agent says it passed',
@@ -36,28 +39,46 @@ function recordedItem(id: string, recorded: RecordedChecks): VerificationItem | 
     : undefined
 }
 
+function detailOf({ status, reason }: VerificationItem, { input }: VerificationChecklist): string {
+  if (status === 'passed') {
+    return `passed for the files at ${input.id?.slice(0, 12) ?? 'this revision'}, recorded by Quirky`
+  }
+  return reason === BEING_CORRECTED
+    ? 'being corrected, so it has no final result yet'
+    : reason === NOT_FOLLOWED
+      ? 'unavailable: it was still running when you sent another message'
+      : `${VERIFICATION_STATUS_WORDS[status]}, recorded by Quirky`
+}
+
+/** One recorded check. `claim` is what an agent says about it, which never stands beside a pass. */
+export function recordedRow(
+  item: VerificationItem,
+  recorded: VerificationChecklist,
+  claim = ''
+): CheckRow {
+  const { id, title, status } = item
+  return {
+    // The title is the repository's own and may hold a link, which a report can't.
+    label: lineProblems(title).length === 0 ? title : id.replace(/^check:/, ''),
+    state: STATES[status] ?? 'warn',
+    detail: `${detailOf(item, recorded)}${status === 'passed' ? '' : claim}`
+  }
+}
+
 function checkRow({ id, claim }: AskedCheck, recorded: RecordedChecks): CheckRow {
   const said = claim ? `; ${CLAIMS[claim]}` : ''
   const item = recordedItem(id, recorded)
-  if (!item || !recorded || recorded === 'unreadable') {
-    const unknown = recorded === 'unreadable' || (recorded?.omitted ?? 0) > 0
-    const record = unknown ? 'Quirky couldn’t read its record' : 'Quirky has no record of a run'
-    return { label: id, state: 'warn', detail: `not verified: ${record}${said}` }
+  if (item && recorded && recorded !== 'unreadable') {
+    return recordedRow(item, recorded, said)
   }
-  const { status, reason, title } = item
-  const files = recorded.input.id?.slice(0, 12)
-  return {
-    // The title is the repository's own and may hold a link, which an agent's report can't.
-    label: lineProblems(title).length === 0 ? title : id,
-    state: STATES[status] ?? 'warn',
-    detail:
-      status === 'passed'
-        ? `passed for the files at ${files ?? 'this revision'}, recorded by Quirky`
-        : reason === BEING_CORRECTED
-          ? `being corrected, so it has no final result yet${said}`
-          : `${VERIFICATION_STATUS_WORDS[status]}, recorded by Quirky${said}`
-  }
+  const unknown = recorded === 'unreadable' || (recorded?.omitted ?? 0) > 0
+  const record = unknown ? 'Quirky couldn’t read its record' : 'Quirky has no record of a run'
+  return { label: id, state: 'warn', detail: `not verified: ${record}${said}` }
 }
 
 export const checkRows = (asked: readonly AskedCheck[], recorded: RecordedChecks): CheckRow[] =>
   asked.map((check) => checkRow(check, recorded))
+
+/** Whether one of `asked` last ran on other files than the ones there are now. */
+export const anyOutOfDate = (asked: readonly AskedCheck[], recorded: RecordedChecks): boolean =>
+  asked.some(({ id }) => recordedItem(id, recorded)?.status === 'stale')
