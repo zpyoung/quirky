@@ -283,6 +283,7 @@
           "changesUsedUp": "允许的会话、方法或智能体更改次数已全部用完。",
           "noEligibleAgent": "其他智能体都无法接手。请您打开“智能体”查看原因。",
           "agentDidNotStop": "Quirky 无法确认上一个智能体已停止。请您取消固定或关闭它的标签页，然后继续。继续即表示您确认它已停止。",
+          "ownAgentDidNotStart": "循环原本的智能体未能启动。请您查明它无法运行的原因，然后继续。",
           "criticRoundsUsed": "在允许的最后一次审查之后，评审者仍有未解决的问题。",
           "criticUnavailable": "评审者未能给出可用的答复。请您打开“智能体”查看原因。"
         },
@@ -1114,7 +1115,7 @@
             "rubricGoal": "此目标按评分标准评判，而评分标准暂时不能比较相互竞争的方法。",
             "loopEnded": "此循环已结束。",
             "tooManySignals": "最多可以按 {{limit}} 个必需信号比较结果。请将其中一些改为可选。",
-            "folderWorkspace": "此工作区没有 Git 仓库，因此 Quirky 无法将各参与者隔开。",
+            "folderWorkspace": "Quirky 无法在文件夹工作区中将各参与者隔开。",
             "remoteHost": "多方法竞争只能在工作区所在的主机上运行。",
             "noCommit": "此仓库还没有提交，因此参与者没有可用的起点。",
             "nestedFolder": "此工作区是仓库内的文件夹，因此 Quirky 无法将各参与者隔开。",

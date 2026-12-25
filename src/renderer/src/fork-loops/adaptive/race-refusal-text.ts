@@ -52,7 +52,7 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
     case 'folder-workspace':
       return translate(
         'fork.loops.adaptive.races.refusal.folderWorkspace',
-        "This workspace has no git repository, so Quirky can't keep the workers apart."
+        "Quirky can't keep the workers apart in a folder workspace."
       )
     case 'remote-host':
       return translate(
@@ -106,6 +106,12 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
       return translate(
         'fork.loops.adaptive.races.refusal.shareMissing',
         'This loop has a cost cap. Set the cost per worker.'
+      )
+    case 'effort-needs-model':
+      return translate(
+        'fork.loops.adaptive.agents.problem.effortNeedsModel',
+        'Choose a model for {{agent}} before its effort.',
+        { agent: varied }
       )
     case 'time-too-short':
       return translate(

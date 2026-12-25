@@ -172,6 +172,18 @@ describe('LoopRail', () => {
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['agent-did-not-stop', /^Quirky couldn't confirm that the old agent stopped\./],
+    ['own-agent-did-not-start', /^The loop's own agent didn't start\./]
+  ])('explains %s on a loop that lost its goal', (pauseDetail, text) => {
+    installApi()
+    seed(makeLoop({ state: 'paused', pauseReason: 'ask-before-next', pauseDetail }))
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.queryByText(pauseDetail)).not.toBeInTheDocument()
+  })
+
   it('says that a race needs an answer, not that the loop waits for a go-ahead', () => {
     installApi()
     seed(

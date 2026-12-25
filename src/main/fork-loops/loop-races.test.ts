@@ -55,7 +55,15 @@ describe('asking for a race', () => {
   it('refuses a folder without a repository by its own reason', async () => {
     const world = worldOf()
     world.isFolder = true
-    await expect(connect(world).start()).rejects.toThrow('has no git repository')
+    await expect(connect(world).start()).rejects.toThrow('in a folder workspace')
+  })
+
+  it('refuses a folder workspace whose folder is a repository, and leaves its loop to pause', async () => {
+    const world = worldOf({ race: { onStall: true } })
+    world.setupPolicy = null
+    const host = connect(world)
+    expect(await host.races.raceOnStall(LOOP)).toBeNull()
+    await expect(host.start()).rejects.toThrow('in a folder workspace')
   })
 
   it('names the limit that a loop reached before its race could start', async () => {

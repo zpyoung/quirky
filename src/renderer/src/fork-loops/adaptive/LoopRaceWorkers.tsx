@@ -86,7 +86,12 @@ function costText({ cost, ran, state }: RaceWorkerView): string | null {
   if (cost.quality === 'none' && (ran === null || state === 'sent' || state === 'stopping')) {
     return null
   }
-  return cost.usd === null || cost.quality === 'unavailable' || cost.quality === 'none'
+  // a floor of nothing says only that nobody measured it
+  const isFloorOfNothing = cost.usd === 0 && cost.quality === 'partial'
+  return cost.usd === null ||
+    isFloorOfNothing ||
+    cost.quality === 'unavailable' ||
+    cost.quality === 'none'
     ? translate('fork.loops.adaptive.races.costUnknown', 'Cost not measured')
     : translate('fork.loops.adaptive.races.cost', 'Cost: {{amount}}', {
         amount: operationCostText({

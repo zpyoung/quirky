@@ -65,6 +65,7 @@ function DismissForm({
       <TextField
         id={`${idPrefix}-reason`}
         rows={2}
+        autoFocus
         label={translate(
           'fork.loops.adaptive.agents.finding.reason',
           'Why this should not hold the work back'
@@ -111,6 +112,7 @@ export function LoopFindingRow({
 }): React.JSX.Element {
   const id = useId()
   const [dismissing, setDismissing] = useState(false)
+  const [cancelled, setCancelled] = useState(false)
   const { artifact, claim, quote, raised, requirement } = finding
   return (
     <li className="space-y-1 rounded-md border border-border p-2 text-xs">
@@ -140,6 +142,8 @@ export function LoopFindingRow({
             type="button"
             variant="ghost"
             size="xs"
+            // the button that had the focus is gone
+            autoFocus={cancelled}
             aria-describedby={`${id}-claim`}
             disabled={busy}
             onClick={() => setDismissing(true)}
@@ -153,7 +157,10 @@ export function LoopFindingRow({
           idPrefix={id}
           busy={busy}
           onDismiss={onDismiss}
-          onCancel={() => setDismissing(false)}
+          onCancel={() => {
+            setCancelled(true)
+            setDismissing(false)
+          }}
         />
       ) : null}
     </li>

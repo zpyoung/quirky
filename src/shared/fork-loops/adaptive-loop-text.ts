@@ -8,7 +8,7 @@ import type {
   AdaptiveNextStepCode
 } from './adaptive-loop-view'
 import type { AllocationDecision } from './loop-budget-gate'
-import type { AGENT_DID_NOT_STOP } from './loop-agent-change-detail'
+import type { AGENT_DID_NOT_STOP, OWN_AGENT_DID_NOT_START } from './loop-agent-change-detail'
 import type { CRITIC_ROUNDS_USED, CRITIC_UNAVAILABLE } from './loop-critic-hold'
 import type { LoopStrategyPauseDetail } from './loop-strategy-decision'
 import type { LoopSnapshot } from './loop-types'
@@ -104,6 +104,7 @@ export function recommendationText({ granted, rule }: AllocationDecision): strin
 type AgentPauseDetail =
   | LoopStrategyPauseDetail
   | typeof AGENT_DID_NOT_STOP
+  | typeof OWN_AGENT_DID_NOT_START
   | typeof CRITIC_ROUNDS_USED
   | typeof CRITIC_UNAVAILABLE
 
@@ -117,11 +118,13 @@ const AGENT_PAUSE_DETAIL_TEXT: Record<AgentPauseDetail, string> = {
   'no-eligible-agent': `None of the other agents can take over. ${SEE_WHY_IN_AGENTS}`,
   'agent-did-not-stop':
     "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+  'own-agent-did-not-start':
+    "The loop's own agent didn't start. Check why it can't run, then resume.",
   'critic-rounds-used': 'The critic still has open findings after the last allowed review.',
   'critic-unavailable': `The critic couldn't give a usable answer. ${SEE_WHY_IN_AGENTS}`
 }
 
-/** What the codes a goal's pause carries mean. Other details are already sentences. */
+/** What the codes a pause carries mean. Other details are already sentences. */
 export const ADAPTIVE_PAUSE_DETAIL_TEXT = {
   'usage-unmeasured': "Some usage wasn't measured. Say what to count, then resume.",
   'bound-unavailable': "Quirky can't tell how much the next step could use.",
@@ -147,7 +150,10 @@ export function adaptivePauseDetailCode({
 }: Pick<PausedLoop, 'config'> & {
   pauseDetail?: string | null
 }): AdaptivePauseDetailCode | null {
-  return config.adaptive && pauseDetail && isPauseDetailCode(pauseDetail) ? pauseDetail : null
+  // a loop can lose its goal while another agent still works on it
+  const isKnown =
+    Boolean(config.adaptive) || Object.hasOwn(AGENT_PAUSE_DETAIL_TEXT, pauseDetail ?? '')
+  return pauseDetail && isKnown && isPauseDetailCode(pauseDetail) ? pauseDetail : null
 }
 
 export function pauseDetailText(loop: PausedLoop): string | undefined {

@@ -198,7 +198,7 @@ export function createRaceWorld(options: {
     onCheck: (_command: string, _root: string): void => undefined,
     /** Lanes whose agent nobody sees end. */
     unseenLanes: new Set<number>(),
-    setupPolicy: 'run-by-default' as SetupRunPolicy,
+    setupPolicy: 'run-by-default' as SetupRunPolicy | null,
     /** The loop's workspace is a folder, which no repository settings are known for. */
     isFolder: false,
     config: {

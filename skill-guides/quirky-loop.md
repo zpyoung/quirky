@@ -256,7 +256,7 @@ checks every result itself and applies one at most. `--race <path>` only sets it
 ```
 
 - `approaches` has one entry per worker. `null` leaves a model or effort at its default, or gives no
-  hint.
+  hint. `effort` needs a `model`.
 - `waves` splits the workers evenly. With 1 they all start from the current files. With more, each
   wave starts from the best checked result so far.
 - `workerMinutes` and `workerCostUsd` are held for every worker before any starts. `workerCostUsd`

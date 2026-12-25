@@ -279,7 +279,7 @@ describe('LoopSetupDialog', () => {
 
     it.each([
       ['a host without races', 'git' as const, [], 'Not available yet.'],
-      ['a folder workspace', 'folder' as const, ['loops.races.v1'], 'has no git repository']
+      ['a folder workspace', 'folder' as const, ['loops.races.v1'], 'in a folder workspace']
     ])('are not offered on %s, with the reason', async (_name, kind, capabilities, why) => {
       mocks.state.repos = [{ id: 'wt-1', kind }]
       openRace(...capabilities)

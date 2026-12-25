@@ -1,5 +1,6 @@
 import { COMPARISON_METRIC_LIMIT } from '../../packages/plugin-sdk/objective-comparison'
 import type { SetupRunPolicy } from '../quirky-yaml-hook-types'
+import { TUI_AGENT_DISPLAY_NAMES } from '../tui-agent-display-names'
 import { raceMetrics } from './adaptive-objective'
 import type { LoopBudgetRefusal } from './loop-budget-allocation'
 import type { LoopExternalEffect } from './loop-checkpoint'
@@ -25,6 +26,7 @@ export type RaceRefusalCode =
   | 'outside-effects'
   | 'concurrency'
   | 'share-missing'
+  | 'effort-needs-model'
   | 'time-too-short'
   | 'no-room'
   | 'iterations'
@@ -85,6 +87,10 @@ export function raceSettingsRefusal({
   if (caps.maxCostUsd !== undefined && race.workerCostUsd === null) {
     return refuse('share-missing')
   }
+  const unpinned = race.approaches.find(({ effort, model }) => effort !== null && model === null)
+  if (unpinned) {
+    return refuse('effort-needs-model', TUI_AGENT_DISPLAY_NAMES[unpinned.agent])
+  }
   // with no time left after the last wave, no result of it could ever be checked
   const workMinutes = race.waves * race.workerMinutes
   return race.wallMinutes <= workMinutes ? refuse('time-too-short', `${workMinutes}`) : null
@@ -108,7 +114,7 @@ export type RaceStartFacts = {
   workspace: 'git-root' | 'git-subfolder' | 'folder'
   hasCommit: boolean
   submodules: readonly string[]
-  /** Null without a repository. */
+  /** Null when the host has no repository for the workspace, so it can't make the workers' worktrees. */
   setupPolicy: SetupRunPolicy | null
   /** Why some of the start could not be saved, with the files; null when all of it was. */
   unsavedReason: string | null
@@ -139,7 +145,7 @@ function workspaceRefusal(facts: RaceStartFacts): RaceRefusal | null {
   if (facts.host === 'remote') {
     return refuse('remote-host')
   }
-  if (facts.workspace === 'folder') {
+  if (facts.workspace === 'folder' || facts.setupPolicy === null) {
     return refuse('folder-workspace')
   }
   if (facts.workspace === 'git-subfolder') {
@@ -202,8 +208,7 @@ const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string
   'loop-ended': 'This loop has ended.',
   'too-many-signals': (limit) =>
     `Results can be compared on ${limit} required signals at most. Make some of them optional.`,
-  'folder-workspace':
-    "This workspace has no git repository, so Quirky can't keep the workers apart.",
+  'folder-workspace': "Quirky can't keep the workers apart in a folder workspace.",
   'remote-host': 'Competing approaches only run on the host that has the workspace.',
   'no-commit': 'This repository has no commit yet, so workers have nothing to start from.',
   'nested-folder':
@@ -221,6 +226,7 @@ const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string
       ? `The loop allows ${limit} at a time. Raise that limit or use fewer workers.`
       : 'Other work of this loop is still running, or it allows fewer workers at a time.',
   'share-missing': 'This loop has a cost cap. Set the cost per worker.',
+  'effort-needs-model': (agent) => `Choose a model for ${agent} before its effort.`,
   'time-too-short': (minutes) =>
     `The workers alone may take ${minutes} minutes. Give the whole race more, so results can be checked.`,
   'no-room': "What is left of the loop's budget doesn't cover every worker and the final check.",

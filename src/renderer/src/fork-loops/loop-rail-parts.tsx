@@ -392,7 +392,7 @@ export function IterationRow({
   )
 }
 
-/** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
+/** A pause can carry a code for its reason, which people shouldn't have to read. */
 function pauseDetailText(loop: LoopSnapshot): string | undefined {
   switch (adaptivePauseDetailCode(loop)) {
     case 'usage-unmeasured':
@@ -444,6 +444,11 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
       return translate(
         'fork.loops.adaptive.pauseDetail.agentDidNotStop',
         "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped."
+      )
+    case 'own-agent-did-not-start':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.ownAgentDidNotStart',
+        "The loop's own agent didn't start. Check why it can't run, then resume."
       )
     case 'critic-rounds-used':
       return translate(

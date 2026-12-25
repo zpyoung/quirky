@@ -283,6 +283,7 @@
           "changesUsedUp": "Ya se usaron todos los cambios permitidos de sesión, enfoque o agente.",
           "noEligibleAgent": "Ninguno de los otros agentes puede tomar el relevo. Abre Agentes para ver por qué.",
           "agentDidNotStop": "Quirky no pudo confirmar que el agente anterior se detuvo. Desfija o cierra su pestaña y luego reanuda. Al reanudar confirmas que se detuvo.",
+          "ownAgentDidNotStart": "El agente propio del bucle no se inició. Averigua por qué no se puede ejecutar y luego reanuda.",
           "criticRoundsUsed": "El crítico aún tiene hallazgos abiertos tras la última revisión permitida.",
           "criticUnavailable": "El crítico no pudo dar una respuesta utilizable. Abre Agentes para ver por qué."
         },
@@ -1114,7 +1115,7 @@
             "rubricGoal": "Este objetivo se juzga con una rúbrica, que aún no puede comparar enfoques en competencia.",
             "loopEnded": "Este bucle ha terminado.",
             "tooManySignals": "Los resultados se pueden comparar con {{limit}} señales obligatorias como máximo. Haz opcionales algunas.",
-            "folderWorkspace": "Este espacio de trabajo no tiene repositorio de Git, así que Quirky no puede mantener separados a los participantes.",
+            "folderWorkspace": "Quirky no puede mantener separados a los participantes en un espacio de trabajo de carpeta.",
             "remoteHost": "Los enfoques en competencia solo se ejecutan en el host que tiene el espacio de trabajo.",
             "noCommit": "Este repositorio aún no tiene ningún commit, así que los participantes no tienen desde dónde empezar.",
             "nestedFolder": "Este espacio de trabajo es una carpeta dentro de un repositorio, así que Quirky no puede mantener separados a los participantes.",

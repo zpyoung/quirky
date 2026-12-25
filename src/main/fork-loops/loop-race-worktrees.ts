@@ -88,16 +88,16 @@ async function deleteOwnBranch(
   }
 }
 
-/** Whether a new worktree of the loop's repository runs its setup, exactly as the create decides it. */
+/**
+ * Whether a new worktree of the loop's repository runs its setup, exactly as the create decides it.
+ * Null for a folder workspace, which has no repository here even when its folder is one.
+ */
 export function setupPolicyIn(
   repos: { getRepo(id: string): Repo | undefined },
   worktreeId: string
-): SetupRunPolicy {
+): SetupRunPolicy | null {
   const repo = repos.getRepo(getRepoIdFromWorktreeId(worktreeId))
-  if (!repo) {
-    throw new Error("This host doesn't know the loop's repository")
-  }
-  return getEffectiveSetupRunPolicy(repo)
+  return repo ? getEffectiveSetupRunPolicy(repo) : null
 }
 
 async function setupResult(

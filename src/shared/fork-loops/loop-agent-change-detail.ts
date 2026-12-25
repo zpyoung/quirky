@@ -18,5 +18,8 @@ export const LOOP_CHANGE_DETAIL_TEXT = {
 } as const
 export type LoopChangeDetail = keyof typeof LOOP_CHANGE_DETAIL_TEXT
 
+/** The pause of a loop that went back to its own agent, which then didn't start. */
+export const OWN_AGENT_DID_NOT_START = 'own-agent-did-not-start'
+
 /** The pause of a loop whose old agent may still be running. Only a person can resume from it. */
 export const AGENT_DID_NOT_STOP = 'agent-did-not-stop' satisfies LoopChangeDetail

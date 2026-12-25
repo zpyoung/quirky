@@ -283,6 +283,7 @@
           "changesUsedUp": "All allowed changes of session, approach or agent are used.",
           "noEligibleAgent": "None of the other agents can take over. Open Agents to see why.",
           "agentDidNotStop": "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+          "ownAgentDidNotStart": "The loop's own agent didn't start. Check why it can't run, then resume.",
           "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
           "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
         },
@@ -1114,7 +1115,7 @@
             "rubricGoal": "This goal is judged by a rubric, which can't compare competing approaches yet.",
             "loopEnded": "This loop has ended.",
             "tooManySignals": "Results can be compared on {{limit}} required signals at most. Make some of them optional.",
-            "folderWorkspace": "This workspace has no git repository, so Quirky can't keep the workers apart.",
+            "folderWorkspace": "Quirky can't keep the workers apart in a folder workspace.",
             "remoteHost": "Competing approaches only run on the host that has the workspace.",
             "noCommit": "This repository has no commit yet, so workers have nothing to start from.",
             "nestedFolder": "This workspace is a folder inside a repository, so Quirky can't keep the workers apart.",

@@ -376,6 +376,16 @@ describe('findings', () => {
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument()
   })
 
+  it('keeps the keyboard focus while a finding is dismissed or left alone', async () => {
+    agents.mockResolvedValue(report({ findings: [open] }))
+    renderPanel()
+    openDetails()
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    expect(screen.getByLabelText('Why this should not hold the work back')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveFocus()
+  })
+
   it('keeps the finding open and says why when the host refuses', async () => {
     agents.mockResolvedValue(report({ findings: [open] }))
     dismissFinding.mockRejectedValue(new Error('Only a person can dismiss a finding.'))

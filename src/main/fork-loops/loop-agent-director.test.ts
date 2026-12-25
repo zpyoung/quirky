@@ -277,7 +277,7 @@ describe('an agent the settings no longer allow', () => {
     }
     expect(await world.settleOn()).toEqual({
       steps: ['rotate main failed'],
-      end: 'pause no-eligible-agent'
+      end: 'pause own-agent-did-not-start'
     })
     delete world.during.launch
     world.host.agents.clearFailedStarts('loop-1')

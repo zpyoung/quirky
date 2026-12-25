@@ -125,6 +125,6 @@ describe('a worktree of a race on this host', () => {
     expect(setupPolicyIn({ getRepo: () => repo }, 'repo::/home')).toBe('run-by-default')
     const getRepo = (id: string) => (id === 'repo' ? { ...repo, hookSettings: asking } : undefined)
     expect(setupPolicyIn({ getRepo }, 'repo::/home')).toBe('ask')
-    expect(() => setupPolicyIn({ getRepo }, 'gone::/home')).toThrow("doesn't know")
+    expect(setupPolicyIn({ getRepo }, 'folder:f1')).toBeNull()
   })
 })

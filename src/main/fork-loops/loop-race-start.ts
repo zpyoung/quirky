@@ -38,7 +38,7 @@ export type RaceStartDeps = {
   sessions: Pick<RaceSessions, 'refusal'>
   tools: Pick<LoopEvidenceTools, 'snapshotTree'>
   targets(worktreeId: string): Promise<LoopTargets>
-  setupPolicy(worktreeId: string): SetupRunPolicy
+  setupPolicy(worktreeId: string): SetupRunPolicy | null
 }
 
 export type RaceRequest = {

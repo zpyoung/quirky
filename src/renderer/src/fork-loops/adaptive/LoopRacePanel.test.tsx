@@ -222,7 +222,7 @@ describe('starting a race', () => {
         mocks.state.repos = [{ id: 'repo', kind: 'folder' }]
       },
       RACING,
-      'has no git repository'
+      'in a folder workspace'
     ]
   ])('names the reason on %s and asks it nothing', (_name, arrange, capabilities, why) => {
     arrange()
@@ -287,7 +287,8 @@ describe('what a race shows', () => {
             ran: null,
             activeMs: null,
             cost: { usd: 0, heldUsd: 1, quality: 'none' }
-          })
+          }),
+          raceWorker(4, { cost: { usd: 0, heldUsd: 0, quality: 'partial' } })
         ],
         gain: {
           overStart: null,
@@ -302,6 +303,7 @@ describe('what a race shows', () => {
     expect(worker(1)).toHaveTextContent('Cost not measured')
     expect(worker(2)).toHaveTextContent('Cost: At least $0.25')
     expect(worker(3)).not.toHaveTextContent('Cost')
+    expect(worker(4)).toHaveTextContent('Cost not measured')
     expect(
       screen.getByText('Cost not measured · Time: 2m 00s · 1 of 2 different results usable')
     ).toBeInTheDocument()

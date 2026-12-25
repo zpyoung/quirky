@@ -52,6 +52,8 @@ const READY: RaceStartFacts = {
   budget: null
 }
 const comparison = { matchesFirstRace: true, hasOtherWaves: true, applies: false }
+const PINNED = { agent: 'claude' as const, model: 'opus', effort: 'high', hint: null }
+
 const configured = (change: Partial<RaceStartFacts['config']>): Partial<RaceStartFacts> => ({
   config: { ...READY.config, ...change }
 })
@@ -82,11 +84,16 @@ describe('when a race may start', () => {
     ['too-many-signals', configured({ adaptive: goalOf(withSignals(17, 0)) })],
     ['concurrency', configured({ budget: { maxConcurrency: 1 } })],
     ['share-missing', configured({ race: raceOf(2, { workerCostUsd: null }) })],
+    [
+      'effort-needs-model',
+      configured({ race: { ...raceOf(2), approaches: [PINNED, { ...PINNED, model: null }] } })
+    ],
     ['loop-ended', { loopState: 'completed' }],
     ['race-open', { hasOpenRace: true }],
     ['stale-revision', { isCurrentRevision: false }],
     ['remote-host', { host: 'remote' }],
     ['folder-workspace', { workspace: 'folder' }],
+    ['folder-workspace', { setupPolicy: null }],
     ['nested-folder', { workspace: 'git-subfolder' }],
     ['no-commit', { hasCommit: false }],
     ['submodules', { submodules: ['vendor/lib'] }],

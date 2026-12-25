@@ -1,4 +1,5 @@
 import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-observation'
+import { OWN_AGENT_DID_NOT_START } from '../../shared/fork-loops/loop-agent-change-detail'
 import { MAIN_MEMBER_ID, type LoopAgentPlan } from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopAgentMemberView } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopAttemptSignal } from '../../shared/fork-loops/loop-attempt-signals'
@@ -32,7 +33,7 @@ export type LoopAgentDirection =
   | {
       kind: 'pause'
       reason: PauseReason
-      detail: LoopStrategyPauseDetail
+      detail: PauseDetail
       explanation: ObjectiveExplanation | null
     }
   /** Carry it out before anything is reserved, claimed or sent, then decide again. */
@@ -50,6 +51,8 @@ type DirectorDeps = {
   /** What the attempts show. It's filed with a change and causes none. */
   signals(loop: StoredLoop): LoopAttemptSignal[]
 }
+
+type PauseDetail = LoopStrategyPauseDetail | typeof OWN_AGENT_DID_NOT_START
 
 type StallTrigger = 'stalled' | 'low-value'
 
@@ -222,7 +225,7 @@ export class LoopAgentDirector {
       .failedStarts(loop.id)
       .some((binding) => structuralValuesEqual(binding, main))
     return hasFailed
-      ? this.pause(decided, 'ask-before-next', 'no-eligible-agent')
+      ? this.pause(decided, 'ask-before-next', OWN_AGENT_DID_NOT_START)
       : this.changeTo(decided, {
           step: 'rotate',
           to: { member: MAIN_MEMBER_ID, binding: null, permission: null },
@@ -248,7 +251,7 @@ export class LoopAgentDirector {
   private pause(
     { explanation }: Direct,
     reason: PauseReason,
-    detail: LoopStrategyPauseDetail
+    detail: PauseDetail
   ): LoopAgentDirection {
     const outcome = reason === 'no-progress' ? 'best-effort' : 'paused'
     return {
