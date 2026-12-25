@@ -10,6 +10,7 @@ import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
+import { withdrawEscalation } from './stage-referee'
 
 /**
  * Asks for a stage decision. The request is saved on the run before it is sent, and an unresolved
@@ -114,6 +115,9 @@ export async function sendStageFiling(
     } else {
       state.status = stage.rounds ? 'in-round' : 'open'
       state.filing = null
+      if (kind === 'progress-stalled') {
+        withdrawEscalation(state)
+      }
     }
     latest.revision += 1
     latest.updatedAt = nowIso

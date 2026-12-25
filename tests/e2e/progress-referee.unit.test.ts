@@ -1,6 +1,7 @@
 import type { RefereeProvider, RefereeRecord } from '@quirky/plugin-sdk/referee'
 import { REFEREE_SCENARIOS } from '@quirky/plugin-sdk/referee-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
+import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
 import { stageAdviceSummary } from '../../plugins/pipelines/src/engine/stage-referee'
 import {
   closeHarnessDatabases,
@@ -351,4 +352,59 @@ describe('pipeline referee', () => {
     expect(run.stage.attempts).toBe(attempts)
     expect(records(run).at(-1)).toMatchObject(escalated)
   })
+
+  it('does not say it asked the owner when the repeated request is refused', async () => {
+    const run = await failStage([...stuck, ...stuck.slice(2)], {
+      handoff: adaptive,
+      referee: { mode: 'act' }
+    })
+    run.scope.requestDecision = async () => {
+      throw new Error('unreachable')
+    }
+    await run.handOver(run.starts.length - 1)
+    run.scope.requestDecision = async (_, { operationId }) => ({
+      status: 'refused',
+      operationId,
+      code: 'scope_inactive',
+      reason: 'The scope is closed.'
+    })
+    await run.tick()
+    expect(run.stage).toMatchObject({ status: 'open', filing: null })
+    expect(records(run).at(-1)).toMatchObject({
+      veto: { reason: 'resource_unavailable' },
+      effective: null
+    })
+  })
+
+  it.each(['first', 'repeated'] as const)(
+    'still says it asked when the owner answers before the %s request is refused',
+    async (request) => {
+      const run = await failStage([...stuck, ...stuck.slice(2)], {
+        handoff: adaptive,
+        referee: { mode: 'act' }
+      })
+      const { scopeId } = run.run
+      const { requestDecision } = run.scope
+      let lost = request === 'first'
+      run.scope.requestDecision = async (project, asked) => {
+        const filed = await requestDecision(project, asked)
+        if (!lost) {
+          lost = true
+          throw new Error('unreachable')
+        }
+        const decisionId = filed.status === 'filed' ? filed.decisionId : ''
+        const answer = { optionId: 'keep-trying', text: null, settledBy: 'owner' } as const
+        run.workstreams.settleDecision({ scopeId, decisionId, ...answer })
+        await syncScopeEvents(projectKey, run, Date.now() + 60_000)
+        const { operationId } = asked
+        return { status: 'refused', operationId, code: 'lease_expired', reason: 'It expired.' }
+      }
+      await run.handOver(run.starts.length - 1)
+      if (request === 'repeated') {
+        await run.tick()
+      }
+      expect(run.stage.decisions.at(-1)?.optionId).toBe('keep-trying')
+      expect(records(run).at(-1)).toMatchObject({ veto: null, effective: { action: 'escalate' } })
+    }
+  )
 })

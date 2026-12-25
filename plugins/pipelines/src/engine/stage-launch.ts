@@ -62,29 +62,31 @@ export type StageLaunchResult =
 export async function launchStageWorkerForRun(
   deps: StageLaunchDeps,
   projectKey: string,
-  run: PipelineRunRecord,
+  initial: PipelineRunRecord,
   stage: PipelineStage,
   input: StageLaunchInput
 ): Promise<StageLaunchResult> {
-  if (run.currentStageId !== stage.id || !run.lease) {
+  if (initial.currentStageId !== stage.id || !initial.lease) {
     throw new Error('stage_not_current')
   }
-  const stageState = run.stages[stage.id]!
-  const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
+  const fetched = await deps.scope.get(projectKey, initial.scopeId).catch((error: unknown) => {
     throw new Error(`scope_unreachable:${error instanceof Error ? error.message : String(error)}`)
   })
-  if (!fetched.found || fetched.snapshot.lifecycleEpoch !== run.scopeEpoch) {
+  if (!fetched.found || fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch) {
     throw new Error('stale_scope_epoch')
   }
   // starting an agent ends the run's earlier one, so never start one for a run that has moved.
-  const latest = deps.runs.getRun(projectKey, run.runId)
+  let run = deps.runs.getRun(projectKey, initial.runId)
   if (
-    latest?.status !== 'running' ||
-    latest.currentStageId !== stage.id ||
-    latest.revision !== run.revision
+    run?.status !== 'running' ||
+    run.currentStageId !== stage.id ||
+    run.revision !== initial.revision ||
+    !run.lease
   ) {
     throw new Error('stale_run_revision')
   }
+  const { lease } = run
+  const stageState = run.stages[stage.id]!
   const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
   if (!member) {
     throw new Error('member_not_in_scope')
@@ -115,17 +117,15 @@ export async function launchStageWorkerForRun(
   if (!cast.ok) {
     const kind: StageDecisionKind =
       cast.kind === 'missing-skill' ? 'missing-skill' : 'cast-fallback'
-    const decisionId = await fileStageDecision(
-      deps.runs,
-      deps.scope,
+    const decisionId = await fileLaunchDecision(
+      deps,
       run,
       stage,
       kind,
       cast.kind === 'missing-skill'
         ? `Skill "${cast.skill}" is unavailable on this host.`
         : 'No enabled agent satisfied stage cast rules.',
-      [],
-      deps.nowIso()
+      []
     )
     return { status: 'decision-filed', decisionId }
   }
@@ -158,19 +158,17 @@ export async function launchStageWorkerForRun(
   const askedBefore = start !== undefined && start === stageState.startingHandoff
   if (start) {
     // Saved before the start: from here on, the session this replaces can't report a result.
-    const savedAt = run.revision
-    stageState.startingHandoff = start
-    stageState.round = handoff?.round ?? stageState.round
-    run.revision += 1
-    run.updatedAt = deps.nowIso()
-    deps.runs.commitRun(run, savedAt)
+    run = updateStage(deps, run, stage, (state) => {
+      state.startingHandoff = start
+      state.round = handoff?.round ?? state.round
+    })
   }
   const expectedRevision = run.revision
   const attemptKey = replay.recordAttempt(run, stage, worker, deps.nowIso())
   const started = await deps.scope.startWorker(projectKey, {
     operationId: input.operationId,
-    leaseId: run.lease.leaseId,
-    token: run.lease.token,
+    leaseId: lease.leaseId,
+    token: lease.token,
     scopeId: run.scopeId,
     expectedEpoch: run.scopeEpoch,
     expectedMembershipRevision: run.membershipRevision,
@@ -186,11 +184,10 @@ export async function launchStageWorkerForRun(
   })
   if (started.status !== 'started') {
     // an earlier ask may still have started one, so only a first refusal frees the text
-    if (!askedBefore && stageState.startingHandoff?.unanswered) {
-      const savedAt = run.revision
-      delete stageState.startingHandoff.unanswered
-      run.revision += 1
-      deps.runs.commitRun(run, savedAt)
+    if (!askedBefore && start?.unanswered) {
+      run = updateStage(deps, run, stage, (state) => {
+        delete state.startingHandoff?.unanswered
+      })
     }
     replay.recordRefusedLaunch(run, stage, member, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
@@ -254,6 +251,39 @@ export async function launchStageWorkerForRun(
   return { status: 'started', sessionId: started.sessionId }
 }
 
+/** Reads the run again to save on: a session's end is recorded without raising the revision. */
+function updateStage(
+  { runs, nowIso }: StageLaunchDeps,
+  { projectKey, runId, revision }: PipelineRunRecord,
+  stage: PipelineStage,
+  change: (state: StageRunState) => void
+): PipelineRunRecord {
+  const run = runs.getRun(projectKey, runId)
+  const state = run?.stages[stage.id]
+  if (!run || !state) {
+    throw new Error('stale_run_revision')
+  }
+  change(state)
+  run.revision = revision + 1
+  run.updatedAt = nowIso()
+  return runs.commitRun(run, revision)
+}
+
+/** Asks only about a run that hasn't moved, so a card can't discard a check that has started. */
+function fileLaunchDecision(
+  { runs, scope, nowIso }: StageLaunchDeps,
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  kind: StageDecisionKind,
+  body: string,
+  degradedReasons: string[]
+): Promise<string> {
+  if (runs.getRun(run.projectKey, run.runId)?.revision !== run.revision) {
+    throw new Error('stale_run_revision')
+  }
+  return fileStageDecision(runs, scope, run, stage, kind, body, degradedReasons, nowIso())
+}
+
 function stageInstructions(stage: PipelineStage, input: StageLaunchInput): string {
   return input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
 }
@@ -291,28 +321,14 @@ async function planHandoff(
   const start = { run, stage, state, member, side: input.role, config }
   const resolution = await resolveStageHandoff(start, input.canKeepSession === true, deps.handoffs)
   if (resolution.status === 'ready' && resolution.effective === 'continue') {
-    const savedAt = run.revision
-    state.keptSession = {
-      attempts: state.attempts,
-      requested: resolution.requested,
-      reason: resolution.reason
-    }
-    run.revision += 1
-    run.updatedAt = deps.nowIso()
-    deps.runs.commitRun(run, savedAt)
+    const { requested, reason } = resolution
+    updateStage(deps, run, stage, (current) => {
+      current.keptSession = { attempts: current.attempts, requested, reason }
+    })
     return 'kept'
   }
   const file = async (kind: StageDecisionKind, body: string, reasons: string[]) => ({
-    decisionId: await fileStageDecision(
-      deps.runs,
-      deps.scope,
-      run,
-      stage,
-      kind,
-      body,
-      reasons,
-      deps.nowIso()
-    )
+    decisionId: await fileLaunchDecision(deps, run, stage, kind, body, reasons)
   })
   if (input.relaunchOf && state.relaunches >= stage.limits.relaunches + state.extraRelaunches) {
     return file(
