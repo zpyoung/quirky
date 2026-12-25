@@ -83,7 +83,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   )
   const meta = timing.timeSync('persist_metadata', () =>
     store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-      instanceId: randomUUID(),
+      instanceId: request.instanceId ?? randomUUID(),
       ...getProjectHostSetupWorktreeMeta(store.getProjectHostSetups?.() ?? [], repo),
       lastActivityAt: now,
       createdAt: now,
@@ -150,6 +150,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
   }
   const metadataResult = args.onMetadataPersisted(worktree)
+  const exhaustion = portRangeExhausted ? { portRangeExhausted: true as const } : {}
+  if (request.bare) {
+    return { worktree, metadataResult, ...exhaustion }
+  }
 
   if ((repo.symlinkPaths ?? []).length > 0) {
     await timing.time('create_symlinks', () =>
@@ -167,7 +171,6 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
       createWorktreeSharedPaths(repo.path, created.path, sharedDirectories)
     )
   }
-  const exhaustion = portRangeExhausted ? { portRangeExhausted: true as const } : {}
   if (worktreeIncludePaths.length === 0) {
     return { worktree, metadataResult, ...exhaustion }
   }

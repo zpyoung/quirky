@@ -7,10 +7,10 @@ import type {
   LanguageNavigationContext,
   OwnerApprovalsContext,
   SessionChildrenContext,
-  SourceSnapshotsContext,
-  WorkspacesContext
+  SourceSnapshotsContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { WorkspacesContext } from './workspaces.js'
 import type { ProjectActivityContext } from './project-activity.js'
 import type { ResourceCatalogContext } from './resource-catalog.js'
 import type { ResourceViewsContext } from './resource-views.js'
@@ -24,6 +24,7 @@ export type * from './chat.js'
 export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
+export type * from './workspaces.js'
 export type * from './resource-catalog.js'
 export type * from './resource-views.js'
 export type * from './review-notes.js'

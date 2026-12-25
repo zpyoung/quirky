@@ -1557,6 +1557,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "consult-estimated-cost",
+      "sourceSha": "332afa4435e308ed949cbae1d557795eb7871b21",
+      "runId": 51796506211,
+      "specs": ["tests/e2e/consult-issue-export.spec.ts", "tests/e2e/native-chat-reply.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "system-explorer-requirements",
       "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
       "runId": 51812944757,

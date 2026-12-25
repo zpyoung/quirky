@@ -59,6 +59,12 @@ import {
   sessionStopResult
 } from './session-operations'
 import {
+  workspaceDiscardParams,
+  workspaceDiscardPreviewParams,
+  workspaceDiscardPreviewResult,
+  workspaceDiscardResult
+} from './workspace-discard'
+import {
   workspaceCopyFileParams,
   workspaceCopyFileResult,
   workspaceCreateFolderParams,
@@ -244,6 +250,27 @@ export const workflowMethods = [
     true,
     workspaceRemoveWorktreeParams,
     workspaceRemoveWorktreeResult
+  ),
+  method(
+    'workspaces.createBareWorktree',
+    'workspaces:manage',
+    true,
+    workspaceCreateWorktreeParams,
+    workspaceCreateWorktreeResult
+  ),
+  method(
+    'workspaces.discardPreview',
+    'workspaces:manage',
+    false,
+    workspaceDiscardPreviewParams,
+    workspaceDiscardPreviewResult
+  ),
+  method(
+    'workspaces.discardWorktree',
+    'workspaces:manage',
+    true,
+    workspaceDiscardParams,
+    workspaceDiscardResult
   ),
   method(
     'workspaces.createFolder',

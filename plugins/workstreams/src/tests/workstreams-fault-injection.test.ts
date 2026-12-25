@@ -100,7 +100,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       },
       async copyFile() {
         return { status: 'refused', code: 'not_found', reason: 'unused' }
-      }
+      },
+      createBareWorktree: vi.fn(),
+      discardPreview: vi.fn(),
+      discardWorktree: vi.fn()
     }
 
     const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions })
@@ -332,7 +335,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       },
       async copyFile() {
         return { status: 'refused', code: 'not_found', reason: 'unused' }
-      }
+      },
+      createBareWorktree: vi.fn(),
+      discardPreview: vi.fn(),
+      discardWorktree: vi.fn()
     }
 
     const lifecycle = new WorkstreamLifecycle(db, { workspaces })
