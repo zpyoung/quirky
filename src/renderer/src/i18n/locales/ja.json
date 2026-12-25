@@ -12500,6 +12500,7 @@
           "waiting": "確認待ち",
           "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。",
           "moduleRunSummary": "実行ごとのツール呼び出しを数え、チャットの合計を表示します。",
+          "moduleToolSelection": "/quirky-tools で選んだタスクに合うツールだけをモデルに見せます。モデルは残りのツールを探すことができ、チャットのプロジェクト向けにプラグインが提供する内容を読み取れます。",
           "moduleReads": "読み取りのみを行います。",
           "moduleWrites": "変更を加えられるため、Quirkyがテストしていないバージョンでは実行されません。",
           "extensionTested": "Quirkyは、この種類のコンピュータでPi-Bolt {{value0}}を使ってモジュールをテストしました。ほかのバージョンではオフのままです。",

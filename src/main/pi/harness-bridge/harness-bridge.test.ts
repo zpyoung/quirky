@@ -11,6 +11,7 @@ import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { ChatCapabilities } from './chat-capabilities'
 import { HarnessBridge, type HarnessBridgeOptions } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -118,7 +119,7 @@ class Extension {
     this.send({
       type: 'hello',
       versions: [1],
-      modules: ['run-summary', 'slow'],
+      modules: ['run-summary', 'tool-selection', 'slow'],
       sessionFile: SESSION_FILE,
       reason: 'startup',
       ...overrides
@@ -348,6 +349,42 @@ describe('calls', () => {
 
     expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([RUN_FINISHED])
     expect(records.unconfirmedCommands('chat-1')).toHaveLength(1)
+  })
+
+  it('authorizes a repeated question again instead of repeating its answer', async () => {
+    let granted = true
+    const capabilities = new ChatCapabilities(
+      { host: 'local', workspace: 'folder:notes', workspaceKind: 'folder', session: 'chat-1' },
+      {
+        plugins: {
+          findable: async () => granted,
+          list: async () => ({ capabilities: [], complete: true }),
+          read: async () =>
+            granted
+              ? { kind: 'result', text: 'private' }
+              : { kind: 'refused', reason: 'not-granted' }
+        }
+      },
+      () => {}
+    )
+    const { extension } = await connected({
+      enabled: () => new Set(['tool-selection']),
+      capabilities
+    })
+    const invoke = {
+      module: 'tool-selection',
+      name: 'invoke',
+      params: { id: 'plugin:show', input: {}, toolCallId: 'tool-1' }
+    }
+    extension.call('request', invoke)
+    await expect(extension.next('reply')).resolves.toMatchObject({ result: { text: 'private' } })
+    granted = false
+    extension.call('request', invoke)
+
+    await expect(extension.next('reply')).resolves.toMatchObject({
+      ok: true,
+      result: { kind: 'refused', reason: 'not-granted' }
+    })
   })
 
   it('refuses an id used again for something else', async () => {

@@ -8,6 +8,7 @@ import {
   type AgentSessionProviderHandleLink
 } from '../../shared/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import type { AgentSessionWorkspaceKind } from '../../shared/agent-session-record'
 import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
 import { runProcess } from '@quirky/process-host'
 import type { ProcessSpec } from '@quirky/process-host/process-spec'
@@ -45,6 +46,7 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   start?: DeclaredProgramStart
   /** What this start does with the agent's extension; absent, the agent can have none. */
   harness?: HarnessExtensionPlan
+  workspaceKind?: AgentSessionWorkspaceKind
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -268,7 +270,7 @@ export function piRpcLaunchPart(
         fullAccess: deps.resolveFullAccess?.() ?? true,
         ...(extraArgs.length ? { extraArgs } : {}),
         ...(start ? { start } : {}),
-        ...(harness ? { harness } : {}),
+        ...(harness ? { harness, workspaceKind: record.location.workspaceKind } : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),

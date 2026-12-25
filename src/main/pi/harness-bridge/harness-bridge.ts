@@ -16,6 +16,7 @@ import {
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
+import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
 import { HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
@@ -32,6 +33,7 @@ export type HarnessBridgeOptions = {
   enabled: () => ReadonlySet<string>
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
+  capabilities?: ChatCapabilities
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
@@ -315,8 +317,13 @@ export class HarnessBridge {
     let answer: HarnessHostFrame
     try {
       const deadlineMs = frame.type === 'request' ? frame.deadlineMs : EVENT_DEADLINE_MS
-      const result = await this.receipts.answer(frame.id, callDigest(frame), deadlineMs, (signal) =>
-        this.work(modules, frame, signal)
+      const result = await this.receipts.answer(
+        frame.id,
+        callDigest(frame),
+        deadlineMs,
+        (signal) => this.work(modules, frame, signal),
+        // A question asked again is answered from what is allowed now, never from a kept answer.
+        frame.type === 'event'
       )
       answer =
         frame.type === 'event' ? { type: 'ack', ...to } : { type: 'reply', ...to, ok: true, result }
@@ -401,10 +408,11 @@ export class HarnessBridge {
     run: number | null,
     signal: AbortSignal
   ): HostModuleCall {
-    const { records, scope } = this.options
+    const { records, scope, capabilities } = this.options
     return {
       turnId,
       signal,
+      ...(capabilities ? { capabilities } : {}),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
       command: (name, command, params) =>

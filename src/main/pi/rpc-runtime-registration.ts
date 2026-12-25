@@ -9,6 +9,7 @@ import {
 } from '../runtime/structured-agent-launch-composition'
 import type { PiRpcAgentProfile } from './rpc-agent-profile'
 import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
+import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
@@ -17,7 +18,8 @@ import { sharedPiSessionHistory } from './pi-session-history'
 
 function createPiRpcAdapter(
   context: StructuredAgentAdapterContext,
-  profile?: PiRpcAgentProfile
+  profile?: PiRpcAgentProfile,
+  capabilities?: HarnessCapabilitySources
 ): StructuredAgentRuntimeAdapter {
   const { deps } = context
   const compose = () =>
@@ -33,6 +35,7 @@ function createPiRpcAdapter(
     resolveLaunch: (profile ? undefined : deps.resolvePiLaunch) ?? compose(),
     harnessRecords: new HarnessBridgeRecords(() => context.journalDatabase),
     ...(profile ? { profile } : {}),
+    ...(capabilities ? { harnessCapabilities: capabilities } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     onLifecycle: context.deliverLifecycle,
@@ -60,12 +63,16 @@ export const PI_RPC_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegistration = O
 /** The registration of a plugin agent on the `pi-rpc` driver, over the profile that answers for its
  *  approval. Its chats share Pi's session files, and it adopts no terminal session. */
 export function pluginPiRpcRuntimeRegistration(
-  profile: PiRpcAgentProfile
+  profile: PiRpcAgentProfile,
+  capabilities?: HarnessCapabilitySources
 ): StructuredAgentRuntimeRegistration {
   const metadata = piRpcRuntimeMetadata(
     // The caller adds the commands a terminal resume of its program runs.
     { transcriptImport: null, sessionHistory: sharedPiSessionHistory([]) },
     profile
   )
-  return { ...metadata, createAdapter: (context) => createPiRpcAdapter(context, profile) }
+  return {
+    ...metadata,
+    createAdapter: (context) => createPiRpcAdapter(context, profile, capabilities)
+  }
 }

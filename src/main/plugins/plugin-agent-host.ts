@@ -8,6 +8,7 @@ import {
   installPluginAgentRegistration,
   type PluginAgentRegistration
 } from './plugin-agent-registration'
+import { pluginHarnessCapabilities } from './plugin-harness-capabilities'
 import type { PluginService } from './plugin-service'
 
 /**
@@ -15,12 +16,14 @@ import type { PluginService } from './plugin-service'
  * an agent that has not joined yet stay readable, and become usable when it does.
  */
 export function installPluginAgentHost(
-  plugins: Pick<PluginService, 'approvals' | 'onChanged'>
+  plugins: Pick<PluginService, 'approvals' | 'onChanged'> &
+    Parameters<typeof pluginHarnessCapabilities>[0]
 ): PluginAgentRegistration {
   installPluginAgentDriverSource((agent) => structuredAgentDriver(agent) ?? undefined)
+  const capabilities = { plugins: pluginHarnessCapabilities(plugins) }
   const registration = installPluginAgentRegistration({
     approvals: plugins.approvals,
-    createPiRpcRegistration: pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => pluginPiRpcRuntimeRegistration(profile, capabilities)
   })
   // Approvals stay quiet about a plugin change that leaves what is approved alone.
   const unsubscribe = plugins.onChanged(() => void registration.reconcile())

@@ -18,14 +18,25 @@ import {
 
 type ExtensionModule = NonNullable<PluginApprovalRow['extension']>['modules'][number]
 
+function moduleSummary(id: string): string | null {
+  switch (id) {
+    case 'run-summary':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleRunSummary',
+        'Counts each run’s tool calls and shows the chat’s totals.'
+      )
+    case 'tool-selection':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleToolSelection',
+        'Shows the model only the tools for the task you pick with /quirky-tools. The model can find the rest, and can read what your plugins offer for the chat’s project.'
+      )
+    default:
+      return null
+  }
+}
+
 function moduleDetail({ id, access }: ExtensionModule): string {
-  const does =
-    id === 'run-summary'
-      ? translate(
-          'auto.components.settings.PluginApproval.moduleRunSummary',
-          'Counts each run’s tool calls and shows the chat’s totals.'
-        )
-      : null
+  const does = moduleSummary(id)
   const reach =
     access === 'read'
       ? translate('auto.components.settings.PluginApproval.moduleReads', 'It only reads.')

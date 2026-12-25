@@ -11,6 +11,7 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
@@ -29,6 +30,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   readProcessStartTime?: (pid: number) => Promise<number | null>
   /** Where extension modules keep what they report; absent, no extension is loaded. */
   harnessRecords?: HarnessBridgeRecords
+  /** What this host can let a chat read through its extension. */
+  harnessCapabilities?: HarnessCapabilitySources
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -150,15 +153,23 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private async prepareHarness(
     { identity }: StructuredAgentSessionAcquireInput,
     generation: string,
-    { harness: plan }: PiRpcResolvedLaunch
+    { harness: plan, workspaceKind }: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
-    const { harnessRecords: records, logger } = this.deps
+    const { harnessRecords: records, harnessCapabilities: capabilities, logger } = this.deps
     if (!plan || !records) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
-    return HarnessSession.prepare({ plan, scope, agentName: this.name, records, logger })
+    return HarnessSession.prepare({
+      plan,
+      scope,
+      agentName: this.name,
+      records,
+      ...(workspaceKind ? { workspaceKind } : {}),
+      ...(capabilities ? { capabilities } : {}),
+      logger
+    })
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {
