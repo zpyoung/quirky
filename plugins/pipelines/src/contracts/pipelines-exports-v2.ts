@@ -142,12 +142,12 @@ export const launchStateSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('saved'), reason: z.string().max(512).optional() }),
   z.strictObject({
     state: z.literal('pending'),
-    stageId: pipelineToken,
+    stageId: pipelineStageId,
     attempt: z.number().int().positive()
   }),
   z.strictObject({
     state: z.literal('confirmed'),
-    stageId: pipelineToken,
+    stageId: pipelineStageId,
     attempt: z.number().int().positive(),
     sessionId: z.string().min(1),
     hostId: z.string().min(1),

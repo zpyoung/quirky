@@ -85,7 +85,8 @@ Issues sends the reviewed instructions as `prompt`. A version 2 start refused be
 
 A stage's launch is saved before it is sent and settled together with the session it binds. An unanswered
 launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
-A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`.
+A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
+the author's launch is refused.
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
 

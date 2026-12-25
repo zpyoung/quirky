@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
 import { AgentSendResultSchema } from '../../shared/agent-send-wait-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
+import { describeUnconfirmedAgentStop } from '../../shared/pty-liveness-verdict'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
@@ -35,6 +36,14 @@ import type { SessionsPort } from './plugin-sessions'
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
+
+const terminalCloseReceipt = z.object({
+  close: z.object({
+    ptyKilled: z.boolean(),
+    ptyStopVerdict: z.enum(['live', 'unverifiable']).optional(),
+    ptyStopReason: z.string().optional()
+  })
+})
 
 type Refusal = Extract<SessionLaunchResult, { status: 'refused' }>
 
@@ -338,14 +347,18 @@ export function sessionsOwner(
         }
         return { status: 'stopped' }
       }
-      const match =
-        launchedTerminal(host, session, await readTerminals(host)) ??
-        // absent only counts from a fresh process listing; this throws without one.
-        launchedTerminal(host, session, await readFreshTerminals(host))
+      // absent only counts from a fresh process listing; this throws without one.
+      const running = async () => launchedTerminal(host, session, await readFreshTerminals(host))
+      const match = launchedTerminal(host, session, await readTerminals(host)) ?? (await running())
       if (match) {
         const response = await host.call('terminal.close', { terminal: match.handle })
         if (!response.ok) {
           throw new Error(response.message)
+        }
+        const close = terminalCloseReceipt.safeParse(response.result).data?.close
+        // a close also answers when the tab is gone but its process could not be ended.
+        if (!close?.ptyKilled && (await running())) {
+          throw new Error(describeUnconfirmedAgentStop(close ?? {}))
         }
       }
       return { status: 'stopped' }

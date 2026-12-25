@@ -12,8 +12,8 @@
   {
     "tap": "Review before deciding",
     "expect": [
-      "What it asks",
-      "Why, and what changes",
+      "WHAT IT ASKS",
+      "WHY, AND WHAT CHANGES",
       "The service merges first, then the web app. A merge is not undone for you.",
       "All items"
     ],

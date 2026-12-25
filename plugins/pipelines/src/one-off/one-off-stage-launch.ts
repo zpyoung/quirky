@@ -144,7 +144,10 @@ export function oneOffStageBrief(
     status: 'pass or fail',
     summary: 'What you found, in a sentence or two.',
     ...(run.oneOff?.workspaceId.startsWith('worktree:')
-      ? { reviewedCommit: 'the full ID of the commit you reviewed' }
+      ? {
+          reviewedCommit:
+            'the full ID of the commit you reviewed; leave this out if the folder is not a Git worktree'
+        }
       : {})
   })
   const before = [

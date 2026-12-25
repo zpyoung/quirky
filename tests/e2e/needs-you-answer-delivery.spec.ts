@@ -110,6 +110,12 @@ test('a stage question says the liaison has it, then shows beside its one card o
       await expect
         .poll(() => page.evaluate(() => document.documentElement.classList.contains('dark')))
         .toBe(theme === 'dark')
+      // a theme change reloads the panel, which closes the opened run
+      await expect(pipelinesFrame.locator('html')).toHaveClass(theme)
+      await expect(async () => {
+        await showRun()
+        await expect(waitLine).toBeVisible({ timeout: 3000 })
+      }).toPass({ timeout: 30000 })
       await waitLine.scrollIntoViewIfNeeded()
       await pipelinesFrame.locator('main').evaluate(
         () =>

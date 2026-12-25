@@ -55,6 +55,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-electron-package: 'true'
+      # test files that load Electron at once would each download it into the same folder
+      - run: node config/scripts/install-electron-package-binary.mjs
       - name: Interrupt each recorded request at every exit point
         run: |
           mkdir recovery-report

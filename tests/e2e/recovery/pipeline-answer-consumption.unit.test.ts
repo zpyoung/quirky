@@ -552,6 +552,8 @@ it('replaces an approval given after the lease expired on a commit that has move
     await runDueJob(host)
   }
   await answerNewest()
+  await advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  await runDueJob(host)
   await host.invoke(
     'pipelines',
     'tools.dispatch',
