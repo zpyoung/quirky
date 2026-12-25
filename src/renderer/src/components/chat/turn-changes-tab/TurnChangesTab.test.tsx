@@ -591,7 +591,7 @@ describe('tab states', () => {
   })
 
   it('goes back to the chat', async () => {
-    const chat = { contentType: 'agent-session', entityId: 'session-1' }
+    const chat = { id: 'chat-tab', contentType: 'agent-session', entityId: 'session-1' }
     // SAFETY: the tab only looks for a chat tab by type and session id.
     useAppStore.setState({ unifiedTabsByWorktree: { 'wt-1': [chat as never] } })
     show()

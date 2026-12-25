@@ -2,8 +2,8 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { makeRepo, makeWorktree } from '@/components/sidebar/worktree-card-fixture'
 import { useAppStore } from '@/store'
+import { makeWorktree, TEST_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
 import { useWorktreeProjectTarget, useWorktreeRuntimeTarget } from './use-worktree-runtime-target'
 
 const initialState = useAppStore.getInitialState()
@@ -44,7 +44,7 @@ it.each([
 ])('asks %s about its project', (_case, runtimeOwnerEnvironmentId, target) => {
   const worktreeId = 'repo::/srv/checkout'
   useAppStore.setState({
-    repos: [makeRepo({ id: 'repo', executionHostId: 'ssh:box' })],
+    repos: [{ ...TEST_REPO, id: 'repo', executionHostId: 'ssh:box' }],
     worktreesByRepo: {
       repo: [
         makeWorktree({
