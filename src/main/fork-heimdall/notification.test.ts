@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AVATAR_PRESENCE_TTL_MS } from '../../shared/avatar/avatar-types'
 import type { WatcherDetail } from '../../shared/fork-heimdall/fleet-types'
-import type { LedgerEntry, TerminalEntry } from '../../shared/fork-heimdall/ledger-types'
+import type {
+  KernelAction,
+  LedgerEntry,
+  TerminalEntry
+} from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import { OBJECTIVE_BAR_REACHED_PREDICATE_ID } from '../../shared/fork-heimdall-objective/stop-policy'
 import {
@@ -14,6 +18,7 @@ import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persisten
 import { createAvatarStores } from '../avatar/avatar-stores'
 import {
   deriveWatcherNotificationTransitions,
+  notifyWatcherApproval,
   notifyWatcherDetailTransition,
   offerWatcherTerminal,
   watcherTerminalOutcome
@@ -122,7 +127,7 @@ describe('Heimdall notification transitions', () => {
   })
 })
 
-describe('a watcher terminal state and the avatar', () => {
+describe('what a watcher offers the avatar', () => {
   // the owner's ledger entry and the paired desktop's mirrored detail name the same terminal event
   const ownerTerminal: TerminalEntry = {
     eventId: 'terminal-1',
@@ -175,6 +180,50 @@ describe('a watcher terminal state and the avatar', () => {
   afterEach(() => {
     setAvatarHold(null)
     vi.useRealTimers()
+  })
+
+  const planAction = {
+    capability: 'plan',
+    visibility: 'local',
+    recovery: 'replay-safe',
+    contentIdentity: 'content-1',
+    evidenceKey: 'evidence-1',
+    digest: 'digest-1',
+    approvalRequired: true
+  } as const
+
+  it.each<[string, KernelAction, string]>([
+    [
+      'the wording of a requirement approval',
+      {
+        ...planAction,
+        kind: 'approve-requirements',
+        proposalId: 'proposal-1',
+        baseRevision: 0,
+        summary: '1 requirements\nR1 deliver: Add an export command',
+        reducedIds: []
+      },
+      '1 requirements\nR1 deliver: Add an export command'
+    ],
+    [
+      'the gap of a plan approval',
+      {
+        ...planAction,
+        kind: 'activate-plan',
+        revisionId: 'revision-1',
+        uncoveredRequirementIds: ['R4', 'R5']
+      },
+      'No task is planned for R4, R5.'
+    ]
+  ])('carries %s on the item, where the phone approves it', (_, action, context) => {
+    const stores = installHold(true)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a held approval never reads the store.
+    notifyWatcherApproval(store as never, enrollment, action, 'escalation-1')
+
+    expect(stores.inbox.listByState(['held'])).toEqual([
+      expect.objectContaining({ kind: 'heimdall-approval', context })
+    ])
   })
 
   it('is recorded as an update the avatar never holds, and neither the owner nor the mirror notifies', () => {

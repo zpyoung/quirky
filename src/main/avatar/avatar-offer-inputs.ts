@@ -182,7 +182,7 @@ export function watcherHoldKey(
 /** A watcher action waiting on your approval; native notice, the path Heimdall uses today. */
 export function heimdallApprovalOfferInput(
   subject: WatcherOfferSubject,
-  text: { title: string; body: string },
+  text: { title: string; body: string; context?: string },
   notice: NotificationDispatchRequest
 ): InboxItemInput {
   return {
@@ -195,7 +195,8 @@ export function heimdallApprovalOfferInput(
     holdKey: watcherHoldKey(subject),
     directNotice: { channel: 'native', request: withText(notice, text) },
     origin: watcherOrigin(subject),
-    title: titleOf(text.title)
+    title: titleOf(text.title),
+    ...(text.context === undefined ? {} : { context: text.context })
   }
 }
 
