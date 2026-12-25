@@ -59,6 +59,16 @@ it('applies each pin where its scope reaches, after a restart too', () => {
   expect(included(ELSEWHERE)).toEqual([])
 })
 
+it('sends a new workspace on a removed one’s path none of its pins', () => {
+  chats.change(CHAT, pin('everywhere', 'one', { scope: 'workspace' }))
+  chats.change(CHAT, pin('here', 'two'))
+  chats.change(ELSEWHERE, pin('other', 'three', { scope: 'workspace' }))
+  chats.forgetWorkspace(CHAT.workspace)
+  expect(included(FORK)).toEqual([])
+  expect(included()).toEqual(['here'])
+  expect(included(ELSEWHERE)).toEqual(['other'])
+})
+
 it('makes a change that is sent twice once', () => {
   chats.change(CHAT, pin('one', 'first words'))
   const before = effective()

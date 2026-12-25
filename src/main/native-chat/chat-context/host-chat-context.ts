@@ -23,6 +23,7 @@ type HostChatContext = {
   /** Gives a fork what its chat holds; call it before the fork can run. */
   carry(from: string, to: string): void
   forget(sessionId: string): void
+  forgetWorkspace(workspaceId: string): void
 }
 
 /** What `agentSession.context` and `agentSession.contextChange` call. */
@@ -62,6 +63,7 @@ export function createHostChatContext(
       return reason ? { ok: false, reason } : { ok: true, context: read(session, reader) }
     },
     carry: (from, to) => chatContext().carry(from, to),
-    forget: (session) => chatContext().forget(session)
+    forget: (session) => chatContext().forget(session),
+    forgetWorkspace: (workspace) => chatContext().forgetWorkspace(workspace)
   }
 }
