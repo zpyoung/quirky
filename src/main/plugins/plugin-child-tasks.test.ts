@@ -77,13 +77,13 @@ const catalog = async () => ({
   repos: [{ id: 'repo-a', projectGroupId: null }]
 })
 
-// SAFETY: the owner reads only these store members on the paths under test.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner reads only these store members on the paths under test.
 const settings = {
   getSettings: () => ({ disabledTuiAgents: [] }),
   getFolderWorkspaces: () => [],
   getAllWorktreeMeta: () => ({})
 } as never
-// SAFETY: the injected runtime and evidence replace every use.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the injected runtime and evidence replace every use.
 const runtime = {} as never
 
 type Chat = PluginChatSession & {

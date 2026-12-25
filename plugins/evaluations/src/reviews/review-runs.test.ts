@@ -241,7 +241,7 @@ it('starts a session with the pinned model and effort only, and refuses another 
   const launched: Record<string, unknown>[] = []
   const stopped: string[] = []
   const ports =
-    // SAFETY: a session reviewer uses only these calls of the host.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a session reviewer uses only these calls of the host.
     {
       sessions: {
         launch: async (input: Record<string, unknown>) => {

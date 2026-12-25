@@ -294,7 +294,7 @@ describe('a close whose stop could not be proven (P2-30)', () => {
     expect(host.setSessionTabVisibility).not.toHaveBeenCalledWith(SESSION, true)
     expect(released.lease.deathEvidence).toBeNull()
     expect(structuredSessionCloseSettled(SESSION)).toBe(true)
-    // SAFETY: the chat reads under test never use the runtime.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat reads under test never use the runtime.
     expect(pluginSessionEvidence({} as never).chatExited(SESSION)).toBe(false)
   })
 

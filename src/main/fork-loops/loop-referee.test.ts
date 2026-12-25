@@ -67,7 +67,7 @@ function createRefereedLoop(
       return { kind: 'settled' as const, settledAt: harness.state.clock }
     })
   )
-  // SAFETY: a diff that could not be taken is null in the interface; the mock's type is narrower.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a diff that could not be taken is null in the interface; the mock's type is narrower.
   harness.tools.diffTrees.mockResolvedValue(null as never)
   if (provider && harness.deps.referee) {
     harness.deps.referee.provider = provider
@@ -268,7 +268,7 @@ describe('loop referee', () => {
   it('tells a usage limit from a stall', async () => {
     const loop = createRefereedLoop(stuck, { mode: 'advise' }, { resumeAtLimitReset: true })
     const resetsAt = loop.state.clock + 600_000
-    // SAFETY: the harness types its stand-in by the null it returns; the driver reads the full shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the harness types its stand-in by the null it returns; the driver reads the full shape.
     loop.tools.readUsageLimit.mockReturnValueOnce({ provider: 'claude', resetsAt } as never)
     await loop.run()
     expect(loop.records()[0]).toMatchObject({

@@ -61,6 +61,7 @@ function outcome({
     case 'skipped':
     case 'neutral':
       return { status: 'skipped', reason: conclusion }
+    case null:
     default:
       return { status: 'unavailable', reason: 'conclusion_unknown' }
   }

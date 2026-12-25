@@ -74,7 +74,7 @@ export function checkRunsOwner(
           return gitHubChecks.findCheck(repo, query)
         case 'gitlab':
           return gitLabChecks.findCheck(repo, query)
-        default:
+        case undefined:
           return unsupportedCheck('provider_unsupported')
       }
     },

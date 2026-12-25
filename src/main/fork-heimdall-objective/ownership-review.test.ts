@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lookupOwnership, type OwnershipChange } from '../../packages/plugin-sdk/ownership'
 import { OWNERSHIP_FIXTURE_MAP } from '../../packages/plugin-sdk/ownership-fixtures'
 import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
-import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import { countOwnershipReview } from '../../shared/fork-heimdall-objective/ownership-decisions'
 import type {
   DeclaredOwnership,
@@ -249,9 +248,7 @@ async function heldApproval({ run }: OwnershipHost) {
 
 const landed = ({ detail }: OwnershipHost) => detail().landing.length
 const kinds = ({ entries }: OwnershipHost) =>
-  entries.flatMap((entry) =>
-    entry.kind === 'attempt' ? [(entry.action as ObjectiveAction).kind] : []
-  )
+  entries.flatMap((entry) => (entry.kind === 'attempt' ? [String(entry.action.kind)] : []))
 const history = ({ host }: OwnershipHost) => host.objectiveStore.ownership.history(host.watcherId)
 const codes = (run: OwnershipHost) => [
   ...new Set(

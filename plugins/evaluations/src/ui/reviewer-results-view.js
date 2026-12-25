@@ -42,6 +42,7 @@ export function findingFacts(finding, { t }) {
   ]
 }
 
+/** @type {[string, (context: any, metrics: any) => string][]} */
 const METRICS = [
   ['recall', (context, { recall }) => shareText(context, recall)],
   [

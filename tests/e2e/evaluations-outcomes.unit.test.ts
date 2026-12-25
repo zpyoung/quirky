@@ -104,7 +104,7 @@ const send: Context['requests']['send'] = (request) => {
 }
 
 const contextFor = (kind: string) =>
-  // SAFETY: these commands and events use only the host capabilities given here.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands and events use only the host capabilities given here.
   ({
     invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
     profile: { directory: async () => ({ path: profile, generation: 'current' }) },

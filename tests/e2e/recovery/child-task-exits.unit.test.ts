@@ -89,13 +89,13 @@ class RunHost {
   }
 
   start(): void {
-    // SAFETY: the session owner reads only these members of the store.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the session owner reads only these members of the store.
     const store = {
       getSettings: () => ({ disabledTuiAgents: [] }),
       getFolderWorkspaces: () => [folder],
       getAllWorktreeMeta: () => ({})
     } as never
-    // SAFETY: the counted runtime and the evidence below replace every use.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the counted runtime and the evidence below replace every use.
     const runtime = {} as never
     const { agents } = this
     this.live = new PluginWorkflows(

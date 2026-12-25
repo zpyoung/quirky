@@ -16,10 +16,12 @@ function dayStart(text, days = 0) {
 
 /** The Outcomes part of the panel. It redraws only after an action, so typed text is kept. */
 export function outcomesPanel({ t, has, language, values, state, say, draw, explain, openRun }) {
+  /** @type {{ issueKey: string | null, from: string, to: string, state: string, offset: number }} */
   const start = { issueKey: null, from: '', to: '', state: '', offset: 0 }
   const view = { ...start }
   const allChecks = {
     open: false,
+    /** @type {string | null} */
     recordKey: null,
     from: '',
     to: '',

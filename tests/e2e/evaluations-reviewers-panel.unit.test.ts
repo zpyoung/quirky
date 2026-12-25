@@ -49,7 +49,7 @@ async function start(kind: string, profile: string) {
     contributes.events.map(({ on }) => on)
   )
   const context =
-    // SAFETY: comparisons and an empty run history need only these host capabilities.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: comparisons and an empty run history need only these host capabilities.
     {
       invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
       contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS),

@@ -92,7 +92,7 @@ async function adviceInLoop({ attempts }: Scenario) {
       return { kind: 'settled' as const, settledAt: loop.state.clock }
     })
   )
-  // SAFETY: a diff that could not be taken is null in the interface; the mock's type is narrower.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a diff that could not be taken is null in the interface; the mock's type is narrower.
   loop.tools.diffTrees.mockResolvedValue(null as never)
   await loop.run()
   const record = loop.deps.referee?.records.list('loop-1')[attempts.length - 1]?.record

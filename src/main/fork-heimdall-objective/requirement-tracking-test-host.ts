@@ -36,6 +36,8 @@ const WATCHER_ID = 'watcher-1'
 const MAX_STEPS = 60
 
 type DispatchAction = Extract<ObjectiveAction, { kind: `dispatch-${string}` }>
+const isDispatchAction = (action: object): action is DispatchAction =>
+  'evidenceKey' in action && 'kind' in action && String(action.kind).startsWith('dispatch-')
 /** May change the workspace first, as a real worker would. */
 export type WorkerAnswer = (action: DispatchAction, prompt: string) => unknown
 
@@ -257,10 +259,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       ...(request ? { dispatchId, dispatch: { spec: 'role prompt', dispatchKind: 'child' } } : {})
     }
     entries.push(attempt)
-    if (request && 'evidenceKey' in action && action.kind.startsWith('dispatch-')) {
-      const dispatch = action as DispatchAction
-      dispatched.push({ action: dispatch, prompt: spec })
-      await finishWorker(dispatch, attempt, dispatchId, spec)
+    if (request && isDispatchAction(action)) {
+      dispatched.push({ action, prompt: spec })
+      await finishWorker(action, attempt, dispatchId, spec)
     }
     return { action, outcome }
   }

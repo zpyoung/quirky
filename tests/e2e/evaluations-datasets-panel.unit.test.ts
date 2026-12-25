@@ -47,7 +47,7 @@ async function open(kind: string, profile: string) {
     contributes.events.map(({ on }) => on)
   )
   const context =
-    // SAFETY: datasets and an empty run history need only these host capabilities.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: datasets and an empty run history need only these host capabilities.
     {
       invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
       profile: { directory: async () => ({ path: profile, generation: 'current' }) },

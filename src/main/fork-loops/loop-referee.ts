@@ -195,13 +195,9 @@ export function refereeHandoffAdvice(
       return null
     }
     const { reason } = recommendation
-    switch (effective.action) {
-      case 'reset':
-        return { policy: 'evidence-only', reason }
-      case 'continue':
-        return { policy: 'continue', reason }
-      default:
-        return null
+    if (effective.action === 'reset') {
+      return { policy: 'evidence-only', reason }
     }
+    return effective.action === 'continue' ? { policy: 'continue', reason } : null
   }
 }

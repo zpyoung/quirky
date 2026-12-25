@@ -100,7 +100,7 @@ async function setup(play: (run: TwoRepositoryRun) => Promise<void> = playToTheE
     worktrees: ['service', 'web'].map((id) => ({ id, repoId: `repo-${id}`, projectId: 'shop' }))
   })
   const context = (kind: string, plugin: string, extra: Record<string, unknown> = {}) =>
-    // SAFETY: the commands exercised here use only these host capabilities.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commands exercised here use only these host capabilities.
     ({
       invocation: { kind, subject: 'owner', projectKeys: [FIXTURE_PROJECT] },
       profile: { directory: async () => ({ path: plugin, generation: 'current' }) },

@@ -7,6 +7,7 @@ const LOOK_AGAIN_MS = 2000
 
 /** The Reviewers section. It redraws only after an action or while reviews run. */
 export function reviewersPanel({ t, has, language, values, state, say, draw, explain, openCase }) {
+  /** @type {{ reviewId: string | null, taskId: string | null, deciding: boolean, offset: number, findingOffset: number }} */
   const start = { reviewId: null, taskId: null, deciding: false, offset: 0, findingOffset: 0 }
   const view = { ...start }
   let version = 0

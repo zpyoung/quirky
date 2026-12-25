@@ -63,8 +63,8 @@ export async function readActionsRunJobs(
     ghOptions
   )
   noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
-  // SAFETY: GitHub's documented jobs response; callers that decide on a row parse it first.
-  const data = JSON.parse(stdout) as { jobs?: ActionsRunJob[]; total_count?: number }
+  // GitHub's documented jobs response; callers that decide on a row parse it first.
+  const data: { jobs?: ActionsRunJob[]; total_count?: number } = JSON.parse(stdout)
   const jobs = data.jobs ?? []
   return { jobs, total: data.total_count ?? jobs.length }
 }

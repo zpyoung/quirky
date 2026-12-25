@@ -36,7 +36,7 @@ describe('progress assessment', () => {
   })
 
   it.each(REFEREE_REFUSED_INPUTS)('refuses $name', async ({ input }) => {
-    // SAFETY: these fixtures stand for what an engine must never be able to pass.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fixtures stand for what an engine must never be able to pass.
     const refused = input as typeof stalled
     expect(assessProgress(refused)).toBeNull()
     const provider = vi.fn<RefereeProvider>()
