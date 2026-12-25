@@ -23058,6 +23058,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "The host has not confirmed this commit. Check the branch history before you commit again."
+    },
     "autoName": {
       "retry": "Retry rename",
       "retryFailed": "The branch could not be renamed.",

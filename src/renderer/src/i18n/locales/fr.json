@@ -20334,6 +20334,9 @@
     }
   },
   "sourceControl": {
+    "commit": {
+      "unconfirmed": "L’hôte n’a pas confirmé ce commit. Consultez l’historique de la branche avant de recommencer."
+    },
     "unlinkedPr": {
       "status": "PR #{{number}} non lié"
     },
