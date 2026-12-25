@@ -11,7 +11,7 @@ import type {
 } from './loop-types'
 
 const MS_PER_MINUTE = 60_000
-const LIMIT_RESET_GRACE_MS = 60_000
+export const LIMIT_RESET_GRACE_MS = 60_000
 
 export type LoopQueueItemView = {
   id: string

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { decideAdaptive } from './adaptive-decision'
 import type { AdaptiveLoopConfig, HardConstraint, LoopObjective } from './adaptive-objective'
 import { reviseObjective } from './adaptive-objective'
-import type { LoopObservation, ObservationValue } from './adaptive-observation'
+import {
+  JUDGED_WORKSPACE_CHANGED,
+  type LoopObservation,
+  type ObservationValue
+} from './adaptive-observation'
 import type { AdaptiveDecisionContext, DecideNextInput } from './loop-decision-rules'
 import type { IterationRecord, LoopConfig, ParsedMarker } from './loop-types'
 
@@ -301,6 +305,104 @@ describe('Complete objectives', () => {
       action: { kind: 'pause', reason: 'measurement-unavailable' },
       explanation: { outcome: 'paused', progress: 'unknown' }
     })
+  })
+})
+
+describe('a constraint that cannot be measured', () => {
+  const inputs = ['tree:1', 'tree:2', 'tree:3']
+  const unavailable = {
+    action: { kind: 'pause', reason: 'measurement-unavailable' },
+    explanation: { outcome: 'paused', unmet: [{ id: 'smoke', status: 'unavailable' }] }
+  }
+
+  it.each([true, false])(
+    'pauses a Complete loop whose signals pass, with noProgress %s',
+    (noProgress) => {
+      const w = world(complete, { constraints: [smoke], loop: { noProgress } })
+      for (const input of inputs) {
+        expect(w.decide().action).toMatchObject(START_ITERATION)
+        w.iterate(input)
+          .observe({ ...allPass, smoke: UNKNOWN })
+          .observe({ smoke: UNKNOWN })
+      }
+      expect(w.decide()).toMatchObject(unavailable)
+    }
+  )
+
+  it('pauses a Complete loop that still waits for the worker to claim', () => {
+    const w = world(
+      {
+        kind: 'complete',
+        signals: [{ id: 'e2e', required: true, runWhen: 'on-claim', probe: command('e2e') }]
+      },
+      { constraints: [smoke] }
+    )
+    for (const input of inputs) {
+      w.iterate(input).observe({ smoke: UNKNOWN }).observe({ smoke: UNKNOWN })
+    }
+    expect(w.decide()).toMatchObject({
+      action: { kind: 'pause', reason: 'measurement-unavailable' },
+      explanation: { progress: null }
+    })
+  })
+
+  it('pauses an Improve loop although its metric keeps improving', () => {
+    const w = world(
+      { kind: 'improve', metric: latency, direction: 'decrease', minimumChange: 10 },
+      { constraints: [smoke] }
+    )
+      .observe({ metric: ms(100), smoke: PASS })
+      .observe({ metric: ms(100) })
+    inputs.forEach((input, index) => {
+      expect(w.decide().action).toMatchObject(START_ITERATION)
+      const value = ms(80 - index * 20)
+      w.iterate(input)
+        .observe({ metric: value, smoke: UNKNOWN })
+        .observe({ metric: value, smoke: UNKNOWN })
+    })
+    expect(w.decide()).toMatchObject({
+      ...unavailable,
+      explanation: { ...unavailable.explanation, progress: 'progress' }
+    })
+  })
+
+  it.each([
+    ['a signal', complete, { ...allPass, docs: FAIL }],
+    ['another constraint', complete, { ...allPass, lint: FAIL }],
+    ['another constraint of an unreadable metric', improve, { metric: UNKNOWN, lint: FAIL }]
+  ])('stays work for the agent while %s fails', (_, objective, seen) => {
+    const lint: HardConstraint = { id: 'lint', probe: command('lint') }
+    const w = world(objective, { constraints: [smoke, lint], loop: { noProgress: false } })
+      .observe({ metric: ms(100), smoke: PASS, lint: PASS })
+      .observe({ metric: ms(100) })
+    for (const input of inputs) {
+      const values = { lint: PASS, ...seen, smoke: UNKNOWN }
+      w.iterate(input).observe(values).observe(values)
+    }
+    expect(w.decide().action).toMatchObject(START_ITERATION)
+  })
+})
+
+describe('an evaluator whose workspace moved on', () => {
+  const unjudged: ObservationValue = { kind: 'unknown', reason: JUDGED_WORKSPACE_CHANGED }
+
+  it.each([
+    ['is all that is missing', PASS, START_ITERATION],
+    ['is missing beside a failed constraint', FAIL, { kind: 'pause', reason: 'no-progress' }],
+    [
+      'is missing beside an unmeasurable constraint',
+      UNKNOWN,
+      { kind: 'pause', reason: 'measurement-unavailable' }
+    ]
+  ])('decides what follows when it %s', (_, constraint, action) => {
+    const w = world(complete, { constraints: [smoke] })
+      .iterate('tree:0')
+      .observe({ ...allPass, docs: FAIL, smoke: PASS })
+    for (const input of ['tree:1', 'tree:2', 'tree:3']) {
+      const values = { ...allPass, docs: unjudged, smoke: constraint }
+      w.iterate(input).observe(values).observe(values)
+    }
+    expect(w.decide().action).toMatchObject(action)
   })
 })
 

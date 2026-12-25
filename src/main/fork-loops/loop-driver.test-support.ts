@@ -201,7 +201,7 @@ export function createHarness(options: {
       reason: 'ok'
     })),
     readUsage: vi.fn(async () => null),
-    readUsageLimit: vi.fn(() => null)
+    readUsageLimit: vi.fn((): ReturnType<LoopEvidenceTools['readUsageLimit']> => null)
   } satisfies LoopEvidenceTools
 
   const observeIteration = vi.fn(

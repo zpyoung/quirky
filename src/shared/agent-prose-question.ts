@@ -3,6 +3,7 @@ import {
   type AgentMainAgentVerdictSource
 } from './agent-main-agent-verdict'
 import type { ParsedAgentStatusPayload } from './agent-status-types'
+import { findClaimMarkers } from './avatar/avatar-envelopes'
 import { INBOX_ITEM_TITLE_MAX } from './avatar/avatar-types'
 
 const INTERROGATIVE_CUE =
@@ -18,7 +19,6 @@ const RESOLVED_CHOICE =
 const NON_PROSE_QUESTION = /^\s*(?:#{1,6}\s|>)/m
 const OPTION_HEADING = /^(#{1,6})[ \t]+option[ \t]+([a-z]|\d+)(?=[ \t:—–-]|$)[^\n]*(?:\n|$)/i
 const OPTION_DETAIL = /^(\w[\w ’'-]{0,40}):\s/
-const CLAIM_MARKER = /\[\[(?:checked|relayed):[A-Za-z0-9_-]{1,64}\]\]/g
 const QUOTED_TEXT = /(?<!\d)"[^"\n]*"|“[^”\n]*”/g
 const ANSWER_REQUEST =
   /\b(?:tell me|let me know|should i|shall i|want me to|do you want|your call)\b/i
@@ -227,10 +227,16 @@ export function finalProseQuestion(message: string | null | undefined): string |
   return null
 }
 
+function withoutClaimMarkers(text: string): string {
+  return findClaimMarkers(text).reduceRight(
+    (rest, { index, length }) => `${rest.slice(0, index)} ${rest.slice(index + length)}`,
+    text
+  )
+}
+
 /** Prose as a reader sees it rendered: no markdown marks, link targets or claim markers. */
 function plainProse(text: string): string {
-  return text
-    .replace(CLAIM_MARKER, ' ')
+  return withoutClaimMarkers(text)
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
     .replace(/\[([^\]\n]+)\]/g, '$1')
     .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, '')

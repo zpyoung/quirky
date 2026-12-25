@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 5,
-  "sourceRevision": "9e5dcc71c959ec62c896ded570b830b76fbfeee6",
+  "sourceRevision": "69efbf058d0598719275dae328827513a545b4f6",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -14,7 +14,7 @@
     {
       "id": "issues.reviewed-launch",
       "domain": "issues",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Send a workflow step that a person or its workflow approved, once per attempt",
       "aliases": ["launch", "launch-intent"],
       "authority": {
@@ -32,7 +32,9 @@
           "domain": "issues",
           "paths": [
             "plugins/issues/src/workflows/workflow-engine.ts",
-            "plugins/issues/src/workflows/workflow-tick.ts"
+            "plugins/issues/src/workflows/workflow-tick.ts",
+            "plugins/issues/src/workflows/workflow-providers.ts",
+            "plugins/issues/src/workflows/workflow-bots.ts"
           ]
         },
         {
@@ -45,7 +47,7 @@
         }
       ],
       "constraints": [
-        "Save dispatchedAttempt before asking a provider to launch.",
+        "When a provider can recover a lost launch, save dispatchedAttempt before asking it to launch.",
         "Look for the work under its step key before launching.",
         "Only a typed refusal ends a launch. A lost answer stays reconciling."
       ],
@@ -133,6 +135,11 @@
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
             "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+          },
+          {
+            "path": "src/main/plugins/plugin-execution-leases.ts",
+            "declares": ["PluginExecutionLeaseRegistry"],
+            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
           }
         ],
         "provider": {
@@ -150,14 +157,17 @@
             "plugins/pipelines/src/engine/pipeline-startup.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
-            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts",
+            "plugins/pipelines/src/engine/stage-transitions.ts"
           ]
         },
         {
           "domain": "workstreams",
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
-            "plugins/workstreams/src/providers/scope-worker-start.ts"
+            "plugins/workstreams/src/providers/scope-worker-start.ts",
+            "plugins/workstreams/src/domain/workstream-close.ts",
+            "plugins/workstreams/src/domain/workstream-completion.ts"
           ]
         },
         {
@@ -167,6 +177,7 @@
       ],
       "constraints": [
         "One active lease per scope.",
+        "The host refuses a workspace that another active lease holds.",
         "A repeated operation ID returns the saved answer.",
         "A lease that could not be saved is released on the host.",
         "A stopped one-off keeps its workspace until its agents are confirmed stopped."
@@ -180,8 +191,8 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 3,
-      "behavior": "Record the answer to a Workstream decision exactly once",
+      "revision": 4,
+      "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
         "modules": [
@@ -236,12 +247,13 @@
             "plugins/workstreams/src/providers/scope-provider.ts",
             "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
-            "plugins/workstreams/src/worker-tools.ts"
+            "plugins/workstreams/src/worker-tools.ts",
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
           ]
         }
       ],
       "constraints": [
-        "A settled decision is never settled again unless its owner reopens it, which removes its unread settlement from the feed.",
+        "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
         "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
       ],
@@ -293,7 +305,7 @@
       ],
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
-        "Only a passed gate, a settled decision or a met skip condition closes a stage.",
+        "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
         "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
       ],
       "reviewRule": {

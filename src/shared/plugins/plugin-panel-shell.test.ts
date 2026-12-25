@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { onPanelSlot } from '@quirky/plugin-sdk/panel'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildPluginPanelShellHtml, PLUGIN_PANEL_CSP } from './plugin-panel-shell'
@@ -103,6 +104,27 @@ describe('panel shell prelude client', () => {
     expect(window.eval('typeof window.quirky.on')).toBe('function')
     expect(window.eval('typeof window.quirky.service.fetch')).toBe('function')
     expect(window.eval('typeof window.quirky.commands.invoke')).toBe('function')
+  })
+
+  it('hands a plugin the workspace a slot was opened on apart from its own resource id', () => {
+    installPrelude()
+    const received = vi.fn()
+    onPanelSlot(received)
+    const slot = { slotId: 'workspace', projectKey: 'project:digest' }
+    const opened = [
+      { ...slot, workspaceKey: 'worktree:digest::/workspaces/week-page' },
+      { ...slot, resourceId: 'dec_3f9a1c2b7e' }
+    ]
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'quirky-panel-push',
+          pushes: opened.map((target) => ({ kind: 'panel-slot', ...target }))
+        }
+      })
+    )
+    expect(received.mock.calls).toEqual(opened.map((target) => [target]))
   })
 
   it('posts an open-link message for an http link click and still cancels navigation', () => {

@@ -7,7 +7,7 @@ import type {
   useStructuredAgentSession
 } from '../../native-chat/use-structured-agent-session'
 import type { ChatTurnEnv } from './chat-turn-env'
-import { hostSentItemIds } from './AvatarHostNoteRow'
+import { hostSentItemIds } from '../../../../../shared/avatar/avatar-host-note'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 

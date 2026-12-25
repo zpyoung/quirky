@@ -34,11 +34,6 @@ export async function syncScopeEvents(
     await finalizeTerminalRun(
       boundedCleanup(deps.scope, Math.min(cleanupDeadline, Date.now() + 3_000)),
       run,
-      run.status === 'completed'
-        ? 'finished'
-        : run.oneOff?.outcome === 'worktree-removed'
-          ? 'worktree-removed'
-          : 'stopped',
       deps.runs
     )
   }
