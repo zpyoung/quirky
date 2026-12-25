@@ -174,6 +174,13 @@ it('loads one page at a time and nothing before it is asked for', async () => {
   expect(feedback()).toBe('60 capabilities.')
   expect(find<HTMLButtonElement>('#more').hidden).toBe(true)
   expect(new Set(names()).size).toBe(62)
+  expect(focused()).toBe('ring:step-9')
+
+  itemNamed('ring:step-55').focus()
+  await loadPanel(JSON.parse(JSON.stringify(panel.capture())))
+  await vi.waitFor(() =>
+    expect(nameOf(document.querySelector('[aria-selected="true"]'))).toBe('ring:step-55')
+  )
 })
 
 it('drops the answer to a search that a later one replaced', async () => {
@@ -242,6 +249,10 @@ it('clears everything when the grant is gone', async () => {
   await vi.waitFor(() => expect(names()).toEqual([]))
   expect(find('[role="alert"]').textContent).toContain("Couldn't reach Code Intelligence")
   expect(document.body.textContent).not.toContain('plugins:list')
+
+  host.state.granted = true
+  await search('plugins:list')
+  await vi.waitFor(() => expect(names()).toEqual(['src/main/ipc', 'plugins:list']))
 })
 
 it('shows the same items and keys in the diagram, and reads no path as markup', async () => {
@@ -330,7 +341,8 @@ it('opens a review by ID with only what it points at', async () => {
       index: { workspaceId: 'worktree:w1' },
       starts: [
         { path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' },
-        { transport: 'electron-ipc', name: 'items:save' }
+        { transport: 'electron-ipc', name: 'items:save' },
+        { path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' }
       ]
     },
     open
@@ -338,6 +350,7 @@ it('opens a review by ID with only what it points at', async () => {
   panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
   await vi.waitFor(() => expect(names()).toEqual(['listPlugins', 'items:save']))
   await settled()
+  expect(feedback()).toBe('2 places to start from.')
   expect(find('#context').textContent).toContain(
     'Opened from a review. <a href="https://example.com">Fix the list</a>'
   )
@@ -345,6 +358,17 @@ it('opens a review by ID with only what it points at', async () => {
   button('Show all capabilities').click()
   await settled()
   expect(names()).toContain('plugins:list')
+  expect(find('#context').hasAttribute('hidden')).toBe(true)
+
+  // Named places have no contract to filter by, so this asks the whole index.
+  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId })
+  await vi.waitFor(() => expect(names()).toEqual(['listPlugins', 'items:save']))
+  await settled()
+  const transport = find<HTMLSelectElement>('#transport')
+  transport.value = 'runtime-rpc'
+  transport.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(names()).toContain('plugins.list'))
+  expect(names()).not.toContain('plugins:list')
   expect(find('#context').hasAttribute('hidden')).toBe(true)
 
   panel.slot({

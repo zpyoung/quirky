@@ -274,11 +274,13 @@ export function createExplorerTree({ ask, cancel, changed }) {
     /** Shows only the code that a review or a turn points at. */
     showStarts(starts) {
       reset()
-      roots = starts.map((start) =>
+      const places = starts.map((start) =>
         'transport' in start
           ? add(null, keyOf(start), { kind: 'capability', capability: start, start })
           : add(null, keyOf(start), { kind: 'place', start })
       )
+      // A review can name the same place twice.
+      roots = [...new Set(places)]
     },
     count: () => [...items.values()].filter(({ kind }) => kind === 'capability').length,
     openIds: () => visible().flatMap(({ item }) => (item.open ? [item.id] : [])),

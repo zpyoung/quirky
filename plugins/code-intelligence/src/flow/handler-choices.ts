@@ -34,11 +34,13 @@ export function handlersOf(
   for (const { edge } of entries) {
     const { status, reason, citations } = edge
     const site = edge.next ? edge.next.module.site(edge.next.symbol) : null
-    const known = handlers.get(JSON.stringify(site))
+    // Two places without a known function are still two places.
+    const key = JSON.stringify(site ?? citations)
+    const known = handlers.get(key)
     if (known) {
       known.citations.push(...citations)
     } else {
-      handlers.set(JSON.stringify(site), {
+      handlers.set(key, {
         site,
         status,
         ...(reason === undefined ? {} : { reason }),

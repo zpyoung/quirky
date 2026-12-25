@@ -161,6 +161,25 @@ it('names every handler of twins, and finds a constant by the text it holds', as
   ])
 })
 
+it('finds every place of a name that one file spells and another takes from a constant', async () => {
+  const { list, handlersOf } = await explored({
+    ...TWIN_WORKSPACE,
+    'src/main/ipc/worklog.ts': `import { ipcMain } from 'electron'
+export function registerWorklog() {
+  ipcMain.handle('tasks:read', () => null)
+}
+`
+  })
+  // The second place answers the search too, and the first one is what gets listed.
+  const { items } = await list({ text: 'worklog' })
+  expect(items).toMatchObject([{ answers: 2, path: 'src/main/ipc/tasks.ts' }])
+  const { handlers: found } = await handlersOf(items[0]!.start)
+  expect(found.map(({ status, next }) => [status, next?.path])).toEqual([
+    ['ambiguous', 'src/main/ipc/tasks.ts'],
+    ['ambiguous', 'src/main/ipc/worklog.ts']
+  ])
+})
+
 const RING = 450
 
 it('reads only the asked page of a large cyclic system', async () => {

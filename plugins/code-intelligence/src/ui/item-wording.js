@@ -71,14 +71,14 @@ function placeName({ path, symbol }) {
   return symbol ?? path.slice(path.lastIndexOf('/') + 1)
 }
 
-function handlerText({ handler, start }, t) {
+function handlerText({ handler, parent }, t) {
   const { site, status } = handler
   return {
     name: site ? placeName(site) : t('Unknown handler'),
     about: [
       ...(site ? [site.path, surfaceName(t, site.surface)] : []),
       ...(status in STATUS_NAMES ? [t(STATUS_NAMES[status])] : []),
-      ...(site || !start ? [] : [shortName(start.name)])
+      ...(site ? [] : [shortName(parent.capability.name)])
     ]
   }
 }

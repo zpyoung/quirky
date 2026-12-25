@@ -77,6 +77,8 @@ export const readContext = explorerCommand(
       label,
       workspaceId:
         found?.record.source.workspaceId ?? ('workspaceId' in index ? index.workspaceId : null),
+      /** What to build when there is no index. A base only comes from whoever asked for it. */
+      tree: 'tree' in index && index.tree === 'head' ? 'head' : 'working',
       index: found ? summaryOf(found.record) : null,
       starts,
       query

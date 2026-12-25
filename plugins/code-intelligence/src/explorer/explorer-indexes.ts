@@ -10,6 +10,7 @@ import {
   panelCaller,
   projectKey,
   requestId,
+  unavailable,
   withGeneration,
   type ExplorerContext
 } from './explorer-scope'
@@ -77,7 +78,7 @@ export const checkIndex = explorerCommand(
   withGeneration(async ({ context, input, index }, { record }) => {
     const now = await index.sessions.status(context, requestOf(input.projectKey, record))
     if (now.status !== 'current' && now.status !== 'outdated') {
-      return now.status === 'unavailable' ? now : { status: 'outdated' }
+      return now.status === 'unavailable' ? now : unavailable(now.status)
     }
     return { status: now.generation.id === record.id ? now.status : 'outdated' }
   })

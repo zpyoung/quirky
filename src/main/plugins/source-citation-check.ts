@@ -126,7 +126,7 @@ async function diffFor(
   const base = original.commit
   const [known, before, staged, head] = await findGitObjects(
     root,
-    [`${base}^{commit}`, `${base}:${path}`, `:${path}`, 'HEAD^{commit}'],
+    [`${base}^{commit}`, `${base}:${path}`, `:0:${path}`, 'HEAD^{commit}'],
     signal
   )
   if (!known) {

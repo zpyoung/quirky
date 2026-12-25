@@ -184,6 +184,7 @@ function here() {
     contextId: state.context?.id ?? null,
     open: tree.openIds(),
     selected: view.selected()?.id ?? null,
+    count: tree.count(),
     scroll: scrollY
   }
 }
@@ -340,11 +341,16 @@ function showQuery(query, { contextId = null, place = null } = {}) {
     if (context && context.starts.length > 0) {
       tree.showStarts(context.starts)
       view.render()
-      say(t('{count} places to start from.', { count: context.starts.length }))
+      say(t('{count} places to start from.', { count: tree.visible().length }))
     } else if (!(await loadPage(isLatest))) {
       return false
     }
     if (place) {
+      while (state.cursor && tree.count() < place.count) {
+        if (!(await loadPage(isLatest))) {
+          return false
+        }
+      }
       await tree.restore(place.open)
       if (!isLatest()) {
         return false
@@ -360,6 +366,11 @@ function showQuery(query, { contextId = null, place = null } = {}) {
 }
 
 function search() {
+  if (!state.key) {
+    // Nothing is open after a lost connection or before a grant, and either can be back.
+    void start().then(() => state.key && search())
+    return
+  }
   const query = queryFrom(question.value)
   if (!query) {
     say(t(NOT_A_QUERY), true)
@@ -371,13 +382,28 @@ function search() {
   void showQuery({ ...EMPTY_QUERY, ...fields.values(), ...said })
 }
 
-function filter() {
+function filter({ target }) {
   remember()
   const { context } = state
+  // Named places have no contract or surface to narrow by, so those filters ask the whole index.
+  const kept = context && (context.starts.length === 0 || target.id === 'direction')
   void showQuery(
     { ...EMPTY_QUERY, ...state.query, ...fields.values() },
-    { contextId: context?.id ?? null }
+    { contextId: kept ? context.id : null }
   )
+}
+
+async function showMore() {
+  const above = tree.visible().at(-1)?.item
+  if (!(await latest(loadPage)) || !more.hidden) {
+    return
+  }
+  // The button that had the keyboard is gone, so what was right above it gets it.
+  if (above) {
+    view.select(above.id, { focus: true })
+  } else {
+    view.focusFirst()
+  }
 }
 
 /** Runs when an index was chosen or built. Everything on screen belonged to the last one. */
@@ -413,8 +439,8 @@ async function openProject(key) {
       return
     }
     if (context?.status === 'ok') {
-      const { index, workspaceId, starts, query } = context
-      place = index ?? { workspaceId, tree: 'working' }
+      const { index, workspaceId, tree: version, starts, query } = context
+      place = index ?? { workspaceId, tree: version }
       // A context without code to start from says what to look for instead.
       state.wanted = starts.length > 0 ? wanted : { ...wanted, query: { ...EMPTY_QUERY, ...query } }
     }
@@ -489,7 +515,9 @@ onPanelSlot(({ projectKey, resourceId = '' }) => {
   void start()
 })
 onPanelShown(() => {
-  if (state.key && choice.current().index) {
+  if (!state.key) {
+    void start()
+  } else if (choice.current().index) {
     void choice.check()
   }
 })
@@ -515,7 +543,7 @@ scope.addEventListener('change', () => {
   state.wanted = null
   void openProject(scope.value)
 })
-more.addEventListener('click', () => void latest(loadPage))
+more.addEventListener('click', () => void showMore())
 find('#leave-context').addEventListener('click', () => {
   remember()
   void showQuery(state.query)

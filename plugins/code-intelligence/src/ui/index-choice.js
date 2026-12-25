@@ -3,6 +3,7 @@ import { element } from './panel-element.js'
 const REFUSALS = {
   quota_exceeded:
     'This workspace is too large to index here. Ask an agent to index one folder of it.',
+  peer_unsupported: 'This workspace is on another computer, so it can only be indexed there.',
   refresh_in_progress: 'This index is already being built.'
 }
 const FAILED = "Couldn't build the index. Try again."
@@ -102,14 +103,13 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       }
     } while (result?.status === 'building')
     building = null
-    if (result?.status !== 'ready') {
-      render()
-      say(t(REFUSALS[result?.reason] ?? FAILED), true)
-      return
-    }
-    sayFresh('')
-    if (await reload()) {
+    render()
+    const listed = result?.status === 'ready' ? await reload() : false
+    if (listed) {
+      sayFresh('')
       opened()
+    } else if (listed === false) {
+      say(t(REFUSALS[result?.reason] ?? FAILED), true)
     }
   }
 

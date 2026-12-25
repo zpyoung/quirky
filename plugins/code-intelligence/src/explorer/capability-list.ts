@@ -92,7 +92,8 @@ function capabilityOf(
     version,
     start: {
       transport,
-      name,
+      // A constant's digest also finds the other places that spell the same text another way.
+      name: literal || digest === null ? name : `=${digest}`,
       ...(provider === null ? {} : { provider }),
       ...(version === null ? {} : { version })
     },

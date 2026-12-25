@@ -175,8 +175,8 @@ grant before it reads and before it answers.
 
 A panel that shows which parts of a system rely on a capability. Open **System Explorer** from the
 menu of a workspace, or **Open System Explorer** from the command palette. On a paired desktop it is
-in the **New tab** menu. It never builds an index on its own. Use **Build index** the first time and
-**Update index** after a change.
+in the **New tab** menu, and the phone app lists it with the other plugin panels of the host. It never
+builds an index on its own. Use **Build index** the first time and **Update index** after a change.
 
 The panel starts with a list of capabilities, grouped by subsystem or by the plugin that declares
 them. Narrow it by name, contract, where it is used from and where it is answered. A question such as
@@ -236,8 +236,8 @@ openPluginPanelFromHost('quirky.code-intelligence', 'explorer', {
 })
 ```
 
-The panel reads the context by its ID each time it is shown. A context is removed with the grant of
-its project, and the panel then says so and shows every capability.
+The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
+removed with the grant of its project, and the panel then says so and shows every capability.
 
 ### Native clients
 

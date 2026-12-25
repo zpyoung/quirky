@@ -86,16 +86,18 @@ export class ContractTable {
     after: CapabilityPosition | null,
     limit: number
   ): StoredCapability[] {
+    // Each word can be at any of the places that answer, not only at the first one.
     const matches = words.map(
-      () =>
-        `(lower(name) LIKE ? ESCAPE '\\' OR digest = ? OR lower(module) LIKE ? ESCAPE '\\'
-          OR lower(coalesce(symbol, '')) LIKE ? ESCAPE '\\')`
+      (_, at) =>
+        `MAX(lower(c.name) LIKE ? ESCAPE '\\' OR coalesce(c.digest = ?, 0)
+          OR lower(m.path) LIKE ? ESCAPE '\\'
+          OR lower(coalesce(c.symbol, '')) LIKE ? ESCAPE '\\') OVER same AS word${at},`
     )
     return this.db
       .prepare(
         `WITH answered AS (
            SELECT m.path AS module, c.at, c.transport, c.name, c.literal, c.digest, c.provider,
-             c.version, c.path, c.symbol, c.line,
+             c.version, c.path, c.symbol, c.line, ${matches.join(' ')}
              COUNT(*) OVER same AS answers,
              ROW_NUMBER() OVER (same ORDER BY m.path, c.at) AS place
            FROM contracts c JOIN modules m ON m.links = c.shard
@@ -106,18 +108,18 @@ export class ContractTable {
            )
          )
          SELECT * FROM answered
-         WHERE place = 1 AND (module, at) > (?, ?) ${matches.map((one) => `AND ${one}`).join(' ')}
+         WHERE place = 1 AND (module, at) > (?, ?) ${words.map((_, at) => `AND word${at}`).join(' ')}
          ORDER BY module, at LIMIT ?`
       )
       .all(
-        partition,
-        ...(transport === null ? [] : [transport]),
-        after?.module ?? '',
-        after?.at ?? -1,
         ...words.flatMap((word) => {
           const pattern = escaped(word)
           return [pattern, digestOf(word), pattern, pattern]
         }),
+        partition,
+        ...(transport === null ? [] : [transport]),
+        after?.module ?? '',
+        after?.at ?? -1,
         limit
       )
       .map((row) => {
