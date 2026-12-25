@@ -95,6 +95,7 @@ it('leads to a scenario that a run disagrees with, and says what that run shows'
 it('shows nothing of a run that was erased, the next time the panel looks', async () => {
   const workspace = await driftCaseWorkspace(RECORDED)
   await openRequirements(workspace)
+  await show('all')
   await openRow('SC-1')
   await shown('Observed otherwise', RUN)
   await workspace.tool('erase_observations', { approvalId: workspace.approvalId })
