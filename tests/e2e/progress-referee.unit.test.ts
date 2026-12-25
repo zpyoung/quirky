@@ -397,7 +397,12 @@ describe('pipeline referee', () => {
         run.workstreams.settleDecision({ scopeId, decisionId, ...answer })
         await syncScopeEvents(projectKey, run, Date.now() + 60_000)
         const { operationId } = asked
-        return { status: 'refused', operationId, code: 'lease_expired', reason: 'It expired.' }
+        return {
+          status: 'refused',
+          operationId,
+          code: 'epoch_mismatch',
+          reason: 'The epoch moved.'
+        }
       }
       await run.handOver(run.starts.length - 1)
       if (request === 'repeated') {

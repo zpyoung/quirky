@@ -85,7 +85,8 @@ async function setup() {
   const context = (
     pluginKey: string,
     invocation: Context['invocation'],
-    send?: Context['requests']['send']
+    send?: Context['requests']['send'],
+    checkpoint?: () => void
   ) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commands exercised here use only these supplied host capabilities.
     ({
@@ -106,7 +107,7 @@ async function setup() {
           cursor: null
         })
       },
-      jobs: { checkpoint: vi.fn() },
+      jobs: { checkpoint: vi.fn(checkpoint) },
       requests: { send }
     }) as unknown as Context
 
@@ -203,14 +204,12 @@ async function setup() {
     tick: (changes: { answer?: typeof send; checkpoint?: () => void } = {}) =>
       evaluationsInvoke(
         'job.tick',
-        {
-          ...context(
-            'quirky.evaluations',
-            { kind: 'job', subject: 'quirky.evaluations', projectKeys: [project, folder] },
-            changes.answer ?? send
-          ),
-          jobs: { checkpoint: vi.fn(changes.checkpoint) }
-        },
+        context(
+          'quirky.evaluations',
+          { kind: 'job', subject: 'quirky.evaluations', projectKeys: [project, folder] },
+          changes.answer ?? send,
+          changes.checkpoint
+        ),
         { lease: { jobId: 'evaluations.follow', token: 'lease' } }
       )
   }
