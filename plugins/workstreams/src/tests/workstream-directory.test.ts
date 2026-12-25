@@ -110,6 +110,11 @@ it('notes a changed resource once in each open Workstream and leaves its work al
       payload: { resourceChange: { sourceRevision: '3', observedRevision: '4' } }
     }
   ])
+  // Someone who read the Workstream before the note saves over it.
+  expect(
+    db.updateWorkstreamCas({ ...before, revision: before.revision + 1 }, before.revision)
+  ).toBe(true)
+  expect(db.getWorkstream(PROJECT, open)!.activity).toEqual(activity)
   expect(recordResourceChange(db, PROJECT, { ...change, noticeId: '1/missing//' }).recorded).toBe(1)
   expect(db.getWorkstream('project:two', sibling)!.activity).not.toContainEqual(
     expect.objectContaining({ actor: 'quirky.project-resources' })
