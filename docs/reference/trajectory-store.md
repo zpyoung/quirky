@@ -125,7 +125,8 @@ release workflow and commit. Neither says that the program is safe.
 
 ### Upgrade
 
-1. Change the version, commit and checksums in `trajectdb-release.json`.
+1. Change the version, commit and checksums in `trajectdb-release.json`. The
+   [storage trial](trace-storage-trial.md) tests the same release.
 2. Run `node config/scripts/trajectdb-conformance/run.mjs <download folder> <report.json>`. CI runs the
    same script on disposable instances.
 3. Check the numbers under Limits and the purge behavior again. The script does not look for

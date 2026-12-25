@@ -20,6 +20,7 @@ import { isConversationalHandoffSend } from '../harness-switch/harness-switch-ha
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
 import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
+import { submissionQueuedCardIds } from '../agent-session-journal/submission-queued-cards'
 
 /** The replies an owner's `@@` message is delivered with. */
 type OwnerConsultDelivery = {
@@ -169,15 +170,9 @@ function ownerDeliveriesFor(
   if (!owed) {
     return []
   }
-  const { clientMessageId, queuedMessageId } = submission
-  // a Send all's submission names only its first card, so the rest are found by what took them
-  const cards = ctx.journal.queuedMessages
-    .list()
-    .filter((card) => card.consumedAs === clientMessageId)
   const messageIds = new Set([
-    clientMessageId,
-    ...(queuedMessageId === undefined ? [] : [queuedMessageId]),
-    ...cards.map((card) => card.messageId)
+    submission.clientMessageId,
+    ...submissionQueuedCardIds(ctx.journal.queuedMessages, submission)
   ])
   const carried = [...messageIds].flatMap((id) => owed.filter(({ messageId }) => messageId === id))
   return carried.length > 0

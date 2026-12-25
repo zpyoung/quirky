@@ -81,6 +81,7 @@ async function startHost(issuesManifest: PluginManifest) {
         platform: 'node',
         format: 'esm',
         alias: {
+          '@quirky/plugin-sdk/live-resources': resolve('src/packages/plugin-sdk/live-resources.js'),
           '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
           '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
           '@quirky/plugin-sdk/effect-receipts': resolve(
@@ -142,7 +143,8 @@ async function startHost(issuesManifest: PluginManifest) {
         activationId: randomUUID(),
         commands: [
           ...manifest.contributes.commands.map((command) => command.id),
-          ...(manifest.contributes.provides ?? []).map((provider) => provider.handler)
+          ...(manifest.contributes.provides ?? []).map((provider) => provider.handler),
+          ...(manifest.contributes.liveResources ?? []).map((resource) => resource.handler)
         ],
         events: [],
         contracts: manifest.requires ?? {}

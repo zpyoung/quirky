@@ -3,7 +3,8 @@ import { persistedUIValuesEqual } from '../../../../shared/persisted-ui-equality
 import type {
   HiddenBuiltinView,
   PendingTagCatalogOp,
-  SavedWorkspaceView
+  SavedWorkspaceView,
+  WorkspaceViewSection
 } from '../../../../shared/workspace-view/workspace-view-ui'
 
 /**
@@ -46,6 +47,7 @@ export type PersistedUIWriteBaseline = {
   savedWorkspaceViews: SavedWorkspaceView[]
   workspaceTagFilter: string[]
   hiddenBuiltinViews: HiddenBuiltinView[]
+  workspaceViewSections: WorkspaceViewSection[]
   pendingTagCatalogOps: PendingTagCatalogOp[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   activityClearedAtByPaneKey: Record<string, number>
@@ -88,6 +90,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   savedWorkspaceViews: true,
   workspaceTagFilter: true,
   hiddenBuiltinViews: true,
+  workspaceViewSections: true,
   pendingTagCatalogOps: true,
   acknowledgedAgentsByPaneKey: true,
   activityClearedAtByPaneKey: true,
@@ -136,6 +139,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     field === 'savedWorkspaceViews' ||
     field === 'workspaceTagFilter' ||
     field === 'hiddenBuiltinViews' ||
+    field === 'workspaceViewSections' ||
     field === 'pendingTagCatalogOps'
   ) {
     return persistedUIValuesEqual(a, b)

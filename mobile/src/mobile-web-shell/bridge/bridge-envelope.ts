@@ -310,6 +310,8 @@ const BridgeHostMessageSchema = z.union([
       .array(z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey))
       .max(PAGE_STORAGE_MAX_ENTRIES)
       .optional(),
+    /** Unrefined, so a key only a newer shell knows cannot invalidate the whole init. */
+    laterStorage: salvagedOptional('laterStorage', z.record(z.string(), z.string())).optional(),
     /** Every route pattern the shell would render from the page. The page keeps a navigation into
      *  one of them and hands the rest back, which is the only thing that tells it which is which. */
     pageRoutes: z

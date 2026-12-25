@@ -14,7 +14,8 @@ const manifest = z
   .object({
     contributes: z.object({
       commands: z.array(z.object({ id: z.string() })),
-      provides: z.array(z.object({ handler: z.string() }))
+      provides: z.array(z.object({ handler: z.string() })),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(JSON.parse(readFileSync('plugins/pipelines/quirky-plugin.json', 'utf8')))
@@ -54,7 +55,8 @@ async function open() {
   } as unknown as Context
   const command = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((entry) => entry.id),
-    ...manifest.contributes.provides.map((entry) => entry.handler)
+    ...manifest.contributes.provides.map((entry) => entry.handler),
+    ...manifest.contributes.liveResources.map((entry) => entry.handler)
   ])
   const act = async (action: string, payload: Record<string, unknown>) =>
     definition.parse(await command('panel.action', context, { projectKey, action, payload }))

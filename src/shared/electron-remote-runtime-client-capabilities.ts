@@ -3,6 +3,7 @@ import {
   AVATAR_VERIFIED_HOLD_CAPABILITY
 } from './avatar/avatar-capability'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from './agent-session-agent-data'
+import { AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY } from './agent-session-view-reply-capabilities'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
 import { PLUGIN_CATALOG_V2_CAPABILITY } from './host-runtime-capabilities'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from './terminal-image-viewer-capability'
@@ -85,5 +86,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   // The renderer opens API 2 panels and searches the plugins that answer the palette.
   PLUGIN_CATALOG_V2_CAPABILITY,
   // The renderer reads the values an agent publishes beside its chat.
-  AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY
+  AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY,
+  // The renderer draws a decision card's buttons and fields, so it reads the card itself.
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
 ] as const

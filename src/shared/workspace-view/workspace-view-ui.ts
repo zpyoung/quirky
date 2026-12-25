@@ -71,6 +71,13 @@ export type SavedWorkspaceView = {
   createdAt: number
 }
 
+/** A saved view that also lists its matches as a section on All. Array order is display order. */
+export type WorkspaceViewSection = {
+  viewId: string
+  /** The view's last known name, shown only once the view itself is gone. */
+  name: string
+}
+
 export type HiddenBuiltinView = typeof BUILTIN_NEEDS_YOU_VIEW_ID
 
 export type PendingTagCatalogOp = {
@@ -117,6 +124,13 @@ export const SavedWorkspaceViewParam = z
   })
   .strict()
 
+const WorkspaceViewSectionParam = z
+  .object({
+    viewId: z.string().min(1),
+    name: z.string().max(SAVED_VIEW_NAME_MAX)
+  })
+  .strict()
+
 const PendingTagCatalogOpParam = z
   .object({
     op: z.enum(['rename', 'recolor', 'delete']),
@@ -133,6 +147,7 @@ export const WorkspaceViewUIUpdateFields = {
   savedWorkspaceViews: z.array(SavedWorkspaceViewParam).optional(),
   workspaceTagFilter: z.array(z.string()).optional(),
   hiddenBuiltinViews: z.array(z.literal(BUILTIN_NEEDS_YOU_VIEW_ID)).optional(),
+  workspaceViewSections: z.array(WorkspaceViewSectionParam).optional(),
   pendingTagCatalogOps: z.array(PendingTagCatalogOpParam).optional()
 }
 
@@ -147,21 +162,27 @@ export const TAG_CAPABILITY_UI_KEYS = [
  * The `ui.set` payload a host that never advertised worktree-tags.v1 can accept: its strict schema
  * rejects the new keys, a `tag` grouping and a `tags` card property, and one unknown value fails
  * the whole call. A host that lacks only the activity-filters capability still takes saved views,
- * minus that group. A host without ui.notifications-mute.v1 rejects the per-workspace mute map.
+ * minus that group. A host without ui.notifications-mute.v1 rejects the per-workspace mute map, and
+ * one without workspace-view-sections.v1 rejects the section list.
  */
 export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
   update: T,
   hostSupportsTags: boolean,
   hostSupportsViewActivityFilters = true,
-  hostSupportsNotificationsMute = true
+  hostSupportsNotificationsMute = true,
+  hostSupportsViewSections = true
 ): Partial<T> {
   const compatible = omitTagAndViewFields(update, hostSupportsTags, hostSupportsViewActivityFilters)
-  if (hostSupportsNotificationsMute || !('notificationsMutedByWorktree' in compatible)) {
+  const unsupported = [
+    ...(hostSupportsNotificationsMute ? [] : ['notificationsMutedByWorktree']),
+    ...(hostSupportsViewSections ? [] : ['workspaceViewSections'])
+  ]
+  if (!unsupported.some((key) => key in compatible)) {
     return compatible
   }
   const kept: Partial<T> = {}
   for (const [key, value] of Object.entries(compatible)) {
-    if (key !== 'notificationsMutedByWorktree') {
+    if (!unsupported.includes(key)) {
       Object.assign(kept, { [key]: value })
     }
   }
@@ -227,6 +248,23 @@ export function normalizeHiddenBuiltinViews(value: unknown): HiddenBuiltinView[]
   return Array.isArray(value) && value.includes(BUILTIN_NEEDS_YOU_VIEW_ID)
     ? [BUILTIN_NEEDS_YOU_VIEW_ID]
     : []
+}
+
+/** Valid sections only, one per view, in display order; a view's own existence is not checked. */
+export function normalizeWorkspaceViewSections(value: unknown): WorkspaceViewSection[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const sections: WorkspaceViewSection[] = []
+  for (const entry of value) {
+    const parsed = WorkspaceViewSectionParam.safeParse(entry)
+    if (parsed.success && !seen.has(parsed.data.viewId)) {
+      seen.add(parsed.data.viewId)
+      sections.push(parsed.data)
+    }
+  }
+  return sections
 }
 
 function readBoolean(value: unknown, fallback: boolean): boolean {

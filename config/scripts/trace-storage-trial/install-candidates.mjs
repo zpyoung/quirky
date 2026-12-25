@@ -4,10 +4,20 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { TRAJECTDB_RELEASE, trajectdbArchive } from '../trajectdb-release.mjs'
 
-export const CANDIDATE_PINS = JSON.parse(
-  readFileSync(new URL('./candidate-pins.json', import.meta.url), 'utf8')
-)
+const pins = JSON.parse(readFileSync(new URL('./candidate-pins.json', import.meta.url), 'utf8'))
+const { url: trajectdbUrl, sha256: trajectdbSha256 } = trajectdbArchive(pins.platform)
+
+/** TrajectDB is pinned once, by the release Quirky accepts, so the trial never judges another. */
+export const CANDIDATE_PINS = {
+  ...pins,
+  trajectdb: {
+    ...pins.trajectdb,
+    version: TRAJECTDB_RELEASE.version,
+    archives: [{ url: trajectdbUrl, integrity: `sha256-${trajectdbSha256}`, folder: '.' }]
+  }
+}
 const PROVENANCE = 'install.json'
 
 /** Accepts the registry's base64 SHA-512 and a release's hex SHA-256. */

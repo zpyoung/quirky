@@ -28,15 +28,7 @@
     ]
   },
   "trajectdb": {
-    "version": "1.13.2",
     "license": "Apache-2.0",
-    "entry": "trajectdb",
-    "archives": [
-      {
-        "url": "https://github.com/future-agi/trajectdb/releases/download/v1.13.2/trajectdb-v1.13.2-linux-amd64.tar.gz",
-        "integrity": "sha256-2b89c3034da6c63c3cde4884ce6e7c863f96dbba0d00267440dafdaaac005b02",
-        "folder": "."
-      }
-    ]
+    "entry": "trajectdb"
   }
 }

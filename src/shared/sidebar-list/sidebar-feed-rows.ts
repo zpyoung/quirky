@@ -52,6 +52,7 @@ import type {
 } from './row-types'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from './sidebar-row-plan'
+import type { SidebarViewSection } from './view-section-rows'
 import type { SortBy } from './smart-sort'
 import { selectVisibleSidebarWorktrees } from './visible-worktrees'
 import { isIdleWorkspaceActivity } from './workspace-activity-facts'
@@ -97,6 +98,7 @@ export type SidebarFeedWindowExtras = {
   forcedVisibleWorktreeIds?: readonly string[]
   importedWorktreesByRepo?: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
+  viewSections?: readonly SidebarViewSection[]
 }
 
 export type SidebarFeedPlan = {
@@ -262,7 +264,8 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds,
-    workspaceTags
+    workspaceTags,
+    viewSections: extras.viewSections
   })
   return {
     visibleWorktrees,
@@ -319,7 +322,8 @@ export function renderSidebarFeedRows(
 export function buildSidebarFeedRows(
   domains: SidebarFeedDomains,
   catalog: SidebarFeedCatalog,
-  view: SidebarFeedView
+  view: SidebarFeedView,
+  extras: Pick<SidebarFeedWindowExtras, 'viewSections'> = {}
 ): SidebarFeedRows {
   const index = indexSidebarFeed(domains, catalog.repos)
   const planned = planSidebarFeedRows(
@@ -327,7 +331,8 @@ export function buildSidebarFeedRows(
     index,
     catalog,
     view,
-    rankSidebarFeedWorktrees(index, view.sortBy)
+    rankSidebarFeedWorktrees(index, view.sortBy),
+    extras
   )
   const { rows, sectionRows } = renderSidebarFeedRows(planned, view, view.collapsedGroups)
   const active = {

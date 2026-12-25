@@ -4,6 +4,7 @@ import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pip
 import { PipelineRunStore } from './engine/run-store'
 import { stageAdviceSummary } from './engine/stage-referee'
 import { withStageCompletions } from './history/stage-completion'
+import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
@@ -12,6 +13,7 @@ import {
   registerProviderCommands,
   type OpenedPluginContext
 } from './worker-providers'
+import { reportRunChanges } from './worker-live-runs'
 import { dispatchPipelineTools } from './worker-tools'
 import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
@@ -45,7 +47,8 @@ async function openContextDb(context: Context): Promise<OpenedPluginContext> {
       if (disposed) {
         throw new Error('stale_generation')
       }
-    }
+    },
+    onRunChanges: (changes) => reportRunChanges(context, changes)
   })
   const runs = new PipelineRunStore(db)
   return {
@@ -425,7 +428,8 @@ export default definePlugin({
               if (disposed) {
                 throw new Error('stale_generation')
               }
-            }
+            },
+            onRunChanges: (changes) => reportRunChanges(context, changes)
           })
           try {
             const runs = new PipelineRunStore(db)
@@ -476,6 +480,7 @@ export default definePlugin({
                 break
               }
               await syncProjectUsage(usageContext, runs.history, projectKey, usageDeadline)
+              await recheckProjectUsage(usageContext, db, runs.history, projectKey)
             }
             // Last, so slow repositories can't hold up any project's answers or costs.
             for (const projectKey of catalog.approved) {

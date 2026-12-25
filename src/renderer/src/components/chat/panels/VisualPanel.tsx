@@ -1,14 +1,16 @@
 import { translate } from '@/i18n/i18n'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ChatTurnEnvContext } from '../../native-chat/chat-turn-env-context'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { PanelLinkOpener } from './panel-link-opening'
 import type { WorkspaceImage } from './view-render/view-runtime'
 import { VisualItemCard } from './VisualItemCard'
-import { latestVisualsNewestFirst } from './visual-spec-source'
+import { latestVisualsNewestFirst } from '../../../../../shared/view-spec/visual-item-spec'
+import { visualItemTitle } from '../../../../../shared/view-spec/visual-item-title'
 import './panels.css'
 
 export type VisualPanelProps = {
@@ -36,6 +38,7 @@ export function VisualPanel({
   onOpenLink,
   readWorkspaceImage
 }: VisualPanelProps) {
+  const viewReplies = useContext(ChatTurnEnvContext)?.viewReplies
   const visuals = latestVisualsNewestFirst(items)
   const [picked, setPicked] = useState<string | null>(null)
   const [seenOpenViewId, setSeenOpenViewId] = useState(openViewId)
@@ -89,7 +92,7 @@ export function VisualPanel({
                   onClick={() => setPicked(item.body.viewId)}
                 >
                   <span className="native-chat-panel-clip">
-                    {item.body.title ?? item.body.viewId}
+                    {visualItemTitle(item.body) ?? item.body.viewId}
                   </span>
                   {item.body.closed === true && (
                     <Badge variant="outline">
@@ -102,7 +105,7 @@ export function VisualPanel({
           </ul>
           <div className="native-chat-panel-visual-body">
             <VisualItemCard
-              key={`${selected.body.viewId}:${selected.revision}`}
+              key={selected.body.viewId}
               item={selected}
               sessionId={sessionId}
               target={target}
@@ -111,6 +114,7 @@ export function VisualPanel({
               worktreeId={worktreeId}
               onOpenLink={onOpenLink}
               readWorkspaceImage={readWorkspaceImage}
+              {...(viewReplies ? { viewReplies } : {})}
             />
           </div>
         </>

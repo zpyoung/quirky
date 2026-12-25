@@ -225,7 +225,8 @@ async function setup() {
   const start = () =>
     preparePlugin(plugin, [
       ...manifest.contributes.commands.map((command) => command.id),
-      ...(manifest.contributes.provides ?? []).map((provided) => provided.handler)
+      ...(manifest.contributes.provides ?? []).map((provided) => provided.handler),
+      ...(manifest.contributes.liveResources ?? []).map((resource) => resource.handler)
     ])
   let invoke = await start()
   const call = async (name: string, input: Record<string, unknown>) =>

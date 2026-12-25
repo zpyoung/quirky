@@ -35,6 +35,7 @@ import {
   getProjectGroupHeaderPaddingLeft,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
+import { ViewSectionHeaderMenu, ViewSectionNote } from './ViewSectionHeader'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import {
@@ -207,7 +208,11 @@ export function renderWorktreeSectionHeaderRow(args: {
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
     row.count > 0 &&
-    (isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader)
+    (isRepoHeader ||
+      isProjectGroupHeader ||
+      headerWorkspaceStatus !== null ||
+      isPinnedHeader ||
+      row.viewSection !== undefined)
   return (
     <div
       key={vItem.key}
@@ -377,6 +382,9 @@ export function renderWorktreeSectionHeaderRow(args: {
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
+                {row.viewSection ? (
+                  <ViewSectionNote viewSection={row.viewSection} count={row.count} />
+                ) : null}
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
@@ -411,6 +419,10 @@ export function renderWorktreeSectionHeaderRow(args: {
                   className={cn('size-3.5 transition-transform', isHeaderCollapsed && '-rotate-90')}
                 />
               </div>
+            ) : null}
+
+            {row.viewSection ? (
+              <ViewSectionHeaderMenu viewSection={row.viewSection} label={label} />
             ) : null}
 
             {isProjectGroupHeader && !row.repo && projectGroupIdForHeader ? (

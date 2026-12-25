@@ -9,6 +9,7 @@ import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
+import type { SidebarViewSection } from '../../../../../../shared/sidebar-list/view-section-rows'
 import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
@@ -39,6 +40,7 @@ export type SidebarListModelArgs = {
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo']
   prCache: AppState['prCache'] | null
   agentSendTargetWorktreeId: string | null
+  viewSections: readonly SidebarViewSection[]
 }
 
 /** The rows WorktreeList renders and what its reveal, selection and cards read beside them. */

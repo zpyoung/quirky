@@ -1,6 +1,12 @@
 import { translate } from '@/i18n/i18n'
 import type { ReactNode } from 'react'
-import { asItems, asNumber, asString, oneOf, type NodeProps } from './view-prop-readers'
+import {
+  asItems,
+  asNumber,
+  asString,
+  oneOf,
+  type NodeProps
+} from '../../../../../../shared/view-spec/view-prop-readers'
 
 const GLYPH_KINDS = ['box', 'ellipse', 'line', 'arrow', 'text'] as const
 

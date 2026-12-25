@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { useHostSupportsViewSections } from '@/store/slices/ui/ui-update-host-compat'
 import { cn } from '@/lib/utils'
 import {
   ALL_WORKSPACE_VIEW_ID,
@@ -23,9 +24,11 @@ import { ProjectGroupNameDialog } from '../ProjectGroupNameDialog'
 import { useWindowWorkspaceView } from './workspace-view-state'
 import {
   deleteSavedView,
+  removeViewSection,
   renameSavedView,
   setNeedsYouTabHidden,
   setSavedViewStarred,
+  showSavedViewAsSection,
   switchWorkspaceView
 } from './workspace-view-actions'
 
@@ -88,6 +91,10 @@ function ViewsOverflowMenu({
   activeSaved: SavedWorkspaceView | null
 }): React.JSX.Element {
   const [renaming, setRenaming] = useState(false)
+  const hostSupportsViewSections = useHostSupportsViewSections()
+  const shownAsSection = useAppStore((s) =>
+    s.workspaceViewSections.some((section) => section.viewId === activeSaved?.id)
+  )
   return (
     <>
       <DropdownMenu>
@@ -151,6 +158,25 @@ function ViewsOverflowMenu({
                     )
                   : translate('auto.components.sidebar.WorkspaceViewTabs.star', 'Show as a tab')}
               </DropdownMenuItem>
+              {hostSupportsViewSections ? (
+                <DropdownMenuItem
+                  onSelect={() =>
+                    shownAsSection
+                      ? removeViewSection(activeSaved.id)
+                      : showSavedViewAsSection(activeSaved.id)
+                  }
+                >
+                  {shownAsSection
+                    ? translate(
+                        'auto.components.sidebar.WorkspaceViewTabs.removeSection',
+                        'Remove section from All'
+                      )
+                    : translate(
+                        'auto.components.sidebar.WorkspaceViewTabs.showAsSection',
+                        'Show as a section on All'
+                      )}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 variant="destructive"
                 onSelect={() => deleteSavedView(activeSaved.id)}

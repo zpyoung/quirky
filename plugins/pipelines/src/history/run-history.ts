@@ -7,6 +7,9 @@ import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { redactDiagnostic, rollupUsageCosts, type StageSessionUse } from './usage-cost-rollup'
 import { UsageSampleStore, type RunCosts } from './usage-sample-store'
 
+/** Checks, sessions and decisions in one page of a stage. */
+export const STAGE_PAGE_SIZE = 50
+
 type RunRow = {
   project_key: string
   run_id: string
@@ -236,7 +239,15 @@ export class RunHistoryStore {
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(projectKey: string, runId: string, recordLimit = 50): RunDetail | null {
+  /**
+   * A stage shows its `newest` checks, sessions and decisions, or one `page` of them. Pages count
+   * from zero, oldest first.
+   */
+  getRunDetail(
+    projectKey: string,
+    runId: string,
+    { page, newest = STAGE_PAGE_SIZE }: { page?: number; newest?: number } = {}
+  ): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -262,6 +273,11 @@ export class RunHistoryStore {
       )
       .all(projectKey, runId) as StageHistoryRow[]
 
+    const gatePage = page ?? 0
+    const pageOf = <T>(items: T[]) =>
+      page === undefined
+        ? items.slice(-newest)
+        : items.slice(page * STAGE_PAGE_SIZE, (page + 1) * STAGE_PAGE_SIZE)
     const stages: RunStageDetail[] = stageRows.map((s) => {
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
         ...sess,
@@ -282,11 +298,11 @@ export class RunHistoryStore {
         openedAt: s.opened_at,
         finishedAt: s.finished_at,
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
-        gates: gates.slice(0, 100),
-        moreGates: gates.length > 100,
-        checks: checks.slice(-recordLimit),
-        sessions: sessions.slice(-recordLimit),
-        decisions: decisions.slice(-recordLimit)
+        gates: gates.slice(gatePage * 100, (gatePage + 1) * 100),
+        moreGates: gates.length > (gatePage + 1) * 100,
+        checks: pageOf(checks),
+        sessions: pageOf(sessions),
+        decisions: pageOf(decisions)
       }
     })
 

@@ -294,6 +294,14 @@ describeBundling('the app bundle', () => {
     }
   }, 120_000)
 
+  it('ships Zod with its English messages only', async () => {
+    const sources = allScriptSource(await readAppBundle())
+    expect(sources.some((source) => source.includes('Invalid input: expected'))).toBe(true)
+    for (const source of sources) {
+      expect(source).not.toContain('merkkijonon')
+    }
+  }, 120_000)
+
   it("ships react-native-web's hairline at one device pixel, whichever of its builds resolves", async () => {
     const sources = allScriptSource(await readAppBundle())
     // Minified, so the assignment reads `<name>.hairlineWidth=`; RNW's own value is the literal 1.

@@ -2,6 +2,7 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import {
   PINNED_GROUP_KEY,
+  isViewSectionKey,
   getWorktreeLineageGroupKey
 } from '../../../../../../shared/sidebar-list/group-keys'
 import { getRenderRowKey } from '../listing/render-row'
@@ -58,9 +59,10 @@ export function shouldUseHeaderTopSpacing(args: {
   firstHeaderIndex: number
 }): boolean {
   const previousRenderRow = args.rows[args.index - 1]
-  const followsCollapsedPinnedHeader =
-    previousRenderRow?.type === 'header' && previousRenderRow.key === PINNED_GROUP_KEY
-  return args.index !== args.firstHeaderIndex && !followsCollapsedPinnedHeader
+  const followsBareOverlayHeader =
+    previousRenderRow?.type === 'header' &&
+    (previousRenderRow.key === PINNED_GROUP_KEY || isViewSectionKey(previousRenderRow.key))
+  return args.index !== args.firstHeaderIndex && !followsBareOverlayHeader
 }
 
 export function estimateRenderRowSize(

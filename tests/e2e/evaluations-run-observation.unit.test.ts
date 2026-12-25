@@ -114,7 +114,8 @@ async function setup() {
   const pipelinesManifest = discovered('pipelines', []).manifest.contributes
   const pipelinesInvoke = await preparePlugin(pipelines, [
     ...pipelinesManifest.commands.map(({ id }) => id),
-    ...(pipelinesManifest.provides ?? []).map(({ handler }) => handler)
+    ...(pipelinesManifest.provides ?? []).map(({ handler }) => handler),
+    ...(pipelinesManifest.liveResources ?? []).map(({ handler }) => handler)
   ])
   const evaluationsInvoke = await preparePlugin(
     evaluations,

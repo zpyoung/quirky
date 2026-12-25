@@ -6,6 +6,7 @@ import type {
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatus } from '../../workspace-status'
+import { isViewSectionKey } from '../../../../../../shared/sidebar-list/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getVirtualRowTransform,
@@ -225,7 +226,7 @@ export function renderWorktreeVirtualRow(
   }
 
   const itemWorkspaceStatus =
-    ctx.groupBy === 'workspace-status'
+    ctx.groupBy === 'workspace-status' && !isViewSectionKey(row.sectionKey)
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
   const itemPreviewOffset =

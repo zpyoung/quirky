@@ -6,6 +6,7 @@ import {
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
   PAGE_STORAGE_EXACT_KEYS,
+  PAGE_STORAGE_LATER_KEYS,
   PAGE_STORAGE_MAX_ENTRIES,
   PAGE_STORAGE_MAX_KEY_CHARS,
   PAGE_STORAGE_MAX_VALUE_CHARS
@@ -51,7 +52,11 @@ describe('the keys a page may read and write', () => {
 
   it('names what the shell reads out of the app store for a route with no workspace', () => {
     const keys = pageStorageKeysForRoute('host-1', HOST_ROUTE)
-    expect(keys).toEqual([...PAGE_STORAGE_EXACT_KEYS, 'quirky:pins:host-1'])
+    expect(keys).toEqual([
+      ...PAGE_STORAGE_EXACT_KEYS,
+      ...PAGE_STORAGE_LATER_KEYS,
+      'quirky:pins:host-1'
+    ])
     for (const key of keys) {
       expect(isPageStorageKey(key), key).toBe(true)
     }

@@ -17,6 +17,10 @@ import {
 } from '../../../src/shared/agent-launch-runtime-capability'
 import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-agent-data'
+import {
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
+  AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-view-reply-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
 import { ASK_SURFACE_CLIENT_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import {
@@ -28,7 +32,10 @@ import {
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   PLUGIN_AGENTS_RUNTIME_CAPABILITY
 } from '../../../src/shared/structured-agent-session-surface-capabilities'
-import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from './mobile-runtime-client-capabilities'
+import {
+  MOBILE_RUNTIME_CLIENT_CAPABILITIES,
+  mobileRuntimeClientCapabilityUpdateParams
+} from './mobile-runtime-client-capabilities'
 
 /** Mirrors the host's `parseRuntimeClientCapabilities`, which returns an EMPTY list — silently
  *  dropping every capability, not just the excess — when the array is longer than this or any
@@ -87,6 +94,16 @@ describe('mobile runtime client capabilities', () => {
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY)
   })
 
+  it('draws a decision card with its controls, and claims no host capability', () => {
+    // Why: without it the host sends every decision as a read-only summary.
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(
+      AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+    )
+    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
+    )
+  })
+
   it('reads an options report with no model', () => {
     // Why: without it the host refuses `agentSession.options` for OMP and model-less chats at rest.
     expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES).toContain(
@@ -119,8 +136,10 @@ describe('mobile runtime client capabilities', () => {
   })
 
   it('stays inside the bounds the host parses, which fail closed to no capabilities at all', () => {
-    expect(MOBILE_RUNTIME_CLIENT_CAPABILITIES.length).toBeLessThanOrEqual(HOST_CAPABILITY_LIMIT)
-    for (const capability of MOBILE_RUNTIME_CLIENT_CAPABILITIES) {
+    // With client-hosted rows on, the phone sends one more than the constant holds.
+    const { clientCapabilities: longest } = mobileRuntimeClientCapabilityUpdateParams(true)
+    expect(longest.length).toBeLessThanOrEqual(HOST_CAPABILITY_LIMIT)
+    for (const capability of longest) {
       expect(capability.length).toBeGreaterThan(0)
       expect(capability.length).toBeLessThanOrEqual(HOST_CAPABILITY_NAME_LIMIT)
     }

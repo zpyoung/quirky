@@ -9,7 +9,11 @@ import {
   MERCURY_SPEND_HEADERS,
   type MercuryAttribution
 } from '../mercury/mercury-spend-attribution'
-import type { MercuryCallKind, MercurySpendTrigger } from '../mercury/mercury-spend-ledger'
+import type {
+  MercuryAttemptRecord,
+  MercuryCallKind,
+  MercurySpendTrigger
+} from '../mercury/mercury-spend-ledger'
 import {
   piDurableSpendKey,
   type PiDurableModelAccess,
@@ -279,6 +283,16 @@ export class PiDurableModelRequests {
     }
   }
 
+  /** The relay reports a call from a stream callback, where a throw would end the app. */
+  private spent(attempt: string): MercuryAttemptRecord | null {
+    try {
+      return this.provider?.ledger.attempt(attempt) ?? null
+    } catch (error) {
+      this.deps.onRecordFailed(error)
+      return null
+    }
+  }
+
   private ended(id: string, call: Readonly<MercuryRouteCall>): void {
     const { attemptId: attempt } = call
     const outcome = piDurableCallOutcome(call, id)
@@ -287,7 +301,7 @@ export class PiDurableModelRequests {
       this.last.outcome = outcome
     }
     // A refused repeat has the id of the attempt that was charged, and spent nothing itself.
-    const spent = call.spendRefusal ? null : (this.provider?.ledger.attempt(attempt) ?? null)
+    const spent = call.spendRefusal ? null : this.spent(attempt)
     this.record({
       event: 'ended',
       attempt,

@@ -1,24 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
 import {
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,
   TRAJECTORY_CAPABILITIES
 } from '../../../src/packages/plugin-sdk/trajectory.js'
+import {
+  eventPosition,
+  receipt,
+  settleDelivery
+} from '../../../src/packages/plugin-sdk/trajectory-delivery.js'
 import { inScope, literal, matchesFromRows, patternQuery } from './pattern-query.mjs'
 import { eventRow } from './stored-event-row.mjs'
 import { sortMatches } from './trajectory-pattern-matcher.mjs'
 
-const receipt = (status, id, reason = null) => ({ status, id, reason })
 const keyOf = ({ project, host }, id) => JSON.stringify([project, host, id])
-
-function factOf({ source: _source, observedAt: _observedAt, provenance: _provenance, ...fact }) {
-  return canonicalJson(fact)
-}
-
-function delivered({ scope, source }) {
-  return { ...scope, source: source.id, epoch: source.epoch, sequence: source.sequence }
-}
 
 /**
  * The contract's consumer over one engine. Receipts and query texts are shared, so the engines
@@ -67,22 +62,16 @@ export async function openStoredTrajectory(engine) {
     }
     const { event } = read
     const key = keyOf(event.scope, event.id)
-    const current = held.get(key)
-    sequences.push(delivered(event))
-    if (!current || event.revision > current.revision) {
+    sequences.push(eventPosition(event))
+    const settled = settleDelivery(held.get(key) ?? null, event)
+    if (settled.status === 'accepted' || settled.status === 'revised') {
       position += 1
       held.set(key, event)
       staged.set(key, eventRow(event, position))
-      return receipt(current ? 'revised' : 'accepted', event.id)
+    } else if (settled.reason === 'revision_conflict') {
+      counts.conflicts += 1
     }
-    if (event.revision < current.revision) {
-      return receipt('superseded', event.id)
-    }
-    if (factOf(event) === factOf(current)) {
-      return receipt('duplicate', event.id)
-    }
-    counts.conflicts += 1
-    return receipt('rejected', event.id, 'revision_conflict')
+    return settled
   }
 
   function reader(grant) {
