@@ -1,4 +1,8 @@
-import { oneOffPipelineBlock, oneOffPipelineBlockReason } from './pipeline-selection'
+import {
+  NEW_WORKSTREAM_PIPELINE_REASON,
+  oneOffPipelineBlock,
+  oneOffPipelineBlockReason
+} from './pipeline-selection'
 import type { PipelineLibraryEntry } from './pipeline-selection'
 import {
   WORKFLOW_END_STEP,
@@ -131,6 +135,16 @@ function pipelineProblems(
   if (step.pipeline === undefined) {
     return []
   }
+  if (step.action === 'new_workstream') {
+    return [
+      {
+        code: 'pipeline_invalid',
+        message: NEW_WORKSTREAM_PIPELINE_REASON,
+        stepId,
+        field: 'pipeline'
+      }
+    ]
+  }
   const entry = context.pipelines.find((candidate) => candidate.id === step.pipeline)
   if (!entry) {
     return [
@@ -142,10 +156,7 @@ function pipelineProblems(
       }
     ]
   }
-  const block = oneOffPipelineBlock(
-    entry,
-    context.isFolderProject && step.action === 'worktree_run'
-  )
+  const block = oneOffPipelineBlock(entry, context.isFolderProject)
   if (block === null) {
     return []
   }

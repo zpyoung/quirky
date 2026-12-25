@@ -128,6 +128,63 @@ describe('prepare, then pin', () => {
   })
 })
 
+it("plans a new workstream without the issue kind's default pipeline", async () => {
+  const h = workflowHarness({ bind: false })
+  const uid = h.saveWorkflow(
+    hotBugs({ steps: { fix: { type: 'action', action: 'new_workstream', done: 'end' } } })
+  )
+  const issue = await h.fileIssue('Lock leak', { priority: 'urgent' })
+  const { plan, pipeline } = await preparePlan(h.ctx, {
+    issueUid: issue.uid,
+    workflowUid: uid,
+    workflowRev: 1,
+    stepId: 'fix',
+    runId: null
+  })
+
+  expect(pipeline).toBeNull()
+  expect(plan).toMatchObject({
+    pipelineId: null,
+    summary: 'New workstream · no pipeline · quirky/main · claude orchestrator'
+  })
+})
+
+describe('no base branch from the step or the host', () => {
+  async function runWithoutBase(action: 'worktree_run' | 'new_workstream') {
+    const h = workflowHarness()
+    h.ports.planning.baseRefFor = async () => null
+    h.saveWorkflow(hotBugs({ steps: { fix: { type: 'action', action, done: 'end' } } }))
+    await h.fileIssue('Lock leak', { priority: 'urgent' })
+    await h.settle()
+    return { h, run: h.onlyRun() }
+  }
+
+  it('leaves the base of a new workstream to the host', async () => {
+    const { h, run } = await runWithoutBase('new_workstream')
+    expect(run.offer?.plan?.summary).toBe(
+      'New workstream · no pipeline · quirky (default branch) · claude orchestrator'
+    )
+
+    await h.approve(run.id)
+
+    expect(h.detail(run.id).state).toBe('active')
+    expect(h.launchers.newWorkstream.plans).toMatchObject([
+      { repoId: 'repo-quirky', baseRef: null }
+    ])
+  })
+
+  it('fails a worktree run before asking for approval', async () => {
+    const { h, run } = await runWithoutBase('worktree_run')
+
+    expect(run).toMatchObject({
+      state: 'failed',
+      offer: null,
+      failure: { reason: "Worktree runs aren't supported for Git projects yet" }
+    })
+    expect(h.launchers.worktreeRun.launched).toEqual([])
+  })
+})
+
 describe('starting runs by hand', () => {
   async function twoIssues() {
     const h = workflowHarness()

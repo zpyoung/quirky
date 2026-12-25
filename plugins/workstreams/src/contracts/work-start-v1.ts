@@ -126,22 +126,27 @@ export const workflowOriginSchema = z.strictObject({
 export const workflowPlanSchema = z.object({
   action: z.enum(['new_workstream', 'feed_workstream']),
   workstreamId: z.string().min(1).max(128).nullable().optional(),
-  orchestratorAgent: z.string().min(1).max(64).optional(),
+  orchestratorAgent: z.string().min(1).max(64).nullable().optional(),
   orchestratorModel: z.string().min(1).max(128).nullable().optional(),
-  repoId: z.string().min(1).max(256).optional(),
-  baseRef: z.string().min(1).max(256).optional()
+  repoId: z.string().min(1).max(256).nullable().optional(),
+  baseRef: z.string().min(1).max(256).nullable().optional()
 })
 
 export const workflowsLaunchParamsSchema = z.strictObject({
   operationId: token,
   origin: workflowOriginSchema,
   plan: workflowPlanSchema,
-  intent: z.strictObject({
-    title: z.string().min(1).max(256),
+  // Earlier Issues releases add worktree names, titles over the limit, nulls and a definition.
+  intent: z.object({
+    title: z
+      .string()
+      .min(1)
+      .transform((title) => title.slice(0, 180)),
     description: z.string().max(4000).optional()
   }),
   brief: z.string().min(1).max(4000),
-  tracker: trackerRefSchema
+  tracker: trackerRefSchema,
+  definition: z.unknown().optional()
 })
 
 export const workflowsResumeParamsSchema = z.strictObject({
