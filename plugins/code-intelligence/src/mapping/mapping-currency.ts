@@ -1,6 +1,6 @@
 import { functionsIn, isMoreThanChance, localName, nameOf } from '../behavior/function-matching'
 import type { FlowNode } from '../flow/indexed-modules'
-import { codeOf, rangeOf, unnumbered, type IndexedCode } from './indexed-code'
+import { codeOf, placeOf, unnumbered, type IndexedCode } from './indexed-code'
 import { haveSameName, testsIn } from './indexed-tests'
 import {
   EVIDENCE_VERSION,
@@ -150,12 +150,7 @@ function viewOf(one: Alternative, found: Found | null): AlternativeView {
         : 'path' in one.to
           ? { path: one.to.path, symbol: one.to.symbol }
           : { name: one.to.name },
-    now: node && {
-      path: node.module.path,
-      symbol: nameOf(node),
-      range: rangeOf(node),
-      contentDigest: node.module.contentDigest
-    }
+    now: node && placeOf(node)
   }
 }
 
@@ -255,7 +250,7 @@ export function evaluate(
 }
 
 /** The links that can close a gap: they name one, and what a person confirmed still holds. */
-export function closersIn(links: readonly EvaluatedLink[]): StoredMapping[] {
+function closersIn(links: readonly EvaluatedLink[]): StoredMapping[] {
   return links.flatMap(({ mapping, status }) =>
     mapping.replaces !== null && status.status === 'confirmed' ? [mapping] : []
   )
@@ -271,21 +266,46 @@ function closerOf(
   return closer?.linkId ?? null
 }
 
+/** What the links of one objective say about each other. */
+export type OtherLinks = {
+  closers: readonly StoredMapping[]
+  counted: ReadonlyMap<string, EvaluatedLink>
+  /** What counts instead once the counted version is rejected. */
+  successors: ReadonlyMap<string, EvaluatedLink>
+}
+
+export function otherLinks(links: readonly EvaluatedLink[]): OtherLinks {
+  const counted = countedVersions(links)
+  const others = links.filter(
+    ({ mapping }) => counted.get(versionPlace(mapping))?.mapping.id !== mapping.id
+  )
+  return { closers: closersIn(links), counted, successors: countedVersions(others) }
+}
+
 export function linkView(
   { mapping, status, notices, alternatives }: EvaluatedLink,
-  closers: readonly StoredMapping[]
+  { closers, counted, successors }: OtherLinks
 ): LinkView {
+  const place = versionPlace(mapping)
+  const current = counted.get(place)?.mapping
+  const counts = current?.id === mapping.id
+  const successor = counts ? successors.get(place)?.mapping : undefined
+  const endsRule =
+    mapping.decision === 'proposed' && mapping.expects === null && Boolean(current?.expects)
   return {
     linkId: mapping.linkId,
     mappingId: mapping.id,
     revision: mapping.revision,
     kind: mapping.kind,
     ...status,
-    notices,
+    notices: endsRule ? [...notices, 'rule_left_out'] : notices,
     alternatives,
     choice: mapping.choice,
     rationale: mapping.rationale,
     confidence: mapping.confidence,
+    expects: mapping.expects,
+    counts,
+    successor: successor ? { decidedAt: successor.decidedAt, expects: successor.expects } : null,
     proposer: mapping.proposer,
     decidedOn: mapping.decidedOn,
     rejectionReason: mapping.decision === 'rejected' ? mapping.rejectionReason : null,
@@ -298,12 +318,27 @@ export function linkView(
   }
 }
 
-/** Links that still say something: a newer version that holds makes older ones of its link history. */
+/** One link can lead to the same place in two worktrees, and each has versions of its own. */
+const versionPlace = ({ linkId, workspaceId }: StoredMapping) => `${linkId} ${workspaceId}`
+
+/**
+ * For each link in each workspace, the confirmed version that holds, or else the last one confirmed.
+ * Among several, the last decision counts, also when a person went back to an older version.
+ */
+export function countedVersions(links: readonly EvaluatedLink[]): Map<string, EvaluatedLink> {
+  const confirmed = links
+    .filter(({ mapping }) => mapping.decision === 'confirmed')
+    .toSorted((a, b) => (a.mapping.decidedAt ?? 0) - (b.mapping.decidedAt ?? 0))
+  const held = confirmed.filter(({ status }) => isHeld(status))
+  return new Map([...confirmed, ...held].map((link) => [versionPlace(link.mapping), link]))
+}
+
+/** Links that still say something: the version that holds makes the others of its link history. */
 function standingLinks(links: readonly EvaluatedLink[]): EvaluatedLink[] {
   const closers = closersIn(links)
   const held = new Map(
-    links
-      .filter(({ mapping, status }) => mapping.decision === 'confirmed' && isHeld(status))
+    [...countedVersions(links).values()]
+      .filter(({ status }) => isHeld(status))
       .map(({ mapping }) => [mapping.linkId, mapping.id])
   )
   return links.filter(({ mapping }) => {

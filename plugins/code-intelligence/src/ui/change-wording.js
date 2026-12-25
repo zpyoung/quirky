@@ -114,11 +114,13 @@ function sideFacts(side, other, t) {
   return (telling.length > 0 ? telling : facts).map(([, text]) => text).join('. ')
 }
 
+export const changeName = (kind, t) => t(KINDS[kind])
+
 function changeText({ change }, t) {
   const { kind, path, symbol, materiality, unknowns, unknownsOmitted } = change
   const unclear = unknowns.length + unknownsOmitted
   return {
-    name: t(KINDS[kind]),
+    name: changeName(kind, t),
     about: [
       ...(symbol === null ? [] : [symbol]),
       path,

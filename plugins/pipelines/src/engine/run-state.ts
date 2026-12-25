@@ -186,6 +186,8 @@ export type StageDecisionRecord = {
   gone?: string[]
   /** Replaces an answer of yours that could not be applied, so only you may answer it. */
   ownerOnly?: boolean
+  /** The start the card names, unless it is the stage's own and may be sent again. */
+  startAsked?: StartAsked
   /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
   staleMembers?: string[]
   /** The answer was refused because the work had changed; it covers nothing. */
@@ -215,7 +217,16 @@ export type StageDecisionFiling = {
     covers?: string[]
     gone?: string[]
     ownerOnly?: boolean
+    startAsked?: StartAsked
   }
+}
+
+/** An unconfirmed start that a card asks the owner about. It can be an earlier stage's. */
+export type StartAsked = {
+  stageId: string
+  launch: string
+  /** Its exact copies can't be used any more, so its text goes once the owner is asked. */
+  copiesRefused?: true
 }
 
 /** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
@@ -350,6 +361,8 @@ export type GivenUpStart = {
   launch: string
   /** The owner's card said that its agent may have to be closed by hand. */
   ownerTold?: true
+  /** How often its exact copies could not be confirmed, so it was not asked for. */
+  copyTries?: number
   /** The commit that sets this drops the start, so it is never saved. */
   settled?: true
 }

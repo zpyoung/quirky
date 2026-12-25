@@ -266,6 +266,26 @@ export function advanceStage(
   )
 }
 
+/** What the newest agent, or an earlier one, sends with the IDs that its own brief gave it. */
+export function reportFromBrief(
+  host: PluginRecoveryHost,
+  { projectKey, caller }: WorkTarget,
+  name: 'stage_advance' | 'stage_verdict',
+  report: object = {},
+  agent = host.agents.started.length - 1
+): Promise<unknown> {
+  const named = (id: string) =>
+    new RegExp(`"${id}":"([^"]+)"`).exec(host.agents.started[agent]?.prompt ?? '')?.[1]
+  const { runId, currentStageId: stageId } = onlyRun(host, projectKey)
+  const input = { runId, stageId, launch: named('launch'), handoffId: named('handoffId') }
+  return host.invoke(
+    'pipelines',
+    'tools.dispatch',
+    { method: 'call', projectKey, name, input: { ...input, ...report } },
+    caller
+  )
+}
+
 /** A one-off run waiting on its first stage's owner card. */
 export async function gatedOneOff(
   host: PluginRecoveryHost,

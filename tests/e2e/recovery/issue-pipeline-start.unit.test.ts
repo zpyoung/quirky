@@ -1,6 +1,8 @@
+import { asSavedData } from '@quirky/plugin-sdk/handoff'
 import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { approvedCatalog } from '../../../src/main/plugins/plugin-project-scopes'
+import { saveExactCopy } from './exact-copy'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
   changeDefinition,
@@ -141,6 +143,22 @@ it('runs the reviewed version of a pipeline saved while the workspace is taken',
     definitionDigest: approved.digest
   })
   expect(JSON.stringify(onlyRun(host, LOCAL_WORKTREE.projectKey))).not.toContain('UNREVIEWED')
+})
+
+it('gives the first agent a copy that the reviewed pipeline requires', async () => {
+  const host = await openHost()
+  const text = 'Keep the limit at 40.\nAsk before raising it.'
+  await createPipeline(host, LOCAL_WORKTREE.projectKey)
+  const { ref } = await saveExactCopy(host, LOCAL_WORKTREE, { kind: 'snippet', text })
+  changeDefinition(host, LOCAL_WORKTREE, ({ stages: [first] }) => {
+    first!.handoff = { policy: 'clean', resources: [{ ...ref, required: true }] }
+  })
+  const { approve } = await reviewStart(host, LOCAL_WORKTREE, await fileIssue(host, LOCAL_WORKTREE))
+
+  expect(await approve()).toMatchObject({ status: 'applied' })
+  expect(host.agents.started.map(({ prompt }) => prompt)).toEqual([
+    expect.stringContaining(asSavedData(text))
+  ])
 })
 
 it('settles an unconfirmed start after its worktree is removed', async () => {

@@ -217,6 +217,7 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
   switch (method) {
     case 'approvedRequirements.list':
     case 'approvedRequirements.read':
+    case 'approvedRequirements.verdicts':
       return method
     default:
       return null

@@ -1,11 +1,6 @@
 import { HEIMDALL_CHANNELS } from '../../../../../shared/fork-heimdall/api'
 import type { WatcherTarget } from '../../../../../shared/fork-heimdall/fleet-types'
-import type { WatcherEnrollment } from '../../../../../shared/fork-heimdall/watcher-types'
-import {
-  ObjectiveEnrollmentPayloadSchema,
-  type ObjectiveEnrollmentPayload
-} from '../../../../../shared/fork-heimdall-objective/contract-types'
-import { activeObjectiveRevision } from '../../../../../shared/fork-heimdall-objective/decision-context'
+import { ObjectiveEnrollmentPayloadSchema } from '../../../../../shared/fork-heimdall-objective/contract-types'
 import {
   ObjectiveRequirementProposalRequestSchema,
   ObjectiveRequirementsRequestSchema,
@@ -18,8 +13,12 @@ import type {
 } from '../../../../../shared/fork-heimdall-objective/requirement-contract'
 import type { RequirementEvidenceView } from '../../../../../shared/fork-heimdall-objective/requirement-evidence'
 import type { RequirementReferences } from '../../../../../shared/fork-heimdall-objective/requirement-references'
+import {
+  judgeLiveRequirements,
+  objectiveTreeReads
+} from '../../../../fork-heimdall-objective/live-requirement-verification'
 import { projectRequirementEvidence } from '../../../../fork-heimdall-objective/requirement-evidence-projection'
-import { assessRequirementVerification } from '../../../../fork-heimdall-objective/requirement-verification-assessment'
+import type { RequirementFiles } from '../../../../fork-heimdall-objective/requirement-files'
 import { resolveObjectiveWorkspaceTarget } from '../../../../fork-heimdall-objective/workspace-target'
 import {
   heimdallMailboxAddressForRun,
@@ -50,62 +49,79 @@ async function localObjective(runtime: QuirkyRuntimeService, watcherId: string) 
   return {
     enrollment,
     contract: ObjectiveEnrollmentPayloadSchema.parse(enrollment.kindPayload),
-    requirements: requireHeimdallObjectiveStore(runtime).requirements
+    objectiveStore: requireHeimdallObjectiveStore(runtime)
   }
 }
 
+type LocalObjective = Awaited<ReturnType<typeof localObjective>>
+
+/** Reads the files before everything they are judged by, so nothing that lands meanwhile is missed. */
 async function readLocalRequirements(
   runtime: QuirkyRuntimeService,
-  { target, filter, include, evidenceId }: ObjectiveRequirementsRequest
+  request: ObjectiveRequirementsRequest
 ): Promise<ObjectiveRequirementsResult> {
-  const { enrollment, contract, requirements } = await localObjective(runtime, target.watcherId)
-  const status = requirements.state(target.watcherId, contract)?.status ?? 'not-tracked'
-  const references =
-    status === 'approved'
-      ? requirements.references(
-          target.watcherId,
-          {
-            intent: include.includes('intent'),
-            sources: include.includes('source') ? 'all' : []
-          },
-          filter
-        )
-      : null
+  const { watcherId } = request.target
+  const wantsVerification = request.include.includes('verification')
+  let objective = await localObjective(runtime, watcherId)
+  let files: RequirementFiles | null = null
+  const { enrollment, objectiveStore } = objective
+  if (
+    wantsVerification &&
+    approvedReferences(objective, request).references?.current &&
+    objectiveStore.requirementVerification.hasVerdicts(watcherId)
+  ) {
+    files = await objectiveTreeReads(objectiveStore).read(watcherId, () =>
+      resolveObjectiveWorkspaceTarget(runtime, enrollment)
+    )
+    objective = await localObjective(runtime, watcherId)
+  }
+  const { status, references } = approvedReferences(objective, request)
   return {
     status,
     references,
-    ...(include.includes('verification')
+    ...(wantsVerification
       ? {
           verification: references?.current
-            ? await readLocalVerification(runtime, enrollment, contract, references, evidenceId)
+            ? localVerification(objective, references, files, request.evidenceId)
             : null
         }
       : {})
   }
 }
 
+function approvedReferences(
+  { enrollment, contract, objectiveStore: { requirements } }: LocalObjective,
+  { filter, include }: ObjectiveRequirementsRequest
+): Pick<ObjectiveRequirementsResult, 'status' | 'references'> {
+  const status = requirements.state(enrollment.watcherId, contract)?.status ?? 'not-tracked'
+  return {
+    status,
+    references:
+      status === 'approved'
+        ? requirements.references(
+            enrollment.watcherId,
+            {
+              intent: include.includes('intent'),
+              sources: include.includes('source') ? 'all' : []
+            },
+            filter
+          )
+        : null
+  }
+}
+
 /** Compares with the workspace now, so an old pass never reads as current. Writes nothing. */
-async function readLocalVerification(
-  runtime: QuirkyRuntimeService,
-  enrollment: WatcherEnrollment,
-  contract: ObjectiveEnrollmentPayload,
+function localVerification(
+  objective: LocalObjective,
   references: RequirementReferences,
+  files: RequirementFiles | null,
   evidenceId: string | undefined
-): Promise<RequirementEvidenceView | null> {
-  const objectiveStore = requireHeimdallObjectiveStore(runtime)
-  const state = await assessRequirementVerification({
-    objectiveStore,
-    enrollment,
-    contract,
-    target: await resolveObjectiveWorkspaceTarget(runtime, enrollment).catch(() => null),
-    planRevisionId:
-      activeObjectiveRevision({ plan: objectiveStore.project(enrollment.watcherId) })?.id ?? null,
-    atMs: Date.now()
-  })
-  return state
+): RequirementEvidenceView | null {
+  const judged = judgeLiveRequirements({ ...objective, files })
+  return judged
     ? projectRequirementEvidence(
-        state,
-        objectiveStore.requirementVerification.verdicts(enrollment.watcherId),
+        judged.state,
+        judged.records,
         new Set(
           references.entries.filter((entry) => entry.state === 'approved').map(({ id }) => id)
         ),
@@ -119,7 +135,7 @@ async function proposeLocalRequirements(
   watcherId: string,
   request: RequirementRequest
 ): Promise<RequirementRequestResult> {
-  const { enrollment, contract, requirements } = await localObjective(runtime, watcherId)
+  const { enrollment, contract, objectiveStore } = await localObjective(runtime, watcherId)
   if (enrollment.terminalAtMs !== null) {
     return {
       status: 'refused',
@@ -127,7 +143,7 @@ async function proposeLocalRequirements(
       detail: 'This objective has ended, so nobody would be asked to approve the change'
     }
   }
-  const result = requirements.request(watcherId, contract, request)
+  const result = objectiveStore.requirements.request(watcherId, contract, request)
   if (result.status !== 'refused' && enrollment.orchestrationRunId) {
     notifyHeimdallMailboxArrival(heimdallMailboxAddressForRun(enrollment.orchestrationRunId))
   }

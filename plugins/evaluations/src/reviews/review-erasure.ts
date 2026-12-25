@@ -2,9 +2,9 @@ import { z } from 'zod'
 import type { EvaluatorVault } from '../dataset/evaluator-vault'
 import type { EvaluationsDb } from '../store/evaluations-db'
 
-const recordingRow = z.object({ rowid: z.number(), review_id: z.string(), recording: z.string() })
+const partRow = z.object({ rowid: z.number(), review_id: z.string(), text: z.string() })
 
-/** Erases what reviews, rulings and recordings quote of a case whose text is being erased. */
+/** Erases what reviews, rulings, recordings and behaviour records quote of a case whose text is being erased. */
 export function eraseReviewsOfCase(
   { db }: EvaluationsDb,
   vault: EvaluatorVault,
@@ -20,16 +20,20 @@ export function eraseReviewsOfCase(
   ]) {
     db.prepare(statement).run(projectKey, projectKey, caseKey)
   }
-  const recordings = db
-    .prepare('SELECT rowid, review_id, recording FROM reviewer_recordings WHERE project_key = ?')
-    .all(projectKey)
-    .map((row) => recordingRow.parse(row))
-  for (const { rowid, review_id: reviewId, recording } of recordings) {
-    const { input } = z
-      .object({ input: z.string() })
-      .parse(JSON.parse(vault.unseal(recording, `${reviewId}/recording`)))
-    if (inputDigests.has(input)) {
-      db.prepare('DELETE FROM reviewer_recordings WHERE rowid = ?').run(rowid)
+  for (const kind of ['recording', 'record']) {
+    const parts = db
+      .prepare(
+        `SELECT rowid, review_id, ${kind} AS text FROM reviewer_${kind}s WHERE project_key = ?`
+      )
+      .all(projectKey)
+      .map((row) => partRow.parse(row))
+    for (const { rowid, review_id: reviewId, text } of parts) {
+      const { input } = z
+        .object({ input: z.string() })
+        .parse(JSON.parse(vault.unseal(text, `${reviewId}/${kind}`)))
+      if (inputDigests.has(input)) {
+        db.prepare(`DELETE FROM reviewer_${kind}s WHERE rowid = ?`).run(rowid)
+      }
     }
   }
 }

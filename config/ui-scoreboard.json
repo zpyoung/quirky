@@ -1724,6 +1724,64 @@
         "tests/e2e/loop-result-comparison.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "exact-copies",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51843015605,
+      "specs": [
+        "tests/e2e/project-resources-frozen-inputs.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts",
+        "tests/e2e/loop-handoff-setup.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-exact-copies",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "requirement-proof",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": [
+        "tests/e2e/system-explorer-proof.spec.ts",
+        "tests/e2e/system-explorer-requirements.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-drift",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": [
+        "tests/e2e/system-explorer-drift.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-record-reviews",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": ["tests/e2e/packaged-evaluations-behavior.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "explorer-approved-scenarios",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51843015605,
+      "specs": [
+        "tests/e2e/system-explorer.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

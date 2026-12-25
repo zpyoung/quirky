@@ -5,7 +5,6 @@ import {
   calls,
   feedback,
   find,
-  itemNamed,
   loadPanel,
   names,
   openPanelOver,
@@ -22,40 +21,23 @@ import {
   UNDO_FILE,
   UNDO_LINES
 } from '../fixtures/mapped-workspace'
+import {
+  click,
+  clickItem,
+  detailOf,
+  hints,
+  openRow,
+  rowOf,
+  rows,
+  section,
+  show
+} from '../fixtures/requirement-rows'
 import { UNDO_WORKSPACE } from '../fixtures/undo-turn-workspace'
 
 const TWINS = { transport: 'electron-ipc', name: 'items:save' }
 
-const section = () => find<HTMLElement>('#requirements')
-const hints = () => find('#requirements .hints').textContent
-const rowOf = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('#requirements .row')].find(({ textContent }) =>
-    textContent.startsWith(name)
-  )!
-const rows = () =>
-  [...document.querySelectorAll('#requirements .row')].map((node) =>
-    [...node.querySelectorAll('.name, .about')].map(({ textContent }) => textContent)
-  )
-const detailOf = (name: string) => rowOf(name).nextElementSibling!.textContent
 const kept = () => document.activeElement?.textContent
 const changes = () => calls('explorer.mapping').map(([, { change }]) => change)
-
-async function click(name: string) {
-  button(name).click()
-  await settled()
-}
-
-async function openRow(name: string) {
-  rowOf(name).click()
-  await settled()
-}
-
-async function show(filter: string) {
-  const select = find<HTMLSelectElement>('#requirements .filter')
-  select.value = filter
-  select.dispatchEvent(new Event('change'))
-  await settled()
-}
 
 function write(text: string) {
   const field = find<HTMLTextAreaElement>('#requirements textarea')
@@ -65,11 +47,6 @@ function write(text: string) {
 
 async function send() {
   find('#requirements form').dispatchEvent(new Event('submit', { cancelable: true }))
-  await settled()
-}
-
-async function clickItem(name: string) {
-  itemNamed(name).dispatchEvent(new MouseEvent('click', { bubbles: true }))
   await settled()
 }
 
@@ -114,7 +91,7 @@ it('lists what was approved without an index, and offers no link it could not ch
       'SC-3 · Keep a later edit on other lines',
       'SC-6 · A file changes while the confirmation is open',
       'SC-13 · A command changed files'
-    ].map((name) => [name, "Not known · This workspace isn't indexed"])
+    ].map((name) => [name, "Not known · This workspace isn't indexed · Not verified"])
   )
   expect(hints()).toContain('Build the index to check them.')
   expect(hints()).toContain('Not known: 6')
@@ -135,7 +112,7 @@ it.each([
   await click('Requirements')
   expect(rows()).toContainEqual([
     'SC-2 · Undo one file',
-    'Unresolved · More than one place fits · Links: 1'
+    'Unresolved · More than one place fits · Not verified · Links: 1'
   ])
   await openRow('SC-2')
   const places = [...document.querySelectorAll<HTMLInputElement>('#requirements [type="radio"]')]
@@ -154,12 +131,25 @@ it.each([
   expect(document.activeElement).toBe(find('#requirements h2'))
 
   await show('all')
-  expect(rows()).toContainEqual(['SC-2 · Undo one file', 'Linked · Links: 1'])
+  expect(rows()).toContainEqual(['SC-2 · Undo one file', 'Linked · Not verified · Links: 1'])
   await openRow('SC-2')
   expect(detailOf('SC-2')).toContain('src/main/ipc/tasks.ts')
   expect(detailOf('SC-2')).toContain('Suggested by an agent')
   expect(detailOf('SC-2')).toContain(`Confirmed in System Explorer ${device}`)
   expect(button('Confirm')).toBeUndefined()
+})
+
+it('warns before somebody confirms a suggestion that ends a rule', async () => {
+  const workspace = mappedWorkspace()
+  await workspace.index()
+  const expects = { rule: 'once', environments: ['ci'] }
+  await workspace.link(UNDO_LINES, { ...ONE_FILE, expects })
+  await workspace.propose(UNDO_LINES, ONE_FILE)
+  await openPanelOver(workspace)
+  await click('Requirements')
+  await show('all')
+  await openRow('SC-2')
+  expect(detailOf('SC-2')).toContain('This version has no rule.')
 })
 
 it('links the selected step and closes a gap, and keeps what is written meanwhile', async () => {

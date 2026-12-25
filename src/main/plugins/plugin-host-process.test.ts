@@ -869,6 +869,12 @@ describe('startPluginWorker', () => {
       },
       { invocationId: 3, method: 'approvedRequirements.list' },
       { eventId: 0, method: 'approvedRequirements.list' },
+      {
+        invocationId: 0,
+        method: 'approvedRequirements.verdicts',
+        params: { projectKey: 'folder:other' }
+      },
+      { eventId: 0, method: 'approvedRequirements.verdicts' },
       { invocationId: 0, method: 'workspaceTabs.find', params: { projectKey: 'folder:other' } },
       { invocationId: 0, method: 'workspaceTabs.open' },
       { invocationId: 0, method: 'workspaceTabs.startTerminal' },

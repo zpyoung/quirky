@@ -58,7 +58,8 @@ CREATE TABLE events (
   reason TEXT
 ) STRICT;
 CREATE INDEX events_mapping ON events(mapping_id, at);
-`
+`,
+  'ALTER TABLE mappings ADD COLUMN expects TEXT;'
 ]
 
 function versionOf(db: DatabaseSync): number {
