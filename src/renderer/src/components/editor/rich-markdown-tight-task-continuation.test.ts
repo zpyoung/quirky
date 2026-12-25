@@ -144,6 +144,11 @@ describe('tab-indented task children', () => {
     ],
     ['a bullet', '- [ ] A\n\t- note', '- [ ] A\n  - note'],
     ['numbered items', '- [ ] A\n\t1. call\n\t2. pay', '- [ ] A\n  1. call\n  2. pay'],
+    [
+      'a task and a fence under a numbered item',
+      '- [ ] A\n\t1. call\n\t\t- [ ] B\n\t\t```make\n\t\tall:\n\t\t\techo hi\n\t\t```\n\t2. pay',
+      '- [ ] A\n  1. call\n     - [ ] B\n     ```make\n     all:\n     \techo hi\n     ```\n  2. pay'
+    ],
     ['a note after a blank line', '- [ ] A\n\n\tSecond', '- [ ] A\n\n  Second'],
     [
       'a nested fence with tabs in its code',
