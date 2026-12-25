@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { RunRecoveryGuard } from '../../plugins/pipelines/src/engine/run-recovery-guard'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
@@ -210,7 +211,7 @@ describe('replacing an approval', () => {
 
     await resumeWaitingStages(
       project,
-      { runs: f.runs, engine: f.engine, scope: f.scope },
+      { runs: f.runs, engine: f.engine, scope: f.scope, guard: new RunRecoveryGuard() },
       Date.now() + 5_000
     )
     expect(f.cards(runId).map((card) => card.state)).toEqual(['settled', 'pending'])

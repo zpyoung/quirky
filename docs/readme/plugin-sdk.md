@@ -2710,6 +2710,24 @@ When the stored and current policies differ, the stricter one wins, and an unkno
 cases with their expected decisions. Run them in each consumer. The host applies the rule to
 job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
 
+## Recovery state
+
+`@quirky/plugin-sdk/recovery-state` is one answer to "why is this run waiting, and what is safe to
+do?". The engine that owns the run builds it, and every surface shows the same one. See the
+[types](../../src/packages/plugin-sdk/recovery-state.d.ts).
+
+- `describeRecoveryState(draft)` adds the English text and keeps the result within
+  `RECOVERY_LIMITS`. `omitted` counts the items it left out.
+- `judgeRecoveryAction(state, { itemId, version, action })` refuses an action read from an item that
+  has since changed or gone. Judge again right before the effect, with nothing awaited between.
+- `recoveryItemsFromChildren(view)` turns a [child tree](#child-work) into items.
+
+Task progress, files and the conversation are separate answers, because each can be lost alone. A
+value nobody could read is `unknown`, and one the engine doesn't keep is `not-tracked`. Neither is
+zero. Items carry references only: never put a prompt, an answer, a command or a diagnostic in one.
+
+`@quirky/plugin-sdk/recovery-state-fixtures` exports states and `RECOVERY_JUDGEMENT_FIXTURES`.
+
 ## Child work
 
 `@quirky/plugin-sdk/child-tasks` is one rule for a run that starts other work: when the run is

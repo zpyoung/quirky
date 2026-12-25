@@ -34,7 +34,10 @@ export async function connectTools(ctx: HandlerContext) {
   const catalog = await list()
   async function call(name: string, input: unknown) {
     if (!catalog.tools.some((tool) => tool.name === name)) {
-      throw new RuntimeClientError('invalid_argument', `Unknown tool ${name} for ${pluginKey}`)
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Unknown tool ${name} for ${pluginKey}. The plugin on this host may be older.`
+      )
     }
     return toolResult.parse(await send({ method: 'call', projectKey, name, input }))
   }

@@ -8,6 +8,7 @@ import { PipelineRunStore } from '../engine/run-store'
 import { createFakeScopePort } from '../engine/scope-port'
 import { findingName, type ReportedFinding } from '../replay/reported-findings'
 import { OneOffCoordinator } from './one-off-coordinator'
+import { RunRecoveryGuard } from '../engine/run-recovery-guard'
 import { resumeWaitingStages } from '../engine/waiting-stage-resume'
 
 function setupOneOff(customGates?: Partial<GateExecutionPorts>) {
@@ -536,7 +537,11 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     }
     const { runId, scopeId } = started.run
     const tick = () =>
-      resumeWaitingStages('project:p1', { runs, engine, scope }, Number.POSITIVE_INFINITY)
+      resumeWaitingStages(
+        'project:p1',
+        { runs, engine, scope, guard: new RunRecoveryGuard() },
+        Number.POSITIVE_INFINITY
+      )
     const advance = () => engine.advanceStage('project:p1', { runId, stageId: 'review' })
     const fail = (finding: ReportedFinding) =>
       engine.recordReviewerVerdict('project:p1', {
@@ -659,7 +664,11 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
       },
       nextBrief: async () => {
         const before = startWorker.mock.calls.length
-        await resumeWaitingStages('project:p1', { runs, engine, scope }, Number.POSITIVE_INFINITY)
+        await resumeWaitingStages(
+          'project:p1',
+          { runs, engine, scope, guard: new RunRecoveryGuard() },
+          Number.POSITIVE_INFINITY
+        )
         expect(startWorker).toHaveBeenCalledTimes(before + 1)
         return startWorker.mock.lastCall![1].prompt
       }
