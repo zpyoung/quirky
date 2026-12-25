@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
 import { AgentJournalRenderItemSchema } from './agent-session-journal-schemas'
 import { projectStructuredItemToNativeChat } from './structured-agent-session-projection'
-import { verificationChecklistBody } from './verification-checklist'
+import {
+  readVerificationChecklist,
+  verificationChecklistBody,
+  type VerificationCorrection
+} from './verification-checklist'
 import { STALE_PASS_CHECKLIST } from './verification-checklist.test-fixture'
 
 const row = (checklist: unknown) => ({
@@ -41,6 +45,36 @@ it.each([
     presentation: 'verification-checks',
     text: verificationChecklistBody(STALE_PASS_CHECKLIST).text
   })
+})
+
+const correction: VerificationCorrection = {
+  operationId: null,
+  remaining: 1,
+  outcome: 'withheld',
+  reason: 'cost-limit'
+}
+
+it('says how a correction went to a client that can’t draw it', () => {
+  const said = (more: Partial<VerificationCorrection>) =>
+    verificationChecklistBody({
+      ...STALE_PASS_CHECKLIST,
+      correction: { ...correction, ...more }
+    }).text.split(' (skipped). ')[1]
+  expect(said({})).toBe(
+    'Quirky started no automatic correction, because this request reached the cost limit for one.'
+  )
+  expect(said({ reason: 'a-newer-reason' })).toBe('Quirky started no automatic correction.')
+  expect(said({ outcome: 'passed', reason: null })).toBe(
+    'The failed checks passed after one automatic correction.'
+  )
+})
+
+it('drops only a correction that a newer host words differently', () => {
+  const known = { ...STALE_PASS_CHECKLIST, correction }
+  expect(readVerificationChecklist(known)).toEqual(known)
+  expect(
+    readVerificationChecklist({ ...known, correction: { ...correction, outcome: 'split' } })
+  ).toEqual(STALE_PASS_CHECKLIST)
 })
 
 it('reaches a phone’s transcript with the same items', () => {

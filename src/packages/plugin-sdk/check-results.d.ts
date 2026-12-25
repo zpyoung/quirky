@@ -117,4 +117,30 @@ export type VerificationChecklist = {
   openCount: number
   /** A later list of the chat replaced this one. */
   superseded?: boolean
+  /** Set once the chat's turn has ended, when Quirky decided about a correction for its request. */
+  correction?: VerificationCorrection
 }
+
+/** How the one correction a request may get went. Nothing here says the work is verified. */
+export type VerificationCorrection = {
+  /** The operation it used; null when none was started. */
+  operationId: string | null
+  /** Corrections the same request may still get. */
+  remaining: number
+  outcome: VerificationCorrectionOutcome
+  /** Why none was started, or why one that was allowed didn't run. */
+  reason: string | null
+}
+
+export type VerificationCorrectionOutcome =
+  /** Every check it was for passes on the final files, and no other one fails. */
+  | 'passed'
+  | 'failed'
+  /** It ran, and the checks it was for have no pass on the final files. */
+  | 'unconfirmed'
+  | 'stopped'
+  | 'not-started'
+  /** Quirky allowed it and never heard whether it ran. It isn't sent again. */
+  | 'unknown'
+  /** None was started, for `reason`. */
+  | 'withheld'

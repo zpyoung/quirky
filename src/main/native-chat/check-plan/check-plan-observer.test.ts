@@ -27,6 +27,7 @@ import {
   removeCheckPlanChats,
   review
 } from './check-plan-chat-test-support'
+import { CheckCorrections } from './check-corrections'
 import { CheckPlanObserver } from './check-plan-observer'
 
 afterEach(async () => {
@@ -47,10 +48,18 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
   const rig = await openProviderTimelineRig()
   let journal: AgentSessionJournal = rig.journal
   let observer: CheckPlanObserver
+  let corrections: CheckCorrections
   let hostGone = false
   const watch = () => {
+    corrections = new CheckCorrections({
+      records: chat.records,
+      judge: (sessionId) => chat.service.judge(sessionId),
+      journal: () => journal,
+      now: () => 2
+    })
     observer = new CheckPlanObserver({
       service: chat.service,
+      withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
       fence: () => 1,
       logger: LOGGER,
       ciPollMs: 20
@@ -85,14 +94,19 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
       agentJournalTurnBody({
         turnId,
         state,
-        userItemId: 'user',
+        userItemId: `user:${turnId}`,
         startedAt: 1,
         ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' })
       })
     )
     await observer.idle()
   }
-  const run = async (name: string, turnId: string, agentId?: string) => {
+  const run = async (
+    name: string,
+    turnId: string,
+    agentId?: string,
+    state: 'completed' | 'failed' = 'completed'
+  ) => {
     const call = {
       kind: 'tool-call',
       name: 'bash',
@@ -101,7 +115,7 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
     await append(name, { ...call, state: 'running' }, turnId, agentId)
     // The checklist waits for the run's starting files to be read.
     await chat.checklist()
-    await append(name, { ...call, state: 'completed' }, turnId, agentId)
+    await append(name, { ...call, state }, turnId, agentId)
     await observer.idle()
   }
   const rows = (): StatusBody[] =>
@@ -124,6 +138,23 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
     turn,
     run,
     rows,
+    /** The run's one correction, which reached the model. */
+    correct: async (turnId: string) => {
+      const { operationId } = await corrections.decide(CHAT, {
+        source: 'run-end',
+        turnId,
+        costMicros: null,
+        stop: new AbortController().signal,
+        messageTakenAt: null,
+        messageWaiting: () => false
+      })
+      if (operationId === null || !corrections.settle(CHAT, operationId, 'started')) {
+        throw new Error('no correction started')
+      }
+      observer.recheck(CHAT)
+      await observer.idle()
+      return operationId
+    },
     unit: () => statusOf('check:unit'),
     ui: () => statusOf('check:ui'),
     /** What the journal is told from here on, no host sees. */
@@ -171,6 +202,40 @@ it('shows the same open checks after a restart, and writes nothing new', async (
   await restart()
   expect(rows()).toEqual(before)
   expect(await chat.openIds()).toEqual(['check:ui', 'check:speed'])
+})
+
+it('says how a correction went once its turn ends, and keeps saying it until the checks change', async () => {
+  const { chat, turn, run, rows, correct, restart } = await openObservedChat()
+  await turn('turn-1', 'running')
+  chat.write('src/retry.ts', 'broken\n')
+  await run('call-1', 'turn-1', undefined, 'failed')
+  const operationId = await correct('turn-1')
+  await run('call-2', 'turn-1', undefined, 'failed')
+  expect(rows().map(({ checklist }) => checklist?.correction)).not.toContainEqual(expect.anything())
+
+  await turn('turn-1', 'completed')
+  const [row, ...others] = rows()
+  expect(others).toEqual([])
+  expect(row?.checklist?.correction).toEqual({
+    operationId,
+    remaining: 0,
+    outcome: 'failed',
+    reason: null
+  })
+  expect(row?.text).toContain('still fail after one automatic correction')
+
+  await turn('turn-2', 'running')
+  await turn('turn-2', 'completed')
+  await restart()
+  expect(rows()).toEqual([row])
+
+  chat.write('src/retry.ts', 'edited by a person\n')
+  await turn('turn-3', 'running')
+  await turn('turn-3', 'completed')
+  expect(rows().map(({ checklist }) => checklist?.correction?.outcome)).toEqual([
+    'failed',
+    undefined
+  ])
 })
 
 it('does not count a subagent’s run as the chat’s own', async () => {

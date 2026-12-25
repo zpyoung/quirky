@@ -4,6 +4,8 @@
 import { z } from 'zod'
 import type {
   VerificationChecklist,
+  VerificationCorrection,
+  VerificationCorrectionOutcome,
   VerificationItem,
   VerificationKind,
   VerificationStatus
@@ -36,7 +38,17 @@ const STATUSES = [
   'unverified'
 ] as const satisfies readonly VerificationStatus[]
 
-export type { VerificationChecklist, VerificationItem, VerificationStatus }
+const CORRECTION_OUTCOMES = [
+  'passed',
+  'failed',
+  'unconfirmed',
+  'stopped',
+  'not-started',
+  'unknown',
+  'withheld'
+] as const satisfies readonly VerificationCorrectionOutcome[]
+
+export type { VerificationChecklist, VerificationCorrection, VerificationItem, VerificationStatus }
 
 const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 const itemId = z.string().min(1).max(200)
@@ -63,6 +75,13 @@ const itemSchema = z.object({
   suggestedBy: z.array(token).max(8).optional()
 })
 
+const correctionSchema: z.ZodType<VerificationCorrection> = z.object({
+  operationId: token.nullable(),
+  remaining: z.number().int().nonnegative(),
+  outcome: z.enum(CORRECTION_OUTCOMES),
+  reason: token.nullable()
+})
+
 export const verificationChecklistSchema: z.ZodType<VerificationChecklist> = z.object({
   version: z.literal(1),
   revision: token,
@@ -76,7 +95,9 @@ export const verificationChecklistSchema: z.ZodType<VerificationChecklist> = z.o
   items: z.array(itemSchema).max(VERIFICATION_ITEM_LIMIT),
   omitted: z.number().int().nonnegative(),
   openCount: z.number().int().nonnegative(),
-  superseded: z.boolean().optional()
+  superseded: z.boolean().optional(),
+  // One a newer host words differently must not cost the whole list.
+  correction: correctionSchema.optional().catch(undefined)
 })
 
 /** A checklist this build can't read is dropped, and the row's own text stands in. */
@@ -112,8 +133,37 @@ const STATUS_WORDS: Record<VerificationStatus, string> = {
 }
 const TEXT_ITEMS = 12
 
+const CORRECTION_WORDS: Record<Exclude<VerificationCorrectionOutcome, 'withheld'>, string> = {
+  passed: 'The failed checks passed after one automatic correction.',
+  failed: 'Checks still fail after one automatic correction, so Quirky stopped there.',
+  unconfirmed:
+    'One automatic correction ran, but the checks it was for haven’t passed on the final files.',
+  stopped: 'You stopped the automatic correction.',
+  'not-started': 'The automatic correction didn’t run, because your stop or message came first.',
+  unknown: 'Quirky can’t tell whether the automatic correction ran, and won’t send it again.'
+}
+const WITHHELD_WORDS: Readonly<Record<string, string>> = {
+  'message-waiting': 'because a message of yours was waiting',
+  unchanged: 'because the same checks already failed on the same files',
+  'time-limit': 'because this request reached the time limit for one',
+  'cost-limit': 'because this request reached the cost limit for one'
+}
+
+function correctionText({ outcome, reason }: VerificationCorrection): string {
+  if (outcome !== 'withheld') {
+    return CORRECTION_WORDS[outcome]
+  }
+  const why = WITHHELD_WORDS[reason ?? '']
+  return `Quirky started no automatic correction${why ? `, ${why}` : ''}.`
+}
+
 /** What a client that can't draw the card shows, and what is read aloud. */
 function verificationChecklistText(checklist: VerificationChecklist): string {
+  const { correction } = checklist
+  return [checksText(checklist), ...(correction ? [correctionText(correction)] : [])].join(' ')
+}
+
+function checksText(checklist: VerificationChecklist): string {
   const open = checklist.items.filter(isOpenVerificationItem)
   const total = checklist.items.length + checklist.omitted
   const lead = checklist.superseded ? 'Earlier checks' : 'Checks'
