@@ -45,7 +45,9 @@ selected host. Only the local desktop can delete project data. Providers own app
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
   on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
   panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
-  can catch up; older hosts never send it. Keep a versioned view in preferences
+  can catch up; older hosts never send it. `onPanelHidden(handler)` (the `quirky.hidden` topic) runs
+  when the tab is hidden, so the panel can stop following what nobody sees. Older hosts don't
+  send that either, and no message tells a panel that its tab was closed. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
   To transfer transient view state between open desktop documents, call
   `registerView(1, capture, restore)` from the panel entry point or use
@@ -262,7 +264,7 @@ that main panel in a modal over the current view instead of in a tab.
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
-pages from the executing host. Restart pagination on `cursor_expired`. A result may
+pages from the executing host and follows the open run live. Restart pagination on `cursor_expired`. A result may
 cover the current state, saved history or degraded storage. Use `quality` with
 `currency` and decimal-string `micros`. Missing usage has no numeric value. A
 partial sum omits unknown usage and mixed currencies cannot be added.
@@ -957,7 +959,9 @@ builds up a queue. If it missed more than the host keeps, it gets a snapshot wit
 `reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
 subscribe again. If `next` throws, drop the view and subscribe again without `since`.
 
-Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
+Call `release({ projectKey, subscription })` once the view is hidden (`onPanelHidden`) or shows something
+else. A closed tab or a lost connection can't call it, and then the host ends the subscription a minute
+after the last `next`. A subscription belongs
 to the plugin generation, project and caller that opened it, so keep one for each caller. A plugin can
 hold 32 at once. After that, `subscribe` returns `too_many_subscriptions`.
 
@@ -1081,6 +1085,28 @@ A host without the contract refuses the manifest with `unsupported_contract: liv
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
+
+#### Moving an existing panel
+
+The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
+keeps its older reads. Copy these parts:
+
+- **Worker.** [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) answers one
+  turn for each call and keeps nothing between calls, so any number of panels can use it. It asks for
+  `waitMs: 12_000`, because a paired desktop gives up on a panel command after 15 seconds.
+- **Panel.** [`run-follower.ts`](../../examples/plugins/run-history/src/ui/run-follower.ts) holds the
+  view, resumes from its cursor and reports one phase to show: loading, live, stale, reconnecting,
+  fallback or unavailable. Start it again on `quirky.resync`, because the host drops the answer to a
+  running call when it gives the panel a new session.
+- **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
+  `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
+- **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker
+  adds its own time to each answer for this.
+
+To upgrade users, raise the plugin's version and add `liveResources: 1`, `liveResources:read` and the
+`liveResourceReads` entry. The new capability needs their approval again. A host without the contract
+refuses that version, so keep the previous release available for older hosts. The provider can
+be updated before or after the reader.
 
 ### File references
 

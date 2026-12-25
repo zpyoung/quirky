@@ -24,15 +24,19 @@ const manifestSchema = z.looseObject({
   contributes: z.looseObject({})
 })
 
-/** The shipped manifest plus the declaration each consumer needs before it can read a build. */
+/** The shipped manifest, but declaring that it reads builds. */
 function readingBuilds(path: string) {
   const file = new URL(`../../../${path}/quirky-plugin.json`, import.meta.url)
   const text = readFileSync(file, 'utf8').replace('__FIRST_V2_HOST__', '2.0.0')
   const manifest = manifestSchema.parse(JSON.parse(text))
+  const reading = 'liveResources:read'
   return {
     ...manifest,
     requires: { ...manifest.requires, liveResources: 1 },
-    capabilities: [...manifest.capabilities, { kind: 'liveResources:read' }],
+    capabilities: [
+      ...manifest.capabilities.filter(({ kind }) => kind !== reading),
+      { kind: reading }
+    ],
     contributes: {
       ...manifest.contributes,
       liveResourceReads: [{ pluginKey: BUILD.provider, type: BUILD.type, schemas: [1, 2] }]

@@ -45,6 +45,9 @@ export const PANEL_WATCHDOG_PING_INTERVAL_MS = 10_000
  *  so the panel can catch up on what changed. Older hosts never send it. */
 export const PANEL_SHOWN_TOPIC = 'quirky.shown'
 
+/** Sent when the tab is hidden, so the panel can stop work that only matters while it is seen. */
+export const PANEL_HIDDEN_TOPIC = 'quirky.hidden'
+
 export const panelActionRequestSchema = panelRequestEnvelope.extend({
   action: panelRequestEnvelope.shape.action.refine(
     isPluginPanelAction,

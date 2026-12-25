@@ -1,31 +1,27 @@
-import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import {
   PROJECT,
-  recordedRuns,
   RUN,
   STARTED_AT,
   type RecordedRuns
 } from '../../../plugins/pipelines/src/history/recorded-run-fixture'
-import { reportRunChanges } from '../../../plugins/pipelines/src/worker-live-runs'
 import { applyResourceFrame, type ResourceView } from '../../packages/plugin-sdk/live-resources'
 import {
   liveResourceNextResult,
   liveResourceSubscribeResult
 } from '../../shared/plugins/live-resources'
 import {
-  IDENTITIES,
-  liveResourceHost,
+  livePipelineHost,
+  OTHER_PROJECT as OTHER,
+  PIPELINES
+} from './live-pipeline-host.test-fixture'
+import {
   readerManifest,
   type LiveResourceHost,
   type LiveResourceReader
 } from './live-resource-host.test-fixture'
 
-const OTHER = 'project:other'
-const PIPELINES = 'quirky.pipelines'
 const CALLER = { kind: 'desktop' as const, subject: 'owner', projectKeys: [PROJECT, OTHER] }
-const invocationSchema = z.object({ kind: z.literal('plugin'), projectKeys: z.tuple([z.string()]) })
 
 let host: LiveResourceHost
 let recorded: RecordedRuns
@@ -33,33 +29,7 @@ let recorded: RecordedRuns
 beforeEach(() => {
   vi.useFakeTimers({ now: STARTED_AT })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  host = liveResourceHost()
-  host.identities.current = {
-    ...IDENTITIES,
-    projects: ['p1', 'other'].map((id) => ({ id, displayName: id, sourceRepoIds: [] }))
-  }
-  const file = new URL('../../../plugins/pipelines/quirky-plugin.json', import.meta.url)
-  const manifest = readFileSync(file, 'utf8').replace('__FIRST_V2_HOST__', '2.0.0')
-  const provider = host.install(JSON.parse(manifest), [PROJECT, OTHER])
-  recorded = recordedRuns({
-    onRunChanges: (changes) =>
-      reportRunChanges(
-        {
-          liveResources: {
-            changed: async (signal) => {
-              await provider.call('liveResources.changed', signal)
-              return null
-            }
-          }
-        },
-        changes
-      )
-  })
-  host.hooks.answer = ({ type, key, since }) => {
-    const { invocation } = host.calls.at(-1) ?? {}
-    const [inProject] = invocationSchema.parse(invocation).projectKeys
-    return recorded.read(type, key, since, { inProject })
-  }
+  ;({ host, recorded } = livePipelineHost())
 })
 afterEach(() => {
   recorded.store.close()

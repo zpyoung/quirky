@@ -28,12 +28,20 @@ export function onPanelCommand(handler) {
   )
 }
 
-export function onPanelShown(handler) {
+function onTopic(name, handler) {
   return window.quirky.on('publish', ({ topic }) => {
-    if (topic === 'quirky.shown') {
+    if (topic === name) {
       handler()
     }
   })
+}
+
+export function onPanelShown(handler) {
+  return onTopic('quirky.shown', handler)
+}
+
+export function onPanelHidden(handler) {
+  return onTopic('quirky.hidden', handler)
 }
 
 export function closePanel() {

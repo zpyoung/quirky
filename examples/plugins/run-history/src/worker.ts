@@ -1,4 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { followRun, readStages, unfollowRun } from './run-following.ts'
 
 function cursor(input: unknown) {
   if (input && typeof input === 'object' && 'cursor' in input && typeof input.cursor === 'string') {
@@ -25,7 +26,8 @@ export default definePlugin({
   prepare(registry) {
     registry.command('history.projects', async (ctx) => {
       const catalog = await ctx.projects.catalog()
-      return { approved: catalog.approved, projects: catalog.projects }
+      const { approved, projects, folders } = catalog
+      return { approved, projects, folders }
     })
     registry.command('history.filter', async (ctx) => {
       const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
@@ -46,11 +48,17 @@ export default definePlugin({
           typeof view.scroll !== 'number' ||
           !Number.isSafeInteger(view.scroll) ||
           view.scroll < 0 ||
-          view.scroll > 10000000
+          view.scroll > 10000000 ||
+          ('project' in view && (typeof view.project !== 'string' || view.project.length > 512))
         ) {
           throw new Error('Invalid view')
         }
-        await ctx.storage.set('view', { version: 1, selected: view.selected, scroll: view.scroll })
+        await ctx.storage.set('view', {
+          version: 1,
+          selected: view.selected,
+          scroll: view.scroll,
+          ...('project' in view ? { project: view.project } : {})
+        })
       }
       if (input && typeof input === 'object' && 'status' in input) {
         const { status } = input
@@ -125,5 +133,10 @@ export default definePlugin({
     registry.command('panel.list', listRuns)
     registry.command('panel.get', getRun)
     registry.command('panel.changes', readChanges)
+    registry.command('panel.follow', (ctx, input) => followRun(ctx, projectKey(ctx, input), input))
+    registry.command('panel.stages', (ctx, input) => readStages(ctx, projectKey(ctx, input), input))
+    registry.command('panel.unfollow', (ctx, input) =>
+      unfollowRun(ctx, projectKey(ctx, input), input)
+    )
   }
 })
