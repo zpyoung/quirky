@@ -17,6 +17,8 @@ const SIDES = ['before', 'after'] as const
 const NAMED: ReadonlySet<string> = new Set(['symbol', 'name', 'label', 'order'])
 /** What the comparison calls code that has no name of its own. */
 const UNNAMED = /@(?:function|class|computed|method|element|attribute|call)(?![\w$])/g
+/** The second function with one name is called `name#2`. */
+const withoutMarkers = (name: string) => name.replace(UNNAMED, '').replace(/#\d+/g, '')
 const EXITS_AND_DEFAULTS = ['default', 'unknown', 'return', 'throw']
 
 type ReviewedCase = { facts: CaseFacts; body: CaseBody; inputDigest: string }
@@ -45,6 +47,10 @@ function textsOf(record: BehaviorRecord): { names: Set<string>; paths: Set<strin
   const visit = (value: unknown, key: string): void => {
     if (Array.isArray(value)) {
       value.forEach((item) => visit(item, key))
+      if (NAMED.has(key)) {
+        // Read one after the other, its names can say more than each alone.
+        names.add(value.join('>'))
+      }
     } else if (typeof value === 'object' && value !== null) {
       Object.entries(value).forEach(([name, item]) => visit(item, name))
     } else if (typeof value === 'string') {
@@ -97,10 +103,7 @@ function matchesCode(record: BehaviorRecord, sides: Sides): boolean {
     isCited &&
     [...paths].every((path) => SIDES.some((side) => sides[side].has(path))) &&
     [...names].every((name) =>
-      // The second function with one name is called `name#2`.
-      (name.replace(UNNAMED, '').replace(/#\d+/g, '').match(WORD) ?? []).every((word) =>
-        known.has(word)
-      )
+      (withoutMarkers(name).match(WORD) ?? []).every((word) => known.has(word))
     )
   )
 }
@@ -109,7 +112,7 @@ const fold = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const filesText = (files: readonly { path: string; text: string | null }[] | CaseFile[]) =>
   files.map(({ path, text }) => `${path}\n${text ?? ''}`)
 
-/** Whether a record tells something that only an evaluator may know, however it is spelled. */
+/** Whether a record tells something that only an evaluator may know, whatever joins its words. */
 function quotesAnswers(
   record: BehaviorRecord,
   { facts, body: { participant, answers } }: ReviewedCase
@@ -135,7 +138,7 @@ function quotesAnswers(
     .map(fold)
     .filter((answer) => answer.length >= MIN_ANSWER && !given.includes(answer))
   const { names, paths } = textsOf(record)
-  const said = [...names, ...paths].flatMap((text) => text.split('>')).map(fold)
+  const said = [...names, ...paths].flatMap((text) => [fold(text), fold(withoutMarkers(text))])
   return said.some((text) => hidden.some((answer) => text.includes(answer)))
 }
 

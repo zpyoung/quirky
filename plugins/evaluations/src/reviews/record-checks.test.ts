@@ -67,6 +67,18 @@ it.each<[string, EvaluationCase, BehaviorRecord | null, string]>([
   ],
   ['a hidden test as a name', SUM, named('hidden.js'), 'records_quote_answers'],
   ['a defect spelled another way', SUM, named('@call>@WrongAnswer'), 'records_quote_answers'],
+  [
+    'an answer spread over the parts of a name',
+    SUM,
+    named('sum>wrong>@call>answer#2'),
+    'records_quote_answers'
+  ],
+  [
+    'an answer spread over an order',
+    SUM,
+    changed({ after: added?.after && { ...added.after, order: ['wrong', 'answer'] } }),
+    'records_quote_answers'
+  ],
   ['a record that fills the instructions', SUM, LONG, 'brief_too_long']
 ])('starts nothing for %s', async (_name, item, answer, reason) => {
   const fixture = await open(item)
