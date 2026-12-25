@@ -124,7 +124,9 @@ export async function checkStartRecovery({
       assert.equal(held.code, 'start_in_progress')
       assert.equal(
         held.reason,
-        "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews. If it still can't tell, press it again in 10 minutes, once the start approval runs out."
+        provider === 'quirky.pipelines'
+          ? "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews. If it still can't tell, check Agent sessions or stop the run in Pipelines."
+          : "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews. If it still can't tell, press it again in 10 minutes, once the start approval runs out."
       )
       const rechecked = await invoke('start.approve', recovering, approval)
       if (outcome === 'refused') {
