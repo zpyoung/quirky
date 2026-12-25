@@ -49,6 +49,7 @@ export type TagEditOutcome =
   | { kind: 'waiting' }
 
 const UNSUPPORTED_MESSAGE = 'This host doesn’t take tag edits from a phone. Edit tags on desktop.'
+const WORKSPACE_GONE_MESSAGE = 'That workspace is no longer on its host.'
 const NOT_TAKEN_MESSAGE = 'The host didn’t take that tag change.'
 
 function refusal(error: RpcFailure['error']): TagEditOutcome {
@@ -62,7 +63,7 @@ function refusal(error: RpcFailure['error']): TagEditOutcome {
     case 'invalid_tag_name':
       return { kind: 'refused', message: `Tag names need 1 to ${TAG_NAME_MAX} characters.` }
     case 'selector_not_found':
-      return { kind: 'refused', message: 'That workspace is no longer on its host.' }
+      return { kind: 'refused', message: WORKSPACE_GONE_MESSAGE }
     default:
       return { kind: 'refused', message: error.message || NOT_TAKEN_MESSAGE }
   }
@@ -112,7 +113,11 @@ async function sendAssign(client: RpcClient, edit: AssignTagEdit): Promise<TagEd
     if (!reply.ok) {
       return refusal(reply.error)
     }
-    tags = folderWorkspaceTagsWrite.interpret(reply).folderWorkspace.tags
+    const { folderWorkspace } = folderWorkspaceTagsWrite.interpret(reply)
+    if (!folderWorkspace) {
+      return { kind: 'refused', message: WORKSPACE_GONE_MESSAGE }
+    }
+    tags = folderWorkspace.tags
   }
   const key = normalizeTagName(edit.name)
   // An older host answers the call and ignores the tags in it.

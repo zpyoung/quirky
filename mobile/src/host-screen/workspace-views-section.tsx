@@ -146,7 +146,7 @@ function ViewSaveRows({
           ]}
         </OptionRowList>
       </View>
-      {error?.viewId === state.view.activeViewId ? (
+      {error && error.viewId === edited?.id ? (
         <Text style={styles.optionError} accessibilityRole="alert">
           {error.message}
         </Text>

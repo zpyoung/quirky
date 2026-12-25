@@ -23,14 +23,14 @@ const GONE_ERROR = 'That view was deleted on another device. Save this as a new 
 const UNCONFIRMED_ERROR = 'Could not confirm the save. Try again.'
 
 type ViewSaveOutcome =
-  /** `views` is the desktop's whole list now; `sent` is the phone's view the save was built from. */
-  { ok: true; views: readonly unknown[]; sent: MobileViewState } | { ok: false; error: string }
+  /** `views` is the desktop's whole list now. */
+  { ok: true; views: readonly unknown[] } | { ok: false; error: string }
 
-/** Writes one save into the desktop's list, over whatever it holds at that moment. */
+/** Writes a save of `shown` into the desktop's list, over whatever it holds at that moment. */
 export async function sendViewSave(
   client: RpcClient,
   request: ViewSaveRequest,
-  shownView: () => MobileViewState,
+  shown: MobileViewState,
   hostCapabilities: readonly string[]
 ): Promise<ViewSaveOutcome> {
   try {
@@ -38,11 +38,12 @@ export async function sendViewSave(
     const read = hostViewSettingsRead.interpret(
       await hostViewSettingsRead.request(client, undefined, { failWhenDisconnected: true })
     )
-    if (!read.accepted) {
+    // A list the desktop did not send must not be replaced by one holding only this save.
+    const hostViews = read.accepted ? read.value.savedWorkspaceViews : undefined
+    if (!hostViews) {
       return { ok: false, error: REFUSED_ERROR }
     }
-    const sent = shownView()
-    const views = savedViewsAfterSave(read.value?.savedWorkspaceViews ?? [], sent, request)
+    const views = savedViewsAfterSave(hostViews, shown, request)
     if (!views) {
       return { ok: false, error: request.kind === 'changes' ? GONE_ERROR : REFUSED_ERROR }
     }
@@ -56,7 +57,7 @@ export async function sendViewSave(
       ),
       { failWhenDisconnected: true }
     )
-    return reply.ok ? { ok: true, views, sent } : { ok: false, error: REFUSED_ERROR }
+    return reply.ok ? { ok: true, views } : { ok: false, error: REFUSED_ERROR }
   } catch {
     return { ok: false, error: UNCONFIRMED_ERROR }
   }
@@ -81,12 +82,14 @@ export function useHostViewSaving(args: {
       if (!client || connState !== 'connected') {
         return OFFLINE_ERROR
       }
-      const outcome = await sendViewSave(client, request, () => viewRef.current, hostCapabilities)
+      // Taken now: the user can switch views before the desktop answers.
+      const sent = viewRef.current
+      const outcome = await sendViewSave(client, request, sent, hostCapabilities)
       if (!outcome.ok) {
         return outcome.error
       }
       if (clientRef.current === client) {
-        applySavedView(viewAfterSave(viewRef.current, outcome.sent, outcome.views, request))
+        applySavedView(viewAfterSave(viewRef.current, sent, outcome.views, request))
       }
       return null
     },

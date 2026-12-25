@@ -74,7 +74,7 @@ function listProps(worktrees: Worktree[]) {
     activeWorktreeScroll: { sectionListRef: stable.ref, onScrollToIndexFailed: noop },
     catalog: { refreshing: false, onRefresh: noop },
     client: null,
-    tags: { colors: {} },
+    tags: { colors: {}, failure: null },
     connState: 'connected',
     displayWorktrees: polled,
     embedded: true,

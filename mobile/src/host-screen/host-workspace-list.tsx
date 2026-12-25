@@ -135,6 +135,15 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         />
       )}
 
+      {/* A tag edit made offline can be refused after its sheet closed. */}
+      {controller.tags.failure !== null && (
+        <HostRouteNoticeBanner
+          message={controller.tags.failure}
+          tone="failure"
+          onDismiss={controller.tags.clearFailure}
+        />
+      )}
+
       {/* A feed this page cannot read: the host is older or newer than the page. */}
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen />

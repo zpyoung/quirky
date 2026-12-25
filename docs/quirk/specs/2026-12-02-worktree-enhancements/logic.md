@@ -27,7 +27,7 @@ The sidebar should answer two questions at a glance: which worktree needs me, an
 
 ### How the data moves
 
-A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
+A tag is created and assigned on the desktop, on the phone or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
 
 Saved views travel with today's synced Workspace options, so every window, paired desktop and phone sees the same list. Which view is showing is remembered separately for each window and phone.
 
@@ -235,7 +235,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 25. **SC-25: Phone**
     - **Given** the phone is connected to a host with tagged worktrees and a saved view Release 2.4
     - **When** you open the workspace list and Workspace options
-    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between, plus a tag filter; ✓ the long-press sheet offers Archive; ✓ there's no tag editing or view saving, and the sheet says "Create and edit tags on desktop"; ✓ the phone keeps its own Detailed or Compact setting
+    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between, plus a tag filter; ✓ the long-press sheet offers Archive; ✓ the long-press sheet offers Tags to create, color, assign and remove, and edits made while disconnected go out on reconnect; ✓ Workspace options saves what shows as a new view, or the open view's changes, without changing the view another device shows; ✓ on a host that takes no colors from a phone, assigning still works; ✓ the phone keeps its own Detailed or Compact setting
 
 26. **SC-26: CLI**
     - **Given** an agent in worktree retry-queue
@@ -320,7 +320,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 - One shared view list for windows, paired desktops and the phone; each window and phone keeps its own active view.
 - Tags are grey unless one of 8 theme colors is picked.
 - Every workspace row can carry tags: git worktrees, folder workspaces, SSH and runtime hosts.
-- The phone shows tags, switches views and filters by tag; editing stays on desktop and CLI.
+- The phone creates, colors and assigns tags, and saves views. Renaming and deleting tags stay on desktop and CLI.
 
 **Cards**
 
@@ -377,7 +377,7 @@ Not in scope:
 - Changes to the New Workspace composer (no tag picker or port options at create).
 - The status board. Tag chips on its cards and following the active view shipped later.
 - Rule-based sections, and tags on projects or groups. Both shipped later; SC-27 covers the sections.
-- Tag editing and view saving on the phone.
+- Tag editing and view saving on the phone. Both shipped later; SC-25 covers them.
 - Saving or deleting views from the CLI. Reading them shipped later as `quirky view list`, `quirky view show` and `quirky worktree list --view`.
 - Any change to Sleep.
 
@@ -387,7 +387,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
 - Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create` ([#761](https://github.com/zpyoung/quirky/issues/761)).
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
-- Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).
+- Renaming and deleting tags on the phone; creating, coloring and assigning them and saving views shipped ([#765](https://github.com/zpyoung/quirky/issues/765)).
 - `quirky view` commands to save and delete views; the read commands shipped ([#766](https://github.com/zpyoung/quirky/issues/766)).
 - Auto card layout on the phone ([#767](https://github.com/zpyoung/quirky/issues/767)).
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.

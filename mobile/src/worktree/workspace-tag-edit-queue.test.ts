@@ -118,6 +118,39 @@ describe("the phone's tag edits", () => {
     expect(queue.getStatus().pending).toEqual([])
   })
 
+  it('keeps only the last wish for a tag when an earlier edit went unanswered', async () => {
+    const queue = new WorkspaceTagEditQueue()
+    let online = false
+    let dropCall = (): void => {}
+    const host = tagHost()
+    const client = rpcTestClient((method, params) =>
+      online
+        ? host(method, params)
+        : new Promise((_resolve, reject) => {
+            dropCall = () => reject(new Error('Connection closed'))
+          })
+    )
+    const release = queue.attach(client)
+    queue.add(assign('Backend'))
+    // Made while the first is out, so both wait once its reply is lost.
+    queue.add(assign('Backend', false))
+    release()
+    dropCall()
+    await settle()
+    expect(queue.getStatus().pending).toHaveLength(2)
+
+    queue.add(assign('Backend'))
+    expect(queue.getStatus().pending).toEqual([assign('Backend')])
+    online = true
+    queue.attach(client)
+    await settle()
+    expect(calls(client).at(-1)).toEqual([
+      'worktree.set',
+      { worktree: 'id:wt', addTags: ['Backend'] }
+    ])
+    expect(queue.getStatus()).toEqual({ pending: [], failure: null })
+  })
+
   it.each<[string, TagEdit, RpcResponse, string]>([
     [
       'an older host refuses the phone',
@@ -126,7 +159,13 @@ describe("the phone's tag edits", () => {
       'phone'
     ],
     ['a host ignores the tags', assign('Backend'), rpcOk({ worktree: { id: 'wt' } }), 'take'],
-    ['the workspace is gone', assign('Backend'), rpcFail('x', 'selector_not_found'), 'no longer']
+    ['the workspace is gone', assign('Backend'), rpcFail('x', 'selector_not_found'), 'no longer'],
+    [
+      'the folder workspace is gone',
+      assign('Backend', true, { target: { folderWorkspaceId: 'f1' } }),
+      rpcOk({ folderWorkspace: null }),
+      'Backend: That workspace is no longer'
+    ]
   ])('drops the edit and says why when %s', async (_name, edit, reply, message) => {
     const queue = new WorkspaceTagEditQueue()
     queue.attach(rpcTestClient([reply]))

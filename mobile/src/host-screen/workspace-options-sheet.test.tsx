@@ -98,16 +98,21 @@ function buildController(options: SheetOptions) {
   return { controller, settings }
 }
 
+function sheetElement(controller: ReturnType<typeof buildController>['controller']) {
+  return createElement(WorkspaceOptionsSheet, {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sheet reads only these members.
+    controller: controller as unknown as Parameters<typeof WorkspaceOptionsSheet>[0]['controller']
+  })
+}
+
 function render(options: SheetOptions) {
   const { controller, settings } = buildController(options)
-  renderer = mountTree(
-    createElement(WorkspaceOptionsSheet, {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sheet reads only these members.
-      controller: controller as unknown as Parameters<typeof WorkspaceOptionsSheet>[0]['controller']
-    })
-  )
+  renderer = mountTree(sheetElement(controller))
   return settings
 }
+
+const rerender = (options: SheetOptions) =>
+  act(() => renderer.update(sheetElement(buildController(options).controller)))
 
 const texts = () =>
   renderer.root
@@ -257,6 +262,21 @@ describe('the phone Workspace options sheet', () => {
       expect(saveView).toHaveBeenCalledWith({ kind: 'changes' })
       press('Revert changes')
       expect(settings.switchView).toHaveBeenCalledWith('v1')
+    })
+
+    it('drops the failure of a save once the desktop turns out to hold it', async () => {
+      const failure = 'Could not confirm the save. Try again.'
+      const open = { savedViews: [release], activeViewId: 'v1', saveView: async () => failure }
+      render({ ...base, ...open, view: { filters: release.filters, sortBy: 'name' } })
+      await pressAsync('Save changes to Release 2.4')
+      expect(texts()).toContain(failure)
+      rerender({
+        ...base,
+        ...open,
+        savedViews: [{ ...release, sortBy: 'name' }],
+        view: { filters: release.filters, sortBy: 'name' }
+      })
+      expect(texts()).not.toContain(failure)
     })
 
     it('saves nothing from Attention, or to a desktop without saved views', () => {

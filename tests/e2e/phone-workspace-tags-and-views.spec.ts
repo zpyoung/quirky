@@ -205,11 +205,11 @@ test('a view the phone saves shows on the desktop without changing the view open
       starred: true,
       createdAt: 1
     } as const
-    const saved = await sendViewSave(client, create, () => view, capabilities)
+    const saved = await sendViewSave(client, create, view, capabilities)
     if (!saved.ok) {
       throw new Error(saved.error)
     }
-    view = viewAfterSave(view, saved.sent, saved.views, create)
+    view = viewAfterSave(view, view, saved.views, create)
     expect(view.activeViewId).toBe(create.id)
 
     const strip = page.locator('[data-workspace-view-strip]')
@@ -233,7 +233,7 @@ test('a view the phone saves shows on the desktop without changing the view open
 
     view = { ...view, groupBy: 'repo' }
     const changes = { kind: 'changes' } as const
-    expect(await sendViewSave(client, changes, () => view, capabilities)).toMatchObject({
+    expect(await sendViewSave(client, changes, view, capabilities)).toMatchObject({
       ok: true
     })
     await expect

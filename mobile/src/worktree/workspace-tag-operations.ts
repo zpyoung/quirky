@@ -41,5 +41,9 @@ export const worktreeTagsWrite = rpcResultOrThrowMessage({
 export const folderWorkspaceTagsWrite = rpcResultOrThrowMessage({
   name: 'folderWorkspace.mobile-set-tags',
   method: 'folderWorkspace.update',
-  read: rpcResultVariant('folder-workspace-tagged', z.object({ folderWorkspace: taggedRow }))
+  // Null when the folder workspace is gone.
+  read: rpcResultVariant(
+    'folder-workspace-tagged',
+    z.object({ folderWorkspace: taggedRow.nullable() })
+  )
 })

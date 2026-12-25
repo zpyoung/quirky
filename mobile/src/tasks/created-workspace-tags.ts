@@ -45,5 +45,5 @@ async function addWorkspaceTags(
     folderWorkspaceId: target.folderWorkspaceId,
     updates: { addTags }
   })
-  return folderWorkspaceTagsWrite.interpret(reply).folderWorkspace.tags
+  return folderWorkspaceTagsWrite.interpret(reply).folderWorkspace?.tags
 }

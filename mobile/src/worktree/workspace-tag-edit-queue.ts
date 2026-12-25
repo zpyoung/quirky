@@ -8,7 +8,7 @@ export const TAG_EDIT_RETRY_MS = 5_000
 export type TagEditStatus = {
   /** Oldest first. */
   pending: readonly TagEdit[]
-  /** Why the last refused edit was dropped. */
+  /** The tag of the last refused edit, and why the edit was dropped. */
   failure: string | null
 }
 
@@ -55,14 +55,16 @@ export class WorkspaceTagEditQueue {
 
   add(edit: TagEdit): void {
     const slot = editSlot(edit)
-    const index = this.status.pending.findIndex(
+    // Two can wait: one that went unanswered, and one made while it was out.
+    const [first, ...later] = this.status.pending.filter(
       (candidate) => candidate !== this.inFlight && editSlot(candidate) === slot
     )
     // In place, so a recolor queued after the edit that creates its tag still follows it.
-    const pending =
-      index === -1
-        ? [...this.status.pending, edit]
-        : this.status.pending.map((candidate, i) => (i === index ? edit : candidate))
+    const pending = first
+      ? this.status.pending.flatMap((candidate) =>
+          candidate === first ? [edit] : later.includes(candidate) ? [] : [candidate]
+        )
+      : [...this.status.pending, edit]
     this.write({ pending, failure: null })
     void this.pump()
   }
@@ -116,7 +118,8 @@ export class WorkspaceTagEditQueue {
       this.settledListeners.forEach((listener) => listener(edit, outcome))
       this.write({
         pending: this.status.pending.filter((candidate) => candidate !== edit),
-        failure: outcome.kind === 'refused' ? outcome.message : this.status.failure
+        failure:
+          outcome.kind === 'refused' ? `${edit.name}: ${outcome.message}` : this.status.failure
       })
     }
     this.pumping = false
