@@ -26,6 +26,8 @@ import {
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-mutation-context'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
+import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
+import { createReportViews } from './structured-agent-session-report-views'
 import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
@@ -126,6 +128,15 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
       }
       const superseded = isViewSuperseded(journal, host.deps.store.getRecord(sessionId), viewId)
       return { ...viewReport(read.view, superseded), spec: read.spec }
+    },
+    /** One chat's reports, for the host's own modules; no client can reach them. */
+    reports: (sessionId: string) => {
+      const { store } = context().deps
+      return createReportViews({
+        fence: () => structuredAgentSessionConversationFence(store, sessionId),
+        canWrite: () => !store.readOnly,
+        journal: async () => (await context().conversation(sessionId)).journal
+      })
     }
   }
 }

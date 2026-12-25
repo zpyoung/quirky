@@ -1,11 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { doesNotWork, works } from './check-outcomes.mjs'
+import { extensionToolCheck } from './extension-tool-check.mjs'
 import { localChatChecks, withFailingHooks } from './local-chat-checks.mjs'
 import { localCompactionChecks } from './local-compaction-checks.mjs'
 import { localEditChecks } from './local-edit-checks.mjs'
 import { localHistoryChecks } from './local-history-checks.mjs'
 import { localToolCallChecks } from './local-tool-call-checks.mjs'
+import { localToolSelectionChecks } from './local-tool-selection-checks.mjs'
 import { localTurnChecks } from './local-turn-checks.mjs'
 import { EXTENSION_PATH, readProbeLog, readVersions } from './probe-run.mjs'
 
@@ -88,6 +90,8 @@ export const localChecks = [
   ...localEditChecks,
   ...localHistoryChecks,
   ...localToolCallChecks,
+  ...localToolSelectionChecks,
+  extensionToolCheck,
   ...localTurnChecks,
   ...localCompactionChecks
 ].map((check) =>

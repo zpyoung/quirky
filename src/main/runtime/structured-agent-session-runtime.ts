@@ -21,6 +21,7 @@ import {
   tearDownRuntime,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
+import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -66,6 +67,7 @@ import {
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-chat-scratch-folder-migration'
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
+import { startKeptOutputSweeps } from '../pi/harness-bridge/kept-output-sweep'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
@@ -91,6 +93,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
+  /** See `StructuredAgentSessionHostDeps`. */
+  contextResources?: ChatContextResources
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -405,6 +409,7 @@ async function installOnJournal(
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
+    ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
@@ -495,6 +500,7 @@ async function installOnJournal(
     mounted.stopAtRestCommands()
     throw error
   }
+  const stopKeptOutputSweeps = startKeptOutputSweeps(journalDatabase, deps.logger)
   for (const listener of hostInstalledListeners) {
     try {
       listener()
@@ -511,6 +517,7 @@ async function installOnJournal(
       detachRoster()
       mounted.stopAtRestCommands()
       stopVisualsSweep?.()
+      stopKeptOutputSweeps()
       modelCatalog?.stop()
     }
   }

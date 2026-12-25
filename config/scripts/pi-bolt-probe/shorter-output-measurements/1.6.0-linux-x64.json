@@ -1,0 +1,125 @@
+{
+  "piBoltVersion": "1.6.0",
+  "piVersion": "1.10.0",
+  "platform": "linux-x64",
+  "model": "stand-in",
+  "weights": {
+    "cacheWrite": 1.25,
+    "cacheRead": 0.1
+  },
+  "notMeasured": [
+    "whether a real model finishes a task as well from shorter output",
+    "how often a real model reads an original back, or runs a command again",
+    "tokens and cache reads as a provider bills them"
+  ],
+  "replays": [
+    {
+      "replay": "a long successful build, then five questions",
+      "whole": {
+        "requests": 7,
+        "firstRequestBytes": 7660,
+        "lastRequestBytes": 30588,
+        "allRequestBytes": 189208,
+        "reusableBytes": 156850,
+        "newBytes": 30188,
+        "newBytesWithoutMarks": 30188,
+        "weightedBytes": 53420,
+        "finished": true,
+        "readBack": 0
+      },
+      "shorter": {
+        "requests": 7,
+        "firstRequestBytes": 8379,
+        "lastRequestBytes": 10188,
+        "allRequestBytes": 67527,
+        "reusableBytes": 52733,
+        "newBytes": 12617,
+        "newBytesWithoutMarks": 12617,
+        "weightedBytes": 21045,
+        "finished": true,
+        "readBack": 0
+      }
+    },
+    {
+      "replay": "a long successful build, then a question about a line in its middle",
+      "whole": {
+        "requests": 5,
+        "firstRequestBytes": 7660,
+        "lastRequestBytes": 30369,
+        "allRequestBytes": 128269,
+        "reusableBytes": 96840,
+        "newBytes": 30029,
+        "newBytesWithoutMarks": 30029,
+        "weightedBytes": 47220,
+        "finished": true,
+        "readBack": 0
+      },
+      "shorter": {
+        "requests": 6,
+        "firstRequestBytes": 8379,
+        "lastRequestBytes": 10804,
+        "allRequestBytes": 59572,
+        "reusableBytes": 44533,
+        "newBytes": 13263,
+        "newBytesWithoutMarks": 13263,
+        "weightedBytes": 21032,
+        "finished": true,
+        "readBack": 1
+      }
+    },
+    {
+      "replay": "a long failed build, fixed one error at a time, then five questions",
+      "whole": {
+        "requests": 13,
+        "firstRequestBytes": 7668,
+        "lastRequestBytes": 77002,
+        "allRequestBytes": 720282,
+        "reusableBytes": 638660,
+        "newBytes": 76422,
+        "newBytesWithoutMarks": 76422,
+        "weightedBytes": 159394,
+        "finished": true,
+        "readBack": 0
+      },
+      "shorter": {
+        "requests": 13,
+        "firstRequestBytes": 8387,
+        "lastRequestBytes": 16744,
+        "allRequestBytes": 185462,
+        "reusableBytes": 161248,
+        "newBytes": 19001,
+        "newBytesWithoutMarks": 19001,
+        "weightedBytes": 39876,
+        "finished": true,
+        "readBack": 0
+      }
+    },
+    {
+      "replay": "eight edits of one file, read again after each, then five questions",
+      "whole": {
+        "requests": 23,
+        "firstRequestBytes": 7673,
+        "lastRequestBytes": 66691,
+        "allRequestBytes": 995073,
+        "reusableBytes": 916612,
+        "newBytes": 65811,
+        "newBytesWithoutMarks": 65811,
+        "weightedBytes": 173925,
+        "finished": true,
+        "readBack": 0
+      },
+      "shorter": {
+        "requests": 23,
+        "firstRequestBytes": 8392,
+        "lastRequestBytes": 28134,
+        "allRequestBytes": 508366,
+        "reusableBytes": 414325,
+        "newBytes": 81368,
+        "newBytesWithoutMarks": 74916,
+        "weightedBytes": 143143,
+        "finished": true,
+        "readBack": 0
+      }
+    }
+  ]
+}

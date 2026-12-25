@@ -249,6 +249,10 @@ async function startTurn(frame) {
       return
     }
   }
+  if (prompt.includes('Run the retry check')) {
+    runRetryCheck(prompt.includes('in the background'))
+    return
+  }
   turnTimer = setTimeout(
     () => {
       turnTimer = null
@@ -368,6 +372,17 @@ async function startTurn(frame) {
           }
         })
       }
+      if (prompt.includes('Wait for the retry check')) {
+        write({
+          type: 'system',
+          subtype: 'task_notification',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          ...backgroundCheck,
+          status: 'failed',
+          summary: 'Background command "Retry tests" failed with exit code 1'
+        })
+      }
       if (prompt.includes('Delegate the release notes')) {
         writeSubagentTurn()
       }
@@ -392,6 +407,72 @@ async function startTurn(frame) {
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
+}
+
+let backgroundCheck = null
+
+/** Edits the file a repository's check covers, then runs that check. */
+function runRetryCheck(inBackground) {
+  const toolUseId = `toolu_${randomUUID()}`
+  fs.writeFileSync(join(process.cwd(), 'src', 'retry.ts'), inBackground ? 'broken\n' : 'fixed\n')
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [
+        {
+          type: 'tool_use',
+          id: toolUseId,
+          name: 'Bash',
+          input: {
+            command: 'pnpm retry-tests src/retry.ts',
+            ...(inBackground ? { run_in_background: true } : {})
+          }
+        }
+      ]
+    }
+  })
+  if (inBackground) {
+    backgroundCheck = { task_id: 'shell-1', tool_use_id: toolUseId }
+    write({
+      type: 'system',
+      subtype: 'task_started',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      ...backgroundCheck,
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Retry tests'
+    })
+  }
+  // As long as a real check at least takes, so Quirky can read the files it runs on.
+  turnTimer = setTimeout(() => {
+    turnTimer = null
+    write({
+      type: 'user',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: toolUseId,
+            content: inBackground
+              ? 'Command running in background with ID: shell-1.'
+              : 'Tests 4 passed (4)'
+          }
+        ]
+      }
+    })
+    finishTurn('All checks passed.')
+  }, 3_000)
 }
 
 function writeSubagentTurn() {

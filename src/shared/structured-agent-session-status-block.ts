@@ -26,6 +26,7 @@ export function structuredAgentSessionStatusBlock(
     ...(presentation !== undefined ? { presentation } : {}),
     ...(body.contextClear !== undefined ? { contextClear: body.contextClear } : {}),
     ...(body.compaction ? { compaction: body.compaction } : {}),
+    ...(body.checklist ? { checklist: body.checklist } : {}),
     ...(body.tone !== undefined ? { tone: body.tone } : {}),
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
