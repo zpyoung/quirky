@@ -527,6 +527,17 @@
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
     },
     {
+      "id": "paired-loops-panels-one-owner",
+      "sourceSha": "18573f5465c478d1b510d6edc363db566a6632a6",
+      "runId": 51729618660,
+      "specs": [
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/project-resources.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-runtime-settings",
       "sourceSha": "7f034d3688d34a2d455b3c6f5a7677360ad8f902",
       "runId": 49193302073,
