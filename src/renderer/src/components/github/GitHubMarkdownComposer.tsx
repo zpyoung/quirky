@@ -282,7 +282,8 @@ export function GitHubMarkdownComposer({
     if (!editor) {
       return
     }
-    editor.setEditable(!disabled)
+    // An emitted update would report the lock as a user edit and restore a cleared draft.
+    editor.setEditable(!disabled, false)
   }, [disabled, editor])
 
   useEffect(() => {

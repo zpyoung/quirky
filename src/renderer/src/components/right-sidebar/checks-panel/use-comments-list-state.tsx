@@ -27,6 +27,7 @@ import {
   usePRCommentsListSelection,
   type PRCommentsListSelectionClearRequest
 } from '../pr-comments-list-selection'
+import { checksPanelReviewStableKey } from '../pr-comments-ai-launch-ack'
 import { usePRBotAuthorOverrides } from '@/lib/pr-bot-author-overrides'
 import { translate } from '@/i18n/i18n'
 import { PRCommentGroupView } from './comment-group'
@@ -262,6 +263,8 @@ export function useCommentsListState({
       className={cn(empty ? 'px-3 py-2' : 'border-t border-border px-3 py-2')}
     >
       <RightPanelCommentComposer
+        // Why: a draft follows its review across pushes but must not carry over to another review.
+        key={checksPanelReviewStableKey(selectionContextKey ?? '')}
         placeholder={
           empty
             ? translate(

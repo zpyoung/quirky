@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { QUIRKY_OWNERSHIP_MAP } from '../../src/packages/plugin-sdk/ownership.js'
+import ownershipMap from '../ownership-map.json' with { type: 'json' }
 import { formatOwnershipReview, reviewOwnership } from './ownership-review.mjs'
 
-const MAP_PATH = 'src/packages/plugin-sdk/ownership-map.json'
+const MAP_PATH = 'config/ownership-map.json'
 const OWNER = 'plugins/pipelines/src/engine/run-store.ts'
 const RETRY = 'plugins/issues/src/workflows/launch-retry.ts'
 const tempDirs = []
@@ -22,8 +22,8 @@ const contentOf = (file) => `// ${file}\n`
 
 function mapWith(exceptions = []) {
   return {
-    ...QUIRKY_OWNERSHIP_MAP,
-    mechanisms: QUIRKY_OWNERSHIP_MAP.mechanisms.map((mechanism) => ({
+    ...ownershipMap,
+    mechanisms: ownershipMap.mechanisms.map((mechanism) => ({
       ...mechanism,
       authority: {
         ...mechanism.authority,
@@ -53,7 +53,7 @@ function makeRepository() {
   git('init', '--quiet')
   git('config', 'user.email', 'ownership-review-test@example.com')
   git('config', 'user.name', 'Ownership Review Test')
-  for (const { authority } of QUIRKY_OWNERSHIP_MAP.mechanisms) {
+  for (const { authority } of ownershipMap.mechanisms) {
     for (const module of authority.modules) {
       write(module.path, contentOf(module.path))
     }

@@ -1,7 +1,7 @@
 import type { ChatHandler } from './chat.js'
+import type { FileReferencesContext } from './file-references.js'
 import type {
   ExecutionLeasesContext,
-  FileReferencesContext,
   LanguageNavigationContext,
   OwnerApprovalsContext,
   SessionsContext,
@@ -10,6 +10,7 @@ import type {
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
 export type * from './chat.js'
+export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
 export type Lease = { jobId: string; token: string }
@@ -191,6 +192,7 @@ export type ExecutionSnapshotRunResult =
 export type AgentUsageSample = {
   sampleId: string
   cursor: string
+  /** Hex SHA-256 of `JSON.stringify([projectKey, sessionId])`, given the ID `sessions@1` returned. */
   sessionId: string
   projectKey: string
   workspaceId: string | null

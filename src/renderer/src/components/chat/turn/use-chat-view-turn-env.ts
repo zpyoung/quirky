@@ -8,7 +8,7 @@ import type {
 } from '../../native-chat/use-structured-agent-session'
 import { useViewReplySurface } from '../panels/view-reply/use-view-reply-surface'
 import type { ChatTurnEnv } from './chat-turn-env'
-import { hostSentItemIds } from './AvatarHostNoteRow'
+import { hostSentItemIds } from '../../../../../shared/avatar/avatar-host-note'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 

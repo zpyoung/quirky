@@ -13,7 +13,10 @@ import {
 import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../../shared/terminal-multiplex-flow-control'
 import { measureTerminalStreamByteLength } from '../../terminal-stream-byte-length'
 import { createTerminalOutputBatcher, type TerminalOutputBatcher } from './terminal-output-batcher'
-import { trimPendingOutputToBudget } from './terminal-stream-replay'
+import {
+  iterateTerminalStreamTextPayloads,
+  trimPendingOutputToBudget
+} from './terminal-stream-replay'
 import { allocateTerminalSubscriptionStreamId } from './terminal-subscription-stream-id'
 import type {
   TerminalSubscribeBinaryState,
@@ -94,6 +97,13 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
         encodeTerminalStreamJson({ cwd: meta.cwd }),
         meta.seq
       )
+    }
+    if (isMobile && meta?.transformed) {
+      // Why: already-installed phones discard the unknown OutputSpan opcode.
+      for (const payload of iterateTerminalStreamTextPayloads(data)) {
+        sendFrame(TerminalStreamOpcode.Output, payload, meta.seq)
+      }
+      return
     }
     for (const chunk of iterateTerminalOutputFrameChunks(data, meta)) {
       sendFrame(chunk.opcode ?? TerminalStreamOpcode.Output, chunk.bytes, chunk.seq)

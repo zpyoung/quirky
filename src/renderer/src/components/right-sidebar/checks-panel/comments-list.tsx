@@ -70,6 +70,7 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
     renderAddCommentComposer,
     now
   } = useCommentsListState(props)
+  const showAddCommentComposer = Boolean(onAddComment && isAddingComment)
   return (
     <div className="border-t border-border">
       {/* Header */}
@@ -306,7 +307,7 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
       </div>
 
       {/* List */}
-      {commentsLoading && comments.length === 0 ? (
+      {commentsLoading && comments.length === 0 && !showAddCommentComposer ? (
         <div className="px-3 py-2">
           <ReviewLoading section="comments" />
         </div>
@@ -314,8 +315,6 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
         <div role="alert" className="px-3 py-5 text-[11px] break-words text-destructive">
           {commentsError}
         </div>
-      ) : comments.length === 0 && isAddingComment && onAddComment ? (
-        renderAddCommentComposer(true)
       ) : comments.length === 0 ? (
         !onAddComment && (
           <div className="flex items-center justify-center py-5 text-[11px] text-muted-foreground">
@@ -371,7 +370,8 @@ export function PRCommentsList(props: PRCommentsListProps): React.JSX.Element {
           )}
         </div>
       )}
-      {onAddComment && comments.length > 0 && isAddingComment && renderAddCommentComposer(false)}
+      {/* Why: one slot for empty and filled lists, so a draft survives comments arriving. */}
+      {showAddCommentComposer && renderAddCommentComposer(comments.length === 0)}
     </div>
   )
 }
