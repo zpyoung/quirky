@@ -39,6 +39,7 @@ import {
   type VersionComparison
 } from './adaptive-version-comparison'
 import type { ObservationReason } from './loop-decision-rules'
+import { knownProgress } from './loop-known-progress'
 import { isNoProgress } from './loop-progress'
 import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
 
@@ -69,8 +70,8 @@ export type ObjectiveAssessment = {
 type GroupOutcome = {
   verdict: ProgressVerdict
   advanced: boolean
-  /** Every signal that decides the verdict was read. */
-  measured: boolean
+  /** The verdict as far as everything that decides it was read. */
+  known: ProgressVerdict
   /** Better than the best before it, by less than the objective counts. */
   nudged: boolean
 }
@@ -150,9 +151,11 @@ function recentRun(
   }
 }
 
+/** Ranks each state on its required signals, and on the constraints a caller wants counted. */
 function completeOutcomes(
   groups: readonly EvidenceGroup[],
-  required: readonly AcceptanceSignal[]
+  required: readonly AcceptanceSignal[],
+  constraints: readonly HardConstraint[] = []
 ): GroupOutcomes {
   const outcomes: GroupOutcomes = new Map()
   let previous: Set<string> | null = null
@@ -162,9 +165,18 @@ function completeOutcomes(
     if (statuses.every(({ status }) => status === 'unobserved')) {
       continue
     }
-    const passing = new Set(statuses.filter((s) => s.status === 'passed').map((s) => s.id))
     const unavailable = statuses.some(({ status }) => status === 'unavailable')
     const before: Set<string> = previous ?? new Set()
+    const guards = unmetConstraints(group, constraints)
+    const holds = ({ id }: HardConstraint): boolean => {
+      const unmet = guards.find((guard) => guard.id === id)
+      // an unread constraint counts as it last did, and as held until something shows otherwise
+      return unmet ? unmet.status !== 'failed' && (previous === null || before.has(id)) : true
+    }
+    const passing = new Set([
+      ...statuses.filter(({ status }) => status === 'passed').map(({ id }) => id),
+      ...constraints.filter(holds).map(({ id }) => id)
+    ])
     const change = passing.size - before.size
     const verdict: ProgressVerdict =
       previous === null || (change <= 0 && unavailable)
@@ -177,7 +189,12 @@ function completeOutcomes(
     outcomes.set(group, {
       verdict,
       advanced: passing.size > most,
-      measured: !unavailable,
+      known: unavailable
+        ? 'unknown'
+        : knownProgress('complete', previous === null ? 'no-material-change' : verdict, [
+            ...statuses.flatMap(({ id, status }) => unmetItem('signal', id, { status })),
+            ...guards
+          ]),
       nudged: false
     })
     previous = passing
@@ -292,11 +309,6 @@ function unmetGuards(
   return [...unmetConstraints(group, constraints), ...unmetLimits(group, objective)]
 }
 
-/** No number is a verdict while nobody could read whether the state broke a constraint. */
-export function hasUnreadGuard(unmet: readonly UnmetItem[]): boolean {
-  return unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')
-}
-
 function isSound(
   group: EvidenceGroup,
   objective: ImproveObjective,
@@ -368,8 +380,7 @@ function improveOutcomes(
       outcomes.set(group, {
         verdict,
         advanced: advanced || (rival !== null && verdict === 'progress'),
-        measured:
-          verdict !== 'unknown' && !hasUnreadGuard(unmetGuards(group, objective, constraints)),
+        known: knownProgress('improve', verdict, unmetGuards(group, objective, constraints)),
         nudged: verdict === 'no-material-change' && gain > 0
       })
     }
@@ -392,7 +403,8 @@ export function groupOutcomes(
     case 'complete':
       return completeOutcomes(
         groups,
-        objective.signals.filter((signal) => signal.required)
+        objective.signals.filter((signal) => signal.required),
+        constraints
       )
     case 'improve':
       return improveOutcomes(objective, constraints, groups).outcomes
