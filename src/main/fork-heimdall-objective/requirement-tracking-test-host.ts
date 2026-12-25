@@ -87,6 +87,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
   const dispatched: { action: DispatchAction; prompt: string }[] = []
   let clock = 1_000
   let capabilities = options.capabilities
+  let enabled = true
   let budget = { wallClockActiveMs: 600_000, turns: 100 }
   let payload: ObjectiveEnrollmentPayload = {
     ...contract,
@@ -123,6 +124,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     repoId: 'repo',
     worktreeId,
     workspacePath: target.workspacePath,
+    enabled,
     budget,
     capabilities: { ...enrollment.capabilities, ...capabilities },
     ...(options.owner ? { owner: options.owner } : {}),
@@ -285,6 +287,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     },
     setCapabilities(change: WatcherEnrollment['capabilities']) {
       capabilities = { ...capabilities, ...change }
+    },
+    setEnabled(value: boolean) {
+      enabled = value
     },
     setTurnBudget(turns: number) {
       budget = { ...budget, turns }

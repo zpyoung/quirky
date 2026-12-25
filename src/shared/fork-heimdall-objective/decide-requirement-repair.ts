@@ -8,13 +8,14 @@ import {
   type ObjectiveDecisionOutcome
 } from './decision-context'
 import { decidePlannerAction } from './decide-planner'
-import { owedRequirementIds } from './decide-requirements'
+import { owedRequirementIds, unacceptedRequirementIds } from './decide-requirements'
 import type {
   ObjectivePendingReport,
   ObjectiveRevisionProjection,
   ObjectiveWorld
 } from './detail-types'
 import { objectiveReviewBlockedDeviation } from './deviation-context'
+import { objectiveRepairEpisodeAttempts } from './objective-repair-state'
 import {
   requirementRepairNeedsDecision,
   requirementRepairSummary,
@@ -90,6 +91,58 @@ export function describeRequirementRepairDecision(
 }
 
 /**
+ * Whether the later stages should say if a refused repair is still needed. The planning stage retries
+ * one until it applies, but once every task is done the gap may have been closed another way.
+ */
+export function refusedRepairNeedsReason(
+  world: ObjectiveWorld,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  { action }: ObjectiveDecisionOutcome
+): boolean {
+  const revision = activeObjectiveRevision(world)
+  return (
+    world.requirements?.mode === 'enforced' &&
+    revision !== null &&
+    action?.kind === 'dispatch-planner' &&
+    action.plannerMode === 'repair' &&
+    world.plan.nodes.every(
+      ({ revisionId, state }) => revisionId !== revision.id || state === 'succeeded'
+    ) &&
+    unacceptedRequirementIds(world, ledger, attempts, revision.id).length === 0
+  )
+}
+
+/** A stage that wants a repair continues the refused one; any other step replaces it. */
+export function continueRefusedRepair(
+  refused: ObjectiveDecisionOutcome | null,
+  outcome: ObjectiveDecisionOutcome | null
+): ObjectiveDecisionOutcome | null {
+  return refused &&
+    outcome &&
+    ('deviation' in outcome || outcome.action?.kind === 'dispatch-planner')
+    ? refused
+    : outcome
+}
+
+/** Keeps the planner's view of why its last repair for these gaps was refused. */
+function repairReason(
+  world: ObjectiveWorld,
+  attempts: readonly ObjectiveAttempt[],
+  revisionId: string
+): 'replan-after-failure' | 'replan-after-block' {
+  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, attempts, revisionId)
+  const refused = (world.plan.patches ?? []).some(
+    (patch) =>
+      patch.revisionId === revisionId &&
+      patch.repairOrdinal > sinceOrdinal &&
+      patch.status === 'rejected' &&
+      patch.rejection !== 'plan-review-revise'
+  )
+  return refused ? 'replan-after-failure' : 'replan-after-block'
+}
+
+/**
  * Sends confirmed gaps to the ordinary repair planner. Each requirement gets one correction without
  * asking; a gap that outlives it is one decision for whoever answers for this run.
  */
@@ -114,7 +167,7 @@ export function decideRequirementRepair(
     ledger,
     attempts,
     reports,
-    'replan-after-block',
+    repairReason(world, attempts, revision.id),
     revision.number
   )
   const { action } = planning

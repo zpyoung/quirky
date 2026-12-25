@@ -1067,7 +1067,8 @@ Nothing else starts a repair: `unverified` is checked again, never corrected.
 - A gap still open after that, or after two repairs that were never applied, becomes one decision with
   the findings and what was tried: `heimdall approve` for one more correction, or the configured owner.
   You can also change the approved requirements, correct the workspace yourself, or stop the objective.
-  Declining delivers nothing.
+  Declining delivers nothing. A refused repair is forgotten once a new review finds nothing left to
+  correct.
 - With `plan` off, the run holds `requirements-unmet`.
 
 **Unsupported.** A host that does not know the contract version, or opened the objective database

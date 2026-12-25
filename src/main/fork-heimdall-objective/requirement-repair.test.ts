@@ -290,6 +290,38 @@ describe('bounded repair of confirmed requirement gaps', () => {
     expect(host.detail().landing).toEqual([])
   })
 
+  it('stops asking about refused repairs once the workspace was corrected by hand', async () => {
+    const host = await repairHost({
+      corrections: [
+        { ...NO_FIX, requirementIds: ['R1'] },
+        { ...NO_FIX, requirementIds: ['R1'] }
+      ]
+    })
+    expect((await host.run()).held).toBe('awaiting-approval')
+
+    await writeWorkspaceFile(host.target.workspacePath, 'src/client.mjs', LAUNCH_CLIENT_ONE_ID)
+    await host.run()
+    expect(repairs(host)).toHaveLength(2)
+    expect(entry(host, 'R2')?.verdict).toBe('met')
+    expect(host.detail().landing).toHaveLength(1)
+  })
+
+  it('takes two refused repairs to the configured owner as well', async () => {
+    const host = await repairHost({
+      owner: { agent: 'claude' },
+      corrections: [
+        { ...NO_FIX, requirementIds: ['R1'] },
+        { ...NO_FIX, requirementIds: ['R1'] }
+      ]
+    })
+    expect(await host.run()).toMatchObject({
+      held: 'deviation',
+      deviation: { kind: 'review-blocked', summary: 'Still not met: R2' }
+    })
+    expect(repairs(host)).toHaveLength(2)
+    expect(repairs(host)[1]).toContain('R2 was found unmet, so map it to a corrective task')
+  })
+
   it('checks an outdated finding again instead of repairing it', async () => {
     const host = await repairHost({ corrections: [ONE_ID] })
     await tickUntil(host, verified)
@@ -316,16 +348,20 @@ describe('bounded repair of confirmed requirement gaps', () => {
     expect(host.detail().landing).toEqual([])
   })
 
-  it('starts no repair without budget or after planning was switched off', async () => {
+  it('starts no repair without budget, while stopped or after planning was switched off', async () => {
     const host = await repairHost({ corrections: [ONE_ID] })
     await tickUntil(host, verified)
 
     host.setTurnBudget(0)
     expect((await host.run()).held).toBe('budget-turns')
     host.setTurnBudget(100)
+    host.setEnabled(false)
+    expect((await host.run()).held).toBe('disabled')
+    host.setEnabled(true)
     host.setCapabilities({ plan: 'off' })
     expect((await host.run()).held).toBe('requirements-unmet')
     expect(repairs(host)).toEqual([])
+    expect(entry(host, 'R2')?.repairs).toBeUndefined()
     expect(host.detail().landing).toEqual([])
   })
 
