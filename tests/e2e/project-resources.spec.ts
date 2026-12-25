@@ -9,15 +9,22 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
+import { profileDataDirectory } from '../../src/main/plugins/plugin-project-scopes'
+import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type {} from '../../src/preload/api-types'
+import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildIssuePilot, prepareEmptyTracker } from './helpers/issue-plugin-build'
 import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { clickFileInExplorer } from './helpers/file-explorer'
+import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { captureIssuePanel } from './helpers/issues-pilot'
+import { setDeviceProjects } from './helpers/paired-device-grants'
+import { launchPairedElectronClient } from './helpers/paired-electron-client'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
@@ -125,25 +132,29 @@ const entrySchema = z.object({
   user: z.object({ label: z.string().nullable() })
 })
 
+const run = (page: Page, commandId: string, args: Record<string, unknown>): Promise<unknown> =>
+  page.evaluate((call) => window.api.plugins.invokeCommand(call), {
+    pluginKey: resources,
+    commandId,
+    args
+  })
+
 async function savedIn(page: Page, projectKey: string) {
-  const reply = await page.evaluate(
-    ({ pluginKey, projectKey }) =>
-      window.api.plugins.invokeCommand({
-        pluginKey,
-        commandId: 'resources.list',
-        args: { projectKey }
-      }),
-    { pluginKey: resources, projectKey }
-  )
+  const reply = await run(page, 'resources.list', { projectKey })
   return z.object({ value: z.object({ items: z.array(entrySchema) }) }).parse(reply).value.items
 }
 
-async function runFromPalette(page: Page, title: string, action: string) {
+async function searchPalette(page: Page, query: string): Promise<Locator> {
   await page.evaluate(() => window.__store!.getState().openModal('worktree-palette'))
   const palette = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
-  await palette.getByRole('combobox').fill(title)
+  await palette.getByRole('combobox').fill(query)
+  return palette
+}
+
+async function runFromPalette(page: Page, title: string, action: string) {
+  const palette = await searchPalette(page, title)
   await palette.locator(`[data-value="quick-action:${action}"]`).click({ timeout: 30_000 })
 }
 
@@ -208,13 +219,13 @@ async function capture(page: Page, frame: FrameLocator, name: string) {
   }
 }
 
-const resourcesSession = (testInfo: TestInfo) =>
-  createRestartSession(testInfo, {
-    QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-      [resources]: [project, folder],
-      [tracker]: [project]
-    })
+const hostGrants = {
+  QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
+    [resources]: [project, folder],
+    [tracker]: [project]
   })
+}
+const resourcesSession = (testInfo: TestInfo) => createRestartSession(testInfo, hostGrants)
 
 async function exercise(testInfo: TestInfo, base: string, repository: string) {
   const session = resourcesSession(testInfo)
@@ -625,6 +636,201 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
   }
 }
 
+const savedRows = (palette: Locator) =>
+  palette.locator(`[data-value^="plugin-search:"][data-value*=":${resources}:"]`)
+
+/** Finds one link that two projects saved, then follows it after a restart until it is removed. */
+async function findAndFollow(testInfo: TestInfo, base: string, repository: string) {
+  const session = resourcesSession(testInfo)
+  let running: Awaited<ReturnType<typeof session.launch>> | undefined
+  try {
+    await seedProfile(session.userDataDir, base, repository)
+    running = await session.launch()
+    let { page } = running
+    await waitForSessionReady(page)
+    await waitForActiveWorktree(page)
+    await approve(page)
+    let frame = await openResources(page)
+    await showScope(frame, folder)
+    await save(frame, linkUrl, 'Saved.')
+    await showScope(frame, project)
+    await press(frame, 'New collection')
+    await frame.getByLabel('Collection name').fill('CI cost')
+    await frame.getByLabel('Collection name').press('Enter')
+    await expect(frame.locator('#feedback')).toHaveText('Collection created.')
+    await frame.getByLabel('Why it matters here').fill('Where the minutes go')
+    await save(frame, linkUrl, 'Added to “CI cost”.')
+    await showScope(frame, folder)
+
+    const box = frame.locator('#query')
+    await box.fill(linkName)
+    await expect(frame.locator('#results > li')).toHaveCount(2)
+    await expect(frame.locator('#results')).toContainText('Release desk')
+    await expect(frame.locator('#results')).toContainText('Release app')
+    await capture(page, frame, 'project-resources-search')
+    await box.fill('')
+    await expect(frame.locator('#results')).toBeHidden()
+
+    let found = savedRows(await searchPalette(page, 'minutes go'))
+    await expect(found).toHaveCount(1, { timeout: 30_000 })
+    await expect(found).toContainText('Release app')
+    await expect(found).toContainText('In “CI cost”: Where the minutes go')
+    await capture(page, frame, 'project-resources-palette')
+    await found.click()
+    await expect(frame.locator('#only')).toBeVisible()
+    await expect(frame.locator('#resources a')).toHaveText([linkName])
+    await expect(frame.locator('#scope')).toHaveValue(project)
+
+    const usedIn = async () =>
+      z
+        .object({
+          value: z.object({
+            total: z.number(),
+            items: z.array(
+              z.object({ uses: z.array(z.object({ route: z.string(), id: z.string() })) })
+            )
+          })
+        })
+        .parse(await run(page, 'resources.search', { query: 'minutes go' })).value
+    const [use] = (await usedIn()).items[0].uses
+
+    await session.close(running.app)
+    running = undefined
+    running = await session.launch()
+    page = running.page
+    await waitForSessionReady(page)
+    await waitForActiveWorktree(page)
+    found = savedRows(await searchPalette(page, use.route))
+    await expect(found).toHaveCount(1, { timeout: 30_000 })
+    await found.click()
+    frame = page.frameLocator('iframe[title="Project Resources"]')
+    await expect(frame.locator('#only')).toBeVisible({ timeout: 30_000 })
+    await expect(frame.locator('#collection')).toHaveValue(use.id)
+    await expect(frame.locator('#resources > li')).toContainText(['Where the minutes go'])
+
+    const [collection] = z
+      .object({ value: z.object({ items: z.array(z.object({ revision: z.number() })) }) })
+      .parse(await run(page, 'collections.list', { projectKey: project })).value.items
+    expect(
+      await run(page, 'collections.delete', {
+        projectKey: project,
+        operationId: 'delete-followed',
+        id: use.id,
+        expectedRevision: collection.revision
+      })
+    ).toMatchObject({ ok: true })
+    await frame.locator('#query').fill(use.route)
+    await expect(frame.locator('#feedback')).toHaveText('0 of 0 results')
+    expect((await usedIn()).total).toBe(0)
+  } finally {
+    await session.dispose(running?.app)
+  }
+}
+
+const savedPlan = 'Read before changing CI'
+
+/** Leaves what an older version saved, in both the project and the folder. */
+async function seedOlderStore(userDataDir: string) {
+  const directory = profileDataDirectory(
+    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
+    resources
+  )
+  await mkdir(directory, { recursive: true })
+  const saved = await readFile(
+    resolve('plugins/project-resources/src/fixtures/store-v3.sql'),
+    'utf8'
+  )
+  const db = new DatabaseSync(join(directory, 'project-resources.db'))
+  try {
+    db.exec(saved.replaceAll("'project:app'", `'${folder}'`))
+    db.exec(
+      saved
+        .split('\n')
+        .filter((line) => line.startsWith('INSERT INTO'))
+        .join('\n')
+        .replaceAll("'project:app'", `'${project}'`)
+    )
+  } finally {
+    db.close()
+  }
+}
+
+async function findOnPairedHost(testInfo: TestInfo, base: string, repository: string) {
+  const host = await launchHeadlessPairedRuntimeHost({
+    pairingScope: 'runtime',
+    extraEnv: hostGrants,
+    prepareProfile: async (directory) => {
+      await seedProfile(directory, base, repository)
+      await seedOlderStore(directory)
+    }
+  })
+  try {
+    const { result } =
+      await host.client.call<{ pluginKey: string; consentFingerprint: string | null }[]>(
+        'plugins.list'
+      )
+    const reviewedFingerprint = result.find((p) => p.pluginKey === resources)?.consentFingerprint
+    expect(reviewedFingerprint).toBeTruthy()
+    await host.client.call('plugins.consent', {
+      pluginKey: resources,
+      reviewedFingerprint,
+      decision: 'approve'
+    })
+    await host.client.call('terminal.create', {
+      worktree: `path:${repository}`,
+      title: 'Release workspace'
+    })
+    const client = await launchPairedElectronClient(
+      host.offer,
+      testInfo,
+      'paired Project Resources'
+    )
+    try {
+      const { page } = client
+      await expect
+        .poll(() =>
+          page.evaluate(
+            ({ path, env }) => {
+              const state = window.__store!.getState()
+              const repo = state.repos.find((row) => row.path === path)
+              const id = repo && state.worktreesByRepo[repo.id]?.[0]?.id
+              if (id) {
+                state.setActiveWorktree(id, `runtime:${env}`)
+              }
+              return Boolean(id)
+            },
+            { path: repository, env: client.environmentId }
+          )
+        )
+        .toBe(true)
+      await setDeviceProjects(host, resources, [folder])
+
+      const found = savedRows(await searchPalette(page, savedPlan))
+      await expect(found).toHaveCount(1, { timeout: 30_000 })
+      await expect(found).toContainText('Release desk')
+      await expect(found).toContainText('In Costs')
+      await found.click()
+      const frame = page.frameLocator('iframe[title="Project Resources"]')
+      await expect(frame.locator('#only')).toBeVisible({ timeout: 30_000 })
+      await expect(frame.locator('#resources > li')).toHaveCount(1)
+      await expect(frame.locator('#resources > li')).toContainText(savedPlan)
+      await searchPalette(page, savedPlan)
+      await expect(found).toHaveCount(1, { timeout: 30_000 })
+      await capture(page, frame, 'project-resources-paired-palette')
+      await page.keyboard.press('Escape')
+
+      await setDeviceProjects(host, resources, [])
+      await frame.locator('#query').fill(savedPlan)
+      await expect(frame.locator('#feedback')).toHaveText('0 of 0 results')
+      await expect(frame.locator('main')).not.toContainText('Release desk')
+    } finally {
+      await client.dispose()
+    }
+  } finally {
+    await host.dispose()
+  }
+}
+
 async function withRepository(run: (base: string, repository: string) => Promise<void>) {
   const base = await mkdtemp(join(tmpdir(), 'project-resources-'))
   const repository = createSeededTestRepo({ publishPath: false })
@@ -649,4 +855,14 @@ test('explains one link in two collections with the keyboard and keeps both afte
 test('keeps lines, folders and outside files, and opens or repairs them on their host', async () => {
   test.setTimeout(300_000)
   await withRepository((base, repository) => keepFiles(test.info(), base, repository))
+})
+
+test('finds a saved link from the palette and follows it after a restart until it is removed', async () => {
+  test.setTimeout(300_000)
+  await withRepository((base, repository) => findAndFollow(test.info(), base, repository))
+})
+
+test('finds what a paired host saved, only in the projects this device can read', async () => {
+  test.setTimeout(300_000)
+  await withRepository((base, repository) => findOnPairedHost(test.info(), base, repository))
 })
