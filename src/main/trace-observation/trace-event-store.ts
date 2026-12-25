@@ -5,7 +5,11 @@ import type { TraceReceipt } from '../../shared/trace-observation'
 import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
-import { discardDeletedBytes, openTraceDatabase } from './trace-database'
+import {
+  discardDeletedBytes,
+  openTraceDatabase,
+  rebuildWithoutDeletedBytes
+} from './trace-database'
 
 // Row, index and page overhead, so the byte limit follows the file and not just the JSON.
 const ROW_OVERHEAD_BYTES = 256
@@ -230,6 +234,11 @@ export class TraceEventStore {
 
   /** Returns only when the bytes are gone from the file and its log. */
   purge(collections: readonly string[]): void {
+    this.forget(collections)
+    rebuildWithoutDeletedBytes(this.db)
+  }
+
+  forget(collections: readonly string[]): void {
     this.transact(() => {
       for (const id of collections) {
         this.db.prepare('DELETE FROM event WHERE collection = ?').run(id)
@@ -237,7 +246,6 @@ export class TraceEventStore {
         this.db.prepare('DELETE FROM export_position WHERE collection = ?').run(id)
       }
     })
-    this.discardDeletedBytes()
   }
 
   discardDeletedBytes(): void {
