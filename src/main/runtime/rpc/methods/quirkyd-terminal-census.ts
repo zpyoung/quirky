@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { defineMethod } from '../core'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   QUIRKYD_TERMINAL_CENSUS_METHOD,
   QuirkydTerminalCensusParamsSchema,
@@ -20,20 +21,41 @@ export const QUIRKYD_TERMINAL_CENSUS_METHODS = [
     permission: 'host-admin',
     params: QuirkydTerminalCensusParamsSchema,
     handler: async (params, { runtime }) => {
-      if (params.closeAdmissionForMs === undefined) {
-        return countTerminals(params, runtime)
-      }
-      // Before counting: a terminal admitted after the count would die with the stop, uncounted.
-      const admission = runtime.terminalUpdateAdmission
-      const admissionClosedUntil = admission.close(params.closeAdmissionForMs)
-      // A spawn admitted before the close may still be starting; count only once it has.
-      if (admissionClosedUntil > 0 && !(await admission.waitForSpawnsToSettle(SPAWN_SETTLE_MS))) {
-        return { ...UNVERIFIABLE, admissionClosedUntil }
-      }
-      return { ...(await countTerminals(params, runtime)), admissionClosedUntil }
+      const terminals = await admitAndCountTerminals(params, runtime)
+      // Last, so a turn that began while terminals were counted is seen.
+      return { ...terminals, workingChats: countWorkingChats() }
     }
   })
 ]
+
+function countWorkingChats(): number | null {
+  try {
+    return getStructuredAgentSessionHost()?.workingSessionIds().length ?? 0
+  } catch (error) {
+    console.error('[quirkyd] could not count working chats:', error)
+    return null
+  }
+}
+
+async function admitAndCountTerminals(
+  params: z.infer<typeof QuirkydTerminalCensusParamsSchema>,
+  runtime: Pick<
+    QuirkyRuntimeService,
+    'releaseFinishedAutomationRunTerminals' | 'terminalUpdateAdmission'
+  >
+): Promise<QuirkydTerminalCensus> {
+  if (params.closeAdmissionForMs === undefined) {
+    return countTerminals(params, runtime)
+  }
+  // Before counting: a terminal admitted after the count would die with the stop, uncounted.
+  const admission = runtime.terminalUpdateAdmission
+  const admissionClosedUntil = admission.close(params.closeAdmissionForMs)
+  // A spawn admitted before the close may still be starting; count only once it has.
+  if (admissionClosedUntil > 0 && !(await admission.waitForSpawnsToSettle(SPAWN_SETTLE_MS))) {
+    return { ...UNVERIFIABLE, admissionClosedUntil }
+  }
+  return { ...(await countTerminals(params, runtime)), admissionClosedUntil }
+}
 
 async function countTerminals(
   params: z.infer<typeof QuirkydTerminalCensusParamsSchema>,
