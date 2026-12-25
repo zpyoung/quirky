@@ -1,4 +1,5 @@
 import type { AdaptiveLoopOperations } from '../../../../fork-loops/adaptive-loop-operations'
+import { loopCallerOf, type LoopCaller } from '../../../../fork-loops/loop-caller'
 import type { LoopHistory } from '../../../../fork-loops/loop-history'
 import {
   nestedCallerOf,
@@ -62,6 +63,12 @@ export function findLoopNestedWork(runtime: RuntimeConstructionServices): LoopNe
 /** The loop that pays for what this caller starts. Ask as soon as its request arrives. */
 export function loopWorkCauseFor(context: RpcContext): LoopWorkCause | undefined {
   return findLoopNestedWork(context.runtime)?.causeOf(nestedCallerOf(context))
+}
+
+/** Who asked for a change to a loop, and which loop's agents started them. */
+export function loopCallerFor(context: RpcContext): LoopCaller {
+  const startedFor = findLoopNestedWork(context.runtime)?.startedFor(nestedCallerOf(context))
+  return { ...loopCallerOf(context), ...(startedFor === undefined ? {} : { startedFor }) }
 }
 
 const adaptiveLoopOperations = new WeakMap<

@@ -77,7 +77,7 @@ const RACE_FACTS = `SELECT r.id, r.created_at AS at, r.source AS trigger, r.purp
    ORDER BY a.seq LIMIT 1) AS appliedBy
   FROM loop_races r WHERE r.loop_id = ?1 ORDER BY r.rowid DESC LIMIT ${LOOP_RACES_SENT}`
 
-/** Every agent and model that was at work, in the loop's own workspace or in a race. */
+/** Every agent and model that was at work: the loop's own, those of a race and those they started. */
 const WORKER_FACTS = `SELECT DISTINCT json_extract(binding, '$.agent') AS agent,
   json_extract(binding, '$.model') AS model FROM (
     SELECT binding_json AS binding FROM loop_agent_sessions
@@ -85,6 +85,9 @@ const WORKER_FACTS = `SELECT DISTINCT json_extract(binding, '$.agent') AS agent,
     UNION ALL
     SELECT w.ran_json FROM loop_race_workers w JOIN loop_races r ON r.id = w.race_id
       WHERE r.loop_id = ?1 AND w.ran_json IS NOT NULL
+    UNION ALL
+    SELECT json_object('agent', agent, 'model', model) FROM loop_nested_sessions
+      WHERE loop_id = ?1 AND last_seen <> 'starting'
   ) ORDER BY agent, model`
 
 /**

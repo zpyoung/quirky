@@ -4,9 +4,8 @@ import {
   LoopRacesParamsSchema,
   LoopStartRaceParamsSchema
 } from '../../../../../shared/fork-loops/loop-race-api'
-import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod } from '../../core'
-import { requireAdaptiveLoopOperation } from './service-binding'
+import { loopCallerFor, requireAdaptiveLoopOperation } from './service-binding'
 
 /** Racing approaches for a loop, and answering a race that waits for a person. */
 export const LOOP_RACE_METHODS = [
@@ -22,13 +21,13 @@ export const LOOP_RACE_METHODS = [
     permission: 'workspace',
     params: LoopStartRaceParamsSchema,
     handler: (params, context) =>
-      requireAdaptiveLoopOperation(context.runtime, 'startRace')(params, loopCallerOf(context))
+      requireAdaptiveLoopOperation(context.runtime, 'startRace')(params, loopCallerFor(context))
   }),
   defineMethod({
     name: LOOP_RACE_CHANNELS.answerRace,
     permission: 'workspace',
     params: LoopAnswerRaceParamsSchema,
     handler: (params, context) =>
-      requireAdaptiveLoopOperation(context.runtime, 'answerRace')(params, loopCallerOf(context))
+      requireAdaptiveLoopOperation(context.runtime, 'answerRace')(params, loopCallerFor(context))
   })
 ]

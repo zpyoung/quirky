@@ -1,7 +1,6 @@
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import type { LoopEditPatch } from '../../../../../shared/fork-loops/loop-types'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
-import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
 import {
   assertRpcLaunchPermissionMode,
@@ -21,7 +20,7 @@ import {
   LoopStopParamsSchema,
   LoopTargetParamsSchema
 } from './loops-schemas'
-import { requireLoopService, requireLoopStartDrafts } from './service-binding'
+import { loopCallerFor, requireLoopService, requireLoopStartDrafts } from './service-binding'
 
 /** Holds every agent that could take over the loop to the rule for the one that starts it. */
 function assertPoolPermissionModes(
@@ -94,7 +93,7 @@ export const LOOPS_METHODS = [
           ...(addIterations === undefined ? {} : { addIterations }),
           ...(expectedRevision === undefined ? {} : { expectedRevision })
         },
-        loopCallerOf(context)
+        loopCallerFor(context)
       )
   }),
   defineMethod({
@@ -119,7 +118,7 @@ export const LOOPS_METHODS = [
         loopId,
         patch,
         expectedRevision === undefined ? {} : { expectedRevision },
-        loopCallerOf(context)
+        loopCallerFor(context)
       )
     }
   }),
@@ -128,7 +127,7 @@ export const LOOPS_METHODS = [
     permission: 'workspace',
     params: LoopQueueParamsSchema,
     handler: ({ loopId, op }, context) =>
-      requireLoopService(context.runtime).queue(loopId, op, loopCallerOf(context))
+      requireLoopService(context.runtime).queue(loopId, op, loopCallerFor(context))
   }),
   defineMethod({
     name: LOOPS_CHANNELS.bindTab,
@@ -157,7 +156,7 @@ export const LOOPS_METHODS = [
       requireLoopService(context.runtime).listIterations(
         loopId,
         limit === undefined ? {} : { limit },
-        loopCallerOf(context)
+        loopCallerFor(context)
       )
   })
 ]

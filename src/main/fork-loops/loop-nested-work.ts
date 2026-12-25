@@ -159,6 +159,11 @@ export class LoopNestedWork {
     return null
   }
 
+  /** The loop that pays for this caller, which is thereby one of its own agents. */
+  startedFor(caller: NestedCaller): string | undefined {
+    return this.linkTo(caller)?.loopId
+  }
+
   /** Call before a pipeline scope is asked for, so an answer that gets lost still finds its loop. */
   scopeRequested(projectKey: string, operationId: string, { payer, problem }: LoopWorkCause): void {
     if (problem) {
@@ -278,8 +283,10 @@ export class LoopNestedWork {
     const sessions = this.deps.store.sessionsOf(loopId)
     const open = sessions.filter(({ closedAt }) => closedAt === null)
     return {
-      working: open.filter(({ lastSeen }) => ['starting', 'working', 'waiting'].includes(lastSeen))
-        .length,
+      working: open.filter(
+        ({ lastSeen, stop }) =>
+          stop !== 'unproven' && ['starting', 'working', 'waiting'].includes(lastSeen)
+      ).length,
       unverified: open.filter(
         ({ lastSeen, stop }) =>
           lastSeen === 'unknown' || (stop === 'unproven' && lastSeen !== 'exited')

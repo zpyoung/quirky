@@ -13,8 +13,8 @@ const PAUSE_FIRST = 'Pause the loop first, or raise it in the app.'
 
 /**
  * Keeps a loop from loosening its own limits. This stops an agent that uses the CLI as intended; it
- * is not a security boundary: a process can hide which terminal it runs in, and an agent that the
- * loop's agent started in another terminal counts as someone else.
+ * is not a security boundary: a process can hide which terminal it runs in, and an agent that wasn't
+ * started through Quirky counts as someone else.
  */
 type LoopLimitGuardArgs = {
   loop: StoredLoop

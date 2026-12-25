@@ -10,6 +10,8 @@ export type LoopCaller = {
   kind: RpcCallerIdentity['kind'] | 'unknown'
   paneKey: string | null
   terminalHandle: string | null
+  /** The loop that pays for the caller, when one of its agents started it. */
+  startedFor?: string
 }
 
 export function loopCallerOf(
@@ -25,16 +27,20 @@ export function loopCallerOf(
 
 /**
  * Whether the call came from a terminal the loop runs or ever ran its agent in, where only its
- * agents work. A replaced agent and the workers of its races are its agents too. False proves
- * nothing: a process can drop the environment that names its pane.
+ * agents work. A replaced agent, the workers of its races and agents that any of these started
+ * through Quirky are its agents too. False proves nothing: a process can drop the environment that
+ * names its pane.
  */
 export function isLoopsOwnAgent(
   caller: LoopCaller,
-  loop: LoopAgentPane & Pick<StoredLoop, 'agentPanes'>,
+  loop: LoopAgentPane & Pick<StoredLoop, 'agentPanes'> & Partial<Pick<StoredLoop, 'id'>>,
   runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>,
   raceWorkers: readonly LoopAgentPane[] = []
 ): boolean {
-  const { paneKey, terminalHandle } = caller
+  const { paneKey, terminalHandle, startedFor } = caller
+  if (startedFor !== undefined && startedFor === loop.id) {
+    return true
+  }
   const own = [loop, ...loop.agentPanes, ...raceWorkers]
   if (paneKey && own.some((pane) => pane.paneKey && isEquivalentPaneKey(paneKey, pane.paneKey))) {
     return true

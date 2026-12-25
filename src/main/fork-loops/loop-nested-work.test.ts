@@ -23,8 +23,10 @@ import { sessionsOwner } from '../plugins/plugin-sessions-owner'
 import { operationKey } from '../plugins/plugin-operation-file'
 import { catalog, plugin, WORKTREE } from '../plugins/plugin-chat-test-rig'
 import { adaptiveLoop } from './loop-budget.test-support'
+import type { LoopCaller } from './loop-caller'
 import { LoopDatabase } from './loop-database'
 import { closeHarnessDatabases, FAIL, PASS } from './loop-driver.test-support'
+import { recordOf } from './loop-history.test-support'
 import type { FoundStart } from './loop-nested-agents'
 import type { LoopWorkCause } from './loop-nested-work'
 import {
@@ -119,7 +121,7 @@ function pluginHost(directory: string, sessionIds: string[]) {
           operationId,
           projectKey: PROJECT,
           workspaceId: WORKTREE,
-          agent: 'claude',
+          agent: leaseId ? 'codex' : 'claude',
           prompt: 'Go on',
           ...(leaseId ? { leaseId } : {})
         },
@@ -235,6 +237,11 @@ it('charges a nested pipeline and a Pi correction once each after their loop was
   }
   expect(h.spentUsd()).toBe(2.75)
   expect(h.work.report('loop-1')).toMatchObject({ working: 0, unverified: 0 })
+  expect(recordOf(h)).toMatchObject({
+    outcome: 'stopped',
+    total: { cost: { micros: 2_750_000 } },
+    roles: { worker: { agent: 'claude' }, otherWorkers: true }
+  })
 
   const refused = {
     status: 'refused',
@@ -344,8 +351,22 @@ describe('an agent that a loop pays for', () => {
     await vi.waitFor(() => expect(h.agents.stopped.toSorted()).toEqual(['late', 'worker-1']))
     // nothing proved that the first one ended
     await vi.waitFor(() =>
-      expect(h.work.report('loop-1')).toMatchObject({ working: 1, unverified: 1 })
+      expect(h.work.report('loop-1')).toMatchObject({ working: 0, unverified: 1 })
     )
+  })
+
+  it('may not loosen the limits of the loop that pays for it', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    const worker = { ...LOOP_AGENT, paneKey: null, chatSessionId: 'worker-1' }
+    const raise = (caller: LoopCaller) =>
+      h.service.edit('loop-1', { caps: { maxCostUsd: 50 } }, {}, caller)
+    const startedFor = h.work.startedFor(worker)
+    expect(startedFor).toBe('loop-1')
+    await expect(raise({ ...worker, startedFor })).rejects.toThrow("own agent can't")
+    await expect(raise(DESKTOP)).resolves.toMatchObject({ config: { caps: { maxCostUsd: 50 } } })
+    await h.service.shutdown()
   })
 
   it('goes on when its loop only stops after the iteration', async () => {

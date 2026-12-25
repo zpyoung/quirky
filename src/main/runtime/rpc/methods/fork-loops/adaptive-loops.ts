@@ -7,9 +7,8 @@ import {
   LoopDraftObjectiveParamsSchema
 } from '../../../../../shared/fork-loops/adaptive-loop-api'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
-import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod, InvalidArgumentError } from '../../core'
-import { requireAdaptiveLoopOperation } from './service-binding'
+import { loopCallerFor, requireAdaptiveLoopOperation } from './service-binding'
 
 /** What adaptive loops add beside `LOOPS_METHODS`. Each needs its own capability. */
 export const ADAPTIVE_LOOPS_METHODS = [
@@ -26,7 +25,7 @@ export const ADAPTIVE_LOOPS_METHODS = [
     handler: (params, context) =>
       requireAdaptiveLoopOperation(context.runtime, 'acceptUnmeasured')(
         params,
-        loopCallerOf(context)
+        loopCallerFor(context)
       )
   }),
   defineMethod({
@@ -41,7 +40,7 @@ export const ADAPTIVE_LOOPS_METHODS = [
     permission: 'workspace',
     params: LoopDecideParamsSchema,
     handler: (params, context) =>
-      requireAdaptiveLoopOperation(context.runtime, 'decide')(params, loopCallerOf(context))
+      requireAdaptiveLoopOperation(context.runtime, 'decide')(params, loopCallerFor(context))
   }),
   defineMethod({
     name: ADAPTIVE_LOOP_CHANNELS.draftObjective,
