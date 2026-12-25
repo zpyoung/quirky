@@ -9,6 +9,12 @@ import {
 import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import type { RubricCriterion } from '../../../../shared/fork-loops/rubric-assessment'
+import {
+  agentPlanDraftFrom,
+  createAgentPlanDraft,
+  type AgentPlanDraft,
+  type AgentPlanFieldError
+} from './agent-plan-draft'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
 export type RubricCriterionRole = RubricCriterion['role']
@@ -73,9 +79,12 @@ export type AdaptiveDraft = {
   constraints: string
   finalCheckCostUsd: string
   finalCheckMinutes: string
+  /** Null for a plan that only a newer Quirky can show, which is left as it is. */
+  agents: AgentPlanDraft | null
 }
 
 export type AdaptiveFieldError =
+  | AgentPlanFieldError
   | 'checks'
   | 'metricCommand'
   | 'metricUnit'
@@ -119,7 +128,8 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     recoverySamples: '1',
     constraints: '',
     finalCheckCostUsd: '',
-    finalCheckMinutes: ''
+    finalCheckMinutes: '',
+    agents: createAgentPlanDraft()
   }
 }
 
@@ -227,14 +237,14 @@ function text(value: number | undefined): string {
 
 export function adaptiveDraftFrom(
   adaptive: AdaptiveLoopConfig | null,
-  budget: LoopConfig['budget'],
-  checkpoints?: LoopConfig['checkpoints']
+  { budget, checkpoints, agents }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents'>
 ): AdaptiveDraft {
   const draft: AdaptiveDraft = {
     ...createAdaptiveDraft(),
     keepOutputs: (checkpoints?.outputs ?? []).join('\n'),
     finalCheckCostUsd: text(budget?.finalChecks?.costUsd),
-    finalCheckMinutes: text(budget?.finalChecks?.activeMinutes)
+    finalCheckMinutes: text(budget?.finalChecks?.activeMinutes),
+    agents: agentPlanDraftFrom(agents)
   }
   if (!adaptive) {
     return draft

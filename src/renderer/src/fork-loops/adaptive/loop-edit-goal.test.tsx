@@ -333,7 +333,7 @@ describe('editing the goal of a loop', () => {
     const openAdvanced = (config: Partial<LoopConfig>): void => {
       renderForm(makeAdaptiveLoop(improveObjective, null, {}, { config }))
       fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-      expect(screen.getByRole('note', { name: 'Agent pool' })).toBeInTheDocument()
+      expect(screen.getByRole('note', { name: 'Independent critic' })).toBeInTheDocument()
     }
     const recovery = () => screen.queryByRole('note', { name: 'Restore files or start over' })
     openAdvanced({ checkpoints })

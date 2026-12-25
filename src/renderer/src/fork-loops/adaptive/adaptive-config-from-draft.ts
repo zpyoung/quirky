@@ -13,6 +13,7 @@ import {
   LoopBudgetConfigSchema,
   type LoopBudgetConfig
 } from '../../../../shared/fork-loops/loop-budget-config'
+import type { LoopAgentPlan } from '../../../../shared/fork-loops/loop-agent-plan'
 import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import {
@@ -25,6 +26,7 @@ import {
   type RubricCriterionDraft,
   type RubricDraft
 } from './adaptive-draft-state'
+import { agentPlanFrom } from './agent-plan-draft'
 import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
@@ -50,6 +52,7 @@ type StoredGoal = {
   adaptive?: AdaptiveLoopConfig
   budget?: LoopBudgetConfig
   checkpoints?: LoopCheckpointPolicy
+  agents?: LoopAgentPlan
 }
 
 export type AdaptiveBuild =
@@ -58,6 +61,7 @@ export type AdaptiveBuild =
       budget?: LoopBudgetConfig
       /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
       checkpoints?: LoopCheckpointPolicy
+      agents?: LoopAgentPlan
     }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
@@ -416,13 +420,23 @@ export function adaptiveConfigFromDraft(
   if (checkpoints === null) {
     errors.add('keepOutputs')
   }
+  const agentPlan = agentPlanFrom(draft.agents, stored.agents)
   const issues = AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues ?? []
   addFieldErrors(issues, errors)
   if (issues.length > 0 && errors.size === 0) {
     // only a test report with no command to print it is reported on a rubric's artifacts
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
+  if ('errors' in agentPlan) {
+    return { errors: new Set([...errors, ...agentPlan.errors]) }
+  }
+  const { plan: agents } = agentPlan
   return errors.size > 0
     ? { errors }
-    : { adaptive, ...(budget ? { budget } : {}), ...(checkpoints ? { checkpoints } : {}) }
+    : {
+        adaptive,
+        ...(budget ? { budget } : {}),
+        ...(checkpoints ? { checkpoints } : {}),
+        ...(agents ? { agents } : {})
+      }
 }

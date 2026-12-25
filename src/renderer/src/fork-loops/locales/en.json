@@ -719,10 +719,6 @@
           "finalMinutes": "Minutes",
           "finalCost": "Cost (USD)",
           "budgetHostTooOld": "This host's Quirky version can't keep part of a limit back. Update Quirky on the host.",
-          "exploration": "Exploration level",
-          "explorationReason": "Not available yet. Each iteration continues from the current work, one approach at a time.",
-          "agentPool": "Agent pool",
-          "agentPoolReason": "Not available yet. The loop always uses the agent you chose.",
           "recovery": "Restore files or start over",
           "recoveryReason": "Not available yet. A loop you set up here won't go back to an earlier result."
         },
@@ -897,6 +893,212 @@
           "outputs": "Files to keep",
           "outputsHint": "One path per line. A folder has no history, so only these can be restored.",
           "outputsError": "Name each file by its path inside the workspace."
+        },
+        "agents": {
+          "model": {
+            "default": "default model",
+            "requested": "{{model}} requested",
+            "used": "{{model}} used"
+          },
+          "step": {
+            "reset": "{{agent}} starts a new session",
+            "newApproach": "{{agent}} is asked for a new approach",
+            "rotate": "{{agent}} takes over",
+            "handover": "{{from}} hands over to {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "the loop pauses, because every allowed change is used",
+            "pauseTried": "the loop pauses, because nothing is left to try",
+            "pauseNoAgent": "the loop pauses, because no other agent can take over",
+            "now": "Before the next iteration: {{step}}",
+            "after_one": "After 1 more iteration: {{step}}",
+            "after_other": "After {{count}} more iterations: {{step}}",
+            "stalledNow": "Progress has stalled: {{step}}",
+            "stalled_one": "If the next iteration brings no improvement: {{step}}",
+            "stalled_other": "If the next {{count}} iterations bring no improvement: {{step}}",
+            "rotationChangesUsed": "This agent goes on. Agents no longer take turns, because every allowed change is used.",
+            "rotationNoResets": "This agent goes on. Agents no longer take turns, because no fresh starts are left.",
+            "review": "The critic reviews the work once the checks pass.",
+            "label": "Next"
+          },
+          "changing": {
+            "person": "{{agent}} needs an answer in its tab before it can start.",
+            "oldAgent": "Waiting for the previous session to close.",
+            "start": "Starting {{agent}}"
+          },
+          "trigger": {
+            "stalled": "progress had stalled",
+            "lowValue": "recent retries gained nothing",
+            "scheduled": "its turn had come",
+            "settings": "the loop's settings were edited"
+          },
+          "ineligible": {
+            "notInstalled": "Not installed on this host",
+            "installUnknown": "Quirky can't tell whether this is installed on this host",
+            "turnedOff": "Turned off in Settings",
+            "modelNamed": "{{agent}} doesn't accept {{model}}",
+            "model": "The agent doesn't accept this model",
+            "effort": "The model doesn't accept this effort",
+            "morePermissions": "Has more permissions than the agent you chose",
+            "permissionsUnknown": "Quirky can't compare its permissions with the agent you chose",
+            "costUnmeasured": "Its cost can't be measured, and this loop has a cost cap",
+            "usageLimit": "At its usage limit",
+            "failedToStart": "Didn't start. Resuming the loop tries it again"
+          },
+          "eligible": {
+            "unconfirmed": "Can take over. {{model}} hasn't been confirmed yet; the first start will show it.",
+            "ready": "Can take over"
+          },
+          "skip": {
+            "reset": "New session",
+            "newApproach": "New approach",
+            "rotate": "Another agent",
+            "level": "Not part of the exploration level",
+            "alreadyTried": "Already tried",
+            "alwaysFresh": "Every iteration already starts a new session",
+            "resetLimit": "No fresh starts are left",
+            "allowance": "Too few iterations are left to show whether it helps"
+          },
+          "detail": {
+            "didNotStart": "The new agent didn't start.",
+            "pauseOrStop": "Someone asked to pause or stop the loop.",
+            "sessionChanged": "The old agent was restarted in the meantime.",
+            "queueChanged": "The queue moved to another item.",
+            "goalChanged": "The loop's goal was edited.",
+            "settingsChanged": "The loop's settings were edited.",
+            "filesRestored": "Files of an earlier result were restored.",
+            "resetLimit": "No fresh starts were left.",
+            "oldAgentInUse": "Someone was using the old agent, or it was still working.",
+            "startInterrupted": "Quirky stopped while the new agent was starting. One unused tab may still be open.",
+            "interrupted": "Quirky stopped before the old agent was replaced.",
+            "agentDidNotStop": "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume.",
+            "loopStopped": "The loop was stopped."
+          },
+          "result": {
+            "running": "In progress",
+            "blocked": "Waiting for you",
+            "failed": "Failed",
+            "abandoned": "Called off",
+            "skipped": "Skipped",
+            "improved": "Improved",
+            "noneYet": "No improvement yet",
+            "noImprovement": "No improvement",
+            "notMeasured": "Not measured"
+          },
+          "review": {
+            "clear": "Nothing open",
+            "objected": "Sent back",
+            "unknown": "No usable answer",
+            "line": "Review {{review}}, iteration {{n}}: {{result}}",
+            "unsupported_one": "1 objection wasn't counted, because the work doesn't show it.",
+            "unsupported_other": "{{count}} objections weren't counted, because the work doesn't show them.",
+            "title": "Reviews"
+          },
+          "level": {
+            "keepGoing": "Keep going",
+            "keepGoingHint": "One approach at a time. The loop pauses when progress stalls.",
+            "newApproach": "Try a new approach",
+            "newApproachHint": "When progress stalls, the loop starts a new session, then asks for a different approach. It pauses if neither helps.",
+            "otherAgents": "Bring in other agents",
+            "otherAgentsHint": "After those steps, the loop hands the work to the next agent below. Only one agent works at a time.",
+            "label": "Exploration level",
+            "hint": "The level never raises a limit, skips a check or picks an agent you didn't add."
+          },
+          "host": {
+            "noExploration": "This host's Quirky version can't change approach on its own. Update Quirky on the host.",
+            "noRotation": "This host can't hand work to another agent yet. The loop uses the agent you chose.",
+            "noCritic": "This host's Quirky version can't run a critic. Update Quirky on the host."
+          },
+          "problem": {
+            "needsAdaptive": "Exploration, other agents and a critic need an Adaptive loop.",
+            "needsNoProgress": "This level acts when progress stalls. Turn on \"{{setting}}\".",
+            "rotationWithLevel": "Choose either a fixed rotation or a level that acts when progress stalls, not both.",
+            "poolEmpty": "Add at least one other agent.",
+            "poolUnused": "These agents are never used. Choose \"{{level}}\", or say after how many iterations the agent changes.",
+            "effortNeedsModel": "Choose a model for {{agent}} before its effort.",
+            "criticGoal": "A critic reviews finished work, so it needs a Complete goal, or an Improve goal with a target.",
+            "criticAgent": "{{agent}} can't be a critic, because Quirky can't run it without tools.",
+            "criticFolderDiff": "A folder workspace has no diff to review. Choose the files the critic should read.",
+            "criticScreenshot": "A critic can't read screenshots.",
+            "criticProtectedPaths": "Quirky can't check protected paths in a folder workspace, so a critic can't run with them.",
+            "criticNoChecks": "The critic should read the output of the checks, but this loop has none. Add a check or choose something else to read.",
+            "criticUnmetered": "This host can't count the critic's own cost against the loop's cost cap."
+          },
+          "critic": {
+            "check": "The critic's review",
+            "label": "Independent critic",
+            "hint": "Reviews the work once the loop's checks pass. It sees the requirements, what you choose here and open findings, not the agent's chat. It can send work back, but it can't approve anything.",
+            "model": "{{agent}} model",
+            "modelPlaceholder": "Choose a model",
+            "modelError": "Choose the model that reviews the work.",
+            "sameModel": "An agent of this loop uses the same model. The critic starts without that agent's session, but may share its blind spots.",
+            "evidence": "What the critic reads",
+            "files": "Files",
+            "filesFolderHint": "One path per line. A folder has no history, so the critic only sees the files you name.",
+            "filesHint": "One path per line, inside the workspace.",
+            "evidenceError": "Choose 1 to 8 things to read, with each file named by its path inside the workspace.",
+            "rounds": "Most review rounds",
+            "roundsHint": "The loop pauses if the critic still has open findings after these.",
+            "roundsError": "Enter a whole number from 1 to 10."
+          },
+          "pool": {
+            "position": "Agent {{n}}",
+            "moveUp": "Move {{name}} up",
+            "remove": "Remove {{name}}",
+            "label": "Other agents this loop may use",
+            "hint": "Used in this order, in the same workspace and within the loop's remaining limits. The host checks that each one can take over before it starts.",
+            "incomplete": "Choose an agent in each row, or remove the row.",
+            "add": "Add agent"
+          },
+          "rotation": {
+            "label": "Iterations before the agent changes",
+            "hint": "Your agent and the ones above take turns. A queue item stays with its agent until it's done. The loop still pauses when progress stalls.",
+            "error": "Enter a whole number from 1 to 100."
+          },
+          "cap": {
+            "label": "Most changes of session, approach or agent",
+            "hint": "Counted for the whole loop. Resuming doesn't add more.",
+            "error": "Enter a whole number from 1 to 50."
+          },
+          "attemptUnknown": "Agent not recorded",
+          "change": {
+            "line": "After iteration {{n}}: {{step}}, because {{reason}}",
+            "basedOn": "Based on: {{attempts}}",
+            "passedOver": "Passed over",
+            "empty": "No changes yet",
+            "title": "Changes"
+          },
+          "finding": {
+            "title": "Findings",
+            "dismissed": "Dismissed: {{reason}}",
+            "fixed": "Fixed, says review {{n}}",
+            "earlierGoal": "About an earlier goal",
+            "open": "Open",
+            "reason": "Why this should not hold the work back",
+            "reasonTooLong": "Use at most {{max}} characters.",
+            "confirm": "Dismiss finding",
+            "requirement": "Asked for: {{text}}",
+            "dismiss": "Dismiss",
+            "count_one": "The critic has 1 open finding. The loop finishes only without open findings.",
+            "count_other": "The critic has {{count}} open findings. The loop finishes only without open findings."
+          },
+          "member": {
+            "title": "Agents this loop may use",
+            "effort": "{{effort}} effort"
+          },
+          "now": {
+            "chosen": "It is the agent you chose",
+            "unknown": "Not recorded",
+            "change": "{{step}}, because {{reason}}",
+            "label": "Works on it",
+            "notStarted": "not started yet",
+            "since": "since iteration {{n}}",
+            "why": "Why",
+            "used": "Changes used"
+          },
+          "title": "Agents",
+          "details": "Changes and findings",
+          "unreadable": "This version of Quirky can't show this loop's agent settings. Edit them in a newer Quirky. Saving here leaves them as they are."
         }
       }
     }

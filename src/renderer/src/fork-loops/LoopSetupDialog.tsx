@@ -34,6 +34,7 @@ import {
   type AdaptiveDraft,
   type AdaptiveFieldError
 } from './adaptive/adaptive-draft-state'
+import { agentPlanProblemText } from './adaptive/agent-plan-text'
 import {
   adaptiveHostSupport,
   budgetSetupProblemText,
@@ -328,12 +329,30 @@ function LoopSetupForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git'
         })
       : null
+  const agentPlanProblem =
+    goal && 'adaptive' in goal
+      ? agentPlanProblemText(
+          {
+            config: {
+              ...goal,
+              caps,
+              noProgress: draft.noProgress,
+              protectedPaths:
+                draft.protectedPaths.trim() === '' ? undefined : [draft.protectedPaths]
+            },
+            workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+            callsAreMetered: support.budget
+          },
+          support
+        )
+      : null
   const goalBlocked =
     draft.adaptive.enabled &&
     (goalErrors.size > 0 ||
       rubricProblem !== null ||
       budgetProblem !== null ||
       tradeoffProblem !== null ||
+      agentPlanProblem !== null ||
       support.blockedReason !== null)
   const built = agent
     ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace, goal)
@@ -417,6 +436,7 @@ function LoopSetupForm({
           goalErrors={goalErrors}
           support={support}
           tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
+          agentPlanProblem={agentPlanProblem}
           onModeChange={(enabled) =>
             update({
               adaptive: enabled

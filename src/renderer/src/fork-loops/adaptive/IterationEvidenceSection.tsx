@@ -9,6 +9,7 @@ import {
   iterationReason,
   observedSignalName
 } from '../../../../shared/fork-loops/adaptive-signal-name'
+import { CRITIC_SIGNAL_ID } from '../../../../shared/fork-loops/loop-critic-hold'
 import type {
   ObjectiveExplanation,
   ObservationValue
@@ -36,6 +37,9 @@ export function observedCheckLabel(
       'fork.loops.adaptive.comparison.check',
       'Comparison with the best earlier version'
     )
+  }
+  if (observation?.signalId === CRITIC_SIGNAL_ID) {
+    return translate('fork.loops.adaptive.agents.critic.check', "The critic's review")
   }
   return (
     (observation && observedSignalName(adaptive, observation)) ??

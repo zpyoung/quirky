@@ -9,13 +9,17 @@ import {
   tradeoffMetrics,
   type AdaptiveLoopConfig
 } from '../../../../shared/fork-loops/adaptive-objective'
-import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
+import {
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
+  LOOPS_ATTEMPTS_RUNTIME_CAPABILITY
+} from '../../../../shared/fork-loops/capability'
 import { currentReason } from '../../../../shared/fork-loops/adaptive-signal-name'
 import type { IterationDetail } from '../../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
 import { AdaptiveTrend } from './AdaptiveTrend'
+import { LoopAgentsPanel } from './LoopAgentsPanel'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 import { LoopBudgetPanel } from './LoopBudgetPanel'
 import { LoopResults } from './LoopResults'
@@ -73,6 +77,14 @@ export function AdaptiveGoalPanel({
           onAccept={onAccept}
         />
       ) : null}
+      {loop.agents ? (
+        <LoopAgentsPanel
+          loop={loop}
+          summary={loop.agents}
+          host={host}
+          capabilities={capabilities}
+        />
+      ) : null}
       {tradeoffMetrics(objective).length > 0 ? (
         <LoopResults loop={loop} adaptive={adaptive} host={host} capabilities={capabilities} />
       ) : null}
@@ -85,6 +97,9 @@ export function AdaptiveGoalPanel({
           adaptive={adaptive}
           revision={revision ?? 1}
           iterations={loop.recentIterations}
+          namesAgents={
+            loop.agents !== undefined && capabilities.includes(LOOPS_AGENTS_RUNTIME_CAPABILITY)
+          }
           onOpenIteration={onOpenIteration}
         />
       ) : null}

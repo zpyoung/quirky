@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import {
   LoopEditPatchSchema,
@@ -22,6 +23,7 @@ import {
   type AdaptiveDraft,
   type AdaptiveFieldError
 } from './adaptive/adaptive-draft-state'
+import { agentPlanProblemText } from './adaptive/agent-plan-text'
 import {
   adaptiveHostSupport,
   budgetSetupProblemText,
@@ -59,10 +61,10 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
 /**
- * This form shows no agents or races, so it never saves them, and a checkpoint policy only when
- * trade-offs need another one than the loop has.
+ * This form shows no races, so it never saves them, and a checkpoint policy only when trade-offs
+ * need another one than the loop has.
  */
-type EditedKey = Exclude<keyof LoopConfig, 'agents' | 'checkpoints' | 'race'>
+type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'race'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
 const EDITED_CONFIG: Record<EditedKey, true> = {
@@ -77,8 +79,11 @@ const EDITED_CONFIG: Record<EditedKey, true> = {
   askBeforeNext: true,
   resumeAtLimitReset: true,
   adaptive: true,
-  budget: true
+  budget: true,
+  agents: true
 }
+
+const REMOVABLE_KEYS: readonly EditedKey[] = ['adaptive', 'budget', 'agents']
 
 function isConfigKey(key: string): key is EditedKey {
   return Object.hasOwn(EDITED_CONFIG, key)
@@ -120,7 +125,7 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     checkpointCommits: config.checkpointCommits,
     askBeforeNext: config.askBeforeNext,
     resumeAtLimitReset: config.resumeAtLimitReset,
-    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config.budget, config.checkpoints)
+    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config)
   }
 }
 
@@ -267,7 +272,7 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
       const value = MERGED_KEYS.includes(key)
         ? mergeUserChanges(before[key], next[key], live[key])
-        : key === 'adaptive' || key === 'budget'
+        : REMOVABLE_KEYS.includes(key)
           ? (next[key] ?? null)
           : next[key]
       Object.assign(patch, { [key]: value })
@@ -301,6 +306,15 @@ function invalidFields(
     }
   }
   return errors
+}
+
+function agentTargetOf(
+  target: RuntimeClientTarget | null,
+  worktreeId: string
+): AgentDetectionTarget | undefined {
+  return target?.kind === 'environment'
+    ? { kind: 'runtime', environmentId: target.environmentId, worktreeId }
+    : (target ?? undefined)
 }
 
 /** Edits every setting of a running or paused loop; the queue items and agent stay as created. */
@@ -358,6 +372,16 @@ export function LoopEditForm({
     config: next,
     workspaceKind: isFolderWorkspace ? 'folder' : 'git'
   })
+  const agentPlanProblem = agentPlanProblemText(
+    {
+      config: next,
+      workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+      callsAreMetered: support.budget
+    },
+    support
+  )
+  const builder = loop.agents?.builder
+  const mainModel = builder?.isMain ? (builder.model ?? undefined) : undefined
   const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
   const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
   const canSave =
@@ -367,6 +391,7 @@ export function LoopEditForm({
     rubricProblem === null &&
     budgetProblem === null &&
     tradeoffProblem === null &&
+    agentPlanProblem === null &&
     !(patch.adaptive && support.blockedReason !== null)
 
   return (
@@ -489,6 +514,13 @@ export function LoopEditForm({
               tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
               showCost={showCost}
               hasCheckpoints={baseline.config.checkpoints !== undefined}
+              agentPlan={{
+                hostExplores: support.agents,
+                hostRotates: support.agentRotation,
+                agentTarget: agentTargetOf(target, loop.worktreeId),
+                main: { agent: loop.agent, model: mainModel },
+                problem: agentPlanProblem
+              }}
             />
           ) : null}
         </CollapsibleContent>

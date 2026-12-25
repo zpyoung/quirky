@@ -517,6 +517,30 @@ describe('LoopSetupDialog', () => {
     })
   })
 
+  it('starts a loop with the exploration level that was chosen', async () => {
+    mocks.capabilities.known = [
+      'loops.v1',
+      'loops.adaptive.v1',
+      'loops.agents.v1',
+      'loops.agent-rotation.v1'
+    ]
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+    fireEvent.change(screen.getByLabelText('Required checks'), { target: { value: 'pnpm test' } })
+    openAdvanced()
+    fireEvent.change(selectWithOption('new-approach'), { target: { value: 'other-agents' } })
+    expect(screen.getByRole('button', { name: 'Start loop' })).toBeDisabled()
+    fireEvent.change(selectWithOption('new-approach'), { target: { value: 'new-approach' } })
+    const input = await submittedInput()
+    expect(input.config.agents).toEqual({
+      version: 1,
+      exploration: 'new-approach',
+      pool: [],
+      maxChanges: 4
+    })
+  })
+
   describe('checkpoint commits', () => {
     it('offers the option for a git worktree', () => {
       renderDialog()

@@ -77,6 +77,8 @@ type AgentLaunchPickerProps = {
   builtInEnginesOnly?: boolean
   textTask?: boolean
   hideMode?: boolean
+  /** For a caller that can't store the speed. */
+  hideFast?: boolean
   fixedAgent?: boolean
   /** The parent menu already owns the popover. */
   embedded?: boolean
@@ -116,6 +118,7 @@ export default function AgentLaunchPicker({
   builtInEnginesOnly = false,
   textTask = false,
   hideMode = false,
+  hideFast = false,
   fixedAgent = false,
   embedded = false,
   disabled = false,
@@ -208,7 +211,7 @@ export default function AgentLaunchPicker({
           agentArgs: cliArgs
         })
       : []
-  const modelState = textTask ? { ...baseModelState, fast: null } : baseModelState
+  const modelState = textTask || hideFast ? { ...baseModelState, fast: null } : baseModelState
   const defaultMode = chat
     ? agent && newChatPermissionModeForSettings(agent, host.localSettings, executionHostId)
     : tuiAgent && terminalLaunchPermissionMode(tuiAgent, cliArgs)

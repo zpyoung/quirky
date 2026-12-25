@@ -159,6 +159,7 @@ export function LoopSetupSettingsSidebar({
   goalErrors,
   support,
   tradeoffProblem,
+  agentPlanProblem,
   onModeChange,
   onAgentChange,
   ...section
@@ -173,6 +174,7 @@ export function LoopSetupSettingsSidebar({
   support: AdaptiveHostSupport
   /** Why the host would refuse to compare results. */
   tradeoffProblem: string | null
+  agentPlanProblem: string | null
   onModeChange: (adaptive: boolean) => void
   onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
@@ -228,6 +230,13 @@ export function LoopSetupSettingsSidebar({
               isFolderWorkspace={!showCheckpointCommits}
               tradeoffProblem={tradeoffProblem}
               showCost={showCost}
+              agentPlan={{
+                hostExplores: support.agents,
+                hostRotates: support.agentRotation,
+                agentTarget: target,
+                main: { agent, model: section.draft.launchOverrides?.model },
+                problem: agentPlanProblem
+              }}
             />
           ) : null}
         </CollapsibleContent>

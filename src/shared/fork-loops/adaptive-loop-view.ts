@@ -18,6 +18,7 @@ import type {
   UnmetItem
 } from './adaptive-observation'
 import { signalName } from './adaptive-signal-name'
+import { CRITIC_UNAVAILABLE } from './loop-critic-hold'
 import type { SettledLoopDecision } from './loop-owner-decision'
 import type { IterationPhase, LoopSnapshot, PauseReason } from './loop-types'
 
@@ -365,6 +366,10 @@ function pausedStep({
 }: Pick<LoopSnapshot, 'pauseReason' | 'pauseDetail'>): AdaptiveNextStepCode {
   if (pauseDetail === 'usage-unmeasured') {
     return 'accept-usage'
+  }
+  // no check is broken, and the detail says where to look
+  if (pauseDetail === CRITIC_UNAVAILABLE) {
+    return 'resume'
   }
   if (reason && CAP_REASONS.has(reason)) {
     return 'raise-limit'

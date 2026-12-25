@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/fork-loops/loop-attempt'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
 import { LOOP_ATTEMPT_ACTION } from '../../../../shared/fork-loops/loop-attempt-action'
+import type { LoopAgentSessionView } from '../../../../shared/fork-loops/loop-agent-report'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import type {
   LoopAttemptFinding,
@@ -20,6 +21,8 @@ import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { pauseReasonLabel } from '../loop-rail-parts'
 import { checkResultLabel } from './adaptive-status-labels'
+import { attemptSession } from './loop-agent-names'
+import { agentAndModelText } from './loop-agents-text'
 import { observedCheckLabel } from './IterationEvidenceSection'
 import { LoopReadSection } from './LoopReadSection'
 
@@ -200,6 +203,8 @@ function verifiedText(
 type AttemptGoal = {
   adaptive: AdaptiveLoopConfig
   revision: number
+  /** Every session the loop had; null when it only ever had one agent or the host can't say. */
+  sessions: readonly LoopAgentSessionView[] | null
   /** The iterations this window can still show the evidence of. */
   iterations: readonly Pick<IterationSummary, 'n' | 'attempt'>[]
   onOpenIteration: (iteration: Pick<IterationSummary, 'n' | 'attempt'>) => void
@@ -207,13 +212,14 @@ type AttemptGoal = {
 
 function Attempt({
   attempt,
-  goal: { adaptive, revision, iterations, onOpenIteration }
+  goal: { adaptive, revision, sessions, iterations, onOpenIteration }
 }: {
   attempt: LoopAttempt
   goal: AttemptGoal
 }): React.JSX.Element {
   const { n, claimed, time, disposition, evidence, actionTaken } = attempt
   const approach = redactLoopAttemptText(claimed.approach)
+  const session = sessions && attemptSession(attempt, sessions)
   const measured = verifiedText(attempt, adaptive, revision)
   const kinds = [...new Set(evidence.map(({ kind }) => evidenceLabel(kind)))]
   const canOpen = iterations.some(
@@ -228,6 +234,13 @@ function Attempt({
           {`${durationText(time)} · ${costText(attempt)}`}
         </span>
       </div>
+      {sessions === null ? null : (
+        <p className="pl-9 break-words text-muted-foreground">
+          {session
+            ? agentAndModelText(session)
+            : translate('fork.loops.adaptive.agents.attemptUnknown', 'Agent not recorded')}
+        </p>
+      )}
       <p className="pl-9 break-words">
         {translate('fork.loops.adaptive.attempts.verified', 'Quirky measured: {{result}}', {
           result: measured ?? translate('fork.loops.adaptive.evidence.notRecorded', 'Not recorded')
@@ -334,20 +347,30 @@ export function LoopAttemptTimeline({
   loopId,
   host,
   version,
+  namesAgents,
   ...goal
 }: {
   loopId: string
   host: LoopHost
   version: string
-} & AttemptGoal): React.JSX.Element {
+  /** Whether more than one session could have made these, so each says which one did. */
+  namesAgents: boolean
+} & Omit<AttemptGoal, 'sessions'>): React.JSX.Element {
   return (
     <LoopReadSection
       title={translate('fork.loops.adaptive.attempts.title', 'Attempts')}
       host={host}
       version={version}
-      read={(api) => api.attempts(loopId, { limit: SHOWN_ATTEMPTS })}
+      read={async (api) => {
+        const [report, agents] = await Promise.all([
+          api.attempts(loopId, { limit: SHOWN_ATTEMPTS }),
+          // the attempts are worth showing without their agents
+          namesAgents ? api.agents(loopId).catch(() => null) : null
+        ])
+        return { report, sessions: agents?.sessions ?? null }
+      }}
     >
-      {(report) => <AttemptReport report={report} goal={goal} />}
+      {({ report, sessions }) => <AttemptReport report={report} goal={{ ...goal, sessions }} />}
     </LoopReadSection>
   )
 }

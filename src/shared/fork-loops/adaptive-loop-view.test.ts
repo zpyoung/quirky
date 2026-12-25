@@ -190,6 +190,14 @@ describe('adaptiveLoopView', () => {
     expect(nextOf()).toBe('resume')
   })
 
+  it('does not send the user to a check when it was the critic that gave no answer', () => {
+    const paused = { state: 'paused' as const, pauseReason: 'measurement-unavailable' as const }
+    const nextOf = (pauseDetail?: string) =>
+      adaptiveLoopView(complete({ ...paused, pauseDetail }), NOW)?.next.code
+    expect(nextOf('critic-unavailable')).toBe('resume')
+    expect(nextOf()).toBe('fix-measurement')
+  })
+
   it('says that resuming keeps the files when an earlier result was better', () => {
     const paused = { state: 'paused' as const, pauseReason: 'checkpoint-recovery' as const }
     expect(adaptiveLoopView(complete(paused), NOW)?.next.code).toBe('keep-files')

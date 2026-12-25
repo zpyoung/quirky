@@ -719,10 +719,6 @@
           "finalMinutes": "Minutos",
           "finalCost": "Coste (USD)",
           "budgetHostTooOld": "La versión de Quirky de este host no puede reservar parte de un límite. Actualiza Quirky en el host.",
-          "exploration": "Nivel de exploración",
-          "explorationReason": "Aún no disponible. Cada iteración continúa a partir del trabajo actual, con un enfoque a la vez.",
-          "agentPool": "Grupo de agentes",
-          "agentPoolReason": "Aún no disponible. El bucle siempre usa el agente que elegiste.",
           "recovery": "Restaurar archivos o empezar de nuevo",
           "recoveryReason": "Aún no disponible. Un bucle configurado aquí no vuelve a un resultado anterior."
         },
@@ -897,6 +893,212 @@
           "outputs": "Archivos que se guardan",
           "outputsHint": "Una ruta por línea. Una carpeta no tiene historial, así que solo se pueden restaurar estos.",
           "outputsError": "Indica cada archivo por su ruta dentro del espacio de trabajo."
+        },
+        "agents": {
+          "model": {
+            "default": "modelo predeterminado",
+            "requested": "{{model}} solicitado",
+            "used": "{{model}} usado"
+          },
+          "step": {
+            "reset": "{{agent}} empieza una sesión nueva",
+            "newApproach": "se le pide a {{agent}} un enfoque nuevo",
+            "rotate": "{{agent}} toma el relevo",
+            "handover": "{{from}} da el relevo a {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "el bucle se pausa, porque ya se usaron todos los cambios permitidos",
+            "pauseTried": "el bucle se pausa, porque no queda nada por probar",
+            "pauseNoAgent": "el bucle se pausa, porque ningún otro agente puede tomar el relevo",
+            "now": "Antes de la próxima iteración: {{step}}",
+            "after_one": "Tras 1 iteración más: {{step}}",
+            "after_other": "Tras {{count}} iteraciones más: {{step}}",
+            "stalledNow": "El progreso se ha estancado: {{step}}",
+            "stalled_one": "Si la próxima iteración no mejora el resultado: {{step}}",
+            "stalled_other": "Si las próximas {{count}} iteraciones no mejoran el resultado: {{step}}",
+            "rotationChangesUsed": "Este agente continúa. Los agentes ya no se turnan, porque se usaron todos los cambios permitidos.",
+            "rotationNoResets": "Este agente continúa. Los agentes ya no se turnan, porque no quedan reinicios desde cero.",
+            "review": "El crítico revisa el trabajo cuando pasan las comprobaciones.",
+            "label": "Siguiente"
+          },
+          "changing": {
+            "person": "{{agent}} necesita una respuesta en su pestaña antes de empezar.",
+            "oldAgent": "Esperando a que se cierre la sesión anterior.",
+            "start": "Iniciando {{agent}}"
+          },
+          "trigger": {
+            "stalled": "el progreso se había estancado",
+            "lowValue": "los últimos reintentos no aportaron nada",
+            "scheduled": "había llegado su turno",
+            "settings": "se editaron los ajustes del bucle"
+          },
+          "ineligible": {
+            "notInstalled": "No está instalado en este host",
+            "installUnknown": "Quirky no puede saber si está instalado en este host",
+            "turnedOff": "Desactivado en Ajustes",
+            "modelNamed": "{{agent}} no acepta {{model}}",
+            "model": "El agente no acepta este modelo",
+            "effort": "El modelo no acepta este nivel de esfuerzo",
+            "morePermissions": "Tiene más permisos que el agente que elegiste",
+            "permissionsUnknown": "Quirky no puede comparar sus permisos con los del agente que elegiste",
+            "costUnmeasured": "Su coste no se puede medir y este bucle tiene un límite de coste",
+            "usageLimit": "Ha llegado a su límite de uso",
+            "failedToStart": "No se inició. Al reanudar el bucle se vuelve a intentar"
+          },
+          "eligible": {
+            "unconfirmed": "Puede tomar el relevo. {{model}} aún no se ha confirmado; se sabrá en el primer inicio.",
+            "ready": "Puede tomar el relevo"
+          },
+          "skip": {
+            "reset": "Sesión nueva",
+            "newApproach": "Enfoque nuevo",
+            "rotate": "Otro agente",
+            "level": "No forma parte del nivel de exploración",
+            "alreadyTried": "Ya se probó",
+            "alwaysFresh": "Cada iteración ya empieza una sesión nueva",
+            "resetLimit": "No quedan reinicios desde cero",
+            "allowance": "Quedan muy pocas iteraciones para ver si ayuda"
+          },
+          "detail": {
+            "didNotStart": "El agente nuevo no se inició.",
+            "pauseOrStop": "Alguien pidió pausar o detener el bucle.",
+            "sessionChanged": "Entretanto se reinició el agente anterior.",
+            "queueChanged": "La cola pasó a otro elemento.",
+            "goalChanged": "Se editó el objetivo del bucle.",
+            "settingsChanged": "Se editaron los ajustes del bucle.",
+            "filesRestored": "Se restauraron los archivos de un resultado anterior.",
+            "resetLimit": "No quedaban reinicios desde cero.",
+            "oldAgentInUse": "Alguien usaba el agente anterior, o este seguía trabajando.",
+            "startInterrupted": "Quirky se cerró mientras se iniciaba el agente nuevo. Puede que quede abierta una pestaña sin usar.",
+            "interrupted": "Quirky se cerró antes de sustituir al agente anterior.",
+            "agentDidNotStop": "Quirky no pudo confirmar que el agente anterior se detuvo. Desfija o cierra su pestaña y luego reanuda.",
+            "loopStopped": "Se detuvo el bucle."
+          },
+          "result": {
+            "running": "En curso",
+            "blocked": "Te espera",
+            "failed": "Falló",
+            "abandoned": "Cancelado",
+            "skipped": "Omitido",
+            "improved": "Mejoró",
+            "noneYet": "Aún sin mejora",
+            "noImprovement": "Sin mejora",
+            "notMeasured": "Sin medir"
+          },
+          "review": {
+            "clear": "Nada pendiente",
+            "objected": "Devuelto",
+            "unknown": "Sin respuesta utilizable",
+            "line": "Revisión {{review}}, iteración {{n}}: {{result}}",
+            "unsupported_one": "1 objeción no se contó, porque el trabajo no la muestra.",
+            "unsupported_other": "{{count}} objeciones no se contaron, porque el trabajo no las muestra.",
+            "title": "Revisiones"
+          },
+          "level": {
+            "keepGoing": "Seguir igual",
+            "keepGoingHint": "Un enfoque a la vez. El bucle se pausa cuando el progreso se estanca.",
+            "newApproach": "Probar un enfoque nuevo",
+            "newApproachHint": "Cuando el progreso se estanca, el bucle empieza una sesión nueva y luego pide otro enfoque. Se pausa si nada de eso ayuda.",
+            "otherAgents": "Recurrir a otros agentes",
+            "otherAgentsHint": "Después de esos pasos, el bucle pasa el trabajo al siguiente agente de la lista. Solo trabaja un agente a la vez.",
+            "label": "Nivel de exploración",
+            "hint": "El nivel nunca sube un límite, omite una comprobación ni elige un agente que no añadiste."
+          },
+          "host": {
+            "noExploration": "La versión de Quirky de este host no puede cambiar de enfoque por sí sola. Actualiza Quirky en el host.",
+            "noRotation": "Este host aún no puede pasar el trabajo a otro agente. El bucle usa el agente que elegiste.",
+            "noCritic": "La versión de Quirky de este host no puede usar un crítico. Actualiza Quirky en el host."
+          },
+          "problem": {
+            "needsAdaptive": "La exploración, otros agentes y un crítico necesitan un bucle adaptativo.",
+            "needsNoProgress": "Este nivel actúa cuando el progreso se estanca. Activa \"{{setting}}\".",
+            "rotationWithLevel": "Elige turnos fijos o un nivel que actúe cuando el progreso se estanca, no ambos.",
+            "poolEmpty": "Añade al menos otro agente.",
+            "poolUnused": "Estos agentes nunca se usan. Elige \"{{level}}\" o indica tras cuántas iteraciones cambia el agente.",
+            "effortNeedsModel": "Elige un modelo para {{agent}} antes de su esfuerzo.",
+            "criticGoal": "Un crítico revisa trabajo terminado, así que necesita un objetivo Completar, o un objetivo Mejorar con una meta.",
+            "criticAgent": "{{agent}} no puede ser crítico, porque Quirky no puede ejecutarlo sin herramientas.",
+            "criticFolderDiff": "Un espacio de trabajo de carpeta no tiene un diff que revisar. Elige los archivos que debe leer el crítico.",
+            "criticScreenshot": "Un crítico no puede leer capturas de pantalla.",
+            "criticProtectedPaths": "Quirky no puede comprobar las rutas protegidas en un espacio de trabajo de carpeta, así que no se puede usar un crítico con ellas.",
+            "criticNoChecks": "El crítico debería leer la salida de las comprobaciones, pero este bucle no tiene ninguna. Añade una comprobación o elige otra cosa.",
+            "criticUnmetered": "Este host no puede contar el coste del propio crítico dentro del límite de coste del bucle."
+          },
+          "critic": {
+            "check": "La revisión del crítico",
+            "label": "Crítico independiente",
+            "hint": "Revisa el trabajo cuando pasan las comprobaciones del bucle. Ve los requisitos, lo que elijas aquí y los hallazgos abiertos, no la conversación del agente. Puede devolver el trabajo, pero no puede aprobar nada.",
+            "model": "Modelo de {{agent}}",
+            "modelPlaceholder": "Elige un modelo",
+            "modelError": "Elige el modelo que revisa el trabajo.",
+            "sameModel": "Un agente de este bucle usa el mismo modelo. El crítico empieza sin la sesión de ese agente, pero puede tener los mismos puntos ciegos.",
+            "evidence": "Lo que lee el crítico",
+            "files": "Archivos",
+            "filesFolderHint": "Una ruta por línea. Una carpeta no tiene historial, así que el crítico solo ve los archivos que indiques.",
+            "filesHint": "Una ruta por línea, dentro del espacio de trabajo.",
+            "evidenceError": "Elige de 1 a 8 cosas que leer e indica cada archivo por su ruta dentro del espacio de trabajo.",
+            "rounds": "Máximo de revisiones",
+            "roundsHint": "El bucle se pausa si el crítico aún tiene hallazgos abiertos tras estas.",
+            "roundsError": "Introduce un número entero del 1 al 10."
+          },
+          "pool": {
+            "position": "Agente {{n}}",
+            "moveUp": "Subir {{name}}",
+            "remove": "Quitar {{name}}",
+            "label": "Otros agentes que puede usar este bucle",
+            "hint": "Se usan en este orden, en el mismo espacio de trabajo y con los límites que le quedan al bucle. El host comprueba que cada uno puede tomar el relevo antes de iniciarlo.",
+            "incomplete": "Elige un agente en cada fila o quita la fila.",
+            "add": "Añadir agente"
+          },
+          "rotation": {
+            "label": "Iteraciones antes de cambiar de agente",
+            "hint": "Tu agente y los de arriba se turnan. Un elemento de la cola se queda con su agente hasta que termina. El bucle se sigue pausando cuando el progreso se estanca.",
+            "error": "Introduce un número entero del 1 al 100."
+          },
+          "cap": {
+            "label": "Máximo de cambios de sesión, enfoque o agente",
+            "hint": "Se cuentan durante todo el bucle. Reanudar no añade más.",
+            "error": "Introduce un número entero del 1 al 50."
+          },
+          "attemptUnknown": "Agente no registrado",
+          "change": {
+            "line": "Tras la iteración {{n}}: {{step}}, porque {{reason}}",
+            "basedOn": "Basado en: {{attempts}}",
+            "passedOver": "Descartados",
+            "empty": "Aún no hay cambios",
+            "title": "Cambios"
+          },
+          "finding": {
+            "title": "Hallazgos",
+            "dismissed": "Descartado: {{reason}}",
+            "fixed": "Corregido, según la revisión {{n}}",
+            "earlierGoal": "Sobre un objetivo anterior",
+            "open": "Abierto",
+            "reason": "Por qué no debería frenar el trabajo",
+            "reasonTooLong": "Usa como máximo {{max}} caracteres.",
+            "confirm": "Descartar hallazgo",
+            "requirement": "Se pedía: {{text}}",
+            "dismiss": "Descartar",
+            "count_one": "El crítico tiene 1 hallazgo abierto. El bucle solo termina sin hallazgos abiertos.",
+            "count_other": "El crítico tiene {{count}} hallazgos abiertos. El bucle solo termina sin hallazgos abiertos."
+          },
+          "member": {
+            "title": "Agentes que puede usar este bucle",
+            "effort": "esfuerzo {{effort}}"
+          },
+          "now": {
+            "chosen": "Es el agente que elegiste",
+            "unknown": "No registrado",
+            "change": "{{step}}, porque {{reason}}",
+            "label": "Trabaja en ello",
+            "notStarted": "aún sin empezar",
+            "since": "desde la iteración {{n}}",
+            "why": "Por qué",
+            "used": "Cambios usados"
+          },
+          "title": "Agentes",
+          "details": "Cambios y hallazgos",
+          "unreadable": "Esta versión de Quirky no puede mostrar los ajustes de agentes de este bucle. Edítalos en un Quirky más reciente. Al guardar aquí se dejan como están."
         }
       }
     }
