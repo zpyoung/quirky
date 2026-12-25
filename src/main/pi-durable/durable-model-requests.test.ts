@@ -2,7 +2,7 @@
 // approvals. The provider is a stand-in on loopback.
 
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -20,12 +20,16 @@ const ANSWER_MICROS = 1_000 * 2 + 200 * 10
 let directory: string
 let access: PiDurableModelAccess
 let requests: PiDurableModelRequests
+let onRecordFailed: (error: unknown) => void
 let provider: Awaited<ReturnType<typeof openStandInProvider>>
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'pi-durable-model-requests-'))
   provider = await openStandInProvider(() => ({ text: 'Done.' }))
   access = new PiDurableModelAccess(directory)
+  onRecordFailed = (error) => {
+    throw error
+  }
   requests = new PiDurableModelRequests({
     access,
     agent: AGENT,
@@ -33,9 +37,7 @@ beforeEach(async () => {
     generation: 'one',
     directory,
     onAnswered: () => {},
-    onRecordFailed: (error) => {
-      throw error
-    }
+    onRecordFailed: (error) => onRecordFailed(error)
   })
   requests.notePersonMessage('first')
 })
@@ -139,6 +141,23 @@ it('approves nothing when the limit it was approved under cannot be saved', asyn
   record.close()
   expect(() => approve({ dailyLimitMicros: 1 })).toThrow('was not approved')
   expect(access.approvals.list(AGENT)).toEqual([])
+})
+
+it('ends a call whose spending can no longer be read', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  approve()
+  const allowed = await ask()
+  onRecordFailed = vi.fn<(error: unknown) => void>()
+  provider.answer = () => {
+    const record = new Database(join(directory, 'mercury', 'spend', 'spend.db'))
+    record.exec('ALTER TABLE spend_attempts RENAME TO lost')
+    record.close()
+    return { text: 'Done.' }
+  }
+  await expect(post(allowed)).resolves.toBe(200)
+  await vi.waitFor(() => expect(onRecordFailed).toHaveBeenCalledOnce())
+  const log = readFileSync(join(directory, 'model-requests.jsonl'), 'utf8')
+  expect(log).toContain('"end":"answered"')
 })
 
 it('keeps its spending and that of Mercury going after the computer slept', async () => {

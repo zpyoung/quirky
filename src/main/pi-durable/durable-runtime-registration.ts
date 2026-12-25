@@ -1,5 +1,6 @@
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
+import { submissionQueuedCardIds } from '../native-chat/agent-session-journal/submission-queued-cards'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import {
@@ -86,6 +87,13 @@ export function piDurableRuntimeRegistration(
           agentSessionProviderHandleChainHead(
             context.store.getRecord(sessionId)?.providerHandleChain ?? []
           ),
+        queuedCards: async (sessionId, clientMessageId) => {
+          const journal = await context.host()?.conversationJournal(sessionId)
+          const submission = journal?.submission(clientMessageId)
+          return journal && submission
+            ? submissionQueuedCardIds(journal.queuedMessages, submission)
+            : []
+        },
         onLifecycle: context.deliverLifecycle,
         onSettledLate: context.followUps.onDispatchSettledLate,
         logger: context.deps.logger

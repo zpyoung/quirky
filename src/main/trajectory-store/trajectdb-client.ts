@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseTextWithinLimit
+} from '../../shared/fetch-response-body'
 import type { TrajectoryStoreReason } from '../../shared/trajectory-store-status'
 
 // Enough for one page of the largest events the contract allows.
@@ -28,19 +32,6 @@ export type TrajectdbClient = {
 
 const QueryResult = z.object({ rows: z.array(z.record(z.string(), z.unknown())) })
 const IngestResult = z.object({ acceptedSpans: z.number().int().nonnegative() })
-
-async function readBounded(response: Response): Promise<string> {
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength
-    if (size > MAX_RESPONSE_BYTES) {
-      throw new TrajectoryStoreError('request_failed', 'TrajectDB sent too large a response.')
-    }
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
 
 function isRefused(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : null
@@ -81,10 +72,13 @@ export function createTrajectdbClient(port: number, apiKey: string): TrajectdbCl
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs)
       })
-      return { status: response.status, body: await readBounded(response) }
+      return {
+        status: response.status,
+        body: await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES)
+      }
     } catch (error) {
-      if (error instanceof TrajectoryStoreError) {
-        throw error
+      if (error instanceof FetchResponseBodyTooLargeError) {
+        throw new TrajectoryStoreError('request_failed', 'TrajectDB sent too large a response.')
       }
       if (error instanceof Error && error.name === 'TimeoutError') {
         throw new TrajectoryStoreError('request_timeout', 'TrajectDB did not answer in time.')
