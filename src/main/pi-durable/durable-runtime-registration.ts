@@ -82,8 +82,10 @@ export function piDurableRuntimeRegistration(
         const model = context.store.getRecord(sessionId)?.options?.model
         return model && model !== PRACTICE_MODEL_ID ? model : null
       }
-      const mayGoOnUnattended = (sessionId: string) =>
-        chosenModel(sessionId) === null || models.allowsUnattended(profile.agent)
+      const mayGoOnUnattended = (sessionId: string) => {
+        const model = chosenModel(sessionId)
+        return model === null || models.allowsUnattended(profile.agent, model)
+      }
       return new PiDurableSessionAdapter({
         profile,
         models,
@@ -120,10 +122,8 @@ export function piDurableRuntimeRegistration(
               createWakeSchedule: ({ isRunning }) =>
                 new PiDurableWakeSchedule({
                   isRunning,
-                  chats: () =>
-                    piDurableWakeChats(context, profile.agent).filter(({ sessionId }) =>
-                      mayGoOnUnattended(sessionId)
-                    ),
+                  chats: () => piDurableWakeChats(context, profile.agent),
+                  mayGoOnUnattended,
                   savedWork: () => context.host()?.savedWork ?? null,
                   agentName: () => profile.displayName,
                   logger: context.deps.logger

@@ -9,6 +9,8 @@ const NOW: PiDurableSchedule = { state: 'active' }
 
 let home: string
 let chats: PiDurableWakeChat[]
+let listChats: () => PiDurableWakeChat[]
+let mayGoOnUnattended: (sessionId: string) => boolean
 let running: Set<string>
 let started: string[]
 let said: string[]
@@ -19,6 +21,8 @@ let givenUp: PromiseWithResolvers<void>
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'pi-durable-wakes-'))
   chats = []
+  listChats = () => chats
+  mayGoOnUnattended = () => true
   running = new Set()
   started = []
   said = []
@@ -49,7 +53,8 @@ function chat(sessionId: string, schedule: PiDurableSchedule, host?: { pid: numb
 function openHost(): PiDurableWakeSchedule {
   wakes?.dispose()
   wakes = new PiDurableWakeSchedule({
-    chats: () => chats,
+    chats: () => listChats(),
+    mayGoOnUnattended: (sessionId) => mayGoOnUnattended(sessionId),
     isRunning: (sessionId) => running.has(sessionId),
     savedWork: () => ({
       start: async (sessionId, _key, isExplained) => {
@@ -135,13 +140,66 @@ it('stops at the first start that says why the work cannot go on', async () => {
   expect(said).toEqual([])
 })
 
-it('wakes a chat once when its time has come, also after the clock jumped', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const armed = async () => {
-    while (vi.getTimerCount() === 0) {
-      await new Promise((resolve) => setImmediate(resolve))
-    }
+const useFakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+/** Resolves once every chat was read and the next look is planned. */
+async function armed(): Promise<void> {
+  while (vi.getTimerCount() === 0) {
+    await new Promise((resolve) => setImmediate(resolve))
   }
+}
+
+it('holds back only the chat whose spending record cannot be read, until it can be', async () => {
+  useFakeTimers()
+  let isReadable = false
+  mayGoOnUnattended = (sessionId) => {
+    if (sessionId === 'uses-a-model' && !isReadable) {
+      throw new Error('file is not a database')
+    }
+    return true
+  }
+  const due: PiDurableSchedule = { state: 'waiting', at: Date.now() - 1_000 }
+  chat('uses-a-model', due)
+  chat('practice', due)
+  openHost()
+  await armed()
+  vi.advanceTimersByTime(60_000)
+  await armed()
+  expect(started).toEqual(['practice'])
+  expect(said).toEqual([expect.stringContaining("can't read its spending record")])
+
+  isReadable = true
+  const woken = Promise.withResolvers<void>()
+  whenStarted = (sessionId) => {
+    running.add(sessionId)
+    woken.resolve()
+  }
+  vi.advanceTimersByTime(60_000)
+  await woken.promise
+  expect(started).toEqual(['practice', 'uses-a-model'])
+})
+
+it('looks again after the chats could not be listed', async () => {
+  useFakeTimers()
+  chat('overdue', { state: 'waiting', at: Date.now() - 1_000 })
+  listChats = () => {
+    listChats = () => chats
+    throw new Error('the records are locked')
+  }
+  const woken = Promise.withResolvers<void>()
+  whenStarted = (sessionId) => {
+    running.add(sessionId)
+    woken.resolve()
+  }
+  openHost()
+  await armed()
+  expect(started).toEqual([])
+  vi.advanceTimersByTime(60_000)
+  await woken.promise
+  expect(started).toEqual(['overdue'])
+})
+
+it('wakes a chat once when its time has come, also after the clock jumped', async () => {
+  useFakeTimers()
   const woken = Promise.withResolvers<void>()
   whenStarted = (sessionId) => {
     running.add(sessionId)

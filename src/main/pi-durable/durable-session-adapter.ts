@@ -64,7 +64,7 @@ export type PiDurableSessionAdapterDeps = Omit<
   }) => PiDurableWakeSchedule
   /** Tells the person why the chat cannot go on: a failed start's own row names no reason. */
   explain: (sessionId: string, fence: number, why: string) => void
-  /** Whether the chat may go on with nobody there. */
+  /** Whether the chat may go on with nobody there; throws when the spending record can't say. */
   mayGoOnUnattended: (sessionId: string) => boolean
   /** The queued cards a message was made from; none for one sent directly. */
   queuedCards: (sessionId: string, clientMessageId: string) => Promise<readonly string[]>
@@ -267,7 +267,7 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
       session?.schedule?.state === 'waiting' &&
       session.heldSends.size === 0 &&
       !session.connection.closed &&
-      this.deps.mayGoOnUnattended(id)
+      this.isSureToGoOn(id)
     return session && isParked ? () => session.rest() : null
   }
   holdsLiveProviderProcess(id: string, generation: string): boolean {
@@ -316,6 +316,15 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
       ({ connection }) => connection.rootVerdict === 'exited'
     )
     await Promise.all([...this.retiring, ...exited.map((session) => session.whenExited())])
+  }
+
+  /** A worker that rests says that it goes on by itself, which nobody can promise unread. */
+  private isSureToGoOn(id: string): boolean {
+    try {
+      return this.deps.mayGoOnUnattended(id)
+    } catch {
+      return false
+    }
   }
 
   private isWorking(id: string): boolean {

@@ -110,11 +110,16 @@ export class PiDurableModelAccess {
     ]
   }
 
-  /** Whether work nobody is waiting for may call the approved models. */
-  allowsUnattended(agent: string): boolean {
-    return (
-      existsSync(this.spendDirectory) &&
-      this.withLedger((ledger) => ledger.controls(piDurableSpendKey(agent)).unattended)
+  /** Whether work nobody is waiting for may call this model; throws when the record can't say. */
+  allowsUnattended(agent: string, id: string): boolean {
+    const approved = this.approvals.find(agent, id)
+    if (!approved || !existsSync(this.spendDirectory)) {
+      return false
+    }
+    const isFlat = piDurableModelPrice(approved).billingKind === 'flat'
+    const key = piDurableSpendKey(agent)
+    return this.withLedger(
+      (ledger) => ledger.controls(key).unattended && (isFlat || ledger.hasEnforcedLimit(key))
     )
   }
 

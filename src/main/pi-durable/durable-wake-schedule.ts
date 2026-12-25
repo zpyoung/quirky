@@ -25,8 +25,10 @@ export type PiDurableWakeChat = {
 }
 
 export type PiDurableWakeScheduleDeps = {
-  /** The chats that may go on by themselves: open ones that nobody stopped or put to sleep. */
+  /** The chats to go on with: open ones that nobody stopped or put to sleep. */
   chats: () => readonly PiDurableWakeChat[]
+  /** Whether a chat may go on with nobody there; throws when the spending record can't say. */
+  mayGoOnUnattended: (sessionId: string) => boolean
   isRunning: (sessionId: string) => boolean
   /** Null until the chat host is built. */
   savedWork: () => StructuredAgentSessionSavedWork | null
@@ -43,6 +45,8 @@ export class PiDurableWakeSchedule {
   private readonly starting = new Set<string>()
   /** Starting chats whose saved work turned out to be one this host cannot go on with. */
   private readonly refused = new Set<string>()
+  /** Chats whose spending record could not be read, so the chat and the log say it once. */
+  private readonly unread = new Set<string>()
   /** When a worker of this host ended with work left; a start waits a little after that. */
   private readonly endedAt = new Map<string, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -94,7 +98,10 @@ export class PiDurableWakeSchedule {
     }
     this.isStale = true
     this.pass ??= this.run()
-      .catch((error: unknown) => this.warn('Saved work could not be looked for', error))
+      .catch((error: unknown) => {
+        this.warn('Saved work could not be looked for', error)
+        this.arm(Date.now() + LONGEST_TIMER_MS)
+      })
       .finally(() => (this.pass = null))
   }
 
@@ -154,8 +161,32 @@ export class PiDurableWakeSchedule {
     if (await isPiDurableSessionElsewhere(storage)) {
       return later
     }
+    // Asked again later: a person can approve the model, or repair the record, in between.
+    if (!(await this.mayGoOn(sessionId, schedule.at))) {
+      return later
+    }
     await this.start(chat, starts)
     return this.deps.isRunning(sessionId) ? null : Date.now() + LOOK_AGAIN_MS
+  }
+
+  private async mayGoOn(sessionId: string, due = Date.now()): Promise<boolean> {
+    try {
+      const isAllowed = this.deps.mayGoOnUnattended(sessionId)
+      this.unread.delete(sessionId)
+      return isAllowed
+    } catch (error) {
+      const savedWork = this.deps.savedWork()
+      if (savedWork && !this.unread.has(sessionId)) {
+        this.warn('The spending record could not be read', error, sessionId)
+        await savedWork.say(
+          sessionId,
+          `spending-unread:${due}`,
+          `Quirky can't read its spending record, so ${this.deps.agentName()} doesn't go on with its saved work by itself. It does once the record can be read again.`
+        )
+        this.unread.add(sessionId)
+      }
+      return false
+    }
   }
 
   private dueAt(sessionId: string, wanted: number, starts: PiDurableWakeStarts): number {
