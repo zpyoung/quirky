@@ -28,7 +28,21 @@ export function findingName(finding: ReportedFinding): string {
   return typeof finding === 'string' ? finding : finding.id
 }
 
-/** Moves the reviewer's text into artifacts, so the run state holds only IDs. */
+/** The finding in full, for the agent that fixes it. */
+export function findingText(finding: ReportedFinding): string {
+  if (typeof finding === 'string') {
+    return finding
+  }
+  const { id, criterion, title, ...details } = finding
+  return [
+    title ? `${id}: ${title}` : id,
+    ...Object.entries({ ...details, requirement: criterion }).flatMap(([name, text]) =>
+      text ? [`  ${name}: ${text}`] : []
+    )
+  ].join('\n')
+}
+
+/** Moves the reviewer's text into artifacts, so the saved verdict holds only IDs. */
 export function storeFindings(
   artifacts: ArtifactStore,
   review: { projectKey: string; runId: string; key: string },
