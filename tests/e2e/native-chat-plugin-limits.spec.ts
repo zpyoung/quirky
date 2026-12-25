@@ -164,6 +164,7 @@ test('shows a read-only chat with a fixed mode, and why its spent limit ends it'
     .first()
   await expect(spent).toBeVisible({ timeout: 30_000 })
   await expect(chat.getByRole('button', { name: 'Restart', exact: true })).toHaveCount(0)
+  await expect(chat.getByRole('button', { name: 'Open in terminal', exact: true })).toHaveCount(0)
   await captureThemes(page, testInfo, 'chat-limit-reached', spent)
 
   await composerText(chat).click()
@@ -191,6 +192,7 @@ test('says that a read-only chat was closed for the tools its agent came with', 
     .getByText('offered tools that this read-only chat may not have, so Quirky closed it.')
     .first()
   await expect(closed).toBeVisible({ timeout: 30_000 })
+  await expect(chat.getByRole('button', { name: 'Open in terminal', exact: true })).toHaveCount(0)
   await captureThemes(page, testInfo, 'read-only-chat-closed-for-tools', closed)
 })
 
