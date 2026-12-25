@@ -20,6 +20,11 @@ export const QuirkydTerminalCensusSchema = z.object({
    */
   inProcessSessions: CountSchema.optional(),
   /**
+   * Chats with work under way, whose agents run inside quirkyd and end with any restart. Never part
+   * of `liveSessions`. Absent from hosts that predate it, which plan as before.
+   */
+  workingChats: CountSchema.optional(),
+  /**
    * Epoch ms until which the server refuses new terminals, when the request asked it to close
    * admission; 0 once reopened. Absent from servers that cannot, so a client never assumes a fence.
    */

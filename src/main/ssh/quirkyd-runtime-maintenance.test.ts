@@ -297,14 +297,19 @@ describe('updateManagedQuirkydEnvironment on a host already running this build',
 describe('rollbackManagedQuirkydEnvironment', () => {
   it.each([
     [{ ...idle, liveSessions: 2 }, 'quirkyd_rollback_terminals_running'],
-    [{ ...idle, liveSessions: null }, 'quirkyd_rollback_census_unavailable']
-  ])('refuses while terminals run or cannot be counted: %j', async (census, code) => {
-    mocks.census.mockResolvedValue(census)
-    await expect(
-      rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
-    ).resolves.toMatchObject({ outcome: 'refused', code })
-    expect(mocks.rollback).not.toHaveBeenCalled()
-  })
+    [{ ...idle, liveSessions: null }, 'quirkyd_rollback_census_unavailable'],
+    [{ ...idle, workingChats: 1 }, 'quirkyd_rollback_chats_working'],
+    [{ ...idle, workingChats: null }, 'quirkyd_rollback_census_unavailable']
+  ])(
+    'refuses while terminals run, chats work or either cannot be counted: %j',
+    async (census, code) => {
+      mocks.census.mockResolvedValue(census)
+      await expect(
+        rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
+      ).resolves.toMatchObject({ outcome: 'refused', code })
+      expect(mocks.rollback).not.toHaveBeenCalled()
+    }
+  )
 
   it('refuses with no previous version without contacting the slot', async () => {
     mocks.resolveContext.mockImplementation(async () => harness.context({ previous: null }))
