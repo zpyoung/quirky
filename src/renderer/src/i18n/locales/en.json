@@ -22230,6 +22230,7 @@
         "reasonInputUnconfirmed": "It ended before Quirky could read the files it ran on",
         "reasonFolderUnknown": "Quirky can’t tell which folder it ran in",
         "reasonEndingUnknown": "Quirky didn’t see how it ended",
+        "reasonBeingCorrected": "An automatic correction is under way",
         "reasonNeedsLiveFailure": "Only a live failure could show this, so Quirky won’t run it",
         "reasonSuggestionOutdated": "Suggested for earlier files or checks",
         "reasonCiCheckMissing": "CI didn’t run it",

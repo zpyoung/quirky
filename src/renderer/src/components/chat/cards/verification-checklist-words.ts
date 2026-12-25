@@ -214,6 +214,11 @@ export function checkReasonWords(reason: string | null): string | null {
         'components.chat.checks.reasonEndingUnknown',
         'Quirky didn’t see how it ended'
       )
+    case 'being_corrected':
+      return translate(
+        'components.chat.checks.reasonBeingCorrected',
+        'An automatic correction is under way'
+      )
     case 'needs_live_failure':
       return translate(
         'components.chat.checks.reasonNeedsLiveFailure',

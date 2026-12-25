@@ -19933,6 +19933,7 @@
         "reasonInputUnconfirmed": "Quirky が対象ファイルを読み取る前に終了しました",
         "reasonFolderUnknown": "実行されたフォルダを Quirky が特定できません",
         "reasonEndingUnknown": "終了結果を Quirky が確認できませんでした",
+        "reasonBeingCorrected": "自動修正を実行中です",
         "reasonNeedsLiveFailure": "実際の障害でしか確認できないため、Quirky は実行しません",
         "reasonSuggestionOutdated": "以前のファイルまたはチェックに対する提案です",
         "reasonCiCheckMissing": "CI で実行されませんでした",

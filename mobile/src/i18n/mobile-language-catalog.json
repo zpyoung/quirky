@@ -1105,6 +1105,13 @@
     "ko": "어떻게 끝났는지 Quirky가 확인하지 못했습니다",
     "zh": "Quirky 未看到其结束状态"
   },
+  "session.checks.reasonBeingCorrected": {
+    "es": "Hay una corrección automática en curso",
+    "fr": "Une correction automatique est en cours",
+    "ja": "自動修正を実行中です",
+    "ko": "자동 수정이 진행 중입니다",
+    "zh": "正在进行自动修正"
+  },
   "session.checks.reasonNeedsLiveFailure": {
     "es": "Solo un fallo real podría mostrarlo, así que Quirky no la ejecuta",
     "fr": "Seule une panne réelle le montrerait, Quirky ne l’exécute donc pas",

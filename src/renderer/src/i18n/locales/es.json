@@ -19934,6 +19934,7 @@
         "reasonInputUnconfirmed": "Terminó antes de que Quirky pudiera leer los archivos",
         "reasonFolderUnknown": "Quirky no puede saber en qué carpeta se ejecutó",
         "reasonEndingUnknown": "Quirky no vio cómo terminó",
+        "reasonBeingCorrected": "Hay una corrección automática en curso",
         "reasonNeedsLiveFailure": "Solo un fallo real podría mostrarlo, así que Quirky no la ejecuta",
         "reasonSuggestionOutdated": "Se sugirió para archivos o comprobaciones anteriores",
         "reasonCiCheckMissing": "CI no la ejecutó",

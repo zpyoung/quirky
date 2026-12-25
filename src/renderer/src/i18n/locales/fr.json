@@ -20067,6 +20067,7 @@
         "reasonInputUnconfirmed": "Elle s’est terminée avant que Quirky puisse lire les fichiers",
         "reasonFolderUnknown": "Quirky ne peut pas déterminer le dossier d’exécution",
         "reasonEndingUnknown": "Quirky n’a pas vu comment elle s’est terminée",
+        "reasonBeingCorrected": "Une correction automatique est en cours",
         "reasonNeedsLiveFailure": "Seule une panne réelle le montrerait, Quirky ne l’exécute donc pas",
         "reasonSuggestionOutdated": "Suggérée pour des fichiers ou vérifications antérieurs",
         "reasonCiCheckMissing": "La CI ne l’a pas exécutée",

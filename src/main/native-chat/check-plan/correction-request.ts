@@ -14,7 +14,9 @@ import { failureExcerpt } from './failure-excerpt'
 export type UserRequest = {
   id: string
   askedAt: number
-  startedAt: number
+  /** Since when every model call belongs to it. The agent can answer before its turn's start is
+   *  recorded, so that start would leave its first calls out. */
+  callsSince: number
   /** The chat's newest turn, which may be one the agent opened while still on this request. */
   turn: AgentJournalTurnLifecycle
   workedMs: number
@@ -40,15 +42,17 @@ export function latestUserRequest(
       startedBy !== 'agent' && userItemId !== undefined && !corrections.has(userItemId)
   )
   const own = turns.slice(Math.max(0, asked))
+  const before = turns[asked - 1]
   const [first] = own
   const turn = own.at(-1)
   if (asked === -1 || first?.userItemId === undefined || !turn) {
     return null
   }
+  const askedAt = first.requestedAt ?? first.startedAt ?? now
   return {
     id: first.userItemId,
-    askedAt: first.requestedAt ?? first.startedAt ?? now,
-    startedAt: first.startedAt ?? first.requestedAt ?? now,
+    askedAt,
+    callsSince: Math.max(askedAt, before?.completedAt ?? 0),
     turn,
     workedMs: own.reduce(
       (total, { startedAt = now, completedAt = now }) =>

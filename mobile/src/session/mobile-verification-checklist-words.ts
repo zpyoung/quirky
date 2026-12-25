@@ -175,6 +175,8 @@ export function checkReasonWords(reason: string | null, t: Translate): string | 
       return t('session.checks.reasonFolderUnknown', 'Quirky can’t tell which folder it ran in')
     case 'ending_unknown':
       return t('session.checks.reasonEndingUnknown', 'Quirky didn’t see how it ended')
+    case 'being_corrected':
+      return t('session.checks.reasonBeingCorrected', 'An automatic correction is under way')
     case 'needs_live_failure':
       return t(
         'session.checks.reasonNeedsLiveFailure',

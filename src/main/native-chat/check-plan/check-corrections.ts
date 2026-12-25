@@ -163,7 +163,7 @@ export class CheckCorrections {
     }
     const budget = {
       workMs: this.limits.workedMs - request.workedMs,
-      costMicros: this.limits.costMicros - costSince(run.calls, request.startedAt)
+      costMicros: this.limits.costMicros - costSince(run.calls, request.callsSince)
     }
     if (budget.workMs <= 0) {
       return finish('time-limit')
@@ -202,12 +202,15 @@ export class CheckCorrections {
     return this.deps.records.settleCorrection(sessionId, operationId, state)
   }
 
-  /** `checklist` with how its request's correction went, once the turn that shows it has ended. */
+  /** `checklist` with how its request's correction went, or as `whileRunning` until its turn ends. */
   withOutcome(sessionId: string, checklist: VerificationChecklist): VerificationChecklist {
     const journal = this.deps.journal(sessionId)
     const request = journal && this.request(sessionId, journal)
-    if (!request || request.turn.state === 'running') {
+    if (!request) {
       return checklist
+    }
+    if (request.turn.state === 'running') {
+      return this.whileRunning(sessionId, checklist)
     }
     const { records } = this.deps
     const { last, remaining } = this.allowance(sessionId, request)

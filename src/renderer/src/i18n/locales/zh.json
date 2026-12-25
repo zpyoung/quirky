@@ -19933,6 +19933,7 @@
         "reasonInputUnconfirmed": "在 Quirky 读取所用文件之前已结束",
         "reasonFolderUnknown": "Quirky 无法确定其运行的文件夹",
         "reasonEndingUnknown": "Quirky 未看到其结束状态",
+        "reasonBeingCorrected": "正在进行自动修正",
         "reasonNeedsLiveFailure": "只有真实故障才能验证，因此 Quirky 不会运行",
         "reasonSuggestionOutdated": "针对较早的文件或检查提出",
         "reasonCiCheckMissing": "CI 未运行",

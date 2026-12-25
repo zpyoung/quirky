@@ -95,6 +95,17 @@ const ends = (chat, outcome, reason = null) =>
     const correction = await correctionOf(chat)
     return correction?.outcome === outcome && correction.reason === reason && correction
   })
+/** The row's list in the middle of a turn, once it covers the check that has just ended. */
+const shownAfterCheck = (chat) =>
+  eventually('a row that covers the last check', async () => {
+    const isRunning = ({ body }) => body.kind === 'tool-call' && body.state === 'running'
+    if ((await chat.rows()).some(isRunning)) {
+      return null
+    }
+    const [now, row] = [await chat.checks().current(), await currentRow(chat)]
+    const judgedAs = ({ revision }) => revision.split('.')[0]
+    return row && judgedAs(row.checklist) === judgedAs(now) && row.checklist
+  })
 /** The list as judged after the last turn ended, whether or not its row is written yet. */
 const judged = (chat) => chat.checks().checklist()
 const states = async (chat) =>
@@ -233,12 +244,16 @@ const chatOf = (correct, more) => ({ files: CORRECTED, reply: plays(correct), ..
 
 export const checkCorrectionCases = [
   (() => {
-    const during = []
+    let replies = 0
+    let shown
     let live
     return {
       title: 'a failed check gets one correction with its evidence, and the pass shows at the end',
       chat: chatOf(REPAIR, {
-        reply: plays(REPAIR, async () => during.push(await correctionOf(live)))
+        reply: plays(REPAIR, async () => {
+          replies += 1
+          shown = replies > REPAIR.length ? await shownAfterCheck(live) : undefined
+        })
       }),
       async run(chat, { released }) {
         live = chat
@@ -260,8 +275,13 @@ export const checkCorrectionCases = [
         assert.match(message, /- Evidence: run:[0-9a-f]{24}, a run in this chat/)
         assert.ok(message.length < 1500)
         assert.equal((await chat.turns()).length, 1)
-        // Nothing about the correction was shown while it ran.
-        assert.deepEqual(during, [undefined, undefined, undefined])
+        // The check had passed by the last reply, but the correction was still at work.
+        assert.equal(replies, 3)
+        assert.equal(shown.correction, undefined)
+        assert.equal(
+          shown.items.find(({ id }) => id === 'check:retry-tests').reason,
+          'being_corrected'
+        )
         const row = await currentRow(chat)
         assert.match(row.text, /1 of 2 passed.*passed after one automatic correction\.$/)
         assert.equal(await chat.agentData('status:quirky:check-correction'), undefined)

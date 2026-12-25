@@ -199,6 +199,22 @@ it('counts the time and the cost of the whole request, whoever opened its runs',
   expect(allowed.budget.workMs).toBeGreaterThan(19 * 60_000)
 })
 
+it('counts a call that ended before its turn’s start was recorded, and none of the turn before', async () => {
+  const { chat, ask, fail, atRunEnd } = await openCorrectedChat()
+  const clock = chat.world
+  const spentNow = (costMicros: number) => ({ at: (clock.now += 10), costMicros })
+  const earlier = await ask('message-1')
+  const requestedAt = (clock.now += 10)
+  const calls = [spentNow(4_000_000)]
+  await earlier.end()
+  calls.push(spentNow(3_000_000))
+  clock.now += 10
+  const turn = await ask('message-2', { requestedAt })
+  await fail()
+  const allowed = await atRunEnd(turn.turnId, { calls })
+  expect(allowed).toMatchObject({ action: 'correct', budget: { costMicros: 2_000_000 } })
+})
+
 describe('starts nothing', () => {
   type Opened = Awaited<ReturnType<typeof openCorrectedChat>>
   const stopped = AbortSignal.abort()

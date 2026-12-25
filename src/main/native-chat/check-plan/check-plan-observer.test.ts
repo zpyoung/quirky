@@ -206,12 +206,17 @@ it('shows the same open checks after a restart, and writes nothing new', async (
 })
 
 it('says how a correction went once its turn ends, and keeps saying it until the checks change', async () => {
-  const { chat, turn, run, rows, correct, restart } = await openObservedChat()
+  const { chat, turn, run, rows, unit, correct, restart } = await openObservedChat()
   await turn('turn-1', 'running')
   chat.write('src/retry.ts', 'broken\n')
   await run('call-1', 'turn-1', undefined, 'failed')
   const operationId = await correct('turn-1')
-  await run('call-2', 'turn-1', undefined, 'failed')
+  expect(unit()).toMatchObject({ status: 'pending', reason: 'being_corrected' })
+  chat.write('src/retry.ts', 'fixed\n')
+  await run('call-2', 'turn-1')
+  expect(unit()).toMatchObject({ status: 'pending', reason: 'being_corrected' })
+  chat.write('src/retry.ts', 'broken again\n')
+  await run('call-3', 'turn-1', undefined, 'failed')
   expect(rows().map(({ checklist }) => checklist?.correction)).not.toContainEqual(expect.anything())
 
   await turn('turn-1', 'completed')

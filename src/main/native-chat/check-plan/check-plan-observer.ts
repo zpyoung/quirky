@@ -31,7 +31,7 @@ export type CheckPlanObserverDeps = {
   logger: StructuredAgentSessionLogger
   /** False when this process may not write the journal. */
   canWrite?: () => boolean
-  /** Adds how a correction went to the list of a turn that has ended. */
+  /** Adds how a correction went, and holds back what it works on until the turn ends. */
   withOutcome?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
@@ -455,7 +455,9 @@ export class CheckPlanObserver {
     if (
       !turn ||
       row?.checklist.revision === checklist.revision ||
-      (row && !checklist.correction && listRevision(row.checklist) === checklist.revision)
+      (row?.checklist.correction &&
+        !checklist.correction &&
+        listRevision(row.checklist) === checklist.revision)
     ) {
       return
     }
