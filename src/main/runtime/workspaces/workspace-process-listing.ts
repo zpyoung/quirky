@@ -79,9 +79,8 @@ import {
   withoutHiddenHosts
 } from '../runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../workspace-notification-mute'
+import { editorWorkspaceRootIn } from '../../native-chat/turn-review/unsaved-text/editor-workspace-root'
 import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import {
   chatWorkerDispatches,
@@ -315,11 +314,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
 
   /** The folder behind the id a window's editor tabs carry, or null when unknown. */
   protected editorWorkspaceRoot(workspaceId: string): string | null {
-    const scope = parseWorkspaceKey(workspaceId)
-    if (scope?.type === 'folder') {
-      return this.store?.getFolderWorkspace?.(scope.folderWorkspaceId)?.folderPath ?? null
-    }
-    return splitWorktreeIdForFilesystem(scope?.worktreeId ?? workspaceId)?.worktreePath ?? null
+    return editorWorkspaceRootIn(this.store, workspaceId)
   }
 
   listRepos(): Repo[] {

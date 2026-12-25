@@ -288,6 +288,7 @@ export function createHarness(options: {
   const driver = new LoopDriver('loop-1', deps)
   return {
     driver,
+    deps,
     database,
     store,
     state,

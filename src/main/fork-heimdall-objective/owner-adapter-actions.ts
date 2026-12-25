@@ -184,6 +184,7 @@ export function objectiveActionForIntervention(
         recovery: 'replay-safe',
         revisionId: parsed.revisionId,
         patch: parsed.patch,
+        ...(parsed.requirements === undefined ? {} : { requirements: parsed.requirements }),
         attestation: parsed.attestation
       }
     case 'dispatch-planner':

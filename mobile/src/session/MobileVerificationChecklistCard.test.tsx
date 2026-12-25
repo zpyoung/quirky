@@ -72,7 +72,7 @@ it.each([
   'gives the real cause of a correction that ended as %s for %s',
   (outcome, reason, said) => {
     const correction = { operationId: 'operation-1', remaining: 0, outcome, reason }
-    expect(textIn(draw({ ...STALE_PASS_CHECKLIST, correction }))).toContain(said)
+    expect(textIn(draw({ ...STALE_PASS_CHECKLIST, correction })).join('\n')).toContain(said)
   }
 )
 

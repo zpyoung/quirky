@@ -4,6 +4,7 @@ import type { RuntimeTerminalWait } from '../runtime-terminal-contracts'
 import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
+import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -75,7 +76,9 @@ export const LoopConfigSchema = z
     askBeforeNext: z.boolean(),
     resumeAtLimitReset: z.boolean(),
     /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
-    adaptive: AdaptiveLoopConfigSchema.optional()
+    adaptive: AdaptiveLoopConfigSchema.optional(),
+    /** Keeps verified results to return to. Only an adaptive loop has any. */
+    checkpoints: LoopCheckpointPolicySchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -106,7 +109,8 @@ export const PauseReasonSchema = z.enum([
   'unverifiable',
   'ask-before-next',
   'queue-exhausted',
-  'measurement-unavailable'
+  'measurement-unavailable',
+  'checkpoint-recovery'
 ])
 export type PauseReason = z.infer<typeof PauseReasonSchema>
 
@@ -247,6 +251,10 @@ export const LoopCreateInputSchema = z
     message: COMPETING_DONE_SIGNALS,
     path: ['config', 'done']
   })
+  .refine(({ config }) => !config.checkpoints || config.adaptive !== undefined, {
+    message: CHECKPOINTS_NEED_OBJECTIVE,
+    path: ['config', 'checkpoints']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -257,6 +265,7 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_runtime_unavailable',
   'loop_check_unsupported_host',
   'loop_evaluator_unavailable',
+  'loop_checkpoint_unavailable',
   'loop_store_read_only'
 ])
 export type LoopErrorCode = z.infer<typeof LoopErrorCodeSchema>
@@ -330,8 +339,13 @@ export const IterationRecordSchema = z
   .strict()
 export type IterationRecord = z.infer<typeof IterationRecordSchema>
 
-/** Mirrors the `kind` discriminant of the main-process observer's `IterationSettlement`. */
-export type IterationSettlementKind = 'settled' | 'crashed' | 'unverifiable' | 'aborted'
+/** The observer's `IterationSettlement` kinds, plus `unconfirmed` for a send with no known outcome. */
+export type IterationSettlementKind =
+  | 'settled'
+  | 'crashed'
+  | 'unverifiable'
+  | 'aborted'
+  | 'unconfirmed'
 
 export type IterationEvidence = IterationRecord & {
   settlement: IterationSettlementKind
@@ -383,7 +397,9 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
   .extend({
     name: z.string().min(1).optional(),
     /** Null returns the loop to Standard. */
-    adaptive: AdaptiveLoopConfigSchema.nullable().optional()
+    adaptive: AdaptiveLoopConfigSchema.nullable().optional(),
+    /** Null stops taking checkpoints; the ones already kept stay restorable. */
+    checkpoints: LoopCheckpointPolicySchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

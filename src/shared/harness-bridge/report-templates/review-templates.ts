@@ -85,7 +85,7 @@ function reviewRows<Row extends ReviewRow>(
   { omitted, coverage }: Pick<TemplateEvidence, 'omitted' | 'coverage'>,
   { noun, question, most, nodes, text, label }: ReviewParts<Row>
 ): TemplateRows {
-  const rows = items.toSorted(
+  const rows = [...items].sort(
     (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
   )
   const shown = rows.slice(0, most.shown)

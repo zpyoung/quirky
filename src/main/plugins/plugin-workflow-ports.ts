@@ -19,6 +19,7 @@ import {
 } from '../../shared/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { WorkflowPorts } from './plugin-workflows'
+import { beforeDispatch } from './plugin-job-effects'
 import { operationDigest } from './plugin-workflow-store'
 
 const WORKFLOW_HOST_CALLER = { callerKey: 'host:plugin-workflows' } as const
@@ -106,16 +107,19 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
         })
         .sort((a, b) => a.completedAt - b.completedAt || a.eventId.localeCompare(b.eventId)),
     start: async (project, source, prompt, check) => {
-      const sourceRecord = sourceFor(project, source, runtime)
-      const agent = process.env.QUIRKY_PLUGIN_REVIEW_AGENT
-      if (!isTuiAgent(agent) || !(sourceRecord.sleptAt || sourceRecord.lease.deathEvidence)) {
-        throw new Error('scope_denied')
-      }
-      const workspace = workspaceKeyForSession(sourceRecord.location)
-      const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(workspace))
+      const { sourceRecord, agent, scope } = await beforeDispatch(async () => {
+        const sourceRecord = sourceFor(project, source, runtime)
+        const agent = process.env.QUIRKY_PLUGIN_REVIEW_AGENT
+        if (!isTuiAgent(agent) || !(sourceRecord.sleptAt || sourceRecord.lease.deathEvidence)) {
+          throw new Error('scope_denied')
+        }
+        const workspace = workspaceKeyForSession(sourceRecord.location)
+        const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(workspace))
+        check()
+        return { sourceRecord, agent, scope }
+      })
       const sessionId = createStructuredAgentSessionId(agent, randomUUID)
       const context = { runtime }
-      check()
       const result = await executeAgentLaunch({
         runtime,
         intent: {
@@ -168,11 +172,14 @@ export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPort
       return { session, state: summary ? 'completed' : 'unavailable', summary }
     },
     message: async (project, session, prompt, check) => {
-      const record = sourceFor(project, session, runtime)
-      if (record.provider !== process.env.QUIRKY_PLUGIN_REVIEW_AGENT) {
-        throw new Error('scope_denied')
-      }
-      check()
+      const record = await beforeDispatch(async () => {
+        const record = sourceFor(project, session, runtime)
+        if (record.provider !== process.env.QUIRKY_PLUGIN_REVIEW_AGENT) {
+          throw new Error('scope_denied')
+        }
+        check()
+        return record
+      })
       if (!(await sendStructuredTurn(record.sessionId, prompt)).ok) {
         throw new Error('outcome_unknown')
       }

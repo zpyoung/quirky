@@ -26,6 +26,7 @@ import {
   type HardenedReportBytes
 } from '../fork-heimdall/hardened-report-file-reader'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
+import { separateRequirementMapping } from './requirement-mapping-report'
 
 export const MAX_OBJECTIVE_REPORT_BYTES = 256 * 1024
 const MAX_REPORT_SCHEMA_ISSUES = 5
@@ -84,6 +85,8 @@ type ObjectiveReportReadSuccess<R extends ObjectiveReportRole> = R extends Objec
       path: string
       report: ObjectiveReportByRole[R]
       reportDigest: string
+      /** The planner's undecoded mapping; only read when `tracksRequirements` was set. */
+      requirementMapping?: unknown
     }
   : never
 
@@ -102,6 +105,8 @@ export type ObjectiveRoleReportReadRequest<R extends ObjectiveReportRole = Objec
    * `dispatch-planner` action isn't known here — a 'planner' role then accepts either shape.
    */
   plannerMode?: 'full' | 'repair'
+  /** Accepts a `requirements` key beside a planner's plan; without it that key fails the schema. */
+  tracksRequirements?: boolean
 }
 
 function fingerprintFileName(attemptFingerprint: string): string {
@@ -325,6 +330,12 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
   } catch {
     return { ok: false, reason: 'malformed' }
   }
+  let requirementMapping: unknown
+  if (request.role === 'planner' && request.tracksRequirements) {
+    const separated = separateRequirementMapping(input)
+    input = separated.plan
+    requirementMapping = separated.mapping
+  }
   const parsed = parseReportForRole(request.role, input, request.plannerMode)
   if (!parsed.success) {
     const reason = matchesAnotherRole(input, request.role) ? 'role-mismatch' : 'malformed'
@@ -351,7 +362,8 @@ export async function readObjectiveRoleReport<R extends ObjectiveReportRole>(
     role: request.role,
     path: expectedPath,
     report: parsed.data,
-    reportDigest: createHash('sha256').update(read.buffer).digest('hex')
+    reportDigest: createHash('sha256').update(read.buffer).digest('hex'),
+    ...(requirementMapping === undefined ? {} : { requirementMapping })
   } as ObjectiveReportReadSuccess<R>
   return success
 }

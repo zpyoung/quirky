@@ -74,6 +74,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
 | `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
 | `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
+| `jobs.waits`   | `jobs.wait`, `jobs.signal`                    | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                        |
 | `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
 | `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
@@ -91,6 +92,8 @@ These contracts also have major 1. The
   refused without it.
 - `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
+- `avatarPreviewActions` marks other writes in `contributes.avatarActions` whose change the
+  owner always reviews. Each entry names the read action that previews it.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
 - `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
@@ -101,6 +104,42 @@ These contracts also have major 1. The
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
 - `schedules` allows `"onActivation": true` on a job. It needs `invocation@1` and
   `projects:read`.
+
+### Durable waits and signals
+
+`jobs.waits@1` parks a job until a result arrives, without a lease or a running worker. It needs
+`projects@1` or `profile@1`, because every key names a granted project. Listing it in `requires` means an older host refuses that version. To keep working on older hosts, leave it
+out and check `context.contracts['jobs.waits'] === 1`. Raise the job handler's `version` when it
+starts waiting, so a downgraded plugin doesn't receive work it can't read.
+
+- `ctx.jobs.wait({ lease, checkpoint, wait: { projectKey, operationId, occurrence, attempt, signal: { name, version }, deadline? } })`
+  saves the checkpoint and releases the lease in one step. It returns `waiting`, or `woken` when the
+  signal had already arrived.
+- `ctx.jobs.signal({ projectKey, operationId, occurrence, attempt, signal, payload, expiresAt? })`
+  returns `stored`, `woken` or `closed`. Command and `agent.session.completed` handlers can call it.
+- The next claim of a woken job carries `wake`: `{ kind: 'signal', key, signal, payload, receivedAt }`
+  or `{ kind: 'timeout', key, deadline }`.
+
+Name the key after what you await: `operationId` is the operation whose outcome you want,
+`occurrence` is which outcome, and `attempt` counts your retries from 1. A key settles once.
+
+- A wake repeats until your next `checkpoint` or `wait`. Save the key with your own state change and
+  ignore one you already applied.
+- A claim without `wake` for a job that was waiting means: read your own state again.
+- Send the same value when you retry a signal. Reordered object keys count as a different payload
+  and are refused as `revision_conflict`. If a `wait` reply is lost, the retry gets `stale_lease`;
+  the claim loop still delivers any wake.
+- A signal received before the deadline wins. Deadlines are wall-clock, checked about every
+  2 seconds, later while another of your jobs runs, and not while the plugin is off.
+- After a grant change, register the wait again from a new job. Stored signals are kept. A wake the
+  old job hadn't acknowledged moves to the new one, and `wait` returns `woken`. The old job is
+  removed, so its `operationId` can be enqueued again.
+- Payloads are JSON objects up to 64 KiB, and a waiting checkpoint up to 896 KiB. Each project holds
+  1,000 unread signals and each grant set 1,000 waiting jobs. A signal expires after 7 days, or up
+  to 30 with `expiresAt`. Settled records are kept for 30 days.
+
+Errors: `scope_denied`, `stale_lease`, `occurrence_closed`, `revision_conflict`,
+`unsupported_schema`, `quota_exceeded`, `invalid_expiry` and `payload_too_large`.
 
 ### Reading pipeline runs
 
@@ -120,6 +159,12 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 `runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
+
+### Reading ownership
+
+The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
+`requests@1`. It says who owns a path, behavior or contract at one commit. The same rules apply: declare
+the route, be listed as a consumer, and keep working when the plugin isn't there.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -257,7 +302,18 @@ as operation IDs. Reconcile against `agents.completed` after gaps. Event deliver
 repeat. Workflow requests and responses are limited to 1 MiB. Job leases expire in
 60 seconds. A new generation can reclaim an unfinished job. An unknown handler
 version or repeated abandoned attempts pause the job. Checkpoint with the current
-lease. The host counts launch receipts against the configured limit for the scope.
+lease. The host counts launch receipts against the configured limit for the scope,
+except those for a launch it can prove never started.
+
+`agents.start`, `agents.message` and `projectAlerts.send` record a receipt before they
+act. Repeating an operation ID returns the recorded result, and runs the effect again only
+when nothing was sent the first time. Changed input is `revision_conflict`. A result that
+arrives after the job lease expired is still recorded: that call returns `stale_lease` and
+the next claim of the job reads the result.
+
+Receipts belong to the plugin's current set of project grants. Changing that set starts an
+empty one: the same operation ID runs again, including an unresolved effect, and the launch
+limit starts over. Restoring the earlier set brings its receipts back.
 
 A write or launch that loses confirmation can return `outcome_unknown`. Inspect the
 actual session or Issue and receipt before intervening. Do not invent another operation
@@ -285,7 +341,21 @@ not at all, within a size budget, and each entry of a project listed whole carri
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
 
-The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
+An entry in `avatarPreviewActions`, such as
+`{ "name": "save", "summary": "Edit note", "preview": "preview_save" }`, puts the change itself
+on the approval card. Before asking, the host calls the preview read with
+`{ "action": "save", "input": { ... } }`. Return `{ ok: true, value: { title, lines, recordId } }`,
+where `lines` describe the whole change, or `{ ok: false, code, message }` to refuse it before
+the owner is asked. The host shows control and formatting characters as code points and refuses
+a preview over 24,000 characters. It reads the preview again after approval and runs nothing if
+the lines differ. Standing allow rules don't skip this review, and the write is refused with
+`review_required` when Quirky can't prepare it. Bind the write to the record's
+revision, because the record can still change between that read and the write. Choosing the
+answered card under **Recent** in Needs you opens the plugin's main panel with `slotId` set to
+`record` and `resourceId` set to `recordId`.
+
+The Pipelines plugin exposes `runs_apply` and `one_off_start`, and previews its definition
+creations, copies, edits, archives and restores. Workstreams exposes
 `workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
 Each `plugins.runAction` request is held for the owner's approval of the exact action
 and input before execution. A request whose name isn't among a plugin and project's
@@ -947,6 +1017,23 @@ project scope and workspace membership before and after every call.
   user's active working tree or index, and reports `sourceChanged: true` if the
   source workspace moved while the check ran.
 
+The host copies staged and unstaged edits byte for byte, ignoring external diff, colour and prefix
+settings, and reads the source without taking `.git/index.lock`. The command's whole process group
+is killed when it ends, or if the host process dies; only a process that starts its own session
+escapes. A command can't leave a server or daemon running.
+
+Ignored `node_modules`, `.venv` and `venv` folders are linked into the snapshot. Each is a real
+folder with one link per entry (per package inside a `node_modules` scope and `.bin`), so new
+top-level files and tool caches stay in the snapshot. Links to the repository's own packages resolve
+to the snapshot's copy; a package the snapshot doesn't have is missing rather than read from the
+live checkout. This is not a sandbox: a command that installs, or writes inside an existing
+dependency or virtualenv folder such as `.venv/lib`, changes the live copy. Other ignored files,
+such as a workspace package's built output, are not in the snapshot.
+
+A snapshot is a linked worktree, so it shares refs with the user's repository. A `git stash`,
+`git tag` or `git branch` run by the command stays in the user's repository after the snapshot is
+removed.
+
 Time spent in `ctx.executionSnapshots` calls doesn't count against the 30-second limit on a
 plugin command. `timeoutSeconds` bounds the check itself.
 
@@ -1533,13 +1620,46 @@ The caller supplies `environment` and `grant`. The engine doesn't store or enfor
 yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
-non-ignored files. An untracked symlink is copied into the snapshot as a link, and only its
+non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its
 target text is compared: a change to a target outside the snapshot, including one reached by an
 absolute path back into the worktree, goes unnoticed, and a check that writes through such a link
 writes to that target. A relative link to an ignored file dangles in the snapshot, as ignored files
 aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
+
+## Effect receipts
+
+`@quirky/plugin-sdk/effect-receipts` is one rule for repeating a side effect: an agent
+launch, a sent prompt, an alert. Like the check results it calls no host API, needs no
+contract or grant, and stores nothing. Each engine keeps its own receipts. See the
+[types](../../src/packages/plugin-sdk/effect-receipts.d.ts).
+
+Save an `EffectIdentity` before you act. It names the effect (`kind`, `operationId`,
+`hostId`, `workspaceId`, `taskId`), digests its input, and records who authorized it and
+under which `policy`. Put IDs and digests in it, never tokens, prompts, commands or logs.
+`canonicalEffectInput(value)` gives JSON with sorted keys for you to hash. A folder
+workspace has `observedRevision: null`.
+
+`decideEffect({ stored, current, observed })` answers what to do:
+
+| Stored receipt                                        | Decision                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| None                                                  | `execute`                                                            |
+| Another kind, operation ID, target or input           | `conflict`                                                           |
+| `succeeded` or `canceled`                             | `replay`                                                             |
+| `failed`, meaning proven not to have started          | `execute`, or `replay` under `never`                                 |
+| `prepared`, `executing` or `unknown`, not yet checked | `reconcile`: ask the owner of the effect, then call again            |
+| the same, `observed: 'started'`                       | `replay`: record the success first                                   |
+| the same, `observed: 'not-started'`                   | `execute`, or `hold` under `never`                                   |
+| the same, `observed: 'unknown'` or `'unsupported'`    | `execute` only under `same-operation`, with the same ID, else `hold` |
+
+When the stored and current policies differ, the stricter one wins, and an unknown policy is
+`never`. A later attempt or a new lease doesn't make it a different effect.
+
+`@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
+cases with their expected decisions. Run them in each consumer. The host applies the rule to
+job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
 
 ## Shared objective comparison
 
@@ -1669,7 +1789,9 @@ is bundled into your plugin and needs no contract, grant or minimum host.
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
 It collects and stores nothing itself. Quirky's host can make these events from
-[Pi-Bolt chats](#capture-from-pi-bolt), but collects none yet, and no app reads them. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+[Pi-Bolt chats](#capture-from-pi-bolt), and a host can store events for its own agent sessions once a
+person turns on [Observe](../reference/trace-observation.md). Nothing connects the two yet, so no chat
+is collected. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 

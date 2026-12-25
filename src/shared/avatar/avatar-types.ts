@@ -1,4 +1,5 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
+import type { AskReviewedChange } from '../fork-ask-question-tool/ask-question-schema'
 import type { NeedsYouResolution } from '../needs-you/needs-you-types'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
 import type { AvatarRuleCondition } from './avatar-floor-lifting'
@@ -13,6 +14,8 @@ export const AVATAR_REFRESH_AT_PERCENT = 80
 export const AVATAR_FLOOR_HOLD_TIMEOUT_MS = 600_000
 
 export const AVATAR_ORIGINAL_TEXT_MAX = 4000
+/** Room for a whole reviewed change, since a cut one could hide what an approval saves. */
+export const REVIEWED_CHANGE_TEXT_MAX = 32_000
 export const AVATAR_LOG_BODY_MAX_BYTES = 8 * 1024
 export const AVATAR_SCREEN_CONTEXT_MAX_BYTES = 2 * 1024
 export const AVATAR_LOG_READ_LIMIT_MAX = 500
@@ -339,8 +342,10 @@ export type InboxItemInput = {
   answerOptions?: InboxItemAnswerOption[]
   /** Permission prompts: a preview of the tool input. */
   command?: string
-  /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
+  /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters, or `REVIEWED_CHANGE_TEXT_MAX` beside `review`. */
   context?: string
+  /** The plugin record this approval would change; `context` is the change, read before deciding. */
+  review?: AskReviewedChange
   /** Claude's own permission warning, distinct from the agent's chat context. */
   permissionWarning?: string
   /** Claude's dialog scrolled part of the command away, so only the terminal can answer it. */

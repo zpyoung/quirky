@@ -21,7 +21,10 @@ import {
   AVATAR_FLOOR_REQUEST_ID_PREFIX,
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
 } from '../../../../../shared/avatar/avatar-types'
-import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../../../shared/avatar/avatar-capability'
+import {
+  AVATAR_REVIEWED_CHANGE_CAPABILITY,
+  AVATAR_VERIFIED_HOLD_CAPABILITY
+} from '../../../../../shared/avatar/avatar-capability'
 import { BOT_ASK_REQUEST_ID_PREFIX } from '../../../../bots/bot-asks'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../../shared/avatar/avatar-agent-contract'
 import { PublicRpcError } from '../../public-rpc-error'
@@ -320,6 +323,13 @@ export const ASK_METHODS = [
         throw clientCannotVerify()
       }
       const spec = JSON.parse(row.spec_json) as AskSpec
+      if (
+        spec.review !== undefined &&
+        clientKind !== undefined &&
+        !clientCapabilities?.includes(AVATAR_REVIEWED_CHANGE_CAPABILITY)
+      ) {
+        throw clientCannotVerify()
+      }
       const validation = validateAskAnswerSubmission(spec, params.answers, params.skipped)
       if (!validation.ok) {
         throw new Error(

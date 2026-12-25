@@ -14,7 +14,7 @@ import {
   turnCheckpointRef,
   unavailableReasonForCheckpointStatus,
   workspaceLockKey,
-  WorkspaceLockMap,
+  type WorkspaceLockMap,
   type RewindCheckpointWorkspaceBusyCheck,
   type RewindFileRestoreOutcome,
   type WorkspaceScope
@@ -27,6 +27,7 @@ import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
 import { rewindUndoItemId } from './rewind-checkpoint-schema'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
+import { workspaceRestoreFence } from './workspace-restore-fence'
 
 export {
   checkpointScopeRefPrefix,
@@ -41,7 +42,7 @@ export type RewindFileUndoOptions = {
 }
 
 export class RewindCheckpointService {
-  private readonly workspaceLocks = new WorkspaceLockMap()
+  private readonly workspaceLocks = workspaceRestoreFence
   private readonly timeouts = new CheckpointTimeoutTracker()
   private readonly cleaner: RewindCheckpointCleaner
 

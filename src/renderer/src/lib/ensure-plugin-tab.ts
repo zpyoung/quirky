@@ -98,14 +98,8 @@ function openableMainPanel(pluginKey: string, panelId?: string) {
   return { plugin, panel, generation: plugin.generation }
 }
 
-/**
- * Opens a plugin's main panel in the active workspace and tells it which of its owner approvals
- * was opened, if known. False when the panel can't open.
- */
-export function openPluginApprovalPanel(
-  pluginKey: string,
-  approval?: { projectKey: string; correlationId: string }
-): boolean {
+/** Opens a plugin's main panel in the active workspace, on `target` if given. False when it can't. */
+export function openPluginMainPanel(pluginKey: string, target?: PanelSlotTarget): boolean {
   const openable = openableMainPanel(pluginKey)
   const store = useAppStore.getState()
   if (!openable || !store.activeWorktreeId) {
@@ -113,17 +107,25 @@ export function openPluginApprovalPanel(
   }
   const tabId = ensurePluginTab(store.activeWorktreeId, openable.panel.tabKey)
   store.setActiveView('terminal')
-  if (approval) {
-    navigatePluginPanel(
-      { tabId, generation: openable.generation },
-      {
-        slotId: PLUGIN_APPROVAL_SLOT,
-        projectKey: approval.projectKey,
-        resourceId: approval.correlationId
-      }
-    )
+  if (target) {
+    navigatePluginPanel({ tabId, generation: openable.generation }, target)
   }
   return true
+}
+
+/** As `openPluginMainPanel`, telling the plugin which of its owner approvals was opened, if known. */
+export function openPluginApprovalPanel(
+  pluginKey: string,
+  approval?: { projectKey: string; correlationId: string }
+): boolean {
+  return openPluginMainPanel(
+    pluginKey,
+    approval && {
+      slotId: PLUGIN_APPROVAL_SLOT,
+      projectKey: approval.projectKey,
+      resourceId: approval.correlationId
+    }
+  )
 }
 
 export function openPluginPanelCommand(
