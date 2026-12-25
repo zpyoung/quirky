@@ -11,6 +11,8 @@ import { indexView, relativePath } from './refresh/index-view'
 import { approvalOf } from './project-approval'
 import type { IndexStore } from './store/index-store'
 import { factsOutline } from './store/module-shards'
+import { answerSummary } from './summary-provider'
+import { summaryInput } from './summary/summary-contract'
 
 const instructions = `# Code Intelligence
 
@@ -30,6 +32,14 @@ language service, project script or plugin from the workspace runs.
 5. To see what an edit changes, index both sources and call compare_behavior with before and after.
    In Git, index the baseline with tree "base" and a commit. A folder has no commits, so index the
    earlier texts of its files as overlays, or another folder. Keep the generationId of each.
+
+6. For a plan, a review or a prompt, call cited_summary first. It answers a question for one of these
+   three tools in at most maxBytes of text and cites every line. Open what you need with its cursor
+   in that tool. Asking again costs one call and no new walk.
+
+These tools only read, and none of them builds an index by itself. When one is refused, unavailable
+or missing, say so and go on with your usual work. Never replace a refused call with a shell command,
+another project or another index. This list grows: look for a tool here before you assume it exists.
 
 A workspaceId is "worktree:" and the full ID from "quirky worktree list --json", or the project key
 itself for a folder project. Set within to index one folder of a large repository. Pass an unsaved
@@ -78,7 +88,8 @@ const inputs = {
   }),
   trace_flow: flowInput,
   change_impact: flowInput,
-  compare_behavior: behaviorInput
+  compare_behavior: behaviorInput,
+  cited_summary: summaryInput
 }
 type ToolName = keyof typeof inputs
 
@@ -94,7 +105,9 @@ const descriptions: Record<ToolName, string> = {
   change_impact:
     'List the callers, senders, importers and tests that depend on a function or contract, on every surface.',
   compare_behavior:
-    'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.'
+    'Compare two indexes and list what the edit changes in conditions, retries, failures, order and side effects, with sources on both sides.',
+  cited_summary:
+    'Answer a question for trace_flow, change_impact or compare_behavior in a few cited lines for a prompt.'
 }
 
 function toolInfo(name: ToolName) {
@@ -212,7 +225,8 @@ export async function runTool(
         toolInfo('read_module'),
         toolInfo('trace_flow'),
         toolInfo('change_impact'),
-        toolInfo('compare_behavior')
+        toolInfo('compare_behavior'),
+        toolInfo('cited_summary')
       ]
     }
   }
@@ -278,6 +292,12 @@ export async function runTool(
       const input = inputs.compare_behavior.safeParse(params.input)
       return input.success
         ? { ok: true, value: await answerBehavior(context, index, input.data) }
+        : INVALID
+    }
+    case 'cited_summary': {
+      const input = inputs.cited_summary.safeParse(params.input)
+      return input.success
+        ? { ok: true, value: await answerSummary(context, index, input.data) }
         : INVALID
     }
     default:

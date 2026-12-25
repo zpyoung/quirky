@@ -55,6 +55,18 @@
         "consumers": ["quirky.host"]
       },
       {
+        "name": "cited_summary",
+        "version": 1,
+        "handler": "summary.read",
+        "consumers": ["quirky.host", "quirky.pipelines"]
+      },
+      {
+        "name": "affected_consumers",
+        "version": 1,
+        "handler": "consumers.read",
+        "consumers": ["quirky.host", "quirky.ownership"]
+      },
+      {
         "name": "index_pinned_tree",
         "version": 1,
         "handler": "index.pinned",

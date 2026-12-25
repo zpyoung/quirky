@@ -162,6 +162,7 @@ jobs:
           npm run benchmark:index -- "$RUNNER_TEMP/plugin-kit/code-intelligence-index.json" "$GITHUB_WORKSPACE"
           npm run benchmark:explorer -- "$RUNNER_TEMP/plugin-kit/code-intelligence-explorer.json"
           npm run trace:repository -- "$RUNNER_TEMP/plugin-kit/code-intelligence-trace.json" "$GITHUB_WORKSPACE"
+          npm run measure:queries -- "$RUNNER_TEMP/plugin-kit/code-intelligence-query-cost.json" "$GITHUB_WORKSPACE"
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do

@@ -10,7 +10,8 @@
     "dev": "quirky plugin dev",
     "benchmark:index": "node index-benchmark.mjs",
     "benchmark:explorer": "node explorer-benchmark.mjs",
-    "trace:repository": "node repository-trace.mjs"
+    "trace:repository": "node repository-trace.mjs",
+    "measure:queries": "node flow-query-cost.mjs"
   },
   "devDependencies": {
     "@babel/parser": "8.1.9",

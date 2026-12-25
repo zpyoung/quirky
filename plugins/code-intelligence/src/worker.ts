@@ -1,6 +1,7 @@
 import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { provideBehavior } from './behavior-provider'
+import { provideConsumers } from './consumers-provider'
 import { explorerCommands } from './explorer/explorer-commands'
 import { listProjects } from './explorer/explorer-indexes'
 import { openContext } from './explorer/review-context'
@@ -12,6 +13,7 @@ import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
 import { openIndexDb } from './store/index-db'
 import { IndexStore } from './store/index-store'
+import { provideSummary } from './summary-provider'
 
 const SWEEP_MS = 60 * 60 * 1000
 
@@ -55,6 +57,12 @@ export default definePlugin({
     )
     registry.command('behavior.compare', (context, input) =>
       provideBehavior(context, input, () => open(context))
+    )
+    registry.command('summary.read', (context, input) =>
+      provideSummary(context, input, () => open(context))
+    )
+    registry.command('consumers.read', (context, input) =>
+      provideConsumers(context, input, () => open(context))
     )
     registry.command('index.pinned', (context, input) =>
       providePinnedIndex(context, input, () => open(context))

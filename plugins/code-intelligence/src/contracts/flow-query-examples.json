@@ -1,0 +1,110 @@
+{
+  "workspace": {
+    "src/preload/plugins-bridge.ts": "import { ipcRenderer } from 'electron'\n\nexport const listPlugins = () => ipcRenderer.invoke('plugins:list')\n",
+    "src/main/ipc/plugins.ts": "import { ipcMain } from 'electron'\nimport { listPlugins } from '../plugins/plugin-list'\n\nexport function registerPlugins(user) {\n  ipcMain.handle('plugins:list', async () => listPlugins(user))\n}\n",
+    "src/main/plugins/plugin-list.ts": "import { send } from 'net-kit'\n\nexport async function listPlugins(user) {\n  if (!user.ready) send(user)\n}\n"
+  },
+  "baseline": {
+    "src/main/plugins/plugin-list.ts": "import { send } from 'net-kit'\n\nexport async function listPlugins(user) {\n  if (user.ready) send(user)\n}\n"
+  },
+  "examples": [
+    {
+      "tool": "trace_flow",
+      "input": {
+        "index": {
+          "workspaceId": "worktree:w1"
+        },
+        "start": {
+          "transport": "electron-ipc",
+          "name": "plugins:list"
+        }
+      },
+      "answer": {
+        "status": "ok",
+        "generation": {
+          "source": {
+            "workspaceId": "worktree:w1"
+          }
+        },
+        "evidence": {
+          "registered": "yes",
+          "callers": "production"
+        },
+        "limits": [],
+        "cursor": null,
+        "ownership": "unavailable"
+      },
+      "first": {
+        "direction": "start",
+        "kind": "entry",
+        "status": "resolved",
+        "to": {
+          "path": "src/main/ipc/plugins.ts"
+        }
+      }
+    },
+    {
+      "tool": "change_impact",
+      "input": {
+        "index": {
+          "workspaceId": "worktree:w1"
+        },
+        "start": {
+          "path": "src/main/plugins/plugin-list.ts",
+          "symbol": "listPlugins"
+        },
+        "depth": 1
+      },
+      "answer": {
+        "status": "partial",
+        "generation": {
+          "source": {
+            "workspaceId": "worktree:w1"
+          }
+        },
+        "evidence": {
+          "registered": "not_applicable",
+          "callers": "production"
+        },
+        "limits": ["depth"],
+        "cursor": null
+      },
+      "first": {
+        "direction": "start",
+        "kind": "entry",
+        "to": {
+          "path": "src/main/plugins/plugin-list.ts",
+          "symbol": "listPlugins"
+        }
+      }
+    },
+    {
+      "tool": "compare_behavior",
+      "input": {
+        "before": {
+          "workspaceId": "worktree:w1",
+          "tree": "base",
+          "base": "cccccccccccccccccccccccccccccccccccccccc"
+        },
+        "after": {
+          "workspaceId": "worktree:w1"
+        }
+      },
+      "answer": {
+        "status": "ok",
+        "equivalence": "not_established",
+        "limits": [],
+        "cursor": null
+      },
+      "first": {
+        "kind": "guard_inverted",
+        "materiality": "high",
+        "checkOutcomes": "unavailable",
+        "capability": {
+          "path": "src/main/plugins/plugin-list.ts",
+          "symbol": "listPlugins"
+        }
+      }
+    }
+  ]
+}

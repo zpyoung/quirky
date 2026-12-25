@@ -132,6 +132,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `trace_flow`       | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
 | `change_impact`    | the same                                                                                   |
 | `compare_behavior` | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
+| `cited_summary`    | `question`, `maxBytes?`, `requestId?`, `cancel?`                                           |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -237,9 +238,50 @@ today's grant and only when the file still has the digest of the index. When it 
 because the base commit was pruned or the baseline was an unsaved buffer, the change stays and a gap
 says why there is no quote. Without `quotes` an answer holds no source text.
 
+### Cited answers for a prompt
+
+`cited_summary` answers a question for one of the three tools above in at most `maxBytes` of UTF-8 text
+(1,024 to 8,000, 3,000 by default). The question is the tool's own input with its name:
+
+```json
+{
+  "question": {
+    "ask": "change_impact",
+    "index": { "workspaceId": "worktree:…" },
+    "start": { "path": "src/main/plugins/plugin-list.ts", "symbol": "listPlugins" }
+  }
+}
+```
+
+It reads the first page of that tool, so the steps, IDs and citations are the same. `text` holds one
+line for each step or change with its `path:line`. `cursor` goes on after the last line, in the tool the
+question names. Names are cut, and line breaks in them are removed.
+
+An equal question about the same indexes is walked once, also when several callers ask at the same time.
+Each caller's grant is still checked, before and after. `requestId` names a request, so that the same
+caller can stop it with `cancel`. When one caller stops, the others still get their answer.
+
+`affected_consumers@1` is for a question to the owner of a domain. It takes `index`, up to 10 `starts`
+and `depth?`, and returns the IDs and citations of what depends on them: no names and no source text.
+
+These read what is there. None of them builds an index, and an answer of `unavailable` or `stale` says
+why. Callers go on without it. [`flow-query-examples.json`](./src/contracts/flow-query-examples.json)
+holds a small workspace with a question for each tool and what every client must get for it.
+`npm run measure:queries` records the tool calls and estimated tokens of four consumers that ask the
+same question, beside reading the cited files again.
+
+| Who asks   | How                                                                 |
+| ---------- | ------------------------------------------------------------------- |
+| An agent   | The project tool, through `quirky plugin call` or MCP               |
+| Brainstorm | The `code-path` tool of a session, answered by the host             |
+| Heimdall   | `quirky heimdall create --flow-queries`                             |
+| Loops      | `quirky loop create --flow-queries`                                 |
+| Pipelines  | The `stage_behavior` tool of a run, through a declared request      |
+| Ownership  | A request for `affected_consumers@1`, once its manifest declares it |
+
 ### Native clients
 
-The plugin provides `trace_flow@1`, `change_impact@1` and `compare_behavior@1` to the host itself
+The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1` and `cited_summary@1` to the host itself
 (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
 the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
@@ -343,6 +385,7 @@ node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
 npm run benchmark:explorer -- explorer.json
 npm run trace:repository -- trace.json /path/to/quirky
+npm run measure:queries -- query-cost.json /path/to/quirky
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
