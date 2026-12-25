@@ -1,6 +1,7 @@
 import type { RefinementCtx } from 'zod'
 import type { PluginSlot } from './plugin-manifest'
 import { isPluginCommandAliasActionId } from './plugin-command-actions'
+import { HOST_REQUEST_CONSUMER } from './plugin-request-manifest'
 import { getKeybindingConflictIdentity } from '../keybindings'
 import {
   validatePluginAgentDeclarations,
@@ -12,6 +13,8 @@ type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
 
 type ContributionValidationManifest = {
+  publisher: string
+  id: string
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
@@ -56,6 +59,9 @@ export function validatePluginManifestContributions(
   ctx: RefinementCtx
 ): void {
   const services = manifest.contributes.services ?? []
+  if (`${manifest.publisher}.${manifest.id}` === HOST_REQUEST_CONSUMER) {
+    ctx.addIssue({ code: 'custom', path: ['id'], message: 'reserved for the host' })
+  }
   for (const path of ['panels', 'commands'] as const) {
     rejectDuplicateValues(
       manifest.contributes[path],
@@ -260,6 +266,7 @@ export function validateApi2HostContracts(
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
     ['fileReferences', 'fileReferences:use'],
+    ['languageNavigation', 'languageNavigation:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],

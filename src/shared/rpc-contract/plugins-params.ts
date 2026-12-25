@@ -1,3 +1,4 @@
+import { requestSchema } from '../plugins/plugin-workflows'
 import { projectGrants, projectScope } from '../plugins/project-catalog'
 import { toolName, toolRequest } from '../plugins/plugin-tools'
 import { z } from 'zod'
@@ -29,6 +30,10 @@ export const PluginReadExportParams = z.strictObject({
   name: z.string().min(1).max(128),
   version: z.number().int().positive(),
   input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
+})
+
+export const PluginReadProviderParams = requestSchema.extend({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey)
 })
 
 export const PluginRunActionParams = z.strictObject({

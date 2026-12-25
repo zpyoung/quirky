@@ -16,6 +16,11 @@ import {
   type FileReferenceMethod,
   type FileReferencesPort
 } from './plugin-file-references'
+import {
+  PluginLanguageNavigation,
+  type LanguageNavigationMethod,
+  type LanguageServersPort
+} from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
@@ -110,6 +115,19 @@ function asFileReferenceMethod(method: string): FileReferenceMethod | null {
   }
 }
 
+function asLanguageMethod(method: string): LanguageNavigationMethod | null {
+  switch (method) {
+    case 'languageNavigation.open':
+    case 'languageNavigation.query':
+    case 'languageNavigation.update':
+    case 'languageNavigation.cancel':
+    case 'languageNavigation.close':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -118,6 +136,7 @@ export type GenericHostPorts = {
   ownerApprovalsPort?: OwnerApprovalsPort
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
+  languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
 }
 
@@ -134,6 +153,7 @@ export type GenericHostContractDeps = {
 export type WorkspaceSourceOwners = {
   sources: PluginSourceSnapshots
   files: PluginFileReferences
+  languages: PluginLanguageNavigation
 }
 
 export const workspaceSourceOwners = (
@@ -141,7 +161,8 @@ export const workspaceSourceOwners = (
   ports?: GenericHostPorts
 ): WorkspaceSourceOwners => ({
   sources: new PluginSourceSnapshots(catalog, ports),
-  files: new PluginFileReferences(catalog, ports)
+  files: new PluginFileReferences(catalog, ports),
+  languages: new PluginLanguageNavigation(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -157,7 +178,8 @@ export function isGenericHostContractMethod(method: string): boolean {
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
-    asFileReferenceMethod(method) !== null
+    asFileReferenceMethod(method) !== null ||
+    asLanguageMethod(method) !== null
   )
 }
 
@@ -215,6 +237,10 @@ export function dispatchGenericHostContractMethod(
   const fileMethod = asFileReferenceMethod(method)
   if (fileMethod) {
     return deps.files.dispatch(plugin, fileMethod, input, check)
+  }
+  const languageMethod = asLanguageMethod(method)
+  if (languageMethod) {
+    return deps.languages.dispatch(plugin, languageMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

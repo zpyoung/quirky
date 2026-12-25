@@ -135,8 +135,9 @@ export class PluginWorkflows {
       this.active.delete(key)
       this.leases.revokePlugin(key)
       this.workstreamReads.revokePlugin(key)
-      this.sourceOwners.sources.revokePlugin(key)
-      this.sourceOwners.files.revokePlugin(key)
+      for (const owner of Object.values(this.sourceOwners)) {
+        owner.revokePlugin(key)
+      }
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -173,9 +174,8 @@ export class PluginWorkflows {
         prior.plugin = plugin
         continue
       }
-      const identity = workflowIdentity(plugin, projectId, generation)
       this.active.set(pluginKey, {
-        identity,
+        identity: workflowIdentity(plugin, projectId, generation),
         plugin,
         seen: new Set(),
         running: false,
@@ -378,9 +378,8 @@ export class PluginWorkflows {
             (key) => this.active.get(key)?.plugin,
             this.approved
           )
-        case 'requests.send': {
+        case 'requests.send':
           return this.workstreamReads.send(active.plugin, args, scope)
-        }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)
           if (

@@ -7,6 +7,18 @@ import {
   fileReferencePickResult
 } from './file-references'
 import {
+  languageNavigationCancelParams,
+  languageNavigationCancelResult,
+  languageNavigationCloseParams,
+  languageNavigationCloseResult,
+  languageNavigationOpenParams,
+  languageNavigationOpenResult,
+  languageNavigationQueryParams,
+  languageNavigationQueryResult,
+  languageNavigationUpdateParams,
+  languageNavigationUpdateResult
+} from './language-navigation'
+import {
   sourceSnapshotCloseParams,
   sourceSnapshotCloseResult,
   sourceSnapshotListParams,
@@ -18,7 +30,7 @@ import {
 } from './source-snapshots'
 import { hostMethod } from './host-method-definition'
 
-/** Reads and references to the files of a project. */
+/** Reads of a project's source and references to its files, without changing or running anything. */
 export const workspaceSourceMethods = [
   hostMethod(
     'sourceSnapshots.open',
@@ -47,6 +59,41 @@ export const workspaceSourceMethods = [
     false,
     sourceSnapshotCloseParams,
     sourceSnapshotCloseResult
+  ),
+  hostMethod(
+    'languageNavigation.open',
+    'languageNavigation:read',
+    false,
+    languageNavigationOpenParams,
+    languageNavigationOpenResult
+  ),
+  hostMethod(
+    'languageNavigation.query',
+    'languageNavigation:read',
+    false,
+    languageNavigationQueryParams,
+    languageNavigationQueryResult
+  ),
+  hostMethod(
+    'languageNavigation.update',
+    'languageNavigation:read',
+    false,
+    languageNavigationUpdateParams,
+    languageNavigationUpdateResult
+  ),
+  hostMethod(
+    'languageNavigation.cancel',
+    'languageNavigation:read',
+    false,
+    languageNavigationCancelParams,
+    languageNavigationCancelResult
+  ),
+  hostMethod(
+    'languageNavigation.close',
+    'languageNavigation:read',
+    false,
+    languageNavigationCloseParams,
+    languageNavigationCloseResult
   ),
   hostMethod(
     'fileReferences.pick',

@@ -22,13 +22,8 @@ import {
   type Located
 } from './file-reference-location'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import {
-  approvedCatalog,
-  holdsProjectGrant,
-  projectWorkspaceIds,
-  type ProjectGrantsSource,
-  type ProjectIdentities
-} from './plugin-project-scopes'
+import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import { ProjectSourceAccess } from './plugin-project-source-access'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 
 /** Leaves room before the command that asked runs out of time. */
@@ -73,24 +68,17 @@ type PendingPick = {
   settled: boolean
 }
 
-function declaresFileReferences({ manifest }: ValidDiscoveredPlugin): boolean {
-  return (
-    manifest.requires?.fileReferences === 1 &&
-    manifest.requires.projects === 1 &&
-    manifest.requires.invocation === 1 &&
-    manifest.capabilities.some(({ kind }) => kind === 'projects:read') &&
-    manifest.capabilities.some(({ kind }) => kind === 'fileReferences:use')
-  )
-}
-
 /** Names, checks and opens files for plugins that never learn what is in them or where they are. */
 export class PluginFileReferences {
   private readonly picks = new Map<string, PendingPick>()
+  private readonly access: ProjectSourceAccess
 
   constructor(
-    private readonly catalog: (() => Promise<ProjectIdentities>) | undefined,
+    catalog: (() => Promise<ProjectIdentities>) | undefined,
     private readonly deps: FileReferenceDeps = {}
-  ) {}
+  ) {
+    this.access = new ProjectSourceAccess('fileReferences', catalog, deps.projectGrants)
+  }
 
   async dispatch(
     plugin: ValidDiscoveredPlugin,
@@ -125,37 +113,13 @@ export class PluginFileReferences {
     this.picks.delete(pluginKey)
   }
 
-  private requireGrant(plugin: ValidDiscoveredPlugin, projectKey: string): void {
-    if (
-      !declaresFileReferences(plugin) ||
-      !holdsProjectGrant(plugin, projectKey, this.deps.projectGrants)
-    ) {
-      throw new Error('scope_denied')
-    }
-  }
-
-  /** The project's workspaces now, so one that was removed or moved away stops counting at once. */
   private async authorize(
     plugin: ValidDiscoveredPlugin,
     projectKey: string,
     check: () => void
   ): Promise<Project> {
-    check()
-    this.requireGrant(plugin, projectKey)
-    if (!this.catalog) {
-      throw new Error('unsupported_contract')
-    }
-    const identities = await this.catalog().catch(() => {
-      throw new Error('catalog_unavailable')
-    })
-    check()
-    this.requireGrant(plugin, projectKey)
-    const approved = approvedCatalog(identities, [...(plugin.projectScopes ?? [])])
-    return {
-      pluginKey: plugin.pluginKey,
-      projectKey,
-      workspaceIds: projectWorkspaceIds(approved, projectKey)
-    }
+    const workspaceIds = await this.access.workspaceIds(plugin, projectKey, check)
+    return { pluginKey: plugin.pluginKey, projectKey, workspaceIds }
   }
 
   private async pick(

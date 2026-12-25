@@ -28,6 +28,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'liveResources:provide',
   'liveResources:read',
   'fileReferences:use',
+  'languageNavigation:read',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -80,6 +81,8 @@ export const workflowCapabilities = {
     'Read live data shared by the plugins it names, in projects both can use, without changing it',
   'fileReferences:use':
     'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
+  'languageNavigation:read':
+    'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

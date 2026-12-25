@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
 
+/** One host call a plugin may make, and the capability that allows it. */
 export function hostMethod(
   name: string,
   capability: PluginCapabilityKind,

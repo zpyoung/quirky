@@ -779,6 +779,79 @@ project grant.
 [`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
 citation and resolves it later.
 
+### Language navigation
+
+`languageNavigation@1` lets an API 2 worker ask a language server about source in an approved
+project. Declare it with `projects@1`, `invocation@1`, `languageNavigation:read` and
+`projects:read`. Access works as it does for source snapshots: every call needs a running command
+whose caller has access to the project, and the host checks the approval, the grant and the
+workspace again on every call.
+
+- `open({ operationId, projectKey, workspaceId, hostId?, language, configuration?, overlays?, ttlSeconds? })`
+  returns a `lease`, its `revision` and `expiresAt`. It starts nothing yet.
+- `query({ operationId, projectKey, lease, kind, document, position, limit? })` answers a
+  `definition`, `references` or `implementations` question. `kind: 'diagnostics'` takes no
+  `position`.
+- `update({ projectKey, lease, overlays })` replaces every unsaved buffer. Queries still running
+  answer `stale`.
+- `cancel({ projectKey, lease, operationId })` gives up one query.
+- `close({ projectKey, lease })` ends the lease and returns `usage` counts. Close with
+  `{ projectKey, operationId }` to cancel an open or to give back a lease you never received.
+
+The host keeps one server for each workspace, language and project file, and every plugin with a
+lease shares it. Your buffers stay yours: plugins with different buffers get different answers from
+the same server. A server starts with its first question, stops after five quiet minutes and starts
+again when asked. Your lease outlives it.
+
+`typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
+with Quirky, not the project's own, and never loads language service plugins or runs code from the
+workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
+`references`, name the project you want.
+
+`document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
+and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
+`stale`. Lines and columns count from 1, and a column counts UTF-16 units.
+
+An answer carries a `generation` that changes whenever a file, buffer or setting behind it does.
+Each location is one of these:
+
+| `origin`           | What it has                                                                      |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `source`           | Path, `contentDigest`, `overlayVersion`, `range`, and a name and kind when known |
+| `dependency`       | The package name. Dependencies are left out of source snapshots, so no file      |
+| `standard_library` | The symbol name                                                                  |
+
+`partial` says why an answer may miss something, and an empty list means that nothing is known to be
+missing:
+
+- `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
+  linked from outside the workspace.
+- `configuration_errors`: the project file has mistakes.
+- `outside_configuration`: the project file doesn't include the document.
+- `overlay_omitted`: a buffer belongs to a file that is left out by design.
+- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
+
+A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
+A plugin can hold 8, with 8 queries running in each. Closing, expiry, a withdrawn grant, and
+disabling, updating or reloading the plugin end it, and an answer that arrives later is dropped. A
+closed, expired, foreign or made-up lease gets the same `lease_unavailable`. A missing document and
+one that is left out both answer `document_unavailable`.
+
+#### When it can't answer
+
+Keep a text search for these cases. `open` answers `unavailable` with `unsupported_language`,
+`server_missing` when this install has no compiler, `peer_unsupported` when the workspace lives over
+SSH or a remote runtime, or `historical_unsupported` for a `tree` other than `working`: a server
+reads the files on disk, which can't stand in for a commit. `query` can answer `timed_out` after 25
+seconds, `busy` or `server_failed`. A host without the contract refuses the manifest with
+`unsupported_contract: languageNavigation@1`, so put the plugin that needs it in a release of its
+own.
+
+[`language-probe`](../../examples/plugins/language-probe/src/worker.ts) locates a symbol and says
+when to search the text instead.
+
 ### Live resources
 
 `liveResources@1` lets one API 2 plugin show data that another plugin owns, and keep the view

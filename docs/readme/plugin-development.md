@@ -433,6 +433,21 @@ again before returning a result. Only one additional hop is allowed. Read-only c
 cycles, calls to other projects and undeclared routes remain blocked. A changed dependency
 list changes the consent fingerprint.
 
+#### Reads by the app itself
+
+A provider can also answer the host, for a window, the CLI or a paired device. Add `quirky.host`
+to the `consumers` of the operation. No plugin can have that key. A client calls
+`plugins.readProvider` over the runtime RPC with the same `{pluginKey,name,version,projectKey,input}`
+and gets the same `{available:true,result}` or `{available:false,reason}`. In a window,
+`runtime:call` reaches this route on the local host. A host that is older doesn't have the method.
+
+The host checks the approval, the declared version and the project grant before it starts the
+worker, after it starts, and again before it returns the result. A paired device also needs a grant
+for that plugin and project. `ctx.invocation` holds one project and names the person's client:
+its `kind` is `desktop`, `local-cli` or `paired-device`. A handler that lists `quirky.host` is
+read-only for all its consumers, so it can only call host methods that read. The Avatar and bots
+can't use this route.
+
 ### Contributing project tools
 
 Declare `commands@1`, `projects@1`, `invocation@1`, `tools@1` and the
