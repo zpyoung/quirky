@@ -143,6 +143,23 @@ describe('what each question finds', () => {
     })
   })
 
+  it('describes a name by its type and documentation', () => {
+    write('src/lib.ts', LIB.replace('export function', '/** Makes a box. */\nexport function'))
+    const ask = navigationOver()
+    const described = ask('symbol', 'src/app.ts', { sources: SOURCES, at: 'build()' })
+    expect(described).toMatchObject({
+      status: 'ok',
+      symbol: {
+        kind: 'alias',
+        signature: '(alias) build(): Shape\nimport build',
+        documentation: 'Makes a box.',
+        range: { startLine: 2, startColumn: 22, endLine: 2, endColumn: 27 }
+      },
+      locations: []
+    })
+    expect(ask('symbol', 'src/app.ts', { at: "from './lib'" })).toMatchObject({ symbol: null })
+  })
+
   it('names a package or the standard library instead of a file in it', () => {
     write('node_modules/dep/package.json', '{"name":"dep","types":"index.d.ts"}')
     write('node_modules/dep/index.d.ts', 'export declare function used(value: unknown): void\n')

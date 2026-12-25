@@ -4,17 +4,18 @@ import type {
   LanguagePartialReason
 } from '../../shared/plugins/language-navigation'
 import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
-import type { LanguageServersPort } from '../plugins/plugin-language-navigation'
 import { exclusionByName } from '../plugins/source-path-exclusion'
 import { listWorkingSources, type ListedSource } from '../plugins/source-workspace-listing'
-import type {
-  LanguageAnswer,
-  LanguageQuestion,
-  LanguageServerStart,
-  LanguageTarget,
-  LanguageWorkspace
+import {
+  isScriptFile,
+  type LanguageAnswer,
+  type LanguageQuestion,
+  type LanguageServerStart,
+  type LanguageTarget,
+  type LanguageWorkspace
 } from './language-question'
 import { forkLanguageServer, languageServerInstalled } from './language-server-fork'
+import type { LanguageServersPort } from './language-lease'
 import {
   LanguageServerProcess,
   type LanguageServerChannel,
@@ -27,7 +28,6 @@ const MAX_FAILURES = 2
 const FAILURE_PAUSE_MS = 60_000
 // One server covers both, since a project can mix them.
 const TYPESCRIPT_LANGUAGES = new Set(['typescript', 'javascript'])
-const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
 const COMPILER_INPUT = /\.(?:[cm]?[jt]sx?|json)$/i
 
 type StartServer = (
@@ -97,7 +97,7 @@ export class WorkspaceLanguageServers implements LanguageServersPort {
     signal: AbortSignal
   ): Promise<LanguageAnswer> {
     const { relativePath } = question.document
-    if (!SCRIPT_FILE.test(relativePath)) {
+    if (!isScriptFile(relativePath)) {
       return { status: 'unavailable', reason: 'unsupported_language' }
     }
     let sources: WorkspaceSources
@@ -227,6 +227,17 @@ function serverKey({ workspace, configuration }: LanguageTarget): string {
     workspace.rootIdentity,
     configuration
   ])
+}
+
+/** Whether a workspace has anything the server could answer about; a listing cut short may have. */
+export async function hasScriptFiles(
+  { kind, root }: LanguageWorkspace,
+  signal: AbortSignal
+): Promise<boolean> {
+  const listed = await listWorkingSources(kind, root, signal)
+  return listed.some(
+    ({ relativePath, omitted }) => omitted === 'limit' || (!omitted && isScriptFile(relativePath))
+  )
 }
 
 /** What the server may read right now, decided here so the server never judges its own access. */

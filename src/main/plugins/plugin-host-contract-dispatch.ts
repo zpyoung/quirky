@@ -16,10 +16,10 @@ import {
   type FileReferenceMethod,
   type FileReferencesPort
 } from './plugin-file-references'
+import type { LanguageServersPort } from '../language-navigation/language-lease'
 import {
   PluginLanguageNavigation,
-  type LanguageNavigationMethod,
-  type LanguageServersPort
+  type LanguageNavigationMethod
 } from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {

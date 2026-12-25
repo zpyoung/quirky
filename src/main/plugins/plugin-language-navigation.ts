@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import {
   LANGUAGE_NAVIGATION_LIMITS,
@@ -21,20 +20,15 @@ import {
   type LanguageNavigationUpdateResult,
   type LanguageOverlay
 } from '../../shared/plugins/language-navigation'
-import type {
-  LanguageAnswer,
-  LanguageQuestion,
-  LanguageTarget,
-  LanguageWorkspace
-} from '../language-navigation/language-question'
+import {
+  LanguageLease,
+  standingLanguageWorkspace,
+  type LanguageServersPort
+} from '../language-navigation/language-lease'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
-import { sourceRootIdentity } from './plugin-source-capture'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
-
-// Under the 30 seconds a plugin command gets, so the caller hears why instead of being cut off.
-const QUERY_DEADLINE_MS = 25_000
 
 export type LanguageNavigationMethod =
   | 'languageNavigation.open'
@@ -42,18 +36,6 @@ export type LanguageNavigationMethod =
   | 'languageNavigation.update'
   | 'languageNavigation.cancel'
   | 'languageNavigation.close'
-
-// Declared here, not beside the servers, so the CLI typecheck graph never reaches the store.
-export type LanguageServersPort = {
-  refusal: (language: string) => 'unsupported_language' | 'server_missing' | null
-  hold: (target: LanguageTarget) => (now?: boolean) => void
-  ask: (
-    target: LanguageTarget,
-    overlays: LanguageOverlay[],
-    question: LanguageQuestion,
-    signal: AbortSignal
-  ) => Promise<LanguageAnswer>
-}
 
 type LanguageNavigationDeps = {
   /** Finds workspaces for every contract that reads source. */
@@ -63,13 +45,10 @@ type LanguageNavigationDeps = {
 }
 
 type OpenLease = {
-  target: LanguageTarget
-  overlays: LanguageOverlay[]
-  revision: number
+  held: LanguageLease
   ttlMs: number
   expiresAt: number
   expiry: NodeJS.Timeout
-  letGo: (now?: boolean) => void
 }
 
 type LeaseRecord = {
@@ -79,10 +58,7 @@ type LeaseRecord = {
   generation: string | undefined
   projectKey: string
   workspaceId: string
-  abort: AbortController
   opened?: OpenLease
-  queries: Map<string, AbortController>
-  usage: NonNullable<LanguageNavigationCloseResult['usage']>
 }
 
 type LiveLease = { record: LeaseRecord; opened: OpenLease }
@@ -131,9 +107,9 @@ export class PluginLanguageNavigation {
       }
       case 'languageNavigation.cancel': {
         const { projectKey, lease, operationId } = languageNavigationCancelParams.parse(input)
-        const running = this.find(plugin, projectKey, lease)?.queries.get(operationId)
-        running?.abort('cancelled')
-        return languageNavigationCancelResult.parse({ cancelled: !!running })
+        const cancelled =
+          this.find(plugin, projectKey, lease)?.opened?.held.cancel(operationId) ?? false
+        return languageNavigationCancelResult.parse({ cancelled })
       }
       case 'languageNavigation.close': {
         const target = languageNavigationCloseParams.parse(input)
@@ -156,9 +132,8 @@ export class PluginLanguageNavigation {
     }
     const { opened } = record
     record.opened = undefined
-    record.abort.abort()
     clearTimeout(opened?.expiry)
-    opened?.letGo(now)
+    opened?.held.release(now)
   }
 
   private owned(plugin: ValidDiscoveredPlugin): LeaseRecord[] {
@@ -208,16 +183,13 @@ export class PluginLanguageNavigation {
       pluginKey: plugin.pluginKey,
       generation: plugin.generation,
       projectKey,
-      workspaceId,
-      abort: new AbortController(),
-      queries: new Map(),
-      usage: { answers: 0, staleAnswers: 0, cancelledQueries: 0 }
+      workspaceId
     }
     this.records.set(record.lease, record)
     try {
-      const workspace = await this.standingWorkspace(workspaces, workspaceId)
+      const workspace = await standingLanguageWorkspace(workspaces, workspaceId)
       await this.access.authorize(plugin, projectKey, workspaceId, check)
-      if (record.abort.signal.aborted) {
+      if (!this.records.has(record.lease)) {
         return { status: 'cancelled' }
       }
       if (typeof workspace === 'string') {
@@ -227,12 +199,9 @@ export class PluginLanguageNavigation {
       const target = { workspace, configuration: request.configuration ?? null }
       const ttlMs = request.ttlSeconds * 1000
       record.opened = {
-        target,
-        overlays: request.overlays,
-        revision: 1,
+        held: new LanguageLease({ workspaces, servers }, target, request.overlays),
         ttlMs,
-        ...this.expiry(record, ttlMs),
-        letGo: servers.hold(target)
+        ...this.expiry(record, ttlMs)
       }
       return {
         status: 'open',
@@ -261,27 +230,6 @@ export class PluginLanguageNavigation {
   private renew(record: LeaseRecord, opened: OpenLease): void {
     clearTimeout(opened.expiry)
     Object.assign(opened, this.expiry(record, opened.ttlMs))
-  }
-
-  private async standingWorkspace(
-    workspaces: SourceSnapshotsPort,
-    workspaceId: string
-  ): Promise<LanguageWorkspace | 'not_found' | 'peer_unsupported'> {
-    try {
-      const workspace = await workspaces.resolveWorkspace(workspaceId)
-      if (!workspace) {
-        return 'not_found'
-      }
-      if (workspace.remote) {
-        return 'peer_unsupported'
-      }
-      const root = await realpath(workspace.path)
-      const rootIdentity = await sourceRootIdentity(root)
-      return { workspaceId, kind: workspace.kind, root, rootIdentity }
-    } catch {
-      // Filesystem errors quote absolute paths, so none of their text goes back.
-      return 'not_found'
-    }
   }
 
   /** The live lease, after proving again that this plugin may read its workspace. */
@@ -323,79 +271,25 @@ export class PluginLanguageNavigation {
   ): Promise<LanguageNavigationQueryResult> {
     const { projectKey, lease, operationId, document, kind, limit } = request
     const live = await this.current(plugin, projectKey, lease, check)
-    const { sourceSnapshots: workspaces, languageServers: servers } = this.deps
-    if (!live || !workspaces || !servers) {
+    if (!live) {
       return LEASE_UNAVAILABLE
     }
     const { record, opened } = live
-    const { queries, usage } = record
-    if (queries.has(operationId)) {
-      return { status: 'unavailable', reason: 'operation_in_use' }
-    }
-    if (queries.size >= LANGUAGE_NAVIGATION_LIMITS.queriesPerLease) {
-      return { status: 'unavailable', reason: 'busy' }
-    }
-    const { target, overlays, revision } = opened
-    const buffer = overlays.find((overlay) => overlay.relativePath === document.relativePath)
-    if (buffer?.version !== document.overlayVersion) {
-      usage.staleAnswers += 1
-      return { status: 'stale' }
-    }
     this.renew(record, opened)
-    const cancel = new AbortController()
-    const deadline = AbortSignal.timeout(QUERY_DEADLINE_MS)
-    const signal = AbortSignal.any([record.abort.signal, cancel.signal, deadline])
-    queries.set(operationId, cancel)
-    let answer: LanguageAnswer
-    let stands: boolean
-    try {
-      const question = {
+    const { relativePath, contentDigest, overlayVersion } = document
+    const answer = await opened.held.ask(
+      operationId,
+      {
         kind,
-        document: { relativePath: document.relativePath, contentDigest: document.contentDigest },
+        document: { relativePath, contentDigest },
+        overlayVersion,
         position: 'position' in request ? request.position : null,
         limit
-      }
-      const askable = await this.stillStands(workspaces, target)
-      answer = askable ? await servers.ask(target, overlays, question, signal) : { status: 'stale' }
-      stands = askable && (await this.stillStands(workspaces, target))
-    } finally {
-      queries.delete(operationId)
-    }
-    // The owner may have withdrawn the project, or the lease ended, while the server was thinking.
-    const after = await this.current(plugin, projectKey, lease, check)
-    if (!after) {
-      return LEASE_UNAVAILABLE
-    }
-    if (cancel.signal.reason === 'cancelled') {
-      usage.cancelledQueries += 1
-      return { status: 'cancelled' }
-    }
-    if (!stands || opened.revision !== revision || answer.status === 'stale') {
-      usage.staleAnswers += 1
-      return { status: 'stale' }
-    }
-    if (answer.status === 'cancelled') {
-      return { status: 'unavailable', reason: 'timed_out' }
-    }
-    if (answer.status !== 'ok') {
-      return answer
-    }
-    usage.answers += 1
-    return { ...answer, kind, revision, document }
-  }
-
-  /** Whether the workspace still lives in the folder the lease was opened on. */
-  private async stillStands(
-    workspaces: SourceSnapshotsPort,
-    { workspace }: LanguageTarget
-  ): Promise<boolean> {
-    const standing = await this.standingWorkspace(workspaces, workspace.workspaceId)
-    return (
-      typeof standing !== 'string' &&
-      standing.kind === workspace.kind &&
-      standing.root === workspace.root &&
-      standing.rootIdentity === workspace.rootIdentity
+      },
+      // The owner may have withdrawn the project, or the lease ended, while the server was thinking.
+      { stillAllowed: async () => !!(await this.current(plugin, projectKey, lease, check)) }
     )
+    return answer.status === 'ok' ? { ...answer, kind, document } : answer
   }
 
   private async update(
@@ -408,13 +302,9 @@ export class PluginLanguageNavigation {
       return LEASE_UNAVAILABLE
     }
     const { record, opened } = live
-    opened.overlays = change.overlays
-    opened.revision += 1
-    for (const query of record.queries.values()) {
-      query.abort('stale')
-    }
+    const revision = opened.held.update(change.overlays)
     this.renew(record, opened)
-    return { status: 'updated', revision: opened.revision, expiresAt: opened.expiresAt }
+    return { status: 'updated', revision, expiresAt: opened.expiresAt }
   }
 
   /** Needs no grant: giving access back must still work after the owner withdrew it. */
@@ -432,7 +322,7 @@ export class PluginLanguageNavigation {
     if (!record) {
       return { closed: false, usage: null }
     }
-    const usage = record.opened ? { ...record.usage } : null
+    const usage = record.opened ? { ...record.opened.held.usage } : null
     this.release(record)
     return { closed: true, usage }
   }

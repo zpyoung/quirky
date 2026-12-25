@@ -6,12 +6,14 @@ import {
   type LanguageLocation,
   type LanguageOverlay
 } from '../../shared/plugins/language-navigation'
+import { bounded } from './bounded-items'
 import type { CompilerLibraries } from './compiler-libraries'
 import { ContainedWorkspaceFiles } from './contained-workspace-files'
 import type {
   LanguageAnswer,
   LanguageQuestion,
   LanguageServerQuestion,
+  LanguageSymbol,
   SourcePosition
 } from './language-question'
 import {
@@ -56,20 +58,6 @@ function offsetOf(file: ts.SourceFile, { line, column }: SourcePosition): number
 function packageOf(path: string): string {
   const [scope = '', name = ''] = path.slice(path.lastIndexOf('node_modules/') + 13).split('/')
   return scope.startsWith('@') ? `${scope}/${name}` : scope
-}
-
-/** Keeps items in order until either budget is spent. */
-function bounded<Item>(items: Item[], limit: number): { kept: Item[]; omitted: number } {
-  let bytes = 0
-  const kept: Item[] = []
-  for (const item of items.slice(0, limit)) {
-    bytes += Buffer.byteLength(JSON.stringify(item))
-    if (bytes > ANSWER_BYTES) {
-      break
-    }
-    kept.push(item)
-  }
-  return { kept, omitted: items.length - kept.length }
 }
 
 /** Answers questions about one workspace. Buffers that differ never share a program. */
@@ -160,6 +148,7 @@ export class TypescriptNavigation {
     }
     let locations: LanguageLocation[] = []
     let diagnostics: LanguageDiagnostic[] = []
+    let symbol: LanguageSymbol | null = null
     if (kind === 'diagnostics') {
       diagnostics = this.diagnose(view, file)
     } else {
@@ -167,15 +156,20 @@ export class TypescriptNavigation {
       if (offset === null) {
         return { status: 'unavailable', reason: 'position_unavailable' }
       }
-      locations = this.locate(view, program, kind, file.fileName, offset)
+      if (kind === 'symbol') {
+        symbol = this.describe(view, file, offset)
+      } else {
+        locations = this.locate(view, program, kind, file.fileName, offset)
+      }
     }
-    const kept = bounded(locations, limit)
-    const found = bounded(diagnostics, limit)
+    const kept = bounded(locations, limit, ANSWER_BYTES)
+    const found = bounded(diagnostics, limit, ANSWER_BYTES)
     const omitted = kept.omitted + found.omitted
     return {
       status: 'ok',
       generation: view.generationOf(program),
       configuration: view.configurationName(),
+      ...(kind === 'symbol' ? { symbol } : {}),
       locations: kept.kept,
       diagnostics: found.kept,
       omitted,
@@ -184,6 +178,27 @@ export class TypescriptNavigation {
         ...(omitted > 0 ? (['result_limit'] as const) : [])
       ]
     }
+  }
+
+  private describe(
+    { service }: TypescriptView,
+    file: ts.SourceFile,
+    offset: number
+  ): LanguageSymbol | null {
+    const info = service.getQuickInfoAtPosition(file.fileName, offset)
+    const text = (parts: ts.SymbolDisplayPart[] | undefined) =>
+      shortened(
+        withoutWorkspaceRoot(this.compiler.displayPartsToString(parts)),
+        LANGUAGE_NAVIGATION_LIMITS.messageCharacters
+      )
+    return info
+      ? {
+          kind: info.kind,
+          signature: text(info.displayParts),
+          documentation: text(info.documentation),
+          range: rangeOf(file, info.textSpan)
+        }
+      : null
   }
 
   private diagnose(view: TypescriptView, file: ts.SourceFile): LanguageDiagnostic[] {
