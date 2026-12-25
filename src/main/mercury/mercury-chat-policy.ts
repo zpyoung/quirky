@@ -15,6 +15,7 @@ import {
   type MercuryPolicyDocument,
   type MercuryPolicyGrant
 } from './mercury-execution-policy'
+import { MercuryRpcError } from './mercury-native-connection'
 import { isRecord } from './mercury-owner-control'
 
 /** Binds `grant`, or the plan's grant and MCP session, for `sessionId` at the live owner's
@@ -54,6 +55,15 @@ export async function bindMercuryChatPolicy(
   } finally {
     plan?.settle(proven)
   }
+}
+
+/** Why the owner itself refused to attach or bind a chat; null for a failure a reattach can mend,
+ *  such as a lost connection. */
+export function mercuryRefusalReason(error: unknown): string | null {
+  if (error instanceof MercuryChatUnavailableError) {
+    return error.reason === 'not_attached' ? null : error.reason
+  }
+  return error instanceof MercuryRpcError ? (error.reason ?? 'refused') : null
 }
 
 /** Whether the report says the owner bound the MCP session this bind carried; it names no secret. */

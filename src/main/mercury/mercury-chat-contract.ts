@@ -68,6 +68,8 @@ export type MercuryBindPlan = {
   mcpSession?: { endpoint: string; capability: string }
   /** Told whether the owner proved it holds exactly this binding; anything else revokes it. */
   settle(proven: boolean): void
+  /** Whether Quirky still serves the MCP session this bind carried; absent when it carried none. */
+  stands?(): boolean
 }
 
 export type MercuryChatBinder = (input: {

@@ -5,7 +5,6 @@
 
 import {
   MercuryChatUnavailableError,
-  type MercuryBindPlan,
   type MercuryChatAvailability,
   type MercuryChatHost,
   type MercuryChatViewer,
@@ -14,7 +13,7 @@ import {
 } from './mercury-chat-contract'
 import { MercuryChatContextRefresh } from './mercury-chat-context-refresh'
 import { MercuryChatGrantFence } from './mercury-chat-grant-fence'
-import { bindMercuryChatPolicy } from './mercury-chat-policy'
+import { mercuryRefusalReason } from './mercury-chat-policy'
 import {
   MercuryChatProjection,
   type MercuryChatItem,
@@ -37,7 +36,7 @@ import {
 } from './mercury-chat-submissions'
 import { MercuryChatView } from './mercury-chat-view'
 import { readMercuryPolicyReport, type MercuryPolicyDocument } from './mercury-execution-policy'
-import { MercuryRpcError, type MercuryEvent } from './mercury-native-connection'
+import type { MercuryEvent } from './mercury-native-connection'
 import {
   trimAdmissions,
   type MercuryStoredAdmission,
@@ -79,15 +78,9 @@ export class MercuryChat {
         ? { live, sessionId, policy: this.policy }
         : null
     },
-    bindNow: async (live, sessionId, floor) => {
-      const plan = await this.planBind(live, sessionId)
-      // a planned grant's revision is fixed by its registered digest and already rises per bind
-      const grant =
-        plan === null && this.host.grant.revision <= floor
-          ? { ...this.host.grant, revision: floor + 1 }
-          : this.host.grant
-      return bindMercuryChatPolicy(live, grant, sessionId, plan)
-    },
+    grant: () => this.host.grant,
+    plan: (live, sessionId) =>
+      this.host.planBind?.({ chatKey: this.chatKey, sessionId, live }) ?? Promise.resolve(null),
     adopt: (policy) => {
       this.policy = policy
     },
@@ -155,6 +148,18 @@ export class MercuryChat {
   /** A viewer leaving is only a viewer leaving: the owner is told nothing and work continues. */
   subscribe(viewer: MercuryChatViewer): () => void {
     return this.view.subscribe(viewer)
+  }
+
+  /** Attaches for a caller opening the chat. Closing it ended its tool-bridge binding while the
+   *  chat stayed attached, so opening it again on the same connection binds again. */
+  async open(): Promise<void> {
+    await this.attach()
+    try {
+      await this.grants.rebindEnded()
+    } catch (error) {
+      this.noteRefusal(error)
+      throw error
+    }
   }
 
   async attach(): Promise<void> {
@@ -333,22 +338,16 @@ export class MercuryChat {
       await this.contextRefresh.whenIdle(live, sessionId, this.record, this.policy)
     } catch (error) {
       this.backlog = null
-      // only the owner's own refusal makes the chat unavailable; a lost connection reattaches
-      const reason =
-        error instanceof MercuryChatUnavailableError && error.reason !== 'not_attached'
-          ? error.reason
-          : error instanceof MercuryRpcError
-            ? (error.reason ?? 'refused')
-            : null
-      if (reason) {
-        this.markUnavailable(reason)
-      }
+      this.noteRefusal(error)
       throw error
     }
   }
 
-  private planBind(live: MercuryLive, sessionId: string): Promise<MercuryBindPlan | null> {
-    return this.host.planBind?.({ chatKey: this.chatKey, sessionId, live }) ?? Promise.resolve(null)
+  private noteRefusal(error: unknown): void {
+    const reason = mercuryRefusalReason(error)
+    if (reason) {
+      this.markUnavailable(reason)
+    }
   }
 
   private async ensureSession(live: MercuryLive): Promise<string> {

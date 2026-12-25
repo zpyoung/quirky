@@ -1,23 +1,36 @@
 // Main decides which chats run on Mercury: the adapter starts only a session that the Avatar or a
 // Bot runtime bound, on a profile that is ready, and it touches no owner before both hold.
 
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MERCURY_SUPERVISOR_AGENT,
   mercuryBlockText,
   type MercuryProfileReadiness
 } from '../../shared/mercury-profiles'
 import { bindDurableDispatchOrigins } from '../mercury/__fixtures__/durable-dispatch-origins'
+import { FakeMercuryNativeGateway } from '../mercury/__fixtures__/fake-mercury-native-gateway'
+import { isJson } from '../mercury/__fixtures__/fake-mercury-wire'
 import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
+import { MercuryNativeConnection } from '../mercury/mercury-native-connection'
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import { mercuryProfileKey } from '../mercury/mercury-profile-store'
+import { MercurySessionClient } from '../mercury/mercury-session-client'
+import { MercurySessionStore } from '../mercury/mercury-session-store'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
+import { MERCURY_MCP_BINDING_HEADERS } from '../mercury-tools/mercury-mcp-bridge'
+import { planMercuryToolBind } from '../mercury-tools/mercury-tool-binder'
+import { MercuryToolBindings } from '../mercury-tools/mercury-tool-bindings'
 import { MercuryToolTurns } from '../mercury-tools/mercury-tool-turns'
 import { mercuryOriginProfile } from './mercury-supervisor-dispatch-spend'
 import {
   MercurySupervisorAdapter,
   type MercurySupervisorChat,
-  type MercurySupervisorProfiles
+  type MercurySupervisorProfiles,
+  type MercurySupervisorSessions
 } from './mercury-supervisor-adapter'
 import {
   MercurySessionUnboundError,
@@ -83,6 +96,7 @@ function harness(options: {
   readiness?: MercuryProfileReadiness
   installed?: boolean
   toolTurns?: MercuryToolTurns
+  sessions?: MercurySupervisorSessions
 }) {
   const chat: MercurySupervisorChat = {
     sessionId: GATEWAY_SESSION,
@@ -113,7 +127,7 @@ function harness(options: {
     agent: MERCURY_SUPERVISOR_AGENT,
     resolveSession: (sessionId) => options.bound?.[sessionId] ?? null,
     profiles: () => (options.installed === false ? null : profiles),
-    sessions: () => ({ client }),
+    sessions: () => options.sessions ?? { client },
     ...(options.toolTurns ? { toolTurns: options.toolTurns } : {}),
     readProcessStartTime: async () => 1_700_000_000_000,
     logger: { warn: () => {}, error: () => {} }
@@ -362,5 +376,116 @@ describe('Mercury supervisor dispatch', () => {
     } finally {
       origins.close()
     }
+  })
+})
+
+describe('Mercury supervisor chat tools', () => {
+  const cleanups: (() => Promise<void>)[] = []
+
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).toReversed()) {
+      await cleanup()
+    }
+  })
+
+  /** The adapter over a real session client and tool bindings, on one scripted owner. */
+  async function toolRig() {
+    const fake = await new FakeMercuryNativeGateway().listen()
+    fake.describeOverride = (described) => ({
+      ...described,
+      capabilities: [
+        ...(Array.isArray(described.capabilities) ? described.capabilities : []),
+        'mcp-session-binding-v1'
+      ],
+      mcp_session_binding: {
+        contract: 'mcp-session-binding-v1',
+        versions: [1],
+        headers: Object.values(MERCURY_MCP_BINDING_HEADERS)
+      }
+    })
+    const root = await mkdtemp(join(tmpdir(), 'mercury-adapter-tools-'))
+    const store = new MercurySessionStore(root)
+    const bindings = new MercuryToolBindings()
+    const toolTurns = new MercuryToolTurns()
+    toolTurns.onSessionEnded((chatKey) => bindings.revokeChat(chatKey))
+    let revision = 1
+    const sessionClient = new MercurySessionClient({
+      ref: { executionHostId: 'host-scope', ...BOT },
+      store,
+      acquire: async () => Object.assign(fake.lease(), { ownerPid: OWNER_PID }),
+      connect: (lease) =>
+        MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
+      binder: (request) =>
+        planMercuryToolBind(
+          {
+            bridge: { endpoint: () => ({ url: 'http://127.0.0.1:1/mcp/bot', token: 'token' }) },
+            bindings,
+            tools: () => [
+              {
+                name: 'quirky_bot_get',
+                description: 'Read this bot.',
+                inputSchema: { type: 'object' },
+                kind: 'read',
+                run: async () => null
+              }
+            ],
+            session: () => ({ slot: BOT, scope: 'propose' }),
+            slotKey: (slot) => mercuryProfileKey({ executionHostId: 'host-scope', ...slot }),
+            writeEndpoint: async () => {},
+            nextRevision: () => (revision += 1)
+          },
+          request
+        )
+    })
+    cleanups.push(async () => {
+      await sessionClient.shutdown()
+      await fake.close()
+      await store.settled()
+      await rm(root, { recursive: true, force: true })
+    })
+    const { adapter } = harness({
+      bound: { 'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' } },
+      toolTurns,
+      sessions: { client: async () => sessionClient }
+    })
+    /** What the bridge finds for the capability, session and policy the owner holds now. */
+    const served = () => {
+      const { id, binding } = fake.onlySession()
+      const carried = fake.methods('session.policy.bind').at(-1)?.params.mcp_session
+      return isJson(carried)
+        ? bindings.find(String(carried.capability), id, binding?.digest ?? '')
+        : null
+    }
+    return { adapter, fake, served }
+  }
+
+  it('serves a chat its tools again when it is reopened on the connection it was closed on', async () => {
+    const { adapter, fake, served } = await toolRig()
+    await adapter.acquire(input('bot-chat'))
+    expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
+    expect(fake.methods('session.policy.bind')).toHaveLength(1)
+
+    await adapter.closeSession('bot-chat')
+    expect(served()).toBeNull()
+
+    await adapter.acquire(input('bot-chat'))
+    expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
+    const binds = fake.methods('session.policy.bind')
+    expect(binds).toHaveLength(2)
+    expect(binds[1]?.connection).toBe(binds[0]?.connection)
+  })
+
+  it('refuses to reopen a chat whose tools the owner will not bind, and binds them on the next try', async () => {
+    const { adapter, fake, served } = await toolRig()
+    await adapter.acquire(input('bot-chat'))
+    await adapter.closeSession('bot-chat')
+    fake.failAfterEffect.add('session.policy.bind')
+
+    const refusal = await adapter.acquire(input('bot-chat')).catch((error: unknown) => error)
+    expect(isAgentSessionPreSpawnError(refusal)).toBe(true)
+    expect(served()).toBeNull()
+
+    await adapter.acquire(input('bot-chat'))
+    expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
   })
 })

@@ -87,7 +87,7 @@ export class MercurySessionClient {
       chat = this.chats.get(chatKey) ?? new MercuryChat(chatKey, record, this.host)
       this.chats.set(chatKey, chat)
     }
-    await chat.attach()
+    await chat.open()
     return chat
   }
 

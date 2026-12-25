@@ -100,6 +100,7 @@ export async function planMercuryToolBind(
     grant,
     mcpSession: { endpoint: endpoint.url, capability },
     settle: (proven) =>
-      proven ? deps.bindings.activate(capability) : deps.bindings.revoke(capability)
+      proven ? deps.bindings.activate(capability) : deps.bindings.revoke(capability),
+    stands: () => deps.bindings.find(capability, sessionId, policyDigest) !== null
   }
 }
