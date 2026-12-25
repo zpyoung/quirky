@@ -11,6 +11,7 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { scaledType } from './mobile-native-chat-message-styles'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
+import { useChecklistWaitOver } from './use-checklist-wait-over'
 
 const FILES_SHOWN_FIRST = 4
 
@@ -64,6 +65,10 @@ export function MobileNativeChatTurnChangesCard({
   const [showsAll, setShowsAll] = useMobileNativeChatDisclosure(disclosureKey, false)
   const { files, review } = changes
   const shown = showsAll ? files : files.slice(0, FILES_SHOWN_FIRST)
+  const waitOver = useChecklistWaitOver(changes.endedAt)
+  const checksHost = gates?.statusReadable
+    ? gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY)
+    : null
   const reverted = new Set(review.reverted)
   const note = [styles.note, scaledType(typography.metaSize, fontScale)]
   return (
@@ -124,12 +129,18 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>
       ) : null}
-      {gates?.statusReadable &&
-      !gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY) ? (
+      {checksHost === false ? (
         <Text style={note}>
           {t(
             'session.checks.olderHost',
             'This host’s Quirky is older and can’t check these changes.'
+          )}
+        </Text>
+      ) : checksHost && changes.unchecked && waitOver ? (
+        <Text style={note}>
+          {t(
+            'session.checks.noChecks',
+            'No verdict: Quirky found no checks for this folder. List them under checks: in quirky.yaml.'
           )}
         </Text>
       ) : null}

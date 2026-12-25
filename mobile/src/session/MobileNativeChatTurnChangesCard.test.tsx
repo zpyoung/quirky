@@ -5,7 +5,11 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-j
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
 import type { TurnChangesReview } from '../../../src/shared/turn-changes-review'
-import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../src/shared/verification-checklist'
+import {
+  AGENT_SESSION_CHECKLIST_CAPABILITY,
+  verificationChecklistBody
+} from '../../../src/shared/verification-checklist'
+import { STALE_PASS_CHECKLIST } from '../../../src/shared/verification-checklist.test-fixture'
 import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
 import type { HostStatusGates } from '../transport/host-status-gates'
 import { setMobileUiLocale } from '../i18n/mobile-i18n'
@@ -113,6 +117,34 @@ describe('the phone card for a turn that can be reviewed', () => {
     ).not.toContain(older)
     // Nobody answered yet, which says nothing about the host.
     expect(drawn({ ...GATES, statusReadable: false })).not.toContain(older)
+  })
+
+  it('says why a folder without checks gets no verdict, under the newest changes alone', () => {
+    const gates = { ...GATES, hostCapabilities: [AGENT_SESSION_CHECKLIST_CAPABILITY] }
+    const drawn = words(draw([modified('a.ts')], {}, gates))
+    expect(drawn.at(-1)).toMatch(/^No verdict: Quirky found no checks for this folder\./)
+
+    const changes = (itemId: string): AgentJournalRenderItem => ({
+      itemId,
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: {
+        kind: 'turn-changes',
+        turnId: itemId,
+        source: 'git-tree',
+        files: [modified('a.ts')],
+        review: REVIEW
+      }
+    })
+    const checklist: AgentJournalRenderItem = {
+      ...changes('checks'),
+      body: verificationChecklistBody(STALE_PASS_CHECKLIST)
+    }
+    const unchecked = (...items: AgentJournalRenderItem[]) =>
+      [...selectMobileTurnChanges(items)].flatMap(([id, each]) => (each.unchecked ? [id] : []))
+    expect(unchecked(changes('one'), changes('two'))).toEqual(['two'])
+    expect(unchecked(changes('one'), checklist, changes('two'))).toEqual([])
   })
 
   it('reads each file to a screen reader as one line with its counts in words', () => {

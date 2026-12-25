@@ -1,14 +1,28 @@
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import { newestUncheckedChanges } from '../../../src/shared/completion-claim-display'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
 import {
   readTurnChangesReview,
   type TurnChangesReview
 } from '../../../src/shared/turn-changes-review'
 
-export type MobileTurnChanges = { files: TurnChangesFile[]; review: TurnChangesReview }
+export type MobileTurnChanges = {
+  files: TurnChangesFile[]
+  review: TurnChangesReview
+  endedAt: number
+  /** The chat's newest changes, when no checklist was ever published for it. */
+  unchecked?: true
+}
 
 // an unchanged journal item keeps its object, so its row's memo holds
 const heldChanges = new WeakMap<AgentJournalRenderItem, MobileTurnChanges | null>()
+const heldUnchecked = new WeakMap<MobileTurnChanges, MobileTurnChanges>()
+
+function asUnchecked(changes: MobileTurnChanges): MobileTurnChanges {
+  const held = heldUnchecked.get(changes) ?? { ...changes, unchecked: true }
+  heldUnchecked.set(changes, held)
+  return held
+}
 
 function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null {
   const held = heldChanges.get(item)
@@ -17,7 +31,10 @@ function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null
   }
   const { body } = item
   const review = body.kind === 'turn-changes' ? readTurnChangesReview(body.review) : undefined
-  const changes = body.kind === 'turn-changes' && review ? { files: body.files, review } : null
+  const changes =
+    body.kind === 'turn-changes' && review
+      ? { files: body.files, review, endedAt: item.observedAt }
+      : null
   heldChanges.set(item, changes)
   return changes
 }
@@ -28,10 +45,11 @@ export function selectMobileTurnChanges(
   items: readonly AgentJournalRenderItem[] | undefined
 ): ReadonlyMap<string, MobileTurnChanges> {
   const rows = new Map<string, MobileTurnChanges>()
+  const newestUnchecked = newestUncheckedChanges(items ?? [])
   for (const item of items ?? []) {
     const changes = readTurnChanges(item)
     if (changes) {
-      rows.set(item.itemId, changes)
+      rows.set(item.itemId, item === newestUnchecked ? asUnchecked(changes) : changes)
     }
   }
   return rows

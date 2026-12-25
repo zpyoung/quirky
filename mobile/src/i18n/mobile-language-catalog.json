@@ -1343,6 +1343,160 @@
     "ko": "자동 수정을 시작하지 않았습니다.",
     "zh": "Quirky 未启动自动修正。"
   },
+  "session.checks.warnContradicted": {
+    "es": "Contradicha: el último resultado con estos archivos es un fallo",
+    "fr": "Contredite : le dernier résultat sur ces fichiers est un échec",
+    "ja": "矛盾: このファイルでの最新の結果は失敗です",
+    "ko": "모순: 이 파일의 마지막 결과는 실패입니다",
+    "zh": "相互矛盾：这些文件的最近结果是失败"
+  },
+  "session.checks.warnStale": {
+    "es": "Obsoleta: el último resultado ya no es válido",
+    "fr": "Périmée : le dernier résultat ne s’applique plus",
+    "ja": "古い結果: 最新の結果はもう当てはまりません",
+    "ko": "오래됨: 마지막 결과가 더 이상 적용되지 않습니다",
+    "zh": "已过期：最近的结果不再适用"
+  },
+  "session.checks.warnMissing": {
+    "es": "Falta: no hay ningún resultado para estos archivos",
+    "fr": "Manquante : aucun résultat pour ces fichiers",
+    "ja": "結果なし: このファイルの結果がありません",
+    "ko": "누락: 이 파일의 결과가 없습니다",
+    "zh": "缺失：没有这些文件的结果"
+  },
+  "session.checks.warnPending": {
+    "es": "Pendiente: aún no ha terminado",
+    "fr": "En attente : elle n’est pas encore terminée",
+    "ja": "保留中: まだ終わっていません",
+    "ko": "대기 중: 아직 끝나지 않았습니다",
+    "zh": "待定：尚未结束"
+  },
+  "session.checks.warnUnsupported": {
+    "es": "Sin respaldo: nada de lo verificado aquí confirma el trabajo",
+    "fr": "Non étayée : rien de vérifié ici ne confirme le travail",
+    "ja": "裏付けなし: ここで確認された結果に作業を裏付けるものはありません",
+    "ko": "근거 없음: 여기서 확인된 결과 중 작업을 뒷받침하는 것이 없습니다",
+    "zh": "缺乏依据：此处没有经验证的结果能确认这项工作"
+  },
+  "session.checks.claimWarning": {
+    "es": "El agente terminó, pero no todo tiene una verificación independiente vigente.",
+    "fr": "L’agent a terminé, mais tout n’a pas de vérification indépendante à jour.",
+    "ja": "エージェントは完了しましたが、独立した確認が最新でないものがあります。",
+    "ko": "에이전트가 작업을 끝냈지만 최신 독립 검증이 없는 항목이 있습니다.",
+    "zh": "智能体已完成，但并非所有项目都有当前有效的独立验证。"
+  },
+  "session.checks.claimReported": {
+    "es": "El agente informó",
+    "fr": "Déclaré par l’agent",
+    "ja": "エージェントの報告",
+    "ko": "에이전트 보고",
+    "zh": "智能体报告"
+  },
+  "session.checks.claimObserved": {
+    "es": "Quirky observó",
+    "fr": "Observé par Quirky",
+    "ja": "Quirky の観測",
+    "ko": "Quirky 관찰",
+    "zh": "Quirky 观察到"
+  },
+  "session.checks.claimVerified": {
+    "es": "Verificado",
+    "fr": "Vérifié",
+    "ja": "確認済み",
+    "ko": "검증됨",
+    "zh": "已验证"
+  },
+  "session.checks.claimLater": {
+    "es": "Desde entonces",
+    "fr": "Depuis",
+    "ja": "その後",
+    "ko": "그 이후",
+    "zh": "此后"
+  },
+  "session.checks.claimFinished": {
+    "es": "Terminó la petición e informó de resultados de comprobaciones.",
+    "fr": "Demande terminée, avec des résultats de vérifications déclarés.",
+    "ja": "依頼を完了し、チェックの結果を報告しました。",
+    "ko": "요청을 끝내고 검사 결과를 보고했습니다.",
+    "zh": "已完成请求并报告了检查结果。"
+  },
+  "session.checks.claimUnknown": {
+    "es": "Terminó la petición. No envió un informe estructurado, así que no se sabe qué afirma de cada comprobación.",
+    "fr": "Demande terminée. Sans rapport structuré, ce qu’il affirme de chaque vérification reste inconnu.",
+    "ja": "依頼を完了しました。構造化された報告がないため、各チェックについての主張は不明です。",
+    "ko": "요청을 끝냈습니다. 구조화된 보고가 없어 각 검사에 대한 주장은 알 수 없습니다.",
+    "zh": "已完成请求。没有结构化报告，因此无法得知它对各项检查的说法。"
+  },
+  "session.checks.claimSaid": {
+    "es": "El agente informó: {{result}}",
+    "fr": "Déclaré par l’agent : {{result}}",
+    "ja": "エージェントの報告: {{result}}",
+    "ko": "에이전트 보고: {{result}}",
+    "zh": "智能体报告：{{result}}"
+  },
+  "session.checks.claimNotRun": {
+    "es": "No ejecutada",
+    "fr": "Non exécutée",
+    "ja": "未実行",
+    "ko": "실행 안 함",
+    "zh": "未运行"
+  },
+  "session.checks.claimOtherTests": {
+    "es": "Otros comandos de prueba: {{count}}. No verifican ninguna de estas comprobaciones.",
+    "fr": "Autres commandes de test : {{count}}. Elles ne valident aucune de ces vérifications.",
+    "ja": "その他のテストコマンド: {{count}} 件。どのチェックの確認にもなりません。",
+    "ko": "다른 테스트 명령: {{count}}개. 이 검사들을 검증하지 않습니다.",
+    "zh": "其他测试命令：{{count}} 个。它们不能验证其中任何检查。"
+  },
+  "session.checks.claimTraceRecorded": {
+    "es": "Observe registró este turno. Eso por sí solo no verifica nada.",
+    "fr": "Observe a enregistré ce tour. Cela ne vérifie rien à lui seul.",
+    "ja": "Observe はこのターンを記録しました。それだけでは何の確認にもなりません。",
+    "ko": "Observe가 이 턴을 기록했습니다. 그것만으로는 아무것도 검증되지 않습니다.",
+    "zh": "Observe 已记录此轮次，但这本身不能验证任何内容。"
+  },
+  "session.checks.claimTraceIncomplete": {
+    "es": "Observe no ha registrado todo este turno.",
+    "fr": "Observe n’a pas enregistré tout ce tour.",
+    "ja": "Observe はこのターンのすべてを記録していません。",
+    "ko": "Observe가 이 턴을 모두 기록하지 못했습니다.",
+    "zh": "Observe 尚未完整记录此轮次。"
+  },
+  "session.checks.claimTraceOff": {
+    "es": "Observe está desactivado, así que Quirky solo sabe lo que registró el chat.",
+    "fr": "Observe est désactivé : Quirky ne connaît que ce que le chat a enregistré.",
+    "ja": "Observe がオフのため、Quirky に分かるのはチャットの記録だけです。",
+    "ko": "Observe가 꺼져 있어 Quirky는 채팅 기록만 알 수 있습니다.",
+    "zh": "Observe 已关闭，因此 Quirky 只知道聊天记录的内容。"
+  },
+  "session.checks.claimTraceUnavailable": {
+    "es": "No se puede leer el registro de Observe de este turno.",
+    "fr": "L’enregistrement de ce tour par Observe est illisible.",
+    "ja": "このターンの Observe の記録を読み取れません。",
+    "ko": "이 턴의 Observe 기록을 읽을 수 없습니다.",
+    "zh": "无法读取 Observe 对此轮次的记录。"
+  },
+  "session.checks.claimVerifiedCount": {
+    "es": "{{passed}} de {{total}} tienen una verificación independiente vigente.",
+    "fr": "{{passed}} sur {{total}} ont une vérification indépendante à jour.",
+    "ja": "{{total}} 件中 {{passed}} 件に最新の独立した確認があります。",
+    "ko": "{{total}}개 중 {{passed}}개에 최신 독립 검증이 있습니다.",
+    "zh": "共 {{total}} 项，其中 {{passed}} 项有当前有效的独立验证。"
+  },
+  "session.checks.claimEvidence": {
+    "es": "Evidencia: {{ids}}",
+    "fr": "Preuves : {{ids}}",
+    "ja": "証拠: {{ids}}",
+    "ko": "증거: {{ids}}",
+    "zh": "证据：{{ids}}"
+  },
+  "session.checks.noChecks": {
+    "es": "Sin veredicto: Quirky no encontró comprobaciones para esta carpeta. Indícalas en checks: de quirky.yaml.",
+    "fr": "Aucun verdict : Quirky n’a trouvé aucune vérification pour ce dossier. Listez-les sous checks: dans quirky.yaml.",
+    "ja": "判定なし: このフォルダーのチェックが見つかりません。quirky.yaml の checks: に記載してください。",
+    "ko": "판정 없음: 이 폴더의 검사를 찾지 못했습니다. quirky.yaml의 checks:에 추가하세요.",
+    "zh": "无结论：Quirky 未找到此文件夹的检查。请在 quirky.yaml 的 checks: 下列出。"
+  },
   "session.chat.avatarNote.report": {
     "es": "Enviado al avatar: {{report}}",
     "fr": "Transmis à l’avatar : {{report}}",
