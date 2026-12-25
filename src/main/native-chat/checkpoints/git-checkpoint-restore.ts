@@ -14,6 +14,7 @@ import {
   type SeededRestoreContext
 } from './git-checkpoint-restore-context'
 import { resolveCheckpointCommit, resolveHeadCommit } from './git-checkpoint-repo-probe'
+import { listLiveIgnoredPaths } from './git-checkpoint-live-ignored-paths'
 import { preflightCleanAndSeedLiveLfs, runRestoreCleanPasses } from './git-checkpoint-restore-clean'
 import {
   preflightRestoreTargets,
@@ -91,6 +92,8 @@ async function restoreGitCheckpointWithContext(
         })
       ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
+    // Listed before `.gitignore` is restored: undo snapshots leave ignored files out, so cleaning one would lose it.
+    const liveIgnoredPaths = await listLiveIgnoredPaths(target, scratchEnv, cwdPrefix)
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.
@@ -271,6 +274,7 @@ async function restoreGitCheckpointWithContext(
       env: scratchEnv,
       lfsFilters: effectiveLfsFilters,
       protectedLfsPaths,
+      liveIgnoredPaths,
       getLiveAttrsEnv: liveAttrsTracker.getEnv,
       getLiveAttrsGitArgs: liveAttrsTracker.getGitArgs,
       syncLiveAttributes: (pathsFromCwd) =>
