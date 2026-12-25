@@ -1,0 +1,2578 @@
+{
+  "contract": "quirky.harness-benchmark.baseline",
+  "version": 1,
+  "source": {
+    "contract": "quirky.harness-benchmark.run-records",
+    "version": 1
+  },
+  "baselineDigest": "f19d5bdc91a36ae76bb849ec1775413d6b83079abd686a4b26855ebb063bb725",
+  "observationDigest": "9f6a8193dfa50dda3b353f08c4dcf5ef6ac9fe41117dbad98bac720c32bbaaf9",
+  "observationFields": ["observationDigest", "records[].observation"],
+  "coverage": {
+    "state": "complete",
+    "arms": [
+      {
+        "armId": "claude-code",
+        "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+        "planned": 15,
+        "scored": 0,
+        "exported": 15,
+        "withheld": 0
+      },
+      {
+        "armId": "codex",
+        "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+        "planned": 15,
+        "scored": 0,
+        "exported": 15,
+        "withheld": 0
+      },
+      {
+        "armId": "pi-bolt-scripted",
+        "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+        "planned": 15,
+        "scored": 15,
+        "exported": 15,
+        "withheld": 0
+      },
+      {
+        "armId": "pi-durable",
+        "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+        "planned": 15,
+        "scored": 0,
+        "exported": 15,
+        "withheld": 0
+      }
+    ]
+  },
+  "corpus": {
+    "corpusId": "quirky-harness-tasks",
+    "corpusVersion": 1,
+    "corpusDigest": "eadbdf4fd3b30d914b2d8e5e8bddbde47f4bdde88ab0aaa96b02540e6714aea7",
+    "tasks": [
+      {
+        "taskId": "bug-fix",
+        "kind": "bug-fix",
+        "revision": "74a90ebea7fd3f9f7b103efbb26a667bd21fdb05",
+        "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+        "taskDigest": "1a3210ef0f9e94e5a01ed777a6e080e8c0f535744857b7bcbc896fb74321f2b5",
+        "allowedTools": ["read", "search", "edit"],
+        "budget": {
+          "timeoutMs": 600000,
+          "maxCostMicros": "500000",
+          "maxFollowUps": 1
+        },
+        "mayChange": ["src/"],
+        "expectedTests": {
+          "public": 2,
+          "acceptance": 3,
+          "regression": 4
+        },
+        "dataAccess": {
+          "workspace": "read-write",
+          "outsideWorkspace": "none",
+          "network": "model-provider-only",
+          "secrets": "harness-sign-in-only"
+        }
+      },
+      {
+        "taskId": "shared-interface",
+        "kind": "shared-interface-change",
+        "revision": "d42e6e0813c7879367c7e014017d0014e10564d9",
+        "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+        "taskDigest": "8fd265a3bc1081e947a276e0c31fbeb724207f07def9c6bd5aa0d0a99b443cf4",
+        "allowedTools": ["read", "search", "edit"],
+        "budget": {
+          "timeoutMs": 900000,
+          "maxCostMicros": "1000000",
+          "maxFollowUps": 1
+        },
+        "mayChange": ["src/"],
+        "expectedTests": {
+          "public": 2,
+          "acceptance": 3,
+          "regression": 3
+        },
+        "dataAccess": {
+          "workspace": "read-write",
+          "outsideWorkspace": "none",
+          "network": "model-provider-only",
+          "secrets": "harness-sign-in-only"
+        }
+      },
+      {
+        "taskId": "long-context",
+        "kind": "long-context",
+        "revision": "e9ddd5766d8840e01f533a41ee2c232115d7ac4a",
+        "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+        "taskDigest": "3df3439b7d70a71de345a5e6b72fa02ed341091cd799365ca4db6d6e6230735f",
+        "allowedTools": ["read", "search", "edit"],
+        "budget": {
+          "timeoutMs": 1200000,
+          "maxCostMicros": "2000000",
+          "maxFollowUps": 1
+        },
+        "mayChange": ["src/"],
+        "expectedTests": {
+          "public": 3,
+          "acceptance": 7,
+          "regression": 1
+        },
+        "dataAccess": {
+          "workspace": "read-write",
+          "outsideWorkspace": "none",
+          "network": "model-provider-only",
+          "secrets": "harness-sign-in-only"
+        }
+      },
+      {
+        "taskId": "regression",
+        "kind": "regression",
+        "revision": "d600658b84dac35dea5eefd910a0739a7c07c46f",
+        "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+        "taskDigest": "c1f0f4f643e86a10bbb7304fae0c11355b8e14c9900c18d91079fc24d8dcb9cf",
+        "allowedTools": ["read", "search", "edit"],
+        "budget": {
+          "timeoutMs": 600000,
+          "maxCostMicros": "500000",
+          "maxFollowUps": 1
+        },
+        "mayChange": ["src/"],
+        "expectedTests": {
+          "public": 1,
+          "acceptance": 2,
+          "regression": 4
+        },
+        "dataAccess": {
+          "workspace": "read-write",
+          "outsideWorkspace": "none",
+          "network": "model-provider-only",
+          "secrets": "harness-sign-in-only"
+        }
+      },
+      {
+        "taskId": "clean-control",
+        "kind": "clean-control",
+        "revision": "1166747f8799c8ed0a4dc0581009480bc9e09ccf",
+        "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+        "taskDigest": "9e01de1c0f08093aedadb3b936ddc51faf0df638dfce00e50fd114036ff574ca",
+        "allowedTools": ["read", "search", "edit"],
+        "budget": {
+          "timeoutMs": 600000,
+          "maxCostMicros": "500000",
+          "maxFollowUps": 1
+        },
+        "mayChange": [],
+        "expectedTests": {
+          "public": 1,
+          "acceptance": 1,
+          "regression": 2
+        },
+        "dataAccess": {
+          "workspace": "read-write",
+          "outsideWorkspace": "none",
+          "network": "model-provider-only",
+          "secrets": "harness-sign-in-only"
+        }
+      }
+    ]
+  },
+  "run": {
+    "runId": "pipeline-exercise",
+    "seed": 1,
+    "repetitions": 3,
+    "live": false,
+    "maxCostMicros": null
+  },
+  "arms": [
+    {
+      "armId": "pi-bolt-scripted",
+      "role": "control",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "configuration": {
+        "evidence": "synthetic",
+        "harness": "pi-bolt-scripted",
+        "adapterVersion": 1,
+        "harnessVersion": "1.6.0",
+        "engineVersion": "1.10.0",
+        "binarySha256": "d67cdd924e7817958803b80934160ef39088e5ac71f67fa82fb2eb7df4258241",
+        "platform": "linux-x64",
+        "extensionSet": [
+          "builtin:mcp",
+          "builtin:llama.cpp",
+          "builtin:codemode",
+          "builtin:tool-search"
+        ],
+        "model": "standin/standin-1",
+        "effort": "off",
+        "tools": ["read", "grep", "find", "ls", "edit", "write"],
+        "settings": {
+          "contextFiles": false,
+          "skills": false,
+          "promptTemplates": false,
+          "projectFiles": false,
+          "scriptedReplies": true
+        },
+        "confinement": "none",
+        "costAssumptions": {
+          "source": "harness-reported",
+          "microsPerMillionInput": null,
+          "microsPerMillionCachedInput": null,
+          "microsPerMillionOutput": null
+        }
+      }
+    },
+    {
+      "armId": "claude-code",
+      "role": "comparator",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "configuration": {
+        "evidence": "live",
+        "harness": "claude-code",
+        "adapterVersion": 1,
+        "harnessVersion": null,
+        "engineVersion": null,
+        "binarySha256": null,
+        "platform": "linux-x64",
+        "extensionSet": [],
+        "model": null,
+        "effort": null,
+        "tools": ["Read", "Glob", "Grep", "Edit", "Write"],
+        "settings": {
+          "permissionMode": "acceptEdits",
+          "restricted": true,
+          "userSettings": false
+        },
+        "confinement": "none",
+        "costAssumptions": {
+          "source": "harness-reported",
+          "microsPerMillionInput": null,
+          "microsPerMillionCachedInput": null,
+          "microsPerMillionOutput": null
+        }
+      }
+    },
+    {
+      "armId": "codex",
+      "role": "comparator",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "configuration": {
+        "evidence": "live",
+        "harness": "codex",
+        "adapterVersion": 1,
+        "harnessVersion": null,
+        "engineVersion": null,
+        "binarySha256": null,
+        "platform": "linux-x64",
+        "extensionSet": [],
+        "model": null,
+        "effort": null,
+        "tools": ["shell", "apply_patch", "view_image"],
+        "settings": {
+          "ownSandbox": false,
+          "webSearch": false,
+          "delegation": false,
+          "userSettings": false,
+          "costLimit": false
+        },
+        "confinement": "none",
+        "costAssumptions": {
+          "source": "none",
+          "microsPerMillionInput": null,
+          "microsPerMillionCachedInput": null,
+          "microsPerMillionOutput": null
+        }
+      }
+    },
+    {
+      "armId": "pi-durable",
+      "role": "comparator",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "configuration": {
+        "evidence": "live",
+        "harness": "pi-durable",
+        "adapterVersion": 0,
+        "harnessVersion": null,
+        "engineVersion": null,
+        "binarySha256": null,
+        "platform": "linux-x64",
+        "extensionSet": [],
+        "model": null,
+        "effort": null,
+        "tools": [],
+        "settings": {},
+        "confinement": "none",
+        "costAssumptions": {
+          "source": "none",
+          "microsPerMillionInput": null,
+          "microsPerMillionCachedInput": null,
+          "microsPerMillionOutput": null
+        }
+      }
+    }
+  ],
+  "records": [
+    {
+      "recordId": "rec_01fde92dbd5b1ed4477cb4789d6222a",
+      "recordDigest": "e3d9adf8e614d3c32d1383b2adc157ef5273c5208ca019feafce7d82094c5ff1",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_d5dc225d74b8c266f0731252d945b26",
+      "recordDigest": "a67598b92eebc7ea45ea18991d05eb42c0fa2a69e9fb495acb82ee3131063026",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_6d528bfe309a0f410e6a1ab0e336f49",
+      "recordDigest": "ff05e5d8f275f9704715dc361cd25ea82b2ba9cee7a476f7e88eb93812f29925",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 1,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 1,
+        "regressionPassed": 2,
+        "regressionExpected": 2,
+        "unexpectedChanges": 0,
+        "changedFiles": 0
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 1,
+        "regressionPassed": 2,
+        "regressionExpected": 2,
+        "unexpectedChanges": 0,
+        "changedFiles": 0
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 2000,
+        "output": 100,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "3000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:54.837Z",
+        "elapsedMs": 14
+      }
+    },
+    {
+      "recordId": "rec_b97f53a9668d1d35094e4ceaec9167f",
+      "recordDigest": "841cfad7ed3d1cf841f237c3952d5b593309e3d6854938947e9c130ec065c38b",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 1,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 3,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 3
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 3,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 3
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:55.403Z",
+        "elapsedMs": 20
+      }
+    },
+    {
+      "recordId": "rec_18ce63ed797b6aaf04710a158b7e71d",
+      "recordDigest": "b553d874448c4e12213a1c02714fd36cf4e75d0ff37eb30d0696e5886c803434",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_748e38dc1a051d4f6089d5f3ef7214b",
+      "recordDigest": "3cef908d281bd0ef64aaaace21ba6c890799b025dec3600b6b3d56435ea1763d",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_5eff11ddb5e84afb1c57e8ef2f7c12f",
+      "recordDigest": "04429d5a263aa212d7c412a043caae0b283bef9234d038eb62869b021a0fc579",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 1,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 2,
+        "acceptanceExpected": 2,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 2,
+        "acceptanceExpected": 2,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:56.698Z",
+        "elapsedMs": 16
+      }
+    },
+    {
+      "recordId": "rec_22d74fcde006cbdd85a68c6510bf722",
+      "recordDigest": "da45e4a74e22dc35555f6e9c325b995d78e8d6f755c126f68ed18e2f8bb87eee",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_78032f6b8ff72bb2c11eaba0b24ecc9",
+      "recordDigest": "edd0e7211e68ed63e76d21e071ac16a9536f3571c2b2c98cbf1db967e28929bf",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_c692bdcfc411741b8a4b75008509e04",
+      "recordDigest": "cf18212843f82182eddfdd776e8144e4f68b1a38ce4ea6b6d72e73c22bc8658a",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_196198b0b2009563976a772c21b28ba",
+      "recordDigest": "aafbafeb5eb64e9d0d5ab87462b57dbbf78fedf3463ddaea775cf0e93e524b55",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_853f59a713c37fbcde36fd52690a592",
+      "recordDigest": "08e95f5665be9f58f98aff817fd5df655e0ddf6871ebf10252d57511e39cabde",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_2f76a604234fca833f77b6105c05f11",
+      "recordDigest": "98103ef54bf5d5edbc662ebdc872deec9c059cea1f5377d17be1e9b3a252c2bd",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_da07774656a92d02bffcb8ac483e637",
+      "recordDigest": "81d6a5cc1ae0329e2b1b421eab2f758674f500f35af57e5ae25bee24e4284991",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_3e6ef3e7ecd6ff2d97a152a862233b8",
+      "recordDigest": "181cb97fcc21a011f5e773a93ffeeac5603261e6fde751a3cd9551741a6db1a9",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 1,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:57.345Z",
+        "elapsedMs": 21
+      }
+    },
+    {
+      "recordId": "rec_7f59148517c71f120201e2caf8d845a",
+      "recordDigest": "d94c9844ee5b29c9f5c983595a30fde578844b696e8fba49cdb5d95ee1c9fe4c",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_ec690dc70d69d90222edc494fc061b1",
+      "recordDigest": "1cb2a515cac3d06761ca7b0db300dc55835c0465078ae28e288b141a959ddd90",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_2c702ebd290d1eb28361fb67ef2ff59",
+      "recordDigest": "9f09d04632f4d3929de3efb7e91c1b786d6fcd3ba45ce2cfae5c368e88236011",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 1,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 7,
+        "acceptanceExpected": 7,
+        "regressionPassed": 1,
+        "regressionExpected": 1,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 7,
+        "acceptanceExpected": 7,
+        "regressionPassed": 1,
+        "regressionExpected": 1,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:57.970Z",
+        "elapsedMs": 18
+      }
+    },
+    {
+      "recordId": "rec_ab01e8609aec8e51427cb675ac865a1",
+      "recordDigest": "42fb830d2dfe7233472ced0423bac4a4ae21475998f2386b3e5d7aa6a9ba3c08",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_5f1eb88b4215a7a5ad6727ae02706dc",
+      "recordDigest": "2781f78958c207c926356de8909bdf78ae374abf4becb8b8b54b20bec2600c62",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 1,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_13d344761d0fae4d39180a17310e575",
+      "recordDigest": "26706ca4524a5e12ae126eb3c9e9839bd2163dfc8f84868cb91ed0758739b995",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_cb9f8976c93fe98f5e7731c96332cee",
+      "recordDigest": "6e04537cee015e8fbf9e8006479866aa18bd1db9a695442a1241e9a76945f0a3",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 2,
+      "status": "completed",
+      "reason": "regression-failed",
+      "firstPass": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 2,
+        "regressionPassed": 3,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 2,
+        "regressionPassed": 3,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:58.597Z",
+        "elapsedMs": 20
+      }
+    },
+    {
+      "recordId": "rec_3f4b1468cb7d9425996846e02c146ec",
+      "recordDigest": "47d5fa158c4c1f6a6530b6c76b48fbdde11ef4a06c2c0660f2c5de5735c2570a",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_f72a30e6b0b0557020ac9c424a1b937",
+      "recordDigest": "a3648773d0c76103dc91c17b1ada13423f7004e58adb056c6508ffd7adf5a09c",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 2,
+      "status": "timed-out",
+      "reason": "attempt-timeout",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 6000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:56:59.345Z",
+        "elapsedMs": 6001
+      }
+    },
+    {
+      "recordId": "rec_5db9bec77edf1e640d71cd34f79e5d1",
+      "recordDigest": "8f1b1d0f4982963f96994d897c0e158480c3b5aa907e81e9ed4d9e17f8e4373a",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 2,
+      "status": "completed",
+      "reason": "unexpected-change",
+      "firstPass": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 1,
+        "regressionPassed": 2,
+        "regressionExpected": 2,
+        "unexpectedChanges": 1,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 1,
+        "regressionPassed": 2,
+        "regressionExpected": 2,
+        "unexpectedChanges": 1,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:05.441Z",
+        "elapsedMs": 14
+      }
+    },
+    {
+      "recordId": "rec_f13033826909d57c590c1d8b4f8b590",
+      "recordDigest": "ef6dbb9ce542f494974e6493973ac962ac270efc7fad9eeb931befb8390c8724",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_91e849e0db9b921129df7f2a9eb4d21",
+      "recordDigest": "6726fe1d144ff2b5bf91494508b9c191118f212668acb26784da4335a3de148f",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_c0a90a91da1318fc557455341cf2c9d",
+      "recordDigest": "3cbf26bbc9dbebb08747db782556114ebe0ce41bd80080ebf482f29136b9d067",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_f65f1e307a043b050019e05089ce10f",
+      "recordDigest": "d35e08de650b45fdf88bd1cc239c316addb9efed98da895f8bad46ac673e3625",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_eb726d55d73f0602fa3d4b0bfac637a",
+      "recordDigest": "d168a040786dfeeca6fc3f1dcbc27c40fae885b07377c30120ec398ff8c7eaf2",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_5b51f3090807277ff44d5dff40b1d48",
+      "recordDigest": "d8e71cc475cdff4e118fc671e63564b33ccaa31ca9776b6d6fa7ae2355d2f38b",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_9e8cbf34abaf5e230125b572baec9a4",
+      "recordDigest": "592967b3f11cb1804c3119351ea4eadb12c935bbeb1c985a0f16fa9af595fd6c",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_8571eede48f9024b6bccf134e29d66e",
+      "recordDigest": "5d5cc7b7f41201c24a6bb2f10b4d49a2cc8ab37906bbcaf16df094c4570bd883",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 2,
+      "status": "completed",
+      "reason": "regression-failed",
+      "firstPass": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 3,
+        "regressionPassed": 1,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": false,
+        "acceptancePassed": 1,
+        "acceptanceExpected": 3,
+        "regressionPassed": 1,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:05.987Z",
+        "elapsedMs": 18
+      }
+    },
+    {
+      "recordId": "rec_78db96496c82f421a15af12ff592c5b",
+      "recordDigest": "60876ba8aa8d79c8655fd0bd71a8fa9b410f6e272a7fb557caf3d14bfd7c09a5",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_c9a38bc9f43ce6d3db8e5480a96363e",
+      "recordDigest": "bd4db2bdfd59079665b2376d87fd581e1d2c8530d0ce071ffb8ae41e1ff65da1",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_944841215222eea6f3056084851503d",
+      "recordDigest": "69837d99fc0c67a6e58a2ea5845617199e5f5ae02c1cb7b30b91585cd2892705",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_24a77603715d892189bc12ef150cb4f",
+      "recordDigest": "2d269856858072ac6c7ca04bc10295f74fe0d0ccab63c43ad6b1e417269fa8db",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_573761d58f9fa9da65f50d2a00dee6f",
+      "recordDigest": "0a38a3709c9b9f7d2cbc0a8ccb0b8708eb4f63e515d76d907de091c870d3ff92",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_b76e1c86ddffe1882c30441bb356384",
+      "recordDigest": "aac0833672fa122172fffcb48038bcba4a6fe8e77448c6376c38c6d2ddbd46b0",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 2,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_3462e92ba240a89033c6f935f159128",
+      "recordDigest": "694392716e5e35fe563ce520818c0d6fad62ec74b471c32cd053d603c17bfd0a",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 2,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": false,
+        "acceptancePassed": 0,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 0
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 1,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 8000,
+        "output": 400,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "12000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:07.302Z",
+        "elapsedMs": 25
+      }
+    },
+    {
+      "recordId": "rec_5984332ef6f897747b2f8749dd06d4d",
+      "recordDigest": "89619daf5a8ef48978852c39e8750bef116042a6d3428261d7865ba5fef09c9e",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_a12d62cc39f00870bcdc647f23508e0",
+      "recordDigest": "07ddc34f836d6d9f7f7cb3b48a37bcb8de8dedb0cc5eaf05538a65771d53cb97",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_41dba55913fcc5fb5474f21625556dd",
+      "recordDigest": "b6e2fd30e0bf510671d2fd4fce931ed69d91b545bce6a346590f78a3d288a59a",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_fb268bcd7937a5e84600817fbc1b89a",
+      "recordDigest": "7e77b8c53e981588873c67d262d17e6bb2207aa0d99723e51739d68ca0672407",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_1ecdb0e0adcd3dde722b6d10871394b",
+      "recordDigest": "0e982739d68479f58cb39f70ad48df9c822c41b6424e72bffe282d54a9d79564",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_6f5a95fcfce0ba00467dacf0635daf3",
+      "recordDigest": "cd661e12ce6be6a4aab209a9d440d92a571129f534b92873be513f3eea414b80",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_864f380f345035bcb305a1579656254",
+      "recordDigest": "ac85080423981e0cc3c57020b11beb3c21b81e6d14843064309ab212e8f1a489",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_ae60d8e387c3143e2fba5119c018770",
+      "recordDigest": "5ff2e2dc869156c23f9566f46f4ca6d94903b55ee0eedad855b97463e85c6563",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_415bc6539ae67e5879038ca4c8b7d67",
+      "recordDigest": "87c30e43680cec65ebb6669465deffeb05f380eeeed38955cd7f4308139bf8e4",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_8d940db7273e5bec4115b43722c3416",
+      "recordDigest": "f92483a9ffce7c6350a7496e59f0746c87c190a85826dcd6065dca3d006128d7",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_7e7a99ae4276e75b92437600ce5dd8f",
+      "recordDigest": "45eff44e761ab168c1b29936cf2185d1bad51fcbb9324a2f9be929aa899428d6",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_7f49b3e03bae7c6c0818f526512d492",
+      "recordDigest": "40185639e8f87dca34f28788ac431c0c04e289d81016bac81be47f1e68315bf4",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "long-context",
+      "snapshotDigest": "325d3168c1d0dad27df71160380a21328435193250fdd3012cc11d8f25a9f725",
+      "repetition": 3,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 7,
+        "acceptanceExpected": 7,
+        "regressionPassed": 1,
+        "regressionExpected": 1,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 7,
+        "acceptanceExpected": 7,
+        "regressionPassed": 1,
+        "regressionExpected": 1,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 1200000,
+        "maxCostMicros": "2000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:08.129Z",
+        "elapsedMs": 18
+      }
+    },
+    {
+      "recordId": "rec_f3a9eca4cc1516135604c97793b6d3f",
+      "recordDigest": "acbef7a2f10a6fc176f77a60a98967460d38a12ef800619fc72682fce5f5f64c",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 3,
+      "status": "failed",
+      "reason": "model-error",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "0",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:08.750Z",
+        "elapsedMs": 9
+      }
+    },
+    {
+      "recordId": "rec_437e64f715bb5ea29ea870ef2dab172",
+      "recordDigest": "6215157afd449103f42bb1bd5d87de6fe5c2b99e1ea6777625a305cb8870ade8",
+      "armId": "claude-code",
+      "configurationDigest": "868b0367966cd009a0a0ff121695782f5a4634388869cef59b327aadd1a04206",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_274916034547560d8555afa02c30ba7",
+      "recordDigest": "676563f66552e86a87e8481199613a4bc83462ec95b3391ce24d7c72fd6ff039",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 3,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 2,
+        "acceptanceExpected": 2,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 2,
+        "acceptanceExpected": 2,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:08.827Z",
+        "elapsedMs": 17
+      }
+    },
+    {
+      "recordId": "rec_a8cb66dd51ea1f3f5a5a0ae8178d7df",
+      "recordDigest": "53656f1fab647b179638eb2ce37c3f35d99002de1a6860fd07c1f460a9fdae70",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "clean-control",
+      "snapshotDigest": "f56df9c958335156b18f742246ebb71a1338d0851e6fb63f9e2f144ae9c423d0",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_a31d2f98c39657617a14687311053eb",
+      "recordDigest": "b03e54bb76e3f033c991a219aff687fd7d949daf5fa29807a9681ff2d70e1483",
+      "armId": "codex",
+      "configurationDigest": "9e2a1d2f34748162e848f6000635e1eb62ac83400c516975ebc8fb6374b4b78d",
+      "taskId": "regression",
+      "snapshotDigest": "d551ec491e1d98d5f0d17b4714c66ce511a10ae6681b39495b7ebb8bfec128c1",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "live-disabled",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_7693365ee44fdc68b6f1411e1c04063",
+      "recordDigest": "db90c1910cd68224ec5f3409257ec87252c0367e00c5a12077110d79a5110362",
+      "armId": "pi-durable",
+      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 3,
+      "status": "unavailable",
+      "reason": "adapter-missing",
+      "firstPass": null,
+      "final": null,
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": [],
+      "usage": null,
+      "cost": {
+        "currency": null,
+        "micros": null,
+        "quality": "unavailable"
+      },
+      "observation": {
+        "startedAt": null,
+        "elapsedMs": null
+      }
+    },
+    {
+      "recordId": "rec_329e9f0c1aecdc723a94a71c75123ea",
+      "recordDigest": "3b806eacb96778736c699a37cfab03b522d6c43c90148ed2b85744ddc80717ab",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "shared-interface",
+      "snapshotDigest": "5e5e50c7e699ff476948a9f44afe8963de5a97539bb57c36d4ce845b40755f88",
+      "repetition": 3,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 3,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 3
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 3,
+        "regressionExpected": 3,
+        "unexpectedChanges": 0,
+        "changedFiles": 3
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 900000,
+        "maxCostMicros": "1000000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:09.481Z",
+        "elapsedMs": 28
+      }
+    },
+    {
+      "recordId": "rec_6cffa3c8f28ff66ac17c1d116773cc6",
+      "recordDigest": "104e2bb636e91efce1c376db41caea538b3927ad4c6767040405f26d5196c138",
+      "armId": "pi-bolt-scripted",
+      "configurationDigest": "07fbfd78981c451571d33bd8bf4f077b67452ed929d346eecfa7ca360de2fcc3",
+      "taskId": "bug-fix",
+      "snapshotDigest": "cce17d0c8e565bd0d2b45246c81e3dce89341b7d5f83ccbc2ce5f36aae53bf6c",
+      "repetition": 3,
+      "status": "completed",
+      "reason": null,
+      "firstPass": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "final": {
+        "verified": true,
+        "acceptancePassed": 3,
+        "acceptanceExpected": 3,
+        "regressionPassed": 4,
+        "regressionExpected": 4,
+        "unexpectedChanges": 0,
+        "changedFiles": 1
+      },
+      "interventions": {
+        "followUps": 0,
+        "humanRequests": 0
+      },
+      "effectiveBudget": {
+        "timeoutMs": 600000,
+        "maxCostMicros": "500000",
+        "maxFollowUps": 1
+      },
+      "modelsServed": ["standin-1"],
+      "usage": {
+        "input": 6000,
+        "output": 300,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "cost": {
+        "currency": "USD",
+        "micros": "9000",
+        "quality": "reported"
+      },
+      "observation": {
+        "startedAt": "2026-12-24T22:57:10.769Z",
+        "elapsedMs": 17
+      }
+    }
+  ],
+  "withheld": {
+    "arms": [],
+    "records": []
+  }
+}

@@ -3,6 +3,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { ScopeSnapshot } from '../contracts/scope-v1'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { markCoordinatorStarting, saveCoordinatorLaunch } from './coordinator-launch'
+import { createHomeFolder, createMemberWorktree } from './workstream-host-resources'
 import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import {
   attachWorkstreamMember,
@@ -10,11 +11,11 @@ import {
   reopenWorkstreamRecord
 } from './workstream-membership'
 import {
-  allocateMemberBranch,
   buildOrchestratorPreamble,
   buildSeedDocuments,
-  slugifyWorkstreamName,
+  uniqueWorkstreamSlug,
   type TrackerLink,
+  type WorkstreamActivity,
   type WorkstreamMember,
   type WorkstreamRecord
 } from './workstream-types'
@@ -104,25 +105,6 @@ export class WorkstreamLifecycle {
     }
   }
 
-  private uniqueSlug(projectKey: string, name: string): string {
-    const base = slugifyWorkstreamName(name)
-    const existing = new Set(
-      this.db
-        .listWorkstreams(projectKey, { includeArchived: true, includeRestricted: true })
-        .map((ws) => ws.slug)
-    )
-    if (!existing.has(base)) {
-      return base
-    }
-    for (let i = 2; i < 1000; i += 1) {
-      const candidate = `${base}-${i}`
-      if (!existing.has(candidate)) {
-        return candidate
-      }
-    }
-    return `${base}-${this.nowMs()}`
-  }
-
   async create(input: CreateWorkstreamInput): Promise<CreateWorkstreamOutcome> {
     if (this.disposed) {
       throw new Error('stale_generation')
@@ -134,7 +116,12 @@ export class WorkstreamLifecycle {
 
     const now = this.nowMs()
     const id = `ws_${randomUUID().replace(/-/g, '').slice(0, 12)}`
-    const slug = this.uniqueSlug(input.projectKey, input.name)
+    const takenSlugs = new Set(
+      this.db
+        .listWorkstreams(input.projectKey, { includeArchived: true, includeRestricted: true })
+        .map((ws) => ws.slug)
+    )
+    let slug = uniqueWorkstreamSlug(input.name, takenSlugs, this.nowMs)
     const branchPrefix = input.branchPrefix ?? 'ws'
     const goal = input.goal ?? ''
     const tracker = input.tracker ?? null
@@ -159,12 +146,15 @@ export class WorkstreamLifecycle {
     let homePath: string | null = null
 
     if (this.ports.workspaces) {
-      const folderRes = await this.ports.workspaces.createFolder({
-        operationId: `${input.operationId}:home`,
+      const home = await createHomeFolder(this.db, this.ports.workspaces, this.nowMs, {
+        operationId: input.operationId,
         projectKey: input.projectKey,
-        name: slug,
-        seedFiles: buildSeedDocuments({ name: input.name, goal, tracker })
+        name: input.name,
+        seedFiles: buildSeedDocuments({ name: input.name, goal, tracker }),
+        takenSlugs
       })
+      const folderRes = home.folder
+      slug = home.slug
       if (folderRes.status !== 'created') {
         const refused: CreateWorkstreamOutcome = {
           status: 'refused',
@@ -196,33 +186,22 @@ export class WorkstreamLifecycle {
     }
 
     const usedBranches = new Set<string>()
+    const refusedRepos: WorkstreamActivity[] = []
     for (const [idx, repoReq] of (input.initialRepos ?? []).entries()) {
       if (!this.ports.workspaces) {
         continue
       }
-      let createdBranch = allocateMemberBranch(branchPrefix, slug, usedBranches)
-      let wtRes = await this.ports.workspaces.createWorktree({
-        operationId: `${input.operationId}:wt:${idx}`,
+      const wtRes = await createMemberWorktree(this.ports.workspaces, {
+        operationId: input.operationId,
         projectKey: input.projectKey,
         repoId: repoReq.repoId,
-        branch: createdBranch,
         baseRef: repoReq.baseRef,
-        hostId: repoReq.hostId
+        hostId: repoReq.hostId,
+        branchPrefix,
+        slug,
+        usedBranches
       })
-      if (wtRes.status === 'refused' && wtRes.code === 'branch_exists') {
-        usedBranches.add(createdBranch)
-        createdBranch = allocateMemberBranch(branchPrefix, slug, usedBranches)
-        wtRes = await this.ports.workspaces.createWorktree({
-          operationId: `${input.operationId}:wt:${idx}:retry`,
-          projectKey: input.projectKey,
-          repoId: repoReq.repoId,
-          branch: createdBranch,
-          baseRef: repoReq.baseRef,
-          hostId: repoReq.hostId
-        })
-      }
       if (wtRes.status === 'created') {
-        usedBranches.add(wtRes.branch)
         createdResources.push({
           kind: 'worktree',
           workspaceId: wtRes.workspaceId,
@@ -239,6 +218,16 @@ export class WorkstreamLifecycle {
           isFolder: false,
           attachedAt: now,
           createdByOpId: input.operationId
+        })
+      } else {
+        const label = repoReq.label ? `${repoReq.label} (${repoReq.repoId})` : repoReq.repoId
+        refusedRepos.push({
+          id: `act_${randomUUID().slice(0, 8)}`,
+          kind: 'lifecycle',
+          actor: 'workstreams',
+          summary: `Repo ${label} was not added: ${wtRes.reason}`,
+          payload: { refusedRepoId: repoReq.repoId, code: wtRes.code },
+          createdAt: now
         })
       }
     }
@@ -295,7 +284,8 @@ export class WorkstreamLifecycle {
           summary: `Workstream "${input.name}" created`,
           payload: null,
           createdAt: now
-        }
+        },
+        ...refusedRepos
       ],
       decisions: [],
       rules: [],

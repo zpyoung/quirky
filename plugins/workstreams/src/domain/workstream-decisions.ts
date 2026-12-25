@@ -194,6 +194,7 @@ export class WorkstreamDecisions {
     projectKey: string
     workstreamId: string
     decisionId: string
+    role?: 'liaison'
     question?: string
     options?: WorkstreamDecisionOption[]
   }): Promise<DecisionOutcome> {
@@ -214,6 +215,13 @@ export class WorkstreamDecisions {
         ok: false,
         code: 'invalid_state',
         reason: `Decision ${dec.id} is ${dec.state}, not awaiting-liaison.`
+      }
+    }
+    if (input.role === 'liaison' && dec.consultation) {
+      return {
+        ok: false,
+        code: 'owner_required',
+        reason: 'A consultation waits for its domain owner, and reaches you if nobody answers.'
       }
     }
     const before = { question: dec.question, options: dec.options }

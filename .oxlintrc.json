@@ -175,6 +175,10 @@
               {
                 "regex": "(?i)(?:^|[/\\\\])(?:web-session-tabs-sync-test-harness|web-runtime-browser-creation-placement-test-rig)(?:\\.[cm]?[jt]sx?)?(?:[?#].*)?$",
                 "message": "This module is unit-test support. Import the production web-session owner instead."
+              },
+              {
+                "regex": "(?i)(?:^|[/\\\\])config[/\\\\]scripts[/\\\\]harness-benchmark[/\\\\]",
+                "message": "The harness benchmark and its baseline reader are offline tools. The app must run without them."
               }
             ]
           }

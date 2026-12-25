@@ -39,6 +39,7 @@ const props = {
   sendSurfaceId: 'terminal-1',
   getSendCompletionGeneration: () => 0,
   getComposerEditGeneration: () => 0,
+  captureDraftClear: () => () => {},
   composerText: 'no, do X instead',
   onComposerTextChange: vi.fn()
 }

@@ -28,7 +28,6 @@ async function readPRComments(
     throw new Error(GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE)
   }
   await acquire()
-  let restBudgetFailed = false
   try {
     if (ownerRepo) {
       // Explicit refresh bypasses the polling cache.
@@ -36,6 +35,7 @@ async function readPRComments(
       const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
 
       // Retain successful comment sources when another endpoint fails.
+      const readErrors: unknown[] = []
       const reviewThreadsGuard = repositoryRateLimitGuard(ownerRepo, 'graphql')
       let threadsResult: { stdout: string } | null = null
       if (reviewThreadsGuard.blocked) {
@@ -62,47 +62,42 @@ async function readPRComments(
           // gh exits nonzero for partial GraphQL errors; keep the successful sources.
           const { stdout } = extractExecError(error)
           threadsResult = stdout ? { stdout } : null
+          readErrors.push(error)
           console.warn('Failed to fetch review threads:', error)
         }
       }
 
-      let conversation: ReturnType<typeof parsePRConversationResponse> = { reviewComments: [] }
+      let conversation: ReturnType<typeof parsePRConversationResponse> = {}
       if (threadsResult) {
         try {
           conversation = parsePRConversationResponse(threadsResult.stdout)
-        } catch {
+        } catch (error) {
+          readErrors.push(error)
           console.warn('Invalid review threads response; falling back to REST')
         }
       }
       const { issueComments, reviewSummaries, reviewComments } = conversation
 
-      const readRestSource = async (endpoint: string): Promise<PRComment[]> => {
-        await assertRateLimitBudget('core', ownerRepo).catch((error: unknown) => {
-          restBudgetFailed = true
-          throw error
-        })
+      const readRestSource = async (endpoint: string): Promise<PRComment[] | undefined> => {
+        await assertRateLimitBudget('core', ownerRepo)
         try {
           noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
           const { stdout } = await ghExecFileAsync(['api', ...cacheArgs, endpoint], ghOptions)
           return parseRestPRComments(stdout, endpoint.includes('/reviews?'))
         } catch (error) {
+          readErrors.push(error)
           console.warn('Failed to fetch PR conversation fallback:', error)
-          return []
+          return undefined
         }
       }
       const [issueResult, reviewsResult] = await Promise.all([
-        issueComments === undefined
-          ? readRestSource(`${base}/issues/${prNumber}/comments?per_page=100`)
-          : null,
-        reviewSummaries === undefined
-          ? readRestSource(`${base}/pulls/${prNumber}/reviews?per_page=100`)
-          : null
+        issueComments ?? readRestSource(`${base}/issues/${prNumber}/comments?per_page=100`),
+        reviewSummaries ?? readRestSource(`${base}/pulls/${prNumber}/reviews?per_page=100`)
       ])
-      const all = [
-        ...(issueComments ?? issueResult ?? []),
-        ...reviewComments,
-        ...(reviewSummaries ?? reviewsResult ?? [])
-      ]
+      if (!issueResult && !reviewComments && !reviewsResult) {
+        throw readErrors[0]
+      }
+      const all = [...(issueResult ?? []), ...(reviewComments ?? []), ...(reviewsResult ?? [])]
       const images = await getGitHubAttachmentImageUrls(
         (function* () {
           for (const { body, reactionSubjectId } of all) {
@@ -147,11 +142,8 @@ async function readPRComments(
       url: c.url ?? ''
     }))
   } catch (err) {
-    if (restBudgetFailed) {
-      throw err
-    }
     console.warn('getPRComments failed:', err)
-    return []
+    throw err
   } finally {
     release()
   }

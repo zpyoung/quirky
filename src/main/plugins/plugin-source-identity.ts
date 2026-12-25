@@ -11,6 +11,7 @@ const UNSCOPED_CONTRACTS = [
   'chat.workflows',
   'panels.shortcuts',
   'agentHarness',
+  'agentHarness.durable',
   'chatView'
 ]
 export function installedNamespace(source: PluginInstallSource) {

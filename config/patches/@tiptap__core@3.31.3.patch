@@ -1,0 +1,162 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 811ad6006be79db6f50f4f2accde2861b554bdb6..d33bcf296163914811ce806cc3a7d3c08e940426 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -4463,6 +4463,37 @@ function createInlineMarkdownSpec(options) {
+ }
+ //#endregion
+ //#region src/utilities/markdown/parseIndentedBlocks.ts
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(line) {
++	let column = 0;
++	for (const char of line) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/**
++* Quirky patch: dedents by columns, so a tab never takes text with it. Indentation becomes spaces to keep its
++* width, except tabs inside a fence, which are code.
++*/
++function dedentLines(lines, columns) {
++	let fence = null;
++	return lines.map((line) => {
++		const text = line.trimStart();
++		const spacesUntil = fence ? Math.max(fence.indent, columns) : Infinity;
++		let column = 0;
++		let index = 0;
++		while (index < line.length - text.length && (column < columns || column < spacesUntil && /[ \t]/.test(line[index]))) {
++			column += line[index] === "\t" ? 4 - column % 4 : 1;
++			index += 1;
++		}
++		const marker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++		if (!fence && marker) fence = { marker, indent: column };
++		else if (marker?.startsWith(fence.marker) && text.trimEnd() === marker) fence = null;
++		return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++	});
++}
+ /**
+ * Parses markdown text into hierarchical indented blocks with proper nesting.
+ *
+@@ -4518,25 +4549,24 @@ function parseIndentedBlocks(src, config, lexer) {
+ 			} else return;
+ 		}
+ 		const itemData = config.extractItemData(itemMatch);
+-		const { indentLevel, mainContent } = itemData;
++		const { mainContent } = itemData;
++		const indentLevel = indentColumns(currentLine.slice(0, itemData.indentLevel));
+ 		totalRaw = `${totalRaw}${currentLine}\n`;
+ 		const itemContent = [mainContent];
+ 		i += 1;
+ 		while (i < lines.length) {
+-			var _nextLine$match;
+ 			const nextLine = lines[i];
+ 			if (nextLine.trim() === "") {
+-				var _nextNonEmpty$match;
+ 				const nextNonEmptyIndex = lines.slice(i + 1).findIndex((l) => l.trim() !== "");
+ 				if (nextNonEmptyIndex === -1) break;
+-				if ((((_nextNonEmpty$match = lines[i + 1 + nextNonEmptyIndex].match(/^(\s*)/)) === null || _nextNonEmpty$match === void 0 || (_nextNonEmpty$match = _nextNonEmpty$match[1]) === null || _nextNonEmpty$match === void 0 ? void 0 : _nextNonEmpty$match.length) || 0) > indentLevel) {
++				if (indentColumns(lines[i + 1 + nextNonEmptyIndex]) > indentLevel) {
+ 					itemContent.push(nextLine);
+ 					totalRaw = `${totalRaw}${nextLine}\n`;
+ 					i += 1;
+ 					continue;
+ 				} else break;
+ 			}
+-			if ((((_nextLine$match = nextLine.match(/^(\s*)/)) === null || _nextLine$match === void 0 || (_nextLine$match = _nextLine$match[1]) === null || _nextLine$match === void 0 ? void 0 : _nextLine$match.length) || 0) > indentLevel) {
++			if (indentColumns(nextLine) > indentLevel) {
+ 				itemContent.push(nextLine);
+ 				totalRaw = `${totalRaw}${nextLine}\n`;
+ 				i += 1;
+@@ -4545,7 +4575,7 @@ function parseIndentedBlocks(src, config, lexer) {
+ 		let nestedTokens;
+ 		const nestedContent = itemContent.slice(1);
+ 		if (nestedContent.length > 0) {
+-			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(indentLevel + baseIndentSize)).join("\n");
++			const dedentedNested = dedentLines(nestedContent, indentLevel + baseIndentSize).join("\n");
+ 			if (dedentedNested.trim()) {
+ 				if (config.customNestedParser) nestedTokens = config.customNestedParser(dedentedNested);
+ 				else nestedTokens = lexer.blockTokens(dedentedNested);
+diff --git a/dist/index.js b/dist/index.js
+index 883243a77051c7666ffb368abceaaf757567608c..e67a3a05fb9b3775acef034e24502e407cc11e12 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4451,6 +4451,37 @@ function createInlineMarkdownSpec(options) {
+ }
+ //#endregion
+ //#region src/utilities/markdown/parseIndentedBlocks.ts
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(line) {
++	let column = 0;
++	for (const char of line) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/**
++* Quirky patch: dedents by columns, so a tab never takes text with it. Indentation becomes spaces to keep its
++* width, except tabs inside a fence, which are code.
++*/
++function dedentLines(lines, columns) {
++	let fence = null;
++	return lines.map((line) => {
++		const text = line.trimStart();
++		const spacesUntil = fence ? Math.max(fence.indent, columns) : Infinity;
++		let column = 0;
++		let index = 0;
++		while (index < line.length - text.length && (column < columns || column < spacesUntil && /[ \t]/.test(line[index]))) {
++			column += line[index] === "\t" ? 4 - column % 4 : 1;
++			index += 1;
++		}
++		const marker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++		if (!fence && marker) fence = { marker, indent: column };
++		else if (marker?.startsWith(fence.marker) && text.trimEnd() === marker) fence = null;
++		return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++	});
++}
+ /**
+ * Parses markdown text into hierarchical indented blocks with proper nesting.
+ *
+@@ -4506,25 +4537,24 @@ function parseIndentedBlocks(src, config, lexer) {
+ 			} else return;
+ 		}
+ 		const itemData = config.extractItemData(itemMatch);
+-		const { indentLevel, mainContent } = itemData;
++		const { mainContent } = itemData;
++		const indentLevel = indentColumns(currentLine.slice(0, itemData.indentLevel));
+ 		totalRaw = `${totalRaw}${currentLine}\n`;
+ 		const itemContent = [mainContent];
+ 		i += 1;
+ 		while (i < lines.length) {
+-			var _nextLine$match;
+ 			const nextLine = lines[i];
+ 			if (nextLine.trim() === "") {
+-				var _nextNonEmpty$match;
+ 				const nextNonEmptyIndex = lines.slice(i + 1).findIndex((l) => l.trim() !== "");
+ 				if (nextNonEmptyIndex === -1) break;
+-				if ((((_nextNonEmpty$match = lines[i + 1 + nextNonEmptyIndex].match(/^(\s*)/)) === null || _nextNonEmpty$match === void 0 || (_nextNonEmpty$match = _nextNonEmpty$match[1]) === null || _nextNonEmpty$match === void 0 ? void 0 : _nextNonEmpty$match.length) || 0) > indentLevel) {
++				if (indentColumns(lines[i + 1 + nextNonEmptyIndex]) > indentLevel) {
+ 					itemContent.push(nextLine);
+ 					totalRaw = `${totalRaw}${nextLine}\n`;
+ 					i += 1;
+ 					continue;
+ 				} else break;
+ 			}
+-			if ((((_nextLine$match = nextLine.match(/^(\s*)/)) === null || _nextLine$match === void 0 || (_nextLine$match = _nextLine$match[1]) === null || _nextLine$match === void 0 ? void 0 : _nextLine$match.length) || 0) > indentLevel) {
++			if (indentColumns(nextLine) > indentLevel) {
+ 				itemContent.push(nextLine);
+ 				totalRaw = `${totalRaw}${nextLine}\n`;
+ 				i += 1;
+@@ -4533,7 +4563,7 @@ function parseIndentedBlocks(src, config, lexer) {
+ 		let nestedTokens;
+ 		const nestedContent = itemContent.slice(1);
+ 		if (nestedContent.length > 0) {
+-			const dedentedNested = nestedContent.map((nestedLine) => nestedLine.slice(indentLevel + baseIndentSize)).join("\n");
++			const dedentedNested = dedentLines(nestedContent, indentLevel + baseIndentSize).join("\n");
+ 			if (dedentedNested.trim()) {
+ 				if (config.customNestedParser) nestedTokens = config.customNestedParser(dedentedNested);
+ 				else nestedTokens = lexer.blockTokens(dedentedNested);

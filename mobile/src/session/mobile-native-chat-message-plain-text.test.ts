@@ -29,6 +29,16 @@ describe('nativeChatMessagePlainText', () => {
     ).toBe(AGENT_SESSION_HOST_STATUS_COPY['history-item-too-large'])
   })
 
+  it('shows the words a host sent for a notice this app has no copy for', () => {
+    const text = 'Run summary is on, but Quirky hasn’t tested Pi-Bolt 1.7.2 on darwin-arm64.'
+    expect(
+      nativeChatMessagePlainText({
+        role: 'system',
+        blocks: [{ type: 'text', text, presentation: 'harness-modules' }]
+      })
+    ).toBe(text)
+  })
+
   it.each(['assistant', 'system', 'reasoning'] as const)(
     'leaves a visual line out of %s prose, but not one inside a code fence',
     (role) => {

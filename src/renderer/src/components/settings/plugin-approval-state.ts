@@ -67,11 +67,14 @@ export function usePluginApprovals(
     [show]
   )
 
-  /** Opens the plugin's first agent or view that still waits for a decision, if it has one. */
+  /** Opens the plugin's first part that still waits for a decision, if it has one. An extension
+   *  that was never on isn't waiting: nothing is missing without it. */
   const openWaiting = useCallback(
     (pluginKey: string) =>
       void show(
-        (row) => row.pluginKey === pluginKey && (row.state === 'pending' || row.state === 'changed')
+        (row) =>
+          row.pluginKey === pluginKey &&
+          (row.state === 'changed' || (row.state === 'pending' && row.subject.kind !== 'extension'))
       ),
     [show]
   )

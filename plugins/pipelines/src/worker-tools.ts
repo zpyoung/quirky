@@ -9,6 +9,7 @@ import {
   readDefinition,
   runDefinitionChangeTool
 } from './worker-definition-tools'
+import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
@@ -107,6 +108,20 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description:
             'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
+        },
+        testCommand: {
+          type: 'string',
+          description:
+            "The command that runs only the reproduction test, from the repository root of a clean checkout without installed dependencies, so include any install step. Required with testFile when the stage's check is test-fails-now, such as Reproduce, or when it is fails-at-base-passes-now and no earlier stage locked a test."
+        },
+        testFile: {
+          type: 'string',
+          description:
+            "The reproduction test file's path from the repository root. Quirky keeps a copy, so later checks run this version."
+        },
+        memberKey: {
+          type: 'string',
+          description: 'The workspace that holds the test, when the workstream has several.'
         }
       }
     }
@@ -198,7 +213,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
@@ -272,14 +287,10 @@ export async function dispatchPipelineTools(
       }
       case 'stage_advance': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        const { engine } = buildRuntimeCoordinators(context, opened)
+        const coordinators = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
-          value: await engine.advanceStage(projectKey, {
-            runId: z.string().parse(args.runId),
-            stageId: z.string().parse(args.stageId),
-            handoffNote: z.string().optional().parse(args.handoffNote)
-          })
+          value: await advanceStageFromRequest(opened.runs, coordinators, projectKey, args)
         }
       }
       case 'stage_verdict': {
