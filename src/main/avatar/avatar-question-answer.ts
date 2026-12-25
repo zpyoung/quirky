@@ -339,6 +339,9 @@ export class AvatarQuestionAnswerer {
         throw new AvatarGateError('avatar_verb_refused', guarded.detail, { watcherId })
       }
       if (guarded.status === 'sent') {
+        if (guarded.outcome.status !== 'applied') {
+          throw new AvatarGateError('avatar_verb_refused', guarded.outcome.detail, { watcherId })
+        }
         return guarded.outcome
       }
     }

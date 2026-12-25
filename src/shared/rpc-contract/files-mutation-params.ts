@@ -59,7 +59,9 @@ export const FileWriteBase64 = FileMutationOpen.extend({
 })
 
 export const FileWriteBase64Chunk = FileWriteBase64.extend({
-  append: z.boolean().optional()
+  append: z.boolean().optional(),
+  /** Permission bits the file has after this chunk; hosts that predate it use their default. */
+  mode: z.number().int().min(0).max(0o777).optional()
 })
 
 export const FileRename = WorktreeSelector.extend({

@@ -10,6 +10,7 @@ on:
       - 'config/scripts/harness-benchmark/**'
       - 'config/scripts/pi-bolt-probe/*.mjs'
       - 'src/shared/crash-report-redaction.ts'
+      - 'config/scripts/pi-bolt-probe/pinned-releases.json'
   workflow_dispatch:
 
 permissions:
@@ -22,21 +23,19 @@ concurrency:
 jobs:
   pipeline-exercise:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: Pipeline exercise (${{ matrix.asset }})
+    name: Pipeline exercise (pi-bolt-${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            asset: pi-bolt-linux-x64
-            sha256: 04d6f9b286ebef98944b4ea66c4d0de2336e6a14d47c43a6da5406fd49962421
+            platform: linux-x64
           - os: macos-15
-            asset: pi-bolt-darwin-arm64
-            sha256: 7c8eede27b9900aaac7c4ce394a5717286d550fa9e185dfa13c61196ef8e94b6
+            platform: darwin-arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      ASSET: ${{ matrix.asset }}
+      PLATFORM: ${{ matrix.platform }}
       BENCHMARK: config/scripts/harness-benchmark
     steps:
       - uses: actions/checkout@v6
@@ -64,21 +63,13 @@ jobs:
       - name: Check that a confined worker cannot reach the hidden checks
         if: runner.os == 'macOS'
         run: node "$BENCHMARK/verify-worker-confinement.mjs"
-      - name: Download Pi-Bolt 1.6.0
-        env:
-          EXPECTED_SHA256: ${{ matrix.sha256 }}
-        run: |
-          mkdir "$RUNNER_TEMP/pi-bolt"
-          cd "$RUNNER_TEMP/pi-bolt"
-          curl --fail --silent --show-error --location --retry 3 --output "$ASSET.tar.gz" \
-            "https://github.com/opensec-git/Pi-Bolt/releases/download/pi-bolt-v1.6.0/$ASSET.tar.gz"
-          echo "$EXPECTED_SHA256  $ASSET.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$ASSET.tar.gz"
+      - name: Download the pinned Pi-Bolt 1.6.0 and check its signature and checksum
+        run: node config/scripts/pi-bolt-probe/download-pi-bolt-release.mjs 1.6.0 "$PLATFORM" "$RUNNER_TEMP/pi-bolt"
       - name: Run every task through Pi-Bolt with scripted replies
         run: |
           node "$BENCHMARK/run-harness-benchmark.mjs" --standin --arm pi-durable=pi-durable \
             --run-id pipeline-exercise --cache "$RUNNER_TEMP/task-source.git" \
-            --binary "pi-bolt-scripted=$RUNNER_TEMP/pi-bolt/$ASSET/pi" --out harness-benchmark-run
+            --binary "pi-bolt-scripted=$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --out harness-benchmark-run
       - name: Compare each outcome with the stored run
         run: |
           node "$BENCHMARK/replay-harness-benchmark.mjs" harness-benchmark-run/run-records.json \
@@ -100,6 +91,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: harness-benchmark-${{ matrix.asset }}
+          name: harness-benchmark-pi-bolt-${{ matrix.platform }}
           path: harness-benchmark-run
           retention-days: 30

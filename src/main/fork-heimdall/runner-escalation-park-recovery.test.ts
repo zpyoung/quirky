@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
 import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
+import { HEIMDALL_IDLE_POLL_MS, HEIMDALL_RAPID_POLL_MS } from '../../shared/fork-heimdall/pacing'
 import type { EnrollInput } from '../../shared/fork-heimdall/watcher-types'
 import { HeimdallKernelHost } from './kernel-host'
 import { enrollmentInput, harness, kind, runningDispatch } from './kernel-service-test-harness'
@@ -10,6 +11,7 @@ import {
 } from './owner/deviation-ledger'
 import { fakeOwner } from './owner/deviation-routing-test-harness'
 import type * as OwnerReportIo from './owner/owner-report-io'
+import { OWNER_STALL_THRESHOLD_MS } from './owner/stall-detector'
 
 const { sendOwnerTurn } = vi.hoisted(() => ({
   sendOwnerTurn: vi.fn(async (_input: { session: unknown; turnText: string }) => {})
@@ -146,11 +148,22 @@ describe('worker-escalation park recovery', () => {
 })
 
 /** An owned watcher with one running dispatch, whose owner answers every brief with `continue`. */
-async function ownedWatcher(options: { budget?: EnrollInput['budget']; isolated?: boolean } = {}) {
+async function ownedWatcher(
+  options: {
+    budget?: EnrollInput['budget']
+    isolated?: boolean
+    now?: () => number
+    kind?: Parameters<typeof kind>[0]
+  } = {}
+) {
   const mailbox: LedgerEntry[] = []
-  const world = await harness({ mailbox: () => mailbox })
+  const world = await harness({
+    mailbox: () => mailbox,
+    ...(options.now ? { now: options.now } : {})
+  })
   world.service.registerKind(
     kind({
+      ...options.kind,
       owner: fakeOwner(null),
       concurrency: {
         canRunAlongside: () => false,
@@ -307,5 +320,51 @@ describe('owner answers continue', () => {
         (entry) => entry.escalationKind === 'owner-deviation'
       )?.status
     ).toBe('escalated')
+  })
+})
+
+describe('a failed isolated node the kind reports on every tick', () => {
+  it('pulses at once when first recorded, then polls while the owner works and after the hand-off', async () => {
+    let nowMs = 100
+    const w = await ownedWatcher({
+      isolated: true,
+      now: () => nowMs,
+      kind: {
+        decide: () => ({
+          action: null,
+          deviation: {
+            kind: 'node-failed',
+            dispatchId: 'dispatch-1',
+            taskKey: 'task-1',
+            failureClass: null,
+            summary: null
+          }
+        })
+      }
+    })
+    w.mailbox.push(workerDone(w.watcherId, 'failed'))
+    const nextDelayAfterTick = async () => {
+      w.schedule.mockClear()
+      await w.tick()
+      return w.schedule.mock.calls.at(-1)?.[1]
+    }
+
+    expect(await nextDelayAfterTick()).toBe(0)
+
+    expect(await nextDelayAfterTick()).toBe(HEIMDALL_RAPID_POLL_MS)
+    expect(sendOwnerTurn).toHaveBeenCalledTimes(1)
+
+    nowMs += OWNER_STALL_THRESHOLD_MS
+    expect(await nextDelayAfterTick()).toBe(HEIMDALL_RAPID_POLL_MS)
+    expect(sendOwnerTurn).toHaveBeenCalledTimes(2)
+
+    nowMs += OWNER_STALL_THRESHOLD_MS
+    expect(await nextDelayAfterTick()).toBe(HEIMDALL_IDLE_POLL_MS)
+    expect(
+      getLatestEscalations(w.service.ledger(w.watcherId)).find(
+        (entry) => entry.escalationKind === 'owner-deviation'
+      )?.status
+    ).toBe('escalated')
+    expect((await w.service.fleet()).entries[0]?.entry.enrollment.enabled).toBe(true)
   })
 })

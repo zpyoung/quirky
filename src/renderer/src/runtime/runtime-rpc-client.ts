@@ -15,6 +15,8 @@ const RUNTIME_COMPATIBILITY_CACHE_MAX = 32
 const RECENT_RUNTIME_COMPATIBILITY_FAILURE_TTL_MS = 60_000
 // Why: capability verdicts must eventually follow a saved environment's version changes.
 const RUNTIME_CAPABILITY_STATUS_TTL_MS = 60_000
+// Why: every call to the host waits on this probe, so a slow call's own deadline must not stretch it.
+const RUNTIME_COMPATIBILITY_PROBE_MAX_MS = 30_000
 
 type RuntimeCompatibilityCacheEntry = {
   check: Promise<void>
@@ -135,7 +137,10 @@ export async function ensureRuntimeEnvironmentCompatible(
       environmentId,
       method: 'status.get',
       params: undefined,
-      timeoutMs: options.timeoutMs,
+      timeoutMs:
+        options.timeoutMs === undefined
+          ? undefined
+          : Math.min(options.timeoutMs, RUNTIME_COMPATIBILITY_PROBE_MAX_MS),
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(

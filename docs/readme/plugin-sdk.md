@@ -147,6 +147,11 @@ and `resourceId` in `onPanelSlot`, including when the panel is already open. Onl
 items for projects in the caller's grants. A title and ID can each contain up to 256
 characters. Descriptions (512) and badges (32) are optional. Keep each field on one line.
 
+When a workspace menu, badge or status action opens the panel, `onPanelSlot` receives
+`workspaceKey` instead: the `folder:<id>` or `worktree:<id>` the action was used on.
+`resourceId` is only ever one of your own IDs. Older hosts never send `workspaceKey`, so
+treat it as optional.
+
 To open the resource from an existing row, include `workspaceKey` (`folder:<id>` or
 `worktree:<id>`) and its `hostId` (defaults to `local`). Worktrees must belong to the
 specified project. For a granted folder, `homePath` can match its exact path instead
@@ -872,6 +877,11 @@ stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 `ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
 session with explicit `complete`, `partial` or `unavailable` coverage.
 
+Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
+and in `session()`, `sessionId` is the lowercase hex SHA-256 of
+`JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
+returned. The derivation is part of `agentUsage@1`, so match your own sessions with it.
+
 ### Generic workspaces, sessions, execution leases and owner approvals
 
 An API 2 worker can also declare the following project-scoped contracts alongside
@@ -900,6 +910,11 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per
   plugin are kept.
+  When the owner goes to an item's source from Needs you on the same desktop, the host
+  opens your plugin's first `main` panel and calls `onPanelSlot` with
+  `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
+  `resourceId`. Show what asked, or ignore the call to stay on the default view. No
+  manifest slot can use this ID. Older hosts never send it.
 
 ## Shared attempt history
 
@@ -1232,6 +1247,8 @@ same events give the same graph in any delivery order.
 - `replays` are recorded results that were handed back. They never replace the original's parent,
   outcome or charge. A usage event whose `charge` is `replayed` is one even without readable recovery
   fields. A replay whose original isn't held leaves the gap `missing_original`. Count an inference as billed only when its `charge` is `new`.
+  A usage event is one request. Never send a session's running total as one, or its cost is counted
+  again each time it grows. Report that cost as unknown.
 - `operations` has one entry per `recovery.operation`, with the calls that executed it and its
   replays. Count one effect per entry.
 - `signals` lists distinct signal IDs, so a repeated wake counts once.

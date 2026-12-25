@@ -266,9 +266,7 @@ export function MobileFilePreviewScreen({ route }: Props) {
   const canStartWorkspaceEdit =
     previewSource?.source === 'worktree' &&
     canWriteWorkspaceFile &&
-    isEditableMobileTerminalArtifactPreview(preview) &&
-    (preview.status === 'empty' ||
-      (preview.status === 'ready' && 'content' in preview && !preview.content.includes('\uFFFD')))
+    isEditableMobileTerminalArtifactPreview(preview)
 
   const startWorkspaceEdit = async () => {
     if (

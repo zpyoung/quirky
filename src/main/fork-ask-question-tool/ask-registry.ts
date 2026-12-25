@@ -102,6 +102,14 @@ export class AskRegistry {
     }
   }
 
+  /** How a request settled and when, even if no one was waiting; null while it is open or unknown. */
+  settledRequest(requestId: string): { envelope: AskEnvelope; settledAt: number } | null {
+    const row = this.db.getAskByRequestId(requestId)
+    return row === undefined || row.resolved_at === null
+      ? null
+      : { envelope: this.envelopeFromRow(row), settledAt: Date.parse(row.resolved_at) }
+  }
+
   sourceSessionIdFor(askId: string): string | undefined {
     return this.live.get(askId)?.sourceSessionId
   }

@@ -1,6 +1,9 @@
 import { ipcMain, webContents } from 'electron'
 import { browserManager } from '../browser/browser-manager'
-import { readBrowserGuestDiscardBlock } from '../browser/browser-guest-discard-protection'
+import {
+  holdsUnrestorableBrowserGuestState,
+  readBrowserGuestDiscardBlock
+} from '../browser/browser-guest-discard-protection'
 import { setBrowserGuestSemanticVisibility } from '../browser/browser-guest-visibility-state'
 import { createBrowserPageIdleDiscard } from '../browser/browser-page-idle-discard'
 import { isWorkspaceDocPageId } from '../browser/doc-preview-guest-policy'
@@ -12,6 +15,7 @@ import {
   type BrowserMemorySaverGlobalSettings
 } from '../../shared/browser-memory-saver'
 import type {
+  BrowserGuestIdentity,
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
@@ -126,4 +130,25 @@ export function registerBrowserGuestDiscardHandlers(): void {
       idleDiscard.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
+  ipcMain.removeHandler('browser:listEvictionProtectedGuests')
+  ipcMain.handle(
+    'browser:listEvictionProtectedGuests',
+    (event, guests: BrowserGuestIdentity[]): string[] => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        // An empty list would let the caller destroy the guests.
+        throw new Error('Untrusted browser renderer')
+      }
+      return guests
+        .filter(({ browserPageId, webContentsId }) => {
+          const guest = resolveRegisteredGuest(browserPageId, webContentsId, event.sender.id)
+          return (
+            guest !== null &&
+            holdsUnrestorableBrowserGuestState(guest, {
+              devToolsActive: browserManager.isGuestDevToolsActive(guest)
+            })
+          )
+        })
+        .map(({ browserPageId }) => browserPageId)
+    }
+  )
 }

@@ -81,7 +81,7 @@ function harness(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the enrolled result never reads the restored runner.
     restore: vi.fn(options.restore ?? (() => ({}) as WatcherRunner)),
     runner: () => null,
-    acknowledgePark: vi.fn(),
+    appendResumeTransitions: vi.fn(),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list entry is echoed into the result and never inspected here.
     entry: vi.fn(() => ({}) as ReturnType<KernelEnrollmentLifecycleDependencies['entry']>),
     schedule: vi.fn(),

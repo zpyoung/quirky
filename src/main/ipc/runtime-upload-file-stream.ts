@@ -43,7 +43,12 @@ export async function streamExternalFileToRuntime(
     signal: args.signal,
     maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
     limitLabel: 'per-file remote import limit',
-    writeSlice: (contentBase64, offset) => sendChunk(args, contentBase64, offset > 0)
+    writeSlice: (contentBase64, offset, sourceMode) => {
+      const sentBytes = offset + Buffer.byteLength(contentBase64, 'base64')
+      // Why: the host reopens the file for each later slice, and reads it back to commit the upload.
+      const ownerAccess = sentBytes < args.expected.byteLength ? 0o600 : 0o400
+      return sendChunk(args, contentBase64, offset > 0, sourceMode | ownerAccess)
+    }
   })
 }
 
@@ -58,8 +63,11 @@ export type ExternalFileSliceStreamArgs = {
   sliceBytes?: number
   /** Names the ceiling in the refusal, e.g. "per-file remote import limit". */
   limitLabel: string
-  /** Sends one base64 slice; `offset` is in source bytes. An empty file sends one empty slice. */
-  writeSlice: (contentBase64: string, offset: number) => Promise<void>
+  /**
+   * Sends one base64 slice; `offset` is in source bytes and `sourceMode` is the source's
+   * permission bits. An empty file sends one empty slice.
+   */
+  writeSlice: (contentBase64: string, offset: number, sourceMode: number) => Promise<void>
 }
 
 /**
@@ -103,6 +111,7 @@ export async function streamExternalFileSlices(
     assertMatchesStagedIdentity(openedStat, args.expected, displayPath)
 
     const totalBytes = openedStat.size
+    const sourceMode = openedStat.mode & 0o777
     // Why: enforced again where the bytes actually move. Staging is a separate
     // call, so the ceiling only holds here if this boundary checks it too.
     if (totalBytes > args.maxFileBytes) {
@@ -114,7 +123,7 @@ export async function streamExternalFileSlices(
     if (totalBytes === 0) {
       // Why: a zero-byte source produces no slices, but the destination still
       // has to exist before commitUpload renames it into place.
-      await args.writeSlice('', 0)
+      await args.writeSlice('', 0, sourceMode)
     } else {
       const buffer = Buffer.allocUnsafe(
         Math.min(args.sliceBytes ?? RUNTIME_UPLOAD_SLICE_BYTES, totalBytes)
@@ -128,7 +137,7 @@ export async function streamExternalFileSlices(
         if (bytesRead === 0) {
           throw new Error(`File truncated during upload: '${displayPath}'`)
         }
-        await args.writeSlice(buffer.subarray(0, bytesRead).toString('base64'), offset)
+        await args.writeSlice(buffer.subarray(0, bytesRead).toString('base64'), offset, sourceMode)
         offset += bytesRead
       }
     }
@@ -181,7 +190,8 @@ function isSameFile(a: Stats, b: Stats): boolean {
 async function sendChunk(
   args: RuntimeUploadFileStreamArgs,
   contentBase64: string,
-  append: boolean
+  append: boolean,
+  mode: number
 ): Promise<void> {
   // Why: the renderer's per-chunk calls went through an IPC handler that refuses
   // a manually disconnected environment. The loop lives in main now, so it makes
@@ -198,6 +208,7 @@ async function sendChunk(
       relativePath: args.relativePath,
       contentBase64,
       append,
+      mode,
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
       expectedExecutionHostId: args.expectedExecutionHostId
