@@ -22,7 +22,7 @@ A worker that `scope.startWorker` started and that ends without being stopped is
 
 - **Proof:** the host reads the session as ended in two background passes in a row, about a minute apart. One reading isn't enough, because a chat reads as ended while it is still closing. Any other answer in between starts over, and so does no answer.
 - **How fast:** one to two minutes after the worker ends. Each pass asks about up to 16 workers, so with more it takes longer. A reported worker isn't asked about again.
-- **Closing the tab counts.** The host can't tell a closed chat or terminal from a crash. To end the work, stop the run or close the workstream.
+- **Closing the tab counts.** The host can't tell a closed chat or terminal from a crash. Putting the workspace to sleep counts too, for an agent in a terminal. To end the work, stop the run or close the workstream.
 - **Never reported:** a worker that was stopped, whose lease was released, or whose scope isn't active, and a session that a person registered.
 - **Not noticed:** a chat whose tab is still open, even if its agent crashed or stopped working, because the host reads it as idle. Neither is a worker on another host, or one the host has no launch record of.
 - **Can be wrong:** a terminal whose agent the host doesn't recognize twice in a row counts as ended. A one-off scope closes that terminal before its next worker starts.

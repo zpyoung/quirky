@@ -12,7 +12,7 @@ const PROJECT = 'project:service'
 const PASS_MS = 60_000
 
 type Answer = Awaited<ReturnType<Context['sessions']['inspect']>>
-type State = Answer['state'] | 'unreachable'
+type State = Answer['state'] | 'unreachable' | 'silent'
 
 let db: WorkstreamsDb
 beforeEach(() => {
@@ -34,6 +34,9 @@ async function openScope() {
     const state = states.get(sessionId) ?? 'active'
     if (state === 'unreachable') {
       throw new Error('peer_offline')
+    }
+    if (state === 'silent') {
+      return new Promise(() => {})
     }
     return {
       found: state !== 'missing',
@@ -232,4 +235,25 @@ it('asks about a fixed number of workers per pass, reaches all of them, and forg
   scope.inspected.length = 0
   await scope.pass()
   expect(scope.inspected).toEqual([workers[0]])
+})
+
+it('starts over for workers the host never answers about, and still hears about the others', async () => {
+  const scope = await openScope()
+  const workers: string[] = []
+  for (let index = 0; index < 5; index += 1) {
+    workers.push(await scope.start(`worker-${index}`))
+  }
+  const [last, ...silent] = workers.toReversed()
+  const answerAll = (state: State) => silent.forEach((id) => scope.states.set(id, state))
+  scope.states.set(last!, 'ended')
+  answerAll('ended')
+  await scope.pass()
+  answerAll('silent')
+  const pass = scope.pass()
+  await vi.advanceTimersByTimeAsync(5_000)
+  await pass
+  expect(scope.endings()).toMatchObject([{ sessionId: last }])
+  answerAll('ended')
+  await scope.pass()
+  expect(scope.endings()).toHaveLength(1)
 })

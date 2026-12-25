@@ -1,5 +1,4 @@
 import type { Context } from '@quirky/plugin-sdk'
-import { readInBatches } from '../domain/workstream-progress'
 import { withinSyncDeadline } from '../domain/workstream-sync-deadline'
 import type { WorkstreamRecord, WorkstreamSessionRecord } from '../domain/workstream-types'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
@@ -135,17 +134,20 @@ export async function recordEndedScopeWorkers(
   workers: readonly ScopeWorker[],
   deadline: number
 ): Promise<void> {
-  await readInBatches(workers, async (worker) => {
-    if (Date.now() >= deadline) {
-      return
-    }
-    const { projectKey, sessionId, suspectedAt } = worker
-    const answer = await withinSyncDeadline(deadline, () =>
-      sessions.inspect({ projectKey, sessionId })
-    ).catch(() => null)
-    const hasEnded = answer?.found === true && answer.state === 'ended'
-    if (hasEnded || suspectedAt !== null) {
-      settleCheck(db, worker, hasEnded, Date.now())
-    }
-  })
+  if (Date.now() >= deadline) {
+    return
+  }
+  // all at once, so workers that never answer cannot use up the pass before the others are asked.
+  await Promise.all(
+    workers.map(async (worker) => {
+      const { projectKey, sessionId, suspectedAt } = worker
+      const answer = await withinSyncDeadline(deadline, () =>
+        sessions.inspect({ projectKey, sessionId })
+      ).catch(() => null)
+      const hasEnded = answer?.found === true && answer.state === 'ended'
+      if (hasEnded || suspectedAt !== null) {
+        settleCheck(db, worker, hasEnded, Date.now())
+      }
+    })
+  )
 }
