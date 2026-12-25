@@ -275,6 +275,32 @@ it('tells a declaration, a registration and a production caller apart', async ()
   })
 })
 
+it('proves the caller but no registration when two computed names fit', async () => {
+  const worker = 'plugins/index/src/worker.ts'
+  const loop = (name: string) => `for (const name of ['${name}']) {
+      registry.command(\`provide.\${name}\`, async (_context, input) => input)
+    }
+    `
+  const { trace } = await indexed({
+    ...PLUGIN_WORKSPACE,
+    [worker]: PLUGIN_WORKSPACE[worker]!.replace('for (const', `${loop('other')}for (const`),
+    'plugins/notes/src/launch.ts': sender(
+      (call) => `export function launch(context) { return ${call} }\n`
+    )
+  })
+  const result = await trace({ ...START, version: 1, consumer: 'lab.notes' })
+  const starts = result.steps.filter(({ direction }) => direction === 'start')
+  expect(starts.map(({ status, reason }) => [status, reason])).toEqual([
+    ['ambiguous', 'computed_name'],
+    ['ambiguous', 'computed_name']
+  ])
+  expect(result.evidence).toEqual({
+    declared: 'yes',
+    registered: 'unproven',
+    callers: 'production'
+  })
+})
+
 it('lists every handler of a channel that has two', async () => {
   const { trace } = await indexed({
     ...APP_WORKSPACE,

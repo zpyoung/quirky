@@ -112,7 +112,10 @@ export class UpstreamEdges {
         manifest,
         declaration
       })) {
-        const { status, reason } = route
+        const { reason } = route
+        // The provider still gets the request when only its handler is in doubt.
+        const reaches = reason === 'multiple_handlers' || reason === 'computed_name'
+        const status = reaches && route.status === 'ambiguous' ? 'candidate' : route.status
         const edge = this.sender(endpoint, handler, { status, reason })
         yield {
           ...edge,
