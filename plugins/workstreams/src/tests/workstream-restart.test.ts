@@ -360,6 +360,13 @@ it.each(['active', 'stopped'] as const)(
     const f = await fixture()
     f.ws.status = status
     f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    if (status === 'stopped') {
+      vi.mocked(f.sessions.stop).mockRejectedValueOnce(
+        new Error(
+          'The agent is asleep in a terminal, which Quirky could not close. Close that terminal, then try again.'
+        )
+      )
+    }
     vi.mocked(f.sessions.inspect).mockResolvedValueOnce({
       found: true,
       state: 'ended',
@@ -370,11 +377,14 @@ it.each(['active', 'stopped'] as const)(
     })
     expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
       ok: false,
-      reason: expect.stringContaining('close that terminal and restart again')
+      reason: expect.stringContaining(
+        `"${f.ws.name} · Orchestrator", resumes it. To replace it instead, close that terminal and restart again.`
+      )
     })
     expect(f.sessions.launch).not.toHaveBeenCalled()
 
-    const { revision } = f.db.getWorkstream(f.ws.projectKey, f.ws.id)!
+    const { revision, status: kept } = f.db.getWorkstream(f.ws.projectKey, f.ws.id)!
+    expect(kept).toBe(status)
     expect(
       await f.coordination.restartOrchestrator({ ...f.input, expectedRevision: revision })
     ).toMatchObject({ ok: true, sessionId: 'replacement' })

@@ -49,7 +49,7 @@ An agent asleep in its terminal resumes when you open that terminal, so Workstre
 
 - **Coordinator:** Restart agent starts nothing in an active workstream and says which terminal to open. To replace the coordinator, close that terminal and restart again. In a stopped workstream, Restart agent closes the terminal itself.
 - **Liaison:** a sleeping one is kept when you turn the liaison on again after a start whose answer was lost. Turning the liaison off closes its terminal.
-- **A terminal the host can't find** isn't treated as closed. Turning the liaison off, closing the workstream or restarting then fails and asks you to close it yourself.
+- **A terminal the host can't find or close** isn't treated as closed. Turning the liaison off, closing the workstream or restarting then fails and asks you to close it yourself.
 - **An older host** doesn't say that an agent is asleep, so there it counts as ended.
 
 ## Independent Build & Verification
