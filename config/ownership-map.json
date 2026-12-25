@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "46e79dcf73bd5cf0a31126f2d6d66c32f5e1f034",
+  "sourceRevision": "8cf90301240853f628c138a7a6fcd787b98a7b20",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -127,7 +127,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "2f44842a0434f93ee2d542d051b449eabe4c9e385901b507c0fdfc2d22974e57"
+            "digest": "f1349a3c3a3c60b858dd197ec4dfe35d1c1f62700f4591535f5bb29ed5c150e5"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
