@@ -53,6 +53,11 @@ import {
   NO_STRUCTURED_AGENT_SUBAGENT_ROSTER,
   type StructuredAgentSubagentRoster
 } from './structured-agent-session-subagent-roster'
+import {
+  foldStructuredAgentLatestWorkflow,
+  NO_STRUCTURED_AGENT_WORKFLOW,
+  type StructuredAgentLatestWorkflow
+} from './structured-agent-session-latest-workflow'
 
 /** The last host clock sample: `hostNow - receivedAt` is the client's skew from the host,
  *  which is what lets a client attaching mid-turn anchor its live counter on the real start. */
@@ -92,6 +97,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   /** Every subagent a roster row this client received named, by agent id; not trimmed with
    *  `items`. Absent until a page has been applied. */
   subagentRoster?: StructuredAgentSubagentRoster
+  /** What tells a workflow reader to ask the host again; absent until a page has been applied. */
+  latestWorkflow?: StructuredAgentLatestWorkflow
   /** What the agent published beside its transcript, in the order first published; absent from an
    *  older host. */
   agentData?: readonly AgentDataValue[]
@@ -275,6 +282,11 @@ export function reduceStructuredAgentSession(
     event.batch.items,
     event.batch.removedItemIds
   )
+  const latestWorkflow = foldStructuredAgentLatestWorkflow(
+    state.latestWorkflow ?? NO_STRUCTURED_AGENT_WORKFLOW,
+    event.batch.items,
+    event.batch.removedItemIds
+  )
   const agentData = agentDataAfterFields(state.agentData, event)
   const journalUnchanged =
     liveItems.length === 0 &&
@@ -284,6 +296,7 @@ export function reduceStructuredAgentSession(
     event.batch.cursor.sequence === state.cursor?.sequence &&
     journalUnchanged &&
     subagentRoster === (state.subagentRoster ?? NO_STRUCTURED_AGENT_SUBAGENT_ROSTER) &&
+    latestWorkflow === (state.latestWorkflow ?? NO_STRUCTURED_AGENT_WORKFLOW) &&
     agentData === state.agentData &&
     (event.fence === undefined || event.fence === state.fence) &&
     (event.commands === undefined || event.commands === state.commands) &&
@@ -321,6 +334,7 @@ export function reduceStructuredAgentSession(
     fence: event.fence ?? state.fence,
     items,
     subagentRoster,
+    latestWorkflow,
     ...(agentData ? { agentData } : {}),
     // A trim leaves older items behind the cursor, so paging must stay offered.
     hasOlder: preserveContextHistory
