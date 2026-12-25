@@ -312,6 +312,7 @@ export function validateApi2HostContracts(
     ['sessions.directory', 'sessions'],
     ['sessions.children', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
+    ['ownerApprovals.acknowledge', 'ownerApprovals'],
     ['jobs.waits', 'jobs']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {

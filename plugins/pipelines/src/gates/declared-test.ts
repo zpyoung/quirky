@@ -212,18 +212,3 @@ export function missingTestSummary(
     'Missing locked reproduction test.'
   )
 }
-
-/** A reproduction test runs only in the project that holds it; every other check runs in all of them. */
-export function testMembers(
-  check: string,
-  stageState: StageRunState,
-  members: readonly ScopeMember[]
-): readonly ScopeMember[] {
-  const test =
-    check === 'test-fails-now'
-      ? stageState.declaredTest
-      : check === 'fails-at-base-passes-now'
-        ? stageState.lockedTest
-        : null
-  return test ? members.filter((member) => member.memberKey === test.memberKey) : members
-}

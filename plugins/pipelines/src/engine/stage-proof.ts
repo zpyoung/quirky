@@ -1,0 +1,287 @@
+import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import { assessCheckResult } from '@quirky/plugin-sdk/check-results'
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
+import type { PipelineStage } from '../domain/pipeline-schema'
+import {
+  assessAcceptedProof,
+  bindsMemberContent,
+  cardInputs,
+  changedProofBinding,
+  markMovedApprovals,
+  observedHeads,
+  proofBindings,
+  requiredProofStages,
+  type AcceptedProof,
+  type MemberObservations
+} from '../gates/accepted-proof'
+import { gateCheckExpectation, gateCheckResult } from '../gates/gate-check-result'
+import { gateExpectedMembers } from '../gates/gate-expected-members'
+import type { GateEvaluationSummary, GateExecutionPorts } from '../gates/gate-evaluator'
+import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageDecisionRecord,
+  StageOutputSnapshot
+} from './run-state'
+import type { PipelineRunStore } from './run-store'
+
+/** What a card is bound to, and what it must tell the owner changed. */
+export type StageProofBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone'> & {
+  changes?: string[]
+}
+
+/** `seen` is what the gate itself read; `before` and `after` bracket the check; `noted` is for replay. */
+export type StageObservations = {
+  before: MemberObservations
+  after: MemberObservations
+  seen: MemberObservations
+  noted: readonly MemberObservations[]
+}
+
+/** Any commit Pipelines reads retires the answers given on another, whatever the check's outcome. */
+export function markSeenCommits(run: PipelineRunRecord, observed: StageObservations): boolean {
+  return [observed.before, observed.seen, observed.after, ...observed.noted]
+    .map((reads) => markMovedApprovals(run, observedHeads(reads)))
+    .includes(true)
+}
+
+/** Saves that these commits were seen, for a read that no stage check will commit. */
+export function retireSeenApprovals(
+  runs: PipelineRunStore,
+  projectKey: string,
+  runId: string,
+  reads: MemberObservations,
+  nowIso: string
+): void {
+  const run = runs.getRun(projectKey, runId)
+  // committing during a check would discard its result, and that check reads the commits itself.
+  if (
+    run?.status !== 'running' ||
+    Object.values(run.stages).some((stage) => stage.status === 'checking-gate')
+  ) {
+    return
+  }
+  const expected = run.revision
+  if (markMovedApprovals(run, observedHeads(reads))) {
+    run.revision += 1
+    run.updatedAt = nowIso
+    runs.commitRun(run, expected)
+  }
+}
+
+export async function readMembers(
+  run: PipelineRunRecord,
+  ports: GateExecutionPorts,
+  members: readonly ScopeMember[],
+  known: MemberObservations = new Map()
+): Promise<MemberObservations> {
+  const { readWorkspaceState } = scopeGateExecution(run, ports)
+  const observed = new Map<string, ExecutionSnapshotStateResult>()
+  for (const { memberKey, workspaceId, hostId, kind } of members) {
+    observed.set(
+      memberKey,
+      kind === 'folder'
+        ? { state: 'folder', activeSessions: 0 }
+        : (known.get(memberKey) ??
+            (await readWorkspaceState({ projectKey: run.projectKey, workspaceId, hostId })))
+    )
+  }
+  return observed
+}
+
+/** Runs the stage's gate, reading each workspace around it so a result is bound to what it saw. */
+export async function observeStageProof(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  members: readonly ScopeMember[],
+  gates: GateExecutionPorts,
+  keepsContent: boolean
+): Promise<{
+  evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
+  observed: StageObservations
+}> {
+  const stageState = run.stages[stage.id]!
+  const reviews = stage.gate.kind === 'reviewer'
+  // a review gate reads each workspace itself, so only snapshot checks need a read first.
+  const snapshots = stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
+  const first: MemberObservations = snapshots
+    ? await readMembers(run, gates, gateExpectedMembers(stage, stageState, members))
+    : new Map()
+  const gateReads = new Map<string, ExecutionSnapshotStateResult>()
+  const { evaluation, outputs, noted } = await evaluateObservedStageGate(
+    run,
+    stage,
+    stageState,
+    members,
+    gates,
+    keepsContent,
+    {
+      ...gates,
+      readWorkspaceState: async (query) => {
+        const state = await gates.readWorkspaceState(query)
+        const member = members.find(
+          (m) => m.workspaceId === query.workspaceId && m.hostId === query.hostId
+        )
+        if (member) {
+          gateReads.set(member.memberKey, state)
+        }
+        return state
+      }
+    }
+  )
+  const before = reviews ? gateReads : first
+  const holds = evaluation.outcome === 'passed' || evaluation.outcome === 'needs-approval'
+  // a check that doesn't pass can still show that earlier required proof no longer holds.
+  const reads =
+    requiredProofStages(run, stage).length > 0 ||
+    (holds && evaluation.results.length > 0 && (bindsMemberContent(stage) || stage.handoffApproval))
+  const after = new Map(
+    reads
+      ? // a lone review read is already the last one.
+        await readMembers(run, gates, members, reviews && members.length === 1 ? before : undefined)
+      : []
+  )
+  for (const [memberKey, state] of after) {
+    const gateRead = gateReads.get(memberKey)
+    if (state.state === 'unavailable' && gateRead) {
+      after.set(memberKey, gateRead)
+    }
+  }
+  return { evaluation, outputs, observed: { before, after, seen: gateReads, noted } }
+}
+
+/** A different commit, or a clean tree that turned dirty. An unreadable read proves nothing. */
+function changedDuringCheck(
+  result: MemberGateCheckResult,
+  before: ExecutionSnapshotStateResult | undefined,
+  after: ExecutionSnapshotStateResult | undefined
+): boolean {
+  if (after?.state !== 'git') {
+    return false
+  }
+  // the result names the commit it checked, even when the opening read failed.
+  const checked = result.outcome === 'verified' ? result.inputFingerprint : null
+  if (checked && after.headOid && checked !== after.headOid) {
+    return true
+  }
+  if (before?.state !== 'git') {
+    return false
+  }
+  return (
+    (!!before.headOid && !!after.headOid && before.headOid !== after.headOid) ||
+    (before.dirty === false && after.dirty === true)
+  )
+}
+
+/**
+ * Applies the closing reads to the run about to be committed: voids a result whose workspace changed
+ * while others were checked, binds the rest, and reassesses earlier required proof.
+ */
+export function applyStageProof(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  evaluation: GateEvaluationSummary,
+  observed: StageObservations,
+  members: readonly ScopeMember[],
+  nowIso: string
+): { evaluation: GateEvaluationSummary; proof: StageProofBinding } {
+  const { before, after } = observed
+  markSeenCommits(run, observed)
+  const stageState = run.stages[stage.id]!
+  // each check replaces what the last one said, so an unverified commit never reads as `applies`.
+  delete stageState.applicability
+  if (after.size === 0) {
+    return { evaluation, proof: {} }
+  }
+  const holds = evaluation.outcome === 'passed' || evaluation.outcome === 'needs-approval'
+  let changed = false
+  const results = evaluation.results.map((result) => {
+    if (!holds) {
+      return result
+    }
+    const seen = before.get(result.memberKey)
+    const now = after.get(result.memberKey)
+    if (result.outcome !== 'failed' && changedDuringCheck(result, seen, now)) {
+      changed = true
+      return {
+        ...result,
+        outcome: 'check-error' as const,
+        reason: 'member_changed',
+        diagnostic: 'The workspace changed before the check was accepted; discarded its result.'
+      }
+    }
+    const member = members.find(
+      (m) => m.memberKey === result.memberKey && m.hostId === result.hostId
+    )
+    if (!member || !now || !bindsMemberContent(stage)) {
+      return result
+    }
+    const bindings = proofBindings(run, member.hostId)
+    const checkResult = gateCheckResult({
+      ...bindings,
+      runId: run.runId,
+      stage,
+      stageState,
+      result,
+      observed: { before: seen ?? now, after: now }
+    })
+    // only what passed needs its inputs confirmed; anything else already says it isn't verified.
+    if (result.outcome === 'verified') {
+      const { applicability, reasons } = assessCheckResult(
+        checkResult,
+        gateCheckExpectation({
+          ...bindings,
+          stage,
+          // saved only at the commit, so without it a pass after a failure reads as superseded.
+          stageState: { ...stageState, gateResults: [...stageState.gateResults, result] },
+          authorSessionIds: run.authorSessionIds,
+          member,
+          observed: now
+        })
+      )
+      stageState.applicability = {
+        ...stageState.applicability,
+        [member.memberKey]: { applicability, reasons, at: nowIso }
+      }
+    }
+    return { ...result, checkResult }
+  })
+  if (changed) {
+    delete stageState.applicability
+  }
+  const proofs = assessAcceptedProof(run, stage, members, after)
+  storeProofs(run, proofs, nowIso)
+  const binding = changedProofBinding(proofs)
+  if (changed) {
+    return {
+      evaluation: {
+        ...evaluation,
+        outcome: 'check-error',
+        results,
+        reason: 'A workspace changed while the stage was being checked.'
+      },
+      proof: binding
+    }
+  }
+  return {
+    evaluation: { ...evaluation, results },
+    proof: holds ? { inputs: cardInputs(run, stage, members, after, proofs), ...binding } : binding
+  }
+}
+
+export function storeProofs(
+  run: PipelineRunRecord,
+  proofs: readonly AcceptedProof[],
+  nowIso: string
+): void {
+  for (const { stageId, memberKey, applicability, reasons } of proofs) {
+    const state = run.stages[stageId]!
+    state.applicability = {
+      ...state.applicability,
+      [memberKey]: { applicability, reasons, at: nowIso }
+    }
+  }
+}

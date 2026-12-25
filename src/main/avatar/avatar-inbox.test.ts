@@ -13,11 +13,11 @@ import type {
   FleetEnvironmentSubscriptionCallbacks,
   FleetEnvironmentTransport
 } from '../fork-heimdall/fleet-environment-transport'
-import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
+import { AvatarHold } from './avatar-hold'
+import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
 import { AvatarInbox } from './avatar-inbox'
 import { finishedTurnOfferInput } from './avatar-offer-inputs'
 import { recordedProjectWakes } from './avatar-project-wakes.test-fixture'
-import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -50,27 +50,6 @@ function timers() {
         timer.cancelled = true
         timer.run()
       }
-    }
-  }
-}
-
-function holdPersistence(inbox: AvatarInboxStore) {
-  let lease: AvatarPresenceLease | null = null
-  return {
-    save: (item: InboxItem) => inbox.save(item),
-    get: (id: string) => inbox.get(id),
-    findByHoldKey: (holdKey: string, states: readonly InboxItemState[]) =>
-      inbox.findByHoldKey(holdKey, states),
-    listByState: (states: readonly InboxItemState[]) => inbox.listByState(states),
-    transition: (
-      ids: readonly string[],
-      from: readonly InboxItemState[],
-      change: (item: InboxItem) => InboxItem
-    ) => inbox.transition(ids, from, change),
-    deleteItems: (ids: readonly string[]) => inbox.deleteItems(ids),
-    lease: () => lease,
-    saveLease: (next: AvatarPresenceLease | null) => {
-      lease = next
     }
   }
 }
@@ -185,7 +164,7 @@ async function avatarHost() {
   })
   const hold = new AvatarHold({
     hostId: AVATAR_LOCAL_HOST_ID,
-    persistence: holdPersistence(rig.stores.inbox),
+    persistence: createInboxStoreHoldPersistence(rig.stores.inbox),
     deliver: async () => true,
     hasReceipt: (itemId) => rig.stores.deliveries.receipt(itemId) !== null,
     remote: {

@@ -77,7 +77,7 @@ export function undeliveredAnswers(
     (decision) =>
       decision.state === 'settled' &&
       !delivered.has(decision.decisionId) &&
-      !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? '')
+      (decision.notApplied || !Object.hasOwn(ENDS_THE_STAGE, decision.optionId ?? ''))
   )
 }
 
@@ -237,9 +237,20 @@ export async function gatherStageHandoffItems(args: {
         ]
       : []),
     ...args.steering.flatMap((decision) => {
-      const text =
-        ownerReply(decision) ?? (sendsBack(decision) ? 'The owner sent this stage back.' : null)
-      return text === null ? [] : [textItem(decision.decisionId, 'steering', 'Owner', text)]
+      const reply = ownerReply(decision)
+      const text = reply ?? (sendsBack(decision) ? 'The owner sent this stage back.' : null)
+      return text === null
+        ? []
+        : [
+            textItem(
+              decision.decisionId,
+              'steering',
+              'Owner',
+              decision.notApplied
+                ? `The owner approved this stage before its work changed, so that approval doesn't count. They wrote:\n${text}`
+                : text
+            )
+          ]
     }),
     ...testReferences(run, stage, state, member.memberKey, args.side),
     ...failedChecks(state, member.memberKey),

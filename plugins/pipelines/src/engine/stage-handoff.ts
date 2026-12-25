@@ -130,7 +130,10 @@ export async function createStageHandoff(
       permissions: [run.scopeId, `epoch:${run.scopeEpoch}`],
       approvals: run.definition.stages
         .flatMap(({ id }) => run.stages[id]?.decisions ?? [])
-        .filter(({ optionId }) => optionId === 'approve' || optionId === 'accept')
+        .filter(
+          ({ optionId, notApplied }) =>
+            !notApplied && (optionId === 'approve' || optionId === 'accept')
+        )
         .map(({ decisionId }) => decisionId)
         .slice(-128),
       authors: run.authorSessionIds.slice(-128)

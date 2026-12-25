@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { sha256Hex } from '../store/pipelines-db'
+import { AUTHOR_REPORTED } from '../gates/gate-member-results'
 import type { PipelineRunRecord, StageSessionRole, StageVerdict } from './run-state'
 import type { PipelineRunStore } from './run-store'
 
@@ -65,12 +66,15 @@ export function declaredReporter(
     // Its start was never confirmed. Once it is, the handoff still says a reviewer wrote this.
     return { handoffId: startingHandoff.id, reporter: { unresolved: 'start_not_confirmed' } }
   }
+  if (startingHandoff?.id === declared && startingHandoff.role !== 'check') {
+    return { handoffId: declared, reporter: { unresolved: AUTHOR_REPORTED } }
+  }
   const started = sessions.find(({ handoff }) => handoff?.id === declared)
   if (started) {
     // A reviewer from before report IDs is recorded the way it always was.
     return started.role === 'check'
       ? { handoffId: declared }
-      : { handoffId: declared, reporter: { unresolved: 'handoff_id_of_an_author' } }
+      : { handoffId: declared, reporter: { unresolved: AUTHOR_REPORTED } }
   }
   const isFromAnotherStage = Object.values(run.stages).some((stage) =>
     stage.sessions.some((session) => session.reportKey === key || session.handoff?.id === declared)

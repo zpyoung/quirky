@@ -134,6 +134,13 @@ export class PipelineRunStore {
     return rows.map(hydrateRunRow)
   }
 
+  listRunningRunIds(projectKey: string): string[] {
+    return this.store.db
+      .prepare("SELECT run_id FROM runs WHERE project_key = ? AND status = 'running'")
+      .all(projectKey)
+      .flatMap((row) => (typeof row.run_id === 'string' ? [row.run_id] : []))
+  }
+
   /** Lists terminal runs whose scope release has not been acknowledged. */
   listPendingFinalizations(projectKey: string): PipelineRunRecord[] {
     const rows = this.store.db

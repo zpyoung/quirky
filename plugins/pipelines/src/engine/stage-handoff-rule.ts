@@ -35,6 +35,7 @@ export function wasLost(state: StageRunState, session: StageSessionBinding): boo
     !state.decisions.some(
       (decision) =>
         isAboutTheWork(decision) &&
+        !decision.notApplied &&
         decision.sessionsWhenSettled === state.sessions.indexOf(session) + 1
     )
   )
@@ -61,6 +62,7 @@ export function stageHandoffRule(
     result.memberKey === memberKey &&
     result.outcome === 'failed' &&
     result.reason !== 'missing_verdict' &&
+    result.reason !== 'reviewed_on_dirty_tree' &&
     result.inputFingerprint
       ? [result.inputFingerprint]
       : []

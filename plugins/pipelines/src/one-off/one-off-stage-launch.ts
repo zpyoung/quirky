@@ -9,9 +9,6 @@ import type {
   StageRunState,
   StageSessionRole
 } from '../engine/run-state'
-import type { PipelineRunStore } from '../engine/run-store'
-import type { WorkstreamsScopePort } from '../engine/scope-port'
-import { sendStageFiling } from '../engine/stage-decision-filing'
 import { undeliveredAnswers } from '../engine/stage-handoff-items'
 import { nextStageSession } from '../engine/stage-handoff-rule'
 import {
@@ -152,7 +149,10 @@ export function oneOffStageBrief(
     stageId: stage.id,
     handoffId: HIDDEN_REPORT_ID,
     status: 'pass or fail',
-    summary: 'What you found, in a sentence or two.'
+    summary: 'What you found, in a sentence or two.',
+    ...(run.oneOff?.workspaceId.startsWith('worktree:')
+      ? { reviewedCommit: 'the full ID of the commit you reviewed' }
+      : {})
   })
   const parts = [
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
@@ -313,59 +313,5 @@ export async function launchOneOffStageAgent(
       }
     }
     return { status: 'unknown' }
-  }
-}
-
-/**
- * Starts the agent each running one-off run's current stage is waiting for, after an approval or
- * a hand-over moved it on. Runs from the background tick only, because starting the next agent
- * ends the earlier one, which may be the caller of a tool request. A saved question is sent again
- * first, since a stage waiting on it may have no agent left to retry.
- */
-export async function startWaitingOneOffStageAgents(
-  projectKey: string,
-  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
-  deadline: number
-): Promise<void> {
-  for (const run of deps.runs.listActiveOneOffs(projectKey)) {
-    if (Date.now() >= deadline) {
-      return
-    }
-    const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
-    if (!stage) {
-      continue
-    }
-    const filing = run.stages[stage.id]?.filing
-    if (filing) {
-      const nowIso = new Date().toISOString()
-      await sendStageFiling(deps.runs, deps.scope, run, stage, filing, nowIso).catch(
-        (error: unknown) => {
-          console.error('Could not send the saved one-off stage question', run.runId, error)
-        }
-      )
-      continue
-    }
-    if (!oneOffStageAgentRole(run, stage)) {
-      continue
-    }
-    const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
-      console.error('Could not read the one-off scope', run.runId, error)
-      return null
-    })
-    const memberKey = fetched?.found ? fetched.snapshot.members[0]?.memberKey : undefined
-    // the stage may have moved meanwhile, and a launch now would discard a check that has started.
-    const latest = deps.runs.getRun(projectKey, run.runId)
-    if (!memberKey || !latest) {
-      continue
-    }
-    const launch = await launchOneOffStageAgent(deps.engine, latest, memberKey)
-    if (launch.status === 'refused') {
-      console.error(
-        'Could not start the next one-off stage agent',
-        run.runId,
-        stage.id,
-        launch.reason
-      )
-    }
   }
 }

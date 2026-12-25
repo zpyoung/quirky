@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { withoutReportIds } from './engine/reviewer-report-id'
+import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
 import {
   DEFINITION_CHANGE_TOOLS,
@@ -179,6 +180,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description: 'Only this workspace of the workstream. Leave out to cover all of them.'
         },
+        reviewedCommit: {
+          type: 'string',
+          description:
+            'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
+        },
         handoffId: {
           type: 'string',
           description: 'The handoffId your instructions gave you, if any.'
@@ -258,7 +264,14 @@ export async function dispatchPipelineTools(
       case 'runs_get':
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
-        return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+        const runId = z.string().parse(args.runId)
+        return {
+          ok: true,
+          value: withStageCompletions(
+            history.getRunDetail(projectKey, runId),
+            opened.runs.getRun(projectKey, runId)
+          )
+        }
       case 'runs_apply': {
         const input = z
           .strictObject({
@@ -315,6 +328,10 @@ export async function dispatchPipelineTools(
             summary: z.string().min(1),
             findings: z.array(reportedFindingSchema).optional(),
             memberKey: z.string().min(1).optional(),
+            reviewedCommit: z
+              .string()
+              .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+              .optional(),
             handoffId: z.string().min(1).optional()
           })
           .parse({ ...withoutReportIds(args), handoffId: args.handoffId })
@@ -330,6 +347,7 @@ export async function dispatchPipelineTools(
             summary: input.summary,
             findingKeys: input.findings,
             memberKey: input.memberKey,
+            reviewedCommit: input.reviewedCommit,
             handoffId: input.handoffId
           })
         }
