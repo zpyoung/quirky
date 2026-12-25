@@ -5,7 +5,11 @@ import {
   type TurnChangesReview
 } from '../../../src/shared/turn-changes-review'
 
-export type MobileTurnChanges = { files: TurnChangesFile[]; review: TurnChangesReview }
+export type MobileTurnChanges = {
+  turnId: string
+  files: TurnChangesFile[]
+  review: TurnChangesReview
+}
 
 // an unchanged journal item keeps its object, so its row's memo holds
 const heldChanges = new WeakMap<AgentJournalRenderItem, MobileTurnChanges | null>()
@@ -17,7 +21,10 @@ function readTurnChanges(item: AgentJournalRenderItem): MobileTurnChanges | null
   }
   const { body } = item
   const review = body.kind === 'turn-changes' ? readTurnChangesReview(body.review) : undefined
-  const changes = body.kind === 'turn-changes' && review ? { files: body.files, review } : null
+  const changes =
+    body.kind === 'turn-changes' && review
+      ? { turnId: body.turnId, files: body.files, review }
+      : null
   heldChanges.set(item, changes)
   return changes
 }

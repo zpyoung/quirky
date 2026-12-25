@@ -3,6 +3,7 @@ import type { AgentSessionQueuedMessage } from '../../../../src/shared/agent-ses
 import type { StructuredAgentSessionState } from '../../../../src/shared/structured-agent-session-reducer'
 import { viewReplyDelivery } from '../../../../src/shared/view-spec/view-reply-delivery'
 import type { MobileStructuredAgentSessionArgs } from '../mobile-structured-agent-session-contract'
+import { mobileTurnUndoCaller } from '../turn-undo/mobile-turn-undo-caller'
 import { mobileDecisionAnswerer } from './mobile-decision-answerer'
 import type { MobileDecisionHost } from './mobile-decision-host-context'
 
@@ -28,6 +29,13 @@ export function useMobileDecisionHost(
         : null,
     [client, fence, live, sessionId]
   )
+  const turnUndo = useMemo(
+    () =>
+      live && client && sessionId && fence !== null
+        ? mobileTurnUndoCaller(client, sessionId, fence)
+        : null,
+    [client, fence, live, sessionId]
+  )
   return useMemo(
     () =>
       sessionId === null
@@ -39,8 +47,9 @@ export function useMobileDecisionHost(
               support,
               answer,
               delivery: (messageId) => viewReplyDelivery(messageId, { submissions, cards })
-            }
+            },
+            turnUndo
           },
-    [answer, cards, hostKey, sessionId, submissions, support]
+    [answer, cards, hostKey, sessionId, submissions, support, turnUndo]
   )
 }
