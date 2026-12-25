@@ -41,6 +41,8 @@ import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSsh
 import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWindowStatePublisher'
 import { installActiveWorktreeRemovalSuccessor } from './lib/active-worktree-removal-successor'
 import { openPluginPanelFromHost } from './lib/ensure-plugin-tab'
+import { revealWorkspaceSurface } from './lib/workspace-surface-reveal'
+import { useAppStore } from './store'
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
@@ -69,6 +71,15 @@ function App(): React.JSX.Element {
       window.api?.plugins?.onOpenPanel?.(({ pluginKey, panelId }) =>
         openPluginPanelFromHost(pluginKey, panelId)
       ),
+    []
+  )
+  useEffect(
+    () =>
+      window.api?.plugins?.onRevealFolder?.(({ worktreeId, path }) => {
+        const store = useAppStore.getState()
+        revealWorkspaceSurface(store, worktreeId)
+        store.revealInExplorer(worktreeId, path)
+      }),
     []
   )
 

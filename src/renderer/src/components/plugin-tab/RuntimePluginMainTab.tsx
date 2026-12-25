@@ -93,9 +93,11 @@ function createPluginPanelConnection(environmentId: string) {
 
 export function RuntimePluginMainTab({
   tabKey,
+  tabId,
   hostId
 }: {
   tabKey: string
+  tabId: string
   hostId?: ExecutionHostId
 }) {
   const host = parseExecutionHostId(hostId)
@@ -209,7 +211,9 @@ export function RuntimePluginMainTab({
   }, [attempt, catalogKey, connection, environmentId, pluginKey])
 
   if (state === 'ready' && panel && connection) {
-    return <PluginPanelSurface tabKey={tabKey} panel={panel} client={connection.client} />
+    return (
+      <PluginPanelSurface tabKey={tabKey} tabId={tabId} panel={panel} client={connection.client} />
+    )
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm text-muted-foreground">

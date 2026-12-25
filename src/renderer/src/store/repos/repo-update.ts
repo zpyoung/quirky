@@ -173,6 +173,8 @@ export function createRepoUpdateActions(
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
+                addTags: _addTags,
+                removeTags: _removeTags,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }

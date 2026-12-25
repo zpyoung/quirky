@@ -1,6 +1,17 @@
 import { LedgerError } from '../../../shared/ledger'
 
-export type AgentSessionViewErrorCode = 'invalid-spec' | 'not-found' | 'closed' | 'session-refused'
+export type AgentSessionViewErrorCode =
+  | 'invalid-spec'
+  | 'not-found'
+  | 'closed'
+  | 'answered'
+  | 'not-interactive'
+  | 'version-required'
+  | 'stale-version'
+  | 'spec-unavailable'
+  | 'operation-conflict'
+  | 'operation-unknown'
+  | 'session-refused'
 
 /**
  * A refusal of an `agentSession.view.*` call. It extends `LedgerError` because that is the one

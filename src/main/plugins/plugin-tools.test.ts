@@ -650,6 +650,21 @@ it('publishes only dedicated main-panel shortcuts without adding a worker entry 
   ]) {
     expect(pluginManifestSchema.safeParse({ ...contextual, ...overrides }).success).toBe(false)
   }
+  const ranged = {
+    ...contextual,
+    requires: { ...contextual.requires, 'editorLocation.range': 1 },
+    contributes: {
+      ...contextual.contributes,
+      commands: [...notebook.contributes.commands, { ...shortcut, selection: 'editorRange' }]
+    }
+  }
+  expect(pluginManifestSchema.safeParse(ranged).success).toBe(true)
+  for (const overrides of [
+    { requires: contextual.requires },
+    { contributes: contextual.contributes }
+  ]) {
+    expect(pluginManifestSchema.safeParse({ ...ranged, ...overrides }).success).toBe(false)
+  }
   const notes = { ...plugin, manifest: pluginManifestSchema.parse(definition) }
   const registry = new PluginCommandRegistry()
   registry.reconcile([notes], () => true)

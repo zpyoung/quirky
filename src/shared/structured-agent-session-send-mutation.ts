@@ -46,10 +46,10 @@ export function agentSessionSendFields(
   return { body: agentSessionMessagePayload(send.body), ...agentSessionSendControlFields(send) }
 }
 
-/** What every send fingerprint covers: the message without its sender, which never reaches the
- *  provider, so its echo still matches. A body with no sender hashes exactly as it always has. */
+/** What every send fingerprint covers: the message without its sender or the view it answers, which
+ *  never reach the provider, so its echo still matches. A body with neither hashes as it always has. */
 export function agentSessionMessagePayload(body: AgentJournalMessageItem): AgentJournalMessageItem {
-  const { from: _sender, ...payload } = body
+  const { from: _sender, answersView: _view, ...payload } = body
   return payload
 }
 
