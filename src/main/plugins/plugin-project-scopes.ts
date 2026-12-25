@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 
 export type ProjectIdentities = Omit<
   PluginProjectCatalog,
@@ -113,6 +114,26 @@ export function approvedCatalog(
       .map(({ id, name, parentGroupId }) => ({ id, name, parentGroupId })),
     detached: approved.filter((key) => !live.has(key))
   }
+}
+
+/** The one project a worktree or folder workspace belongs to, or null when that isn't certain. */
+export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities): string | null {
+  const key = parseWorkspaceKey(workspace)
+  const id = key?.type === 'folder' ? key.folderWorkspaceId : (key?.worktreeId ?? workspace)
+  const folders = key?.type === 'worktree' ? [] : catalog.folders.filter((f) => f.id === id)
+  const trees = key?.type === 'folder' ? [] : catalog.worktrees.filter((w) => w.id === id)
+  if (trees.length + folders.length !== 1) {
+    return null
+  }
+  const tree = trees[0]
+  if (!tree) {
+    return `folder:${id}`
+  }
+  // Resolve ambiguity against all projects before filtering by the caller's grants.
+  const owners = catalog.projects.filter(
+    (p) => (!tree.projectId || tree.projectId === p.id) && p.sourceRepoIds.includes(tree.repoId)
+  )
+  return owners.length === 1 ? `project:${owners[0]!.id}` : null
 }
 
 /** Throws unless the approved catalog says this workspace belongs to this project. */

@@ -837,7 +837,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -860,6 +861,46 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `fields` lists every field path a version may carry. Arrays have no path of their own, so
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
+
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+Without a `paired` version, the device gets `no_paired_version` and no data. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
 
 #### Saving a reference
 

@@ -7,7 +7,7 @@ import {
   type GenericHostPorts
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
-import { PluginLiveResourceLeases } from './plugin-live-resource-leases'
+import { PluginLiveResourceHost } from './plugin-live-resource-host'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -58,7 +58,7 @@ export class PluginWorkflows {
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
   private readonly sources: PluginSourceSnapshots
-  private readonly liveResources: PluginLiveResourceLeases
+  readonly liveResources: PluginLiveResourceHost
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -80,12 +80,15 @@ export class PluginWorkflows {
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
-    this.liveResources = new PluginLiveResourceLeases({
-      find: (key) => this.active.get(key)?.plugin,
-      approved,
-      ensure,
-      projectGrants: genericHostPorts?.projectGrants
-    })
+    this.liveResources = new PluginLiveResourceHost(
+      {
+        find: (key) => this.active.get(key)?.plugin,
+        approved,
+        ensure,
+        projectGrants: genericHostPorts?.projectGrants
+      },
+      catalog
+    )
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -325,7 +328,7 @@ export class PluginWorkflows {
         case 'liveResources.next':
         case 'liveResources.release':
         case 'liveResources.changed':
-          return this.liveResources.dispatch(active.plugin, method, input, {
+          return this.liveResources.leases.dispatch(active.plugin, method, input, {
             check,
             caller: scope?.caller
           })
