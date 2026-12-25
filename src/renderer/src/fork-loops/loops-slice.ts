@@ -1,8 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import type { LoopDraftWindowTarget } from '../../../shared/plugins/loop-draft-window-target'
 import type { AppState } from '../store/types'
 
-export type LoopSetupDialogState = { open: boolean; worktreeId?: string; groupId?: string }
+/** What a plugin filled New loop in with. The person can change any of it before they start it. */
+export type LoopSetupPrefill = Omit<LoopDraftWindowTarget, 'worktreeId'>
+type LoopSetupTarget = { worktreeId?: string; groupId?: string; draft?: LoopSetupPrefill }
+export type LoopSetupDialogState = LoopSetupTarget & { open: boolean }
 export type LoopCloseConfirm = {
   loopId: string
   loopName?: string
@@ -19,7 +23,7 @@ export type LoopsSlice = {
   loopCloseConfirm: LoopCloseConfirm | null
   hydrateLoops: () => Promise<void>
   applyLoopSnapshot: (snapshot: LoopSnapshot) => void
-  openLoopSetup: (target: { worktreeId?: string; groupId?: string }) => void
+  openLoopSetup: (target: LoopSetupTarget) => void
   closeLoopSetup: () => void
   requestLoopCloseConfirm: (confirm: LoopCloseConfirm) => void
   /** Clears the pending confirmation and runs its `onDone` once; a second call is a no-op. */
@@ -132,8 +136,7 @@ export const createLoopsSlice: StateCreator<AppState, [], [], LoopsSlice> = (set
         }
       })
     },
-    openLoopSetup: ({ worktreeId, groupId }) =>
-      set({ loopSetupDialog: { open: true, worktreeId, groupId } }),
+    openLoopSetup: (target) => set({ loopSetupDialog: { ...target, open: true } }),
     closeLoopSetup: () => set({ loopSetupDialog: { open: false } }),
     requestLoopCloseConfirm: (confirm) => set({ loopCloseConfirm: confirm }),
     resolveLoopCloseConfirm: () => {

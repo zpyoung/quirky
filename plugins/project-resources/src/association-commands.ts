@@ -9,6 +9,7 @@ import {
   workstreamTarget
 } from './association-target'
 import { openOrigin } from './captured-origin'
+import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import {
   expectedRevision,
@@ -19,8 +20,7 @@ import {
   preparedWriteCommand,
   projectKey,
   writeCommand,
-  type Command,
-  type Stores
+  type Command
 } from './scoped-command'
 import { localNoteSchema, purposeSchema, refuseCredentials } from './user-text'
 

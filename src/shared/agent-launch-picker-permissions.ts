@@ -1,8 +1,20 @@
 import { agentChatPermissionModes, offeredChatPermissionModes } from './agent-chat-permission-mode'
 import { removeAgentArgOption } from './agent-session-option-agent-args'
 import { quoteStartupArg, tokenizeStartupCommand } from './tui-agent-startup-shell'
-import { tuiAgentArgsBypassPermissions } from './tui-agent-launch-defaults'
-import { AUTO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
+import {
+  resolveTuiAgentLaunchArgs,
+  resolveTuiAgentLaunchEnv,
+  tuiAgentArgsBypassPermissions
+} from './tui-agent-launch-defaults'
+import {
+  AUTO_TUI_AGENT_ARGS,
+  hasConfigurableTuiAgentPermissions,
+  resolveTuiAgentPermissionMode,
+  YOLO_TUI_AGENT_ARGS,
+  YOLO_TUI_AGENT_ENV
+} from './tui-agent-permissions'
+import type { GlobalSettings } from './global-settings-types'
+import type { SessionStart } from './plugins/session-operations'
 import type { TuiAgent } from './tui-agent'
 import type { StructuredAgentId } from './agent-session-provider-handle'
 
@@ -67,6 +79,94 @@ export function terminalLaunchPermissionMode(agent: TuiAgent, args: string): str
     }
   }
   return 'ask'
+}
+
+const CLAUDE_FLAG_MODES = new Map<string | undefined, 'plan' | 'accept-edits' | 'auto'>([
+  ['plan', 'plan'],
+  ['acceptEdits', 'accept-edits'],
+  ['auto', 'auto']
+])
+
+/** The mode a Claude command line's own flag names, or null when it names none of these. */
+function claudePermissionFlag(
+  commandLine: string
+): 'plan' | 'accept-edits' | 'auto' | 'full-access' | null {
+  const parsed = tokenizeStartupCommand(commandLine)
+  const values: (string | undefined)[] = []
+  removeAgentArgOption('claude', parsed.ok ? parsed.tokens : [], ['--permission-mode'], (value) => {
+    values.push(value)
+    return true
+  })
+  // Claude runs with the last one, but a bypass anywhere is never reported as less.
+  return values.includes('bypassPermissions')
+    ? 'full-access'
+    : (CLAUDE_FLAG_MODES.get(values.at(-1)) ?? null)
+}
+
+/** The same, or null when the arguments say anything else as well. */
+function onlyClaudePermissionFlag(args: string): ReturnType<typeof claudePermissionFlag> {
+  const parsed = tokenizeStartupCommand(args)
+  return parsed.ok && removeLaunchPermissionArgs('claude', parsed.tokens).length === 0
+    ? claudePermissionFlag(args)
+    : null
+}
+
+type TerminalPermissionSettings = Partial<
+  Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'agentCmdOverrides'>
+>
+
+function commandLineBypassesPermissions(agent: TuiAgent, commandLine: string): boolean {
+  return (
+    tuiAgentArgsBypassPermissions(agent, commandLine) ||
+    (isClaude(agent) && claudePermissionFlag(commandLine) === 'full-access')
+  )
+}
+
+/**
+ * What a terminal launch with these settings may really do. `own-settings` when they don't say,
+ * where `terminalLaunchPermissionMode` would guess that the agent asks.
+ */
+export function effectiveTerminalPermission(
+  agent: TuiAgent,
+  settings: TerminalPermissionSettings
+): SessionStart['permissionMode'] {
+  const agentArgs = resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)
+  const agentEnv = resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv)
+  const override = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
+  const bypassEnv = Object.entries(YOLO_TUI_AGENT_ENV[agent] ?? {})
+  if (
+    commandLineBypassesPermissions(agent, agentArgs) ||
+    commandLineBypassesPermissions(agent, override) ||
+    (bypassEnv.length > 0 && bypassEnv.every(([name, value]) => agentEnv[name] === value))
+  ) {
+    return 'full-access'
+  }
+  // Any other option can allow more than the mode says, such as `--allowedTools` or `--settings`.
+  if (override) {
+    return 'own-settings'
+  }
+  const args = agentArgs.trim()
+  if (args) {
+    return args === AUTO_TUI_AGENT_ARGS[agent]
+      ? 'auto'
+      : (isClaude(agent) && onlyClaudePermissionFlag(args)) || 'own-settings'
+  }
+  return hasConfigurableTuiAgentPermissions(agent) &&
+    resolveTuiAgentPermissionMode({ agent, agentArgs, agentEnv }) === 'manual'
+    ? 'ask'
+    : 'own-settings'
+}
+
+/** Whether a terminal launch can be made to plan only, whatever these settings allow otherwise. */
+export function canPlanInTerminal(agent: TuiAgent, settings: TerminalPermissionSettings): boolean {
+  const override = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
+  return (
+    launchPermissionChoices(agent, false, true).some(({ value }) => value === 'plan') &&
+    tokenizeStartupCommand(resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)).ok &&
+    tokenizeStartupCommand(override).ok &&
+    // The launch replaces its own flags, never those of a command override.
+    !commandLineBypassesPermissions(agent, override)
+  )
 }
 
 export function applyAgentLaunchPermissionArgs(

@@ -10,6 +10,7 @@ import {
 } from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
+import { loopStartsOwner } from './plugin-loop-starts-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
@@ -34,7 +35,11 @@ import {
   applyPluginProjectGrants
 } from './plugin-enablement'
 import { normalizePluginApprovals } from './plugin-approval-settings'
-import { normalizeProjectGrants, readProjectGrants } from './plugin-project-scopes'
+import {
+  normalizeProjectGrants,
+  normalizeProjectWithdrawals,
+  readProjectGrants
+} from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 
@@ -56,6 +61,8 @@ export function pluginOwnerOptions(
       ...normalizeProjectGrants(store.getSettings().pluginProjectGrants),
       ...environmentProjectGrants
     }),
+    projectWithdrawals: () =>
+      normalizeProjectWithdrawals(store.getSettings().pluginProjectWithdrawals),
     environmentProjectGrants,
     botItems: (plugin, method, input, catalog, call, check) =>
       scopedBotItems(
@@ -93,6 +100,7 @@ export function pluginOwnerOptions(
     }),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    loopStarts: loopStartsOwner(runtime),
     publishResourceViewCard: resourceViewChatCards(async () => {
       await runtime.ensureStructuredAgentSessionHost()
       return getStructuredAgentSessionHost()

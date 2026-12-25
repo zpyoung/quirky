@@ -1,0 +1,228 @@
+-- What version 1.0.0 with store version 8 left on disk. Never edit it to match newer code.
+CREATE TABLE resources (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  identity TEXT NOT NULL,
+  source_json TEXT NOT NULL,
+  user_json TEXT NOT NULL,
+  provenance_json TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL, guidance_json TEXT, pinned_at INTEGER, excerpt TEXT, visibility TEXT NOT NULL DEFAULT 'people', binding_revision INTEGER NOT NULL DEFAULT 1, source_revision TEXT, bound_at INTEGER NOT NULL DEFAULT 0, sighting TEXT, pin_position INTEGER, pin_shelf TEXT,
+  PRIMARY KEY (host_id, project_key, id),
+  UNIQUE (host_id, project_key, identity)
+) STRICT;
+CREATE TABLE receipts (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  request_digest TEXT NOT NULL,
+  subject_id TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, operation_id)
+) STRICT;
+CREATE INDEX resources_listed
+  ON resources(host_id, project_key, pinned_at IS NOT NULL DESC, created_at DESC, id DESC);
+CREATE TABLE collections (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, id),
+  UNIQUE (host_id, project_key, name)
+) STRICT;
+CREATE TABLE memberships (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  collection_id TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  label TEXT,
+  note TEXT,
+  position INTEGER NOT NULL,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, id),
+  UNIQUE (host_id, project_key, collection_id, resource_id),
+  FOREIGN KEY (host_id, project_key, collection_id)
+    REFERENCES collections(host_id, project_key, id) ON DELETE CASCADE,
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX memberships_in_order
+  ON memberships(host_id, project_key, collection_id, position);
+CREATE INDEX memberships_of_resource
+  ON memberships(host_id, project_key, resource_id);
+CREATE TABLE search_index (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  fields_json TEXT NOT NULL,
+  folded TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE TRIGGER resource_text_changed
+AFTER UPDATE OF source_json, user_json, guidance_json ON resources BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.id;
+END;
+CREATE TRIGGER membership_added AFTER INSERT ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.resource_id;
+END;
+CREATE TRIGGER membership_text_changed AFTER UPDATE OF purpose, label, note ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id = NEW.resource_id;
+END;
+CREATE TRIGGER membership_removed AFTER DELETE ON memberships BEGIN
+  DELETE FROM search_index
+  WHERE host_id = OLD.host_id AND project_key = OLD.project_key AND resource_id = OLD.resource_id;
+END;
+CREATE TRIGGER collection_renamed AFTER UPDATE OF name ON collections BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND resource_id IN (
+    SELECT resource_id FROM memberships
+    WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND collection_id = NEW.id);
+END;
+CREATE TABLE associations (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  resource_id TEXT,
+  collection_id TEXT,
+  target_host_id TEXT NOT NULL,
+  target_namespace TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  target_name TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  note TEXT,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, id),
+  CHECK ((resource_id IS NULL) <> (collection_id IS NULL)),
+  UNIQUE (host_id, project_key, resource_id, target_kind, target_id, target_host_id,
+    target_namespace),
+  UNIQUE (host_id, project_key, collection_id, target_kind, target_id, target_host_id,
+    target_namespace),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE,
+  FOREIGN KEY (host_id, project_key, collection_id)
+    REFERENCES collections(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX associations_of_target
+  ON associations(host_id, project_key, target_kind, target_id, created_at, id);
+CREATE VIEW resource_associations AS
+  SELECT host_id, project_key, resource_id, id, NULL AS membership_id, target_host_id, target_kind,
+    target_id, target_name, purpose, note, created_at
+  FROM associations WHERE resource_id IS NOT NULL
+  UNION ALL
+  SELECT m.host_id, m.project_key, m.resource_id, a.id, m.id, a.target_host_id, a.target_kind,
+    a.target_id, a.target_name, a.purpose, a.note, a.created_at
+  FROM associations a JOIN memberships m ON m.host_id = a.host_id
+    AND m.project_key = a.project_key AND m.collection_id = a.collection_id;
+CREATE TRIGGER association_added AFTER INSERT ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND (
+    resource_id = NEW.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = NEW.host_id
+        AND project_key = NEW.project_key AND collection_id = NEW.collection_id));
+END;
+CREATE TRIGGER association_text_changed
+AFTER UPDATE OF target_name, purpose, note ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND (
+    resource_id = NEW.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = NEW.host_id
+        AND project_key = NEW.project_key AND collection_id = NEW.collection_id));
+END;
+CREATE TRIGGER association_removed AFTER DELETE ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = OLD.host_id AND project_key = OLD.project_key AND (
+    resource_id = OLD.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = OLD.host_id
+        AND project_key = OLD.project_key AND collection_id = OLD.collection_id));
+END;
+CREATE TABLE replaced_bindings (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  source_json TEXT NOT NULL,
+  source_revision TEXT,
+  bound_at INTEGER NOT NULL,
+  replaced_at INTEGER NOT NULL,
+  cause TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id, revision),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE TRIGGER replaced_binding_is_final BEFORE UPDATE ON replaced_bindings BEGIN
+  SELECT RAISE(ABORT, 'a replaced binding never changes');
+END;
+CREATE TABLE resource_health (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  state TEXT NOT NULL,
+  reason TEXT,
+  coverage TEXT NOT NULL,
+  observed_revision TEXT,
+  successor_json TEXT,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE TABLE owner_notices (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  notice TEXT NOT NULL,
+  PRIMARY KEY (host_id, project_key, resource_id),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE TABLE provider_failures (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  plugin_key TEXT NOT NULL,
+  failures INTEGER NOT NULL,
+  retry_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, plugin_key)
+) STRICT;
+CREATE INDEX resources_pinned ON resources(host_id, project_key, pin_position)
+  WHERE pin_position IS NOT NULL;
+CREATE TABLE homes (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  last_outcome TEXT,
+  next_step TEXT,
+  note_revision INTEGER NOT NULL DEFAULT 1,
+  note_edited_at INTEGER,
+  pins_revision INTEGER NOT NULL DEFAULT 1,
+  layout_json TEXT,
+  PRIMARY KEY (host_id, project_key)
+) STRICT;
+INSERT INTO resources VALUES ('local', 'project:app', 'res_00000000-0000-4000-8000-00000000000a', 5, '["project-path","docs/plan.md"]', '{"kind":"project-path","identity":"[\"project-path\",\"docs/plan.md\"]","name":"docs/plan.md","path":"docs/plan.md"}', '{"label":"The plan"}', '{"savedFrom":"desktop"}', 3, 1790000000000, 1790000000000, '{"description":"Read before changing CI","assumption":null,"sourceRevision":"abc1234","author":"desktop","editedAt":1790000003000}', 1790000004000, 'We agreed on the July baseline', 'agents', 1, NULL, 1790000000000, NULL, 1, NULL);
+INSERT INTO resources VALUES ('local', 'project:app', 'res_00000000-0000-4000-8000-00000000000b', 5, '["workspace-path","94757c2e38fcba3eda2a0461e903e5cd86283e3c249c8b70a888557e23bcd79c","src"]', '{"kind":"workspace-path","identity":"[\"workspace-path\",\"94757c2e38fcba3eda2a0461e903e5cd86283e3c249c8b70a888557e23bcd79c\",\"src\"]","name":"src","path":"src","workspaceKey":"worktree:repo-app::/work/app"}', '{"label":null}', '{"savedFrom":"desktop"}', 1, 1790000001000, 1790000001000, NULL, 1790000006000, NULL, 'people', 1, NULL, 1790000001000, NULL, 0, NULL);
+INSERT INTO resources VALUES ('local', 'project:app', 'res_00000000-0000-4000-8000-00000000000c', 5, '["external-item","5b41362bc82b7f3d56edc5a306db22105707d01ff4819e26faef9724a2d406c9"]', '{"kind":"external-item","identity":"[\"external-item\",\"5b41362bc82b7f3d56edc5a306db22105707d01ff4819e26faef9724a2d406c9\"]","name":"Budget.numbers","item":"file","handle":"handle-1"}', '{"label":null}', '{"savedFrom":"desktop"}', 1, 1790000001500, 1790000001500, NULL, NULL, NULL, 'people', 1, NULL, 1790000001500, NULL, NULL, NULL);
+INSERT INTO resources VALUES ('local', 'project:app', 'res_00000000-0000-4000-8000-00000000000d', 5, '["record","quirky.issues","decision","QRK-D1"]', '{"kind":"record","identity":"[\"record\",\"quirky.issues\",\"decision\",\"QRK-D1\"]","name":"QRK-D1 · Use SQLite","pluginKey":"quirky.issues","recordType":"decision","recordId":"QRK-D1","recordRevision":"3"}', '{"label":null}', '{"savedFrom":"desktop","capturedFrom":"record"}', 1, 1790000001600, 1790000001600, NULL, NULL, NULL, 'people', 1, '3', 1790000001600, NULL, NULL, NULL);
+INSERT INTO receipts VALUES ('local', 'project:app', 'operation-save-1', '94a7abe21b96843570e13c1717ee4f8bf1ccd62166cbeea542e06de67aa10a41', 'res_00000000-0000-4000-8000-00000000000b', 'saved', 1790000001000);
+INSERT INTO collections VALUES ('local', 'project:app', 'col_00000000-0000-4000-8000-000000000001', 'Costs', 2, 1790000002000, 1790000002000);
+INSERT INTO memberships VALUES ('local', 'project:app', 'mem_00000000-0000-4000-8000-000000000001', 'col_00000000-0000-4000-8000-000000000001', 'res_00000000-0000-4000-8000-00000000000a', 'Why costs rose', NULL, NULL, 0, 1, 1790000002000, 1790000002000);
+INSERT INTO associations VALUES ('local', 'project:app', 'lnk_00000000-0000-4000-8000-000000000001', 1, 'res_00000000-0000-4000-8000-00000000000a', NULL, 'local', 'quirky', 'project', 'project:app', 'App', 'House style', NULL, 1, 1790000005000, 1790000005000);
+INSERT INTO homes VALUES ('local', 'project:app', 'Cutover done', 'Watch errors', 2, 1790000007000, 1, NULL);
+PRAGMA user_version = 8;

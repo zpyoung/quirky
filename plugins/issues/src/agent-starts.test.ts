@@ -48,6 +48,9 @@ function fakeHost() {
     inspect,
     stop: unused,
     setTitle: unused,
+    receipt: unused,
+    draftLoop: unused,
+    loopStart: unused,
     agents: async () => ({ agents: [{ id: 'claude', label: 'Claude', isDefault: true }] }),
     list
   }

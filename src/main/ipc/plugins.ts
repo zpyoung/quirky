@@ -25,6 +25,7 @@ import {
   listPluginProjectChoices,
   normalizePluginConsentSnapshots
 } from '../plugins/plugin-enablement'
+import { projectGrantUpdate } from '../plugins/plugin-project-scopes'
 import { setPluginConsentSnapshotReader } from '../plugins/plugin-list-projection'
 import type { PluginService } from '../plugins/plugin-service'
 import { bindPluginPanelOwnerLifecycle } from '../plugins/plugin-panel-owner-lifecycle'
@@ -317,8 +318,6 @@ export function registerPluginHandlers(
     delete consents[parsed.pluginKey]
     const snapshots = { ...settings.pluginConsentSnapshots }
     delete snapshots[parsed.pluginKey]
-    const pluginProjectGrants = { ...settings.pluginProjectGrants }
-    delete pluginProjectGrants[parsed.pluginKey]
     const disabledPlugins = normalizePluginIdList(settings.disabledPlugins).filter(
       (pluginKey) => pluginKey !== parsed.pluginKey
     )
@@ -326,7 +325,7 @@ export function registerPluginHandlers(
       {
         pluginConsents: consents,
         pluginConsentSnapshots: snapshots,
-        pluginProjectGrants,
+        ...projectGrantUpdate(settings, parsed.pluginKey, []),
         disabledPlugins,
         ...removePluginApprovalSettings(settings, parsed.pluginKey)
       },

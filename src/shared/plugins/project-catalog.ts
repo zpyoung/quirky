@@ -20,7 +20,9 @@ export const projectCatalog = z.strictObject({
   worktrees: z.array(
     z.strictObject({ id: identity, repoId: identity, projectId: identity.nullable() })
   ),
-  detached: z.array(projectScope)
+  detached: z.array(projectScope),
+  /** How often the owner took each project back. Only for plugins that require sessions.reviewedStart. */
+  withdrawals: z.record(projectScope, z.int().nonnegative()).optional()
 })
 
 export type PluginProjectCatalog = z.infer<typeof projectCatalog>

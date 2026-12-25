@@ -273,6 +273,88 @@ test('the packed plugin keeps entries and collections per scope across a restart
   const runGone = { id: savedRun.entry.id, expectedRevision: 1 }
   assert.equal((await call('resources.unlink', scopes[1], runGone)).ok, true)
 
+  const launches = []
+  const withAgents = {
+    ...context(scopes[1]),
+    fileReferences: {
+      inspect: async ({ references }) => ({
+        results: references.map(() => ({ state: 'available', item: 'folder' }))
+      })
+    },
+    sessions: {
+      agents: async () => ({
+        agents: [
+          {
+            id: 'claude',
+            label: 'Claude',
+            isDefault: true,
+            starts: [{ surface: 'chat', permissionMode: 'ask' }]
+          }
+        ]
+      }),
+      launch: async (request) => {
+        launches.push(request)
+        throw new Error('The answer was lost')
+      },
+      receipt: async ({ operationId }) => ({
+        state: 'started',
+        sessionId: `session of ${operationId}`,
+        surface: 'chat',
+        agent: 'claude',
+        startedAt: '2026-01-01T00:00:00.000Z',
+        prompt: 'sent'
+      })
+    }
+  }
+  const [reviewed] = (await call('resources.list', scopes[1])).value.items
+  const starting = {
+    projectKey: scopes[1],
+    target: 'task',
+    goal: 'Follow the plan',
+    workspaceId: scopes[1],
+    agent: 'claude',
+    resources: [{ id: reviewed.id }]
+  }
+  const planned = () => invoke('starts.plan', withAgents, starting)
+  assert.equal((await planned()).code, 'people_only')
+  const share = { id: reviewed.id, expectedRevision: reviewed.revision, visibility: 'agents' }
+  assert.equal((await call('resources.share', scopes[1], share)).ok, true)
+  const { value: start } = await planned()
+  assert.deepEqual([start.state, launches.length], ['draft', 0])
+  const pressed = { projectKey: scopes[1], id: start.id }
+  const sent = await invoke('starts.confirm', withAgents, { ...pressed, digest: start.digest })
+  assert.equal(sent.value.state, 'unknown')
+  const settled = (await invoke('starts.check', withAgents, pressed)).value
+  assert.deepEqual([settled.state, settled.instructions], ['applied', 'sent'])
+  assert.deepEqual(
+    launches.map(({ operationId, prompt }) => [operationId, prompt]),
+    [[`start:${start.digest}`, start.preview.prompt]]
+  )
+  const { value: used } = await invoke('resources.backlinks', context(scopes[1]), {
+    projectKey: scopes[1],
+    id: reviewed.id
+  })
+  assert.deepEqual(
+    used.items.map(({ kind, id }) => [kind, id]),
+    [['session', settled.reference]]
+  )
+  const history = (await call('starts.list', scopes[1])).value.items
+  assert.deepEqual(
+    history.map(({ id, state, canSend }) => [id, state, canSend]),
+    [[start.id, 'applied', false]]
+  )
+  assert.deepEqual(
+    (await call('resources.list', scopes[1])).value.starts.map(({ resourceId: from, id }) => [
+      from,
+      id
+    ]),
+    [[reviewed.id, settled.reference]]
+  )
+  const checked = await invoke('provide.loops.verifyDraft', withAgents, {
+    operationId: `start:${start.digest}`
+  })
+  assert.deepEqual(checked, { ready: false })
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }

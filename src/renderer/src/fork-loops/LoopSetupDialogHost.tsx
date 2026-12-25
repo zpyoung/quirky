@@ -17,6 +17,7 @@ export function LoopSetupDialogHost(): React.JSX.Element | null {
       <LoopSetupDialog
         open
         worktreeId={worktreeId}
+        prefill={dialog.draft}
         onOpenChange={(open) => {
           if (!open) {
             closeLoopSetup()

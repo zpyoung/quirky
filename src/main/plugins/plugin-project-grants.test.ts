@@ -6,7 +6,12 @@ import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { applyPluginProjectGrants } from './plugin-enablement'
 import { pluginOwnerOptions } from './plugin-owner'
-import { currentProjectGrants, normalizeProjectGrants } from './plugin-project-scopes'
+import {
+  currentProjectGrants,
+  normalizeProjectGrants,
+  projectGrantUpdate,
+  withdrawalsOf
+} from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import { authorizeSource } from './plugin-source-identity'
 
@@ -57,6 +62,7 @@ function host(options: { originAfter?: string; approved: boolean }) {
   let origin = 'installed'
   const settings = {
     pluginProjectGrants: { [pluginKey]: ['project:a'] } as Record<string, string[]>,
+    pluginProjectWithdrawals: {} as Record<string, Record<string, number>>,
     pluginConsents: {} as Record<string, string>
   }
   const current = () => approvable(settings.pluginProjectGrants, origin)
@@ -143,6 +149,29 @@ it('carries consent over when the grants are the only change', async () => {
   expect(settings.pluginProjectGrants[pluginKey]).toEqual(['project:b'])
   expect(settings.pluginConsents[pluginKey]).toBe(current().consentFingerprint)
   expect(reconcileActivationState).toHaveBeenCalled()
+})
+
+it('counts each time a project is taken back, so giving it back is a new approval', async () => {
+  const { settings, grant, current } = host({ approved: true })
+  const counts = () => {
+    const plugin = current()
+    const { requires } = plugin.manifest
+    const starting = { ...requires, 'sessions.reviewedStart': 1 as const }
+    const reader = { ...plugin, manifest: { ...plugin.manifest, requires: starting } }
+    return withdrawalsOf(reader, () => settings.pluginProjectWithdrawals)
+  }
+  await grant(['project:a', 'project:b'])
+  expect(counts()).toEqual({ withdrawals: { 'project:a': 0, 'project:b': 0 } })
+  await grant(['project:b'])
+  await grant(['project:a', 'project:b'])
+  expect(counts()).toEqual({ withdrawals: { 'project:a': 1, 'project:b': 0 } })
+
+  // Removing the plugin takes everything back.
+  Object.assign(settings, projectGrantUpdate(settings, pluginKey, []))
+  expect(settings.pluginProjectGrants).toEqual({})
+  await grant(['project:a'])
+  expect(counts()).toEqual({ withdrawals: { 'project:a': 2 } })
+  expect(withdrawalsOf(current(), () => settings.pluginProjectWithdrawals)).toEqual({})
 })
 
 it.each([

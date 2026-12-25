@@ -92,7 +92,7 @@ h1 {
   gap: 0.5rem;
   min-height: 2rem;
 }
-.quirky-panel :is(input:not([type='checkbox']), textarea) {
+.quirky-panel :is(input:not([type='checkbox'], [type='radio']), textarea) {
   width: 100%;
   min-height: 2rem;
   font-size: 0.875rem;
@@ -269,8 +269,9 @@ h1 {
   opacity: 0;
 }
 main.reviewing > :not(#review),
-main.at-home > :not(header, #feedback, #home, #review),
-main.at-home :is(#check-all, #attention) {
+main.at-home > :not(header, #feedback, #home, #start, #review),
+main.starting > :not(header, #feedback, #start, #review),
+main:is(.at-home, .starting) :is(#check-all, #attention) {
   display: none;
 }
 #home,
@@ -282,7 +283,7 @@ main.at-home :is(#check-all, #attention) {
 #home {
   gap: 1rem;
 }
-#home h2 {
+:is(#home, #start) h2 {
   margin: 0;
   font-size: 0.875rem;
   font-weight: 600;
@@ -390,6 +391,99 @@ main.at-home :is(#check-all, #attention) {
 }
 #home.compact :is(.snippet, .kind) {
   display: none;
+}
+/* A long preview can be scrolled, and what became of a press still has to be seen. */
+main.starting #feedback:not(:empty) {
+  position: sticky;
+  top: 0;
+  padding: 0.5rem 0;
+  background: var(--background);
+}
+#start,
+#start > section,
+#start fieldset {
+  display: grid;
+  gap: 0.5rem;
+}
+#start {
+  gap: 1.5rem;
+  overflow-wrap: anywhere;
+}
+#start .form {
+  gap: 1rem;
+  margin: 0;
+}
+#start fieldset {
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#start legend {
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+#start :is(h2, li):focus {
+  outline: none;
+}
+#start :is(h2, li):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+#start :is(h3, p, dl, dd) {
+  margin: 0;
+}
+#start h3 {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+#start ul:not(.choices) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+#start ul:not(.choices) > li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+/* A reason lines up with the name it is about. */
+#start .choice + .hint,
+#start .choice + .choice {
+  margin-inline-start: 1.5rem;
+}
+#start fieldset > .choice + .choice {
+  margin-inline-start: 0;
+}
+#start .choice input {
+  flex: none;
+}
+#start dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: 0.5rem 1rem;
+}
+#start dt {
+  color: var(--muted-foreground);
+}
+#start dd {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+#start button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+@media (max-width: 30rem) {
+  #start dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  #start dd {
+    margin-bottom: 0.5rem;
+  }
 }
 #more,
 #more-results {

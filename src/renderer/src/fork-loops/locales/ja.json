@@ -6,6 +6,7 @@
         "presetQueue": "キュー",
         "presetUntilDone": "完了するまで",
         "errorWholeNumber": "1 以上の整数を入力してください。",
+        "alreadyOpen": "先に、開いているループの設定を完了するか閉じてください。",
         "createFailed": "ループを開始できませんでした。",
         "runningLoopWarning": "このワークスペースではすでにループが実行中です。2 つ目のループは同じファイルを同時に編集します。",
         "name": "名前",

@@ -131,7 +131,8 @@ async function setup() {
     unservedReason: async () => null,
     paneHandle: () => null,
     renameChat: async () => {},
-    stopChat: async () => {}
+    stopChat: async () => {},
+    launchOutcome: async () => ({ status: 'unknown' })
   }
   const owner = sessionsOwner(store, runtime, directory, host)
   const dispatch = (method: string, params: unknown, caller?: RpcCallerIdentity) =>

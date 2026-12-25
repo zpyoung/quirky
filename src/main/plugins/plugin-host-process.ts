@@ -284,7 +284,9 @@ export async function startPluginWorker(
           const tiedToCommand =
             /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation|reviewNotes|approvedRequirements|resourceCatalog|resourceViews)\./.test(
               message.method
-            ) || LIVE_RESOURCE_READS.includes(message.method)
+            ) ||
+            message.method === 'sessions.draftLoop' ||
+            LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
             options.prepare &&

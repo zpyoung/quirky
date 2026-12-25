@@ -92,6 +92,12 @@ to the queue, and a person can resend an unknown message after a hold
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
 
+`sessions.receipt` reads what became of a launch without repeating it. An agent the host stopped
+because its plugin lost access stays on record in `plugin-session-stops.json`
+([receipts](../../src/main/plugins/plugin-session-receipt.ts)). **Test**: "remembers a stopped agent
+across a restart until the operation launches again" in
+[plugin-session-receipt.test.ts](../../src/main/plugins/plugin-session-receipt.test.ts).
+
 ### Issues
 
 |                     |                                                                                                                                                   |
@@ -125,15 +131,52 @@ whose agent isn't confirmed yet. **Read**
 
 ### Workstreams
 
-|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | The Workstreams plugin's records, receipts and scopes                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                                                                                                                                                                                                                                                   |
-| Write order         | For a stage worker: receipt lookup → lease → request noted → earlier stage agent ended → worker limit → launch → session and receipt saved together ([worker start](../../plugins/workstreams/src/providers/scope-worker-start.ts)). For a stopped one-off: agents stopped → claim and scope released → host lease released ([release](../../plugins/workstreams/src/providers/scope-lease-ops.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
-| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), renewed each time the run uses it, and the host's execution lease, which is only in memory and is renewed or taken again before a worker starts or a stage check reads                                                                                                                                                                                                                                 |
-| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, moves a question its liaison can no longer answer in time to you, asks open questions again after a restart, acknowledges each owner answer it has saved and [retries saved agent stops](../../plugins/workstreams/src/providers/scope-worker-stop.ts)                                                                                                                                                         |
-| Observations        | The host's session records and the approval broker's events. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                                                                                                                                                                                           |
-| Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The Workstreams plugin's records, receipts and scopes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Write order         | For a stage worker: receipt lookup → lease → request noted → earlier stage agent ended → worker limit → launch → session and receipt saved together ([worker start](../../plugins/workstreams/src/providers/scope-worker-start.ts)). For a stopped one-off: agents stopped → claim and scope released → host lease released ([release](../../plugins/workstreams/src/providers/scope-lease-ops.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches. One started from saved resources notes its request before it makes the home folder ([resource start](../../plugins/workstreams/src/providers/resource-start-provider.ts)) |
+| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), renewed each time the run uses it, and the host's execution lease, which is only in memory and is renewed or taken again before a worker starts or a stage check reads                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, moves a question its liaison can no longer answer in time to you, asks open questions again after a restart, acknowledges each owner answer it has saved and [retries saved agent stops](../../plugins/workstreams/src/providers/scope-worker-stop.ts)                                                                                                                                                                                                                                                                                                                                    |
+| Observations        | The host's session records and the approval broker's events. The host's answer to a first orchestrator launch is kept as a receipt, even when the Workstream changed meanwhile ([coordinator launch](../../plugins/workstreams/src/domain/coordinator-launch.ts)). Without one, `operations.get` 2 says `unknown`. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                                                                                                                |
+| Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+### Work started from saved resources
+
+|                     |                                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Storage owner       | `starts` in the Project Resources plugin's `project-resources.db` ([start store](../../plugins/project-resources/src/store/start-store.ts))                                                                                    |
+| Stable key          | `start:` and the digest of what the person reviewed. Every retry and every owner uses it                                                                                                                                       |
+| Write order         | Draft → everything checked again → `sending` → one request to the session host, New loop or Workstreams → the outcome and its backlinks in one transaction ([commands](../../plugins/project-resources/src/start-commands.ts)) |
+| Lease or generation | None. A second press joins the first one in the same worker, and the row only changes from the state it was read in. A draft ends when its project was taken back from the plugin, also once it is given again                 |
+| Recovery entry      | `starts.check`, which only asks the owner. A person can send it again once the owner has nothing of it, between one minute and one day after it was sent, while the draft is valid                                             |
+| Observations        | `sessions.receipt`, `sessions.loopStart` or Workstreams' `operations.get` 2                                                                                                                                                    |
+| Terminal states     | `applied`, `refused`, `canceled`. `unknown` stays open until its owner answers                                                                                                                                                 |
+
+A lost answer leaves the start `sending` or `unknown`, never a draft again. **Test**: "is only looked up after its
+answer was lost" in [start-commands.test.ts](../../plugins/project-resources/src/start-commands.test.ts), with the
+owners mocked.
+
+**Fixture**: [resource-start-exits.unit.test.ts](../../tests/e2e/recovery/resource-start-exits.unit.test.ts) runs the
+real owners and counts the agents and "Used in" entries of each start. A task runs in a folder and an investigation in
+a worktree, with the same results:
+
+| Lost before, during or after the launch                | Agents                               | "Used in"                    | What the person reads                                        |
+| ------------------------------------------------------ | ------------------------------------ | ---------------------------- | ------------------------------------------------------------ |
+| Host, worker or reply, before the launch was asked for | 0, then 1 when sent again            | 0, then 1                    | Unknown for a minute, then not started and can be sent again |
+| Host or reply, once the host recorded the launch       | 0                                    | 0                            | Unknown, never offered again                                 |
+| Host or reply, once the agent runs                     | 1                                    | 0, then 1 with late evidence | Unknown until the evidence arrives                           |
+| Host, worker or reply, once the launch was answered    | 1                                    | 1                            | Started                                                      |
+| The command's time limit, during a slow launch         | 1                                    | 1                            | Asked to start, then started                                 |
+| The plugin's worker, during the launch                 | 1, stopped by the host               | 0                            | Started, then stopped                                        |
+| New loop: worker or reply, once it opened              | 0, then 1 when Start loop is pressed | 0, then 1                    | Sent to New loop                                             |
+| New loop: host, once it opened                         | 0                                    | 0                            | As not started, and the old dialog starts nothing            |
+| New loop: host or reply, once its agent runs           | 1                                    | 0                            | Unknown, never offered again                                 |
+| Workstream: worker or reply, once it was created       | 1 coordinator                        | 1                            | Its coordinator started                                      |
+| Workstream: host, while its folder is made             | 0                                    | 0                            | Unknown, never offered again                                 |
+| Workstream: host, once its coordinator runs            | 1 coordinator                        | 1                            | Its coordinator isn't confirmed                              |
+
+Two presses at the same time start one agent for every kind of start.
 
 ### Bots
 
@@ -195,6 +238,12 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 | Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 A queue item goes back to pending instead of done when its agent printed `LOOP_BLOCKED` or `LOOP_DECIDE`.
+
+A loop that a plugin filled in is recorded in `fork-loops/start-drafts.json` right before its agent starts, and
+that record is never removed, so one draft starts at most one agent
+([start drafts](../../src/main/fork-loops/loop-start-drafts.ts)). If the host can't tell whether the loop ran,
+the plugin is told `unknown`. **Test**: "never starts again after a launch that failed" in
+[loop-start-drafts.test.ts](../../src/main/fork-loops/loop-start-drafts.test.ts).
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
@@ -335,7 +384,7 @@ headless server. Structured chats run only on the host that owns them, so SSH is
 
 ## Exit-point matrix
 
-The fixtures run the packaged Issues, Pipelines and Workstreams workers as separate processes against the
+The fixtures run the packaged Issues, Pipelines, Project Resources and Workstreams workers as separate processes against the
 real plugin host, with a temporary profile, a fake clock and a counted agent runtime at the outer edge.
 
 | Exit point             | What has been saved                                  |
@@ -546,6 +595,8 @@ by distinct id. `readAnswerCursor` returns how far Pipelines has read.
   files inside the test process, so a torn write in the operating system isn't covered.
 - **Agent runtime.** Launches and prompts are counted in memory, following the rules of the launch ledger. No
   provider or agent process starts.
+- **New loop.** The loop service, its drafts and their checks are real. No window shows the dialog, and the agent
+  terminal it opens is counted.
 - **Remote owner.** A second host profile called as a paired device. The network between two hosts isn't
   simulated.
 - **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can

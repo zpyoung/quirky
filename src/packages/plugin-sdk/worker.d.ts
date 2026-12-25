@@ -5,7 +5,6 @@ import type {
   ExecutionLeasesContext,
   LanguageNavigationContext,
   OwnerApprovalsContext,
-  SessionsContext,
   SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
@@ -15,6 +14,7 @@ import type { ResourceCatalogContext } from './resource-catalog.js'
 import type { ResourceViewsContext } from './resource-views.js'
 import type { ReviewNotesContext } from './review-notes.js'
 import type { ApprovedRequirementsContext } from './approved-requirements.js'
+import type { SessionsContext } from './sessions.js'
 export type * from './captures.js'
 export type * from './project-activity.js'
 export type * from './chat.js'
@@ -25,6 +25,7 @@ export type * from './resource-catalog.js'
 export type * from './resource-views.js'
 export type * from './review-notes.js'
 export type * from './approved-requirements.js'
+export type * from './sessions.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -94,6 +95,11 @@ export type ProjectCatalog = {
   folders: { id: string; name: string; projectGroupId: string | null }[]
   worktrees: { id: string; repoId: string; projectId: string | null }[]
   detached: string[]
+  /**
+   * How often the owner took each approved project back from this plugin, with
+   * `sessions.reviewedStart@1`. Another number than before means the approval is a new one.
+   */
+  withdrawals?: Record<string, number>
 }
 export type ToolSource = {
   agent: string

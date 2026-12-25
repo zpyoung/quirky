@@ -6,6 +6,7 @@
         "presetQueue": "대기열",
         "presetUntilDone": "완료될 때까지",
         "errorWholeNumber": "1 이상의 정수를 입력하세요.",
+        "alreadyOpen": "먼저 열려 있는 루프 설정을 완료하거나 닫으세요.",
         "createFailed": "루프를 시작할 수 없습니다.",
         "runningLoopWarning": "이 작업 공간에는 이미 실행 중인 루프가 있습니다. 두 번째 루프는 같은 파일을 동시에 수정합니다.",
         "name": "이름",

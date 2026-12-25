@@ -219,7 +219,10 @@ export function createPluginWorkerRuntime(
             setTitle: method('sessions.setTitle'),
             agents: method('sessions.agents'),
             list: method('sessions.list'),
-            send: method('sessions.send')
+            send: method('sessions.send'),
+            receipt: method('sessions.receipt'),
+            draftLoop: method('sessions.draftLoop'),
+            loopStart: method('sessions.loopStart')
           },
           executionLeases: {
             acquire: method('executionLeases.acquire'),

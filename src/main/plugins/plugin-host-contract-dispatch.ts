@@ -29,13 +29,22 @@ import {
   type LanguageNavigationMethod
 } from './plugin-language-navigation'
 import { type ProjectActivityMethod, PluginProjectActivity } from './plugin-project-activity'
-import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type {
+  ProjectGrantsSource,
+  ProjectIdentities,
+  ProjectWithdrawals
+} from './plugin-project-scopes'
 import type { PublishResourceViewCard } from './plugin-resource-views'
 import {
   PluginReviewNotes,
   type ReviewNoteMethod,
   type ReviewNotesPort
 } from './plugin-review-notes'
+import {
+  dispatchReviewedStart,
+  type LoopStartsPort,
+  type ReviewedStartMethod
+} from './plugin-reviewed-starts'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
@@ -77,6 +86,17 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.agents':
     case 'sessions.list':
     case 'sessions.send':
+      return method
+    default:
+      return null
+  }
+}
+
+function asReviewedStartMethod(method: string): ReviewedStartMethod | null {
+  switch (method) {
+    case 'sessions.receipt':
+    case 'sessions.draftLoop':
+    case 'sessions.loopStart':
       return method
     default:
       return null
@@ -190,6 +210,7 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -201,6 +222,7 @@ export type GenericHostPorts = {
   reviewNotes?: ReviewNotesPort
   approvedRequirements?: ApprovedRequirementsPort
   projectGrants?: ProjectGrantsSource
+  projectWithdrawals?: () => ProjectWithdrawals
   audit?: Pick<PluginAuditLog, 'record'>
   publishResourceViewCard?: PublishResourceViewCard
 }
@@ -209,6 +231,8 @@ export type GenericHostContractDeps = {
   catalog?: () => Promise<ProjectIdentities>
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  loopStarts?: LoopStartsPort
+  projectGrants?: ProjectGrantsSource
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
@@ -246,7 +270,8 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'captures.read',
   'captures.confirm',
   'captures.open',
-  'projectActivity.open'
+  'projectActivity.open',
+  'sessions.draftLoop'
 ])
 
 /** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
@@ -256,6 +281,7 @@ export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
+    asReviewedStartMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
@@ -297,8 +323,13 @@ export function dispatchGenericHostContractMethod(
       deps.sessions,
       deps.leases,
       check,
-      deps.authorizeSessionLaunch
+      deps.authorizeSessionLaunch,
+      deps.projectGrants
     )
+  }
+  const startMethod = asReviewedStartMethod(method)
+  if (startMethod) {
+    return dispatchReviewedStart(plugin, startMethod, input, deps, check)
   }
   const leaseMethod = asLeaseMethod(method)
   if (leaseMethod) {

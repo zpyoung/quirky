@@ -24,9 +24,11 @@ import {
   readFreshTerminals,
   readTerminals
 } from './plugin-session-inventory'
+import { PluginSessionReceipts } from './plugin-session-receipt'
 import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
+import { agentStarts, reviewedPermissionOption, startsAsReviewed } from './plugin-session-starts'
 import {
   pluginFolderPath,
   sessionWorkspace,
@@ -90,6 +92,7 @@ export function sessionsOwner(
     z.enum(['pending', 'sent'])
   )
   const launching = new Map<string, Promise<SessionLaunchResult>>()
+  const receipts = new PluginSessionReceipts(profileDirectory, launches, host)
   installPluginSessionCloseGuard(runtime, async () =>
     (await launches.entries()).map(([, row]) => row)
   )
@@ -129,8 +132,10 @@ export function sessionsOwner(
     const prompt = [params.systemPrompt, params.prompt].filter(Boolean).join('\n\n')
     const sessionOptions = {
       ...(params.model ? { model: params.model } : {}),
-      ...(params.effort ? { effort: params.effort } : {})
+      ...(params.effort ? { effort: params.effort } : {}),
+      ...(params.reviewed ? reviewedPermissionOption(params.agent, params.reviewed) : {})
     }
+    const surface = params.reviewed?.surface ?? (params.interactive ? 'terminal' : undefined)
     let cwd: string | undefined
     let selector: string
     if (workspace.kind === 'plugin-folder') {
@@ -157,7 +162,7 @@ export function sessionsOwner(
         presentation: 'background' as const,
         ...(prompt ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
         ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {}),
-        ...(params.interactive ? { surface: 'terminal' as const } : {}),
+        ...(surface ? { surface } : {}),
         ...(cwd ? { cwd } : {})
       }
     }
@@ -192,12 +197,17 @@ export function sessionsOwner(
       }
       return request
     }
-    if (
-      !recorded &&
-      isTuiAgent(params.agent) &&
-      !isTuiAgentEnabled(params.agent, store.getSettings().disabledTuiAgents)
-    ) {
-      return refused('agent_unavailable', `${params.agent} is turned off in Settings.`)
+    if (!recorded && isTuiAgent(params.agent)) {
+      const settings = store.getSettings()
+      if (!isTuiAgentEnabled(params.agent, settings.disabledTuiAgents)) {
+        return refused('agent_unavailable', `${params.agent} is turned off in Settings.`)
+      }
+      if (params.reviewed && !startsAsReviewed(params.agent, params.reviewed, settings)) {
+        return refused(
+          'agent_unavailable',
+          'The permissions this agent starts with changed after they were reviewed.'
+        )
+      }
     }
     const unserved =
       !recorded && request.workspaceKey ? await host.unservedReason(request.workspaceKey) : null
@@ -213,6 +223,7 @@ export function sessionsOwner(
       launchId: `${Date.now()}-${digest(key).slice(0, 32)}`
     }
     if (!recorded) {
+      await receipts.clearStop(key)
       await launches.set(key, row)
     }
     const response = await host.call('agent.launchReplay', {
@@ -304,6 +315,8 @@ export function sessionsOwner(
     openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
 
   return {
+    receipts,
+
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
       const session = row?.session
@@ -396,7 +409,7 @@ export function sessionsOwner(
       return { ok: true }
     },
 
-    async agents(_pluginKey, params, scope) {
+    async agents(_pluginKey, params, scope, withStarts) {
       const requested = params.workspaceId?.replace(/^(worktree|folder):/, '')
       const candidates = [
         ...scope.worktreeIds.map((id) => ({ id, key: id })),
@@ -430,12 +443,20 @@ export function sessionsOwner(
         .filter(isTuiAgent)
         .filter((agent) => isTuiAgentEnabled(agent, settings.disabledTuiAgents))
       const preferred = pickTuiAgent(settings.defaultTuiAgent, detected, settings.disabledTuiAgents)
+      const agents = detected.slice(0, 100).map((id) => ({
+        id,
+        label: TUI_AGENT_DISPLAY_NAMES[id],
+        isDefault: id === preferred
+      }))
       return {
-        agents: detected.slice(0, 100).map((id) => ({
-          id,
-          label: TUI_AGENT_DISPLAY_NAMES[id],
-          isDefault: id === preferred
-        }))
+        agents: withStarts
+          ? await Promise.all(
+              agents.map(async (row) => ({
+                ...row,
+                starts: await agentStarts(host, row.id, workspace, settings)
+              }))
+            )
+          : agents
       }
     },
 
