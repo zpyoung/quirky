@@ -16,7 +16,6 @@ import {
   allowAgent,
   capture,
   closeSettings,
-  expectIdle,
   expectReply,
   linkPlugin,
   openNewChat,
@@ -162,7 +161,8 @@ test.describe('behavior of a turn', () => {
         await card.getByRole('button', { name: 'Add comment', exact: true }).click()
         await card.getByRole('button', { name: 'Send 1 comment to agent', exact: true }).click()
         await expect.poll(() => standIn.prompts().at(-1)).toContain(DRAFT)
-        await expectIdle(chat)
+        // The chat can still look idle just after sending, and the restart needs this turn over.
+        await expectReply(chat, 'Stand-in reply to:')
       })
 
       await test.step('with the analyzer off, the files are still there to review', async () => {
