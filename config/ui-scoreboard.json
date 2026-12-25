@@ -34,6 +34,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-project-knowledge-and-report-setting",
+      "sourceSha": "cd01cb0d1a169cf02652aeb725560ae211812183",
+      "runId": 51838618427,
+      "specs": [
+        "tests/e2e/plugin-agent-knowledge.spec.ts",
+        "tests/e2e/plugin-agent-report.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
