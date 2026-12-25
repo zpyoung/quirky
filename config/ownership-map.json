@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 2,
+  "revision": 3,
   "sourceRevision": "e177eaca4a19a439705275b3f929d29243f55fc4",
   "scope": {
     "project": "zpyoung/quirky",
@@ -187,7 +187,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
