@@ -1,4 +1,4 @@
-import { assessImprove } from './adaptive-assessment'
+import { assessImprove, hasUnreadGuard } from './adaptive-assessment'
 import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_METRIC_ID,
@@ -197,7 +197,7 @@ function improveDisposition({
   progress,
   unmet
 }: ReturnType<typeof assessImprove>): LoopAttemptVerification['disposition'] {
-  if (unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')) {
+  if (hasUnreadGuard(unmet)) {
     return 'unverified'
   }
   if (advanced) {

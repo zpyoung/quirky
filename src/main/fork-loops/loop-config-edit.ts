@@ -1,5 +1,6 @@
 import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
 import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
+import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
 import {
   LoopConfigSchema,
   type LoopConfig,
@@ -12,7 +13,12 @@ export function editedLoopConfig(
   current: LoopConfig,
   { name: _name, ...patch }: LoopEditPatch
 ): LoopConfig {
-  const { adaptive = current.adaptive, checkpoints = current.checkpoints } = patch
+  const {
+    adaptive = current.adaptive,
+    checkpoints = current.checkpoints,
+    handoff = current.handoff,
+    referee = current.referee
+  } = patch
   const {
     budget = adaptive ? current.budget : undefined,
     agents = adaptive ? current.agents : undefined,
@@ -20,6 +26,9 @@ export function editedLoopConfig(
   } = patch
   if (patch.checkpoints && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
+  }
+  if (patch.referee && !adaptive) {
+    throw new LoopStoreError('loop_invalid_transition', REFEREE_NEEDS_OBJECTIVE)
   }
   if (patch.race && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', RACE_NEEDS_ADAPTIVE)
@@ -30,6 +39,8 @@ export function editedLoopConfig(
     adaptive: adaptive ?? undefined,
     checkpoints: (adaptive && checkpoints) || undefined,
     budget: budget ?? undefined,
+    handoff: handoff ?? undefined,
+    referee: (adaptive && referee) || undefined,
     agents: agents ?? undefined,
     race: race ?? undefined
   })

@@ -186,6 +186,30 @@ describe('ObjectiveStore plan patches', () => {
     expect(store.getPlanReport(revision.revisionId)?.assumptions).toHaveLength(1)
   })
 
+  it('refuses another repair that proposes the plan it already has, so it spends the budget', () => {
+    const { revisionId } = ingestAndActivate()
+    const [first, second] = [1, 2].map((repairOrdinal) => {
+      const { id } = store.ingestPlanPatch({
+        watcherId: WATCHER_ID,
+        revisionId,
+        dispatchId: `repair-${repairOrdinal}`,
+        repairOrdinal,
+        report: UPSERT_PATCH,
+        createdAtMs: 500
+      })
+      return store.applyPlanPatch({
+        watcherId: WATCHER_ID,
+        patchId: id,
+        amendedAtMs: 600,
+        frozenTaskKeys: []
+      })
+    })
+
+    expect(first).toMatchObject({ ok: true })
+    expect(second).toMatchObject({ ok: false, reason: 'digest-in-use' })
+    expect(store.getPlanReport(revisionId)?.assumptions).toHaveLength(1)
+  })
+
   it('refuses to apply a patch that would push merged assumptions past the entry limit', () => {
     const revisionReport: PlannerReport = {
       plan: REPORT.plan,

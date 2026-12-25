@@ -1,8 +1,11 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { pipelineDefinitionSchema } from './domain/pipeline-schema'
+import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { stageAdviceSummary } from './engine/stage-referee'
 import { withStageCompletions } from './history/stage-completion'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -177,7 +180,18 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       await syncProjectUsage(context, history, projectKey)
       const run = runs.getRun(projectKey, input.runId)
       const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
-      return detail && { ...detail, launch: oneOffLaunchState(runs, run) }
+      return (
+        detail && {
+          ...detail,
+          launch: oneOffLaunchState(runs, run),
+          handoffs: runs.replay.handoffs(projectKey, input.runId),
+          wait: await readStageWait(createRequestScopePort(context), run),
+          stages: detail.stages.map((stage) => ({
+            ...stage,
+            advice: stageAdviceSummary(run, stage.stageId)
+          }))
+        }
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
@@ -193,6 +207,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.create',
         'definition.saveYaml',
         'definition.saveDefinition',
+        'definition.setHandoff',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
@@ -250,6 +265,15 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary)
+        })
+      case 'definition.setHandoff':
+        return library.saveStageHandoff(projectKey, {
+          id: z.string().parse(p.id),
+          stageId: z.string().parse(p.stageId),
+          side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
+          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
+          actor: caller.subject
         })
       case 'definition.archive':
         return library.archive(projectKey, {

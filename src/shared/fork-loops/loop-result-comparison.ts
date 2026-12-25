@@ -299,8 +299,10 @@ export function compareLoopResults(input: {
   choice: { checkpoint: number; at: number } | null
   /** The checkpoint the loop itself ranks best, so equal results raise no question. */
   best: number | null
+  /** Ranks a result whose files are gone too; `files` then only says which ones to keep first. */
+  ranksLostFiles?: boolean
 }): LoopResultComparison | null {
-  const { adaptive, objective, rows, choice, best } = input
+  const { adaptive, objective, rows, choice, best, ranksLostFiles = false } = input
   const environment =
     rows.findLast(({ measures }) => measures?.environment)?.measures?.environment ?? null
   const rules = resultRules(adaptive, objective, environment)
@@ -321,7 +323,11 @@ export function compareLoopResults(input: {
     const parentSeq = latestSeq(row.parentSeq)
     return checkpointCandidate(
       rules,
-      { ...row, parentSeq: parentSeq === row.seq ? null : parentSeq },
+      {
+        ...row,
+        parentSeq: parentSeq === row.seq ? null : parentSeq,
+        files: ranksLostFiles ? 'kept' : row.files
+      },
       objective
     )
   }

@@ -16,7 +16,7 @@ export function useNeedsYouRecent(): { entries: readonly NeedsYouRecentEntry[]; 
     .map((host) =>
       host.mode === 'no-contact'
         ? `${host.hostKey}:-`
-        : `${host.hostKey}:${host.items.map((item) => `${item.id}@${item.updatedAt}`).join(',')}`
+        : `${host.hostKey}:${host.mode === 'ledger' ? host.endedRevision : ''}:${host.items.map((item) => `${item.id}@${item.updatedAt}`).join(',')}`
     )
     .join('|')
   const [state, setState] = useState<{ entries: readonly NeedsYouRecentEntry[]; loaded: boolean }>({

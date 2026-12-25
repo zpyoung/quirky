@@ -68,22 +68,24 @@ Unknown majors fail admission. Register declared handlers exactly once during
 `prepare(registry)`. The host supplies contexts per invocation after publication.
 Do not keep an invocation context in module state. Optional `dispose()` runs on shutdown.
 
-| Contract       | Operations                                    | Grant and bounds                                                                                                                                    |
-| -------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`     | `registry.command`, `registry.on`             | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                               |
-| `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
-| `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
-| `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
-| `jobs.waits`   | `jobs.wait`, `jobs.signal`                    | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                        |
-| `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
-| `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
-| `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
-| `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
-| `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
-| `search`       | Results in the command palette                | `search:contribute` and a workspace slot with a main panel. Up to 50 items per reply. See [Search results](#search-results).                        |
-| `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
-| `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
-| `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
+| Contract       | Operations                                       | Grant and bounds                                                                                                                                                                         |
+| -------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`     | `registry.command`, `registry.on`                | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                                                                    |
+| `storage`      | `get`, `keys`, `set`                             | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                                                                    |
+| `secrets`      | `get`, `set`, `delete`                           | `secrets` keeps short text sealed by the host's secret store. `set` fails where the system can't seal it, such as on many headless hosts.                                                |
+| `records`      | `get`, `list`, `commit`                          | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin.                                      |
+| `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`      | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                                                                    |
+| `jobs.waits`   | `jobs.wait`, `jobs.signal`                       | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                                                             |
+| `checks`       | `checks.wait`, `checks.control`, `checks.status` | Needs `jobs.waits@1`, `projects@1`, `pullRequests@1` and `invocation@1` with `jobs:own`, `projects:read` and `pullRequests:read`. See [Waiting for a CI check](#waiting-for-a-ci-check). |
+| `agents`       | `completed`, `inspect`, `start`, `message`       | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                                                        |
+| `requests`     | `send`, `verify`                                 | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.                                             |
+| `plugins`      | `call`                                           | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                                                     |
+| `ui.slots`     | Workspace, status and Settings actions           | Declare localized titles, built-in icons, a predicate and a command.                                                                                                                     |
+| `sidebar`      | Desktop workspace links and resource lists       | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                                                                   |
+| `search`       | Results in the command palette                   | `search:contribute` and a workspace slot with a main panel. Up to 50 items per reply. See [Search results](#search-results).                                                             |
+| `services`     | `window.quirky.service.fetch(id, path, init)`    | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                                                          |
+| `agentHarness` | `contributes.agentHarnesses`, no worker calls    | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                                                           |
+| `chatView`     | `contributes.chatViews`, no worker calls         | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                                                      |
 
 These contracts also have major 1. The
 [manifest validator](../../src/shared/plugins/plugin-manifest.ts) enforces what each one needs.
@@ -140,6 +142,65 @@ Name the key after what you await: `operationId` is the operation whose outcome 
 
 Errors: `scope_denied`, `stale_lease`, `occurrence_closed`, `revision_conflict`,
 `unsupported_schema`, `quota_exceeded`, `invalid_expiry` and `payload_too_large`.
+
+### Waiting for a CI check
+
+`checks@1` parks a job until a CI check that already exists finishes on the revision you name. The
+host follows the check, so no worker or agent runs meanwhile, and the wait survives a restart and
+runs on a headless host. The host only reads: it can't start or rerun a workflow, push, or grant a
+repair.
+
+- `ctx.checks.wait({ lease, checkpoint, wait: { projectKey, operationId, occurrence, attempt }, task: { id, generation }, workspaceId, check, revision, runId?, budget: { expiresAt, reads } })`
+  saves the checkpoint and releases the lease, like `jobs.wait`. It returns `waiting`, or
+  `unsupported` with a `reason` and leaves the job yours. Pass `runId` when more than one run on the
+  revision has a check with that name (`check_ambiguous`).
+- `ctx.checks.control({ projectKey, task, state })` tells the host what your controller decided:
+  `active`, `paused`, `over_budget` or `stopped`. While a task is paused or over budget, nothing is
+  read and nothing wakes. `stopped` cancels its waits for good. A higher `generation` takes the task
+  over: earlier waits and wakes are cancelled, and calls from the old one fail with
+  `controller_superseded`. Starting a wait never resumes a paused or stopped task, not even with a
+  higher `generation`. Send `active` first.
+- `ctx.checks.status({ projectKey, operationId, occurrence, attempt })` returns the state, the reason
+  and the saved result, or null for a key the host doesn't know.
+
+The wake carries the signal `checks.result` version 1, which only the host can send to a plugin that
+declares `checks@1`. Its payload is
+`{ task, run, expected, result }`, where the last two are [shared check results](#shared-check-results).
+`expected.grant` is your task and generation. A failed, canceled or skipped check wakes the job too,
+so read `result.status`. A runner failure is `unavailable` with a reason that starts with
+`infrastructure_`.
+
+Before the job starts, the host reads the task state, the workspace and the published branch head
+again. A wait that no longer matches closes with its job cancelled and no wake, and
+`checks.status` gives the reason:
+
+| Reason                                               | Meaning                                              |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `attempt_superseded`                                 | The run was rerun                                    |
+| `published_revision_changed`                         | The remote branch moved, for example by a force-push |
+| `input_changed`, `uncommitted_changes`               | The workspace has another commit or edited files     |
+| `controller_superseded`, `task_stopped`              | A later generation took over, or you stopped it      |
+| `wait_expired`, `read_budget_spent`, `job_cancelled` | The budget ran out, or you cancelled the job         |
+
+A wake repeated after a crash is checked again too. Save a checkpoint before you edit files, commit or
+push, or your own change closes the wait and cancels the job.
+
+If a new version of your plugin drops `checks@1`, the host stops reading runs for it. A wake that is
+already queued is still checked and delivered, and so is a result read in the last 5 minutes. Any other wait
+closes when its budget ends.
+
+If your task needs to hear about a wait that closes, enqueue your own job for `expiresAt` and read
+the status there. A provider outage closes nothing: the wait stays open with the reason
+`provider_unavailable` until its budget ends.
+
+The host has no webhook endpoint, so it reads each run at most every 30 seconds, slower as the wait
+gets longer or the provider fails, and shares one read between every wait on the same run. It
+supports GitHub Actions and GitLab CI in worktrees on the host that runs the plugin. Folders
+(`folder_without_revision`), SSH workspaces (`remote_workspace`), other providers
+(`provider_unsupported`) and checks with no run behind them (`run_unidentified`) are refused. A pull
+request run is identified by its head commit, so a later change to the base branch isn't noticed. The
+published branch is the one the host would push to. If the local branch tracks a branch of another
+name on `origin` or `upstream`, a force-push there isn't noticed.
 
 ### Reading pipeline runs
 
@@ -680,14 +741,14 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                          |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                       |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.  |
-| `hook`       | An answer to a Pi hook that waits for one, such as `context`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it. |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                           |
-| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead.                |
+| Call         | Delivery                                                                                                                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -705,7 +766,7 @@ Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on.
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
 
 `pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
@@ -722,6 +783,26 @@ granted to the chat's project or folder, and the plugin's manifest lists it in b
 and `avatarReadActions`. Quirky takes the project from the chat, never from the extension, and
 checks all of it again on every call. The extension asks what is granted before each message, so a
 change counts from the next one. A tool that isn't a declared read is named but never offered.
+
+#### Questions about code
+
+`language-tools` asks Quirky about TypeScript and JavaScript. It can send four fixed questions, never a
+language server's own messages, and the workspace comes from the chat. Chats use the same servers as
+plugins with [`languageNavigation`](#language-navigation), through leases of their own.
+
+- **`useful`** says whether the workspace has such code. The tools are offered only then.
+- **`before-edit`** keeps, in memory, what a file holds right before the agent's first edit of it, for up to 16 files.
+- **`ask`** answers for a name on a line: `symbol`, `definition`, `references` or `implementations`. The answer has
+  the file's SHA-256 as its `version`, the positions, how many were `omitted` and why it is `partial`.
+- **`check`** lists the compiler errors of up to 8 files, `introduced` apart from `existing`. `compared` says whether
+  the two could be told apart `fully`, `partly` or not at all. An `automatic` one checks nothing in a workspace
+  that is too much for a server.
+
+An answer has at most 100 locations and 24 KiB, which the files of a check share.
+
+An answer is about the text that is in the file when it arrives; an older one is asked again. `unavailable` comes
+with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
+of the process drops the questions under way and gives the servers back.
 
 #### Output a request leaves out
 
@@ -749,12 +830,13 @@ and its code in the plugin's `src/extension/`.
 The `present` module lets the model show one short report in its own chat. Its tool asks Quirky to
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
-the sections with the same nodes as `quirky view`, in the built-in view, plugin views
-and on phones. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
+the sections with the same nodes as `quirky view`, in the built-in view and plugin views. A phone
+shows the summary and says to open the view on desktop. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
 nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
-  the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
+  the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
+  named after the request instead of the call. A `publish` that got no answer
   can be sent again, and `receipt` says whether it arrived.
 - **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
@@ -764,9 +846,21 @@ nothing is written to the workspace.
   `__init__.py` or `[x]`, goes in backticks. Each row keeps the id the model gave it. Unknown values,
   partial or stale evidence and rows left out are said in words, and a comparison with a zero
   baseline or different units gets no percentage.
+- **Kept current.** `progress.v1` takes only a title. Quirky fills it in from its own records of the
+  request: the checks, the work handed to other agents and how the agent's run stands. `benchmark.v1`
+  keeps the agent's numbers, and Quirky keeps the checks it names current. Each request has one card
+  of progress and one for each benchmark title, so showing it again changes it in place. Quirky
+  redraws a card at most twice a second, without a message to the agent, and goes on after a restart.
+  Your next message ends it, and so does turning the module off. `/compact` doesn't, nor does a
+  command that an extension answers without starting the agent, such as `/quirky-tools`, nor
+  Quirky's own request to continue after a restart. An ended card stays as it is, also after a
+  restart. A card you closed stays closed, and only the text above it says how the work ended. A fork
+  of the chat gets a copy that says it ended. Only Quirky writes in a card: `quirky view update` and
+  `patch` refuse one, and `close` works.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
-  says.
+  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused
+  anywhere but in quoted code.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
   question and the ids of the rows shown. The report itself never shows a control for it.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
@@ -1158,8 +1252,9 @@ again when asked. Your lease outlives it.
 `typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
 with Quirky, not the project's own, and never loads language service plugins or runs code from the
 workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
-host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
-`references`, name the project you want.
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If that file leaves the document
+out, the first project it lists in `references` that has it is used, and the answer's
+`configuration` names that one.
 
 `document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
 and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
@@ -1180,9 +1275,10 @@ missing:
 - `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
   linked from outside the workspace.
 - `configuration_errors`: the project file has mistakes.
-- `outside_configuration`: the project file doesn't include the document.
+- `outside_configuration`: neither the project file nor one it refers to includes the document.
 - `overlay_omitted`: a buffer belongs to a file that is left out by design.
-- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `unreadable_source` or `file_limit`: some source couldn't be read, or there are over 20,000 script and
+  JSON files. The document and the project files are read even then.
 - `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
 
 A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
@@ -1470,6 +1566,9 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
+  is waiting for, stop them in order, and share one budget between them. See
+  [Child work](#child-work).
 - `executionLeases@1` (`executionLeases:own`): acquire, update, inspect, and release
   host-enforced workspace boundary and worker-limit leases. The host enforces
   exclusivity, non-expansion, worker caps, TTL expiry, and generation fencing even if
@@ -1685,6 +1784,127 @@ aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above t
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
 
+## Handoffs
+
+`@quirky/plugin-sdk/handoff` decides what a replacement agent session may be given, and pins it in a
+manifest. It calls no host API and is bundled into your plugin, so it needs no contract, grant or
+minimum host. It starts, stores and reads nothing. The engine that owns the work gathers the
+material, launches the session and keeps the manifest. See the
+[types](../../src/packages/plugin-sdk/handoff.d.ts).
+
+### Policies
+
+`resolveHandoffPolicy({ requested, session, host, allowed, rule, recommendation })` turns the policy
+someone asked for into the one that can be honored, with a reason. It can end up passing less than
+was asked for, never more.
+
+| Policy          | Passes, besides the goal, instructions, constraints, scope and the user's steering             |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `continue`      | The same session. One that is lost or can't be reused becomes a `handoff`                      |
+| `handoff`       | Verified failures, test references, artifacts, resources and one bounded summary               |
+| `evidence-only` | Verified failures and test references                                                          |
+| `clean`         | Artifacts and resources                                                                        |
+| `adaptive`      | One of the above: `recommendation` if `allowed` includes it, otherwise the engine's own `rule` |
+
+`host` says what you can really provide. Report `workspace: 'shared'` and `memory: 'unverified'`
+unless something enforces more. The answer lists what is missing in `isolation.gaps`: show it.
+
+### Manifest
+
+`createHandoff(request)` returns `{ status: 'ready', manifest, text }` or
+`{ status: 'paused', reason, subject }`. When it is paused, start nothing. `text` is the only thing to
+give the new session, so every engine passes the same material the same way.
+
+- An item passes only if its `audience` is `worker`, its `kind` is known, its grant is active, and the
+  content held now has the digest that was approved. A transcript has no kind, so it never passes.
+- A required item that can't pass pauses the start, as do a rejected checkpoint, a missing goal, and a
+  limit that is spent or whose spend is unknown.
+- A `verified-failure` needs someone other than its author in `verifiedBy`, and must be about the
+  current `input`. When you can't identify the files, pass `input: null`: such evidence is left out.
+- Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
+  worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
+  than the approved one is `content_changed`.
+- The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
+  was given. `audit` names what was left out, for people, and is not in `text`.
+
+### New attempts, resumes and outside effects
+
+`start: 'new-attempt'` is new reasoning. `'resume'` picks up a suspended task and only works in the same
+session. Either way `allowance` carries what is already spent, and neither grants a permission.
+List each write outside the workspace in `effects`. `assessHandoffOperation(manifest, operation)`
+refuses one that was `applied`, and one that is `unresolved`, because it may have happened. `id` names
+one start: reuse it when you try that start again, so your engine can recognize it.
+
+### Versions and fixtures
+
+The manifest carries `version: 1`, and `policy.revision` rises when the rules change. A request with a
+missing, extra or invalid field is paused as `malformed_request`.
+
+`@quirky/plugin-sdk/handoff-fixtures` exports data-only cases: `HANDOFF_POLICY_FIXTURES`,
+`HANDOFF_FIXTURES`, `HANDOFF_INTERRUPTED_WRITE`, and `HANDOFF_SCENARIO`, whose markers you plant in your
+own stores to check what reaches a worker.
+
+### Current consumers
+
+Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
+([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
+between sessions. Neither has a provider for resources or unresolved effects yet. Advice comes from the
+[progress referee](#progress-referee).
+
+## Progress referee
+
+`@quirky/plugin-sdk/referee` says whether an approach still pays off, and records what your engine did
+about it. It never says whether the goal is met. It calls no host API and is bundled into your plugin,
+so it needs no contract, grant or minimum host. It starts, stops and stores nothing. See the
+[types](../../src/packages/plugin-sdk/referee.d.ts).
+
+### Asking
+
+1. Build a `ProgressInput` from what your own checks observed. Every key is fixed, and output, files and
+   failures travel as digests, so a transcript, a hidden answer or an evaluator's label can't get in.
+   Say `unknown` or `null` for anything you didn't measure. Digest `comparableFailure(output)` for
+   `failure`, so times and line numbers don't make the same failure look new.
+2. `assessProgress(input)` returns the shared rules' recommendation. It is pure.
+   `consultReferee({ input, provider, bounds })` does the same, or asks `provider` within a time and cost
+   limit. A provider that fails, is late, costs too much or answers something else gives a `problem` and
+   no recommendation.
+3. `decideReferee({ consultation, input, policy, host })` returns the record to save **before** you act.
+   `effective` is null unless your engine may act on it, and then `veto` says why.
+4. After the next attempt, `settleRefereeOutcome(record, input)` adds how it went.
+
+A stall needs both: exploration has finished (three measured attempts, or an earlier gain), and at least
+two attempts in a row repeat a failed approach without a real gain. A rewrite whose failures keep
+changing, an outside wait and missing measurements are each named as such and never count as a stall.
+
+| Action                       | Means                                                                |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `continue`                   | Same worker, same approach                                           |
+| `reset`                      | A new session for the same work, through your engine's handoff       |
+| `pivot`, `rotate`, `explore` | Another approach, another worker, or several approaches side by side |
+| `backtrack`                  | Go back to `checkpoint`                                              |
+| `wait`                       | Until `wake`, for at most an hour                                    |
+| `escalate`, `terminate`      | Ask the owner, or stop. Neither says that the goal was met           |
+
+### Rules for an engine
+
+- List only actions you really perform in `host.supported`. The rest become `unsupported_action`.
+- Report a stop, a protected path, an open question, a required check or a hard cap in `host.holds`. Any
+  of them outranks advice. Check them again after a provider answers.
+- `mode: 'advise'` records and changes nothing. `experiment` allows only `continue` and `reset`.
+- Without a recommendation, or with a veto, go on by your own rules and limits.
+- Nothing here completes work or gives back a limit. An unknown spend against a limit blocks a change of
+  course.
+
+`@quirky/plugin-sdk/referee-fixtures` exports data-only cases: `REFEREE_FIXTURES`,
+`REFEREE_REFUSED_INPUTS`, `REFEREE_DECISION_FIXTURES`, and `REFEREE_SCENARIOS`, which you replay through
+your own engine to check that it gives the same explanation as the others.
+
+### Who uses it
+
+Loops ([recovery](../reference/recovery-guarantees.md#progress-advice)) and Pipelines
+([README](../../plugins/pipelines/README.md#progress-advice)), both off unless someone turns them on.
+Neither has a provider: no host contract offers a bounded model call, so both use the shared rules.
+
 ## Effect receipts
 
 `@quirky/plugin-sdk/effect-receipts` is one rule for repeating a side effect: an agent
@@ -1718,6 +1938,105 @@ When the stored and current policies differ, the stricter one wins, and an unkno
 `@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
 cases with their expected decisions. Run them in each consumer. The host applies the rule to
 job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
+
+## Child work
+
+`@quirky/plugin-sdk/child-tasks` is one rule for a run that starts other work: when the run is
+finished, what a cancel reaches, who may spend, and when a workspace is free again. It is a pure
+fold over a plain JSON tree, calls no host API and needs no contract. See the
+[types](../../src/packages/plugin-sdk/child-tasks.d.ts). An engine with its own store applies
+`foldChildTasks(tree, event)` in its own transaction.
+
+With `sessions.children@1` the host keeps the tree for you and reports on the sessions itself:
+
+- `ctx.sessionChildren.record({ projectKey, rootId, event })` saves one step and returns
+  `{ outcome, children }`. A repeated event answers `replayed: true` and changes nothing.
+- `ctx.sessionChildren.read({ projectKey, rootId })` looks at the sessions again and returns the
+  current view.
+
+The host takes these calls only from a plugin that lists the contract in `requires`, and an older
+host refuses that plugin version. Without it, nothing about your sessions or leases changes.
+
+### Order of calls
+
+1. `open` the run with a `policy` and, if children share money or slots, an `allowance`. Its limits
+   and deadline can't change later.
+2. `attach` each child with the operation ID its launch will use. This reserves its budget, its
+   worker slot and, for a writer, its workspace.
+3. `dispatch` it, then call `sessions.launch` with that operation ID, workspace and lease. The host
+   refuses the launch of an attempt that was not dispatched, was cancelled, or names other work.
+4. Send `end` with the result you accepted and `usage` with the session's running total.
+5. `cancel` what is left. The host stops sessions, children before their parents. Send it again
+   until `pendingStops` is empty.
+6. `close` once `completion.status` is `complete` and every child but an observer has stopped.
+
+After a restart, send `resume` with a higher `generation`. Older generations can no longer act.
+To retry a child, attach `attempt + 1` with a new operation ID once the last attempt has a `proof`.
+
+### Three independent choices
+
+| `relation`         | When true                                                          |
+| ------------------ | ------------------------------------------------------------------ |
+| `blocksCompletion` | The run isn't complete until this child has a known result         |
+| `cancelWithParent` | A cancel of the parent reaches it                                  |
+| `sharesBudget`     | It needs a reservation from the run's allowance, as its parents do |
+
+They can't change after `attach`. A child with neither of the first two is a detached observer. It
+can't spend from the allowance, write, start children or cancel anything, and no cancel reaches it.
+Any other child can cancel only work beneath itself.
+
+`providerChildRelation(kind)` maps the work a provider starts inside a session. A `monitor` doesn't
+hold the session open; everything else does, including a kind this version doesn't know. Its cost is
+already in the session's total, so don't reserve it again.
+
+### When a run is complete
+
+| `policy`        | The result is known when                                      |
+| --------------- | ------------------------------------------------------------- |
+| `all-settled`   | Every required child has ended. The worst outcome wins.       |
+| `fail-fast`     | A required child fails or is cancelled, or all have succeeded |
+| `first-settled` | One required child has ended, whatever its outcome            |
+
+After a first result the run is `settling`: it accepts no new children and still owns the others. It
+has to stop those it may cancel and wait for the rest.
+
+`blockers` says what is missing. A child that waits for permission, whose own build still runs,
+whose host can't be reached, or that exited without a result keeps the run open. So does one that is
+seen working or waiting after you sent its `end`: cancel it if you don't need the rest. `unverifiable`
+is never read as finished. `result: 'none'` means that nothing was required, which isn't a success.
+
+`proof` says that an attempt can't write any more: `exited` or `not-sent`. A result is not proof, so
+`heldWorkspaces` can still list a finished child. Only the host can say that a session exited.
+While a plugin with this contract is on, the host also refuses to release or hand over an
+[execution lease](#generic-workspaces-sessions-execution-leases-and-owner-approvals) on a workspace
+where a child of any plugin may still write.
+
+### Budget
+
+Money and slots follow the [shared budget reservations](#shared-budget-reservations). The tree keeps
+that state in `tree.budget`, with one operation for each attempt that shares the budget, and the
+fold sends the events itself. `attach` reserves, `dispatch` dispatches, and a proof releases or
+finishes. Never change `tree.budget` yourself.
+
+- **Not everything is taken yet.** An allowance has cost and concurrency limits and a deadline. It
+  has no parent, hard cap, final-check reserve or limit on active time, iterations or resets. A
+  reservation has `pool: 'work'`. The rest is refused, not ignored. If the run itself spends from
+  another allowance, reserve it there as one `nested-run`.
+- **Only a proof ends a hold.** An attempt keeps its slot until it is proven to have stopped, and its
+  bound until then and until its usage is final. `resume` frees neither.
+- **Seen work counts, whatever was recorded.** An attempt that was never dispatched, or that you
+  reported as `not-sent`, holds its bound and slot again when its session is seen. That can go past a
+  limit, so nothing new is admitted until there is room.
+- **A session counts as new** until `bind` gives its `baselineMicros`. Usage that you read earlier is
+  then counted from that baseline. With a `null` baseline only the rise after the first reading is
+  charged, and the attempt keeps its bound.
+
+A child is `settled` in the view once its cost is final, because children don't measure active time.
+A tree or budget of another version is refused as `unsupported-version` and has no view.
+
+`@quirky/plugin-sdk/child-tasks-fixtures` exports `CHILD_TASK_FIXTURES`: events with their expected
+outcomes and view. Run them in each consumer. The view holds IDs, states, times and amounts, never
+prompts, titles or commands.
 
 ## Shared objective comparison
 
@@ -1990,9 +2309,13 @@ consent policy has to return a grant for a host, workspace, chat and agent with:
 - `project`, an opaque token for the project
 - `fingerprintKey`, a random secret of 32 to 256 characters for that project, replaced when its traces
   are deleted
-- `consumer`, a `TrajectoryConsumer` that applies retention and deletion
+- `consumer`, which delivers through the `ingest` of Observe (`src/main/trace-observation`). Observe owns
+  consent, redaction, retention and deletion
 - `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
-  have no field for
+  have no field for. Observe doesn't redact or delete these yet
+
+Observe refuses an event without the scope handles its `openCollection` gives. The grant can't carry
+those yet, so opening the gate starts with adding them.
 
 The host reads the grant again for every delivery. Without one it drops the delivery, and the module
 forgets everything unsent. It keeps only the identities of calls and children that are still open, so

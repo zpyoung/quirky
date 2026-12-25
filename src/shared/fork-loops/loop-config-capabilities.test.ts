@@ -6,7 +6,9 @@ import {
   LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY,
   LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
 import type { LoopAgentPlan } from './loop-agent-plan'
@@ -65,4 +67,31 @@ it('keeps an agent plan from a host that would drop it or refuse the hand-over',
   }
   // no host offers it before one acts on it
   expect(missing(plan, [...RUNTIME_CAPABILITIES])).toBe(LOOPS_AGENTS_RUNTIME_CAPABILITY)
+})
+
+it('asks for each capability of settings that are used together', () => {
+  const settings = {
+    adaptive,
+    checkpoints: TRADEOFF_CHECKPOINT_POLICY,
+    handoff: { version: 1, policy: 'adaptive' },
+    referee: { version: 1, mode: 'advise' }
+  } as const
+  const known: string[] = []
+  const missing: string[] = []
+  for (
+    let next = missingLoopSettingCapability(settings, known);
+    next;
+    next = missingLoopSettingCapability(settings, known)
+  ) {
+    known.push(next)
+    missing.push(next)
+  }
+  expect(missing).toEqual([
+    LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+    LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+    LOOPS_TRADEOFFS_RUNTIME_CAPABILITY,
+    LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+    LOOPS_REFEREE_RUNTIME_CAPABILITY
+  ])
+  expect(missingLoopSettingCapability({}, [])).toBeNull()
 })

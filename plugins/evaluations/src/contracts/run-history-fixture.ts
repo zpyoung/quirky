@@ -4,6 +4,7 @@ import type { ProviderEvent, ProviderRun, ProviderStage } from '../pipeline-run-
 
 const query = z.object({
   runId: z.string().optional(),
+  record: z.string().optional(),
   cursor: z.string().optional(),
   limit: z.number().default(50)
 })
@@ -73,9 +74,243 @@ export function fixtureStage(changes: Partial<ProviderStage> = {}): ProviderStag
   }
 }
 
+/** What version 2 adds to a run: the issue it was started for, its pull request and its reviews. */
+export type FixtureEvidence = {
+  tracker?: { namespace: string; id: string; uid: string | null }
+  finalCommit?: string
+  pullRequest?: { provider: 'github' | 'gitlab'; repo: string; number: number }
+  reviews?: {
+    outcome: 'passed' | 'failed'
+    commit: string | null
+    at: string
+    findings?: string[]
+    relayed?: boolean
+    stageId?: string
+    attempt?: number
+    round?: number
+    /** The stage session that gave the verdict, which says which agent it was. */
+    sessionId?: string
+    revision?: string
+    criteria?: string[]
+    /** The requirement its findings are about. */
+    criterion?: string
+    repairs?: string[]
+    /** Null when Pipelines couldn't tell. */
+    elapsedMs?: number | null
+  }[]
+  /** Findings that a later review left out, by name. */
+  dismissed?: string[]
+  /** The tests that a pipeline stage ran. */
+  checks?: {
+    outcome: 'passed' | 'failed' | 'timed-out'
+    commit: string | null
+    at: string
+    repairs?: string[]
+  }[]
+  launches?: { attemptKey: string; sessionId: string; chargeId: string; at: string }[]
+}
+
 type ProjectHistory = {
   runs: Map<string, { run: ProviderRun; stages: ProviderStage[] }>
   events: ProviderEvent[]
+}
+
+const MEMBER = { key: 'worktree:app', host: 'local' }
+
+function snapshotAnswer({ run }: { run: ProviderRun }, evidence: FixtureEvidence) {
+  const { definition } = run
+  return {
+    runId: run.runId,
+    snapshot: {
+      capturedAt: run.startedAt,
+      lineage: {
+        purpose: run.purpose ?? null,
+        parentRunId: run.parentRunId ?? null,
+        parentAttempt: run.parentAttempt ?? null
+      },
+      brief: null,
+      acceptanceCriteria: null,
+      tracker: evidence.tracker ? { ...evidence.tracker, kind: 'issue' } : null,
+      definition: {
+        id: definition.id,
+        revision: definition.revision,
+        digest: definition.digest,
+        artifact: {
+          id: `definition-${run.runId}`,
+          kind: 'definition',
+          audience: 'audit',
+          digest: definition.digest,
+          bytes: 1,
+          redacted: false
+        }
+      },
+      members: [
+        {
+          ...MEMBER,
+          kind: 'git',
+          repoId: 'repo-app',
+          ownership: 'owned',
+          remote: false,
+          baseCommit: { unknown: 'workspace_not_observed' }
+        }
+      ],
+      requirements: null,
+      mechanism: null
+    },
+    members: [
+      {
+        key: MEMBER.key,
+        finalCommit: evidence.finalCommit ?? { unknown: 'workspace_not_observed' },
+        review: evidence.pullRequest ?? null
+      }
+    ],
+    replay: { exact: true, missing: [] }
+  }
+}
+
+const artifact = (id: string, kind: string) => ({
+  id,
+  kind,
+  audience: 'audit',
+  digest: null,
+  bytes: null,
+  redacted: null
+})
+const orUnknown = <T>(value: T | null | undefined, reason: string) => value ?? { unknown: reason }
+
+function reviewRecords(runId: string, { reviews = [] }: FixtureEvidence) {
+  return reviews.map((review, index) => ({
+    record: 'review',
+    key: `rev_${runId}_${index}`,
+    at: review.at,
+    stageId: review.stageId ?? 'review',
+    attempt: review.attempt ?? index + 1,
+    round: review.round ?? index,
+    member: MEMBER,
+    detector: {
+      id: `${review.stageId ?? 'review'}:reviewer`,
+      revision: review.revision ?? null
+    },
+    criteria: review.criteria ?? [],
+    elapsedMs: orUnknown(review.elapsedMs === undefined ? 1000 : review.elapsedMs, 'clock_moved'),
+    retryOf: null,
+    repairs: review.repairs ?? [],
+    chargeIds: [],
+    outcome: review.outcome,
+    sessionId: review.sessionId ?? `reviewer-${index}`,
+    relayed: review.relayed ?? false,
+    independence: 'checked',
+    commit: orUnknown(review.commit, 'commit_not_read'),
+    findings: (review.findings ?? []).map((_, place) => `fnd_${runId}_${index}_${place}`),
+    summary: artifact(`summary-${runId}-${index}`, 'review-summary')
+  }))
+}
+
+function findingRecords(runId: string, { reviews = [] }: FixtureEvidence) {
+  return reviews.flatMap((review, index) =>
+    (review.findings ?? []).map((name, place) => ({
+      record: 'finding',
+      key: `fnd_${runId}_${index}_${place}`,
+      at: review.at,
+      stageId: review.stageId ?? 'review',
+      attempt: review.attempt ?? index + 1,
+      round: review.round ?? index,
+      member: MEMBER,
+      review: `rev_${runId}_${index}`,
+      findingId: name,
+      criterion: review.criterion ?? null,
+      commit: orUnknown(review.commit, 'commit_not_read'),
+      firstReported: null,
+      detail: artifact(`finding-${runId}-${index}-${place}`, 'finding')
+    }))
+  )
+}
+
+function checkRecords(runId: string, { checks = [] }: FixtureEvidence) {
+  return checks.map((check, index) => ({
+    record: 'check',
+    key: `chk_${runId}_${index}`,
+    at: check.at,
+    stageId: 'ci',
+    attempt: index + 1,
+    round: 0,
+    member: MEMBER,
+    detector: { id: 'ci:tests-pass', revision: null },
+    criteria: [],
+    elapsedMs: 60_000,
+    retryOf: index === 0 ? null : `chk_${runId}_${index - 1}`,
+    repairs: check.repairs ?? [],
+    chargeIds: [],
+    outcome: check.outcome,
+    result: {
+      version: 1,
+      checkId: 'ci:tests-pass',
+      member: MEMBER,
+      input: check.commit
+        ? { kind: 'git-worktree', base: null, head: check.commit, changes: 'clean' }
+        : { kind: 'unavailable', reason: 'workspace_not_observed' },
+      testDigest: null,
+      configDigest: null,
+      environment: null,
+      requirementRevision: null,
+      grant: null,
+      attempt: index + 1,
+      status: check.outcome === 'timed-out' ? 'unavailable' : check.outcome,
+      reason: null,
+      observedAt: check.at,
+      evidence: []
+    },
+    commit: orUnknown(check.commit, 'commit_not_read'),
+    runnerMs: 45_000,
+    review: null,
+    output: artifact(`output-${runId}-${index}`, 'check-output')
+  }))
+}
+
+function resolutionRecords(runId: string, evidence: FixtureEvidence) {
+  return findingRecords(runId, evidence)
+    .filter(({ findingId }) => evidence.dismissed?.includes(findingId))
+    .map(({ key, at, stageId, attempt, round }) => ({
+      record: 'resolution',
+      key: `res_${key}`,
+      at,
+      stageId,
+      attempt,
+      round,
+      member: MEMBER,
+      finding: key,
+      outcome: 'not-repeated',
+      by: 'a-later-review'
+    }))
+}
+
+function launchRecords(runId: string, { launches = [] }: FixtureEvidence) {
+  return launches.map(({ attemptKey, sessionId, chargeId, at }) => ({
+    record: 'launch',
+    key: `lch_${runId}_${sessionId}`,
+    at,
+    stageId: 'build',
+    attempt: 1,
+    round: 0,
+    member: MEMBER,
+    attemptKey,
+    outcome: 'started',
+    reason: null,
+    sessionId,
+    model: 'example-model',
+    chargeId
+  }))
+}
+
+function evidenceAnswer(runId: string, record: string | undefined, evidence: FixtureEvidence) {
+  const kinds: Record<string, (id: string, from: FixtureEvidence) => { record: string }[]> = {
+    review: reviewRecords,
+    finding: findingRecords,
+    check: checkRecords,
+    resolution: resolutionRecords,
+    launch: launchRecords
+  }
+  return { runId, records: kinds[record ?? '']?.(runId, evidence) ?? [], cursor: null }
 }
 
 /** Answers `runs.*` the way Pipelines does: same order, positions and end-of-feed null. */
@@ -87,6 +322,8 @@ export class RunHistoryFixture {
   /** Runs before each answer, so a test can change history or fail while a request is in flight. */
   onRequest: (request: { projectKey: string; name: string }) => void = () => {}
   unavailable: 'not_enabled' | 'incompatible' | null = null
+  /** By run ID. Only version 2 answers with it. */
+  readonly evidence = new Map<string, FixtureEvidence>()
 
   history(projectKey: string): ProjectHistory {
     const known = this.projects.get(projectKey)
@@ -123,7 +360,7 @@ export class RunHistoryFixture {
   }
 
   readonly send: Context['requests']['send'] = async ({ projectKey, name, version, input }) => {
-    const { cursor, limit, runId } = query.parse(input)
+    const { cursor, limit, runId, record } = query.parse(input)
     // The host answers for a version Pipelines doesn't have; Pipelines never sees the request.
     if (!this.unavailable && version > (name === 'runs.changes' ? 1 : this.runsVersion)) {
       return { available: false, reason: 'incompatible' }
@@ -133,17 +370,25 @@ export class RunHistoryFixture {
     if (this.unavailable) {
       return { available: false, reason: this.unavailable }
     }
-    return { available: true, result: this.answer(projectKey, name, { cursor, limit, runId }) }
+    return {
+      available: true,
+      result: this.answer(projectKey, name, { cursor, limit, runId, record })
+    }
   }
 
   private answer(projectKey: string, name: string, input: z.infer<typeof query>) {
     const { runs, events } = this.history(projectKey)
-    if (name === 'runs.get') {
+    if (name === 'runs.get' || name === 'runs.snapshot' || name === 'runs.evidence') {
       const entry = runs.get(input.runId ?? '')
       if (!entry) {
         throw new Error('not_found')
       }
-      return { ...entry, cursor: null }
+      const evidence = this.evidence.get(entry.run.runId) ?? {}
+      return name === 'runs.get'
+        ? { ...entry, cursor: null }
+        : name === 'runs.snapshot'
+          ? snapshotAnswer(entry, evidence)
+          : evidenceAnswer(entry.run.runId, input.record, evidence)
     }
     if (name === 'runs.changes') {
       const position = events.findIndex(({ cursor }) => cursor === input.cursor)

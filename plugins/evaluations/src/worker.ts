@@ -7,6 +7,26 @@ import {
   runDurationMs,
   runPurpose
 } from './overview/run-overview'
+import {
+  changeDatasets,
+  readDatasets,
+  resetDatasets,
+  uploadCasePart,
+  type WithProjectDb
+} from './dataset/dataset-commands'
+import {
+  changeOutcomes,
+  outcomeCollector,
+  reconcileProject,
+  savePullRequest
+} from './outcomes/outcome-commands'
+import { outcomeOverview, readOutcomes } from './outcomes/outcome-reads'
+import {
+  changeReviews,
+  continueReviews,
+  readReviews,
+  resetReviews
+} from './reviews/review-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
@@ -14,6 +34,9 @@ import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
 
 const PANEL_BUDGET_MS = 10_000
 const JOB_BUDGET_MS = 20_000
+const REVIEW_BUDGET_MS = 5000
+/** With less, a Pipelines that is only slow would be recorded as unreachable. */
+const LEAST_SHARE_MS = 1000
 const JOB_INTERVAL_MS = 60_000
 
 const readInput = z.discriminatedUnion('view', [
@@ -56,9 +79,9 @@ async function approvedProjects(context: Context): Promise<string[]> {
   return approved.filter((key) => caller.projectKeys.includes(key))
 }
 
-async function withObservations<T>(
-  context: Context,
-  work: (observations: RunObservations) => T | Promise<T>
+async function withDb<T>(
+  context: Pick<Context, 'profile'>,
+  work: (db: EvaluationsDb) => T | Promise<T>
 ): Promise<T> {
   checkFence()
   const { path, generation } = await context.profile.directory()
@@ -68,21 +91,32 @@ async function withObservations<T>(
   }
   const db = new EvaluationsDb(path, checkFence)
   try {
-    return await work(new RunObservations(db))
+    return await work(db)
   } finally {
     db.close()
+  }
+}
+
+async function checkScope(context: Context, projectKey: string): Promise<void> {
+  if (!(await approvedProjects(context)).includes(projectKey)) {
+    throw new Error('scope_denied')
   }
 }
 
 async function withProject<T>(
   context: Context,
   projectKey: string,
-  work: (observations: RunObservations) => T | Promise<T>
+  work: (observations: RunObservations, db: EvaluationsDb) => T | Promise<T>
 ): Promise<T> {
-  if (!(await approvedProjects(context)).includes(projectKey)) {
-    throw new Error('scope_denied')
+  await checkScope(context, projectKey)
+  return withDb(context, (db) => work(new RunObservations(db), db))
+}
+
+function projectDb(context: Context): WithProjectDb {
+  return async (projectKey, work) => {
+    await checkScope(context, projectKey)
+    return withDb(context, work)
   }
-  return withObservations(context, work)
 }
 
 const syncing = new Map<string, Promise<SyncOutcome>>()
@@ -90,6 +124,7 @@ const syncing = new Map<string, Promise<SyncOutcome>>()
 /** The panel and the job share one pass per project. */
 async function syncProject(
   context: Context,
+  db: EvaluationsDb,
   observations: RunObservations,
   projectKey: string,
   deadline: number
@@ -100,12 +135,15 @@ async function syncProject(
     if (Date.now() >= deadline || !observations.observation(projectKey).list_pending) {
       return outcome
     }
-    return syncProject(context, observations, projectKey, deadline)
+    return syncProject(context, db, observations, projectKey, deadline)
   }
-  const pass = syncRunHistory({
-    observations,
-    client: createPipelineRunClient(context.requests, deadline),
-    projectKey
+  const client = createPipelineRunClient(context.requests, deadline)
+  const pass = syncRunHistory({ observations, client, projectKey }).then(async (outcome) => {
+    // With no time left, a run would be put off without having had its turn.
+    if (outcome.complete) {
+      await outcomeCollector(db, projectKey).readRuns(client)
+    }
+    return outcome
   })
   syncing.set(projectKey, pass)
   try {
@@ -136,7 +174,7 @@ async function listProjects(context: Context) {
 function readPanel(context: Context, rawInput: unknown) {
   const input = readInput.parse(rawInput)
   const { projectKey } = input
-  return withProject(context, projectKey, (observations) => {
+  return withProject(context, projectKey, (observations, db) => {
     const state = observations.observation(projectKey)
     const observation = {
       observing: state.observing,
@@ -163,17 +201,19 @@ function readPanel(context: Context, rawInput: unknown) {
           .map(({ runId }) => runId)
       }
     }
+    const now = Date.now()
     return {
       observation,
-      ...buildOverview(observations.runs(projectKey), input.filter, Date.now(), input.limit)
+      ...buildOverview(observations.runs(projectKey), input.filter, now, input.limit),
+      outcomes: outcomeOverview(db, projectKey, input.filter, now)
     }
   })
 }
 
-async function followApprovedProjects(context: Context): Promise<void> {
+async function followApprovedProjects(context: Context, deadline: number): Promise<void> {
   const projects = await approvedProjects(context)
-  const deadline = Date.now() + JOB_BUDGET_MS
-  await withObservations(context, async (observations) => {
+  await withDb(context, async (db) => {
+    const observations = new RunObservations(db)
     const due = projects
       .map((projectKey) => ({
         projectKey,
@@ -182,12 +222,14 @@ async function followApprovedProjects(context: Context): Promise<void> {
       .sort((a, b) => a.checkedAt - b.checkedAt)
     for (const [index, { projectKey }] of due.entries()) {
       const now = Date.now()
-      const share = Math.max(0, deadline - now) / (due.length - index)
-      if (share === 0) {
+      const left = deadline - now
+      if (left < LEAST_SHARE_MS) {
         return
       }
+      const share = Math.max(LEAST_SHARE_MS, left / (due.length - index))
       try {
-        await syncProject(context, observations, projectKey, now + share)
+        await syncProject(context, db, observations, projectKey, now + share)
+        await reconcileProject(context, db, projectKey, now + share)
       } catch (error) {
         checkFence()
         console.error('Could not observe pipeline runs', projectKey, error)
@@ -199,16 +241,18 @@ async function followApprovedProjects(context: Context): Promise<void> {
 export default definePlugin({
   prepare(registry) {
     disposed = false
+    resetDatasets()
+    resetReviews()
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
     registry.command('panel.read', readPanel)
     registry.command('panel.sync', async (context, rawInput) => {
       const { projectKey, full } = syncInput.parse(rawInput)
-      return withProject(context, projectKey, (observations) => {
+      return withProject(context, projectKey, (observations, db) => {
         if (full) {
           observations.requestFullList(projectKey)
         }
-        return syncProject(context, observations, projectKey, Date.now() + PANEL_BUDGET_MS)
+        return syncProject(context, db, observations, projectKey, Date.now() + PANEL_BUDGET_MS)
       })
     })
     registry.command('panel.action', async (context, rawInput) => {
@@ -225,15 +269,50 @@ export default definePlugin({
         return { observing: action === 'resume' }
       })
     })
+    registry.command('datasets.read', (context, input) =>
+      readDatasets(context, input, projectDb(context))
+    )
+    registry.command('datasets.upload', (context, input) =>
+      uploadCasePart(context, input, projectDb(context))
+    )
+    registry.command('datasets.act', (context, input) =>
+      changeDatasets(context, input, projectDb(context))
+    )
+    registry.command('reviews.read', (context, input) =>
+      readReviews(context, input, projectDb(context))
+    )
+    registry.command('reviews.act', (context, input) =>
+      changeReviews(context, input, projectDb(context))
+    )
+    registry.command('outcomes.read', (context, input) =>
+      readOutcomes(context, input, projectDb(context))
+    )
+    registry.command('outcomes.act', (context, input) =>
+      changeOutcomes(context, input, projectDb(context))
+    )
+    registry.on('pullRequest.observed', (context, event) =>
+      savePullRequest(context, event, (work) => withDb(context, work))
+    )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)
+      // Reviews may take longer when the panel started the pass, and the host stops a command at 30 s.
+      const reviewDeadline = Date.now() + REVIEW_BUDGET_MS
       await context.jobs.checkpoint({
         lease,
         checkpoint: {},
         status: 'queued',
         dueAt: Date.now() + JOB_INTERVAL_MS
       })
-      await followApprovedProjects(context)
+      await continueReviews(
+        context,
+        await approvedProjects(context),
+        projectDb(context),
+        reviewDeadline
+      ).catch((error: unknown) => {
+        checkFence()
+        console.error('Could not go on with reviewer comparisons', error)
+      })
+      await followApprovedProjects(context, Math.min(Date.now(), reviewDeadline) + JOB_BUDGET_MS)
       return { ok: true }
     })
   },

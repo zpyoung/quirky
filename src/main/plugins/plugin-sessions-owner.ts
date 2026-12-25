@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
 import { AgentSendResultSchema } from '../../shared/agent-send-wait-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
+import { describeUnconfirmedAgentStop } from '../../shared/pty-liveness-verdict'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
@@ -20,6 +21,7 @@ import {
   launchedTerminal,
   openSessions,
   readTerminalAgent,
+  readFreshTerminals,
   readTerminals
 } from './plugin-session-inventory'
 import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
@@ -31,9 +33,19 @@ import {
   type ProjectWorkspaces
 } from './plugin-session-workspaces'
 import type { SessionsPort } from './plugin-sessions'
+import { childSessions } from './plugin-child-sessions'
+import { pluginSessionEvidence, type PluginSessionEvidence } from './plugin-session-evidence'
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
+
+const terminalCloseReceipt = z.object({
+  close: z.object({
+    ptyKilled: z.boolean(),
+    ptyStopVerdict: z.enum(['live', 'unverifiable']).optional(),
+    ptyStopReason: z.string().optional()
+  })
+})
 
 type Refusal = Extract<SessionLaunchResult, { status: 'refused' }>
 
@@ -72,8 +84,9 @@ export function sessionsOwner(
   store: Store,
   runtime: QuirkyRuntimeService,
   profileDirectory: string,
-  host: PluginSessionRuntime = pluginSessionRuntime(runtime)
-): SessionsPort {
+  host: PluginSessionRuntime = pluginSessionRuntime(runtime),
+  evidence: PluginSessionEvidence = pluginSessionEvidence(runtime)
+): SessionsPort & Required<Pick<SessionsPort, 'children'>> {
   const launches = operationFile(join(profileDirectory, 'plugin-sessions.json'), launchRow)
   const sends = operationFile(
     join(profileDirectory, 'plugin-session-sends.json'),
@@ -294,6 +307,11 @@ export function sessionsOwner(
     openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
 
   return {
+    children: childSessions(host, evidence, async (key) => ({
+      starting: launching.has(key),
+      launch: await launches.get(key)
+    })),
+
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
       const session = row?.session
@@ -337,18 +355,18 @@ export function sessionsOwner(
         }
         return { status: 'stopped' }
       }
-      const match =
-        launchedTerminal(host, session, await readTerminals(host)) ??
-        // absent only counts from a fresh process listing; this throws without one.
-        launchedTerminal(
-          host,
-          session,
-          await readTerminals(host, { requireFreshPtyLiveness: true })
-        )
+      // absent only counts from a fresh process listing; this throws without one.
+      const running = async () => launchedTerminal(host, session, await readFreshTerminals(host))
+      const match = launchedTerminal(host, session, await readTerminals(host)) ?? (await running())
       if (match) {
         const response = await host.call('terminal.close', { terminal: match.handle })
         if (!response.ok) {
           throw new Error(response.message)
+        }
+        const close = terminalCloseReceipt.safeParse(response.result).data?.close
+        // a close also answers when the tab is gone but its process could not be ended.
+        if (!close?.ptyKilled && (await running())) {
+          throw new Error(describeUnconfirmedAgentStop(close ?? {}))
         }
       }
       return { status: 'stopped' }

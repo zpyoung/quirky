@@ -10,7 +10,7 @@ import type { ChatContextStanding } from '../../../shared/chat-context/chat-cont
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
@@ -50,7 +50,7 @@ type HarnessSessionInput = {
   checks: () => ChatCheckPlan | null
   workspaceKind: HarnessChat['workspaceKind']
   capabilities: HarnessCapabilitySources
-  views: () => SessionReportViews | null
+  views: () => ChatReports | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -105,10 +105,18 @@ export class HarnessSession {
       gate: traceCollectionGate,
       log
     })
+    const chat = { ...scope, workspaceKind: input.workspaceKind }
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: hostHarnessModules(trace, input.chatContext, input.records, plan.qualifies),
+      modules: hostHarnessModules(
+        trace,
+        input.chatContext,
+        input.records,
+        plan.qualifies,
+        input.capabilities.languages ?? null,
+        chat
+      ),
       records: input.records,
       checks: input.checks,
       runBoundary: async () => {
@@ -117,11 +125,7 @@ export class HarnessSession {
         }
         return session.readBoundary()
       },
-      capabilities: new ChatCapabilities(
-        { ...scope, workspaceKind: input.workspaceKind },
-        input.capabilities,
-        log
-      ),
+      capabilities: new ChatCapabilities(chat, input.capabilities, log),
       views: input.views,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
@@ -215,6 +219,10 @@ export class HarnessSession {
     this.bridge.runStarted(turnId)
   }
 
+  runContinuesIn(turnId: string): void {
+    this.bridge.runContinuesIn(turnId)
+  }
+
   toolStarted(toolCallId: string): void {
     this.bridge.toolStarted(toolCallId)
   }
@@ -235,6 +243,7 @@ export class HarnessSession {
     this.safely(() => {
       this.bridge.modulesChanged()
       this.noteModules()
+      this.input.views()?.cards.accessChanged()
     })
   }
 

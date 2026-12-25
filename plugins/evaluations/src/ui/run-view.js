@@ -74,7 +74,7 @@ function stageSection(stage, { t, values }) {
   )
 }
 
-export function runResults(data, { t, values, projectLabel, back, openRun }) {
+export function runResults(data, { t, values, projectLabel, back, openRun, makeCase }) {
   const backButton = el(
     'button',
     { type: 'button', 'data-focus': 'back', onclick: back },
@@ -98,7 +98,18 @@ export function runResults(data, { t, values, projectLabel, back, openRun }) {
   const notice = detailNotice(run, t)
   const { parentRunId, parentAttempt } = run
   return [
-    el('div', { class: 'actions' }, backButton),
+    el(
+      'div',
+      { class: 'actions' },
+      backButton,
+      makeCase
+        ? el(
+            'button',
+            { type: 'button', 'data-focus': 'make-case', onclick: makeCase },
+            t('makeCase')
+          )
+        : null
+    ),
     el('h1', { tabindex: -1, 'data-focus': 'heading' }, run.pipelineName),
     facts([
       [t('status'), values.status(run.status)],

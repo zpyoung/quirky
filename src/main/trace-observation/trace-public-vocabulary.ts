@@ -68,6 +68,7 @@ const REASONS = new Set([
   'missing_launch',
   'missing_parent',
   'missing_settlement',
+  'new_or_modified',
   'not_observed',
   'not_reported',
   'not_supported',

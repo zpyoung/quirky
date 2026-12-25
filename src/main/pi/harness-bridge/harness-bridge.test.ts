@@ -324,6 +324,25 @@ describe('calls', () => {
     await expect(extension.next('ack', 'call-2')).resolves.toBeDefined()
   })
 
+  it('lets a module go of what it holds once it is off, and again at the end', async () => {
+    const on = new Set(['run-summary', 'slow'])
+    const stopped: string[] = []
+    const { bridge } = await openBridge({
+      enabled: () => on,
+      modules: [runSummary, slowModule].map((module) => ({
+        ...module,
+        stopped: () => stopped.push(module.contract.id)
+      }))
+    })
+    bridge.modulesChanged()
+    expect(stopped).toEqual([])
+    on.delete('slow')
+    bridge.modulesChanged()
+    expect(stopped).toEqual(['slow'])
+    bridge.close()
+    expect(stopped).toEqual(['slow', 'run-summary', 'slow'])
+  })
+
   it('files an event under the turn its run belongs to, waiting for a run just ahead', async () => {
     const { bridge, extension } = await connected()
     extension.call('event', { run: 1 })
@@ -334,6 +353,35 @@ describe('calls', () => {
     expect(db.prepare('SELECT turn_id FROM journal_harness_events').all()).toEqual([
       expect.objectContaining({ turn_id: 'turn-1' })
     ])
+  })
+
+  it('files what follows a person’s message under their turn, in the run it reached', async () => {
+    const { bridge, extension } = await connected()
+    bridge.runStarted('turn-1')
+    bridge.runContinuesIn('turn-2')
+    extension.call('event', { run: 1 })
+    await extension.next('ack')
+
+    const { db } = openTestJournalHostDatabase(stateDirectory)
+    expect(db.prepare('SELECT turn_id FROM journal_harness_events').all()).toEqual([
+      expect.objectContaining({ turn_id: 'turn-2' })
+    ])
+  })
+
+  it('lets no module act that was turned off while its call waited for a run', async () => {
+    const on = new Set(['run-summary'])
+    const { bridge, extension } = await connected({ enabled: () => on })
+    extension.call('event', { run: 1 })
+    extension.call('event', { id: 'event-2', run: 3 })
+    // Refused at once, so the one before it has arrived and waits.
+    await extension.next('nack', 'event-2')
+    on.clear()
+    bridge.modulesChanged()
+    bridge.runStarted('turn-1')
+    await expect(extension.next('nack', 'call-1')).resolves.toMatchObject({
+      error: { code: 'module-off' }
+    })
+    expect(records.eventPayloads('chat-1', 'run-summary', 'run-finished')).toEqual([])
   })
 
   it('stores and acts on a repeated event once, across connections too', async () => {

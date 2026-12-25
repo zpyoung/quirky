@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { HANDOFF_SCENARIO } from '../../packages/plugin-sdk/handoff-fixtures'
 import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionInputFromBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import type { AdaptiveLoopConfig, LoopObjective } from '../../shared/fork-loops/adaptive-objective'
@@ -72,6 +73,23 @@ function replay(h: Harness) {
 }
 
 describe('adaptive loops on the host', () => {
+  it('leaves settings older builds cannot parse out of its saved decisions', async () => {
+    const h = createHarness({
+      checks: [PASS],
+      config: adaptiveConfig(adaptive(complete), {
+        checkpoints: { version: 1, explorationIterations: 2, recovery: 'ask' },
+        handoff: { version: 1, policy: 'clean' },
+        referee: { version: 1, mode: 'advise' }
+      })
+    })
+    await h.run()
+    const [decision] = decisions(h)
+    expect(decision?.basis.loop).toHaveProperty('adaptive')
+    for (const key of ['checkpoints', 'handoff', 'referee']) {
+      expect(decision?.basis.loop).not.toHaveProperty(key)
+    }
+  })
+
   it('improves a metric without a changed file and finishes at the target', async () => {
     const h = createHarness({
       config: adaptiveConfig(
@@ -337,6 +355,57 @@ describe('adaptive loops on the host', () => {
     await h.run()
     expect(h.row().state).toBe('stopped')
     expect(h.store.listObservations('loop-1')).toEqual([])
+  })
+
+  it('accepts what a person finished while a loop whose prompt was never sent was held', async () => {
+    const [required] = HANDOFF_SCENARIO.resources
+    let tree = 'broken'
+    let granted = true
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), {
+        protectedPaths: ['secrets'],
+        handoff: { version: 1, policy: 'clean', resources: required ? [required.ref] : [] }
+      }),
+      tree: () => tree,
+      checks: [FAIL, PASS, PASS]
+    })
+    h.deps.handoffs.readResource = async () => (granted ? (required?.found ?? null) : null)
+    h.steps.push(({ sentAt }) => {
+      granted = false
+      return { kind: 'settled', settledAt: sentAt }
+    })
+    await h.run()
+    expect(h.row().pauseReason).toBe('handoff')
+    tree = 'fixed by hand'
+    granted = true
+    h.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+    h.driver.resume()
+    await h.driver.whenIdle()
+
+    expect(h.row().state).toBe('completed')
+    expect(h.prompts).toHaveLength(1)
+    expect(replay(h).at(-1)).toEqual(decisions(h).at(-1)?.explanation)
+  })
+
+  it('accepts what a person finished after no terminal took the prompt', async () => {
+    let tree = 'broken'
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), { protectedPaths: ['secrets'] }),
+      tree: () => tree,
+      checks: [FAIL, PASS, PASS]
+    })
+    h.steps.push(({ sentAt }) => {
+      h.runtime.sendTerminalAgentPrompt.mockRejectedValue(new Error('terminal_not_writable'))
+      return { kind: 'settled', settledAt: sentAt }
+    })
+    await h.run()
+    expect(h.row().pauseReason).toBe('crashed')
+    tree = 'fixed by hand'
+    h.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+    h.driver.resume()
+    await h.driver.whenIdle()
+
+    expect(h.row().state).toBe('completed')
   })
 
   it('pauses on a prompt that may have reached the agent, and can explain that after a restart', async () => {

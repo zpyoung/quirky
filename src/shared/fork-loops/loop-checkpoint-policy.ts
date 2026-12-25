@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const LOOP_CHECKPOINT_VERSION = 1
 
-function staysInWorkspace(path: string): boolean {
+export function staysInWorkspace(path: string): boolean {
   return path
     .split('/')
     .every((part) => !['', '.', '..'].includes(part) && part.toLowerCase() !== '.git')

@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { ImeTextarea } from '@/lib/ime-text-field'
-import { CheckboxField, LoopSetupQueueItems, type SectionProps } from './LoopSetupAdvancedFields'
+import { LoopSetupQueueItems, type SectionProps } from './LoopSetupAdvancedFields'
+import { CheckboxField } from './LoopLabeledFields'
 
 function SectionLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (

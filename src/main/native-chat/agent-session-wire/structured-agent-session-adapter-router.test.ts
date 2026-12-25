@@ -206,6 +206,18 @@ const QUESTION: AgentJournalQuestionItem = {
   resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
 }
 
+it('asks the agent of a chat at rest whether it may show reports, and tells nothing of others', () => {
+  const claude = adapterOf(vi.fn(async () => true))
+  claude.showsReports = () => false
+  const router = claudeAndCodexRouter(
+    { claude, codex: adapterOf(vi.fn(async () => false)) },
+    async () => {}
+  )
+  expect(router.showsReports('session-1', 'claude')).toBe(false)
+  expect(router.showsReports('session-1', 'codex')).toBeNull()
+  expect(router.showsReports('session-1', 'a-plugin:not-there-yet')).toBeNull()
+})
+
 describe('StructuredAgentSessionAdapterRouter.stopEndsSession', () => {
   it("answers for the session's live owner, and keeps the child with none", async () => {
     const claude = adapterOf(vi.fn(async () => true))

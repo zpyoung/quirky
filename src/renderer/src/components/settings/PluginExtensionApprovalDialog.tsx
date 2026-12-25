@@ -60,6 +60,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.modulePresent',
         'Lets the agent show a short report with tables and numbers in the chat.'
       )
+    case 'language-tools':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleLanguageTools',
+        'Lets the agent look up types, definitions, uses and compiler errors in TypeScript and JavaScript, and shows you new errors after its edits.'
+      )
     default:
       return null
   }

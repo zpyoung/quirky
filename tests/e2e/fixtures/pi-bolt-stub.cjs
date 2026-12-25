@@ -7,9 +7,9 @@
 // "background" starts a run of its own afterwards, "crash" exits mid-reply. The phrases in
 // FILE_WORK change files in the working directory, as do "edit on your own" in a run of its own.
 // Like a Pi extension, it also reports statuses: a todo count, and during a slow run a long colored
-// one. Every prompt it receives is kept in stand-in-prompts.jsonl. "show the report" calls the
-// `present` tool of the extension it was started with, and "show the coding <name>" calls it with
-// that report of the shared coding fixtures.
+// one. Every prompt it receives is kept in stand-in-prompts.jsonl. "show the report" and
+// "show the progress" call the `present` tool of the extension it was started with, and "show the
+// coding <name>" calls it with that report of the shared coding fixtures.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -71,6 +71,10 @@ const FILE_WORK = {
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  },
+  'show the progress': {
+    reply: 'The progress is above.',
+    calls: [{ name: 'present', args: { template: 'progress.v1', title: 'Fixing the retry' } }]
   },
   'show the report': {
     reply: 'The report is above.',

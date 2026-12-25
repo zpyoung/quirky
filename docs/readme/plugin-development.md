@@ -5,6 +5,8 @@ SDK ships in the CLI as `@quirky/plugin-sdk` version `2.0.0-alpha.1`. The scaffo
 it into your project, so you can develop in an independent repository without importing
 Quirky source or using a package registry for the SDK.
 
+To change one of Quirky's own plugins, read [who owns what](../../plugins/README.md) first.
+
 ## Start a project
 
 Use Node 24, a CLI and host from the same build, and a separate directory for the
@@ -149,6 +151,10 @@ the placeholder uses the CLI's stamped version.
   can. See [Reading pipeline runs](plugin-sdk.md#reading-pipeline-runs).
 - `storage@1` with the `storage` capability provides `ctx.storage.get(key)` and
   `ctx.storage.keys()`. Use `ctx.storage.set(key, value)` from a preferences command.
+- `secrets@1` with the `secrets` capability provides `ctx.secrets.get(key)`, `set(key, value)`
+  and `delete(key)`. The host seals the values. Where the system can't seal them, `set` fails,
+  so decide what your plugin does without them. All of the plugin's approved projects share
+  them. They are not the secrets a service gets in its environment.
 - The [worker declarations](../../src/packages/plugin-sdk/worker.d.ts) describe the
   context. The [test helper](../../src/packages/plugin-sdk/test.d.ts) checks command
   and event registration and allows test contexts. It doesn't simulate host policy.

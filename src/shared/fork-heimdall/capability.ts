@@ -54,11 +54,19 @@ export const HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY =
 // Clients must refuse rather than strip it, and servers hide the fields from readers without it.
 export const HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY =
   'heimdall.objective-requirements.v1' as const
+// Why: opting in rides the strict objective payload, and only a newer host accepts a worker's request
+// to wait. Clients must refuse rather than strip it, and servers hide it from readers without it.
+export const HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY =
+  'heimdall.objective-runtime-dependencies.v1' as const
+// Why: an older owner rejects the strict requirement read that asks for verification.
+export const HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY =
+  'heimdall.requirement-verification.v1' as const
 /** Wire-shape capabilities remote clients and the desktop window advertise so hosts publish Heimdall's newer fields. */
 export const HEIMDALL_REMOTE_CLIENT_CAPABILITIES = [
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
-  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
 ] as const

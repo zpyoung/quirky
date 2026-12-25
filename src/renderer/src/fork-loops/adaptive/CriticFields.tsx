@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog'
-import { CheckboxField, SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { CheckboxField, SelectField, TextField } from '../LoopLabeledFields'
 import { createCriticDraft, type AgentPlanDraft, type CriticDraft } from './agent-plan-draft'
 import type { AdaptiveFieldError } from './adaptive-draft-state'
 

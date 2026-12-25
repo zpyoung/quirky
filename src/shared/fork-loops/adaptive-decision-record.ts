@@ -75,6 +75,8 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const {
     checkpoints: _checkpoints,
     budget: _budget,
+    handoff: _handoff,
+    referee: _referee,
     agents: _agents,
     race: _race,
     ...loop

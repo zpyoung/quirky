@@ -5,6 +5,8 @@ import { RunHistoryStore } from '../history/run-history'
 import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import type { OneOffMetadata, PipelineRunRecord } from './run-state'
+import { isUnresolvedLaunch, STAGE_LAUNCH } from './stage-launch-intent'
+import { abandonUnconfirmedStart } from './unconfirmed-start'
 
 /** Identifies an applied run even when its operation receipt could not be saved. */
 export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
@@ -17,6 +19,8 @@ export type EffectSettlement = {
   status: 'succeeded' | 'failed' | 'unknown'
   result: unknown
 }
+
+export type EffectIntent = Pick<EffectSettlement, 'operationId' | 'kind'> & { payload: unknown }
 
 export type StoredEffect = {
   operationId: string
@@ -73,6 +77,7 @@ type PersistedStateBlob = Pick<
   | 'stages'
   | 'authorSessionIds'
   | 'authorFamiliesByMember'
+  | 'handoffTask'
   | 'orchestratorUnresponsiveSince'
   | 'rewakeSentAt'
 >
@@ -98,6 +103,7 @@ function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
     stages: blob.stages,
     authorSessionIds: blob.authorSessionIds ?? [],
     authorFamiliesByMember: blob.authorFamiliesByMember ?? {},
+    ...(blob.handoffTask ? { handoffTask: blob.handoffTask } : {}),
     orchestratorUnresponsiveSince: blob.orchestratorUnresponsiveSince ?? null,
     rewakeSentAt: blob.rewakeSentAt ?? null,
     startedAt: row.started_at,
@@ -105,6 +111,21 @@ function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
     finishedAt: row.finished_at,
     archivedAt: row.archived_at
   }
+}
+
+/** Whether a start waits on its launch is the launch's to say, so it isn't saved a second time. */
+function savedStages(stages: PipelineRunRecord['stages']): PipelineRunRecord['stages'] {
+  return Object.fromEntries(
+    Object.entries(stages).map(([stageId, state]) => {
+      const { startingHandoff } = state
+      return [
+        stageId,
+        startingHandoff
+          ? { ...state, startingHandoff: { ...startingHandoff, unanswered: undefined } }
+          : state
+      ]
+    })
+  )
 }
 
 export class PipelineRunStore {
@@ -120,7 +141,22 @@ export class PipelineRunStore {
     const row = this.store.db
       .prepare('SELECT * FROM runs WHERE project_key = ? AND run_id = ?')
       .get(projectKey, runId) as RawRunRow | undefined
-    return row ? hydrateRunRow(row) : null
+    return row ? this.hydrateRun(row) : null
+  }
+
+  /** Whether a start waits for its answer is read from its launch, so the two can't disagree. */
+  private hydrateRun(row: RawRunRow): PipelineRunRecord {
+    const run = hydrateRunRow(row)
+    for (const { startingHandoff } of Object.values(run.stages)) {
+      const { launch } = startingHandoff ?? {}
+      if (startingHandoff && launch) {
+        const saved = this.readEffect(run.projectKey, launch, STAGE_LAUNCH)
+        if (isUnresolvedLaunch(saved)) {
+          startingHandoff.unanswered = true
+        }
+      }
+    }
+    return run
   }
 
   /** Recovers a committed apply, including a run whose receipt write failed. */
@@ -149,7 +185,7 @@ export class PipelineRunStore {
         "SELECT * FROM runs WHERE project_key = ? AND scope_id = ? AND status = 'running' LIMIT 1"
       )
       .get(projectKey, scopeId) as RawRunRow | undefined
-    return row ? hydrateRunRow(row) : null
+    return row ? this.hydrateRun(row) : null
   }
 
   getActiveOneOffByWorkspace(projectKey: string, workspaceId: string): PipelineRunRecord | null {
@@ -163,7 +199,7 @@ export class PipelineRunStore {
     const rows = this.store.db
       .prepare("SELECT * FROM runs WHERE project_key = ? AND one_off = 1 AND status = 'running'")
       .all(projectKey) as RawRunRow[]
-    return rows.map(hydrateRunRow)
+    return rows.map((row) => this.hydrateRun(row))
   }
 
   listRunningRunIds(projectKey: string): string[] {
@@ -199,9 +235,11 @@ export class PipelineRunStore {
     run: PipelineRunRecord,
     expected?: number | 'absent',
     {
+      begin,
       settle,
       launch
     }: {
+      begin?: EffectIntent
       settle?: EffectSettlement
       launch?: Parameters<RunEvidence['recordLaunch']>[1]
     } = {}
@@ -215,10 +253,15 @@ export class PipelineRunStore {
           throw new Error('stale_run_revision')
         }
       }
+      if (begin) {
+        this.beginEffect(run.projectKey, begin.operationId, begin.kind, begin.payload)
+      }
+      this.releaseSettledStarts(run)
       const blob: PersistedStateBlob = {
-        stages: run.stages,
+        stages: savedStages(run.stages),
         authorSessionIds: run.authorSessionIds,
         authorFamiliesByMember: run.authorFamiliesByMember,
+        handoffTask: run.handoffTask,
         orchestratorUnresponsiveSince: run.orchestratorUnresponsiveSince,
         rewakeSentAt: run.rewakeSentAt
       }
@@ -347,6 +390,36 @@ export class PipelineRunStore {
       }
       return run
     })
+  }
+
+  /**
+   * A start that was answered, or given up and asked for once more, lets go of its launch. What that
+   * asked for can hold text that nothing else keeps, so it goes as soon as it can't be sent again.
+   */
+  private releaseSettledStarts(run: PipelineRunRecord): void {
+    for (const [stageId, state] of Object.entries(run.stages)) {
+      if (run.status !== 'running' || stageId !== run.currentStageId) {
+        abandonUnconfirmedStart(state)
+      }
+      const { startingHandoff, givenUpStart } = state
+      if (startingHandoff?.launch && !startingHandoff.unanswered) {
+        this.dropLaunchText(run.projectKey, startingHandoff.launch)
+        delete startingHandoff.launch
+      }
+      if (givenUpStart && (givenUpStart.settled || run.status !== 'running')) {
+        this.dropLaunchText(run.projectKey, givenUpStart.launch)
+        delete state.givenUpStart
+      }
+    }
+  }
+
+  private dropLaunchText(projectKey: string, launch: string): void {
+    this.store.db
+      .prepare(
+        `UPDATE effect_receipts SET payload_json = json_remove(payload_json, '$.request.prompt')
+         WHERE project_key = ? AND operation_id = ? AND kind = ?`
+      )
+      .run(projectKey, launch, STAGE_LAUNCH)
   }
 
   readEffect(projectKey: string, operationId: string, kind: string): StoredEffect | null {

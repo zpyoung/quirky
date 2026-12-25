@@ -501,7 +501,7 @@ it('applies a waiting answer once Workstreams returns, without looping while it 
   const host = await openHost()
   const before = await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
   await settle(host, 'approve')
-  const restore = host.remove('workstreams')
+  const restore = host.disable('workstreams')
   const mark = host.boundaries.trace.length
 
   await runDueJob(host)
@@ -519,7 +519,7 @@ it('applies a waiting answer once Workstreams returns, without looping while it 
 it('applies an answer settled while Pipelines was removed', async () => {
   const host = await openHost()
   await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
-  const restore = host.remove('pipelines')
+  const restore = host.disable('pipelines')
   await settle(host, 'approve')
   restore()
   await runDueJob(host)
@@ -550,6 +550,8 @@ it('replaces an approval given after the lease expired on a commit that has move
     await runDueJob(host)
   }
   await answerNewest()
+  await advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  await runDueJob(host)
   await host.invoke(
     'pipelines',
     'tools.dispatch',

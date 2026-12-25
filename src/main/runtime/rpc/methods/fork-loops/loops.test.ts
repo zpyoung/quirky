@@ -6,6 +6,8 @@ import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-loops/capability'
@@ -16,6 +18,7 @@ import type {
 } from '../../../../../shared/fork-loops/loop-types'
 import { RUNTIME_CAPABILITIES } from '../../../../../shared/protocol-version'
 import { LoopDatabase } from '../../../../fork-loops/loop-database'
+import { LoopHandoffRecords } from '../../../../fork-loops/loop-handoff-records'
 import { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStore } from '../../../../fork-loops/loop-store'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
@@ -58,6 +61,22 @@ const CREATE_PARAMS = {
   queueItems: ['first', 'second']
 }
 
+const ADAPTIVE = {
+  version: 1,
+  evidenceScope: 'queue-item',
+  objective: {
+    kind: 'complete',
+    signals: [
+      {
+        id: 'tests',
+        required: true,
+        runWhen: 'every-iteration',
+        probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
+      }
+    ]
+  }
+}
+
 const VALID_PARAMS: Record<string, Record<string, unknown>> = {
   [LOOPS_CHANNELS.create]: CREATE_PARAMS,
   [LOOPS_CHANNELS.list]: {},
@@ -91,6 +110,7 @@ function createHarness() {
     store,
     runtime: {},
     driverDeps: {
+      handoffs: { records: new LoopHandoffRecords(database) },
       observer: { observeIteration: vi.fn() },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
       tools: {
@@ -185,6 +205,10 @@ describe('loops RPC registration', () => {
     expect(LOOPS_ADAPTIVE_RUNTIME_CAPABILITY).toBe('loops.adaptive.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
     expect(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY).toBe('loops.checkpoints.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_HANDOFF_RUNTIME_CAPABILITY)
+    expect(LOOPS_HANDOFF_RUNTIME_CAPABILITY).toBe('loops.handoff.v1')
+    expect(RUNTIME_CAPABILITIES).toContain(LOOPS_REFEREE_RUNTIME_CAPABILITY)
+    expect(LOOPS_REFEREE_RUNTIME_CAPABILITY).toBe('loops.referee.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY)
     expect(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY).toBe('loops.tradeoffs.v1')
   })
@@ -240,28 +264,13 @@ describe('loops RPC params', () => {
   })
 
   it('takes an objective on create and edit, but not beside a done check', () => {
-    const adaptive = {
-      version: 1,
-      evidenceScope: 'queue-item',
-      objective: {
-        kind: 'complete',
-        signals: [
-          {
-            id: 'tests',
-            required: true,
-            runWhen: 'every-iteration',
-            probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
-          }
-        ]
-      }
-    }
     const create = findMethod(LOOPS_CHANNELS.create).params
-    const params = { ...CREATE_PARAMS, config: { ...CREATE_PARAMS.config, adaptive } }
+    const params = { ...CREATE_PARAMS, config: { ...CREATE_PARAMS.config, adaptive: ADAPTIVE } }
     expect(create.parse(params)).toEqual(params)
     const done = { evaluator: { condition: 'tests are green' } }
     expect(create.safeParse({ ...params, config: { ...params.config, done } }).success).toBe(false)
     const edit = findMethod(LOOPS_CHANNELS.edit).params
-    for (const patch of [{ adaptive }, { adaptive: null }]) {
+    for (const patch of [{ adaptive: ADAPTIVE }, { adaptive: null }]) {
       expect(edit.parse({ loopId: 'a', patch })).toEqual({ loopId: 'a', patch })
     }
   })
@@ -366,6 +375,29 @@ describe('loops RPC handlers', () => {
     const created = call(LOOPS_CHANNELS.create, params, { ...ctx, ...caller })
     await (refusal ? expect(created).rejects.toThrow(refusal) : created)
     expect(create).toHaveBeenCalledTimes(refusal ? 0 : 1)
+  })
+
+  it('refuses full access from a paired device for a loop with handoffs and a referee', async () => {
+    const { service, ctx } = createHarness()
+    const create = vi.spyOn(service, 'create')
+    const params = {
+      ...CREATE_PARAMS,
+      config: {
+        ...CREATE_PARAMS.config,
+        adaptive: ADAPTIVE,
+        handoff: { version: 1, policy: 'adaptive' },
+        referee: { version: 1, mode: 'act' }
+      },
+      launchOverrides: { optionValues: { permissionMode: 'full-access' } }
+    }
+    expect(findMethod(LOOPS_CHANNELS.create).params.safeParse(params).success).toBe(true)
+    await expect(
+      call(LOOPS_CHANNELS.create, params, {
+        ...ctx,
+        caller: { kind: 'paired-device', deviceId: 'd-1' }
+      })
+    ).rejects.toThrow('Paired clients cannot launch an agent with Full access.')
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('holds every agent in the pool to the same rule, on create and on edit', async () => {

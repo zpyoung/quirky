@@ -12,7 +12,7 @@ import { raceSettingsRefusal } from '../../../../shared/fork-loops/loop-race-eli
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { CheckboxField, SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { CheckboxField, SelectField, TextField } from '../LoopLabeledFields'
 import type { AdaptiveFieldError } from './adaptive-draft-state'
 import {
   DEFAULT_MAX_RACES,

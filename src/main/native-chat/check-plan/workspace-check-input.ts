@@ -12,8 +12,8 @@ import type { ChangedPath } from './check-plan'
 
 const MAX_FOLDER_FILES = 5_000
 const MAX_FOLDER_BYTES = 128 * 1024 * 1024
-/** Installed packages and Git's own files, which a person doesn't edit. */
-const UNREAD_FOLDERS = new Set(['.git', 'node_modules'])
+/** Installed packages, and what Git and Quirky keep for themselves, such as a loop's notes. */
+const UNREAD_FOLDERS = new Set(['.git', '.quirky', 'node_modules'])
 
 /** A folder's files by path, each with a digest of its contents. */
 type FolderFiles = Record<string, string>
@@ -132,6 +132,13 @@ export async function changedSince(
       .map((path) => ({ path, deleted: !Object.hasOwn(is, path) }))
   }
   return null
+}
+
+/** The commit the workspace is on; null for a folder without one. */
+export function workspaceCommit(directory: string): Promise<string | null> {
+  return gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd: directory })
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => null)
 }
 
 /** The input a CI run of `head` covered; null when this repository doesn't have that commit. */

@@ -277,6 +277,7 @@ async function openedAfter(earlier: string) {
       clearStatus: (module) => chat.cleared.push(module)
     }
     session.opened(file, notes, async () => ({
+      turnId: 'turn-1',
       stop: new AbortController().signal,
       messageTakenAt: null,
       messageWaiting: () => false
@@ -299,7 +300,8 @@ it('takes back what an earlier process said once every module is off', async () 
       'shorter-output',
       'pinned-context',
       'tool-selection',
-      'present'
+      'present',
+      'language-tools'
     ]
   })
   session.close()

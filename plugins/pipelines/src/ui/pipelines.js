@@ -9,6 +9,7 @@ import {
 import { pickLocale } from './locales.js'
 import { renderReplayContent } from './replay-content-view.js'
 import { formatCost, renderRunStage } from './run-detail-view.js'
+import { renderStageHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
@@ -634,6 +635,20 @@ function renderLibrary() {
               text: `${s.name} · gate: ${s.gate.kind}${s.required ? ' (required)' : ''}`
             })
           )
+        ),
+        renderStageHandoffs(
+          {
+            el,
+            t,
+            busy: state.busy || Boolean(selected.archivedAt),
+            onChange: (choice) =>
+              changeDefinition('definition.setHandoff', {
+                id: selected.id,
+                expectedRevision: selected.revision,
+                ...choice
+              })
+          },
+          selected.definition.stages
         )
       )
     } else {
@@ -766,7 +781,13 @@ function renderHistory() {
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         launchNotice(state.selectedRunDetail.launch),
-        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
+        ...state.selectedRunDetail.stages.map((stage) =>
+          renderRunStage(
+            { el, t, handoffs: state.selectedRunDetail.handoffs },
+            stage,
+            state.selectedRunDetail.wait
+          )
+        )
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })

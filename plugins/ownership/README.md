@@ -89,7 +89,8 @@ with nothing else. Cache an answer by its `basis`, which changes with the map, c
 rules and decisions behind it. An answer isn't an approval, a claim or a right to edit.
 
 A consumer must be listed in this manifest and must keep working when the plugin is absent. Listing a
-key doesn't mean that plugin calls the route yet.
+key doesn't mean that plugin calls the route yet. `quirky.heimdall` isn't a plugin: it's the app's own
+[objective review](../../docs/reference/heimdall-watcher.md#ownership-review), which is off by default.
 
 ## Stored data
 

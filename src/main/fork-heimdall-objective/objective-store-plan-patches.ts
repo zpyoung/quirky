@@ -7,6 +7,7 @@ import {
   PlannerReportSchema,
   type ObjectivePlanAssumption
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import { plannerRepairAttestation } from '../../shared/fork-heimdall-objective/revision-amendment'
 import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
@@ -18,6 +19,7 @@ import {
 } from './objective-store-amend-revision'
 import { naturalId, parseJson, type RevisionAmendmentResult } from './objective-store-data'
 import { readRequirementMappings } from './objective-store-requirement-mappings'
+import { spendRequirementRepairInTransaction } from './objective-store-requirement-repairs'
 
 export type IngestPlanPatchArgs = {
   watcherId: string
@@ -294,10 +296,11 @@ export function applyPlanPatch(
             revisionId: row.revision_id,
             amendedAtMs: args.amendedAtMs,
             frozenTaskKeys: args.frozenTaskKeys,
+            replayOfAppliedPatch: row.status === 'applied',
             ...(requirementMappings === undefined ? {} : { requirementMappings }),
             patch: {
               digest: row.digest,
-              attestation: `planner-repair:${args.patchId}`,
+              attestation: plannerRepairAttestation(args.patchId),
               upsertTasks,
               dropTaskKeys
             }
@@ -312,6 +315,14 @@ export function applyPlanPatch(
         args.amendedAtMs,
         args.patchId
       )
+      spendRequirementRepairInTransaction(db, {
+        planRevisionId: row.revision_id,
+        repairOrdinal: row.repair_ordinal,
+        patchId: args.patchId,
+        taskKeys: upsertTasks.map(({ taskKey }) => taskKey),
+        mappings: requirementMappings ?? [],
+        atMs: args.amendedAtMs
+      })
     } else {
       const rejection =
         result.reason === 'assumptions-limit-exceeded'

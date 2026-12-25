@@ -69,7 +69,7 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
   const lines = [
     `${loop.name} (${loop.id})`,
     `Status: ${formatLoopStatus(loop)}`,
-    `Preset: ${loop.preset}  Agent: ${loop.agent}  Session: ${loop.config.sessionPolicy}`,
+    `Preset: ${loop.preset}  Agent: ${loop.agent}  ${loop.config.handoff ? `Handoff: ${loop.config.handoff.policy}` : `Session: ${loop.config.sessionPolicy}`}`,
     ...formatWorkingAgent(loop),
     `Worktree: ${loop.worktreeId}`,
     `Iterations: ${formatIterations(loop)}  Active: ${formatDuration(loop.activeMs)}`,

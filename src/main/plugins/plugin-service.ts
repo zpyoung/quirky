@@ -5,7 +5,7 @@ import { createPluginApprovals } from './plugin-approvals'
 import { disposePluginAgents } from './plugin-agent-disposal'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
-import { pluginStorageRoot } from './plugin-storage-store'
+import { pluginStoreRoots } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import { capabilityKinds } from '../../shared/plugins/plugin-capabilities'
 import type { PluginConsentLists } from '../../shared/plugins/plugin-consent-state'
@@ -423,7 +423,7 @@ export class PluginService {
       workflow: plugin ? this.workflows.bind(plugin, scope) : undefined,
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: pluginStorageRoot(getPluginsDataDir(root), plugin),
+        ...pluginStoreRoots(getPluginsDataDir(root), plugin),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),

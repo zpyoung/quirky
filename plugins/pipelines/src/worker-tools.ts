@@ -2,13 +2,17 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
 import {
-  checkStageLaunch,
+  admitStageReport,
+  launchedSessionId,
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import {
   DEFINITION_CHANGE_TOOLS,
   mayUseTool,
@@ -125,6 +129,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           description:
             'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
         },
+        handoffId: {
+          type: 'string',
+          description:
+            'The handoffId your instructions gave you, if any. An agent that was replaced is told its result came too late.'
+        },
         testCommand: {
           type: 'string',
           description:
@@ -194,6 +203,10 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description:
             'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
+        },
+        handoffId: {
+          type: 'string',
+          description: 'The handoffId your instructions gave you, if any.'
         }
       }
     }
@@ -245,18 +258,14 @@ export async function dispatchPipelineTools(
   }
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
-  const launchCheck = (projectKey: string, runId: string, stageId: string, launch?: string) => {
-    if (OWNER_CALLERS.has(context.invocation?.kind ?? '')) {
-      return 'accepted'
+  const actsForOwner = OWNER_CALLERS.has(context.invocation?.kind ?? '')
+  const isStale = async (projectKey: string, runId: string, stageId: string, launch?: string) => {
+    if (actsForOwner) {
+      return false
     }
-    const run = opened.runs.getRun(projectKey, runId)
-    const checked = checkStageLaunch(opened.runs, run, stageId, launch)
-    if (checked === 'unconfirmed') {
-      throw new Error(
-        'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
-      )
-    }
-    return checked
+    const { engine } = buildRuntimeCoordinators(context, opened)
+    const claim = { runId, stageId, launch }
+    return (await admitStageReport(opened.runs, engine, projectKey, claim)) === 'stale'
   }
   try {
     const projectKey = deps.requireProject(approved, req.projectKey)
@@ -288,7 +297,11 @@ export async function dispatchPipelineTools(
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
           ok: true,
-          value: detail && { ...detail, launch: oneOffLaunchState(opened.runs, run) }
+          value: detail && {
+            ...detail,
+            launch: oneOffLaunchState(opened.runs, run),
+            wait: await readStageWait(createRequestScopePort(context), run)
+          }
         }
       }
       case 'runs_apply': {
@@ -330,14 +343,17 @@ export async function dispatchPipelineTools(
         const runId = z.string().parse(args.runId)
         const stageId = z.string().parse(args.stageId)
         const launch = z.string().optional().parse(args.launch)
-        if (launchCheck(projectKey, runId, stageId, launch) === 'stale') {
+        if (await isStale(projectKey, runId, stageId, launch)) {
           const run = opened.runs.getRun(projectKey, runId)
           return { ok: true, value: { outcome: 'stale-discarded', run } }
         }
         const coordinators = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
-          value: await advanceStageFromRequest(opened.runs, coordinators, projectKey, args)
+          value: await advanceStageFromRequest(opened.runs, coordinators, projectKey, {
+            ...withoutReportIds(args),
+            handoffId: args.handoffId
+          })
         }
       }
       case 'stage_verdict': {
@@ -353,27 +369,36 @@ export async function dispatchPipelineTools(
             reviewedCommit: z
               .string()
               .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-              .optional()
+              .optional(),
+            handoffId: z.string().min(1).optional()
           })
-          .parse(args)
+          .parse({ ...withoutReportIds(args), handoffId: args.handoffId })
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        if (launchCheck(projectKey, input.runId, input.stageId, input.launch) === 'stale') {
+        if (await isStale(projectKey, input.runId, input.stageId, input.launch)) {
           throw new Error(
             'stage_worker_mismatch: this launch is not the one bound to the stage, so no verdict was recorded.'
           )
         }
         const { engine } = buildRuntimeCoordinators(context, opened)
+        const reviewer = actsForOwner
+          ? null
+          : launchedSessionId(
+              opened.runs.getRun(projectKey, input.runId),
+              input.stageId,
+              input.launch
+            )
         return {
           ok: true,
           value: await engine.recordReviewerVerdict(projectKey, {
             runId: input.runId,
             stageId: input.stageId,
-            bySessionId: `tool:${context.invocation?.subject ?? 'unknown'}`,
+            bySessionId: reviewer ?? `tool:${context.invocation?.subject ?? 'unknown'}`,
             status: input.status,
             summary: input.summary,
             findingKeys: input.findings,
             memberKey: input.memberKey,
-            reviewedCommit: input.reviewedCommit
+            reviewedCommit: input.reviewedCommit,
+            handoffId: input.handoffId
           })
         }
       }

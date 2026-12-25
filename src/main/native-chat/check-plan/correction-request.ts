@@ -1,15 +1,13 @@
 // Which message of the person a chat is working on, and what the agent is asked when one
 // correction is started for it.
 
-import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentJournalTurnLifecycle } from '../../../shared/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import type { StoredCheck } from './check-plan-records'
 import { FILES_PLACEHOLDER } from './check-policy'
 import type { StandingFailure } from './check-verdicts'
 import { failureExcerpt } from './failure-excerpt'
+import { userRequests } from './user-requests'
 
 export type UserRequest = {
   id: string
@@ -22,38 +20,25 @@ export type UserRequest = {
   workedMs: number
 }
 
-/** The newest message a person sent that opened a turn. One of `operationIds` carries a correction,
- *  and a turn the agent opened itself carries nothing new, so both belong to the request before. */
+/** The newest message a person sent that opened a turn. */
 export function latestUserRequest(
-  journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage'>,
+  journal: Pick<TurnObserverJournal, 'visitItemsWithLinkage' | 'itemBody'>,
   operationIds: readonly string[],
   now: number
 ): UserRequest | null {
-  const corrections = new Set(operationIds.map(agentJournalSubmissionKey))
-  const turns: AgentJournalTurnLifecycle[] = []
-  journal.visitItemsWithLinkage((_itemId, _sequence, body, attribution) => {
-    const turn = isRootAgentJournalItem(attribution) ? readAgentJournalTurn(body) : null
-    if (turn) {
-      turns.push(turn)
-    }
-  })
-  const asked = turns.findLastIndex(
-    ({ startedBy, userItemId }) =>
-      startedBy !== 'agent' && userItemId !== undefined && !corrections.has(userItemId)
-  )
-  const own = turns.slice(Math.max(0, asked))
-  const before = turns[asked - 1]
+  const asked = userRequests(journal, operationIds).at(-1)
+  const own = (asked?.turns ?? []).map(({ turn }) => turn)
   const [first] = own
   const turn = own.at(-1)
-  if (asked === -1 || first?.userItemId === undefined || !turn) {
+  if (!asked || !first || !turn) {
     return null
   }
   const askedAt = first.requestedAt ?? first.startedAt ?? now
   return {
-    id: first.userItemId,
+    id: asked.id,
     askedAt,
     // A call that ended in the very millisecond the turn before did was that turn's last.
-    callsSince: Math.max(askedAt, (before?.completedAt ?? 0) + 1),
+    callsSince: Math.max(askedAt, (asked.before?.completedAt ?? 0) + 1),
     turn,
     workedMs: own.reduce(
       (total, { startedAt = now, completedAt = now }) =>

@@ -1,3 +1,5 @@
+import type { ChildTasksView, SessionChildEvent, SessionChildOutcome } from './child-tasks.js'
+
 export type WorkspaceInspectResult = {
   exists: boolean
   kind: 'git' | 'folder' | 'missing'
@@ -464,6 +466,20 @@ export type SessionsContext = {
     sessionId: string
     prompt: string
   }): Promise<{ status: 'sent' } | { status: 'refused'; code: string; reason: string }>
+}
+
+/** Requires sessions.children@1. */
+export type SessionChildrenContext = {
+  /**
+   * Saves one step of a run's child work, then looks at its sessions again. A `cancel` also stops
+   * them; send it again until `pendingStops` is empty.
+   */
+  record(input: { projectKey: string; rootId: string; event: SessionChildEvent }): Promise<{
+    outcome: SessionChildOutcome
+    children: ChildTasksView | null
+  }>
+  /** Null when the run was never opened. */
+  read(input: { projectKey: string; rootId: string }): Promise<{ children: ChildTasksView | null }>
 }
 
 export type ExecutionLeasesContext = {

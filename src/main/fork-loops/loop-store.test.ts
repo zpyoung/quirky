@@ -3,16 +3,28 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
+import {
+  createHandoff,
+  resolveHandoffPolicy,
+  type HandoffManifest
+} from '../../packages/plugin-sdk/handoff'
+import { HANDOFF_FIXTURES } from '../../packages/plugin-sdk/handoff-fixtures'
+import { assessProgress, type RefereeRecord } from '../../packages/plugin-sdk/referee'
+import { REFEREE_FIXTURES } from '../../packages/plugin-sdk/referee-fixtures'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
-import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LOOP_ADAPTIVE_SCHEMA_SQL } from './loop-adaptive-schema'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
+import { LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
+import { LoopRefereeRecords } from './loop-referee-records'
+import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { rubricOf } from './loop-rubric.test-support'
@@ -64,6 +76,16 @@ beforeEach(() => {
 afterEach(() => {
   database.close()
 })
+
+function readyManifest(): HandoffManifest {
+  const ready = HANDOFF_FIXTURES.map(({ policy, request }) =>
+    createHandoff({ ...request, resolution: resolveHandoffPolicy(policy) })
+  ).find(({ status }) => status === 'ready')
+  if (ready?.status !== 'ready') {
+    throw new Error('No fixture is ready')
+  }
+  return ready.manifest
+}
 
 function addIterations(loopId: string, count: number): void {
   for (let n = 1; n <= count; n += 1) {
@@ -429,6 +451,57 @@ describe('iteration retention', () => {
     expect(store.pruneEndedLoopIterations(3)).toBe(7)
     expect(store.listIterations('a').map((row) => row.n)).toEqual([8, 9, 10])
   })
+
+  it('drops the handoffs of the iterations it removes', () => {
+    const records = new LoopHandoffRecords(database)
+    const manifest = readyManifest()
+    for (const id of ['ended', 'live']) {
+      store.insertLoop(loopInput(id))
+      addIterations(id, 4)
+      for (const n of [1, 2, 3, 4]) {
+        records.save(id, {
+          n,
+          attempt: 0,
+          state: 'sent',
+          manifest,
+          paneKey: null,
+          unclosedPaneKey: null,
+          steerNoteIds: []
+        })
+      }
+    }
+    store.updateLoop('ended', { state: 'completed' })
+    store.pruneEndedLoopIterations(1)
+    expect(records.list('ended').map(({ n }) => n)).toEqual([4])
+    expect(records.list('live')).toHaveLength(4)
+  })
+
+  it('drops the advice about the iterations it removes and lists the newest', () => {
+    const records = new LoopRefereeRecords(database)
+    const [{ input }] = REFEREE_FIXTURES
+    const record: RefereeRecord = {
+      version: 1,
+      policyRevision: 1,
+      at: input.at,
+      basis: { subject: input.subject, objective: input.objective, attempt: '1' },
+      mode: 'advise',
+      source: 'rules',
+      recommendation: assessProgress(input),
+      veto: { reason: 'advisory_only', subject: null },
+      effective: null,
+      cost: { ms: 0, usd: 0 },
+      outcome: null
+    }
+    store.insertLoop(loopInput('ended'))
+    addIterations('ended', 4)
+    for (const n of [1, 2, 3, 4]) {
+      records.add('ended', { n, attempt: 0 }, record)
+    }
+    expect(records.list('ended', 2).map(({ n }) => n)).toEqual([3, 4])
+    store.updateLoop('ended', { state: 'completed' })
+    store.pruneEndedLoopIterations(1)
+    expect(records.list('ended')).toEqual([{ seq: 4, n: 4, attempt: 0, record }])
+  })
 })
 
 describe('adaptive objectives', () => {
@@ -459,16 +532,17 @@ describe('adaptive objectives', () => {
   })
 
   it('round-trips an objective and its pause while an older build can still read the row', () => {
-    store.insertLoop(loopInput('a', { config }))
+    const referee = { version: 1, mode: 'act' } as const
+    store.insertLoop(loopInput('a', { config: { ...config, referee } }))
     const pauseReason = 'measurement-unavailable'
     expect(store.updateLoop('a', { state: 'paused', pauseReason })).toMatchObject({
-      config,
+      config: { ...config, referee },
       pauseReason,
       objective: { revision: 1 }
     })
     const readRow = () =>
       database.connection().prepare('SELECT config_json, pause_reason FROM loops').get()
-    expect(JSON.stringify(readRow())).not.toContain('adaptive')
+    expect(JSON.stringify(readRow())).not.toMatch(/adaptive|referee/)
     expect(readRow()).toMatchObject({ pause_reason: 'unverifiable' })
     expect(store.updateLoop('a', { pauseReason: 'cap-time' }).pauseReason).toBe('cap-time')
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
@@ -621,73 +695,135 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
-  it.each([1, 2, 3, 4, 5, 6, 7])(
-    'upgrades a version %i database in place and keeps its loops',
-    (version) => {
-      const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
-      try {
-        const path = join(directory, 'fork-loops', 'loops.db')
-        mkdirSync(join(directory, 'fork-loops'))
-        const old = new Database(path)
-        const steps = [
-          LOOP_SCHEMA_V1_SQL,
-          LOOP_SCHEMA_V2_SQL,
-          LOOP_SCHEMA_V3_SQL,
-          LOOP_ADAPTIVE_SCHEMA_SQL,
-          LOOP_RESULT_COMPARISON_SCHEMA_SQL,
-          LOOP_AGENT_PLAN_SCHEMA_SQL,
-          LOOP_RACE_SCHEMA_SQL
-        ]
-        steps.slice(0, version).forEach((sql) => old.exec(sql))
-        old.pragma(`user_version = ${version}`)
-        old
-          .prepare(
-            `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
+  /** Fills a `version` database the way a build of that time would, then reads it with this one. */
+  function upgradeFrom(
+    version: number,
+    fill: (old: Database.Database) => void,
+    read: (upgraded: LoopDatabase) => void
+  ): void {
+    const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
+    try {
+      mkdirSync(join(directory, 'fork-loops'))
+      const old = new Database(join(directory, 'fork-loops', 'loops.db'))
+      const steps = [
+        LOOP_SCHEMA_V1_SQL,
+        LOOP_SCHEMA_V2_SQL,
+        LOOP_SCHEMA_V3_SQL,
+        LOOP_ADAPTIVE_SCHEMA_SQL,
+        LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+        LOOP_HANDOFF_SCHEMA_SQL,
+        LOOP_REFEREE_SCHEMA_SQL,
+        LOOP_AGENT_PLAN_SCHEMA_SQL,
+        LOOP_RACE_SCHEMA_SQL
+      ]
+      steps.slice(0, version).forEach((sql) => old.exec(sql))
+      old.pragma(`user_version = ${version}`)
+      old
+        .prepare(
+          `INSERT INTO loops (id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
              preset, config_json, state, detached, iterations_completed, active_ms, skipped_ticks,
              created_at, updated_at)
            VALUES ('old', 'wt-1', 'git', 'local', 'Old', 'old', 'claude', 'interval', ?, 'paused',
              0, 4, 0, 0, 1, 1)`
-          )
-          .run(JSON.stringify(CONFIG))
-        old.close()
-        const upgraded = new LoopDatabase(directory)
-        const loops = new LoopStore(upgraded)
-        const row = loops.getLoop('old')
-        const edited = loops.updateLoop('old', {
-          config: { ...config, budget: { maxResets: 1 }, agents: TWO_AGENTS, race: raceOf(2) }
-        })
-        const choices = new LoopCheckpointChoiceStore(upgraded)
-        choices.set('old', 2, undefined)
-        const chosen = choices.get('old')
-        const races = new LoopRaceStore(upgraded)
-        const asked = {
-          id: 'race-1',
-          config: raceOf(2),
-          purpose: 'apply',
-          compareWith: null
-        } as const
-        const raced = races.create('old', { ...asked, trigger: 'person' })
-        upgraded.close()
-        expect(raced).toMatchObject({ state: 'requested', config: raceOf(2) })
-        expect(chosen).toMatchObject({ checkpoint: 2 })
-        expect(row).toMatchObject({
-          config: CONFIG,
-          iterationsCompleted: 4,
-          objective: null,
-          exploredThrough: 0,
-          criticReviewedThrough: 0,
-          agentPanes: [],
-          revisions: { action: 0, config: 0 }
-        })
-        expect(edited).toMatchObject({
-          config: { budget: { maxResets: 1 }, agents: TWO_AGENTS, race: raceOf(2) },
-          revisions: { config: 1 }
-        })
-      } finally {
-        rmSync(directory, { recursive: true })
-      }
+        )
+        .run(JSON.stringify(CONFIG))
+      fill(old)
+      old.close()
+      const upgraded = new LoopDatabase(directory)
+      read(upgraded)
+      upgraded.close()
+    } finally {
+      rmSync(directory, { recursive: true })
+    }
+  }
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])(
+    'upgrades a version %i database in place and keeps its loops',
+    (version) => {
+      upgradeFrom(
+        version,
+        () => {},
+        (upgraded) => {
+          const loops = new LoopStore(upgraded)
+          expect(loops.getLoop('old')).toMatchObject({
+            config: CONFIG,
+            iterationsCompleted: 4,
+            objective: null,
+            exploredThrough: 0,
+            criticReviewedThrough: 0,
+            agentPanes: [],
+            revisions: { action: 0, config: 0 }
+          })
+          const added = {
+            budget: { maxResets: 1 },
+            handoff: { version: 1, policy: 'handoff' },
+            referee: { version: 1, mode: 'advise' },
+            agents: TWO_AGENTS,
+            race: raceOf(2)
+          } as const
+          expect(loops.updateLoop('old', { config: { ...config, ...added } })).toMatchObject({
+            config: added,
+            revisions: { config: 1 }
+          })
+          const choices = new LoopCheckpointChoiceStore(upgraded)
+          choices.set('old', 2, undefined)
+          expect(choices.get('old')).toMatchObject({ checkpoint: 2 })
+          expect(new LoopHandoffRecords(upgraded).list('old')).toEqual([])
+          expect(new LoopRefereeRecords(upgraded).list('old')).toEqual([])
+          const raced = new LoopRaceStore(upgraded).create('old', {
+            id: 'race-1',
+            config: raceOf(2),
+            purpose: 'apply',
+            compareWith: null,
+            trigger: 'person'
+          })
+          expect(raced).toMatchObject({ state: 'requested', config: raceOf(2) })
+        }
+      )
     }
   )
+
+  it('keeps the allowance, spending and attempts a version 4 build stored', () => {
+    const operation = { opId: 'loop:old:i4:a0', kind: 'model' }
+    upgradeFrom(
+      4,
+      (old) => {
+        old
+          .prepare('UPDATE loops SET budget_json = ?, config_revision = 3, action_revision = 5')
+          .run(JSON.stringify({ maxResets: 2 }))
+        old
+          .prepare(
+            `INSERT INTO loop_budget_operations
+               (loop_id, op_id, n, attempt, state, record_json, created_at, updated_at)
+             VALUES ('old', 'loop:old:i4:a0', 4, 0, 'settled', ?, 1, 1)`
+          )
+          .run(JSON.stringify(operation))
+        old
+          .prepare(
+            `INSERT INTO loop_attempts (loop_id, n, attempt, disposition, attempt_json, created_at)
+             VALUES ('old', 4, 0, 'kept', '{"n":4}', 1)`
+          )
+          .run()
+      },
+      (upgraded) => {
+        const loop = new LoopStore(upgraded).getLoop('old')
+        expect(loop).toMatchObject({
+          config: { ...CONFIG, budget: { maxResets: 2 } },
+          revisions: { action: 5, config: 3 }
+        })
+        expect(loop?.config).not.toHaveProperty('handoff')
+        expect(loop?.config).not.toHaveProperty('referee')
+        expect(loop?.config).not.toHaveProperty('agents')
+        expect(loop?.config).not.toHaveProperty('race')
+        const readAll = (table: string) =>
+          upgraded.connection().prepare(`SELECT * FROM ${table}`).all()
+        expect(readAll('loop_budget_operations')).toMatchObject([
+          { op_id: operation.opId, record_json: JSON.stringify(operation) }
+        ])
+        expect(readAll('loop_attempts')).toMatchObject([{ n: 4, attempt_json: '{"n":4}' }])
+      }
+    )
+  })
 })
 
 describe('read-only database', () => {

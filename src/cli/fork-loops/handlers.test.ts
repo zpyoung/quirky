@@ -1,6 +1,12 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
+import { LOOP_CHECKPOINT_CHANNELS } from '../../shared/fork-loops/loop-checkpoint-api'
 import { LoopCreateInputSchema, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { COMMAND_SPECS } from '../specs'
 import { HANDLER_GROUPS } from '../handler-group-manifest'
@@ -119,6 +125,218 @@ describe('quirky loop capability gate', () => {
     await expect(LOOP_HANDLERS['loop list'](context([]))).rejects.toMatchObject({
       code: 'incompatible_runtime'
     })
+  })
+})
+
+describe('loop handoff flags', () => {
+  it('refuses a policy the runtime would ignore or reject', async () => {
+    primeCapabilities()
+
+    await expect(
+      LOOP_HANDLERS['loop create'](
+        context([
+          ['agent', 'claude'],
+          ['prompt', 'fix the tests'],
+          ['handoff', 'clean']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(rpcCalls()).toEqual([])
+  })
+
+  it('refuses a session choice next to the policy that replaces it', async () => {
+    const current = snapshot()
+    current.config.handoff = { version: 1, policy: 'clean' }
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(current))
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['session', 'continue']
+        ])
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('in place of --session')
+    })
+
+    primeCapabilities()
+    await expect(
+      LOOP_HANDLERS['loop create'](
+        context([
+          ['agent', 'claude'],
+          ['prompt', 'fix the tests'],
+          ['session', 'fresh'],
+          ['handoff', 'clean']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(rpcCalls().map(([method]) => method)).toEqual([LOOPS_CHANNELS.get])
+  })
+
+  it('names a checkpoint by number and keeps the settings that were not passed', async () => {
+    const reference = {
+      version: 1,
+      loopId: 'loop-1',
+      checkpoint: 3,
+      objectiveRevision: 1,
+      scope: 'loop',
+      input: 'tree:abc',
+      outputs: null,
+      attempt: { n: 2, attempt: 0 },
+      epoch: 0
+    }
+    const current = snapshot()
+    current.config.handoff = { version: 1, policy: 'clean', artifacts: [{ path: 'docs/plan.md' }] }
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_HANDOFF_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(current))
+    callMock
+      .mockResolvedValueOnce(response({ checkpoints: [{ reference, withdrawnReason: null }] }))
+      .mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await LOOP_HANDLERS['loop edit'](
+      context([
+        ['loop-id', 'loop-1'],
+        ['handoff-checkpoint', '3']
+      ])
+    )
+
+    expect(rpcCalls().slice(1)).toEqual([
+      [LOOP_CHECKPOINT_CHANNELS.list, { loopId: 'loop-1' }],
+      [
+        LOOPS_CHANNELS.edit,
+        {
+          loopId: 'loop-1',
+          patch: { handoff: { ...current.config.handoff, checkpoint: reference } }
+        }
+      ]
+    ])
+  })
+})
+
+describe('loop edit --handoff-file', () => {
+  it('replaces the list but keeps the digest approved for a file already on it', async () => {
+    const digest = 'a'.repeat(64)
+    const current = snapshot()
+    current.config.handoff = {
+      version: 1,
+      policy: 'clean',
+      artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/old.md' }]
+    }
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_HANDOFF_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(current))
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await LOOP_HANDLERS['loop edit'](
+      context([
+        ['loop-id', 'loop-1'],
+        ['handoff-file', ['docs/plan.md', 'docs/new.md'].join('\u0000')]
+      ])
+    )
+
+    expect(rpcCalls().at(-1)?.[1]).toEqual({
+      loopId: 'loop-1',
+      patch: {
+        handoff: {
+          version: 1,
+          policy: 'clean',
+          artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/new.md' }]
+        }
+      }
+    })
+  })
+})
+
+describe('loop edit --referee', () => {
+  const edit = async (current: LoopSnapshot, flags: [string, string | boolean][]) => {
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_REFEREE_RUNTIME_CAPABILITY])
+    callMock.mockResolvedValueOnce(response(current))
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await LOOP_HANDLERS['loop edit'](context([['loop-id', 'loop-1'], ...flags]))
+    return rpcCalls().at(-1)?.[1]
+  }
+
+  it('changes the mode, keeps the thresholds, and turns the advice off', async () => {
+    const current = snapshot()
+    current.config.referee = { version: 1, mode: 'advise', cooldown: 4 }
+    expect(await edit(current, [['referee', 'act']])).toEqual({
+      loopId: 'loop-1',
+      patch: { referee: { version: 1, mode: 'act', cooldown: 4 } }
+    })
+    expect(await edit(current, [['no-referee', true]])).toEqual({
+      loopId: 'loop-1',
+      patch: { referee: null }
+    })
+  })
+
+  it('refuses a mode no loop has and a runtime without advice', async () => {
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['referee', 'experiment']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    primeCapabilities()
+    callMock.mockResolvedValueOnce(response(snapshot()))
+    await expect(
+      LOOP_HANDLERS['loop edit'](
+        context([
+          ['loop-id', 'loop-1'],
+          ['referee', 'advise']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+  })
+})
+
+describe('loop create --referee', () => {
+  const create = (...flags: [string, string][]) =>
+    LOOP_HANDLERS['loop create'](
+      context([
+        ['worktree', `id:${WORKTREE_ID}`],
+        ['agent', 'claude'],
+        ['prompt', 'fix the tests'],
+        ['referee', 'act'],
+        ...flags
+      ])
+    )
+  const capabilities = [
+    LOOPS_RUNTIME_CAPABILITY,
+    LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+    LOOPS_REFEREE_RUNTIME_CAPABILITY
+  ]
+
+  it('starts a loop with a goal and advice, after asking the host once what it supports', async () => {
+    primeCapabilities(capabilities)
+    callMock
+      .mockResolvedValueOnce(response({ worktree: { id: WORKTREE_ID } }))
+      .mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await create(['objective', 'complete'], ['check', 'pnpm test'])
+
+    const [[, input]] = rpcCalls()
+    expect(LoopCreateInputSchema.parse(input).config).toMatchObject({
+      adaptive: { objective: { kind: 'complete' } },
+      referee: { version: 1, mode: 'act' }
+    })
+    expect(callMock.mock.calls.filter(([method]) => method === 'status.get')).toHaveLength(1)
+  })
+
+  it('needs a goal', async () => {
+    primeCapabilities(capabilities)
+    await expect(create()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('needs an adaptive objective')
+    })
+    expect(rpcCalls()).toEqual([])
   })
 })
 

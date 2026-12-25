@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { LoopCritic } from '../../../../shared/fork-loops/loop-agent-plan'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
 import { DISMISS_REASON_CHARS, type LoopFinding } from '../../../../shared/fork-loops/loop-finding'
-import { TextField } from '../LoopSetupAdvancedFields'
+import { TextField } from '../LoopLabeledFields'
 
 /** Names what the critic read; one that was since removed from the settings keeps its id. */
 export function criticArtifactLabel(id: string, critic: LoopCritic | undefined): string {

@@ -53,6 +53,7 @@ export function bindWorkflows(
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,
       projectGrants: options.projectGrants
-    }
+    },
+    options.checkRuns
   )
 }

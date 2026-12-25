@@ -13,7 +13,7 @@ import type {
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCapabilities } from './chat-capabilities'
 
 /** An answer the extension gets instead of a result. */
@@ -28,7 +28,10 @@ export class HarnessBridgeError extends Error {
 }
 
 /** What the agent's own process says as a run is about to end. */
-export type RunBoundary = Pick<CorrectionRun, 'stop' | 'messageWaiting' | 'messageTakenAt'>
+export type RunBoundary = Pick<
+  CorrectionRun,
+  'turnId' | 'stop' | 'messageWaiting' | 'messageTakenAt'
+>
 
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {
@@ -45,7 +48,7 @@ export type HostModuleCall = {
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */
-  views: SessionReportViews | null
+  views: ChatReports | null
   /** Settles once the chat has the row of this tool call, or after a moment without it. */
   toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
@@ -68,6 +71,8 @@ export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** Lets go of what the module holds: a person turned it off, or its process is over. */
+  stopped?(): void
 }
 
 function parsed<T>(schema: z.ZodType<T>, value: unknown): T {

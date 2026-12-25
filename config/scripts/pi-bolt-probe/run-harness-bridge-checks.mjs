@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { allModulesCases } from './all-modules-cases.mjs'
+import { allModulesRequestCases } from './all-modules-request-cases.mjs'
 import {
   buildExtension,
   eventually,
@@ -16,6 +17,8 @@ import {
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
+import { evidenceCardCases } from './evidence-card-cases.mjs'
+import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 import { codingReportCases } from './coding-report-checks.mjs'
 import { presentReportCases } from './present-report-checks.mjs'
@@ -421,7 +424,9 @@ const cases = [
     }
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
-  ...allModulesCases
+  untestedLanguageToolsCase(UNTESTED_VERSION),
+  ...allModulesCases,
+  ...allModulesRequestCases
 ]
 
 function versionAfter(version) {
@@ -471,12 +476,20 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
       readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
     if (!tested) {
       print(
-        '– No report or correction cases: Quirky has no results for this build, so it keeps those modules off'
+        '– No report, correction or code tool cases: Quirky has no results for this build, so it keeps those modules off'
       )
     }
     for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
       ...cases,
-      ...(tested ? [...presentReportCases, ...codingReportCases, ...checkCorrectionCases] : [])
+      ...(tested
+        ? [
+            ...presentReportCases,
+            ...codingReportCases,
+            ...evidenceCardCases,
+            ...checkCorrectionCases,
+            ...languageToolsCases
+          ]
+        : [])
     ]) {
       if (only && !title.includes(only)) {
         continue

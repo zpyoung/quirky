@@ -1,0 +1,16 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "lab",
+  "id": "ownership-consumer",
+  "name": "Ownership consumer",
+  "version": "1.0.0",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "main": "worker.mjs",
+  "requires": { "commands": 1, "projects": 1, "invocation": 1, "requests": 1 },
+  "capabilities": [{ "kind": "projects:read" }, { "kind": "requests:send" }],
+  "contributes": {
+    "commands": [{ "id": "ask", "title": "Ask who owns a change" }],
+    "requests": [{ "pluginKey": "quirky.ownership", "name": "lookup", "version": 1 }]
+  }
+}

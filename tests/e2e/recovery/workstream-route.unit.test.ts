@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { z } from 'zod'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
@@ -11,6 +12,7 @@ import {
   onlyCard,
   onlyDecision as routeDecision,
   onlyWorkstream as routeWorkstream,
+  orchestratorSaved,
   readIssueRun,
   runBackgroundWork,
   runIssuesJob
@@ -37,21 +39,10 @@ const card = (host: PluginRecoveryHost) => onlyCard(host, projectKey)
 const answer = (host: PluginRecoveryHost, optionId: string) =>
   answerOnlyDecision(host, projectKey, optionId)
 
-/** Creation answers before its orchestrator starts, so wait for the saved outcome. */
-async function orchestratorSaved(host: PluginRecoveryHost): Promise<void> {
-  const deadline = performance.now() + 10_000
-  while (onlyWorkstream(host).revision === 1) {
-    if (performance.now() > deadline) {
-      throw new Error('The orchestrator outcome was never saved')
-    }
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-}
-
 it('starts one bound orchestrator, and no Pipeline run, for a direct Workstream', async () => {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await createWorkstream(host)
   await runBackgroundWork(host)
 
@@ -166,7 +157,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
   const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
   await createWorkstream(host)
   await lost
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(onlyWorkstream(host)).toMatchObject({
@@ -188,7 +179,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
 async function askedWorkstream(): Promise<PluginRecoveryHost> {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await callWorkstreams(host, projectKey, 'workstreams_decision_request', {
     id: onlyWorkstream(host).id,
     question: 'Ship it?',
@@ -381,7 +372,7 @@ it('starts one Workstream from a saved Issues workflow', async () => {
   const { offerId } = await offerIssueWork(host, projectKey, { action: 'new_workstream' })
   await approveIssueWork(host, offerId)
   await runIssuesJob(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })
@@ -419,4 +410,35 @@ it('adds one task to a Workstream from a saved Issues workflow', async () => {
     })
   ])
   expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 0, sessionsStarted: 0 })
+})
+
+it('answers once a rule is added and once a closed Workstream is reopened', async () => {
+  const host = await openHost()
+  await callWorkstreams(host, projectKey, 'workstreams_create', {
+    operationId: 'create-1',
+    name: 'Direct',
+    goal: 'Check recovery',
+    launchOrchestrator: false
+  })
+  const { id } = onlyWorkstream(host)
+
+  expect(
+    await callWorkstreams(host, projectKey, 'workstreams_rule_add', { id, text: 'Keep it small.' })
+  ).toMatchObject({ ok: true, value: { rule: { text: 'Keep it small.' } } })
+  expect(await callWorkstreams(host, projectKey, 'workstreams_reopen', { id })).toMatchObject({
+    ok: false,
+    code: 'not_reopenable'
+  })
+
+  const preview = z
+    .object({ value: z.object({ previewId: z.string() }) })
+    .parse(await callWorkstreams(host, projectKey, 'workstreams_close_preview', { id }))
+  await callWorkstreams(host, projectKey, 'workstreams_close_commit', {
+    id,
+    previewId: preview.value.previewId
+  })
+  expect(await callWorkstreams(host, projectKey, 'workstreams_reopen', { id })).toMatchObject({
+    ok: true,
+    value: { workstream: { id } }
+  })
 })

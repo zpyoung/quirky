@@ -118,6 +118,7 @@ export const hostCapabilities: ReadonlySet<string> = new Set<
   'sidebar:contribute',
   'search:contribute',
   'storage',
+  'secrets',
   'service'
 ])
 

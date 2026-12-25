@@ -50,7 +50,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky heimdall list [--kind <kind>] [--worktree <selector>] [--json]',
   '  quirky heimdall show <watcherId> [--json]',
   '  quirky heimdall objective <watcherId> [--json]',
-  '  quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]',
+  '  quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]',
   '  quirky heimdall propose-requirements <watcherId> --file <path> [--json]',
   '  quirky heimdall create objective --objective <text> [--worktree <selector>] [--spec <json|@file>] [--json]',
   '  quirky heimdall create hosted-review [--worktree <selector>] [--spec <json|@file>] [--json]',

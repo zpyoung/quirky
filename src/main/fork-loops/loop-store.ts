@@ -13,6 +13,9 @@ import type Database from '../sqlite/sync-database'
 import { insertSettings, revisionAssignments } from './loop-adaptive-columns'
 import { readWorkingSession, recordBoundPane } from './loop-agent-sessions'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
+import { pruneHandoffs } from './loop-handoff-records'
+import { encodeHandoffPauseReason } from './loop-handoff-schema'
+import { pruneRefereeAdvice } from './loop-referee-records'
 import {
   boundCheck,
   encodeConfig,
@@ -108,7 +111,7 @@ export class LoopStore {
         isEnded(input.state) ? timestamp : null,
         encodeAdaptivePauseReason(input.pauseReason ?? null),
         encodeCheckpointPauseReason(input.pauseReason ?? null),
-        nullableJson(input.config.checkpoints)
+        encodeHandoffPauseReason(input.pauseReason ?? null)
       )
       insertSettings(db, input.id, input.config)
       writeObjective(db, input.id, null, input.config, timestamp)
@@ -409,6 +412,8 @@ export class LoopStore {
              )`
         )
         .run(keep)
+      pruneHandoffs(db)
+      pruneRefereeAdvice(db)
       pruneObservations(db, null)
       return Number(result.changes)
     })

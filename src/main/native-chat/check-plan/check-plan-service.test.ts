@@ -101,6 +101,17 @@ describe('a chat’s checks', () => {
     })
   })
 
+  it('counts what Quirky writes to a folder for itself as no change', async () => {
+    const chat = openCheckPlanChat('folder')
+    await chat.begin()
+    chat.write('src/retry.ts', 'edited\n')
+    await chat.run(RUN_UNIT)
+    const before = await chat.items()
+    expect(before).toMatchObject({ 'check:unit': 'passed' })
+    chat.write('.quirky/loops/fix-retry/log.md', 'iteration 2\n')
+    await expect(chat.items()).resolves.toEqual(before)
+  })
+
   it('does not count a run on some of the files, or one that may have run elsewhere', async () => {
     const chat = openCheckPlanChat('folder')
     await chat.begin()

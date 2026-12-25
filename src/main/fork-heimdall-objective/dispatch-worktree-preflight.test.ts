@@ -2,10 +2,8 @@ import { expect, it, vi } from 'vitest'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import {
-  ObjectiveEnrolledWorkspaceDirtyError,
-  prepareObjectiveDispatchWorkspace
-} from './dispatch-worktree'
+import { prepareObjectiveDispatchWorkspace } from './dispatch-worktree'
+import { ObjectiveEnrolledWorkspaceDirtyError } from './enrolled-workspace-dirty-check'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
 
@@ -90,7 +88,8 @@ it('pauses before creating a child when serial output is still dirty in the enro
       criteria: [{ body: 'Node A works', shellCheckable: false, checkCommand: null }],
       declaresDependencyChange: false
     },
-    planTaskDigest: 'plan-task-digest'
+    planTaskDigest: 'plan-task-digest',
+    continued: null
   })
 
   await expect(preparation).rejects.toMatchObject({

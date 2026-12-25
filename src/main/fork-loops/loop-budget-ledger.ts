@@ -47,7 +47,7 @@ import {
   type LoopRaceRequest,
   type LoopRaceReservation
 } from './loop-race-requests'
-import { recordReset, recordSharedTime } from './loop-shared-charges'
+import { recordFreshStart, recordReset, recordSharedTime } from './loop-shared-charges'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
@@ -363,6 +363,13 @@ export class LoopBudgetLedger {
   /** Counts one session that a change of agent or session ended; asked twice, it counts once. */
   chargeReset(loopId: string, changeSeq: number): void {
     this.store.update(loopId, (transaction) => recordReset(transaction, changeSeq, this.now()))
+  }
+
+  /** Counts a fresh start that was decided on after `slot`, once. */
+  recordFreshStart(loopId: string, slot: AttemptSlot, explanation: string): void {
+    this.store.update(loopId, (transaction) =>
+      recordFreshStart(transaction, slot, explanation, this.now())
+    )
   }
 
   /** How many sessions may still be ended early; null without a limit. */

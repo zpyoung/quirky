@@ -14,6 +14,12 @@ export type RequirementPlanningContext = {
   owedIds: readonly string[]
 }
 
+export function promptRequirementText(text: string, objectiveId: string): string {
+  return text.length > PROMPT_REQUIREMENT_TEXT_MAX_CHARS
+    ? `${text.slice(0, PROMPT_REQUIREMENT_TEXT_MAX_CHARS)}… [cut; read the rest with: quirky heimdall requirements ${objectiveId}]`
+    : text
+}
+
 export function requirementPlanningSections({
   approved,
   owedIds
@@ -22,10 +28,7 @@ export function requirementPlanningSections({
     id,
     kind,
     required,
-    text:
-      text.length > PROMPT_REQUIREMENT_TEXT_MAX_CHARS
-        ? `${text.slice(0, PROMPT_REQUIREMENT_TEXT_MAX_CHARS)}… [cut; read the rest with: quirky heimdall requirements ${approved.objectiveId}]`
-        : text,
+    text: promptRequirementText(text, approved.objectiveId),
     ...(verification === null ? {} : { verification })
   }))
   return [

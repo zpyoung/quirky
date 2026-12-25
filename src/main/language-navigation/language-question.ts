@@ -6,8 +6,22 @@ import type {
   LanguagePartialReason
 } from '../../shared/plugins/language-navigation'
 
-export type LanguageQuestionKind = LanguageNavigationQuery['kind']
+/** `symbol` is asked only by this host's own consumers: `languageNavigation@1` has no such query. */
+type LanguageQuestionKind = LanguageNavigationQuery['kind'] | 'symbol'
+/** What the TypeScript server reads. One server covers both languages, since a project can mix them. */
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
+
+export const isScriptFile = (path: string): boolean => SCRIPT_FILE.test(path)
+
 export type SourcePosition = { line: number; column: number }
+
+/** What an editor shows for the name at a position. */
+export type LanguageSymbol = {
+  kind: string
+  signature: string
+  documentation: string
+  range: LanguageDiagnostic['range']
+}
 
 /** One question about one document version. Paths are relative to the workspace. */
 export type LanguageQuestion = {
@@ -22,6 +36,8 @@ export type LanguageAnswer =
       status: 'ok'
       generation: string
       configuration: string | null
+      /** Only for a `symbol` question; null when nothing at the position has a name. */
+      symbol?: LanguageSymbol | null
       locations: LanguageLocation[]
       diagnostics: LanguageDiagnostic[]
       omitted: number
@@ -32,6 +48,8 @@ export type LanguageAnswer =
       status: 'unavailable'
       reason:
         | 'document_unavailable'
+        /** It is there, but the workspace holds more files than are looked through. */
+        | 'document_beyond_limit'
         | 'position_unavailable'
         | 'configuration_unavailable'
         | 'unsupported_language'

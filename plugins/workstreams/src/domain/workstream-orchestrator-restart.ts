@@ -2,6 +2,9 @@ import type { Context } from '@quirky/plugin-sdk'
 import { randomUUID } from 'node:crypto'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import { isCoordinatorStarting } from './coordinator-launch'
+import { hasOnlyKnownAgents } from './home-workspace-agents'
+import { carryOpenQuestions } from './workstream-decision-dispatch'
+import { retireClosedConsultations } from './workstream-decision-withdrawal'
 import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import { buildOrchestratorPreamble, type WorkstreamRecord } from './workstream-types'
 
@@ -220,25 +223,14 @@ export async function restartWorkstreamOrchestrator(
         }
       }
     }
-    const quietHome = await workspaces.inspect({
-      projectKey: ws.projectKey,
-      workspaceId: ws.homeWorkspaceId,
-      hostId: ws.ownerHostId
-    })
-    const remaining = await sessions.list({ projectKey: ws.projectKey })
-    const otherSessions = remaining.sessions.filter(
-      (session) => session.workspaceId === ws.homeWorkspaceId
+    const isQuiet = await hasOnlyKnownAgents(
+      { sessions, workspaces },
+      ws,
+      ws.homeWorkspaceId,
+      (sessionId) =>
+        !previous.has(sessionId) && ws.sessions.some((recorded) => recorded.sessionId === sessionId)
     )
-    if (
-      otherSessions.some(
-        (session) =>
-          previous.has(session.sessionId) ||
-          !ws.sessions.some((recorded) => recorded.sessionId === session.sessionId)
-      ) ||
-      !quietHome.exists ||
-      !quietHome.reachable ||
-      quietHome.activeSessions > otherSessions.length
-    ) {
+    if (!isQuiet) {
       throw new Error(
         'An agent is still running in this workstream workspace. Nothing was started. Check Agent sessions before restarting.'
       )
@@ -304,6 +296,10 @@ export async function restartWorkstreamOrchestrator(
       })
     }
     current.status = reason ? 'stopped' : 'active'
+    if (!reason) {
+      retireClosedConsultations(current, nowMs())
+      carryOpenQuestions(current, true)
+    }
     current.orchestratorRestart = null
     current.stopReason = reason
     current.revision += 1

@@ -1,7 +1,9 @@
 import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { isAuthorVerdict } from '../gates/gate-member-results'
 import { observeMembers } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
@@ -19,8 +21,11 @@ import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
+import type { StageHandoffSources } from './stage-handoff'
+import { endedStageSession, wasReplaced } from './stage-handoff-late-results'
 import { launchStageWorkerForRun, type StageLaunchResult } from './stage-launch'
 import { unresolvedStageLaunch } from './stage-launch-intent'
+import { confirmReportedStart } from './stage-launch-repeat'
 import {
   advanceCurrentStage,
   type StageAdvanceInput,
@@ -59,6 +64,10 @@ export type PipelineEngineDeps = {
   scope: WorkstreamsScopePort
   gates: GateExecutionPorts
   checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
+  /** Absent sources count as no answer: a required input pauses the start, and advice is skipped. */
+  handoffs?: StageHandoffSources
+  /** Asked in place of the shared rules. None ships: no host contract offers a bounded model call. */
+  refereeProvider?: RefereeProvider
   nowMs?: () => number
 }
 
@@ -225,6 +234,7 @@ export class PipelineEngine {
       promptOverride?: string
       relaunchOf?: string | null
       resources?: readonly SuppliedResource[]
+      canKeepSession?: boolean
     }
   ): Promise<StageLaunchResult> {
     const run = this.requireRunning(projectKey, input.runId)
@@ -235,6 +245,7 @@ export class PipelineEngine {
         library: this.deps.library,
         scope: this.deps.scope,
         gates: this.deps.gates,
+        handoffs: this.deps.handoffs ?? {},
         nowIso: () => this.nowIso()
       },
       projectKey,
@@ -247,6 +258,16 @@ export class PipelineEngine {
   hasUnresolvedLaunch(projectKey: string, runId: string, stageId: string): boolean {
     const run = this.deps.runs.getRun(projectKey, runId)
     return run !== null && unresolvedStageLaunch(this.deps.runs, run, stageId) !== null
+  }
+
+  /** Asks again for the current stage's start, when a stage with a handoff still waits on it. */
+  async confirmReportedStart(projectKey: string, runId: string, stageId: string): Promise<void> {
+    const run = this.deps.runs.getRun(projectKey, runId)
+    if (run?.status === 'running' && run.currentStageId === stageId) {
+      const { runs, scope } = this.deps
+      const deps = { runs, scope, nowIso: () => this.nowIso() }
+      await confirmReportedStart(deps, run, this.stageDef(run, stageId))
+    }
   }
 
   /** Records a reviewer verdict and enforces no-progress detection and round caps. */
@@ -284,7 +305,8 @@ export class PipelineEngine {
   /**
    * Records a reviewer's verdict for every workspace of a review-gated stage (or the one named),
    * pinned to each Git workspace's current commit so a later change invalidates the pass.
-   * The caller's identity can't be told apart from the author's, so the verdict is marked as such.
+   * A session known to be the author is refused. Any other caller only claims who it is, so the
+   * verdict is marked as unchecked.
    */
   async recordReviewerVerdict(
     projectKey: string,
@@ -296,6 +318,8 @@ export class PipelineEngine {
       summary: string
       findingKeys?: readonly ReportedFinding[]
       memberKey?: string
+      /** The handoff the reporting session was started with. */
+      handoffId?: string
       reviewedCommit?: string
     }
   ): Promise<{
@@ -310,6 +334,11 @@ export class PipelineEngine {
     }
     if (this.stageDef(initial, input.stageId).gate.kind !== 'reviewer') {
       throw new Error('stage_has_no_reviewer_gate')
+    }
+    if (isAuthorVerdict(initial.stages[input.stageId]!, initial.authorSessionIds, input)) {
+      throw new Error(
+        'reviewer_is_author: another agent reviews this work. Hand the stage over with stage_advance, and Pipelines asks for that review.'
+      )
     }
     const fetched = await this.deps.scope.get(projectKey, initial.scopeId)
     if (!fetched.found || fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch) {
@@ -361,6 +390,10 @@ export class PipelineEngine {
             }
           )
         : reads
+    const latest = this.requireRunning(projectKey, input.runId)
+    if (wasReplaced(latest.stages[input.stageId], input.handoffId)) {
+      throw new Error('session_replaced')
+    }
     retireSeenApprovals(this.deps.runs, projectKey, input.runId, observed, this.nowIso())
     const run = this.requireRunning(projectKey, input.runId)
     const before = initial.stages[input.stageId]!
@@ -390,13 +423,17 @@ export class PipelineEngine {
     if (initial.currentStageId !== input.stageId) {
       return { outcome: 'stale-discarded', run: initial }
     }
+    if (wasReplaced(initial.stages[input.stageId], input.handoffId)) {
+      return { outcome: 'stale-discarded', run: initial }
+    }
     return advanceCurrentStage(
       {
         runs: this.deps.runs,
         scope: this.deps.scope,
         gates: this.deps.gates,
         testCommands: this.deps.library.testCommands,
-        nowIso: () => this.nowIso()
+        nowIso: () => this.nowIso(),
+        refereeProvider: this.deps.refereeProvider
       },
       initial,
       this.stageDef(initial, input.stageId),
@@ -420,6 +457,14 @@ export class PipelineEngine {
       const outcome =
         event.kind === 'scope.member.removed' && run.oneOff ? 'worktree-removed' : 'stopped'
       await this.stopRun(projectKey, run.runId, outcome)
+      return true
+    }
+    if (event.kind === 'scope.worker.ended') {
+      if (!endedStageSession(run, event)) {
+        return false
+      }
+      // The revision stays, because raising it would discard a check that is running.
+      this.deps.runs.commitRun(run, run.revision)
       return true
     }
     if (event.kind !== 'scope.decision.settled' || !run.currentStageId) {

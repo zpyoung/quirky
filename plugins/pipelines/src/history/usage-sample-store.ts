@@ -29,7 +29,7 @@ const usageSampleRows = z.array(
 )
 const sampleRow = z.object({ sample_id: z.string(), captured_at: z.number() }).optional()
 
-export type ProjectCosts = { costs: StageSessionCost[]; uses: StageSessionUse[] }
+export type RunCosts = { costs: StageSessionCost[]; uses: StageSessionUse[] }
 
 /** Where usage reading resumes: the sample `expected` next, and `earlier` cursors to retreat to. */
 export type UsageResumePoint = {
@@ -136,9 +136,10 @@ export class UsageSampleStore {
 
   /**
    * Matches samples to stages when read, not when saved: a sample can arrive before its session is
-   * recorded, and a member's session can report usage under another project.
+   * recorded, and a member's session can report usage under another project. Other runs that shared a
+   * session with the given ones are included, because they split its cost.
    */
-  projectCosts(projectKey: string): ProjectCosts {
+  runCosts(projectKey: string, runIds: readonly string[]): RunCosts {
     const { db } = this.store
     const uses = sessionUseRows
       .parse(
@@ -148,9 +149,15 @@ export class UsageSampleStore {
                     json_extract(session.value, '$.sessionId') AS session_id,
                     json_extract(session.value, '$.startedAt') AS started_at
              FROM run_history_stages AS stage, json_each(stage.sessions_json) AS session
-             WHERE stage.project_key = ?`
+             WHERE stage.project_key = ?1
+               AND json_extract(session.value, '$.sessionId') IN (
+                 SELECT json_extract(own.value, '$.sessionId')
+                 FROM run_history_stages AS wanted, json_each(wanted.sessions_json) AS own
+                 WHERE wanted.project_key = ?1
+                   AND wanted.run_id IN (SELECT value FROM json_each(?2))
+               )`
           )
-          .all(projectKey)
+          .all(projectKey, JSON.stringify(runIds))
       )
       .map((row) => ({
         runId: row.run_id,
@@ -169,10 +176,11 @@ export class UsageSampleStore {
       db
         .prepare(
           `SELECT session_id, captured_at, micros, currency, quality FROM usage_samples
-           WHERE session_id IN (SELECT value FROM json_each(?))
+           WHERE project_key IN (SELECT value FROM json_each(?))
+             AND session_id IN (SELECT value FROM json_each(?))
            ORDER BY captured_at, sample_id`
         )
-        .all(JSON.stringify([...keysBySession.values()].flat()))
+        .all(JSON.stringify(projectKeys), JSON.stringify([...keysBySession.values()].flat()))
     )
     const newestAt = new Map(samples.map((sample) => [sample.session_id, sample.captured_at]))
     const usesByKey = new Map<string, StageSessionUse[]>()
@@ -182,7 +190,12 @@ export class UsageSampleStore {
         (a, b) => (newestAt.get(b) ?? -1) - (newestAt.get(a) ?? -1)
       )
       if (key) {
-        usesByKey.set(key, [...(usesByKey.get(key) ?? []), use])
+        const known = usesByKey.get(key)
+        if (known) {
+          known.push(use)
+        } else {
+          usesByKey.set(key, [use])
+        }
       }
     }
     return { costs: attributeSessionCosts(samples, usesByKey), uses }

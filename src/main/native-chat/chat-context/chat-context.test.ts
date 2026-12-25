@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { ChatContextChange } from '../../../shared/chat-context/chat-context'
+import { hasPersistedStructuredAgentSessionStore } from '../agent-session-journal/journal-host-database'
 import {
   closeTestJournalHostDatabase,
   closeTestJournalHostDatabases,
@@ -57,6 +58,23 @@ it('applies each pin where its scope reaches, after a restart too', () => {
   expect(included()).toEqual(['goal-1', 'everywhere', 'goal-only', 'here'])
   expect(included(FORK)).toEqual(['everywhere'])
   expect(included(ELSEWHERE)).toEqual([])
+})
+
+it('sends a new workspace on a removed one’s path none of its pins', () => {
+  chats.change(CHAT, pin('everywhere', 'one', { scope: 'workspace' }))
+  chats.change(CHAT, pin('here', 'two'))
+  chats.change(ELSEWHERE, pin('other', 'three', { scope: 'workspace' }))
+  chats.forgetWorkspace(CHAT.workspace)
+  expect(included(FORK)).toEqual([])
+  expect(included()).toEqual(['here'])
+  expect(included(ELSEWHERE)).toEqual(['other'])
+})
+
+it('keeps the chat host needed while a pin is left, even with every chat gone', () => {
+  chats.change(CHAT, pin('everywhere', 'one', { scope: 'workspace' }))
+  expect(hasPersistedStructuredAgentSessionStore(stateDirectory)).toBe(true)
+  chats.forgetWorkspace(CHAT.workspace)
+  expect(hasPersistedStructuredAgentSessionStore(stateDirectory)).toBe(false)
 })
 
 it('makes a change that is sent twice once', () => {
@@ -157,7 +175,14 @@ it('refuses what looks like a credential, wherever it stands', () => {
     'connect to postgres://admin:hunter2secret@db.internal/prod',
     'redis://:p!ss/word@cache.internal',
     'log in as admin:hunter2secret@db.internal',
-    'https://example.com/file?X-Amz-Signature=0123456789abcdef'
+    'https://example.com/file?X-Amz-Signature=0123456789abcdef',
+    'run with GITHUB_TOKEN=a1B2c3D4',
+    'DB_PASSWORD=broken',
+    'Authorization: Basic dXNlcjpwYXNz',
+    '{"password": "hunter2secret"}',
+    'deploy --password hunter2secret',
+    'use sk_live_hunter2aaaaaaaa',
+    '{\\"password\\":\\"hunter2\\"}'
   ]) {
     expect(chats.change(CHAT, pin('three', text)), text).toBe('looks-like-credential')
   }
@@ -175,7 +200,15 @@ it.each([
   'mailto:me@example.com',
   'use node:22@sha256:0123456789abcdef',
   'http://localhost:4873/lodash@4.17.21',
-  'clone ssh://git@example.com/team/app'
+  'clone ssh://git@example.com/team/app',
+  'keep max_tokens=128000',
+  'add a --password option',
+  'pass `--token <value>` or --token $TOKEN',
+  'type `api_token: string`',
+  'run with GITHUB_TOKEN=$GITHUB_TOKEN',
+  'const tokenLimit = readLimit(model2)',
+  'outputTokens: response.data.usage.output_tokens',
+  'Authorization: Basic authentication is required'
 ])('takes “%s”, which holds no password', (text) => {
   expect(chats.change(CHAT, pin('one', text))).toBeNull()
 })

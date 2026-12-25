@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { LoopAgentPlanSchema } from '../../shared/fork-loops/loop-agent-plan'
 import { LoopBudgetConfigSchema } from '../../shared/fork-loops/loop-budget-config'
+import { LoopCheckpointPolicySchema } from '../../shared/fork-loops/loop-checkpoint-policy'
+import { LoopHandoffConfigSchema } from '../../shared/fork-loops/loop-handoff'
 import { LoopRaceConfigSchema } from '../../shared/fork-loops/loop-race-config'
+import { LoopRefereeConfigSchema } from '../../shared/fork-loops/loop-referee'
 import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
 import type { LoopConfig, LoopState } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
@@ -27,13 +30,16 @@ const LoopAgentPaneSchema = z.object({
 /** Where an agent of the loop runs or ran: its own turn, or one worker of a race. */
 export type LoopAgentPane = z.infer<typeof LoopAgentPaneSchema>
 
-export const ADAPTIVE_READ_COLUMNS = `budget_json, race_json, external_wait_ms, pause_requested,
+export const ADAPTIVE_READ_COLUMNS = `checkpoints_json, budget_json, handoff_json, referee_json, race_json, external_wait_ms, pause_requested,
   config_revision, action_revision, agent_plan_json, critic_reviewed_through,
   (SELECT json_group_array(json_object('paneKey', pane_key, 'ptyId', pty_id))
    FROM loop_agent_sessions WHERE loop_id = loops.id) AS agent_panes_json`
 
 export const ADAPTIVE_ROW_SHAPE = {
+  checkpoints_json: z.string().nullable(),
   budget_json: z.string().nullable(),
+  handoff_json: z.string().nullable(),
+  referee_json: z.string().nullable(),
   race_json: z.string().nullable(),
   external_wait_ms: z.number(),
   pause_requested: z.number(),
@@ -55,16 +61,24 @@ export function adaptiveFieldsOf(row: AdaptiveRow): LoopAdaptiveFields {
   }
 }
 
+function stored<K extends keyof LoopConfig>(
+  key: K,
+  schema: z.ZodType<LoopConfig[K]>,
+  json: string | null
+): Partial<LoopConfig> {
+  return json === null ? {} : { [key]: schema.parse(JSON.parse(json)) }
+}
+
 /** The stored config with the settings that older builds can't parse as part of `config_json`. */
-export function withStoredSettings(
-  config: LoopConfig,
-  { budget_json: budget, agent_plan_json: agents, race_json: race }: AdaptiveRow
-): LoopConfig {
+export function withStoredSettings(config: LoopConfig, row: AdaptiveRow): LoopConfig {
   return {
     ...config,
-    ...(budget === null ? {} : { budget: LoopBudgetConfigSchema.parse(JSON.parse(budget)) }),
-    ...(agents === null ? {} : { agents: LoopAgentPlanSchema.parse(JSON.parse(agents)) }),
-    ...(race === null ? {} : { race: LoopRaceConfigSchema.parse(JSON.parse(race)) })
+    ...stored('checkpoints', LoopCheckpointPolicySchema, row.checkpoints_json),
+    ...stored('budget', LoopBudgetConfigSchema, row.budget_json),
+    ...stored('handoff', LoopHandoffConfigSchema, row.handoff_json),
+    ...stored('referee', LoopRefereeConfigSchema, row.referee_json),
+    ...stored('agents', LoopAgentPlanSchema, row.agent_plan_json),
+    ...stored('race', LoopRaceConfigSchema, row.race_json)
   }
 }
 
@@ -87,12 +101,16 @@ export function adaptiveAssignments(
   return out
 }
 
-function settingColumns({ budget, agents, race }: LoopConfig): [string, string | null][] {
-  return [
-    ['budget_json', budget ? JSON.stringify(budget) : null],
-    ['agent_plan_json', agents ? JSON.stringify(agents) : null],
-    ['race_json', race ? JSON.stringify(race) : null]
-  ]
+function settingColumns(config: LoopConfig): [string, string | null][] {
+  const settings = [
+    ['checkpoints_json', config.checkpoints],
+    ['budget_json', config.budget],
+    ['handoff_json', config.handoff],
+    ['referee_json', config.referee],
+    ['agent_plan_json', config.agents],
+    ['race_json', config.race]
+  ] as const
+  return settings.map(([column, value]) => [column, value ? JSON.stringify(value) : null])
 }
 
 export function insertSettings(db: Database.Database, loopId: string, config: LoopConfig): void {

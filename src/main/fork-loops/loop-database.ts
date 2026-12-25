@@ -4,7 +4,6 @@ import {
   ObjectiveRevisionSchema,
   type ObjectiveRevision
 } from '../../shared/fork-loops/adaptive-objective'
-import { LoopCheckpointPolicySchema } from '../../shared/fork-loops/loop-checkpoint-policy'
 import {
   CheckOutcomeSchema,
   DiffStatsSchema,
@@ -50,6 +49,8 @@ import {
   LOOP_SCHEMA_V3_SQL
 } from './loop-checkpoint-schema'
 import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { encodeHandoffPauseReason, LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
+import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
@@ -66,6 +67,8 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
   LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+  LOOP_HANDOFF_SCHEMA_SQL,
+  LOOP_REFEREE_SCHEMA_SQL,
   LOOP_AGENT_PLAN_SCHEMA_SQL,
   LOOP_RACE_SCHEMA_SQL,
   LOOP_RACE_RECORDS_SCHEMA_SQL
@@ -265,6 +268,7 @@ const LoopRowSchema = z.object({
   pause_reason: PauseReasonSchema.nullable(),
   adaptive_pause_reason: PauseReasonSchema.nullable(),
   checkpoint_pause_reason: PauseReasonSchema.nullable(),
+  handoff_pause_reason: PauseReasonSchema.nullable(),
   pause_detail: z.string().nullable(),
   tab_id: z.string().nullable(),
   pane_key: z.string().nullable(),
@@ -282,7 +286,6 @@ const LoopRowSchema = z.object({
   reviewed_hits_through: z.number(),
   adaptive_json: z.string().nullable(),
   since_json: z.string().nullable(),
-  checkpoints_json: z.string().nullable(),
   restore_epoch: z.number(),
   explored_through: z.number()
 })
@@ -330,7 +333,8 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, checkpoints_json`
+  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason,
+  handoff_pause_reason`
 export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
@@ -363,11 +367,13 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without the settings that older builds cannot parse. */
+/** The config without the parts older builds cannot parse, which have columns of their own. */
 export function encodeConfig({
   adaptive: _adaptive,
   checkpoints: _checkpoints,
   budget: _budget,
+  handoff: _handoff,
+  referee: _referee,
   agents: _agents,
   race: _race,
   ...config
@@ -386,11 +392,11 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
-  assign(out, 'checkpoints_json', patch.config, ({ checkpoints }) => nullableJson(checkpoints))
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
   assign(out, 'checkpoint_pause_reason', patch.pauseReason, encodeCheckpointPauseReason)
+  assign(out, 'handoff_pause_reason', patch.pauseReason, encodeHandoffPauseReason)
   assign(out, 'pause_detail', patch.pauseDetail, identity)
   assign(out, 'tab_id', patch.tabId, identity)
   assign(out, 'pane_key', patch.paneKey, identity)
@@ -431,10 +437,6 @@ export function toStoredLoop(raw: unknown): StoredLoop {
   const config = withStoredSettings(parseJson(LoopConfigSchema, row.config_json), row)
   const adaptive =
     row.adaptive_json === null ? null : parseJson(AdaptiveLoopConfigSchema, row.adaptive_json)
-  const checkpoints =
-    row.checkpoints_json === null
-      ? null
-      : parseJson(LoopCheckpointPolicySchema, row.checkpoints_json)
   return {
     ...adaptiveFieldsOf(row),
     id: row.id,
@@ -449,13 +451,13 @@ export function toStoredLoop(raw: unknown): StoredLoop {
         ? null
         : parseJson(LoopLaunchOverridesSchema, row.launch_overrides_json),
     preset: row.preset,
-    config: {
-      ...config,
-      ...(adaptive ? { adaptive } : {}),
-      ...(checkpoints ? { checkpoints } : {})
-    },
+    config: { ...config, ...(adaptive ? { adaptive } : {}) },
     state: row.state,
-    pauseReason: row.checkpoint_pause_reason ?? row.adaptive_pause_reason ?? row.pause_reason,
+    pauseReason:
+      row.handoff_pause_reason ??
+      row.checkpoint_pause_reason ??
+      row.adaptive_pause_reason ??
+      row.pause_reason,
     pauseDetail: row.pause_detail,
     tabId: row.tab_id,
     paneKey: row.pane_key,

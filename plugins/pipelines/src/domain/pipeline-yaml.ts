@@ -3,6 +3,7 @@ import {
   pipelineDefinitionSchema,
   validatePipelineDefinition,
   type PipelineDefinition,
+  type StageHandoff,
   type PipelineValidationIssue
 } from './pipeline-schema'
 
@@ -186,6 +187,35 @@ export function withPipelineFields(
   const doc = parseDocument(rawYaml)
   for (const [key, value] of Object.entries(fields)) {
     doc.set(key, doc.createNode(value))
+  }
+  return doc.toString({ lineWidth: 0 })
+}
+
+export type StageHandoffPlace = { stageId: string; side: 'stage' | 'agent' | 'check' | 'fix' }
+
+/** Changes only one stage's handoff policy, and keeps the inputs approved beside it. */
+export function withStageHandoffPolicy(
+  rawYaml: string,
+  { stageId, side }: StageHandoffPlace,
+  policy: StageHandoff['policy'] | null
+): string | null {
+  const doc = parseDocument(rawYaml)
+  const stages = doc.get('stages', true)
+  const index = isSeq(stages)
+    ? stages.items.findIndex(
+        (item) => isMap(item) && nodeToJs(doc, item.get('id', true)) === stageId
+      )
+    : -1
+  const place = ['stages', index, ...(side === 'stage' ? [] : ['rounds', side])]
+  if (index === -1 || !isMap(doc.getIn(place, true))) {
+    return null
+  }
+  if (policy === null) {
+    doc.deleteIn([...place, 'handoff'])
+  } else if (isMap(doc.getIn([...place, 'handoff'], true))) {
+    doc.setIn([...place, 'handoff', 'policy'], policy)
+  } else {
+    doc.setIn([...place, 'handoff'], doc.createNode({ policy }))
   }
   return doc.toString({ lineWidth: 0 })
 }

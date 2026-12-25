@@ -11,7 +11,7 @@ import {
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
-import { readChatReviewNotice } from '../../../shared/native-chat-review'
+import { readChatReviewNotice, type ChatReviewLink } from '../../../shared/native-chat-review'
 import {
   readVerificationChecklist,
   VERIFICATION_CHECKS_PRESENTATION,
@@ -23,7 +23,6 @@ import { shellCommandOf } from '../agent-session-timeline/test-result-derivation
 import { holdsBackgroundTask, runEnding } from './background-run-ending'
 import { listRevision, type CheckPlanJournal } from './check-corrections'
 import type { CheckPlanService } from './check-plan-service'
-import type { GitHubReview } from './ci-check-evidence'
 
 export type CheckPlanObserverDeps = {
   service: CheckPlanService
@@ -54,7 +53,7 @@ type SessionState = {
   /** The rows of what the agent left running in the background. */
   tasks: Set<string>
   row: PublishedRow | null
-  review: GitHubReview | null
+  review: ChatReviewLink | null
   /** What each review notice said when it was last read. */
   notices: Map<string, string>
   ciPoll: NodeJS.Timeout | undefined
@@ -129,6 +128,12 @@ export class CheckPlanObserver {
     if (state) {
       this.refresh(sessionId, state)
     }
+  }
+
+  /** Settles once the chat's row says what holds now. */
+  async refreshed(sessionId: string): Promise<void> {
+    this.recheck(sessionId)
+    await this.states.get(sessionId)?.work
   }
 
   /** One journal commit, or a journal that was just opened. */
@@ -416,9 +421,8 @@ export class CheckPlanObserver {
     state.ciPoll.unref()
   }
 
-  private reviewOf(row: { presentation?: string; text: string }): GitHubReview | null {
-    const review = readChatReviewNotice(row)?.review
-    return review?.provider === 'github' ? review : null
+  private reviewOf(row: { presentation?: string; text: string }): ChatReviewLink | null {
+    return readChatReviewNotice(row)?.review ?? null
   }
 
   /** Some agents keep one shell, so an earlier `cd` decides where a bare command runs. */

@@ -39,7 +39,7 @@ it('names every setting this version can not offer with its reason and no contro
     'Exploration level',
     'Other agents this loop may use',
     'Independent critic',
-    'Restore files or start over'
+    'Go back to an earlier result'
   ])
   for (const note of notes) {
     expect(within(note).queryByRole('textbox')).not.toBeInTheDocument()

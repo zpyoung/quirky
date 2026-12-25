@@ -15,6 +15,7 @@ import type { LoopAgentsReport } from '../../../shared/fork-loops/loop-agent-rep
 import type { LoopFinding } from '../../../shared/fork-loops/loop-finding'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { loopHostApi } from './loop-host-api'
 import { LoopRail } from './LoopRail'
 import {
   LEAF_ID,
@@ -340,6 +341,34 @@ describe('loop rail on a paired tab', () => {
     act(() => setPairedContact('env-a', 'older-host'))
     expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Update Quirky on the host.')
     expect(button('Pause')).toBeDisabled()
+  })
+
+  it('refuses a setting the host is too old for, and keeps the edit until it can be sent', async () => {
+    const loop = makePairedLoop()
+    const config = { ...loop.config, handoff: { version: 1, policy: 'evidence-only' } } as const
+    const host = installHost('env-a', { ...loop, config })
+    await renderPairedTab()
+    fireEvent.click(button('Edit'))
+    fireEvent.click(button('Advanced'))
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: 'docs/plan.md' }
+    })
+    fireEvent.click(button('Save'))
+    await settle()
+    expect(screen.getByRole('alert')).toHaveTextContent('too old to choose what new iterations')
+    expect(host.actions).toEqual([])
+
+    act(() => setPairedContact('env-a', 'live', ['loops.v1', 'loops.handoff.v1']))
+    await settle(PAIRED_LOOPS_INTERVAL_MS)
+    fireEvent.click(button('Save'))
+    await settle()
+    const handoff = { ...config.handoff, artifacts: [{ path: 'docs/plan.md' }] }
+    expect(host.actions).toEqual([['loops:edit', { loopId: 'loop-1', patch: { handoff } }]])
+
+    const api = loopHostApi({ kind: 'environment', environmentId: 'env-a' })
+    const referee = { version: 1, mode: 'advise' } as const
+    await expect(api.edit('loop-1', { referee })).rejects.toThrow('too old to give progress advice')
+    expect(host.actions).toHaveLength(1)
   })
 
   it('sends nothing when a second host claims the workspace', async () => {

@@ -3,14 +3,15 @@ import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-finge
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import {
   objectiveActionNaturalKey,
-  type ObjectiveAction,
   type ObjectiveActionNaturalKey
-} from '../../shared/fork-heimdall-objective/objective-actions'
+} from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { runCriterionCheck } from './check-runner'
 import { computeWorkspaceContentIdentity } from './content-identity'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
+import { executeResumeSuspendedTask } from './suspended-task-decision-action'
 import type { ObjectiveStore } from './objective-store'
 import { ingestObjectiveNodeReport } from './local-node-report-action'
 import { ingestObjectivePlanReport } from './local-plan-report-action'
@@ -24,6 +25,7 @@ import {
 } from './owner-override-executor'
 import { executeObjectiveApplyNode } from './merge-train-action-executor'
 import { executeApplyPlanPatch } from './plan-patch-action'
+import { executeApproveOwnership } from './ownership-approval-action'
 import { executeApproveRequirements } from './requirement-approval-action'
 import { trackedRequirements } from './requirement-mapping-report'
 
@@ -241,6 +243,12 @@ export async function executeObjectiveLocalAction(args: {
   }
   if (args.action.kind === 'approve-requirements') {
     return executeApproveRequirements({ ...args, action: args.action })
+  }
+  if (args.action.kind === 'approve-ownership') {
+    return executeApproveOwnership({ ...args, action: args.action })
+  }
+  if (args.action.kind === 'resume-suspended-task') {
+    return executeResumeSuspendedTask({ ...args, action: args.action })
   }
   if (args.action.kind === 'activate-plan') {
     await args.context.lease.assertHeld()

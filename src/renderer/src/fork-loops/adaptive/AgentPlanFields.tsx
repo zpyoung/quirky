@@ -7,7 +7,7 @@ import { getAgentLabel } from '@/lib/agent-catalog'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { LoopExplorationSchema } from '../../../../shared/fork-loops/loop-agent-plan'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
-import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { SelectField, TextField } from '../LoopLabeledFields'
 import {
   countsChanges,
   hasFixedRotation,

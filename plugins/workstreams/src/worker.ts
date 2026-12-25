@@ -5,7 +5,7 @@ import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
-import { applyOwnerResolutions } from './domain/workstream-approval-sync'
+import { applyOwnerResolutions, applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import { retryRefusedAsks } from './domain/workstream-decision-dispatch'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
@@ -14,7 +14,9 @@ import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orch
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { nextScopeWorkerChecks, recordEndedScopeWorkers } from './providers/scope-worker-endings'
 import { retryOwedWorkerStops } from './providers/scope-worker-stop'
+import { readScopeDecisionStatus } from './providers/decision-status-provider'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -56,7 +58,8 @@ async function openServices(context: Context): Promise<WorkstreamServices> {
   const closer = new WorkstreamClose(db, {
     workspaces: context.workspaces,
     sessions: context.sessions,
-    ownerApprovals: context.ownerApprovals
+    ownerApprovals: context.ownerApprovals,
+    applyAcceptedAnswers: (projectKey) => applyAcceptedOwnerAnswers(context, db, projectKey)
   })
   return { db, lifecycle, coordination, decisions, closer }
 }
@@ -204,6 +207,7 @@ export default definePlugin({
       const saved = z
         .object({
           reconciledId: z.string().nullable().optional(),
+          checkedWorkerId: z.string().nullable().optional(),
           approvalCursors: z.record(z.string(), z.string().nullable()).optional(),
           approvalSettlements: z.record(z.string(), z.number()).optional()
         })
@@ -212,6 +216,8 @@ export default definePlugin({
       const approvalSettlements = saved.success ? (saved.data.approvalSettlements ?? {}) : {}
       let pagesRemain = false
       const approvalDeadline = Math.min(deadline, Date.now() + 10_000)
+      // sends give up first, so one silent coordinator leaves time to ask the owner
+      const sendDeadline = approvalDeadline - 4_000
       const syncContext: Context = {
         ...context,
         ownerApprovals: {
@@ -232,7 +238,7 @@ export default definePlugin({
         },
         sessions: {
           ...context.sessions,
-          send: (input) => withinSyncDeadline(approvalDeadline, () => context.sessions.send(input))
+          send: (input) => withinSyncDeadline(sendDeadline, () => context.sessions.send(input))
         }
       }
       const catalog = await withinSyncDeadline(approvalDeadline, () =>
@@ -292,11 +298,17 @@ export default definePlugin({
         const next =
           candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
           candidates[0]
+        const checks = nextScopeWorkerChecks(
+          services.db,
+          projects,
+          saved.success ? (saved.data.checkedWorkerId ?? null) : null
+        )
         await context.jobs.checkpoint({
           lease: claim.data.lease,
           checkpoint: {
             lastSyncAt: Date.now(),
             reconciledId: next?.id ?? null,
+            checkedWorkerId: checks.lastSessionId,
             approvalCursors,
             approvalSettlements
           },
@@ -311,6 +323,12 @@ export default definePlugin({
             )
           )
         )
+        await recordEndedScopeWorkers(
+          services.db,
+          context.sessions,
+          checks.workers,
+          Math.min(deadline, Date.now() + 5_000)
+        ).catch((error: unknown) => console.error('Could not check scope workers', error))
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)
         }
@@ -335,6 +353,13 @@ export default definePlugin({
       const req = await verifyConsumerRequest(context, 'scope.testMetadata', 1, raw)
       return withServices(context, ({ db }) =>
         readScopeTestMetadata(context, db, req.projectKey, req.input)
+      )
+    })
+
+    registry.command('provide.scope.decisionStatus', async (context, raw) => {
+      const req = await verifyConsumerRequest(context, 'scope.decisionStatus', 1, raw)
+      return withServices(context, ({ db }) =>
+        readScopeDecisionStatus(db, req.projectKey, req.consumer, req.input)
       )
     })
 

@@ -66,10 +66,14 @@ describe('unknownAmendmentDropTaskKeys', () => {
 })
 
 describe('revisionAmendmentTouchedTaskKeys', () => {
-  it('returns the union of upserted and dropped task keys', () => {
+  it('names changed, new and dropped tasks, but not one that is repeated unchanged', () => {
     const result = revisionAmendmentTouchedTaskKeys(
-      patch({ upsertTasks: [task('a'), task('b')], dropTaskKeys: ['b', 'c'] })
+      [task('a'), task('b'), task('c')],
+      patch({
+        upsertTasks: [task('a'), task('b', { spec: 'Something else' }), task('d')],
+        dropTaskKeys: ['c']
+      })
     )
-    expect(new Set(result)).toEqual(new Set(['a', 'b', 'c']))
+    expect(result).toEqual(['b', 'd', 'c'])
   })
 })

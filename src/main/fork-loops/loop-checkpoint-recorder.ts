@@ -19,9 +19,15 @@ export type LoopCheckpointRecording = {
   restores: LoopRestores
   store: Pick<
     LoopCheckpointStore,
-    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'listRestores'
+    'get' | 'openStep' | 'closeStep' | 'dropStep' | 'addEffect' | 'listRestores' | 'listEffects'
   >
   writers: LoopWorkspaceWriters
+}
+
+export type IterationEnd = {
+  /** False when the agent may still be at work: an unconfirmed send, or a turn that did not stop. */
+  agentDone: boolean
+  treeAfter: string | null
 }
 
 type OpenStep = { seq: number; n: number; attempt: number; others: string[] }
@@ -40,6 +46,10 @@ function measureOf({ metrics }: StoredCheckpoint): string {
   return metrics.kind === 'reading'
     ? ` (${metrics.value} ${metrics.unit})`
     : ` (${metrics.passing} of ${metrics.required} required signals)`
+}
+
+function nameOf(checkpoint: StoredCheckpoint): string {
+  return `checkpoint ${checkpoint.seq}${measureOf(checkpoint)}`
 }
 
 /**
@@ -62,7 +72,6 @@ export class LoopCheckpointRecorder {
     if (!ctx.loop.config.checkpoints) {
       return
     }
-    this.promptNotSent(ctx)
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
     for (const { paneKey } of [ctx.loop, ...ctx.loop.agentPanes]) {
       if (paneKey) {
@@ -79,18 +88,22 @@ export class LoopCheckpointRecorder {
     }
   }
 
-  /** Nothing reached the agent, so the step opened for `ctx` describes no work. */
+  /** Nothing reached the agent, so what changes from here on is not the loop's work. */
   promptNotSent(ctx: IterationContext): void {
-    if (this.step?.n === ctx.n && this.step.attempt === ctx.attempt) {
-      this.deps.checkpoints.store.dropStep(this.loopId, this.step.seq)
+    const step = this.stepOf(ctx)
+    if (step) {
       this.step = null
+      this.deps.checkpoints.store.dropStep(this.loopId, step.seq)
     }
   }
 
-  async iterationEnded(ctx: IterationContext, treeAfter: string | null): Promise<void> {
-    const { step } = this
+  async iterationEnded(
+    ctx: IterationContext,
+    { agentDone, treeAfter }: IterationEnd
+  ): Promise<void> {
+    const step = this.stepOf(ctx)
     const workspace = ctx.targets?.workspace
-    if (!step || !workspace || step.n !== ctx.n || step.attempt !== ctx.attempt) {
+    if (!step || !workspace || !agentDone) {
       return
     }
     this.step = null
@@ -133,7 +146,7 @@ export class LoopCheckpointRecorder {
     stands(): boolean
   }): Promise<CheckpointDecision> {
     const { loop, input, action, explanation, iteration, workspaceInput } = args
-    const { checkpoints, restores } = this.deps.checkpoints
+    const { checkpoints } = this.deps.checkpoints
     const policy = loop.config.checkpoints
     const { scope } = explanation
     if (!policy || scope === null || action.kind === 'observe') {
@@ -195,8 +208,43 @@ export class LoopCheckpointRecorder {
     if (!best) {
       return { kind: 'proceed' }
     }
-    const named = `checkpoint ${best.seq}${measureOf(best)}`
-    const worse = `${verdict.worseIterations} iteration(s) ended worse than ${named}`
+    return this.goBackTo(loop, best, {
+      worse: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
+      // going back by itself could undo the result the owner chose
+      askAfter:
+        policy.recovery === 'ask' || checkpoints.hasChoice(this.loopId) ? { iteration } : null,
+      stands: args.stands
+    })
+  }
+
+  /** Goes back on advice, under the same fence and to the same best result as the policy would. */
+  async goBackOnAdvice(
+    loop: StoredLoop,
+    seq: number,
+    why: string,
+    stands: () => boolean
+  ): Promise<CheckpointDecision> {
+    const checkpoint = this.deps.checkpoints.store.get(this.loopId, seq)
+    return checkpoint
+      ? this.goBackTo(loop, checkpoint, { worse: why, askAfter: null, stands })
+      : { kind: 'proceed' }
+  }
+
+  private async goBackTo(
+    loop: StoredLoop,
+    best: StoredCheckpoint,
+    {
+      worse,
+      askAfter,
+      stands
+    }: {
+      worse: string
+      /** Set when a person decides instead, about the workspace as this iteration left it. */
+      askAfter: { iteration: LoopAttempt | null } | null
+      stands(): boolean
+    }
+  ): Promise<CheckpointDecision> {
+    const { checkpoints, restores } = this.deps.checkpoints
     const recovery = await checkpoints.recoveryOf(loop, best)
     if (recovery.state === 'none') {
       return {
@@ -204,28 +252,28 @@ export class LoopCheckpointRecorder {
         detail: `${worse}, which cannot be restored: ${recovery.reasons.join('; ')}`
       }
     }
-    // going back by itself could undo the result the owner chose
-    const mayGoBack = (): boolean => !checkpoints.hasChoice(this.loopId)
-    if (policy.recovery === 'ask' || !mayGoBack()) {
+    if (askAfter) {
       const preview =
         this.deps.propose &&
         (await restores.preview(loop, best.seq).catch((error: unknown) => {
           console.warn('[loops] could not preview a restore to ask about:', error)
         }))
+      const { iteration } = askAfter
       const proposal =
-        preview && restoreProposalOf({ loop, preview, checkpoint: named, reason: worse, iteration })
+        preview &&
+        restoreProposalOf({ loop, preview, checkpoint: nameOf(best), reason: worse, iteration })
       if (proposal) {
         return { kind: 'pause', detail: worse, proposal }
       }
       return { kind: 'pause', detail: `${worse}; restore it, or resume to keep the current files` }
     }
-    const stands = (): boolean => args.stands() && mayGoBack()
+    const mayGoBack = (): boolean => stands() && !checkpoints.hasChoice(this.loopId)
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
-      stands,
+      stands: mayGoBack,
       reference: checkpoints.referenceTo(loop, best)
     })
-    if (restore.state !== 'applied' && !stands()) {
+    if (restore.state !== 'applied' && !mayGoBack()) {
       return { kind: 'overtaken' }
     }
     return restore.state === 'applied'
@@ -253,6 +301,10 @@ export class LoopCheckpointRecorder {
           `Quirky restored files of checkpoint ${last.checkpoint} after the last iteration. Read them again before relying on earlier notes.`
         ]
       : []
+  }
+
+  private stepOf({ n, attempt }: IterationContext): OpenStep | null {
+    return this.step?.n === n && this.step.attempt === attempt ? this.step : null
   }
 
   private async outputsOf(ctx: IterationContext): Promise<WorkspaceState['outputs']> {

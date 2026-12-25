@@ -13,8 +13,10 @@ import {
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../shared/fork-loops/capability'
 import { LOOP_AGENT_CHANNELS, type LoopAgentApi } from '../../../shared/fork-loops/loop-agent-api'
@@ -23,9 +25,12 @@ import {
   type LoopCheckpointApi
 } from '../../../shared/fork-loops/loop-checkpoint-api'
 import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
-import { missingLoopSettingCapability } from '../../../shared/fork-loops/loop-config-capabilities'
+import {
+  missingLoopSettingCapability,
+  type LoopSettingsByCapability
+} from '../../../shared/fork-loops/loop-config-capabilities'
 import { LOOP_RACE_CHANNELS, type LoopRaceApi } from '../../../shared/fork-loops/loop-race-api'
-import type { LoopEditPatch, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -87,13 +92,37 @@ function failureText(error: unknown): string {
   return message
 }
 
+/** Why a host with `capabilities` can't take `settings`; an older host would only call a key invalid. */
+function settingsBlockText(
+  settings: LoopSettingsByCapability,
+  capabilities: readonly string[]
+): string | null {
+  const missing = missingLoopSettingCapability(settings, capabilities)
+  if (missing === null) {
+    return null
+  }
+  if (missing === LOOPS_HANDOFF_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.handoff.unsupportedHost',
+      'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
+    )
+  }
+  if (missing === LOOPS_REFEREE_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.referee.unsupportedHost',
+      'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
+    )
+  }
+  return loopActionBlockText('host-too-old')
+}
+
 /** Sends once to a host that is live now; refused if its process is replaced before it arrives. */
 async function callPairedHost<TResult>(
   environmentId: string,
   method: string,
   params: Record<string, unknown>,
-  /** False when the host lacks what the request needs, so it's never sent to be dropped. */
-  isSupported: (capabilities: readonly string[]) => boolean = () => true,
+  /** Says what the host lacks for the request, so it's never sent to be dropped. */
+  blockText: (capabilities: readonly string[]) => string | null = () => null,
   timeoutMs?: number
 ): Promise<TResult> {
   const entry = useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
@@ -102,8 +131,9 @@ async function callPairedHost<TResult>(
     throw new Error(loopActionBlockText(blocked))
   }
   const status = liveRuntimeHostStatus(runtimeHostContactForEntry(entry))
-  if (!isSupported(status?.capabilities ?? [])) {
-    throw new Error(loopActionBlockText('host-too-old'))
+  const unsupported = blockText(status?.capabilities ?? [])
+  if (unsupported !== null) {
+    throw new Error(unsupported)
   }
   try {
     return await callHostRoute<TResult>(
@@ -124,10 +154,10 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
   const act = async (
     method: string,
     params: Record<string, unknown>,
-    isSupported?: (capabilities: readonly string[]) => boolean
+    blockText?: (capabilities: readonly string[]) => string | null
   ): Promise<LoopSnapshot> => {
     try {
-      const loop = await callPairedHost<LoopSnapshot>(environmentId, method, params, isSupported)
+      const loop = await callPairedHost<LoopSnapshot>(environmentId, method, params, blockText)
       recordPairedLoop(environmentId, loop)
       return loop
     } finally {
@@ -148,12 +178,12 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
   }
   const supports =
     (capability: string) =>
-    (capabilities: readonly string[]): boolean =>
-      capabilities.includes(capability)
+    (capabilities: readonly string[]): string | null =>
+      capabilities.includes(capability) ? null : loopActionBlockText('host-too-old')
   const acceptsSettings =
-    (settings: Pick<LoopEditPatch, 'adaptive' | 'agents' | 'budget' | 'checkpoints' | 'race'>) =>
-    (capabilities: readonly string[]): boolean =>
-      missingLoopSettingCapability(settings, capabilities) === null
+    (settings: LoopSettingsByCapability) =>
+    (capabilities: readonly string[]): string | null =>
+      settingsBlockText(settings, capabilities)
   return {
     create: (input) => act(LOOPS_CHANNELS.create, input, acceptsSettings(input.config)),
     get: (loopId) => callPairedHost<LoopSnapshot>(environmentId, LOOPS_CHANNELS.get, { loopId }),

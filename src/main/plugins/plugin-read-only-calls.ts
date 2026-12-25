@@ -4,6 +4,7 @@ import { LIVE_RESOURCE_READS } from '../../shared/plugins/live-resources'
 export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'storage.get',
   'storage.keys',
+  'secrets.get',
   'availability.check',
   'botItems.list',
   'repositoryReviews.inspect',
@@ -26,7 +27,9 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'sessions.inspect',
   'sessions.agents',
   'sessions.list',
+  'sessions.readChildren',
   'executionLeases.status',
+  'checks.status',
   'ownerApprovals.changes',
   'projects.catalog',
   'profile.directory',

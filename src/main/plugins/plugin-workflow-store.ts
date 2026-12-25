@@ -1,5 +1,6 @@
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
-import { jobWake } from '../../shared/plugins/plugin-job-contract'
+import { CHECK_SIGNAL } from '../../shared/plugins/plugin-check-contract'
+import { jobSignalParams, jobWake } from '../../shared/plugins/plugin-job-contract'
 import {
   depositJobSignal,
   jobWaitTables,
@@ -9,6 +10,23 @@ import {
   reconcileJobWaits,
   settleJobWait
 } from './plugin-job-waits'
+import {
+  checkWaitStatus,
+  checkWaitTables,
+  checkWakeCutoff,
+  controlCheckTask,
+  heldCheckWake,
+  openCheckWait,
+  purgeCheckWaits
+} from './plugin-check-waits'
+import { deliverCheckWait, dueCheckWaits, observeCheckRun } from './plugin-check-delivery'
+import {
+  childAttemptFor,
+  childTaskTables,
+  childWorkspaceHolders,
+  foldSavedChildTasks,
+  purgeChildTasks
+} from './plugin-child-task-store'
 import { authorizeJobEffect, settleJobEffect } from './plugin-effect-receipts'
 import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
 import { randomUUID, createHash } from 'node:crypto'
@@ -42,6 +60,7 @@ export type WorkflowIdentity = {
   schema: number
   handlers: { id: string; version: number }[]
   waits?: { owner: string; projects: string[] }
+  checks?: boolean
 }
 export function operationDigest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -92,7 +111,7 @@ export class PluginWorkflowStore {
   private get db() {
     const db = this.database.connection()
     if (!this.extended && !this.database.isReadOnly()) {
-      db.exec(jobWaitTables)
+      db.exec(jobWaitTables + checkWaitTables + childTaskTables)
       this.extended = true
     }
     return db
@@ -113,6 +132,8 @@ export class PluginWorkflowStore {
       if (method === 'purge') {
         const { scope, pluginKey } = identity
         purgeJobWaits(db, identity)
+        purgeCheckWaits(db, identity)
+        purgeChildTasks(db, identity)
         if (db.prepare('SELECT 1 FROM owners WHERE scope=? AND plugin=?').get(scope, pluginKey)) {
           db.prepare('DELETE FROM records WHERE scope=?').run(scope)
           db.prepare('DELETE FROM jobs WHERE scope=?').run(scope)
@@ -293,9 +314,15 @@ export class PluginWorkflowStore {
             AND NOT EXISTS(SELECT 1 FROM job_waits AS w WHERE w.scope=jobs.scope AND w.job=jobs.id
               AND w.state<>'closed' AND w.state='woken'
               AND jobs.handler||'@'||jobs.version NOT IN (SELECT value FROM json_each(?)))
+            AND NOT ${heldCheckWake}
             ORDER BY due,id LIMIT 100`
           )
-          .all(scope, now, JSON.stringify(handlers.map((h) => `${h.id}@${h.version}`)))) {
+          .all(
+            scope,
+            now,
+            JSON.stringify(handlers.map((h) => `${h.id}@${h.version}`)),
+            checkWakeCutoff(now)
+          )) {
           const jobId = z.uuid().parse(row.id)
           if (!handlers.some((h) => h.id === row.handler && h.version === row.version)) {
             db.prepare("UPDATE jobs SET state='paused' WHERE scope=? AND id=?").run(scope, jobId)
@@ -338,9 +365,30 @@ export class PluginWorkflowStore {
         return { job: this.job(scope, lease.parse(args.lease).jobId), state }
       }
       case 'jobs.signal':
+        if (identity.checks && jobSignalParams.parse(args).signal.name === CHECK_SIGNAL.name) {
+          throw new Error('scope_denied')
+        }
         return {
           state: depositJobSignal(db, identity, args, this.now(), operationDigest(args.payload))
         }
+      case 'checkWaits.open': {
+        const { lease: held } = z.object({ request: z.object({ lease }) }).parse(args).request
+        const opened = openCheckWait(db, identity, args, this.now(), () =>
+          this.requireLease(identity, held)
+        )
+        return { ...opened, job: this.job(scope, held.jobId) }
+      }
+      case 'checks.control':
+        return controlCheckTask(db, identity, args, this.now())
+      case 'checks.status':
+        return checkWaitStatus(db, identity, args)
+      case 'checkWaits.due':
+        return dueCheckWaits(db, identity, this.now())
+      case 'checkWaits.observe':
+        observeCheckRun(db, identity, args, this.now())
+        return null
+      case 'checkWaits.deliver':
+        return deliverCheckWait(db, identity, args, this.now(), operationDigest)
       case 'jobs.cancel': {
         const jobId = z.uuid().parse(args.jobId)
         db.prepare(
@@ -349,6 +397,12 @@ export class PluginWorkflowStore {
         settleJobWait(db, scope, jobId, this.now(), true)
         return this.job(scope, jobId)
       }
+      case 'children.fold':
+        return foldSavedChildTasks(db, identity, args, this.now())
+      case 'children.attempt':
+        return childAttemptFor(db, identity, args)
+      case 'children.holders':
+        return childWorkspaceHolders(db, args)
       case 'delivered':
         return Boolean(this.receipt(scope, 'session.completed', id()))
       case 'acknowledge':

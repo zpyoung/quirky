@@ -1,7 +1,7 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import {
   HARNESS_BRIDGE_LIMITS,
@@ -15,12 +15,12 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
 import {
@@ -45,7 +45,7 @@ export type HarnessBridgeOptions = {
   runBoundary?: () => Promise<RunBoundary>
   capabilities?: ChatCapabilities
   /** Read for every call: the host can come later than its first chat. */
-  views?: () => SessionReportViews | null
+  views?: () => ChatReports | null
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
@@ -69,14 +69,6 @@ type Connection = {
   hello: HarnessHello | null
   /** Set once welcome: the modules the extension was last told are on. */
   modules: ReadonlySet<string> | null
-}
-
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
 }
 
 export class HarnessBridge {
@@ -105,6 +97,8 @@ export class HarnessBridge {
 
   /** The person turned modules on or off. */
   modulesChanged(): void {
+    const enabled = this.options.enabled()
+    this.stopModules((id) => !enabled.has(id))
     const { connection } = this
     if (!connection?.hello || !connection.modules) {
       return
@@ -122,6 +116,11 @@ export class HarnessBridge {
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+  }
+
+  /** The agent run goes on under another turn. */
+  runContinuesIn(turnId: string): void {
+    this.turns.continuesIn(turnId)
   }
 
   /** Pi reported a tool call, whose row is on its way to the chat. */
@@ -159,11 +158,20 @@ export class HarnessBridge {
       return
     }
     this.closed = true
+    this.stopModules(() => true)
     clearTimeout(this.absence)
     const { connection } = this
     if (connection) {
       connection.peer.close()
       this.disconnected(connection)
+    }
+  }
+
+  private stopModules(isOver: (id: string) => boolean): void {
+    for (const module of this.options.modules) {
+      if (isOver(module.contract.id)) {
+        module.stopped?.()
+      }
     }
   }
 
@@ -371,9 +379,11 @@ export class HarnessBridge {
     frame: HarnessCall,
     signal: AbortSignal
   ): Promise<unknown> {
-    const module = this.usableModule(modules, frame.module)
+    this.usableModule(modules, frame.module)
     const turnId = await this.turns.turnOf(frame.run, signal)
     signal.throwIfAborted()
+    // Asked again: turned off meanwhile, it would take back what `stopped` let go of.
+    const module = this.usableModule(modules, frame.module)
     const call = this.moduleCall(module, turnId, frame.run, signal)
     if (frame.type === 'request') {
       const request = Object.hasOwn(module.requests, frame.name)

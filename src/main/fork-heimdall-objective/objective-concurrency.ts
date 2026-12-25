@@ -64,7 +64,8 @@ export function createObjectiveConcurrencyPolicy(args: {
         action.kind === 'ingest-report' ||
         action.kind === 'apply-node' ||
         action.kind === 'amend-plan' ||
-        action.kind === 'accept-report'
+        action.kind === 'accept-report' ||
+        action.kind === 'resume-suspended-task'
       ) {
         return true
       }

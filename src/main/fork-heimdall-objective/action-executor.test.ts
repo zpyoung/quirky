@@ -25,7 +25,8 @@ import {
   innerMailboxPayload,
   attempt,
   workerDone,
-  workerHeartbeat
+  workerHeartbeat,
+  NO_DEPENDENCY_WAITS
 } from './action-executor-test-fixtures'
 
 const { readReport, validateChanges } = vi.hoisted(() => ({
@@ -55,6 +56,9 @@ function harness(storeOverrides: Partial<ObjectiveStore> = {}) {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of ObjectiveStore, a class with private fields no object literal can structurally satisfy; only the methods below are exercised.
   const objectiveStore = {
+    databasePath: () => ':memory:',
+    ownership: { base: () => null },
+    dependencyWaits: NO_DEPENDENCY_WAITS,
     getDispatch: () => null,
     listDispatches: () => [],
     dispatchForId: () => null,

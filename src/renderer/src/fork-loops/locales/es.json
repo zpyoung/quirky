@@ -161,7 +161,8 @@
           "queueExhausted": "La cola está vacía",
           "unverifiable": "Se perdió el contacto con el host del agente",
           "usageLimit": "Se alcanzó el límite de uso del agente",
-          "user": "Pausado por ti"
+          "user": "Pausado por ti",
+          "handoff": "Una sesión nueva no pudo tomar el relevo"
         },
         "phase": {
           "checking": "Ejecutando la comprobación de finalización",
@@ -247,6 +248,86 @@
           "failed": "No se pudo actualizar el bucle, así que la pestaña sigue abierta."
         }
       },
+      "handoff": {
+        "label": "Qué hereda cada iteración nueva",
+        "hint": "Se usa en lugar del ajuste de sesión. La tarea, tus notas de orientación y los límites siempre se conservan.",
+        "useSession": "Seguir el ajuste de sesión",
+        "policy": {
+          "continue": "La misma conversación",
+          "handoff": "Resultados verificados y notas",
+          "evidenceOnly": "Solo resultados verificados",
+          "clean": "Solo la tarea",
+          "adaptive": "Lo que convenga según su progreso"
+        },
+        "files": "Archivos que se indican a las sesiones nuevas",
+        "filesHint": "Una ruta del espacio de trabajo por línea.",
+        "errorFiles": "Introduce hasta 20 rutas dentro del espacio de trabajo.",
+        "unsupportedHost": "Este host es demasiado antiguo para elegir qué heredan las iteraciones nuevas. Actualiza Quirky allí o sigue el ajuste de sesión.",
+        "inherited": "Heredado",
+        "appliedInstead": "{{applied}} (ajuste: {{requested}})",
+        "unresolved": "Se le avisó de que un intento anterior se interrumpió y pudo haber actuado fuera del espacio de trabajo.",
+        "gap": {
+          "workspaceShared": "La sesión nueva trabajó en la misma carpeta, así que podía ver los archivos que quedaron allí.",
+          "memoryNotVerified": "Quirky no pudo comprobar qué recuerda el agente de sesiones anteriores."
+        }
+      },
+      "referee": {
+        "label": "Cuando el enfoque deja de dar resultado",
+        "actHint": "Puede esperar, preguntarte, volver a un punto de control que tenga permitido restaurar o empezar una sesión nueva si las iteraciones nuevas heredan lo que convenga según su progreso.",
+        "off": "Usar solo los límites del bucle",
+        "advise": "Mostrar consejos, sin cambiar nada",
+        "act": "Seguir los consejos",
+        "unsupportedHost": "Este host es demasiado antiguo para dar consejos sobre el progreso. Actualiza Quirky allí o usa solo los límites del bucle.",
+        "heading": "Consejo sobre el progreso",
+        "because": "{{action}}: {{reason}}.",
+        "vetoed": "No cambió nada: {{reason}}.",
+        "followed": "El bucle siguió este consejo.",
+        "costUnknown": "Coste del consejo: desconocido",
+        "cost": "Coste del consejo: {{amount}}",
+        "action": {
+          "continue": "Continuar",
+          "reset": "Empezar de nuevo en otra sesión",
+          "pivot": "Probar otro enfoque",
+          "rotate": "Pasárselo a otro agente",
+          "backtrack": "Volver al mejor resultado",
+          "explore": "Probar alternativas en paralelo",
+          "wait": "Esperar",
+          "escalate": "Preguntarte",
+          "terminate": "Detenerse"
+        },
+        "reason": {
+          "externalWait": "está esperando otra cosa",
+          "allowanceSpent": "se agotó un límite",
+          "acceptanceUndecided": "todas las comprobaciones pasan, pero el bucle no ha confirmado el resultado",
+          "insufficientData": "no se midió el último resultado",
+          "makingGains": "la última iteración fue una mejora real",
+          "stillExploring": "es pronto para juzgarlo",
+          "repeatedOnce": "el mismo resultado solo se repitió una vez",
+          "novelWork": "está probando algo nuevo",
+          "resultsChanging": "los resultados siguen cambiando",
+          "worseThanCheckpoint": "los resultados siguen siendo peores que el mejor punto de control",
+          "alternatingApproaches": "alterna entre enfoques que fallaron",
+          "gainsTooSmall": "el mismo enfoque da mejoras demasiado pequeñas para contar",
+          "approachRepeated": "el mismo enfoque acaba siempre en el mismo fallo",
+          "noGainAfterReset": "una sesión nueva tampoco ayudó"
+        },
+        "veto": {
+          "advisoryOnly": "este bucle solo muestra consejos",
+          "unsupported": "este bucle no está configurado para hacerlo",
+          "lowConfidence": "las pruebas no son lo bastante sólidas",
+          "coolingDown": "cambió de rumbo hace muy poco",
+          "overtaken": "el bucle se detuvo, se pausó o cambió entretanto",
+          "freshStartsUsed": "se agotó su límite de reinicios desde cero",
+          "unusable": "no se pudo usar el consejo ({{code}})"
+        },
+        "outcome": {
+          "gain": "Iteración siguiente: una mejora real",
+          "smallGain": "Iteración siguiente: una mejora demasiado pequeña para contar",
+          "none": "Iteración siguiente: sin mejora",
+          "worse": "Iteración siguiente: peor",
+          "unknown": "Iteración siguiente: sin medir"
+        }
+      },
       "host": {
         "lost": "Quirky no puede contactar con este host. Las acciones vuelven cuando se reconecte.",
         "unconfirmed": "Esperando a que este host confirme el estado actual del bucle. Las acciones vuelven cuando responda.",
@@ -330,7 +411,7 @@
           "adaptive": "Adaptativo",
           "adaptiveHint": "Sigue un objetivo y mide cada iteración respecto a él.",
           "standardHint": "Repite tu prompt hasta que pasa la comprobación de finalización o se alcanza un límite.",
-          "removesGoal": "Esto quita el objetivo y sus restricciones. Los límites de iteraciones, tiempo y coste se mantienen.",
+          "removesGoal": "Esto quita el objetivo y sus restricciones, además de los ajustes de presupuesto, la recuperación de puntos de control y los consejos sobre el progreso del bucle. Los límites de iteraciones, tiempo y coste se mantienen.",
           "hostTooOld": "La versión de Quirky de este host no admite bucles adaptativos. Actualiza Quirky en el host o usa Estándar."
         },
         "budget": {
@@ -721,8 +802,8 @@
           "finalMinutes": "Minutos",
           "finalCost": "Coste (USD)",
           "budgetHostTooOld": "La versión de Quirky de este host no puede reservar parte de un límite. Actualiza Quirky en el host.",
-          "recovery": "Restaurar archivos o empezar de nuevo",
-          "recoveryReason": "Aún no disponible. Un bucle configurado aquí no vuelve a un resultado anterior."
+          "recovery": "Volver a un resultado anterior",
+          "recoveryReason": "Aún no disponible. No puedes activarlo aquí para un bucle."
         },
         "suggest": {
           "setting": {

@@ -3,12 +3,13 @@ import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
+import type { CheckRunsPort } from './plugin-check-reconciler'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import type { SessionsPort } from './plugin-sessions'
-import type { LanguageServersPort } from './plugin-language-navigation'
+import type { LanguageServersPort } from '../language-navigation/language-lease'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
@@ -51,6 +52,7 @@ export type PluginServiceOptions = {
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
   agentUsage?: AgentUsagePort
+  checkRuns?: CheckRunsPort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   executionLeases?: PluginExecutionLeaseRegistry

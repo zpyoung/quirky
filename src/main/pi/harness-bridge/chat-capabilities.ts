@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
 import {
+  GRANTED_READ_PREFIX,
   TOOL_SELECTION_LIMITS,
   type InvokeAnswer,
   type OfferedCapability,
@@ -11,6 +12,7 @@ import {
   type ToolSelectionTask,
   type WithheldCapability
 } from '../../../shared/harness-bridge/tool-selection-contract'
+import type { LanguageHost } from '../../language-navigation/language-lease'
 import { authorizedResourceSource, type AuthorizedResourceCatalog } from './authorized-resources'
 import { rankByWords } from './capability-search-rank'
 
@@ -62,6 +64,8 @@ export type HarnessCapabilitySource = {
 export type HarnessCapabilitySources = {
   plugins: HarnessCapabilitySource | null
   resources?: AuthorizedResourceCatalog
+  /** The language servers this host's plugins use too. */
+  languages?: LanguageHost
 }
 
 type Named = OfferedCapability & Pick<GrantedCapability, 'access'>
@@ -74,7 +78,7 @@ type Found = {
 }
 
 function toolName({ group, name }: GrantedCapability, id: string, taken: boolean): string {
-  const plain = `quirky__${group}__${name}`.replaceAll(/[^A-Za-z0-9_-]/g, '_')
+  const plain = `${GRANTED_READ_PREFIX}${group}__${name}`.replaceAll(/[^A-Za-z0-9_-]/g, '_')
   if (!taken && plain.length <= NAME_LENGTH) {
     return plain
   }

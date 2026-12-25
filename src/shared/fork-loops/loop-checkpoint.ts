@@ -13,6 +13,10 @@ export const LoopAttemptSchema = z
   .strict()
 export type LoopAttempt = z.infer<typeof LoopAttemptSchema>
 
+export function attemptName({ n, attempt }: LoopAttempt): string {
+  return `${n}.${attempt}`
+}
+
 /**
  * Names one checkpoint exactly, for a handoff or a restore that acts on it later. It stops matching
  * when the checkpoint is withdrawn or judged under another objective, or files are restored.

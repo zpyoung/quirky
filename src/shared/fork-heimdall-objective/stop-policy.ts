@@ -6,6 +6,7 @@ import {
   WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND,
   workerEscalationConsumedMessageId
 } from '../fork-heimdall/worker-escalation-consumption'
+import { objectiveTaskAmendments } from './amended-task-dispatch'
 import { ObjectiveActionResultSchema } from './objective-action-results'
 import { ObjectiveActionSchema } from './objective-actions'
 import type { ObjectiveLandingBar } from './contract-types'
@@ -59,8 +60,19 @@ export function objectiveHasPendingDrain(
   ) {
     return true
   }
+  const revision = activeObjectiveRevision(snapshot.world)
+  const amendments = revision && objectiveTaskAmendments(revision, attempts, ledger)
   for (const report of projectObjectiveReports(ledger)) {
     if (report.outcome !== 'succeeded' || report.reportPath === null) {
+      continue
+    }
+    const dispatched = attempts.find(({ attempt }) => attempt.dispatchId === report.dispatchId)
+    // nothing ever ingests a report on what the task said before an amendment
+    if (
+      dispatched?.action.kind === 'dispatch-node' &&
+      dispatched.action.revisionId === revision?.id &&
+      amendments?.(dispatched.action.taskKey, dispatched.attempt.attemptId) !== null
+    ) {
       continue
     }
     const ingestion = latestObjectiveAttempt(attempts, (action) => {
@@ -321,6 +333,7 @@ export const objectiveInfraRetryExhaustedPredicate: StopPredicate<ObjectiveWorld
       return { stop: false }
     }
     const attempts = objectiveAttempts(ledger)
+    const amendments = objectiveTaskAmendments(revision, attempts, ledger)
     for (const node of snapshot.world.plan.nodes) {
       if (node.revisionId !== revision.id) {
         continue
@@ -332,7 +345,11 @@ export const objectiveInfraRetryExhaustedPredicate: StopPredicate<ObjectiveWorld
           action.revisionId === revision.id &&
           action.taskKey === node.taskKey
       )
-      if (!dispatch || objectiveAttemptDisposition(dispatch.attempt, ledger) !== 'not-landed') {
+      if (
+        !dispatch ||
+        objectiveAttemptDisposition(dispatch.attempt, ledger) !== 'not-landed' ||
+        amendments(node.taskKey, dispatch.attempt.attemptId) !== null
+      ) {
         continue
       }
       const retryable = objectiveRetryableFailure(dispatch.attempt, ledger)
