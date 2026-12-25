@@ -1,0 +1,43 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createAdaptiveDraft } from './adaptive-draft-state'
+import { AdaptiveAdvancedFields } from './AdaptiveAdvancedFields'
+
+function renderFields(hostHasBudget: boolean): void {
+  render(
+    <AdaptiveAdvancedFields
+      draft={{ ...createAdaptiveDraft(), enabled: true }}
+      errors={new Set()}
+      update={vi.fn()}
+      idPrefix="goal"
+      hostHasBudget={hostHasBudget}
+      showCost={false}
+    />
+  )
+}
+
+afterEach(cleanup)
+
+it('names every setting this version can not offer with its reason and no control', () => {
+  renderFields(false)
+  const notes = screen.getAllByRole('note')
+  expect(notes.map((note) => note.getAttribute('aria-label'))).toEqual([
+    'Keep back for the final check',
+    'Exploration level',
+    'Agent pool',
+    'Restore files or start over'
+  ])
+  for (const note of notes) {
+    expect(within(note).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(note).toHaveTextContent(/Not available yet|This host/)
+  }
+})
+
+it('does not ask for a cost where the loop can not measure one', () => {
+  renderFields(true)
+  expect(screen.getByLabelText('Minutes')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Cost (USD)')).not.toBeInTheDocument()
+})

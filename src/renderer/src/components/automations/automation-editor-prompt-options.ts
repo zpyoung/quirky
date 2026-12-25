@@ -6,6 +6,7 @@ export function buildAutomationPromptEditorOptions(args: {
   fontFamily: string
   fontSize: number
   placeholder: string
+  tabMovesFocus?: boolean
 }): editor.IStandaloneEditorConstructionOptions {
   return {
     ariaLabel: args.ariaLabel,
@@ -38,6 +39,7 @@ export function buildAutomationPromptEditorOptions(args: {
     },
     stickyScroll: { enabled: false },
     suggestOnTriggerCharacters: false,
+    tabFocusMode: args.tabMovesFocus ?? false,
     tabSize: 2,
     wordBasedSuggestions: 'off',
     wordWrap: 'on'

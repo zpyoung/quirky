@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PairwiseOutcomeSchema } from './rubric-pairwise'
 
 const TimestampMsSchema = z.number().int().nonnegative()
 
@@ -6,6 +7,8 @@ export const ObservationValueSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pass') }).strict(),
   z.object({ kind: z.literal('fail'), detail: z.string().optional() }).strict(),
   z.object({ kind: z.literal('reading'), value: z.number(), unit: z.string() }).strict(),
+  /** Two versions side by side: a preference, never a pass. */
+  z.object({ kind: z.literal('comparison'), result: PairwiseOutcomeSchema }).strict(),
   z.object({ kind: z.literal('unknown'), reason: z.string() }).strict()
 ])
 export type ObservationValue = z.infer<typeof ObservationValueSchema>
@@ -26,7 +29,7 @@ export const LoopObservationSchema = z
     objectiveRevision: z.number().int().min(1),
     signalId: z.string().min(1),
     source: z
-      .object({ kind: z.enum(['command', 'metric', 'evaluator']), subject: z.string() })
+      .object({ kind: z.enum(['command', 'metric', 'evaluator', 'rubric']), subject: z.string() })
       .strict(),
     /** Identity of the workspace state observed; null when the host could not establish one. */
     input: z.string().nullable(),

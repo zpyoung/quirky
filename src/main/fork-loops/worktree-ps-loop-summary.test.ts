@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSnapshot, LoopWorktreeSummary } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError } from './loop-database'
 import type { LoopService } from './loop-service'
@@ -100,6 +104,17 @@ describe('summarizeWorktreeLoops', () => {
       pauseReason: 'cap-iterations',
       iterationsCompleted: 10,
       maxIterations: 10
+    })
+  })
+
+  it('adds the goal status of an adaptive loop beside its unchanged state', () => {
+    const adaptive = makeAdaptiveLoop(completeObjective, null, {
+      worktreeId: 'repo::/wt',
+      state: 'completed'
+    })
+    expect(summarizeWorktreeLoops([adaptive], 'repo::/wt')?.primary).toMatchObject({
+      state: 'completed',
+      goalStatus: 'result-unknown'
     })
   })
 })

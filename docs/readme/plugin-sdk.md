@@ -1412,11 +1412,21 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
   notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
-  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
-  so resubmit every open `correlationId` when your worker activates: an item still shown
-  is re-attached without a second alert, and it can't be answered until you do. A cursor
-  from before a restart reads from the start, and only the newest 500 resolutions per
-  plugin are kept.
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps
+  unanswered approvals in memory, so resubmit every open `correlationId` when your worker
+  activates: an item still shown is re-attached without a second alert, and it can't be
+  answered until you do. A cursor from before a restart reads from the start. An accepted
+  answer is stored until you have it, including across a restart. When the host offers
+  `ownerApprovals.acknowledge@1` (check `context.contracts`; no `requires` entry is needed),
+  call `changes` with `acknowledges: true`, commit each answer to your own storage, then
+  `acknowledge` its `deliveryId`. Delivery is at least once: the same `deliveryId` comes back
+  until you acknowledge it, so applying it twice must change nothing. `reset: true` means
+  your cursor no longer applied and the page starts from the oldest answer. Without
+  `acknowledges`, reading past an answer confirms it. At 500 unconfirmed answers, a new
+  question fails with `owner_approvals_backlog`. Resubmitting an answered question with
+  different options or a different floor discards the answer and asks again. Disabling or
+  uninstalling your plugin, or removing the project, discards it too. Other resolutions are
+  kept in memory, newest 500 per plugin.
   When the owner goes to an item's source from Needs you on the same desktop, the host
   opens your plugin's first `main` panel and calls `onPanelSlot` with
   `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
@@ -1459,7 +1469,9 @@ input is unknown. Equal keys show a repeat, not a failure: also compare `outcome
 with the events that share a key. Run them in each producer and matcher.
 
 `toAttemptHistory` in `src/shared/fork-loops/loop-attempt.ts` maps loop attempts to a
-`checks-only` history. Loops doesn't store or send attempts yet.
+`checks-only` history. An adaptive loop stores its attempts on the host
+([recovery guarantees](../reference/recovery-guarantees.md)). Loops sends no attempt history to plugins
+yet.
 
 ## Shared check results
 
@@ -1586,8 +1598,14 @@ pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is 
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
-The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
-yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+The caller supplies `environment` and `grant`. The engine derives the environment from the member's
+host and the grant from the run's lease, stores each accepted result beside its gate result, and
+reassesses `required` earlier stages before another required stage, the last stage or a Draft PR
+stage passes. It never edits the stored result, and `runs_get` reports each stage's `applicability`
+separately. Only `stale` blocks: the stage waits on one owner card that says what changed.
+`unavailable` is recorded and doesn't block. Nothing is re-run. The same comparison runs before an
+owner's approval is applied.
+`src/shared/required-check-assessment.ts` reads these values without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
 non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its
@@ -1714,6 +1732,8 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
   Without a bound, nothing else is admitted under that cap (`usage-unmeasured`). An estimate of 0
   counts as no bound. `spentMicros` is `null` when nothing was measured or entered, and
   `remainingIsUpperBound` is true while any cost is unknown or partial.
+- **A release isn't final.** If a session turns up afterwards, `bind` it: the work holds its bound again
+  until its cost is known.
 - **Only the rise is charged.** Usage is a running total for each source, so repeats and reordered
   readings add nothing. Pass `opId` to `observe` when a source serves several operations. Without
   it, a reading can't show that work was free or end work that is still running. `bind` also takes
@@ -1738,9 +1758,10 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
-sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
-the rules that decide whether an attempt is worth funding in
-`src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+sequences with their expected outcomes. Run them in each owner, through its own storage. An
+adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
+([recovery guarantees](../reference/recovery-guarantees.md)). The rules that say whether an attempt is
+worth funding are in `src/shared/fork-loops/loop-budget-allocation.ts`. A Standard loop has no ledger.
 
 Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
 `mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses

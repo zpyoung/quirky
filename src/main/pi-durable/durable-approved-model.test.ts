@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openStandInProvider } from '../../../config/scripts/pi-durable-prototype/stand-in-provider.mjs'
 import { setSecretStore } from '../../shared/secret-store'
+import { hostTestMessage } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { testState } from '../persistence-test-harness'
 import { peekOpenedAgentSessionRecordStore } from '../runtime/agent-session-record-store-slot'
 import Database from '../sqlite/sync-database'
@@ -208,5 +209,34 @@ describe('a model approved for the practice agent', () => {
     const [day] = spent.ledger.totals(piDurableSpendKey(PI_DURABLE_AGENT))
     await piDurableModelAccess(testState.dir).closeProvider(spent)
     expect(day.settledMicros).toBe(ANSWER_MICROS)
+  }, 90_000)
+
+  it('answers a queued message for whoever queued it', async () => {
+    await openHost(() => ({ text: 'Real words.' }))
+    await approveModel()
+    await host.createChat(SESSION, host.folderWorkspace().worktree, { text: 'plan: stream' })
+    const choose = (model: string) =>
+      host.mutate('agentSession.setOption', SESSION, { key: 'model', value: model })
+    const queue = async (text: string, as?: 'paired') => {
+      await vi.waitFor(() => expect(host.status(SESSION)).toBe('working'), WAIT)
+      await choose(MODEL)
+      await expect(
+        host.mutate(
+          'agentSession.send',
+          SESSION,
+          { body: hostTestMessage(text), delivery: 'queue-if-active' },
+          { as }
+        )
+      ).resolves.toMatchObject({ result: { ok: true, value: { queued: { state: 'waiting' } } } })
+    }
+    await queue('from a person', 'paired')
+    await saysLast('Real words.')
+    expect(provider.requests.map(({ prompt }) => prompt)).toEqual(['from a person'])
+
+    await choose(PRACTICE_MODEL_ID)
+    await host.send(SESSION, 'plan: stream', { as: 'paired' })
+    await queue('from a script')
+    await failure('No person asked for this')
+    expect(provider.requests).toHaveLength(1)
   }, 90_000)
 })

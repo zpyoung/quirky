@@ -290,6 +290,18 @@ describe('offer site mapping', () => {
       expect(input.answerOptions?.map((option) => option.id)).toEqual(['raise', 'stop'])
     })
 
+    it('offers no resume for a paused loop that waits for a decision', () => {
+      const offered = (subject: Partial<Parameters<typeof loopOfferInput>[0]>) =>
+        loopOfferInput(
+          { id: 'loop1', worktreeId: 'wt1', ...subject },
+          'paused',
+          TEXT,
+          NOTICE
+        ).answerOptions?.map(({ id }) => id)
+      expect(offered({ waitsForDecision: true })).toEqual(['stop'])
+      expect(offered({})).toEqual(['resume', 'stop'])
+    })
+
     it('lets a single-choice ask be answered in the row, and a multi-part ask not', () => {
       const ask = (questions: AskSpec['questions']) =>
         askOfferInput({

@@ -81,6 +81,10 @@ export class LoopObjectiveRunner {
     await this.recorder?.iterationSending(ctx)
   }
 
+  promptNotSent(ctx: IterationContext): void {
+    this.recorder?.promptNotSent(ctx)
+  }
+
   async iterationEnded(
     ctx: IterationContext,
     treeAfter: string | null,
@@ -154,6 +158,9 @@ export class LoopObjectiveRunner {
     if (checked.kind === 'pause') {
       const reason = 'checkpoint-recovery'
       file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
+      if (checked.proposal) {
+        this.deps.propose?.(this.loopId, checked.proposal)
+      }
       return { kind: 'pause', reason, detail: checked.detail }
     }
     return action
@@ -176,10 +183,16 @@ export class LoopObjectiveRunner {
     const scope = evidenceScopeOf(loop.config, store.listQueue(this.loopId))
     const targets = await this.targets(loop)
     const before = await this.readInput(targets, this.input ?? null)
+    if (action.compare && before.id !== this.input) {
+      // the metric says nothing about this state yet, so there is no tie for a comparison to break
+      this.input = before.id
+      return
+    }
     const observations = await observeSignals({
       loop,
       adaptive,
       signalIds: action.signals,
+      ...(action.compare ? { compare: action.compare } : {}),
       scope,
       objectiveRevision: loop.objective.revision,
       iteration: this.lastSettled(scope),
@@ -191,6 +204,7 @@ export class LoopObjectiveRunner {
       input: before.id,
       targets,
       tools,
+      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),
       signal,
       now: this.now
     })

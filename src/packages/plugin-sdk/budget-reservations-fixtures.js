@@ -453,6 +453,18 @@ export const BUDGET_FIXTURES = [
     { spentMicros: 130, assumedMicros: 0, heldMicros: 0 }
   ),
   fixture(
+    'a session found after a release holds its bound again',
+    [
+      open({ costMicros: 100 }, { strict: [COST] }),
+      reserve('a', { cost: 90, bounds: 'enforced' }),
+      dispatch('a'),
+      release('a', undefined, { proof: 'not-sent' }),
+      bind('a', 's'),
+      reserve('b', { cost: 100, bounds: 'enforced' }, refusedAt('limit-reached', COST))
+    ],
+    { spentMicros: null, heldMicros: 90, remainingMicros: 10, remainingIsUpperBound: true }
+  ),
+  fixture(
     'a late bind of earlier work measures nothing for the work after it',
     [
       open({ costMicros: 100 }),
@@ -511,6 +523,18 @@ export const BUDGET_FIXTURES = [
       observe('s', 5007, charged(7))
     ],
     { spentMicros: 7, heldMicros: null, remainingMicros: null, quality: 'partial' }
+  ),
+  fixture(
+    'a repeated first reading after an unknown baseline does not make the cost zero',
+    [
+      open({ costMicros: 100 }),
+      reserve('a', { cost: 90 }),
+      dispatch('a'),
+      bind('a', 's', null),
+      observe('s', 40, charged(0), { opId: 'a', final: false }),
+      observe('s', 40, charged(0), { opId: 'a', final: false })
+    ],
+    { spentMicros: null, heldMicros: 90, remainingIsUpperBound: true }
   ),
   fixture(
     'every session of one operation must be measured',

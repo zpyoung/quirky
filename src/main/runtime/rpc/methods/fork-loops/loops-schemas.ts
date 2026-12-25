@@ -7,6 +7,9 @@ import {
 
 const LoopIdSchema = z.string().min(1)
 
+/** From the snapshot the person acted on; the host refuses the call once the loop moved past it. */
+const ExpectedRevisionSchema = z.number().int().nonnegative().optional()
+
 export const LoopCreateParamsSchema = LoopCreateInputSchema
 
 export const LoopListParamsSchema = z.object({ worktreeId: z.string().min(1).optional() }).strict()
@@ -18,7 +21,11 @@ export const LoopPauseParamsSchema = z
   .strict()
 
 export const LoopResumeParamsSchema = z
-  .object({ loopId: LoopIdSchema, addIterations: z.number().int().min(1).optional() })
+  .object({
+    loopId: LoopIdSchema,
+    addIterations: z.number().int().min(1).optional(),
+    expectedRevision: ExpectedRevisionSchema
+  })
   .strict()
 
 export const LoopStopParamsSchema = z
@@ -30,7 +37,11 @@ export const LoopSteerParamsSchema = z
   .strict()
 
 export const LoopEditParamsSchema = z
-  .object({ loopId: LoopIdSchema, patch: LoopEditPatchSchema })
+  .object({
+    loopId: LoopIdSchema,
+    patch: LoopEditPatchSchema,
+    expectedRevision: ExpectedRevisionSchema
+  })
   .strict()
 
 export const LoopQueueParamsSchema = z.object({ loopId: LoopIdSchema, op: QueueOpSchema }).strict()
