@@ -302,6 +302,23 @@ describe('the gate with bot sessions', () => {
     expect(own.floor.holds).toEqual([])
     expect(own.rpc.mutations().map((call) => call.method)).toEqual(['loops:steer'])
   })
+
+  it('sends nothing when Stop lands between your Yes and the send', async () => {
+    const harness = createGateHarness(null, { bots: botPort() })
+    const stop = new AbortController()
+    harness.floor.whileHeld = () => stop.abort()
+    const error = await gateError(
+      harness.gate.invoke(
+        BOT_SESSION,
+        { verb: 'loops:steer', args: { loopId: 'loop-billing', text: 'focus on the parser' } },
+        stop.signal
+      )
+    )
+    expect(error.code).toBe('avatar_state_changed')
+    expect(harness.floor.holds).toHaveLength(1)
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
   it.each([
     { name: "an owner's bot", ports: () => botPort() },
     { name: 'an outsider', ports: () => botPort({ outsider }) }

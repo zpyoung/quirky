@@ -59,9 +59,16 @@ type Bindings = {
   botGate: Pick<AvatarGate, 'invoke'> | null
   bots: MercuryBotTools | null
   hold: MercuryProposalHold | null
+  closeCard: (requestKey: string) => void
 }
 
-const bindings: Bindings = { avatarGate: null, botGate: null, bots: null, hold: null }
+const bindings: Bindings = {
+  avatarGate: null,
+  botGate: null,
+  bots: null,
+  hold: null,
+  closeCard: () => {}
+}
 
 /** Called by the Avatar's registration with its gate. */
 export function bindMercuryAvatarTools(gate: Pick<AvatarGate, 'invoke'>): void {
@@ -107,9 +114,13 @@ const contributedGrants: GrantContributor = (ref, chatKey) => {
   return grants
 }
 
-/** The floor's hold, on this runtime's ask registry. */
-export function bindMercuryProposalHolds(hold: MercuryProposalHold): void {
+/** The floor's hold, and how to close a card it left open, on this runtime's ask registry. */
+export function bindMercuryProposalHolds(
+  hold: MercuryProposalHold,
+  closeCard: (requestKey: string) => void
+): void {
   bindings.hold = hold
+  bindings.closeCard = closeCard
   noteMercuryProposalsAvailable(mercuryProposalsAvailable())
 }
 
@@ -202,6 +213,7 @@ async function buildHost(userDataPath: string): Promise<Host> {
     store,
     operations,
     hold,
+    closeCard: bindings.closeCard,
     actorPermitted: (actor) => actorPermitted(actor, bots),
     botName: (botId) => bots.name(botId)
   })
