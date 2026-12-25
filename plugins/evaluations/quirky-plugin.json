@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
@@ -132,6 +132,11 @@
         "internal": true
       },
       {
+        "id": "drift.read",
+        "title": "Compare recorded runs with reviews",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -180,6 +185,10 @@
       },
       {
         "id": "outcomes.act",
+        "access": "project"
+      },
+      {
+        "id": "drift.read",
         "access": "project"
       }
     ],
@@ -252,6 +261,11 @@
       {
         "pluginKey": "quirky.issues",
         "name": "lookup",
+        "version": 1
+      },
+      {
+        "pluginKey": "quirky.code-intelligence",
+        "name": "behavior_drift_counts",
         "version": 1
       }
     ]

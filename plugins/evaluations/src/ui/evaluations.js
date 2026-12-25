@@ -6,6 +6,7 @@ import {
   registerView
 } from '@quirky/plugin-sdk/panel'
 import { datasetsPanel } from './datasets-panel.js'
+import { driftCountsView } from './drift-counts-view.js'
 import { el } from './element.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
@@ -184,6 +185,7 @@ const parts = {
 const datasets = datasetsPanel(parts)
 const outcomes = outcomesPanel(parts)
 const reviewers = reviewersPanel(parts)
+const drift = driftCountsView(parts)
 /** These redraw only after their own work. Nothing else changes them while they are open. */
 const editors = { datasets, outcomes, reviewers }
 
@@ -266,6 +268,7 @@ async function show(focus) {
             openOutcomes: () => openSection('outcomes'),
             showMore: () => navigate({ limit: limit + PAGE })
           }),
+          drift.root,
           storedDataSection(observation)
         ],
     focus
@@ -330,6 +333,7 @@ function select(projectKey, saved = {}) {
   datasets.reset()
   outcomes.reset()
   reviewers.reset()
+  drift.reset()
   scope.value = projectKey
   shown = ''
   filters = filterFields({

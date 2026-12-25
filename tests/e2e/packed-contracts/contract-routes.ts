@@ -38,11 +38,6 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
     'saved_indexes@1',
     'open_context@1'
   ]),
-  ...uncalled(
-    'quirky.code-intelligence',
-    'Evaluations is its only consumer and does not ask yet.',
-    ['behavior_drift_counts@1']
-  ),
   ...uncalled('quirky.project-resources', 'Read by the phone, through the host.', [
     'resources.summaries@1',
     'resources.detail@1'

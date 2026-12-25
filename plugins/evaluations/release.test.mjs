@@ -23,7 +23,8 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'runs.snapshot@2',
     'runs.evidence@2',
     'artifacts.get@2',
-    'lookup@1'
+    'lookup@1',
+    'behavior_drift_counts@1'
   ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
     'events:subscribe',
@@ -74,8 +75,11 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     profile: { directory: async () => ({ path: profile, generation: hash }) },
     requests: {
       send: async ({ pluginKey, name, version, input }) => {
-        assert.equal(pluginKey, 'quirky.pipelines')
         assert.ok(routes.includes(`${name}@${version}`))
+        if (pluginKey === 'quirky.code-intelligence') {
+          return { available: false, reason: 'not_enabled' }
+        }
+        assert.equal(pluginKey, 'quirky.pipelines')
         if (!enabled) {
           return { available: false, reason: 'not_enabled' }
         }
@@ -110,6 +114,7 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     complete: true
   })
   assert.equal((await overview()).measures.completed, 1)
+  assert.deepEqual(await invoke('drift.read', context, { projectKey }), { counts: null })
 
   enabled = false
   assert.deepEqual(await invoke('panel.sync', context, { projectKey }), {

@@ -41,7 +41,7 @@ header strong {
   font-weight: 500;
   min-height: 2rem;
 }
-.quirky-panel button:disabled {
+.quirky-panel button:is(:disabled, [aria-disabled='true']) {
   cursor: default;
   opacity: 0.6;
 }
@@ -126,6 +126,10 @@ section:not([hidden]),
 }
 td .actions {
   flex-wrap: nowrap;
+}
+.drift-answer {
+  display: grid;
+  gap: 0.5rem;
 }
 section > button {
   justify-self: start;

@@ -218,6 +218,33 @@ issue's status aren't findings. Record one as **Reopened** to judge it.
 These figures describe what happened. They don't show what would have happened without a check, and
 they change no pipeline, gate or run.
 
+## Behaviour drift
+
+The overview has a section that sets recorded runs beside independent reviews. It needs
+[Code Intelligence](../code-intelligence/README.md) in the same project, and rules that a person
+confirmed there for recorded runs. Without it, or with a version that can't count, the section says so
+and everything else works as before. Version 1.3.0 adds this request, so Quirky asks you to approve the
+plugin again.
+
+Nothing is asked until you press **Check now**, because the answer can take up to 20 seconds. The
+numbers are counted per rule and cover running objectives:
+
+| In the panel                                        | Runs of the saved files | Current independent review |
+| --------------------------------------------------- | ----------------------- | -------------------------- |
+| The review also found this requirement unmet        | Disagree with the rule  | Partly met or not met      |
+| The review found it met                             | Disagree with the rule  | Verified                   |
+| Nothing seen in runs, but the review found it unmet | Show no disagreement    | Partly met or not met      |
+
+**Not known** is every other rule that lacks a comparable run or a current review. A failed review of a
+requirement with several scenarios counts there too, because it may have failed another one. A rule in
+none of the four numbers shows no disagreement and was verified.
+
+A review judges a whole requirement, so it may have found something else than the runs show. These
+numbers don't measure how often a finding is right.
+
+Evaluations gets these numbers, a time and whether every rule was counted, and refuses an answer that
+holds anything else. It gets no code, spans, names or text, stores nothing, and changes no verdict.
+
 ## Datasets
 
 A case is work to do, plus hidden tests that judge it. **Datasets** lists the cases of a project
@@ -493,6 +520,7 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
   pure: they take the ledger's records, the runs, a rule and the time.
+- `src/drift/drift-counts-client.ts` is the only module that knows the Code Intelligence contract.
 - `src/verification/` says what checks and reviews caught. `verification-visits.ts` turns records into
   looks and findings, `defect-attribution.ts` groups and attributes them, and
   `verification-spend.ts` splits the charges of the outcomes ledger. It has no ledger of its own.

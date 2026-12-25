@@ -28,6 +28,7 @@ import {
   readReviews,
   resetReviews
 } from './reviews/review-commands'
+import { readDriftCounts } from './drift/drift-counts-client'
 import { createPipelineRunClient } from './pipeline-run-client'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
@@ -61,6 +62,7 @@ const actionInput = z.strictObject({
   projectKey: z.string().min(1),
   action: z.enum(['pause', 'resume', 'delete'])
 })
+const driftInput = z.strictObject({ projectKey: z.string().min(1) })
 const jobInput = z.object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
 
 let disposed = false
@@ -211,6 +213,15 @@ function readPanel(context: Context, rawInput: unknown) {
   })
 }
 
+async function readDrift(context: Context, rawInput: unknown) {
+  const { projectKey } = driftInput.parse(rawInput)
+  await checkScope(context, projectKey)
+  const counts = await readDriftCounts(context.requests, projectKey)
+  // Counting takes a while, and the project can be taken away meanwhile.
+  await checkScope(context, projectKey)
+  return { counts }
+}
+
 async function followApprovedProjects(context: Context, deadline: number): Promise<void> {
   const projects = await approvedProjects(context)
   await withDb(context, async (db) => {
@@ -302,6 +313,7 @@ export default definePlugin({
     registry.command('outcomes.act', (context, input) =>
       changeOutcomes(context, input, projectDb(context))
     )
+    registry.command('drift.read', forCaller(readDrift))
     registry.on('pullRequest.observed', (context, event) =>
       savePullRequest(context, event, (work) => withDb(context, work))
     )

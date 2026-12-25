@@ -16,10 +16,28 @@ import plugin from '../../plugins/evaluations/src/worker'
 const project = 'project:digest'
 const folder = 'folder:notes'
 const html = readFileSync('plugins/evaluations/src/ui/evaluations.html', 'utf8')
+/** What Code Intelligence answers. `behavior-drift-counts.integration.test.ts` reads the real one. */
+const DRIFT = {
+  status: 'ok',
+  detector: 'run-rules@1',
+  asOfMs: Date.UTC(2026, 11, 12, 12),
+  complete: true,
+  rules: 6,
+  true: 1,
+  disputed: 0,
+  missed: 1,
+  unknown: 3
+}
+const DRIFT_NUMBERS =
+  'The review also found this requirement unmet: 1. The review found it met: 0. Nothing seen in runs, but the review found it unmet: 1. Not known: 3.'
+const UNANSWERED = 'Code Intelligence can’t answer this here.'
 const manifest = JSON.parse(readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8'))
 let script: string
 let directory: string
 let provider: RunHistoryFixture
+let countDrift: Context['requests']['send']
+let driftRequests: Parameters<Context['requests']['send']>[0][]
+let approved: string[]
 let client: 'desktop' | 'paired-device'
 let beforeCommand: (id: string, input: unknown) => Promise<void> | void
 
@@ -35,12 +53,20 @@ async function open() {
     profile: { directory: async () => ({ path: directory, generation: 'current' }) },
     projects: {
       catalog: async () => ({
-        approved: [project, folder],
+        approved,
         projects: [{ id: 'digest', displayName: 'Digest', sourceRepoIds: [] }],
         folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }]
       })
     },
-    requests: { send: provider.send }
+    requests: {
+      send: async (request: Parameters<Context['requests']['send']>[0]) => {
+        if (request.pluginKey !== 'quirky.code-intelligence') {
+          return provider.send(request)
+        }
+        driftRequests.push(request)
+        return countDrift(request)
+      }
+    }
   } as unknown as Context
   vi.stubGlobal('quirky', {
     commands: {
@@ -87,6 +113,18 @@ const choose = (label: string, value: string) => {
   select.value = value
   select.dispatchEvent(new Event('change'))
 }
+/** Code Intelligence counts until the returned function is called. */
+function holdDrift(): () => void {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  countDrift = async () => {
+    await held
+    return { available: true, result: DRIFT }
+  }
+  return () => answer()
+}
 const chooseProject = (key: string) => {
   const scope = document.getElementById('project-scope')
   if (!(scope instanceof HTMLSelectElement)) {
@@ -109,6 +147,9 @@ beforeEach(async () => {
     ).outputFiles[0]?.text ?? ''
   directory = mkdtempSync(join(tmpdir(), 'evaluations-panel-'))
   provider = new RunHistoryFixture()
+  countDrift = async () => ({ available: true, result: DRIFT })
+  driftRequests = []
+  approved = [project, folder]
   client = 'desktop'
   beforeCommand = () => {}
 })
@@ -260,4 +301,100 @@ it('lets a phone read runs but not change what is stored', async () => {
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
   expect(text('Stored data')).toContain('in the desktop app on that computer')
   expect(document.querySelector('.destructive')).toBeNull()
+  button('Check now').click()
+  await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
+})
+
+it('counts behaviour drift only on request, and keeps the numbers when the overview is read again', async () => {
+  provider.commit(project, fixtureRun('run-1'))
+  await open()
+  await vi.waitFor(() => expect(rows()).toHaveLength(1))
+  provider.commit(project, fixtureRun('run-2'))
+  button('Refresh').click()
+  await vi.waitFor(() => expect(rows()).toHaveLength(2))
+  expect(text('Behaviour drift')).toContain('Compares recorded runs')
+  expect(driftRequests).toEqual([])
+
+  const answer = holdDrift()
+  button('Check now').focus()
+  button('Check now').click()
+  button('Check now').click()
+  await vi.waitFor(() => expect(text('Behaviour drift')).toContain('Checking recorded runs…'))
+  answer()
+  await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
+  expect(text('Behaviour drift')).toContain('Dec 12, 2026')
+  expect(text('Behaviour drift')).toContain('Rules: 6')
+  expect(text('Behaviour drift')).toContain('A review judges a whole requirement.')
+  expect(text('Behaviour drift')).not.toContain('too low')
+  expect(document.activeElement).toBe(button('Check now'))
+
+  provider.commit(project, fixtureRun('run-3'))
+  button('Refresh').click()
+  await vi.waitFor(() => expect(rows()).toHaveLength(3))
+  expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS)
+  expect(driftRequests).toEqual([
+    {
+      pluginKey: 'quirky.code-intelligence',
+      name: 'behavior_drift_counts',
+      version: 1,
+      projectKey: project,
+      input: {}
+    }
+  ])
+})
+
+it.each<[string, Context['requests']['send']]>([
+  ['is not enabled', async () => ({ available: false, reason: 'not_enabled' })],
+  ['is too old to count', async () => ({ available: false, reason: 'incompatible' })],
+  ['may not use the project', () => Promise.reject(new Error('scope_denied'))],
+  ['fails', () => Promise.reject(new Error('drift.counts timed out after 30000ms'))]
+])(
+  'hides earlier drift numbers and keeps the runs when Code Intelligence %s',
+  async (_name, send) => {
+    provider.commit(project, fixtureRun('run-1'))
+    await open()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    button('Check now').click()
+    await vi.waitFor(() => expect(text('Behaviour drift')).toContain(DRIFT_NUMBERS))
+
+    countDrift = send
+    button('Check now').click()
+    await vi.waitFor(() => expect(text('Behaviour drift')).toContain(UNANSWERED))
+    expect(text('Behaviour drift')).not.toMatch(/\d/)
+    expect(status()).toBe('Following Pipelines.')
+    expect(rows()).toHaveLength(1)
+  }
+)
+
+it('shows no drift numbers for a project that was taken away while they were counted', async () => {
+  await open()
+  countDrift = async () => {
+    approved = [folder]
+    return { available: true, result: DRIFT }
+  }
+  button('Check now').click()
+  await vi.waitFor(() => expect(status()).toContain('can’t use this project any more'))
+  expect(text('Behaviour drift')).toContain(UNANSWERED)
+  expect(text('Behaviour drift')).not.toMatch(/\d/)
+})
+
+it('drops drift numbers that arrive after another project was chosen', async () => {
+  provider.commit(folder, fixtureRun('run-1'))
+  await open()
+  const answer = holdDrift()
+  button('Check now').click()
+  await vi.waitFor(() => expect(driftRequests).toHaveLength(1))
+  chooseProject(folder)
+  await vi.waitFor(() => expect(rows()).toHaveLength(1))
+  answer()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(text('Behaviour drift')).toContain('Compares recorded runs')
+
+  countDrift = async () => ({
+    available: true,
+    result: { ...DRIFT, complete: false, rules: 1, true: 0, missed: 0, unknown: 1 }
+  })
+  button('Check now').click()
+  await vi.waitFor(() => expect(text('Behaviour drift')).toContain('these numbers can be too low'))
+  expect(driftRequests.map(({ projectKey }) => projectKey)).toEqual([project, folder])
 })
