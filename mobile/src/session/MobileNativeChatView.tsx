@@ -150,6 +150,8 @@ type Props = ComposerTrayProps & {
    *  route routes these here only while this view is mounted, and falls back to its
    *  toast otherwise — a deferred failure must not land on an unmounted banner. */
   sendErrorMessage?: string | null
+  /** Raises `sendErrorMessage` for a send this view makes itself. */
+  onSendError?: (message: string) => void
   /** Clears `sendErrorMessage` once a later send is accepted. */
   onClearSendError?: () => void
   filePaths?: string[]
@@ -242,6 +244,7 @@ export function MobileNativeChatView({
   inputLockReason,
   queueOffline = false,
   sendErrorMessage,
+  onSendError,
   onClearSendError,
   filePaths,
   onNeedFiles,
@@ -280,7 +283,8 @@ export function MobileNativeChatView({
   // downstream autoscroll effects/`renderItem` keep referential stability.
   const workflow = useMobileWorkflow(
     useContext(MobileNativeChatItemSourceContext),
-    turnJournal?.items
+    turnJournal?.items,
+    onSendError
   )
   const { data } = useMemo(
     () =>

@@ -10,10 +10,14 @@ import {
 import type { ChatEvent, ChatValues, ChatView } from '../../../../src/shared/plugins/chat-workflow'
 import { createWorkflowDraftQueue } from '../../../../src/shared/plugins/workflow-draft-queue'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
+import { agentSessionWriteFailureNotice } from '../../../../src/shared/agent-session-refusal-notice'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session-wire'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../src/shared/structured-agent-session-mutation'
 import type { RpcClient } from '../../transport/rpc-client'
-import { callAgentSession } from '../mobile-structured-agent-session-rpc'
+import {
+  agentSessionThrownWriteNotice,
+  callAgentSession
+} from '../mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../structured-session-operation-id'
 import {
   WorkflowButton,
@@ -30,7 +34,9 @@ type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
 
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
-  items: readonly AgentJournalRenderItem[] | undefined
+  items: readonly AgentJournalRenderItem[] | undefined,
+  /** Takes a failure's words while there is no card to show it. */
+  onErrorWithoutCard?: (message: string) => void
 ) {
   const language = useMobileUiLocale()
   const client = source?.client
@@ -171,6 +177,7 @@ export function useMobileWorkflow(
       lock(true)
       report('')
     }
+    let requested = false
     try {
       const drafts = quiet || exit ? null : draftQueue?.flush()
       if (drafts && !(await drafts)) {
@@ -186,6 +193,7 @@ export function useMobileWorkflow(
         throw new Error('Reconnect before answering')
       }
       const method = exit ? 'agentSession.workflow.exit' : 'agentSession.workflow.act'
+      requested = true
       await callAgentSession(client, method, {
         envelope: {
           sessionId,
@@ -202,6 +210,13 @@ export function useMobileWorkflow(
       return true
     } catch (e) {
       report(String(e))
+      if (!snapshot) {
+        onErrorWithoutCard?.(
+          requested
+            ? agentSessionThrownWriteNotice(e, 'command')
+            : agentSessionWriteFailureNotice('command')
+        )
+      }
       return false
     } finally {
       if (!quiet) {

@@ -1,9 +1,15 @@
+import { act } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import type { WorkflowRoute } from '../../../src/shared/rpc-contract/agent-session-workflow-params'
+import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
+import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
+import type { RpcResponse } from '../transport/types'
 import {
   installChatViewHooks,
   assistantTurn,
   banners,
   bannerText,
+  composer,
   hostType,
   hosts,
   labelled,
@@ -13,6 +19,25 @@ import {
   root,
   update
 } from './MobileNativeChatView.harness.test-fixture'
+
+const BRAINSTORM: WorkflowRoute = {
+  pluginKey: 'quirky.brainstorm',
+  generation: 'generation-1',
+  revision: 'revision-1',
+  workflow: {
+    id: 'brainstorm',
+    slashCommand: 'brainstorm',
+    title: 'Brainstorm',
+    handler: 'brainstorm',
+    schemaVersion: 1,
+    surfaces: ['composer', 'transcript'],
+    tools: [{ id: 'show', description: 'Show a step', input: 'json' }]
+  }
+}
+
+function timedOut(): never {
+  throw markRpcDeliveryUnknown(new Error('Request timed out'))
+}
 
 describe('MobileNativeChatView: send and read failure banners', () => {
   installChatViewHooks()
@@ -77,5 +102,74 @@ describe('MobileNativeChatView: send and read failure banners', () => {
     await pressSend()
 
     expect(onClearSendError).toHaveBeenCalledOnce()
+  })
+
+  // A first start has no workflow card yet, so the banner is all that can say it failed.
+  it.each<[string, string, () => RpcResponse, string]>([
+    [
+      'the host refuses',
+      'agentSession.workflow.act',
+      () => ({
+        ...rpcFail('agent_session_checkpoint_stale'),
+        error: {
+          code: 'agent_session_checkpoint_stale',
+          message: 'agent_session_checkpoint_stale',
+          data: { refusal: { code: 'agent_session_checkpoint_stale' } }
+        }
+      }),
+      "The command didn't run."
+    ],
+    [
+      'gets no answer',
+      'agentSession.workflow.act',
+      timedOut,
+      "Quirky couldn't confirm what happened. Check the chat."
+    ],
+    ['never gets sent', 'agentSession.history', timedOut, "The command didn't run."]
+  ])('says so when a first workflow start %s', async (_, failing, fail, words) => {
+    let failed = false
+    const client = rpcTestClient((method) => {
+      if (method === failing && !failed) {
+        failed = true
+        return fail()
+      }
+      switch (method) {
+        case 'plugins.workflowCatalog':
+          return rpcOk([BRAINSTORM])
+        case 'agentSession.history':
+          return rpcOk({ ok: true, page: { fence: 1 } })
+        case 'agentSession.workflow.act':
+          return rpcOk({ revision: 1 })
+        case 'agentSession.workflow.read':
+          return rpcOk(null)
+        default:
+          throw new Error(`Unexpected request: ${method}`)
+      }
+    })
+    let sendErrorMessage: string | null = null
+    const props = {
+      itemSource: { client, sessionId: 'session-a' },
+      onSendError: (message: string) => {
+        sendErrorMessage = message
+      },
+      onClearSendError: () => {
+        sendErrorMessage = null
+      }
+    }
+    const start = async (): Promise<boolean> => {
+      let accepted!: boolean
+      await act(async () => {
+        accepted = await composer().props.onSend('/brainstorm Redesign the export page')
+      })
+      await update({ ...props, sendErrorMessage })
+      return accepted
+    }
+    await render(props)
+
+    expect(await start()).toBe(false)
+    expect(bannerText()).toBe(words)
+
+    expect(await start()).toBe(true)
+    expect(banners()).toHaveLength(0)
   })
 })
