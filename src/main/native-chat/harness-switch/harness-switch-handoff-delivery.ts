@@ -36,7 +36,7 @@ import type { JournalOperationReceipt } from '../agent-session-journal/journal-r
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
-import { buildHarnessHandoff, type HarnessHandoff } from './handoff-builder'
+import { buildHarnessHandoff, handoffItemsInRange, type HarnessHandoff } from './handoff-builder'
 import { handoffTranscriptPath, writeHandoffTranscript } from './handoff-transcript-file'
 
 const DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000
@@ -183,6 +183,25 @@ function itemsBeforeSubmission(
 ): readonly AgentJournalRenderItem[] {
   const own = items.find((item) => item.itemId === submissionKey)
   return own ? items.filter((item) => item.sequence < own.sequence) : items
+}
+
+/** Whether the live agent's own conversation lacks something the chat shows. False when the person
+ *  switched away and back with nothing in between, though a handoff is still pending. */
+export function pendingHandoffOwesConversation(
+  snapshot: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  pending: AgentSessionPendingHandoff
+): boolean {
+  const rootItems = agentSessionTranscriptRows(snapshot.items).filter((item) =>
+    isRootAgentJournalItem(item)
+  )
+  return (
+    pending.carriedPrompts.length > 0 ||
+    pending.planDraft !== null ||
+    handoffItemsInRange(rootItems, {
+      ...pending,
+      omittedItemIds: undeliveredSubmissionKeys(snapshot.submissions)
+    }).some(({ body }) => body.kind !== 'switch' && body.kind !== 'status')
+  )
 }
 
 function wordsOf(body: AgentJournalMessageItem): string {

@@ -174,14 +174,13 @@ function indent(text: string): string {
 
 function transcriptRows(input: HarnessHandoffInput): Transcript {
   const everyRootItem = input.items.filter((item) => isRootAgentJournalItem(item))
-  const kept = (item: AgentJournalRenderItem) => !input.omittedItemIds?.has(item.itemId)
-  const rootItems = everyRootItem.filter(kept)
+  const rootItems = everyRootItem.filter((item) => !input.omittedItemIds?.has(item.itemId))
   const journalTurnKeys = nativeChatJournalOrderTurnKeys(
     rootItems,
     structuredAgentTurnAnchors(rootItems)
   )
   const speakers = speakerByItemId(rootItems, input.agentLabel)
-  const rangeItems = itemsInRange(everyRootItem, input).filter(kept)
+  const rangeItems = handoffItemsInRange(everyRootItem, input)
   const editCounts = editCountsByTurn(rangeItems, journalTurnKeys)
   const testResults = testResultsByCallId(rangeItems)
   const lastEditOfPath = lastEditCallByTurnAndPath(rangeItems, journalTurnKeys, editCounts)
@@ -226,9 +225,11 @@ function transcriptRows(input: HarnessHandoffInput): Transcript {
   return { rows, turnKeys }
 }
 
-function itemsInRange(
+/** The root rows a handoff covers. `rootItems` still holds the omitted rows, because the range can
+ *  start or end at one. */
+export function handoffItemsInRange(
   rootItems: readonly AgentJournalRenderItem[],
-  input: HarnessHandoffInput
+  input: Pick<HarnessHandoffInput, 'kind' | 'sinceItemId' | 'untilItemId' | 'omittedItemIds'>
 ): readonly AgentJournalRenderItem[] {
   let start = 0
   if (input.kind === 'catch-up' && input.sinceItemId !== null) {
@@ -240,7 +241,7 @@ function itemsInRange(
     const until = rootItems.findIndex((item) => item.itemId === input.untilItemId)
     end = until === -1 ? rootItems.length : until + 1
   }
-  return rootItems.slice(start, end)
+  return rootItems.slice(start, end).filter((item) => !input.omittedItemIds?.has(item.itemId))
 }
 
 /** Who spoke each assistant row: the agent the chat was on at that point in the journal. */
