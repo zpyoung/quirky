@@ -220,6 +220,29 @@ describe('lineage', () => {
     expect(attemptsOfTurns(later)).not.toContain(FIRST)
   })
 
+  it('forgets a switch whose row became the reason it failed', () => {
+    const journal = new FixtureJournal('codex')
+    workedTurn(journal, 'turn-1', 'call-1')
+    const row = own('switch:1')
+    journal.write(row, switchBody('codex', 'claude'))
+    const before = journal.items
+    const { lineage } = read(before)
+    journal.write(row, {
+      kind: 'status',
+      text: "Couldn't start Claude: not signed in. The chat stays on Codex.",
+      tone: 'error'
+    })
+    workedTurn(journal, 'turn-2', 'call-2')
+
+    const later = read(revisedSince(journal, before), { history: { from: 'lineage', lineage } })
+    const whole = read(journal.items)
+    expect(attemptsOfTurns(later)).toEqual([FIRST])
+    expect(whole.events).toEqual(expect.arrayContaining(later.events))
+    expect(later.lineage.stretches.map(({ key }) => key)).toEqual(
+      whole.lineage.stretches.map(({ key }) => key)
+    )
+  })
+
   it('places a late row where it began, not where the chat is now', () => {
     const journal = new FixtureJournal('codex')
     const turn = journal.turn('turn-1', { state: 'running' })

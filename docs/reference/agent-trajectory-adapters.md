@@ -34,7 +34,7 @@ The journal doesn't record some facts. The caller must supply them:
 | `rewinds`       | Work after a rewind stays in the earlier attempt, and late changes to kept rows are lost   |
 | `fork`          | Nothing from a forked chat is reported, because its copied rows aren't marked              |
 | `coveredAgents` | A chat a Pi stream already reports would be counted twice, if its agent is one listed here |
-| `removed`       | A switch that was undone still ends an attempt                                             |
+| `removed`       | A switch or `/clear` whose row was deleted still ends an attempt                           |
 
 Take a rewind's `after` and a fork's `copiedThrough` from the last row of the history the host just
 wrote. For a rewind, that includes the `switch` row it can end with. List an undone rewind and its undo
@@ -49,6 +49,9 @@ child agent has one attempt, however often it runs, and one `child` node for eac
 
 The host uses a switch row's key again after a rewind drops it, so a switch's attempt also depends on
 its segment ID. A chat rewound into rows copied from its parent starts from that parent.
+
+If the new agent can't start, the host turns the switch row into an error row, and the chat stays in
+its earlier attempt. An earlier read can already have reported the other attempt's launch.
 
 When the rows don't prove an attempt, they are withheld as `history_unknown`. An invented attempt would
 conflict with a later, complete read.
