@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 
 /** Raise this when the same source would give other facts or links. Old shards are then rebuilt. */
-export const EXTRACTOR_VERSION = 2
+export const EXTRACTOR_VERSION = 3
 
 /** Names of properties that follow a reference, such as `list` in `api.list`. */
 const MAX_MEMBER_DEPTH = 8
@@ -204,7 +204,8 @@ export const declarationKind = z.enum([
   'provides',
   'export',
   'request',
-  'call'
+  'call',
+  'live_resource'
 ])
 
 /** One contribution in a `quirky-plugin.json`. Declaring something registers nothing yet. */

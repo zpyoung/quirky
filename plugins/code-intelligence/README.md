@@ -25,7 +25,7 @@ For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) i
 - handoffs: calls that send to, or register with, another process, a listener or a plugin
 
 From each `quirky-plugin.json` it reads what the plugin declares: tools, commands, jobs, provided
-operations and requests, with their versions and consumers.
+operations, requests and the handlers of live resources, with their versions and consumers.
 
 ## Targets
 

@@ -178,6 +178,46 @@ it.each([
   expect(going('downstream', result)).toEqual([])
 })
 
+it('finds the handler of a live resource through its declaration', async () => {
+  const { trace } = await indexed({
+    'plugins/builds/quirky-plugin.json': JSON.stringify({
+      publisher: 'lab',
+      id: 'builds',
+      contributes: {
+        liveResources: [
+          {
+            type: 'build',
+            keyspace: 1,
+            handler: 'live.build',
+            versions: [{ schema: 1, fields: ['title'] }],
+            consumers: ['lab.board']
+          }
+        ]
+      }
+    }),
+    'plugins/builds/src/worker.ts': `import { definePlugin } from '@quirky/plugin-sdk'
+import { readBuild } from './build'
+
+export default definePlugin({
+  prepare(registry) {
+    registry.command('live.build', async (_context, input) => readBuild(input))
+  }
+})
+`,
+    'plugins/builds/src/build.ts': 'export function readBuild(input: unknown) { return input }\n'
+  })
+  const via = { transport: 'plugin-command', provider: 'lab.builds', name: 'live.build' }
+  const result = await trace(via)
+  expect(result.evidence).toEqual({ declared: 'yes', registered: 'yes', callers: 'none' })
+  expect(result.steps.find(({ direction }) => direction === 'upstream')).toMatchObject({
+    kind: 'declaration',
+    reason: 'declared_live_resource',
+    target: 'build',
+    via,
+    citations: [{ role: 'declaration', path: 'plugins/builds/quirky-plugin.json' }]
+  })
+})
+
 it('keeps requests it cannot resolve visible', async () => {
   const send = (fields: string) => `  await context.requests.send({ ${fields} })\n`
   const { trace } = await indexed({

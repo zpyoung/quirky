@@ -100,7 +100,7 @@ export class UpstreamEdges {
 
   /** What a manifest says can start one of its commands, and who sends the requests it declares. */
   *declared({ manifest, declaration }: Declared, handler: FlowNode | null): Generator<FlowEdge> {
-    const { kind, name, version } = declaration
+    const { kind, name, version, handler: command } = declaration
     const from = manifest.site(null)
     const citations = [citeDeclaration({ manifest, declaration })]
     if (kind === 'provides' || kind === 'export') {
@@ -130,8 +130,9 @@ export class UpstreamEdges {
       to: handler && siteAt(handler),
       target: name,
       via: {
-        transport: kind === 'job' ? 'plugin-job' : 'plugin-command',
-        name,
+        ...(kind === 'job'
+          ? { transport: 'plugin-job', name }
+          : { transport: 'plugin-command', name: command ?? name }),
         provider: manifest.facts.plugin!.key,
         version
       },

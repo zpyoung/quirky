@@ -21,7 +21,8 @@ const LISTS: readonly (readonly [
   ['provides', 'provides', 'name', 'handler'],
   ['exports', 'export', 'name', 'command'],
   ['requests', 'request', 'name', null],
-  ['calls', 'call', 'name', null]
+  ['calls', 'call', 'name', null],
+  ['liveResources', 'live_resource', 'type', 'handler']
 ]
 
 function objectAt(node: t.Node | null, key: string): t.ObjectExpression | null {
