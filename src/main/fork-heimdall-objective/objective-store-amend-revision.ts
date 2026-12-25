@@ -21,7 +21,10 @@ import {
   type RevisionAmendmentResult
 } from './objective-store-data'
 import { oneRow } from './objective-store-queries'
-import { amendRequirementMappings } from './objective-store-requirement-mappings'
+import {
+  amendRequirementMappings,
+  revisionHasMappings
+} from './objective-store-requirement-mappings'
 
 /**
  * Corrects an approved plan revision in place: the revision keeps its id and `approved` status, so
@@ -70,8 +73,10 @@ export function amendObjectiveRevisionInTransaction(
   const touchedTaskKeys = revisionAmendmentTouchedTaskKeys(currentPlan, patch)
   if (
     replay &&
-    (args.replayOfAppliedPatch === true ||
-      (revision.digest === patch.digest && touchedTaskKeys.length === 0))
+    (args.replayOfAppliedPatch ??
+      (revision.digest === patch.digest &&
+        touchedTaskKeys.length === 0 &&
+        revisionHasMappings(db, args.revisionId, args.requirementMappings ?? [])))
   ) {
     return {
       ok: true,
@@ -87,7 +92,10 @@ export function amendObjectiveRevisionInTransaction(
     return {
       ok: false,
       reason: 'digest-in-use',
-      detail: `this revision already had the digest ${patch.digest}. Send the change again with a new patch.digest (for skip-node, another rationale)`
+      detail:
+        args.replayOfAppliedPatch === undefined
+          ? `this revision already had the digest ${patch.digest}. Send the change again with a new patch.digest (for skip-node, another rationale)`
+          : 'this repair repeats one that was already applied. Propose a different change'
     }
   }
 

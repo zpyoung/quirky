@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Intervention } from '../../shared/fork-heimdall/owner/intervention'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import { enrollment } from './action-executor-test-fixtures'
 import { createDependencyWaitHost } from './dependency-wait-test-host'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
@@ -137,15 +138,23 @@ describe('tasks an owner amends', () => {
     })
     await amend(host, amendment(host, 'second-a', [SECOND_A]))
 
-    const amendAgain = (upsertTasks: ObjectivePlanTask[]) =>
+    const amendAgain = (
+      upsertTasks: ObjectivePlanTask[],
+      requirementMappings?: RequirementMapping[]
+    ) =>
       host.objectiveStore.amendRevision({
         watcherId: 'watcher-1',
         revisionId: host.revisionId,
         amendedAtMs: 1,
         activatedDigest: digest,
+        requirementMappings,
         patch: { digest: 'second-a', attestation: 'Again', upsertTasks, dropTaskKeys: [] }
       })
     expect(amendAgain([SECOND_A])).toMatchObject({ ok: true, replayed: true })
     expect(amendAgain([planTask('a')])).toMatchObject({ ok: false, reason: 'digest-in-use' })
+    const mapped = [
+      { taskKey: 'a', criterionIndex: null, requirements: [{ id: 'R1', digest: 'c'.repeat(64) }] }
+    ]
+    expect(amendAgain([SECOND_A], mapped)).toMatchObject({ ok: false, reason: 'digest-in-use' })
   })
 })

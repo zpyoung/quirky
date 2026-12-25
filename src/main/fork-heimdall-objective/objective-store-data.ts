@@ -237,7 +237,7 @@ export type AmendRevisionArgs = {
   frozenTaskKeys?: readonly string[]
   /** The digest the revision was activated with, which an amendment may not bring back. */
   activatedDigest?: string
-  /** The caller has its own proof that exactly this patch was applied before. */
+  /** Whether the caller knows that exactly this patch was applied before; absent compares it. */
   replayOfAppliedPatch?: boolean
 }
 
