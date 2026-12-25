@@ -3,7 +3,6 @@
 // WHY IT NEVER STARTS A CHECK: a run costs the owner's machine and can change files, so only the
 // agent's own approved tool calls and CI run one. This reads what they did and decides what it means.
 
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
@@ -31,6 +30,7 @@ import {
 } from './check-verdicts'
 import { ciOutcome, type GitHubReview, type ReadCiChecks } from './ci-check-evidence'
 import { permittedRun, type PermittedRun } from './command-words'
+import { evidenceId } from './evidence-id'
 import { endOf } from './finished-check-run'
 import {
   changedSince,
@@ -84,10 +84,6 @@ type LiveCheck = {
   files: string[]
   result: CheckResult
   blocked: string | null
-}
-
-function evidenceId(itemId: string): string {
-  return `run:${createHash('sha256').update(itemId).digest('hex').slice(0, 24)}`
 }
 
 export class CheckPlanService {
@@ -379,7 +375,7 @@ export class CheckPlanService {
         status: 'pending',
         reason: null,
         observedAt: this.time(),
-        evidence: [{ id: evidenceId(run.itemId), digest: null }]
+        evidence: [{ id: evidenceId('run', run.itemId), digest: null }]
       }
       const recordId = `${run.itemId}#${check.id}`
       this.deps.records.saveResult(sessionId, recordId, { result, files: read.files, urls: {} })
@@ -424,7 +420,7 @@ export class CheckPlanService {
             ? { status: 'unavailable' as const, reason: doubt }
             : end),
           observedAt: this.time(),
-          evidence: [{ id: evidenceId(itemId), digest }]
+          evidence: [{ id: evidenceId('run', itemId), digest }]
         },
         files,
         urls: {}

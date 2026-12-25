@@ -10,8 +10,16 @@ import type { TurnObserverJournal } from '../agent-session-wire/structured-agent
 import type { CheckPlanRecords, CorrectionProgress, StoredCheck } from './check-plan-records'
 import { digestOf } from './check-policy'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
+import { saidBeside } from './checklist-revision'
+import { claimWarnings } from './claim-warnings'
+import { reportedSoFar } from './completion-claim'
 import { correctionOutcome, duringCorrection } from './correction-outcome'
-import { correctionRequestText, latestUserRequest, type UserRequest } from './correction-request'
+import {
+  correctionRequestText,
+  latestUserRequest,
+  type OpenEvidence,
+  type UserRequest
+} from './correction-request'
 
 export type CheckPlanJournal = TurnObserverJournal &
   Pick<AgentSessionJournal, 'queuedMessages' | 'pendingSubmissions'>
@@ -174,7 +182,8 @@ export class CheckCorrections {
     const message = correctionRequestText(
       failures,
       (recordId) => outputOf(journal, recordId),
-      directory
+      directory,
+      this.openEvidence(sessionId, journal, judged)
     )
     const claim = records.claimCorrection(
       sessionId,
@@ -221,13 +230,7 @@ export class CheckCorrections {
       interrupted: request.turn.state === 'interrupted',
       items: checklist.items
     })
-    return correction
-      ? {
-          ...checklist,
-          revision: `${checklist.revision}.${digestOf(correction).slice(0, 8)}`,
-          correction
-        }
-      : checklist
+    return correction ? saidBeside(checklist, { correction }) : checklist
   }
 
   /** `checklist` for a reader in the middle of a turn, who must not take a correction for done. */
@@ -239,6 +242,20 @@ export class CheckCorrections {
       (last?.state === 'claimed' || last?.state === 'started')
       ? duringCorrection(checklist, last)
       : checklist
+  }
+
+  /** What the correction may know beside its failures. It never decides whether one starts. */
+  private openEvidence(
+    sessionId: string,
+    journal: CheckPlanJournal,
+    { checklist }: JudgedChecks<StoredCheck>
+  ): OpenEvidence {
+    const reported = reportedSoFar(journal, this.deps.records.correctionIds(sessionId))
+    return {
+      items: checklist.items,
+      reported,
+      warnings: claimWarnings({ id: null, reported }, checklist.items)
+    }
   }
 
   private allowance(sessionId: string, request: UserRequest | null) {
@@ -299,9 +316,4 @@ function outputOf(journal: CheckPlanJournal, recordId: string): string | undefin
   const [itemId = ''] = recordId.split('#')
   const call = journal.itemBody(itemId)
   return call?.kind === 'tool-call' ? call.output?.head : undefined
-}
-
-/** The part of a revision that says what the list itself holds, whatever became of a correction. */
-export function listRevision({ revision }: Pick<VerificationChecklist, 'revision'>): string {
-  return revision.split('.')[0] ?? revision
 }

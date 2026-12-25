@@ -21,8 +21,9 @@ import {
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { shellCommandOf } from '../agent-session-timeline/test-result-derivation'
 import { holdsBackgroundTask, runEnding } from './background-run-ending'
-import { listRevision, type CheckPlanJournal } from './check-corrections'
+import type { CheckPlanJournal } from './check-corrections'
 import type { CheckPlanService } from './check-plan-service'
+import { addsNothing } from './checklist-revision'
 import type { GitHubReview } from './ci-check-evidence'
 
 export type CheckPlanObserverDeps = {
@@ -31,8 +32,14 @@ export type CheckPlanObserverDeps = {
   logger: StructuredAgentSessionLogger
   /** False when this process may not write the journal. */
   canWrite?: () => boolean
-  /** Adds how a correction went, and holds back what it works on until the turn ends. */
-  withOutcome?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
+  /** Adds how a correction went and what the agent claimed, and holds back what a correction works
+   *  on until the turn ends. */
+  withOutcome?: (
+    sessionId: string,
+    checklist: VerificationChecklist
+  ) => VerificationChecklist | Promise<VerificationChecklist>
+  /** A row that a later turn replaces, as it is left. */
+  replaced?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
 }
@@ -54,6 +61,8 @@ type SessionState = {
   /** The rows of what the agent left running in the background. */
   tasks: Set<string>
   row: PublishedRow | null
+  /** The replaced row whose claim still gathers what becomes of its checks. */
+  left: PublishedRow | null
   review: GitHubReview | null
   /** What each review notice said when it was last read. */
   notices: Map<string, string>
@@ -194,6 +203,7 @@ export class CheckPlanObserver {
       calls: new Set(service.liveRuns(sessionId)),
       tasks: new Set(),
       row: null,
+      left: null,
       review: null,
       notices: new Map(),
       ciPoll: undefined,
@@ -225,8 +235,13 @@ export class CheckPlanObserver {
           body.presentation === VERIFICATION_CHECKS_PRESENTATION
             ? readVerificationChecklist(body.checklist)
             : null
-        if (checklist && !checklist.superseded && scope?.kind === 'turn' && turnId) {
-          state.row = { turn: { turnId, itemId: scope.turnItemId }, checklist }
+        if (checklist && scope?.kind === 'turn' && turnId) {
+          const row = { turn: { turnId, itemId: scope.turnItemId }, checklist }
+          if (!checklist.superseded) {
+            state.row = row
+          } else if (checklist.claim) {
+            state.left = row
+          }
         }
       }
     })
@@ -451,14 +466,26 @@ export class CheckPlanObserver {
       const judged = await this.deps.service.judge(sessionId)
       if (judged) {
         const { checklist } = judged
-        await this.publish(
-          sessionId,
-          state,
-          this.deps.withOutcome?.(sessionId, checklist) ?? checklist
-        )
+        const shown = (await this.deps.withOutcome?.(sessionId, checklist)) ?? checklist
+        await this.updateLeft(sessionId, state)
+        await this.publish(sessionId, state, shown)
       }
     })
     state.lastRefresh = own
+  }
+
+  private async updateLeft(sessionId: string, state: SessionState): Promise<void> {
+    const { left } = state
+    if (!left) {
+      return
+    }
+    const checklist = this.deps.replaced?.(sessionId, left.checklist) ?? left.checklist
+    if (
+      checklist.claim?.later.at(-1)?.at !== left.checklist.claim?.later.at(-1)?.at &&
+      (await this.append(sessionId, state, left.turn, checklist))
+    ) {
+      state.left = { turn: left.turn, checklist }
+    }
   }
 
   private async publish(
@@ -467,21 +494,17 @@ export class CheckPlanObserver {
     checklist: VerificationChecklist
   ): Promise<void> {
     const { row, turn } = state
-    // A list that says the same keeps what the earlier turn's correction came to.
-    if (
-      !turn ||
-      row?.checklist.revision === checklist.revision ||
-      (row?.checklist.correction &&
-        !checklist.correction &&
-        listRevision(row.checklist) === checklist.revision)
-    ) {
+    if (!turn || (row && addsNothing(row.checklist, checklist))) {
       return
     }
     if (!row && checklist.items.length === 0) {
       return
     }
     if (row && row.turn.itemId !== turn.itemId) {
-      await this.append(sessionId, state, row.turn, { ...row.checklist, superseded: true })
+      const replaced = this.deps.replaced?.(sessionId, row.checklist)
+      const left = { turn: row.turn, checklist: replaced ?? { ...row.checklist, superseded: true } }
+      await this.append(sessionId, state, left.turn, left.checklist)
+      state.left = left.checklist.claim ? left : state.left
     }
     if (await this.append(sessionId, state, turn, checklist)) {
       state.row = { turn, checklist }
