@@ -457,12 +457,12 @@ the engine and the Workstreams provider in one process, so the exit is simulated
 decision request rows also run against the packaged plugins in
 [pipeline-answer-consumption.unit.test.ts](../../tests/e2e/recovery/pipeline-answer-consumption.unit.test.ts).
 
-| Lost                                                   | What happens                                                                                 |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Plugin worker, during a gate check                     | The stage stays in `checking-gate` until the next advance, which reopens it and checks again |
-| The scope read after a check                           | The stage reopens and the caller gets the error                                              |
-| Reply to a decision request, or the request itself     | The next advance, or `job.tick`, sends the saved request again under the same operation id   |
-| Reply to a decision request the owner already answered | The answer is matched by correlation id and applied, with no second card                     |
+| Lost                                                   | What happens                                                                                                                                  |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin worker, during a gate check                     | The stage stays in `checking-gate` until the next advance, which reopens it and checks again, or asks you to wait if its agent is unconfirmed |
+| The scope read after a check                           | The stage reopens and the caller gets the error                                                                                               |
+| Reply to a decision request, or the request itself     | The next advance, or `job.tick`, sends the saved request again under the same operation id                                                    |
+| Reply to a decision request the owner already answered | The answer is matched by correlation id and applied, with no second card                                                                      |
 
 `job.tick` sends at most one saved request per running run, so a question reaches the owner without anyone
 advancing the stage.
