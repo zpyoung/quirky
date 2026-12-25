@@ -22,6 +22,7 @@ const RESOURCES = 'quirky.project-resources'
 const WORKSTREAMS = 'quirky.workstreams'
 const PIPELINES = 'quirky.pipelines'
 const PAGE = 'https://example.com/runner-costs'
+const phone: Invocation = { kind: 'paired-device', subject: 'phone', projectKeys: [SERVICE] }
 const cleanups: (() => void)[] = []
 afterEach(() => {
   projectResources.dispose?.()
@@ -57,6 +58,7 @@ const linksSchema = z.object({
         id: z.string(),
         basis: z.string(),
         subject: z.object({ id: z.string(), name: z.string() }),
+        purpose: z.string(),
         note: z.string().nullable(),
         revision: z.number()
       })
@@ -423,6 +425,9 @@ it('tells each linked Workstream once that a file changed, and leaves the rest t
   expect(await host.section(linked[0]!.id)).toMatchObject({
     value: { items: [{ health: { state: 'changed', reason: 'edited' } }] }
   })
+  expect(await host.section(linked[0]!.id, SERVICE, phone)).toMatchObject({
+    value: { items: [{ health: { state: 'changed', reason: null } }] }
+  })
 })
 
 it('shows only what each project was granted, and finds links again after a reload or a lost host', async () => {
@@ -459,7 +464,6 @@ it('shows only what each project was granted, and finds links again after a relo
   expect(uses).toMatchObject({ value: { items: [{ name: 'Checkout cutover' }], total: 1 } })
   expect(await host.section(theirs.id)).toEqual({ ok: false, code: 'target_missing' })
 
-  const phone: Invocation = { kind: 'paired-device', subject: 'phone', projectKeys: [SERVICE] }
   const before = await host.links(mine.id)
   expect(await host.section(mine.id, SERVICE, phone)).toMatchObject({
     value: before.value,
@@ -486,6 +490,27 @@ it('shows only what each project was granted, and finds links again after a relo
   expect(await host.section(mine.id)).toEqual({ ok: false, code: 'unavailable' })
   host.enabled.set(RESOURCES, provider)
   expect(await host.links(mine.id)).toEqual(before)
+})
+
+it('shows a paired device what a person wrote about a link without its host paths', async () => {
+  const host = await setup()
+  const entry = await host.save(PAGE)
+  const { id } = await host.create('Checkout cutover')
+  const written = {
+    purpose: 'Compare with /Users/zoe/costs.csv',
+    // Cut in the middle, the rest of this path would no longer look like one.
+    note: `${'a '.repeat(147)}/Users/zoe/baseline.csv`
+  }
+  const subject = { kind: 'resource', id: entry.id }
+  const request = { workstreamId: id, operationId: host.operationId(), subject, ...written }
+  expect(await host.panel('resource.link', request)).toMatchObject({ ok: true })
+
+  expect(await host.links(id)).toMatchObject({
+    value: { items: [{ purpose: written.purpose, note: expect.stringContaining('/Users') }] }
+  })
+  const seen = await host.section(id, SERVICE, phone)
+  expect(seen).toMatchObject({ value: { items: [{ purpose: 'Compare with [redacted-path]' }] } })
+  expect(JSON.stringify(seen)).not.toMatch(/\/Users|zoe/)
 })
 
 it('creates and closes a Workstream while Project Resources is off', async () => {

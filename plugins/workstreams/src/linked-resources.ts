@@ -112,7 +112,11 @@ export async function readLinkedResources(
   const { ws, target } = found
   const page = await ask(context, reader.projectKey, {
     name: 'associations.list',
-    input: { target, ...(cursor ? { cursor } : {}) },
+    input: {
+      target,
+      ...(cursor ? { cursor } : {}),
+      ...(canEdit ? {} : { forPairedDevice: true })
+    },
     result: listSchema
   })
   return page.ok ? { ...page, canEdit, canLink: canEdit && isOpen(ws.status) } : page

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { subjectReferenceSchema, type Association, type AssociationTarget } from './association'
 import { requireSubject } from './association-commands'
 import type { Collection } from './collection'
+import { forPairedReader, readableBy } from './paired-text'
 import { ReferenceRefusal } from './reference-refusal'
 import type { ResourceEntry } from './resource-entry'
 import {
@@ -15,6 +16,7 @@ import {
   type Stores
 } from './scoped-command'
 import { fold, wordsOf } from './search-text'
+import { healthForReader } from './source-health'
 import { localNoteSchema, purposeSchema, refuseCredentials } from './user-text'
 
 const MAX_CANDIDATES = 50
@@ -31,7 +33,9 @@ type ConsumerTarget = z.infer<typeof target>
 const listInput = z.strictObject({
   target,
   limit: z.int().min(1).max(MAX_LISTED).default(MAX_LISTED),
-  cursor: pageInput.cursor
+  cursor: pageInput.cursor,
+  /** The host names the asking plugin, so only that plugin knows who will read the answer. */
+  forPairedDevice: z.boolean().default(false)
 })
 const candidatesInput = z.strictObject({
   target,
@@ -86,7 +90,7 @@ function lastCheck({ health }: Stores, { kind, id: subjectId }: Association['sub
   return found ? { state: found.state, reason: found.reason, checkedAt: found.checkedAt } : null
 }
 
-function summaryOf(stores: Stores, association: Association) {
+function summaryOf(stores: Stores, association: Association, forPairedDevice = false) {
   const { resources, collections } = stores
   const {
     version,
@@ -98,7 +102,8 @@ function summaryOf(stores: Stores, association: Association) {
     createdAt,
     updatedAt
   } = association
-  return {
+  const health = lastCheck(stores, subject)
+  const summary = {
     version,
     id: linkId,
     /** A person linked it. Use that was only observed or verified never gets this. */
@@ -108,12 +113,13 @@ function summaryOf(stores: Stores, association: Association) {
         ? describeResource(resources.require(subject.id))
         : describeCollection(collections.require(subject.id)),
     purpose,
-    note: shortened(note),
-    health: lastCheck(stores, subject),
+    note: shortened(forPairedDevice && note ? readableBy({ kind: 'paired-device' }, note) : note),
+    health: forPairedDevice && health ? healthForReader(health) : health,
     revision,
     createdAt,
     updatedAt
   }
+  return forPairedDevice ? forPairedReader(summary) : summary
 }
 
 const route = <T>(name: string, schema: z.ZodType<T>) => ({ name, version: 1, schema })
@@ -123,7 +129,10 @@ export const associationProvider: Readonly<Record<string, Command>> = {
   'provide.associations.list': providedRead(route('associations.list', listInput), (call) => {
     const { associations, input, consumer } = call
     const page = associations.ofTarget(ownedTarget(consumer, input.target), input)
-    return { ...page, items: page.items.map((association) => summaryOf(call, association)) }
+    return {
+      ...page,
+      items: page.items.map((association) => summaryOf(call, association, input.forPairedDevice))
+    }
   }),
   /** What can still be linked, newest first. More than one page means the query is too broad. */
   'provide.associations.candidates': providedRead(

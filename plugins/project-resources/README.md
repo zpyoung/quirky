@@ -207,7 +207,9 @@ Workstreams can ask for its own links through four version 1 requests: `associat
 `associations.candidates`, `associations.link` and `associations.unlink`. The host verifies each one, and
 the project comes from that check and not from the input. Workstreams can only name its own records as
 targets. A page has up to 20 summaries, so it fits in one answer. Each has `basis: 'linked'`. Nothing
-records observed use or verified input today.
+records observed use or verified input today. Workstreams sends `forPairedDevice` with `associations.list`
+when a paired device will read the answer, which then leaves out host paths and what was checked, as
+this plugin's own answers do.
 
 ## Project home
 
