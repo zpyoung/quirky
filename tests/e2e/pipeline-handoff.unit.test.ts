@@ -415,6 +415,28 @@ describe('pipeline handoffs', () => {
     }
   )
 
+  it.each([
+    { verdicts: ['fail', 'pass'], next: 'check' },
+    { verdicts: ['pass', 'fail'], next: 'fix' }
+  ] as const)(
+    'starts a $next session after a lost reviewer whose verdicts were $verdicts',
+    async ({ verdicts, next }) => {
+      const f = new OneOffPipelineRun()
+      await f.start({
+        handoff: { policy: 'handoff' },
+        gate: { kind: 'reviewer' },
+        rounds: { mode: 'check-then-fix', max: 5, check: { prompt: 'Review it.' }, fix: {} }
+      })
+      for (const verdict of verdicts) {
+        await f.review(0, verdict)
+      }
+      f.loseSession()
+      await f.tick()
+      await f.tick()
+      expect(f.starts.map(({ role }) => role)).toEqual(['check', next])
+    }
+  )
+
   it('ignores a reviewer that reports after its fixer started, when only the fixer has a handoff', async () => {
     const f = new OneOffPipelineRun()
     await f.start({

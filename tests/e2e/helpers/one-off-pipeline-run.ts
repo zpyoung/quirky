@@ -170,11 +170,15 @@ export class OneOffPipelineRun {
   }
 
   reject(startIndex: number | null, summary: string) {
+    return this.review(startIndex, 'fail', summary)
+  }
+
+  review(startIndex: number | null, status: 'pass' | 'fail', summary = '') {
     return this.engine.recordReviewerVerdict(projectKey, {
       runId: this.runId,
       stageId: 'build',
       bySessionId: 'tool:cli',
-      status: 'fail',
+      status,
       summary,
       handoffId: startIndex === null ? undefined : this.handoffId(startIndex)
     })

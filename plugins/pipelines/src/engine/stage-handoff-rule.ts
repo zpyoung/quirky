@@ -51,12 +51,14 @@ export function stageHandoffRule(
     : { policy: 'continue', reason: 'making_progress' }
 }
 
+/** As in the gate, a reviewer's last verdict on the member is the one that counts. */
 function hasRejected(state: StageRunState, session: StageSessionBinding): boolean {
   return (
     session.role === 'check' &&
-    state.verdicts.some(
-      ({ status, attempt }) => status === 'fail' && (attempt ?? 0) >= session.attempt
-    )
+    state.verdicts.findLast(
+      ({ memberKey, attempt }) =>
+        memberKey === session.memberKey && (attempt ?? 0) >= session.attempt
+    )?.status === 'fail'
   )
 }
 
