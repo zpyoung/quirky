@@ -81,6 +81,7 @@ async function startHost(issuesManifest: PluginManifest) {
         platform: 'node',
         format: 'esm',
         alias: {
+          '@quirky/plugin-sdk/agent-usage': resolve('src/packages/plugin-sdk/agent-usage.js'),
           '@quirky/plugin-sdk/live-resources': resolve('src/packages/plugin-sdk/live-resources.js'),
           '@quirky/plugin-sdk/budget-reservations': resolve(
             'src/packages/plugin-sdk/budget-reservations.js'

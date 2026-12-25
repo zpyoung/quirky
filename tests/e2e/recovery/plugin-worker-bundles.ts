@@ -60,6 +60,7 @@ function sourceWorkers(): Promise<string> {
           target: 'es2022',
           banner: { js: CLOCK_BANNER },
           alias: {
+            '@quirky/plugin-sdk/agent-usage': resolve('src/packages/plugin-sdk/agent-usage.js'),
             '@quirky/plugin-sdk/live-resources': resolve(
               'src/packages/plugin-sdk/live-resources.js'
             ),
