@@ -55,6 +55,8 @@ import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 const CHANGE = 'Retry limit changed'
 const DRAFT = 'Why may this go on forever?'
 const LIMIT = LIMIT_LINE.trim()
+/** Where the earlier version has the limit. The first change also cites the constant and the retry. */
+const LIMIT_PLACE = `${RETRY_FILE}:5`
 /** The panel looks at its grant every 15 seconds, or once a minute in a hidden window. */
 const TAKEN_AWAY = { timeout: 90_000 }
 
@@ -89,14 +91,11 @@ async function readWithKeyboard(frame: FrameLocator) {
 
 /** Goes to the lines of the earlier version, and reads them. */
 async function readEarlierLines(frame: FrameLocator) {
-  const lines = frame.locator('#tree .item.source .name').filter({ hasText: RETRY_FILE }).first()
-  const place = (await lines.textContent()) ?? ''
   await question(frame).press('ArrowDown')
   await key(frame, 'Home')
-  await goTo(frame, place)
+  await goTo(frame, LIMIT_PLACE)
   await key(frame, 'Enter')
-  await expect(frame.locator('#source pre')).toContainText(LIMIT)
-  return place
+  await expect(frame.locator('#source .cited')).toContainText(LIMIT)
 }
 
 async function writeDraft(page: Page) {
@@ -136,7 +135,7 @@ test('one comparison reads the same from a review, a paired browser and a phone,
     const shown = await readWithKeyboard(frame)
 
     await test.step('the review and its comment are there after a look at the source', async () => {
-      const place = await readEarlierLines(frame)
+      await readEarlierLines(frame)
       await capture(page, frame, 'explorer-comparison-desktop')
       await showTab(page, 'diff')
       await expect(draftOf(page)).toHaveValue(DRAFT)
@@ -148,7 +147,7 @@ test('one comparison reads the same from a review, a paired browser and a phone,
       await expect(page.locator('.behavior-cited-line').first()).toBeInViewport()
       await expect(draftOf(page)).toHaveValue(DRAFT)
       await returnToExplorer(page)
-      await expect(item(frame, place).first()).toHaveAttribute('aria-selected', 'true', {
+      await expect(item(frame, LIMIT_PLACE).first()).toHaveAttribute('aria-selected', 'true', {
         timeout: 30_000
       })
       expect(await itemsOf(frame)).toEqual(shown)
@@ -172,7 +171,8 @@ test('one comparison reads the same from a review, a paired browser and a phone,
       const projects = await page.evaluate(async () =>
         ((await window.api.plugins.listProjectChoices?.()) ?? []).map(({ key }) => key)
       )
-      await setDeviceProjects(host, BEHAVIOR_ANALYZER, projects, 2)
+      // The phone, the browser's pairing code and the key the browser signs in with.
+      await setDeviceProjects(host, BEHAVIOR_ANALYZER, projects, 3)
       const found = await ask(phone)
       if (found.state !== 'ready' || !found.explorer) {
         throw new Error('The phone got no comparison to open')

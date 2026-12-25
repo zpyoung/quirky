@@ -50,6 +50,7 @@ import {
   settled,
   showTab
 } from './helpers/system-explorer-panel'
+import { worktreeRowSurface } from './worktree-row-locators'
 
 const pluginKey = 'quirky.code-intelligence'
 const project = 'project:repo:release-app'
@@ -203,7 +204,7 @@ function indexesOf(userDataDir: string) {
 }
 
 async function openFromWorkspace(page: Page, worktreeId: string): Promise<FrameLocator> {
-  await page.locator(`[data-worktree-id="${worktreeId}"]`).first().click({ button: 'right' })
+  await worktreeRowSurface(page, worktreeId).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'System Explorer', exact: true }).click()
   const frame = page.frameLocator('iframe[title="System Explorer"]')
   await expect(frame.locator('#scope option')).toHaveCount(2, { timeout: 30_000 })
@@ -342,6 +343,9 @@ async function explore(testInfo: TestInfo, repository: string) {
     await expect(frame.locator('#source .state')).toContainText('no longer in the workspace')
     await writeFile(handler, cited)
 
+    // The question before this one asked for one way only, and that choice stays until it is changed.
+    await frame.locator('#direction').selectOption({ label: 'Both ways' })
+    await settled(frame)
     await search(frame, 'items:save')
     await question(frame).press('ArrowDown')
     await goTo(frame, 'items:save')
@@ -452,7 +456,7 @@ async function startWithoutExploring(testInfo: TestInfo, repository: string) {
       page.evaluate((input) => window.api.plugins.setEnabled(input), { pluginKey, enabled })
     await setEnabled(false)
     await expect(page.locator('iframe[title="System Explorer"]')).toHaveCount(0)
-    await page.locator(`[data-worktree-id="${worktree}"]`).first().click({ button: 'right' })
+    await worktreeRowSurface(page, worktree).click({ button: 'right' })
     await expect(page.getByRole('menuitem', { name: 'Copy', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'System Explorer', exact: true })).toHaveCount(
       0
@@ -867,8 +871,9 @@ async function examineFailure(testInfo: TestInfo, repository: string) {
     await expect(shown).toBeHidden()
     await expectKeyboardOn(item(frame, 'workers.start'))
 
-    // Reading and dismissing it asked three questions, and changed nothing.
-    expect((await commandsOf(calls)).slice(before).map(({ command }) => command)).toEqual([
+    // Three questions and no change, besides the open panel's regular look at its indexes.
+    const asked = (await commandsOf(calls)).slice(before).map(({ command }) => command)
+    expect(asked.filter((command) => command !== 'explorer.indexes')).toEqual([
       'explorer.failure',
       'explorer.checks',
       'explorer.source'
