@@ -109,7 +109,7 @@ export async function commitStageVerdicts(
 
   const { members, reads } = input.observed ?? { members: [], reads: new Map() }
   const proofs = capReason ? assessAcceptedProof(run, stage, members, reads) : []
-  storeProofs(run, proofs, deps.nowIso())
+  storeProofs(run, proofs, members, deps.nowIso())
   const { changes = [], ...binding } = changedProofBinding(proofs)
 
   run.revision += 1

@@ -1,24 +1,71 @@
-import type { PipelineStage } from '../domain/pipeline-schema'
-import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
-import { bindsMemberContent } from '../gates/accepted-proof'
+import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageRecheck,
+  StageRunState
+} from '../engine/run-state'
 
 export type StageCompletion =
   | { kind: 'verified' | 'review-unchecked' | 'approved' | 'liaison-approved' | 'accepted' }
-  | { kind: 'input-changed' | 'inputs-unknown' }
+  | { kind: 'input-changed' | 'inputs-unknown' | 'fails-now' }
   | { kind: 'skipped'; reason: string | null }
 
 type GateResultKey = Pick<MemberGateCheckResult, 'at' | 'attempt' | 'round'>
+type ResultOwner = Pick<MemberGateCheckResult, 'memberKey' | 'hostId'>
+type SavedProof = Readonly<Record<string, { applicability: string; result?: number }>>
+type RecheckKey = Pick<StageRecheck, 'memberKey' | 'hostId' | 'result'> & { outcome: string }
 
-/** Only the last check counts, since an earlier one may have recorded members this one didn't need. */
-export function lastCheckResults<R extends GateResultKey>(gateResults: readonly R[]): R[] {
-  const last = gateResults.at(-1)
-  return gateResults.filter(
+/** Only the stage's last own check counts, since any other may have read different members. */
+function lastCheckResults<R extends GateResultKey>(
+  gateResults: readonly R[],
+  rechecks: readonly RecheckKey[] = []
+): R[] {
+  const repeated = new Set(
+    rechecks.flatMap(({ outcome, result }) => (outcome === 'reused' ? [] : [result]))
+  )
+  const own = gateResults.filter((_result, index) => !repeated.has(index))
+  const last = own.at(-1)
+  return own.filter(
     (r) => r.at === last?.at && r.attempt === last.attempt && r.round === last.round
   )
 }
 
+/**
+ * The result each workspace stands on now: the one the engine judged last, or for a run that saved
+ * none, its last repeated check or else the stage's own.
+ */
+export function standingCheckResults<R extends GateResultKey & ResultOwner>(state: {
+  gateResults: readonly R[]
+  rechecks?: readonly RecheckKey[]
+  applicability?: SavedProof
+  passedBy: string | null
+  attempts: number
+  round: number
+}): R[] {
+  const keyOf = ({ memberKey, hostId }: ResultOwner) => JSON.stringify([hostId, memberKey])
+  const standing = new Map(
+    lastCheckResults(state.gateResults, state.rechecks).map((result) => [keyOf(result), result])
+  )
+  const saved = Object.values(state.applicability ?? {})
+  // the engine drops its proof of a workspace that has left.
+  const isUnproven = ({ memberKey }: R) => saved.length > 0 && !state.applicability?.[memberKey]
+  for (const { result: place } of [...(state.rechecks ?? []), ...saved]) {
+    const result = place === undefined ? undefined : state.gateResults[place]
+    if (result && isUnproven(result)) {
+      standing.delete(keyOf(result))
+    } else if (result) {
+      // a repeated check has its own number, but it speaks for the attempt that passed.
+      const { attempts, round } = state
+      standing.set(keyOf(result), { ...result, attempt: attempts + 1, round })
+    }
+  }
+  // only a gate has proven every workspace, so an accepted stage keeps showing what failed.
+  return [...standing.values()].filter((result) => state.passedBy !== 'gate' || !isUnproven(result))
+}
+
 function lastCheckVerified(state: StageRunState): boolean {
-  const outcomes = lastCheckResults(state.gateResults).map((r) => r.outcome)
+  const outcomes = lastCheckResults(state.gateResults, state.rechecks).map((r) => r.outcome)
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
 }
 
@@ -46,6 +93,10 @@ function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompl
   const proof = savedProof(stage, state.applicability)
   if (proof === 'stale') {
     return { kind: 'input-changed' }
+  }
+  const said = Object.values(state.applicability ?? {})
+  if (state.rechecks && said.some(({ reasons }) => reasons.includes('status_failed'))) {
+    return { kind: 'fails-now' }
   }
   const answer = state.decisions.findLast(
     (d) => d.state === 'settled' && (d.optionId === 'approve' || d.optionId === 'accept')

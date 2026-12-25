@@ -13,6 +13,7 @@ import { latestTest, lockedTestNote, needsDeclaredTest } from '../gates/declared
 import { evidenceGateCommand, isAuthorVerdict } from '../gates/gate-member-results'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
 import { sha256Hex } from '../store/pipelines-db'
+import { currentBrokenProof } from './broken-proof'
 import type {
   PipelineRunRecord,
   StageDecisionRecord,
@@ -75,7 +76,28 @@ export function undeliveredAnswers(
 }
 
 function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
-  return state.gateResults.flatMap((result, index) =>
+  const broken = currentBrokenProof(state)
+    .filter((proof) => proof.memberKey === memberKey)
+    .map((proof) => {
+      const text = [
+        proof.diagnostic || proof.reason,
+        ...(proof.requirements.length > 0
+          ? [`Requirements it affects: ${proof.requirements.join(', ')}`]
+          : [])
+      ].join('\n')
+      const appliesTo = commitInput(proof.inputFingerprint)
+      const id = `broken-${proof.stageId}`
+      // nothing ran for it, so it is a check still to satisfy and no failure anyone saw.
+      return proof.reason === 'proof_unconfirmed'
+        ? textItem(id, 'test-reference', `${proof.stageId} could not be confirmed`, text, {
+            appliesTo
+          })
+        : textItem(id, 'verified-failure', `${proof.stageId} no longer passes`, text, {
+            verifiedBy: 'pipeline-gate',
+            appliesTo
+          })
+    })
+  const failed = state.gateResults.flatMap((result, index) =>
     result.memberKey === memberKey &&
     result.attempt === state.attempts &&
     result.outcome === 'failed' &&
@@ -91,6 +113,7 @@ function failedChecks(state: StageRunState, memberKey: string): HandoffItem[] {
         ]
       : []
   )
+  return [...failed, ...broken]
 }
 
 /** Splits the last review by whether a session other than the author is known to have written it. */

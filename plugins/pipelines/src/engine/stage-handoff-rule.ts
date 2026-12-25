@@ -1,6 +1,7 @@
 import type { HandoffChoice } from '@quirky/plugin-sdk/handoff'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { authorSide, type StageSide } from '../domain/stage-sides'
+import { currentBrokenProof } from './broken-proof'
 import type { PipelineRunRecord, StageRunState, StageSessionBinding } from './run-state'
 import {
   answersForAnotherAgent,
@@ -43,6 +44,10 @@ export function wasLost(state: StageRunState, session: StageSessionBinding): boo
   )
 }
 
+function inOrder<T extends { attempt: number }>(failures: T[]): T[] {
+  return failures.sort((a, b) => a.attempt - b.attempt)
+}
+
 /** How an adaptive stage chooses when no advice applies. */
 export function stageHandoffRule(
   state: StageRunState,
@@ -60,14 +65,14 @@ export function stageHandoffRule(
   if (wasLost(state, last)) {
     return { policy: 'evidence-only', reason: 'attempt_unfinished' }
   }
-  const failedCommits = state.gateResults.flatMap((result) =>
-    result.memberKey === memberKey &&
-    result.outcome === 'failed' &&
-    result.reason !== 'missing_verdict' &&
-    result.reason !== 'reviewed_on_dirty_tree' &&
-    result.inputFingerprint
-      ? [result.inputFingerprint]
-      : []
+  const failed = state.gateResults.filter(
+    ({ outcome, reason }) =>
+      outcome === 'failed' && reason !== 'missing_verdict' && reason !== 'reviewed_on_dirty_tree'
+  )
+  const broken = (state.brokenProof ?? []).filter(({ reason }) => reason !== 'proof_unconfirmed')
+  const failures = broken.length > 0 ? inOrder([...failed, ...broken]) : failed
+  const failedCommits = failures.flatMap((result) =>
+    result.memberKey === memberKey && result.inputFingerprint ? [result.inputFingerprint] : []
   )
   if (failedCommits.length > 1 && failedCommits.at(-1) === failedCommits.at(-2)) {
     return { policy: 'evidence-only', reason: 'no_progress' }
@@ -103,6 +108,7 @@ function sideAfter(
   const needsAuthor =
     stage.gate.kind !== 'reviewer' ||
     hasRejected(state, last) ||
+    currentBrokenProof(state).length > 0 ||
     state.gateResults.some(
       ({ reason, attempt }) => reason === 'workspace_dirty' && attempt === state.attempts
     )

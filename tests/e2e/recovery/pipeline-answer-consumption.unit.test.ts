@@ -380,7 +380,7 @@ it.each(['worker', 'host'] as const)(
 
     await runDueJob(host)
 
-    expect(onlyRun(host, projectKey)).toEqual(saved)
+    expect(onlyRun(host, projectKey)).toEqual({ ...saved, duplicateSignals: 1 })
     expect(readAnswerCursor(host, projectKey)).not.toBeNull()
     expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 2 })
   }

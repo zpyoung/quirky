@@ -77,6 +77,9 @@ function sourceWorkers(): Promise<string> {
               'src/packages/plugin-sdk/effect-receipts.js'
             ),
             '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+            '@quirky/plugin-sdk/recovery-state': resolve(
+              'src/packages/plugin-sdk/recovery-state.js'
+            ),
             '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
             '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
           },
