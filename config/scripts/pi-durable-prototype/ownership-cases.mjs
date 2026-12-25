@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BEFORE_OPENING, eventually, SESSION } from './chat-host.mjs'
+import { APPROVED_MODEL_CHAT_CASES } from './approved-model-chat-cases.mjs'
 import { editsIn, endsOnce, has, said, statesOf, texts } from './chat-outcome-checks.mjs'
+import { CUT_OFF_ANSWER_CASES } from './cut-off-answer-cases.mjs'
 import { TWO_HOST_CASES } from './two-host-cases.mjs'
 import { startWorker } from './worker-process.mjs'
 
@@ -527,6 +529,7 @@ export const OWNERSHIP_CASES = [
   killAfterJournal('worker'),
   killAfterJournal('host'),
   ...BOUNDARIES.flatMap((boundary) => [kill('worker', boundary), kill('host', boundary)]),
+  ...CUT_OFF_ANSWER_CASES,
   ...TWO_HOST_CASES,
   unnamedWorker,
   expiredLease,
@@ -534,5 +537,6 @@ export const OWNERSHIP_CASES = [
   ...REFUSALS,
   fullDisk,
   eviction,
-  lateSignal
+  lateSignal,
+  ...APPROVED_MODEL_CHAT_CASES
 ]

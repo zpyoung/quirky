@@ -90,7 +90,8 @@ The guards above protect one worker's session file. The host adds the rest. **Ob
 shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at twelve points: after
 Quirky's journal took a message, around the worker's save of it, before a model's answer and before that answer is
 saved, around an edit and its receipt, around a Stop, and around a wake. A thirteenth, before the journal takes the
-message, kills only the host, because no worker has heard of it. The
+message, kills only the host, because no worker has heard of it. More cases end the host in the middle of an answer,
+and some use an approved model on a stand-in provider. The
 [last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
 
 | What happens                                                          | Result                                                                                                                                                      |
@@ -98,6 +99,10 @@ message, kills only the host, because no worker has heard of it. The
 | Either process dies at any of those points                            | One transcript, one worker, each edit at most once, and every message accepted or rejected by its own id. An edit cut off before its receipt is asked about |
 | The host dies after its journal took a message, before a worker did   | The message shows as not delivered, comes back as a queued card, and is sent once under a new id after the next message. The chat then shows its text twice |
 | Either process dies during a model request                            | The request is made once more. A kill anywhere else repeats none                                                                                            |
+| The host dies or quits in the middle of an answer                     | The whole answer is shown once. It takes the place of what there was of it, also when the worker had saved more than the chat showed                        |
+| The same with a model that may not work unattended                    | What there was of the answer stays, once. The chat asks for the message to be sent again                                                                    |
+| A model is withdrawn while its chat waits                             | No worker starts and the work stays saved. It goes on after the model is approved again                                                                     |
+| The spending record can't be read                                     | Only chats that use a model wait, and each says why once. They go on by themselves once it can be read                                                      |
 | A second host sends, and has read the newest rows                     | It ends the first host's worker, even a busy one whose lease has not run out, and goes on from what that worker saved                                       |
 | A second host sends, and has not                                      | Refused before anything is recorded. The first host's worker is left alone                                                                                  |
 | Two hosts send at the same moment                                     | One worker at a time. A message is in the chat exactly if its host took it. Both can be refused a worker, and the chat then says so                         |
@@ -273,20 +278,20 @@ used. An account sign-in that Mercury can use belongs to its own gateway, so a m
 **Observed** with [stand-in providers](../../config/scripts/pi-durable-prototype/run-approved-model-cases.mjs), through
 Quirky's own adapter, relay, spending record and journal, and the shipped worker:
 
-| Case                                            | Result                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Answered request                                | One request, one charge. Selected and served model, effort, limits and price source are recorded |
-| The same message or receipt again, or a reopen  | No request and no charge                                                                         |
-| Revoked key                                     | One try, then its own message. A new key works in the same chat                                  |
-| Rate limit                                      | Four tries, each authorized and recorded on its own. Nothing is charged                          |
-| Cut connection                                  | Asked again. The cut try stays held against the limit, because its cost is unknown               |
-| Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                    |
-| Subscription, model, key or price missing       | Four different messages, and no request                                                          |
-| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                |
-| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort        |
-| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                       |
-| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended         |
-| The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                              |
+| Case                                            | Result                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Answered request                                | One request, one charge. Selected and served model, effort, limits and price source are recorded                       |
+| The same message or receipt again, or a reopen  | No request and no charge                                                                                               |
+| Revoked key                                     | One try, then its own message. A new key works in the same chat                                                        |
+| Rate limit                                      | Four tries, each authorized and recorded on its own. Nothing is charged                                                |
+| Cut connection                                  | Asked again, and only the whole answer is shown. The cut try stays held against the limit, because its cost is unknown |
+| Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                                          |
+| Subscription, model, key or price missing       | Four different messages, and no request                                                                                |
+| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                                      |
+| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort                              |
+| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                                             |
+| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended                               |
+| The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                                                    |
 
 The keys planted for these runs were in none of the files, journals, logs or worker environments they left behind. Two
 library settings matter here. Its provider clients retry on their own, so the worker turns that off and lets the

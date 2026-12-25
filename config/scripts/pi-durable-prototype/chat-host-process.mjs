@@ -79,30 +79,40 @@ const stopPlugins = startQuirkydPlugins(store, runtime, join(directory, 'data'),
 let operations = 0
 const nextOperationId = () => `${Date.now()}-${(++operations).toString(16).padStart(32, '0')}`
 
-async function call(method, params) {
+/** A phone paired with this host, which is what proves that a person wrote a message. */
+const PERSON = {
+  clientId: 'paired-credential',
+  pairedDeviceId: 'phone-1',
+  clientKind: 'mobile',
+  caller: { kind: 'paired-device', deviceId: 'phone-1' }
+}
+const SCRIPT = { clientKind: 'runtime', caller: { kind: 'local-cli' } }
+
+async function call(method, params, sender = SCRIPT) {
   const replies = []
   await dispatcher.dispatchStreaming(
     { id: nextOperationId(), authToken: 'token', method, params },
     (raw) => replies.push(JSON.parse(raw)),
-    {
-      clientKind: 'runtime',
-      caller: { kind: 'local-cli' },
-      clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-    }
+    { ...sender, clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES }
   )
   return replies[0]
 }
 const record = (sessionId) => peekOpenedAgentSessionRecordStore()?.getRecord(sessionId) ?? null
-const mutate = (method, sessionId, fields, id, fence = record(sessionId)?.lease.runtimeFence) =>
-  call(method, {
-    envelope: {
-      sessionId,
-      clientOperationId: id ?? nextOperationId(),
-      expectedRuntimeFence: fence ?? null,
-      payloadFingerprint: computeAgentSessionPayloadFingerprint({ method, sessionId, fields })
+const mutate = (method, sessionId, fields, { id, fence, sender } = {}) =>
+  call(
+    method,
+    {
+      envelope: {
+        sessionId,
+        clientOperationId: id ?? nextOperationId(),
+        expectedRuntimeFence:
+          fence === undefined ? (record(sessionId)?.lease.runtimeFence ?? null) : fence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({ method, sessionId, fields })
+      },
+      ...fields
     },
-    ...fields
-  })
+    sender
+  )
 const message = (text) => ({ kind: 'message', role: 'user', blocks: [{ type: 'text', text }] })
 const textOf = (body) =>
   body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
@@ -133,9 +143,18 @@ const commands = {
     return `id:${folderWorkspaceKey(id)}`
   },
   create: ({ session, worktree }) =>
-    mutate('agentSession.create', session, { worktree, agent: AGENT }, undefined, null),
-  send: ({ session, text, id }) =>
-    mutate('agentSession.send', session, { body: message(text) }, id),
+    mutate('agentSession.create', session, { worktree, agent: AGENT }, { fence: null }),
+  send: ({ session, text, id, isPersons }) =>
+    mutate(
+      'agentSession.send',
+      session,
+      { body: message(text) },
+      { id, ...(isPersons ? { sender: PERSON } : {}) }
+    ),
+  approveModel: (approval) => call('plugins.approveAgentModel', { pluginKey: PLUGIN, ...approval }),
+  removeModel: ({ model }) => call('plugins.removeAgentModel', { pluginKey: PLUGIN, model }),
+  chooseModel: ({ session, model }) =>
+    mutate('agentSession.setOption', session, { key: 'model', value: model }),
   stop: ({ session, turnId }) => mutate('agentSession.cancel', session, { turnId }),
   close: ({ session }) => call('agentSession.close', { sessionId: session }),
   /** The host's own idle check, as if the chat had been quiet for as long as it asks. */

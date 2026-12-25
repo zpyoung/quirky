@@ -50,8 +50,12 @@ running and a wait is over, a worker died, or Quirky itself restarted.
 - **A worker that keeps dying is not started forever.** After three starts in a row, spread over about
   three minutes, the chat says so and waits for a message.
 - **Stop stays stopped, and a closed chat stays closed.** Neither goes on until you send a message.
+- **An answer that was cut off is written again, whole.** It takes the place of what there was of it, and the chat
+  says where it was cut off.
 - **Model work follows the approval.** A model that isn't approved for unattended work isn't asked by itself. That
-  chat goes on with your next message.
+  chat goes on with your next message. If you remove a model while its chat waits, the work stays saved, and it goes
+  on about a minute after you approve the model again. The same goes for a spending record that can't be read and
+  then can. The chat says when it can't.
 
 ## When it refuses
 
@@ -83,7 +87,8 @@ for `quirky serve` with no window. The desktop app can't approve models yet.
   child conversation, and counts each request once. It needs a price: its own list has some models, and
   `--rates input,output` gives one for the rest. The amount is an estimate, not your provider's bill.
 - **Unattended work.** A model answers messages a person sent. Work that a restart resumes, or that an agent or a
-  script asked for, is refused unless you pass `--allow-unattended`. A model billed by use needs a spending limit
+  script asked for, is refused unless you pass `--allow-unattended`. A message that had no whole answer yet when
+  Quirky or the agent ended counts as such work, so send it again. A model billed by use needs a spending limit
   as well. One approved with `--flat` doesn't, because Quirky counts no cost for it.
 - **Keys.** A key is sealed on the computer you typed it on. The agent's program never gets it: Quirky adds it to
   each request on the way out. Another computer needs its own approval and key.

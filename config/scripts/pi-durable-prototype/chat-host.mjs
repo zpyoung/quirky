@@ -1,6 +1,14 @@
 import { fork } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { cpSync, existsSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -62,8 +70,8 @@ const readLines = (path) =>
         .map((line) => JSON.parse(line))
     : []
 
-export async function eventually(read, check, what) {
-  const deadline = Date.now() + WAIT_MS
+export async function eventually(read, check, what, waitMs = WAIT_MS) {
+  const deadline = Date.now() + waitMs
   let last
   while (Date.now() < deadline) {
     last = await read()
@@ -197,6 +205,15 @@ async function createProfile(directory, { entry, home }) {
     },
     /** Opens the worker's database. */
     database: async (use) => database(await inFolder('session.sqlite'), use),
+    /** Where the host counts what its approved models cost. */
+    spendingRecord: () => {
+      const data = join(directory, 'data')
+      const names = readdirSync(data, { recursive: true, encoding: 'utf8' })
+      return join(
+        data,
+        names.find((name) => basename(name) === 'spend.db')
+      )
+    },
     lease: () =>
       hostDatabase(
         (opened) =>
@@ -316,9 +333,10 @@ async function startHost(entry, directory, home, idOf) {
     ask,
     read,
     output: () => output,
-    send: (text, name) =>
-      ask('send', { session: SESSION, text, ...(name ? { id: idOf(name) } : {}) }),
-    until: (check, what) => eventually(read, (chat) => chat !== null && check(chat), what),
+    send: (text, name, isPersons = false) =>
+      ask('send', { session: SESSION, text, isPersons, ...(name ? { id: idOf(name) } : {}) }),
+    until: (check, what, waitMs) =>
+      eventually(read, (chat) => chat !== null && check(chat), what, waitMs),
     /** Approves the plugin the first time and opens the chat every case uses. */
     async openChat() {
       await eventually(
