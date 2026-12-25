@@ -7,6 +7,7 @@ import {
   type ObjectiveConflictSchedule
 } from './conflict-scheduling'
 import {
+  objectiveInFlightTaskKeys,
   objectiveNoAction,
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
@@ -65,6 +66,8 @@ export function decideObjectiveNodeDispatch(args: {
   const finishedTaskKeys = nodes
     .filter((node) => node.state === 'succeeded' || node.state === 'replanned')
     .map((node) => node.taskKey)
+  // a failed task can have a live owner retry or a last conflict resolver still writing
+  const inFlightTaskKeys = objectiveInFlightTaskKeys(ledger, revisionId)
   const conflictSchedule = parallel
     ? deriveObjectiveConflictSchedule({
         scheduling: snapshot.world.conflictScheduling,
@@ -74,7 +77,7 @@ export function decideObjectiveNodeDispatch(args: {
         revisionId,
         stoppedTaskKeys: new Set([
           ...finishedTaskKeys,
-          ...args.failedTaskKeys,
+          ...[...args.failedTaskKeys].filter((taskKey) => !inFlightTaskKeys.has(taskKey)),
           ...retryableTaskKeys
         ]),
         readyTaskKeys

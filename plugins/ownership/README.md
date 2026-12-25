@@ -37,7 +37,7 @@ Ownership doesn't ship with Quirky, and nothing in Quirky needs it. Leave it out
 ## Use it
 
 1. Ask an agent to propose a map with `ownership_map_propose`, then accept it in the panel. For
-   Quirky itself, the file is `src/packages/plugin-sdk/ownership-map.json`.
+   Quirky itself, the file is `config/ownership-map.json`.
 2. An agent calls `ownership_plan` before it edits and `ownership_check` before it asks for a review.
    The check reads the real changes in the worktree, so it finds owners the plan missed.
 3. Record in the panel whether each check helped. After five reviewed changes you can turn on:

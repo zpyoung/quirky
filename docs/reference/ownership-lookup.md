@@ -11,7 +11,8 @@ A mapping isn't a task assignment, a merge permission or an approval.
 
 ## What is mapped
 
-[`ownership-map.json`](../../src/packages/plugin-sdk/ownership-map.json) holds the map. Each entry
+[`config/ownership-map.json`](../../config/ownership-map.json) holds the map. The plugin SDK has the
+lookup and sample cases, not this map. Each entry
 names one writer, the operation others call, the known readers, the rules to keep and what a reviewer
 confirms.
 
@@ -22,6 +23,9 @@ confirms.
 | `workstreams.workspace-lease`     | Workstreams, `scope-lease-ops.ts`                              | `quirky.workstreams` `scope.acquire@1` |
 | `workstreams.approval-settlement` | Workstreams, `workstream-decisions.ts` and its withdrawal file | `quirky.workstreams` `scope.changes@1` |
 | `pipelines.stage-advance`         | Pipelines, `stage-transitions.ts`                              | `quirky.pipelines` `runs.get@1`        |
+
+The lease also lists the host's `plugin-execution-leases.ts` as a writer. Workstreams checks its own
+claims, and the host refuses a workspace that any plugin's lease already holds.
 
 When a launch reply is lost, Issues keeps the intent and Pipelines alone says whether the run exists.
 Issues asks under the same operation ID. A retry loop that launches again skips that check. See

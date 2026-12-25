@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import { terminalProseQuestion } from '../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
@@ -8,6 +9,10 @@ import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarItemAnswer } from './avatar-item-actions'
 import { offerToAvatar } from './avatar-offer'
 import { permissionWaitOfRow, permissionWaitStamp } from '../needs-you/sources/permission'
+import {
+  terminalAnswerBlocker,
+  type TerminalAnswerBlocker
+} from '../needs-you/terminal-question-on-screen'
 import { isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 
 export type AvatarTerminalQuestionPort = {
@@ -65,6 +70,40 @@ export function createAvatarTerminalQuestionReader(deps: {
   }
 }
 
+const SCREEN_READ = z.looseObject({
+  terminal: z.looseObject({
+    tail: z.array(z.string()),
+    source: z.enum(['stream', 'screen', 'screen-unavailable']).optional(),
+    draft: z.string().optional()
+  })
+})
+
+const SCREEN_REFUSAL: Record<TerminalAnswerBlocker, string> = {
+  'screen-unavailable': "That terminal's screen can't be read",
+  'unsent-draft': 'There is unsent text in that terminal',
+  'question-not-shown': "That terminal's screen doesn't show this question"
+}
+
+async function assertQuestionOnScreen(
+  rpc: AvatarRpcPort,
+  hostId: string,
+  { handle, question }: { handle: string; question: string }
+): Promise<void> {
+  const read = SCREEN_READ.safeParse(
+    await rpc.call(hostId, 'terminal.read', { terminal: handle, screen: true }).catch(() => null)
+  )
+  const blocker = read.success
+    ? terminalAnswerBlocker(read.data.terminal, question)
+    : 'screen-unavailable'
+  if (blocker !== null) {
+    throw new AvatarGateError(
+      'avatar_cannot_settle',
+      `${SCREEN_REFUSAL[blocker]}, so nothing was sent. Leave the question for the user to answer in its terminal.`,
+      { reason: blocker }
+    )
+  }
+}
+
 /** Binds replies to the still-open prose question, never to a terminal's tool or trust prompt. */
 export function createAvatarTerminalQuestions(deps: {
   read: AvatarTerminalQuestionPort['read']
@@ -96,12 +135,18 @@ export function createAvatarTerminalQuestions(deps: {
           'You are talking to that agent; answer it in its terminal.'
         )
       }
-      if (read(item)?.handle !== pending.handle) {
-        throw new AvatarGateError(
-          'avatar_state_changed',
-          'That terminal question changed before the answer was sent.'
-        )
+      const assertUnchanged = (): void => {
+        if (read(item)?.handle !== pending.handle) {
+          throw new AvatarGateError(
+            'avatar_state_changed',
+            'That terminal question changed before the answer was sent.'
+          )
+        }
       }
+      assertUnchanged()
+      await assertQuestionOnScreen(deps.rpc, item.hostId, pending)
+      // the wait can end while its screen is read
+      assertUnchanged()
       await messenger.send(item.hostId, target, text)
       return ['terminal.send']
     }

@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { attachPanelNavigation, navigatePluginPanel } from './plugin-panel-navigation'
+import { nativeSlot } from '../../../shared/plugins/plugin-manifest-fields'
+import {
+  attachPanelNavigation,
+  navigatePluginPanel,
+  PLUGIN_APPROVAL_SLOT
+} from './plugin-panel-navigation'
 
 const current = { tabId: 'notes', generation: 'approved' }
 
@@ -46,4 +51,8 @@ it('never restores a selected folder into a replacement generation', () => {
   navigatePluginPanel({ ...current, generation: 'new' }, { slotId: 'notebook.settings' })
   expect(send.mock.calls).toEqual([[{ slotId: 'notebook.settings' }]])
   close()
+})
+
+it('reserves a slot id no manifest can declare for approvals', () => {
+  expect(nativeSlot.shape.id.safeParse(PLUGIN_APPROVAL_SLOT).success).toBe(false)
 })

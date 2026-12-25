@@ -2,7 +2,8 @@
 
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearSessionPullRequestDraftsForWorktree } from '@/lib/pull-request-draft-session'
 import { getDefaultSettings } from '../../../../shared/constants'
 import type { HostedReviewCreationEligibility } from '../../../../shared/hosted-review'
 import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control-ai-settings'
@@ -79,6 +80,7 @@ type DialogFieldsRenderInput = {
   worktreeId?: string | null
   branch?: string
   settings?: Parameters<typeof useCreatePullRequestDialogFields>[0]['settings']
+  prCreationDefaults?: Parameters<typeof useCreatePullRequestDialogFields>[0]['prCreationDefaults']
 }
 
 function renderDialogFields(input: DialogFieldsRenderInput): {
@@ -105,6 +107,7 @@ function renderDialogFields(input: DialogFieldsRenderInput): {
       settings: currentInput.settings ?? null,
       target: { kind: 'local' },
       submitting: false,
+      prCreationDefaults: currentInput.prCreationDefaults,
       generation: currentInput.generation
     })
     return null
@@ -138,6 +141,130 @@ function renderDialogFields(input: DialogFieldsRenderInput): {
 }
 
 describe('useCreatePullRequestDialogFields', () => {
+  afterEach(() => {
+    clearSessionPullRequestDraftsForWorktree('wt-1')
+  })
+
+  it('keeps typed fields across an unmount and a workspace switch', async () => {
+    const typing = renderDialogFields({ eligibility: createEligibility() })
+    await typing.rerender({ eligibility: createEligibility() })
+    act(() => {
+      typing.current().setTitle('Typed title')
+      typing.current().setBody('Typed body')
+    })
+    typing.unmount()
+
+    const returned = renderDialogFields({ eligibility: createEligibility() })
+    try {
+      await returned.rerender({ eligibility: createEligibility() })
+      expect(returned.current().title).toBe('Typed title')
+      expect(returned.current().body).toBe('Typed body')
+
+      await returned.rerender({ eligibility: createEligibility(), worktreeId: 'wt-2' })
+      expect(returned.current().title).toBe('Review title')
+      expect(returned.current().body).toBe('Review body')
+
+      await returned.rerender({ eligibility: createEligibility() })
+      expect(returned.current().title).toBe('Typed title')
+      expect(returned.current().body).toBe('Typed body')
+    } finally {
+      returned.unmount()
+    }
+  })
+
+  it('reseeds untouched fields when a typed draft is restored', async () => {
+    const typing = renderDialogFields({ eligibility: createEligibility() })
+    await typing.rerender({ eligibility: createEligibility() })
+    act(() => {
+      typing.current().setBody('Typed body')
+    })
+    typing.unmount()
+
+    const release = createEligibility({
+      defaultBaseRef: 'refs/remotes/origin/release',
+      title: 'Newer seed title'
+    })
+    const returned = renderDialogFields({ eligibility: release })
+    try {
+      await returned.rerender({ eligibility: release })
+      expect(returned.current().body).toBe('Typed body')
+      expect(returned.current().title).toBe('Newer seed title')
+      expect(returned.current().base).toBe('release')
+
+      await returned.rerender({
+        eligibility: createEligibility({ defaultBaseRef: 'refs/remotes/origin/develop' })
+      })
+      expect(returned.current().base).toBe('develop')
+    } finally {
+      returned.unmount()
+    }
+  })
+
+  it('restores generated text that replaced a typed draft', async () => {
+    const typing = renderDialogFields({ eligibility: createEligibility() })
+    await typing.rerender({ eligibility: createEligibility() })
+    act(() => {
+      typing.current().setTitle('Typed title')
+    })
+    act(() => {
+      typing
+        .current()
+        .applyGeneratedFields(
+          { base: 'main', title: 'Generated title', body: 'Generated body', draft: true },
+          { ...typing.current().fieldRevisions }
+        )
+    })
+    act(() => {
+      typing.current().setBody('Body edited after generation')
+    })
+    typing.unmount()
+
+    const returned = renderDialogFields({ eligibility: createEligibility() })
+    try {
+      await returned.rerender({ eligibility: createEligibility() })
+      expect(returned.current().title).toBe('Generated title')
+      expect(returned.current().body).toBe('Body edited after generation')
+      expect(returned.current().draft).toBe(true)
+      expect(returned.current().fieldRevisions).toEqual({ base: 0, title: 1, body: 1, draft: 0 })
+    } finally {
+      returned.unmount()
+    }
+  })
+
+  it('does not generate on open over a restored draft', async () => {
+    const onGenerate = vi.fn()
+    const input: DialogFieldsRenderInput = {
+      eligibility: createEligibility(),
+      generation: {
+        generating: false,
+        generateError: null,
+        onGenerate,
+        onCancelGenerate: () => undefined
+      },
+      settings: {
+        ...getDefaultSettings('/home/test'),
+        sourceControlAi: { ...getDefaultSourceControlAiSettings(), agentId: 'cursor' }
+      },
+      prCreationDefaults: { generateDetailsOnOpen: true }
+    }
+    const typing = renderDialogFields(input)
+    await typing.rerender(input)
+    expect(onGenerate).toHaveBeenCalledTimes(1)
+    act(() => {
+      typing.current().setTitle('Typed title')
+    })
+    typing.unmount()
+
+    const returned = renderDialogFields(input)
+    try {
+      await returned.rerender(input)
+      expect(returned.current().title).toBe('Typed title')
+      expect(onGenerate).toHaveBeenCalledTimes(1)
+    } finally {
+      returned.unmount()
+    }
+  })
+
   it('updates an untouched base field when the creation default changes for the same branch', async () => {
     const harness = renderDialogFields({ eligibility: createEligibility() })
     try {
@@ -413,7 +540,9 @@ describe('useCreatePullRequestDialogFields', () => {
         eligibility: createEligibility(),
         generation
       })
-      expect(harness.current().title).toBe('Seed title edited before generation')
+      expect(harness.current().title).toBe('User edit after remount')
+      expect(harness.current().body).toBe('Seed body edited before generation')
+      expect(harness.current().fieldRevisions).toEqual({ ...seedFieldRevisions, title: 2 })
       expect(generation.onSeedRestored).toHaveBeenCalledTimes(2)
     } finally {
       harness.unmount()

@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util'
 import { lookupOwnership, ownershipEvidencePaths } from '../../src/packages/plugin-sdk/ownership.js'
 import { isDirectInvocation } from './script-entry-detection.mjs'
 
-const MAP_PATH = 'src/packages/plugin-sdk/ownership-map.json'
+const MAP_PATH = 'config/ownership-map.json'
 const UNPLANNED = 'unplanned'
 const MAX_GIT_OUTPUT = 64 * 1024 * 1024
 
