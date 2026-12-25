@@ -26,6 +26,35 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
   }
 }
 
+// Non-ASCII spaces are valid in a bare destination, so they stay as written.
+const DESTINATION_BREAKING_CHARACTER = /[\p{Cc} <>]|\\(?![\p{L}\p{N}])/gu
+const TITLE_BREAKING_CHARACTER = /"|\\(?=[!-/:-@[-`{-~]|$)/g
+
+function hasBalancedParentheses(text: string): boolean {
+  let depth = 0
+  for (const character of text) {
+    if (character === '(') {
+      depth += 1
+    } else if (character === ')') {
+      depth -= 1
+      if (depth < 0) {
+        return false
+      }
+    }
+  }
+  return depth === 0
+}
+
+function encodeLinkDestination(href: string): string {
+  // Why: whole-href encoding would double-encode %20, and `<...>` reparses as raw inline HTML.
+  const encoded = href.replace(DESTINATION_BREAKING_CHARACTER, (character) =>
+    encodeURIComponent(character)
+  )
+  return hasBalancedParentheses(encoded)
+    ? encoded
+    : encoded.replaceAll('(', '%28').replaceAll(')', '%29')
+}
+
 export const RichMarkdownLink = Link.extend({
   addOptions() {
     const parent = this.parent!()
@@ -58,5 +87,13 @@ export const RichMarkdownLink = Link.extend({
       return ['a', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0]
     }
     return this.parent?.({ HTMLAttributes, mark }) ?? ['a', HTMLAttributes, 0]
+  },
+  renderMarkdown: (node, helpers, ctx) => {
+    const attrs = {
+      ...node.attrs,
+      href: encodeLinkDestination(node.attrs?.href ?? ''),
+      title: (node.attrs?.title ?? '').replace(TITLE_BREAKING_CHARACTER, '\\$&')
+    }
+    return Link.config.renderMarkdown?.({ ...node, attrs }, helpers, ctx) ?? ''
   }
 })
