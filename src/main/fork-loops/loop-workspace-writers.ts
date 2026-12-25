@@ -93,7 +93,11 @@ export function createLoopWorkspaceWriters(deps: {
       .filter((row) => isWorking(row) && !row.restoredUnconfirmed)
       .map(nameOf),
     ...(mayStillWork(loop)
-      ? ['an agent of this loop that could not be stopped; resume or stop the loop first']
+      ? [
+          loop.pauseDetail === AGENT_DID_NOT_STOP
+            ? 'an agent of this loop that could not be stopped; resume or stop the loop first'
+            : 'the agent of this loop, whose last turn did not end; resume or stop the loop first'
+        ]
       : []),
     ...otherLoops(loop, Number.POSITIVE_INFINITY)
   ]

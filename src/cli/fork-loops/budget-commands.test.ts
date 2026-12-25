@@ -144,6 +144,7 @@ describe('quirky loop budget', () => {
     const text = await run('loop budget', [])
     expect(text).toContain('Cost: at least $1.25 of $5.00  held: unknown  remaining: unknown')
     expect(text).toContain('Active time: 10m of 60m  remaining: 50m')
+    expect(text).toContain('  Resets: 0  Running now')
     expect(text).toContain('worker  uncertain  cost unknown  time unknown')
     expect(text).toContain('raised the cost limit from $1.00 to $5.00  (desktop)')
     expect(text).not.toContain('$0.00')

@@ -44,12 +44,15 @@ describe('changing the limits of a loop', () => {
     const { h, service } = createService({
       config: adaptiveLoop({
         caps: { maxIterations: 5, maxActiveMinutes: 30, maxCostUsd: 5 },
-        budget: { required: ['time'], finalChecks: { costUsd: 1 } }
+        budget: { required: ['time'], finalChecks: { costUsd: 1 }, maxResets: 1 }
       })
     })
     await service.edit(
       'loop-1',
-      { caps: { maxIterations: 6, maxCostUsd: 10 }, budget: { finalChecks: { costUsd: 0.5 } } },
+      {
+        caps: { maxIterations: 6, maxCostUsd: 10 },
+        budget: { finalChecks: { costUsd: 0.5 }, maxResets: 2 }
+      },
       {},
       DESKTOP
     )
@@ -57,6 +60,7 @@ describe('changing the limits of a loop', () => {
       'raised the cost limit from $5.00 to $10.00',
       'removed the time limit of 30 minutes',
       'raised the iteration limit from 5 to 6',
+      'raised the reset limit from 1 to 2',
       'lowered the cost kept for final checks from $1.00 to $0.50',
       'stopped requiring the time limit while work runs'
     ]

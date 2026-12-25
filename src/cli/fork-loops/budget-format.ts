@@ -81,7 +81,7 @@ export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
     ...(budget.externalWaitMs > 0
       ? [`Waiting, not counted: ${formatMinutes(budget.externalWaitMs)}`]
       : []),
-    `Iterations started: ${formatCount(budget.iterations)}  Fresh starts: ${formatCount(budget.resets)}  Running now: ${formatCount(budget.concurrency)}`,
+    `Iterations started: ${formatCount(budget.iterations)}  Resets: ${formatCount(budget.resets)}  Running now: ${formatCount(budget.concurrency)}`,
     ...(budget.enforcement.length > 0
       ? [
           `Limits checked: ${budget.enforcement
