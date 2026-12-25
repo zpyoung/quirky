@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
+import { getLatestAttempts, getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
 import type { EvidenceEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { EnrollInput, WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { PlanReviewReport } from '../../shared/fork-heimdall-objective/plan-review-schema'
@@ -16,6 +16,15 @@ import { HeimdallKernelServiceImpl } from '../fork-heimdall/kernel-service'
 import { HeimdallLedgerStore } from '../fork-heimdall/ledger-store'
 import type { LeaseStore } from '../fork-heimdall/lease-store'
 import type { HeimdallOrchestrationAdapter } from '../fork-heimdall/orchestration/orchestration-adapter'
+import {
+  findOldestOpenOwnerDeviation,
+  isOwnerDeviationEscalation,
+  ownerDeviationWakeToken,
+  ownerInterventionSubmissionSubject,
+  ownerTurnAwaitingSend
+} from '../fork-heimdall/owner/deviation-ledger'
+import { ownerReportPathForWake } from '../fork-heimdall/owner/owner-report-io'
+import { resolveOwnerReportLocation } from '../fork-heimdall/owner/owner-report-location'
 import type { DispatchWorkerInput } from '../../shared/fork-heimdall/kind-contract'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -27,6 +36,12 @@ import { ObjectiveStore } from './objective-store'
 import { resolveExpectedObjectiveReportPath } from './report-ingestion'
 
 vi.mock('electron', () => ({}))
+vi.mock('../fork-heimdall/owner/owner-session', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ensureOwnerSession: async () => ({}),
+  sendOwnerTurn: async () => {}
+}))
+
 const EXPECTED_CHANGED_PATHS = ['src/created.txt', 'src/obsolete.txt', 'src/result.txt'] as const
 
 const PLAN: PlannerReport = {
@@ -295,10 +310,10 @@ function orchestrationSimulation(
     )
     return { status: 'dispatched' as const, dispatchId }
   })
-  const queueWorkerEscalation = (enrollment: WatcherEnrollment): void => {
+  const queueMail = (enrollment: WatcherEnrollment, payload: Record<string, unknown>): void => {
     const sequence = ++nextSequence
     queued.push({
-      eventId: `mail-escalation-${sequence}`,
+      eventId: `mail-queued-${sequence}`,
       watcherId: enrollment.watcherId,
       atMs: 10_000 + sequence,
       origin: 'owner',
@@ -308,17 +323,19 @@ function orchestrationSimulation(
       source: {
         kind: 'orchestration',
         sequence,
-        messageId: `message-escalation-${sequence}`,
-        deliveryId: `delivery-escalation-${sequence}`
+        messageId: `message-queued-${sequence}`,
+        deliveryId: `delivery-queued-${sequence}`
       },
-      payload: {
-        type: 'escalation',
-        subject: 'Need a human decision',
-        body: 'The worker needs operator intervention before continuing.',
-        payload: { dispatchId: 'dispatch-blocked' }
-      }
+      payload
     })
   }
+  const queueWorkerEscalation = (enrollment: WatcherEnrollment): void =>
+    queueMail(enrollment, {
+      type: 'escalation',
+      subject: 'Need a human decision',
+      body: 'The worker needs operator intervention before continuing.',
+      payload: { dispatchId: 'dispatch-blocked' }
+    })
   const adapter = {
     ensureRun: vi.fn(async () => ({ runId: 'objective-run' })),
     dispatchWorker,
@@ -343,7 +360,7 @@ function orchestrationSimulation(
     observeWorkerIdle: vi.fn(async () => ({ status: 'active' as const })),
     sendWorkerPrompt: vi.fn(async () => {})
   } satisfies HeimdallOrchestrationAdapter
-  return { adapter, delivered, dispatchWorker, queueWorkerEscalation, reportPaths }
+  return { adapter, delivered, dispatchWorker, queueMail, queueWorkerEscalation, reportPaths }
 }
 
 async function kernelHarness(
@@ -479,6 +496,84 @@ describe('objective kind through the Heimdall kernel', () => {
           entry.status === 'open'
       )
     ).toBe(false)
+  })
+
+  async function parkWithAnsweredOwner() {
+    const fixture = await workspaceFixture('folder')
+    const world = await kernelHarness(fixture, 'owner-escalation')
+    const enrolled = await world.service.enroll({
+      ...enrollmentInput(fixture),
+      owner: { agent: 'claude' }
+    })
+    if (enrolled.status !== 'enrolled') {
+      throw new Error('Expected objective enrollment')
+    }
+    const { enrollment } = enrolled.entry
+    const { watcherId } = enrollment
+    world.orchestration.queueWorkerEscalation(enrollment)
+    await world.service.reconcileForTesting(watcherId)
+
+    const first = findOldestOpenOwnerDeviation(world.service.ledger(watcherId))
+    if (!first || ownerTurnAwaitingSend(first)) {
+      throw new Error('Expected the owner to be briefed on the first escalation')
+    }
+    const location = await resolveOwnerReportLocation({
+      kind: 'folder',
+      executionHostId: 'local',
+      workspacePath: fixture.root,
+      watcherId
+    })
+    await writeFile(
+      ownerReportPathForWake(location, ownerDeviationWakeToken(first)),
+      JSON.stringify({ kind: 'continue' })
+    )
+    world.orchestration.queueMail(enrollment, {
+      type: 'status',
+      subject: ownerInterventionSubmissionSubject(watcherId, first),
+      body: 'ready',
+      payload: {}
+    })
+    const ownerDeviations = () =>
+      getLatestEscalations(world.service.ledger(watcherId)).filter(isOwnerDeviationEscalation)
+    return { world, enrollment, watcherId, first, ownerDeviations }
+  }
+
+  it('applies the owner answer and briefs a second escalation that arrives while parked', async () => {
+    const { world, enrollment, watcherId, first, ownerDeviations } = await parkWithAnsweredOwner()
+    world.orchestration.queueWorkerEscalation(enrollment)
+
+    await world.service.reconcileForTesting(watcherId)
+    expect(
+      ownerDeviations().find((entry) => entry.escalationId === first.escalationId)
+    ).toMatchObject({ status: 'resolved' })
+
+    await world.service.reconcileForTesting(watcherId)
+    const second = findOldestOpenOwnerDeviation(world.service.ledger(watcherId))
+    expect(second?.escalationId).not.toBe(first.escalationId)
+    expect(second && ownerTurnAwaitingSend(second)).toBe(false)
+    expect(
+      world.service
+        .ledger(watcherId)
+        .entries.filter(
+          (entry) => entry.kind === 'escalation' && entry.escalationKind.startsWith('park-')
+        )
+    ).toHaveLength(1)
+  })
+
+  it('applies the owner answer when the second escalation arrives with its failed report', async () => {
+    const { world, enrollment, watcherId, first, ownerDeviations } = await parkWithAnsweredOwner()
+    world.orchestration.queueWorkerEscalation(enrollment)
+    world.orchestration.queueMail(enrollment, {
+      type: 'worker_done',
+      payload: { dispatchId: 'dispatch-blocked', outcome: 'failed' }
+    })
+
+    await world.service.reconcileForTesting(watcherId)
+
+    expect(ownerDeviations()).toEqual([
+      expect.objectContaining({ escalationId: first.escalationId, status: 'resolved' })
+    ])
+    expect((await world.service.list())[0]).toMatchObject({ enrollment: { enabled: false } })
   })
 
   it.each(['folder', 'git'] as const)(
