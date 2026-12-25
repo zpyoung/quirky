@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAllWorktrees, useRepoById, useRepoMap, useWorktreeMap } from '@/store/selectors'
+import type { TagSubject } from './worktree-tags/use-tag-targets'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   getCyclicProjectedWorktreeLineageIds,
@@ -83,11 +84,11 @@ export function useWorktreeContextMenuModel({
   )
   const [tagsPopover, setTagsPopover] = useState<{
     anchorRect: DOMRect
-    worktrees: readonly Worktree[]
+    subject: TagSubject
   } | null>(null)
   const [tagsPopoverOpen, setTagsPopoverOpen] = useState(false)
   const openTagsPopover = useCallback((anchorRect: DOMRect, worktrees: readonly Worktree[]) => {
-    setTagsPopover({ anchorRect, worktrees })
+    setTagsPopover({ anchorRect, subject: { kind: 'workspaces', worktrees } })
     // Why: opening in the same tick as the menu closing lets the menu's dismissal close the popover.
     window.setTimeout(() => setTagsPopoverOpen(true), 0)
   }, [])

@@ -35,7 +35,7 @@ export function WorktreeContextMenuOverlays({ model }: { model: WorktreeContextM
           open={model.tagsPopoverOpen}
           onOpenChange={model.handleTagsPopoverOpenChange}
           anchorRect={model.tagsPopover.anchorRect}
-          worktrees={model.tagsPopover.worktrees}
+          subject={model.tagsPopover.subject}
         />
       ) : null}
       {model.worktreeGroupDialog.dialog}

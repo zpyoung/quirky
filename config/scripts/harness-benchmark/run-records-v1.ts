@@ -241,16 +241,30 @@ function statusProblem({ status, reason, final, firstPass }: RunRecord): string 
   return final ? `is ${status} but holds a final check` : null
 }
 
+/** An attempt that never got its chance says nothing about its arm, so it is not scored. */
+export const isScored = ({ status }: Pick<RunRecord, 'status'>): boolean =>
+  status !== 'unavailable' && status !== 'canceled'
+
+/** Attempts and arms that an export names without their content. They still count as planned. */
+export type WithheldParts = {
+  arms: readonly Omit<RunArm, 'configuration'>[]
+  records: readonly (RecordIdentity & Pick<RunRecord, 'recordId' | 'armId'>)[]
+}
+
 /** What is wrong with an export whose shape is already valid. */
-function consistencyProblems(value: RunRecordsExport): string[] {
+export function consistencyProblems(
+  value: Pick<RunRecordsExport, 'corpus' | 'run' | 'arms' | 'records'>,
+  withheld: WithheldParts = { arms: [], records: [] }
+): string[] {
   const problems: string[] = []
+  const plannedArms = [...value.arms, ...withheld.arms]
   const tasks = new Map(value.corpus.tasks.map((task) => [task.taskId, task]))
-  const arms = new Map(value.arms.map((arm) => [arm.armId, arm]))
-  const configurations = new Set(value.arms.map((arm) => arm.configurationDigest))
+  const arms = new Map(plannedArms.map((arm) => [arm.armId, arm]))
+  const configurations = new Set(plannedArms.map((arm) => arm.configurationDigest))
   if (tasks.size !== value.corpus.tasks.length) {
     problems.push('corpus lists a task twice')
   }
-  if (arms.size !== value.arms.length || configurations.size !== value.arms.length) {
+  if (arms.size !== plannedArms.length || configurations.size !== plannedArms.length) {
     problems.push('two arms share an id or a configuration')
   }
   for (const { armId, configurationDigest, configuration } of value.arms) {
@@ -259,7 +273,7 @@ function consistencyProblems(value: RunRecordsExport): string[] {
     }
   }
   const seen = new Set<string>()
-  for (const record of value.records) {
+  for (const record of [...value.records, ...withheld.records]) {
     const { recordId } = record
     if (seen.has(recordId)) {
       problems.push(`record ${recordId} appears twice`)
@@ -267,9 +281,6 @@ function consistencyProblems(value: RunRecordsExport): string[] {
     seen.add(recordId)
     if (recordId !== recordIdFor(value.run.runId, record)) {
       problems.push(`record ${recordId} does not match its identity`)
-    }
-    if (recordDigestFor(record) !== record.recordDigest) {
-      problems.push(`record ${recordId} does not match its digest`)
     }
     if (tasks.get(record.taskId)?.snapshotDigest !== record.snapshotDigest) {
       problems.push(`record ${recordId} ran a snapshot its corpus does not list`)
@@ -280,12 +291,18 @@ function consistencyProblems(value: RunRecordsExport): string[] {
     if (record.repetition > value.run.repetitions) {
       problems.push(`record ${recordId} is outside the planned repetitions`)
     }
+  }
+  for (const record of value.records) {
+    const { recordId } = record
+    if (recordDigestFor(record) !== record.recordDigest) {
+      problems.push(`record ${recordId} does not match its digest`)
+    }
     const problem = statusProblem(record)
     if (problem) {
       problems.push(`record ${recordId} ${problem}`)
     }
   }
-  const planned = tasks.size * value.arms.length * value.run.repetitions
+  const planned = tasks.size * plannedArms.length * value.run.repetitions
   if (seen.size !== planned) {
     problems.push(`${seen.size} records for ${planned} planned attempts`)
   }

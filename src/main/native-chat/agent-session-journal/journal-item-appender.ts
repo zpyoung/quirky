@@ -40,7 +40,8 @@ export class JournalItemAppender {
   /** `resolve` reads the fold at the write's own place in the queue; null writes nothing. */
   appendResolved(
     resolve: () => JournalResolvedItem | null,
-    options: JournalItemAppendOptions
+    options: JournalItemAppendOptions,
+    receipt?: JournalOperationReceipt
   ): Promise<JournalAppendResult | null> {
     let itemId = ''
     return this.deps
@@ -56,7 +57,7 @@ export class JournalItemAppender {
           resolved.body,
           options
         )(seq, ts)
-      })
+      }, receipt)
       .then(
         (row) => appendResult(row, itemId),
         (error: unknown) => {

@@ -6,6 +6,10 @@ import { folderWorkspaceToWorktree } from '../../shared/folder-workspace-worktre
 import { getWorkspaceAttachments } from '../../shared/workspace-attachments'
 import { getWorkspaceRowKindFacts } from '../../shared/worktree/workspace-kinds'
 import { readWorkspaceReviewPR } from '../../shared/sidebar-list/workspace-review-facts'
+import {
+  buildInheritedTagIndex,
+  inheritedTagFields
+} from '../../shared/worktree-tags/inherited-tags'
 import { withOwnerRepos } from '../../shared/sidebar-list/workspace-rows'
 import { UNCACHED_LINKED_PR_STATE } from '../../shared/runtime-worktree-contracts'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -18,6 +22,8 @@ export function buildRuntimeWorktreePsSummaries(args: {
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
   const ghCache = args.store?.getGitHubCache?.()
+  const projectGroups = args.store?.getProjectGroups?.() ?? []
+  const inheritedTags = buildInheritedTagIndex(args.store?.getRepos() ?? [], projectGroups)
   for (const { worktree, repo } of withOwnerRepos(
     args.resolvedWorktrees,
     args.store?.getRepos() ?? []
@@ -81,6 +87,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       unread: meta?.isUnread ?? false,
       unreadSource: meta?.isUnread ? (meta.unreadSource ?? null) : null,
       tags: meta?.tags ?? [],
+      ...inheritedTagFields(inheritedTags.inheritedByWorktree({ ...worktree, tags: meta?.tags })),
       portBlock: meta?.portBlock ?? null,
       liveTerminalCount: 0,
       hasAttachedPty: false,
@@ -91,9 +98,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       agents: []
     })
   }
-  const projectGroupById = new Map(
-    (args.store?.getProjectGroups?.() ?? []).map((group) => [group.id, group])
-  )
+  const projectGroupById = new Map(projectGroups.map((group) => [group.id, group]))
   for (const folderWorkspace of args.store?.getFolderWorkspaces?.() ?? []) {
     const projectGroup = projectGroupById.get(folderWorkspace.projectGroupId)
     if (!projectGroup?.parentPath) {
@@ -134,6 +139,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       unread: worktree.isUnread,
       unreadSource: worktree.isUnread ? (worktree.unreadSource ?? null) : null,
       tags: worktree.tags ?? [],
+      ...inheritedTagFields(inheritedTags.inheritedByFolderWorkspace(folderWorkspace)),
       portBlock: worktree.portBlock ?? null,
       liveTerminalCount: 0,
       hasAttachedPty: false,

@@ -1,3 +1,4 @@
+import { requestSchema } from '../plugins/plugin-workflows'
 import { projectGrants, projectScope } from '../plugins/project-catalog'
 import { toolName, toolRequest } from '../plugins/plugin-tools'
 import { z } from 'zod'
@@ -31,6 +32,10 @@ export const PluginReadExportParams = z.strictObject({
   input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
 })
 
+export const PluginReadProviderParams = requestSchema.extend({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey)
+})
+
 export const PluginActionRequest = z.strictObject({
   pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
   generation: z.uuid(),
@@ -61,6 +66,9 @@ export const PluginGrantProjectsParams = z.strictObject({
 
 export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunning })
 
+/** A caller that knows no extension rows doesn't get them: it would offer to allow something it
+ *  can't describe. */
+export const PluginApprovalsParams = z.object({ extensions: z.boolean().optional() }).optional()
 export const PluginDecideApprovalParams = pluginApprovalDecisionSchema.extend({ stopRunning })
 
 export const PluginReadPanelEntryParams = z.object({

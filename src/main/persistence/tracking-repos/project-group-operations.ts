@@ -94,6 +94,13 @@ export class ProjectGroupPersistenceOperations {
         delete group.folderScripts
       }
     }
+    if (updates.tags !== undefined) {
+      if (updates.tags.length > 0) {
+        group.tags = [...updates.tags]
+      } else {
+        delete group.tags
+      }
+    }
     group.updatedAt = Date.now()
     this.scheduleSave()
     return group

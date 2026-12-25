@@ -1,0 +1,79 @@
+import { z } from 'zod'
+
+// What the plugin's worker writes, one JSON object a line. Unknown fields are dropped and unknown
+// events ignored, so a newer worker can say more than this host reads.
+
+const rowId = z.number().int().nonnegative()
+
+const chatEventSchema = z.discriminatedUnion('kind', [
+  /** The run now in progress, named by its first entry, and the messages it has taken so far. */
+  z.object({ kind: z.literal('run'), run: rowId, requests: z.array(z.string()) }),
+  /** `text` is the whole answer so far, not what was added. */
+  z.object({ kind: z.literal('answer'), answer: rowId, text: z.string(), done: z.boolean() }),
+  z.object({
+    kind: z.literal('tool'),
+    tool: rowId,
+    name: z.string(),
+    input: z.unknown(),
+    state: z.enum(['running', 'completed', 'failed']),
+    output: z.string().optional()
+  }),
+  z.object({ kind: z.literal('retry'), attempt: z.number() }),
+  z.object({
+    kind: z.literal('run-ended'),
+    run: rowId,
+    /** Why the run left its messages without an answer; null when it answered them. */
+    reason: z.string().nullable(),
+    detail: z.string().optional()
+  }),
+  /** A Stop took this message back before any run reached it. */
+  z.object({ kind: z.literal('withdrawn'), request: z.string() })
+])
+
+export type PiDurableChatEvent = z.infer<typeof chatEventSchema>
+
+const unprovenEditSchema = z.object({ taskId: z.string(), operation: z.string() })
+export type PiDurableUnprovenEdit = z.infer<typeof unprovenEditSchema>
+
+const chatFrameSchema = z.object({
+  type: z.literal('chat'),
+  /** The last saved entry this frame covers; the host acknowledges it once its journal has it. */
+  cursor: rowId,
+  events: z.array(z.unknown()).transform((events) =>
+    events.flatMap((event): PiDurableChatEvent[] => {
+      const parsed = chatEventSchema.safeParse(event)
+      return parsed.success ? [parsed.data] : []
+    })
+  ),
+  /** More saved entries follow, so the run named last may already be over. */
+  more: z.boolean().optional()
+})
+export type PiDurableChatFrame = z.infer<typeof chatFrameSchema>
+
+const errorSchema = z.object({ name: z.string(), message: z.string() })
+
+const frameSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ready'), worker: z.string(), library: z.string() }),
+  z.object({ type: z.literal('refused'), error: errorSchema }),
+  z.object({ type: z.literal('failed'), error: errorSchema }),
+  chatFrameSchema,
+  z.object({ type: z.literal('unproven-edits'), edits: z.array(unprovenEditSchema) })
+])
+export type PiDurableFrame = z.infer<typeof frameSchema>
+
+const KNOWN_FRAMES = new Set(['ready', 'refused', 'failed', 'chat', 'unproven-edits'])
+
+/** Null for a kind of frame this host does not know; throws on a known one it can't read. */
+export function readPiDurableFrame(frame: { type: string }): PiDurableFrame | null {
+  return KNOWN_FRAMES.has(frame.type) ? frameSchema.parse(frame) : null
+}
+
+export const piDurableSubmitReplySchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('saved') }),
+  z.object({ outcome: z.literal('conflict') })
+])
+
+export const piDurableReceiptsSchema = z.object({
+  type: z.literal('receipts'),
+  receipts: z.array(z.object({ requestId: z.string(), submission: z.string() }))
+})

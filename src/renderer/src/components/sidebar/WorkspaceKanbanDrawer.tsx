@@ -17,6 +17,9 @@ import { useContextualTour } from '@/components/contextual-tours/use-contextual-
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import WorkspaceKanbanDrawerView from './WorkspaceKanbanDrawerView'
 import { useWorkspaceKanbanBoardProjection } from './use-workspace-kanban-board-projection'
+import { useSidebarWorktreeFilters } from './worktree-list/listing/use-filters'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
+import { countFilterLineRows } from './workspace-views/filter-line-counts'
 import { useWorkspaceKanbanNativeDrag } from './use-workspace-kanban-native-drag'
 import { useWorkspaceKanbanRenderLifecycle } from './use-workspace-kanban-render-lifecycle'
 import { useWorkspaceKanbanDrawerLingering } from './use-workspace-kanban-drawer-lingering'
@@ -25,6 +28,9 @@ import {
   useAllOfferedWorkspaceStatuses,
   useWorkspaceBoardStatuses
 } from './use-workspace-board-statuses'
+
+// The board has no folder workspace cards, so its filter line counts none as hidden.
+const NO_FOLDER_WORKSPACES: Parameters<typeof countFilterLineRows>[0]['folderWorkspaces'] = []
 
 type WorkspaceKanbanDrawerProps = {
   leftSidebarStyle?: React.CSSProperties
@@ -73,7 +79,9 @@ function WorkspaceKanbanDrawerContent({
   )
   const workspaceBoardColumnWidth = useAppStore((s) => s.workspaceBoardColumnWidth)
   const setWorkspaceBoardColumnWidth = useAppStore((s) => s.setWorkspaceBoardColumnWidth)
-  const sortBy = useAppStore((s) => s.sortBy)
+  // Why the view's: the board slices and orders workspaces the way the sidebar shows them.
+  const { filterState, view, hasFilters } = useSidebarWorktreeFilters()
+  const { sortBy } = view
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -86,6 +94,7 @@ function WorkspaceKanbanDrawerContent({
   )
   const {
     activeWorktreeIdentity,
+    activityHiddenCount,
     boardDragGroups,
     boardWorktrees,
     laneFullWorktreeIds,
@@ -98,11 +107,27 @@ function WorkspaceKanbanDrawerContent({
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
     allWorktrees,
+    filterState,
     open,
     repoMap,
     sortBy,
     workspaceStatuses: boardStatuses
   })
+  const workspaceTags = useInheritedTagIndex()
+  const filterLineCounts = useMemo(
+    () =>
+      countFilterLineRows({
+        worktrees: allWorktrees,
+        folderWorkspaces: NO_FOLDER_WORKSPACES,
+        workspaceTags,
+        visibleCount: boardWorktrees.length,
+        hasFilters,
+        tagFilterActive: view.filters.tags.length > 0,
+        showArchived: !view.activityFilters.hideArchivedWorkspaces,
+        activityHiddenCount
+      }),
+    [activityHiddenCount, allWorktrees, boardWorktrees.length, hasFilters, view, workspaceTags]
+  )
   const {
     selectedWorktreeIds,
     selectedWorktrees,
@@ -245,6 +270,7 @@ function WorkspaceKanbanDrawerContent({
       areaSelectionOverlayRef={areaSelectionOverlayRef}
       boardRef={boardRef}
       dragPreview={dragPreview}
+      filterLineCounts={filterLineCounts}
       leftSidebarStyle={leftSidebarStyle}
       onAreaSelectionPointerDown={handleAreaSelectionPointerDown}
       onCardPointerDownCapture={onCardPointerDownCapture}
@@ -257,7 +283,9 @@ function WorkspaceKanbanDrawerContent({
       sidebarOpen={sidebarOpen}
       sidebarWidth={sidebarWidth}
       statusBarVisible={statusBarVisible}
+      view={view}
       headerProps={{
+        view,
         selectedCount: renderedSelectedWorktrees.length,
         query,
         isFiltering: hasQuery,

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../src/shared/execution-host'
 import type { ProjectGroup } from '../../../src/shared/project-group-types'
 import { folderWorkspaceKey } from '../../../src/shared/workspace-scope'
+import { buildInheritedTagIndex } from '../../../src/shared/worktree-tags/inherited-tags'
 import { folderWorkspaceCreate } from '../host-screen/workspace-row-operations'
 import { settleCreatedWorkspaceTags } from '../tasks/created-workspace-tags'
 import { colors } from '../theme/mobile-theme'
@@ -33,7 +34,8 @@ export function NewFolderWorkspaceForm({
   onBusyChange: (busy: boolean) => void
 }) {
   useMobileColorScheme()
-  const [groups, setGroups] = useState<ProjectGroup[] | null>(null)
+  const [hostGroups, setHostGroups] = useState<ProjectGroup[] | null>(null)
+  const groups = hostGroups?.filter((candidate) => candidate.parentPath != null) ?? null
   const [groupId, setGroupId] = useState('')
   const [name, setName] = useState('')
   const [tags, setTags] = useState<string[]>([])
@@ -47,6 +49,8 @@ export function NewFolderWorkspaceForm({
     : null
   const owner = executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
   const hostTagNames = useHostTagNames(executionHost === null ? null : owner)
+  // Built from every group: a parent without a folder still passes its tags down.
+  const tagIndex = useMemo(() => buildInheritedTagIndex([], hostGroups ?? []), [hostGroups])
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -64,12 +68,12 @@ export function NewFolderWorkspaceForm({
           throw new Error('Could not read project groups from this computer.')
         }
         if (active) {
-          setGroups(result.value.filter((candidate) => candidate.parentPath != null))
+          setHostGroups(result.value)
         }
       })
       .catch((failure: unknown) => {
         if (active) {
-          setGroups([])
+          setHostGroups([])
           setError(failure instanceof Error ? failure.message : 'Could not read project groups.')
         }
       })
@@ -195,6 +199,9 @@ export function NewFolderWorkspaceForm({
           {hostTagNames !== null || tags.length > 0 ? (
             <NewWorkspaceTagsField
               hostTagNames={hostTagNames ?? []}
+              inherited={
+                group ? tagIndex.inheritedFromGroup(group.id, getRepoExecutionHostId(group)) : []
+              }
               value={tags}
               onChange={setTags}
               disabled={busy}

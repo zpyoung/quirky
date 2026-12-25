@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
+import type { PluginAgentDriver } from '../../../../../shared/plugins/plugin-agent-manifest'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import {
   loadHostStructuredAgents,
@@ -35,7 +36,7 @@ const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const PAIRED: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-1' }
 
 /** What each host lists the one agent id as. */
-function hostsRunIt(drivers: { local?: 'acp' | 'pi-rpc'; paired?: 'acp' | 'pi-rpc' }): void {
+function hostsRunIt(drivers: { local?: PluginAgentDriver; paired?: PluginAgentDriver }): void {
   mocks.call.mockImplementation(async (target: RuntimeClientTarget) => ({
     agents: [
       {
@@ -72,14 +73,18 @@ describe('the chat’s MCP control', () => {
     localStorage.clear()
   })
 
-  it('is hidden once the chat’s host says it runs the plugin agent on pi-rpc', async () => {
-    hostsRunIt({ local: 'pi-rpc' })
-    render(<ChatHostMcp target={LOCAL} agent={AGENT} worktreeId="repo::/w" />)
+  it.each(['pi-rpc', 'pi-durable'] as const)(
+    'is hidden once the chat’s host says it runs the plugin agent on %s',
+    async (driver) => {
+      hostsRunIt({ local: driver })
+      render(<ChatHostMcp target={LOCAL} agent={AGENT} worktreeId="repo::/w" />)
+      expect(screen.getByRole('button', { name: 'MCP Servers' })).toBeInTheDocument()
 
-    await listAgents('local', null)
+      await listAgents('local', null)
 
-    expect(screen.queryByRole('button', { name: 'MCP Servers' })).toBeNull()
-  })
+      expect(screen.queryByRole('button', { name: 'MCP Servers' })).toBeNull()
+    }
+  )
 
   it('stays for a plugin agent on acp', async () => {
     hostsRunIt({ local: 'acp' })
