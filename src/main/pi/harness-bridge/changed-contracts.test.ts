@@ -17,7 +17,7 @@ const BEFORE: ModuleOutline = {
   exports: [own('save'), own('load')]
 }
 const changes = (after: ModuleOutline, text: string | null = null, before = BEFORE) =>
-  changedContracts(PATH, before, after, text).map(
+  changedContracts(PATH, before, after, text).changes.map(
     ({ symbol: name, change, exported }) => `${name} ${change}${exported ? '' : ' inside'}`
   )
 
@@ -82,4 +82,89 @@ it('goes on to exports that use a changed type, not to those with a longer name 
       exports
     })
   ).toEqual(['Store signature', 'open through'])
+})
+
+/** `lines` as a file whose only edit is in the first one. Those with `export` are exported. */
+function changeOfFirst(...lines: [kind: string, text: string][]) {
+  const outline = (first: string): ModuleOutline => ({
+    symbols: lines.map(([kind, text], at) =>
+      symbol(
+        /(\w+)[^\w]/.exec(text.replace(/^(export )?\w+ /, ''))?.[1] ?? '',
+        at + 1,
+        at ? 'one' : first,
+        {
+          kind
+        }
+      )
+    ),
+    exports: lines.flatMap(([, text]) => {
+      const name = /^export \w+ (\w+)/.exec(text)?.[1]
+      return name ? [own(name)] : []
+    })
+  })
+  const text = lines.map(([, line]) => line).join('\n')
+  const { changes: found, inferring } = changedContracts(PATH, outline('one'), outline('two'), text)
+  return { found: found.map(({ symbol: name, change }) => `${name} ${change}`), inferring }
+}
+
+it('follows a changed type through others of its file, exported or not, until nothing names it', () => {
+  expect(
+    changeOfFirst(
+      ['interface', 'export interface Inner { size: string }'],
+      ['type', 'type Middle = { inner: Inner; next: Outer | null }'],
+      ['interface', 'export interface Outer { middle: Middle }'],
+      ['function', 'export function measure(outer: Outer) {}'],
+      ['function', 'export function other(outer: OuterList) {}']
+    )
+  ).toEqual({ found: ['Inner signature', 'Outer through', 'measure through'], inferring: [] })
+})
+
+it('follows a changed value into types made of it, and names code that may infer its type', () => {
+  expect(
+    changeOfFirst(
+      ['variable', 'const part = object({ size: text })'],
+      ['variable', 'const whole = object({ part })'],
+      ['type', 'export type Whole = Infer<typeof whole>'],
+      ['function', 'export function take(whole: Whole) {}'],
+      ['function', 'export function parse(text: string) { return part.parse(text) }']
+    )
+  ).toEqual({
+    found: ['part signature', 'Whole through', 'take through'],
+    inferring: ['parse']
+  })
+})
+
+it('leaves a changed exported function to the index, which follows its calls', () => {
+  expect(
+    changeOfFirst(
+      ['function', 'export function load(): string {}'],
+      ['function', 'export function loadAll() { return [load()] }']
+    )
+  ).toEqual({ found: ['load signature'], inferring: [] })
+})
+
+it('takes a private member for no contract, and one that turns private for a removed one', () => {
+  const store = symbol('Store', 1, 'one', { kind: 'class' })
+  const member = (signature: string, sealed: boolean) =>
+    symbol('Store.save', 2, signature, { kind: 'method', ...(sealed ? { sealed } : {}) })
+  const outline = (one: Declared): ModuleOutline => ({
+    symbols: [store, one, symbol('open', 3, 'one')],
+    exports: [own('Store'), own('open')]
+  })
+  const text = 'export class Store {\n  save() {} }\nexport function open(): Store {}'
+  expect(changes(outline(member('two', true)), text, outline(member('one', true)))).toEqual([
+    'Store.save signature inside'
+  ])
+  expect(changes(outline(member('two', true)), text, outline(member('one', false)))).toEqual([
+    'Store.save removed',
+    'open through'
+  ])
+})
+
+it('says nothing of a type whose signature is the same, since only its layout changed', () => {
+  const type = (digest: string) => ({
+    symbols: [symbol('Store', 1, 'one', { kind: 'interface', digest })],
+    exports: [own('Store')]
+  })
+  expect(changes(type('with a comment'), 'export interface Store {}', type('without'))).toEqual([])
 })

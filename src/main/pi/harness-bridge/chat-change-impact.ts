@@ -300,7 +300,16 @@ export class ChatChangeImpact {
       const is = (await index.outline(path, generation, signal)) ?? NO_OUTLINE
       const read = await readContainedSource(root, path, sourceDirectoryCheck(root), signal)
       const text = read.kind === 'file' ? read.bytes.toString('utf8') : null
-      contracts.push(...changedContracts(path, was, is, text))
+      const { changes, inferring } = changedContracts(path, was, is, text)
+      contracts.push(...changes)
+      if (inferring.length > 0) {
+        gaps.push(
+          `who uses ${inferring.join(', ')} of ${path}, if its type is inferred from what changed there`
+        )
+      }
+      if (changes.length === 0 && text !== before.content) {
+        gaps.push(`edits in ${path} that change no declaration, such as an import or a comment`)
+      }
     }
     const wanted = questionsOf(contracts)
     const asked: AskedImpact[] = []

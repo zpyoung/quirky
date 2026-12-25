@@ -84,6 +84,8 @@ export const moduleSymbols = z.object({
       name: z.string(),
       kind: z.string(),
       signature: z.string().nullable(),
+      /** A private member. */
+      sealed: z.boolean().optional(),
       digest: z.string(),
       range
     })

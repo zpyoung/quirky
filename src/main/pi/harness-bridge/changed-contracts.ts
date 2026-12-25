@@ -3,8 +3,7 @@
 
 import type { z } from 'zod'
 import type { ContractChange } from '../../../shared/harness-bridge/change-impact-contract'
-import { columnOf } from './chat-language-tools'
-import { sourceLines } from './introduced-diagnostics'
+import { followChange, written, type Declared } from './declared-change-reach'
 import type { moduleExports, moduleSymbols } from './impact-plugin-answers'
 
 /** One file as an index of it says. */
@@ -21,7 +20,9 @@ export const containerOf = (name: string): string => name.split('.')[0] ?? name
 function exportedNames({ exports }: ModuleOutline, path: string): Set<string> {
   return new Set(
     exports.flatMap(({ target }) =>
-      target.to === 'symbol' && target.path === path && target.symbol ? [target.symbol] : []
+      target.to === 'symbol' && target.path === path && target.symbol
+        ? [written(target.symbol)]
+        : []
     )
   )
 }
@@ -33,44 +34,56 @@ function passedOn({ exports }: ModuleOutline, path: string): string[] {
   )
 }
 
+type Names = ReadonlySet<string>
+
 /** Without functions written inside another, whose own change already says it. */
 const declared = ({ symbols }: ModuleOutline) => symbols.filter(({ name }) => !name.includes('>'))
 
+/** Whether other files can use the declaration, or the member of one. */
+const isOut = ({ name, sealed }: Declared, exported: Names): boolean =>
+  !sealed && exported.has(written(containerOf(name)))
+
+/** Kinds whose signature is all their text, so any other edit in them is only layout or a comment. */
+const ONLY_SIGNATURE = new Set(['enum', 'enum_member', 'interface', 'type'])
+
+/** `inferring` names exports whose type may have changed with a value they use. */
 export function changedContracts(
   path: string,
   before: ModuleOutline,
   after: ModuleOutline,
   text: string | null
-): ContractChange[] {
+): { changes: ContractChange[]; inferring: string[] } {
   const known = new Map(declared(before).map((symbol) => [symbol.name, symbol]))
   const now = new Map(declared(after).map((symbol) => [symbol.name, symbol]))
   const [wasExported, isExported] = [exportedNames(before, path), exportedNames(after, path)]
   const changes: ContractChange[] = []
-  const add = (symbol: string, line: number | null, change: ContractChange['change']) => {
-    const names = change === 'removed' ? wasExported : isExported
-    changes.push({ path, symbol, line, change, exported: names.has(containerOf(symbol)) })
-  }
-  for (const [name, { signature, digest, range }] of now) {
+  for (const [name, symbol] of now) {
     const old = known.get(name)
-    const [exported, wasOut] = [isExported, wasExported].map((names) =>
-      names.has(containerOf(name))
-    )
+    const [exported, wasOut] = [isOut(symbol, isExported), old ? isOut(old, wasExported) : false]
+    const add = (change: ContractChange['change']) =>
+      changes.push({
+        path,
+        symbol: name,
+        line: symbol.range[0],
+        change,
+        exported: change === 'removed' || exported
+      })
     if (wasOut && !exported) {
-      add(name, range[0], 'removed')
+      add('removed')
     } else if (!old || (exported && !wasOut)) {
       // Nothing outside could use a new name yet, and inside its file the compiler says enough.
       if (exported) {
-        add(name, range[0], 'added')
+        add('added')
       }
-    } else if (old.signature !== signature) {
-      add(name, range[0], 'signature')
-    } else if (old.digest !== digest) {
-      add(name, range[0], 'body')
+    } else if (old.signature !== symbol.signature) {
+      add('signature')
+    } else if (old.digest !== symbol.digest && !ONLY_SIGNATURE.has(symbol.kind)) {
+      add('body')
     }
   }
-  for (const [name] of known) {
-    if (!now.has(name) && wasExported.has(containerOf(name))) {
-      add(name, null, 'removed')
+  for (const [name, symbol] of known) {
+    if (!now.has(name) && isOut(symbol, wasExported)) {
+      changes.push({ path, symbol: name, line: null, change: 'removed', exported: true })
     }
   }
   const still = new Set([...passedOn(after, path), ...isExported])
@@ -80,44 +93,39 @@ export function changedContracts(
     }
   }
   const said = changes.filter(({ symbol, change }) => !isSaidByAnother(symbol, change, changes))
-  return [...said, ...(text === null ? [] : changedThrough(path, text, after, isExported, said))]
-}
-
-const TYPES = new Set(['class', 'enum', 'interface', 'type'])
-
-/** What the file exports that uses a type of it that changed. An index follows calls, not types. */
-function changedThrough(
-  path: string,
-  text: string,
-  after: ModuleOutline,
-  isExported: ReadonlySet<string>,
-  changes: readonly ContractChange[]
-): ContractChange[] {
-  const changed = new Set(
-    changes.flatMap(({ symbol, change }) =>
-      change === 'signature' || change === 'removed' ? [containerOf(symbol)] : []
-    )
+  if (text === null) {
+    return { changes: said, inferring: [] }
+  }
+  const changed = said.filter(
+    // For the rest of its file a private member never counted, and what is only hidden now is the same.
+    ({ symbol, change, line }) =>
+      (change === 'signature' && !now.get(symbol)?.sealed) ||
+      (change === 'removed' && (line === null || symbol !== containerOf(symbol)))
   )
-  const symbols = declared(after)
-  const types = symbols.filter(({ name, kind }) => TYPES.has(kind) && changed.has(name))
-  const lines = sourceLines(text)
-  const uses = ([first, , last]: (typeof symbols)[number]['range'], type: string) =>
-    lines.slice(first - 1, last).some((line) => columnOf(line, 1, type) !== null)
-  return symbols
-    .filter(
-      ({ name, range }) =>
-        name === containerOf(name) &&
-        isExported.has(name) &&
-        !changed.has(name) &&
-        types.some((type) => uses(range, type.name))
+  const { reached, inferring } = followChange(
+    new Set(changed.map(({ symbol }) => containerOf(symbol))),
+    [...now.values()].filter(({ name }) => name === containerOf(name)),
+    (name) => (now.get(name) ?? known.get(name))?.kind,
+    isExported,
+    text
+  )
+  const through = reached.filter(({ name }) => isExported.has(written(name)) && known.has(name))
+  const names = new Set(through.map(({ name }) => name))
+  return {
+    changes: [
+      ...said.filter(({ symbol, change }) => change !== 'body' || !names.has(symbol)),
+      ...through.map(({ name, range }): ContractChange => ({
+        path,
+        symbol: name,
+        line: range[0],
+        change: 'through',
+        exported: true
+      }))
+    ],
+    inferring: inferring.flatMap(({ name }) =>
+      isExported.has(written(name)) && known.has(name) ? [name] : []
     )
-    .map(({ name, range }) => ({
-      path,
-      symbol: name,
-      line: range[0],
-      change: 'through',
-      exported: true
-    }))
+  }
 }
 
 /** A changed member changes the text of what holds it, and what is gone takes its members along. */
@@ -131,7 +139,7 @@ function isSaidByAnother(
     (other) =>
       other.symbol !== symbol &&
       (container === symbol
-        ? change === 'body' && containerOf(other.symbol) === symbol
+        ? change === 'body' && other.change !== 'added' && containerOf(other.symbol) === symbol
         : other.symbol === container && other.change === change && change !== 'body')
   )
 }

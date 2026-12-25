@@ -69,7 +69,7 @@ const CHANGES: Record<Found['contracts'][number]['change'], string> = {
   added: 'new',
   removed: 'removed',
   signature: 'signature changed',
-  through: 'uses a type here that changed',
+  through: 'uses something here that changed',
   body: 'signature unchanged, only its code changed'
 }
 const CHECKS: Record<Found['checks'][number]['how'], string> = {

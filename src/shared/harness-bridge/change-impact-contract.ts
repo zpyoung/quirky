@@ -94,7 +94,7 @@ const contractChange = z.object({
   symbol: z.string(),
   line: count.nullable(),
   /** `body`: what it promises is the same, only what it does changed. `through`: its own signature
-   *  is the same, but it uses a type of its file that changed. */
+   *  is the same, but it uses a name of its file that changed. */
   change: z.enum(['added', 'removed', 'signature', 'through', 'body']),
   exported: z.boolean()
 })
