@@ -113,6 +113,9 @@ export const nativeSlot = z.strictObject({
   sidebar: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
 
+/** The host itself, as a consumer of a provider. No plugin can have this key. */
+export const HOST_REQUEST_CONSUMER = 'quirky.host'
+
 const remoteCommand = z.strictObject({
   pluginKey: workflowKey,
   name: workflowKey,

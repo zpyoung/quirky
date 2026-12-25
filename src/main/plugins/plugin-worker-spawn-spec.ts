@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-manifest-fields'
 import { PLUGIN_V2_CONTRACTS } from '../../shared/plugins/plugin-manifest'
 import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -23,7 +24,11 @@ export function buildPluginWorkerSpawnSpec(
                 ...(plugin.manifest.contributes.panelCommands ?? [])
                   .filter((c) => c.access === 'read' || c.access === 'projects')
                   .map((c) => c.id),
-                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
+                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command),
+                // The host asks these for people who only look, so they can't change anything.
+                ...(plugin.manifest.contributes.provides ?? [])
+                  .filter((p) => p.consumers.includes(HOST_REQUEST_CONSUMER))
+                  .map((p) => p.handler)
               ])
             ],
             activationId: plugin.generation ?? randomUUID(),

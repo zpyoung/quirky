@@ -22,6 +22,22 @@ export type RequestScope = {
   authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
 }
 
+/** Whether a plugin is the one that a request started with, and still has its project. */
+export function isUnchangedPlugin(
+  plugin: ValidDiscoveredPlugin,
+  current: ValidDiscoveredPlugin | null,
+  projectKey: string
+): boolean {
+  return (
+    !!current &&
+    current.generation === plugin.generation &&
+    current.consentFingerprint === plugin.consentFingerprint &&
+    current.contentHash === plugin.contentHash &&
+    current.revision === plugin.revision &&
+    !!current.projectScopes?.includes(projectKey)
+  )
+}
+
 function authority(
   caller: ValidDiscoveredPlugin,
   provider: ValidDiscoveredPlugin,
@@ -136,15 +152,7 @@ export async function sendPluginRequest(
     scope?.dependency?.({ pluginKey, projectKey, name, version })
     for (const plugin of [caller, provider]) {
       const current = find(plugin.pluginKey)
-      if (
-        !current ||
-        current.generation !== plugin.generation ||
-        current.consentFingerprint !== plugin.consentFingerprint ||
-        current.contentHash !== plugin.contentHash ||
-        current.revision !== plugin.revision ||
-        !approved(current) ||
-        !current.projectScopes?.includes(projectKey)
-      ) {
+      if (!current || !approved(current) || !isUnchangedPlugin(plugin, current, projectKey)) {
         throw new Error('stale_generation')
       }
     }
