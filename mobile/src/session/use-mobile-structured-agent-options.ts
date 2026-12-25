@@ -120,6 +120,7 @@ export function useMobileStructuredAgentOptions(args: {
       ? {
           ...kept,
           permissionMode: previous.permissionMode,
+          isReadOnly: previous.isReadOnly,
           interactionMode: previous.interactionMode,
           offersInteractionMode: previous.offersInteractionMode
         }

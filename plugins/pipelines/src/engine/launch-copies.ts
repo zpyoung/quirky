@@ -1,3 +1,4 @@
+import { handoffItemProblem, handoffResourceItem } from '@quirky/plugin-sdk/handoff'
 import { z } from 'zod'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { attemptKey } from '../replay/stage-records'
@@ -24,22 +25,21 @@ export async function checkLaunchCopies(
   run: PipelineRunRecord,
   { copies = [], request: { memberKey } }: StageLaunchIntent
 ): Promise<'allowed' | 'refused' | 'unknown'> {
-  const found = await Promise.all(
+  const answers = await Promise.all(
     copies.map(async (copy) => {
       const ref = { ...copy, required: true }
-      const held = await handoffs.readResource?.(ref, { run, memberKey }).catch(() => null)
-      if (!held || held.grant === 'unknown') {
-        return 'unknown'
+      const found = await handoffs.readResource?.(ref, { run, memberKey }).catch(() => null)
+      const problem = handoffItemProblem(handoffResourceItem('copy', ref, found ?? null), null)
+      if (problem === null) {
+        return 'allowed'
       }
-      const { grant, audience, problem, digest } = held
-      const isApproved = audience === 'worker' && problem === null && digest === copy.digest
-      return grant === 'active' && isApproved ? 'allowed' : 'refused'
+      return problem === 'grant_unknown' ? 'unknown' : 'refused'
     })
   )
-  if (found.includes('refused')) {
+  if (answers.includes('refused')) {
     return 'refused'
   }
-  return found.includes('unknown') ? 'unknown' : 'allowed'
+  return answers.includes('unknown') ? 'unknown' : 'allowed'
 }
 
 type HoldDeps = Pick<StageLaunchDeps, 'runs' | 'scope' | 'nowIso'>

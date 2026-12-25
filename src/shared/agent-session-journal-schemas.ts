@@ -240,6 +240,7 @@ const TurnLifecycleFields = {
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
   durationMs: z.number().finite().nonnegative().optional(),
+  model: z.string().min(1).optional(),
   // Any other value is dropped; a transform, so it pins no closed set.
   startedBy: z
     .unknown()

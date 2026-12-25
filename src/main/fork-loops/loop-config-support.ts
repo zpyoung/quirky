@@ -77,6 +77,17 @@ export function assertLoopSupported(
   }
 }
 
+/** Whether a model judges part of this loop's goal. */
+export function needsEvaluator({ adaptive, done }: LoopConfig): boolean {
+  const objective = adaptive?.objective
+  return (
+    done.evaluator !== undefined ||
+    (objective?.kind === 'complete' &&
+      objective.signals.some((signal) => signal.probe.kind !== 'command')) ||
+    (objective?.kind === 'improve' && objective.comparison !== undefined)
+  )
+}
+
 /** Refuses a goal nothing here can judge. */
 export function assertLoopJudgeable(
   { agent, config }: Pick<LoopSetup, 'agent' | 'config'>,
@@ -85,13 +96,7 @@ export function assertLoopJudgeable(
   if (hasCompetingDoneSignals(config)) {
     throw new LoopStoreError('loop_invalid_transition', COMPETING_DONE_SIGNALS)
   }
-  const objective = config.adaptive?.objective
-  const evaluates =
-    config.done.evaluator !== undefined ||
-    (objective?.kind === 'complete' &&
-      objective.signals.some((signal) => signal.probe.kind !== 'command')) ||
-    (objective?.kind === 'improve' && objective.comparison !== undefined)
-  if (evaluates && !isEvaluatorAvailable(agent)) {
+  if (needsEvaluator(config) && !isEvaluatorAvailable(agent)) {
     throw new LoopStoreError(
       'loop_evaluator_unavailable',
       `No evaluator CLI is installed for ${agent}`

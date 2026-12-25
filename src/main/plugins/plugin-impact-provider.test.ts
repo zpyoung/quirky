@@ -34,10 +34,11 @@ function setup(contributes: Record<string, unknown> = {}) {
     generation: 'first',
     projectScopes: ['folder:notes']
   }
-  const state: { found: boolean; approved: boolean } = { found: true, approved: true }
+  const state = { found: true, approved: true, granted: true }
   const called: string[] = []
   const source = pluginImpactProvider({
     options: {
+      projectGrants: () => (state.granted ? { [plugin.pluginKey]: plugin.projectScopes } : {}),
       projectCatalog: async () => ({
         projects: [],
         folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
@@ -115,4 +116,22 @@ it('stops a call once the grant is gone or the plugin is another', async () => {
   plugin.projectScopes = []
   await expect(status()).resolves.toEqual({ status: 'gone', reason: 'not-granted' })
   expect(called).toEqual(['index_status'])
+})
+
+it('stops at once when the owner withdraws a project the plugin still runs with', async () => {
+  const { state, called, source } = setup()
+  const standing = await source.standing(CHAT)
+  if (standing.status !== 'ready') {
+    throw new Error(standing.reason)
+  }
+  state.granted = false
+  await expect(source.call(CHAT, standing.provider, 'change_impact', {})).resolves.toEqual({
+    status: 'gone',
+    reason: 'not-granted'
+  })
+  await expect(source.standing(CHAT)).resolves.toEqual({
+    status: 'unavailable',
+    reason: 'not-granted'
+  })
+  expect(called).toEqual([])
 })

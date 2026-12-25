@@ -53,6 +53,8 @@ export type PatternTask = {
   reviewedAt: readonly number[]
   /** The first time any of it was delivered. */
   deliveredAt: number | null
+  /** Runs whose reviews say something about that delivery. */
+  deliveryRunIds: ReadonlySet<string>
   /** It is known what became of the work, so without a delivery there won't be one. */
   isSettled: boolean
 }
@@ -93,26 +95,32 @@ const repeatedFailure: Rule = ({ looks }, { runId, isRead }) =>
 const restartedWork: Rule = (_task, { startedAt }, index) =>
   index > 0 ? { presence: 'present', at: startedAt } : ABSENT
 
-const noIndependentReview: Rule = (task, { startedAt, isRead }, index) => {
-  const { attempts, looks, reviewedAt, deliveredAt, isSettled } = task
+const noIndependentReview: Rule = (task, { isRead }, index) => {
+  const { attempts, looks, reviewedAt, deliveredAt, deliveryRunIds, isSettled } = task
   if (deliveredAt === null) {
     return isSettled && isRead ? ABSENT : UNKNOWN
   }
-  const deliverer = attempts.findLastIndex((attempt) => attempt.startedAt <= deliveredAt)
-  if (index !== deliverer || startedAt > deliveredAt) {
+  const counted = attempts.filter(
+    ({ runId, startedAt }) => deliveryRunIds.has(runId) && startedAt <= deliveredAt
+  )
+  if (attempts[index] !== counted.at(-1)) {
     return isRead ? ABSENT : UNKNOWN
   }
   const isReviewed =
     reviewedAt.some((at) => at <= deliveredAt) ||
     looks.some(
-      ({ detector: { kind }, outcome, independent, at }) =>
-        kind === 'review' && outcome === 'passed' && independent && at <= deliveredAt
+      ({ runId, detector: { kind }, outcome, independent, at }) =>
+        kind === 'review' &&
+        outcome === 'passed' &&
+        independent &&
+        at <= deliveredAt &&
+        deliveryRunIds.has(runId)
     )
   if (isReviewed) {
     return ABSENT
   }
   // An unread attempt may hold the review that seems to be missing.
-  return attempts.slice(0, deliverer + 1).every((attempt) => attempt.isRead)
+  return counted.every((attempt) => attempt.isRead)
     ? { presence: 'present', at: deliveredAt }
     : UNKNOWN
 }

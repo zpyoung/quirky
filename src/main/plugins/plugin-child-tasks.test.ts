@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
@@ -55,6 +55,7 @@ function plugin(id: string, keepsChildren = true): ValidDiscoveredPlugin {
           projects: 1,
           sessions: 1,
           executionLeases: 1,
+          'sessions.chats': 1,
           ...(keepsChildren ? { 'sessions.children': 1 } : {})
         },
         capabilities: [
@@ -146,6 +147,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
         agent: 'claude',
         name: null,
         open: true,
+        running: false,
         state: 'active',
         observed: true,
         delegated: []
@@ -195,7 +197,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
     if (this.refusesToStop.has(sessionId)) {
       throw new Error('Still attached.')
     }
-    this.chat(sessionId).open = false
+    Object.assign(this.chat(sessionId), { open: false, running: false })
   }
   chat(sessionId: string): Chat {
     const chat = this.chatsById.get(sessionId)
@@ -462,6 +464,31 @@ describe('sessions.children@1', () => {
     expect(children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
   })
 
+  it('takes a child for starting when its launch settles while it is looked up', async () => {
+    const run = startHost()()
+    await run.record(open)
+    await run.record(attach('writer'))
+    await run.record({ type: 'dispatch', generation: 1, childId: 'writer', attempt: 1 })
+    const sent = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<void>()
+    const answer = agents.call
+    agents.call = async (...args) => {
+      sent.resolve()
+      await reply.promise
+      return answer(...args)
+    }
+    const launch = run.launch('writer')
+    await sent.promise
+    agents.launchOutcome = async () => {
+      reply.resolve()
+      await launch
+      return { status: 'unknown' }
+    }
+
+    expect((await run.read()).children).toMatchObject([{ state: 'dispatched' }])
+    expect((await run.read()).children).toMatchObject([{ state: 'working', sessionId: 'agent-1' }])
+  })
+
   it('takes a child for unsent once the ledger says its lost launch failed', async () => {
     const before = startHost()()
     await before.record(open)
@@ -549,17 +576,46 @@ describe('sessions.children@1', () => {
     expect(await run.start('third', leased, leased)).toMatchObject({ status: 'started' })
   })
 
-  it('launches only the attempt that was dispatched, where it was reserved', async () => {
+  it.each(['sessions.launch', 'sessions.startChat'])(
+    '%s starts only the attempt that was dispatched, where it was reserved',
+    async (method) => {
+      const run = startHost()()
+      const launch = (workspaceId = WORKTREE) =>
+        run.call(method, { operationId: 'writer:1', workspaceId, agent: 'claude', prompt: 'Go' })
+      await run.record(open)
+      await run.record(attach('writer', { writes: true }))
+      const denied = { status: 'refused', code: 'scope_denied' }
+      expect(await launch()).toMatchObject(denied)
+      await run.record({ type: 'dispatch', generation: 1, childId: 'writer', attempt: 1 })
+      expect(await launch(OTHER_WORKTREE)).toMatchObject(denied)
+      await run.record(cancel)
+      expect(await launch()).toMatchObject(denied)
+      expect(agents.chatsById.size).toBe(0)
+    }
+  )
+
+  it('takes a chat whose tab was closed as ended, though its host still holds it', async () => {
     const run = startHost()()
     await run.record(open)
-    await run.record(attach('writer', { writes: true }))
-    const denied = { status: 'refused', code: 'scope_denied' }
-    expect(await run.launch('writer')).toMatchObject(denied)
-    await run.record({ type: 'dispatch', generation: 1, childId: 'writer', attempt: 1 })
-    expect(await run.launch('writer', { workspaceId: OTHER_WORKTREE })).toMatchObject(denied)
-    await run.record(cancel)
-    expect(await run.launch('writer')).toMatchObject(denied)
-    expect(agents.chatsById.size).toBe(0)
+    await run.start('review')
+    Object.assign(agents.chat('agent-1'), { open: false, running: true })
+    expect((await run.read()).completion.blockers).toEqual([blocker('review', 'outcome-unknown')])
+  })
+
+  it('waits for a chat that never had a tab until its agent has gone', async () => {
+    const first = startHost()()
+    await first.record(open)
+    await first.start('review')
+    const file = join(directory, 'plugin-sessions.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"launchId":"', '"launchId":"chat-'))
+    const run = startHost()()
+    const chat = agents.chat('agent-1')
+    chat.open = false
+    chat.running = true
+    expect((await run.read()).children).toMatchObject([{ state: 'working' }])
+
+    await run.record({ ...cancel, childId: 'review' })
+    expect(agents.stopped).toEqual(['agent-1'])
   })
 
   it('keeps one writer per workspace across runs, and no run inside itself', async () => {

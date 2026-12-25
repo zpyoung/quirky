@@ -2,10 +2,11 @@
 // journaled: everything a peer would ask a person, and a lead's lone `quirky consult` approval.
 
 import { isStandaloneQuirkyConsult } from '../../shared/plugins/workflow-read-only-policy'
+import { isLimitedChatSession } from '../native-chat/limited-chat-session-gate'
 import {
   CONSULT_PEER_QUESTION_REPLY,
-  isConsultPeerSession
-} from '../native-chat/consult-peer-session-gate'
+  isReadOnlySession
+} from '../native-chat/read-only-session-gate'
 import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
@@ -34,7 +35,7 @@ export function answerCodexPeerRequest(
   ) {
     return false
   }
-  if (!isConsultPeerSession(sessionId)) {
+  if (!isReadOnlySession(sessionId)) {
     return false
   }
   if (request.method !== CODEX_USER_INPUT_METHOD) {
@@ -68,7 +69,12 @@ export function approveCodexLeadConsult(
     return false
   }
   const command = codexApprovalCommand(request.params)
-  if (command === null || !isStandaloneQuirkyConsult(command) || isConsultPeerSession(sessionId)) {
+  if (
+    command === null ||
+    !isStandaloneQuirkyConsult(command) ||
+    isReadOnlySession(sessionId) ||
+    isLimitedChatSession(sessionId)
+  ) {
     return false
   }
   connection.respond(request.id, { decision: 'accept' })

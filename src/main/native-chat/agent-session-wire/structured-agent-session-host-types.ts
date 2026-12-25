@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionLimitEndings } from './structured-agent-session-limits'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session-failure'
 import type { AgentSessionOwnerProbe } from '../../../shared/agent-session-lease-adjudication'
@@ -164,6 +165,8 @@ export type StructuredAgentSessionHostDeps = {
   knowledgeSources?: KnowledgeSources
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
+  /** Ends chats started with a time or cost limit; absent, only their next start is refused. */
+  chatLimits?: StructuredAgentSessionLimitEndings
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   probeOwners?: (

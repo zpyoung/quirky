@@ -6,7 +6,7 @@ import {
   peerToolDecision
 } from '../../shared/plugins/workflow-read-only-policy'
 import { peerInputFromAcpToolCall } from '../native-chat/workflows/workflow-tool-mapping'
-import { CONSULT_PEER_QUESTION_REPLY } from '../native-chat/consult-peer-session-gate'
+import { CONSULT_PEER_QUESTION_REPLY } from '../native-chat/read-only-session-gate'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
 import type {
   RequestPermissionRequest,

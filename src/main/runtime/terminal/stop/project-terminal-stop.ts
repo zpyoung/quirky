@@ -12,6 +12,7 @@ import type { Repo } from '../../../../shared/repo-types'
 import { getRuntimeBrowserPageRegistry } from '../../runtime-browser-page-registry'
 import { deleteRemovedOwnerBrowserProfile } from '../../browser-host/managed-browser-profile-removal'
 import { listFailedAgentLaunchWorktreeIds } from '../../../agent-launch/agent-launch-pane-attachment'
+import { forgetRemovedRepoKnowledge } from '../../../native-chat/project-knowledge/removed-project-knowledge'
 import {
   TerminalUpdateAdmission,
   type WorktreeTerminalSpawnLeaseOptions
@@ -144,7 +145,7 @@ export abstract class QuirkyRuntimeWithStopTerminalsForProject extends QuirkyRun
     }
   }
 
-  /** Browser pages and failed-launch records of a removed project's workspaces on this host. */
+  /** Browser pages, failed-launch records and chat knowledge of a removed project on this host. */
   private releaseProjectHostSessions(repoId: string, knownWorktreeIds: readonly string[]): void {
     // Why: page records carry no host, so a surviving same-id row's pages are indistinguishable.
     if (this.rowsRunHere().some((row) => row.id === repoId)) {
@@ -164,6 +165,7 @@ export abstract class QuirkyRuntimeWithStopTerminalsForProject extends QuirkyRun
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'project-removal')
     }
     deleteRemovedOwnerBrowserProfile({ kind: 'repo', id: repoId })
+    forgetRemovedRepoKnowledge(repoId)
   }
 
   private async stopProjectPtys(

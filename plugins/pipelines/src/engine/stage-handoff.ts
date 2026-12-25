@@ -1,6 +1,8 @@
 import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import {
   createHandoff,
+  frozenInputNumber,
+  frozenInputProblem,
   resolveHandoffPolicy,
   type Handoff,
   type HandoffChoice,
@@ -207,34 +209,25 @@ const PAUSED: Record<string, string> = {
     'The goal, criteria, evidence and exact copies are too long for one agent.'
 }
 
-const COPY_PROBLEM: Record<string, (copy: string) => string> = {
-  required_grant_withdrawn: (copy) => `${copy} is no longer allowed.`,
-  required_grant_unknown: (copy) =>
-    `Quirky couldn't confirm that ${copy.toLowerCase()} is allowed.`,
-  required_expired: (copy) => `${copy} has expired.`,
-  required_deleted: (copy) => `${copy} was deleted.`,
-  required_content_changed: (copy) => `${copy} doesn't match what was approved.`,
-  required_content_unavailable: (copy) => `${copy} isn't available.`
-}
-
 /** By its place in the stage's list: a card reaches devices that must not see the copy's name. */
-function pausedCopy(config: StageHandoff, reason: string, subject: string | null): string | null {
-  const index = config.resources?.findIndex((_, place) => subject === `resource-${place}`) ?? -1
-  const copy = `Exact copy ${index + 1}`
-  return index === -1
-    ? null
-    : (COPY_PROBLEM[reason]?.(copy) ?? `${copy} can't be passed on (${reason}).`)
+function pausedCopy(reason: string, subject: string | null): string | null {
+  const place = frozenInputNumber(subject)
+  if (place === null) {
+    return null
+  }
+  const copy = `exact copy ${place}`
+  const why = frozenInputProblem(reason, copy) ?? `${copy} can't be passed on (${reason})`
+  return `${why.charAt(0).toUpperCase()}${why.slice(1)}.`
 }
 
 /** Card text for a start that was held back. */
 export function handoffPausedBody(
   stage: PipelineStage,
-  config: StageHandoff,
   { reason, subject }: Extract<Handoff, { status: 'paused' }>
 ): string {
   return [
     `No new agent was started on ${stage.name}.`,
-    pausedCopy(config, reason, subject) ??
+    pausedCopy(reason, subject) ??
       `${PAUSED[reason] ?? 'What it would be given is not valid.'} (${subject ? `${reason}: ${subject}` : reason})`
   ].join('\n')
 }

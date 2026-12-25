@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CONSULT_PEER_QUESTION_REPLY,
-  installConsultPeerSource
-} from '../native-chat/consult-peer-session-gate'
+  installReadOnlySessionSource
+} from '../native-chat/read-only-session-gate'
+import { installHostWithLimitedChat } from '../native-chat/limited-chat-session-test-support'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 import {
   answerCodexPeerRequest,
@@ -44,11 +46,14 @@ function commandApproval(command: string) {
   }
 }
 
-afterEach(() => installConsultPeerSource(null))
+afterEach(() => {
+  installReadOnlySessionSource(null)
+  setStructuredAgentSessionHost(null)
+})
 
 describe('Codex peer requests', () => {
   it('declines command and file-change approvals and answers questions with the consulted text', () => {
-    installConsultPeerSource(() => PEER)
+    installReadOnlySessionSource(() => ({ peerOf: PEER }))
     const conn = connection()
 
     expect(answerCodexPeerRequest('s', conn, commandApproval('/bin/zsh -lc ls'))).toBe(true)
@@ -89,7 +94,7 @@ describe('Codex peer requests', () => {
   })
 
   it('keeps declining for a retired peer whose child still runs', () => {
-    installConsultPeerSource(() => ({ ...PEER, retiredAt: 3 }))
+    installReadOnlySessionSource(() => ({ peerOf: { ...PEER, retiredAt: 3 } }))
     const conn = connection()
     expect(answerCodexPeerRequest('s', conn, commandApproval('/bin/zsh -lc ls'))).toBe(true)
     expect(conn.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
@@ -125,8 +130,16 @@ describe("a Codex lead's quirky consult", () => {
     expect(conn.respond).not.toHaveBeenCalled()
   })
 
+  it('leaves a consult from a chat with a limit to the owner', () => {
+    installHostWithLimitedChat('s')
+    const conn = connection()
+    const request = commandApproval(`/bin/zsh -lc 'quirky consult neon "x"'`)
+    expect(approveCodexLeadConsult('s', conn, request)).toBe(false)
+    expect(conn.respond).not.toHaveBeenCalled()
+  })
+
   it.each([null, 3])('never accepts for a peer (retiredAt %s)', (retiredAt) => {
-    installConsultPeerSource(() => ({ ...PEER, retiredAt }))
+    installReadOnlySessionSource(() => ({ peerOf: { ...PEER, retiredAt } }))
     const conn = connection()
     const request = commandApproval(`/bin/zsh -lc 'quirky consult neon "x"'`)
     expect(approveCodexLeadConsult('s', conn, request)).toBe(false)

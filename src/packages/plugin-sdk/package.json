@@ -31,6 +31,7 @@
     "./check-results-fixtures": "./check-results-fixtures.js",
     "./child-tasks": "./child-tasks.js",
     "./child-tasks-fixtures": "./child-tasks-fixtures.js",
+    "./copy-text": "./copy-text.js",
     "./effect-receipts": "./effect-receipts.js",
     "./effect-receipts-fixtures": "./effect-receipts-fixtures.js",
     "./handoff": "./handoff.js",

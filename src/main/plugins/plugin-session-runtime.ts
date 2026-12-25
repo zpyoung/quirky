@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
 import { isAgentLaunchResult, type AgentLaunchResult } from '../../shared/agent-launch-intent'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { parsePaneKey } from '../../shared/stable-pane-id'
@@ -20,6 +21,8 @@ export type PluginChatSession = {
   agent: string
   name: string | null
   open: boolean
+  /** Its agent works, holds the chat, or may still run. A chat without a tab is told by this. */
+  running: boolean
   state: 'active' | 'idle' | 'waiting'
 }
 
@@ -44,16 +47,18 @@ export type PluginSessionRuntime = {
   launchOutcome(launchId: string): Promise<PluginLaunchOutcome>
 }
 
+export async function requireChatHost(runtime: QuirkyRuntimeService) {
+  await runtime.ensureStructuredAgentSessionHost()
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    throw new Error('structured_agent_session_unsupported')
+  }
+  return host
+}
+
 export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessionRuntime {
   let dispatcher: RpcDispatcher | null = null
-  const chatHost = async () => {
-    await runtime.ensureStructuredAgentSessionHost()
-    const host = getStructuredAgentSessionHost()
-    if (!host) {
-      throw new Error('structured_agent_session_unsupported')
-    }
-    return host
-  }
+  const chatHost = () => requireChatHost(runtime)
 
   return {
     async call(method, params, requestId) {
@@ -92,6 +97,8 @@ export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessi
             agent: record.provider,
             name: record.conversationName ?? null,
             open: !visible?.present || visible.sessionIds.includes(record.sessionId),
+            // Not `attention`: a last reply that asks something does so long after its agent ended.
+            running: status === 'working' || !agentSessionLeaseIsReleased(record.lease),
             state: status === 'working' ? 'active' : status === 'attention' ? 'waiting' : 'idle'
           }
         })

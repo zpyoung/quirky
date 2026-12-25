@@ -1,3 +1,5 @@
+import type { SessionChatsContext } from './session-chats.js'
+
 /** Where an agent runs, and what it may do before it asks. */
 export type SessionStart = {
   surface: 'chat' | 'terminal'
@@ -5,7 +7,7 @@ export type SessionStart = {
   permissionMode: 'plan' | 'ask' | 'accept-edits' | 'auto' | 'full-access' | 'own-settings'
 }
 
-export type SessionsContext = {
+export type SessionsContext = SessionChatsContext & {
   launch(input: {
     operationId: string
     projectKey: string

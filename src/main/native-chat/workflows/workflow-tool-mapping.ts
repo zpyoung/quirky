@@ -40,7 +40,7 @@ function commandText(raw: unknown): string | undefined {
  * not yet created. Throws when it cannot be judged: a dangling link would let a write land wherever
  * the link points.
  */
-function realPathOfTarget(path: string): string {
+export function realPathOfTarget(path: string): string {
   const remainder: string[] = []
   let probe = path
   for (;;) {

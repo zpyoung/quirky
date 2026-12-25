@@ -51,10 +51,7 @@ import { pinDeclaredAcpProgramStart } from './acp-declared-program-start'
 import { acpLaunchSpecForProgram, type AcpLaunchSpec } from './acp-launch-specs'
 import { acpSessionNotRestoredItem } from './acp-session-reopen-failure'
 import { loadAcpVisualsSkill, type AcpLaunchVisualsDeps } from './acp-structured-launch-visuals'
-import {
-  consultPeerLaunchBasis,
-  isConsultPeerRecord
-} from '../native-chat/consult-peer-session-gate'
+import { readOnlyLaunchBasis, readOnlyHoldOf } from '../native-chat/read-only-session-gate'
 
 export type AcpStructuredLaunch = {
   spec: AcpLaunchSpec
@@ -264,7 +261,7 @@ export function acpStructuredLaunchPart(
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
   return async (launchBasis, identity) => {
-    const basis = consultPeerLaunchBasis(launchBasis)
+    const basis = readOnlyLaunchBasis(launchBasis)
     const { record } = basis
     const invocation: AcpLaunchInvocationDeps = {
       resolveEnvironment: basis.baseEnvironment,
@@ -335,7 +332,7 @@ export function acpStructuredLaunchPart(
     const fullAccess = basis.permissionMode === 'full-access'
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const readOnlyPeer =
-      isConsultPeerRecord(record.peerOf) && spec.readOnlyPeerConfig !== undefined
+      readOnlyHoldOf(record) && spec.readOnlyPeerConfig !== undefined
         ? {
             configPath: await writeReadOnlyPeerConfig(
               deps.dataDirectory,
@@ -361,9 +358,7 @@ export function acpStructuredLaunchPart(
         ...(program.configureStartupModel && record.options
           ? { intendedOptions: record.options }
           : {}),
-        ...(!isConsultPeerRecord(record.peerOf)
-          ? { mcpWorkspaceId: record.location.workspaceId }
-          : {}),
+        ...(!readOnlyHoldOf(record) ? { mcpWorkspaceId: record.location.workspaceId } : {}),
         resume: head
           ? {
               sessionId: head.handle.nativeId,

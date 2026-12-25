@@ -79,6 +79,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}}'s Command in Settings → Agents must be a program path or name Quirky can find, with no arguments or variables. Change it or reset it.",
   runtimeNotInstalled:
     "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Quirky.",
+  chatLimitReached: "This chat was started with a time or cost limit and can't continue.",
+  isolationUnavailable:
+    "This chat runs without your own settings, and Quirky can't start it that way here.",
+  extraToolsOffered:
+    '{{agent}} offered tools that this read-only chat may not have, so Quirky closed it.',
   chooseClaudeAccount: 'Choose or add one in Claude Accounts settings.',
   chooseClaudeAccountThenRunCommand:
     'Choose or add one in Claude Accounts settings, then run /{{command}} again.',
