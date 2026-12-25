@@ -25,7 +25,7 @@ import { ALL_SPENT } from '../check-plan/check-plan-records'
 import type { createHostCheckPlan } from '../check-plan/host-check-plan'
 import type { createHostChatContext } from '../chat-context/host-chat-context'
 import { restChat, type HarnessSwitchHost } from '../harness-switch/harness-switch-operation'
-import { fileNow, filesNamedIn, type FileNow } from './approved-files'
+import { fileNow, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
 import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import type { AttachFreshStart } from './fresh-start-delivery'
@@ -322,6 +322,26 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       )
   }
 
+  /** The files that weren't there are looked for again: one that is back is one the person named,
+   *  and the agent may not hear that it is missing. */
+  const withFilesFoundAgain = async (
+    start: StoredFreshStart,
+    directory: string
+  ): Promise<StoredFreshStart> => {
+    const { files, missing } = await filesFoundAgain(start.approval.missing, directory)
+    if (files.length === 0) {
+      return start
+    }
+    const known = new Set(start.approval.files.map(({ path }) => path))
+    const approval = {
+      ...start.approval,
+      files: [...start.approval.files, ...files.filter(({ path }) => !known.has(path))],
+      missing
+    }
+    freshStarts.approve(start.successorId, approval)
+    return { ...start, approval }
+  }
+
   /** The files the person named are not what they approved: takes them as they are now for when the
    *  person sends again, and says so. */
   const holdForFiles = async (
@@ -344,7 +364,7 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
       [
         'Quirky didn’t send your message, because files you named are not as they were when you started this chat.',
         ...(changed.length > 0 ? [`Changed: ${named(changed)}.`] : []),
-        ...(missing.length > 0 ? [`Missing: ${named(missing)}.`] : []),
+        ...(missing.length > 0 ? [`Missing or unreadable: ${named(missing)}.`] : []),
         'Send it again to go on with the files as they are now.'
       ].join(' ')
     )
@@ -357,17 +377,18 @@ export function createHostFreshStarts({ host, dismissResume, records }: HostFres
   }
 
   const attach: AttachFreshStart = async (sessionId) => {
-    const start = freshStarts.ofSuccessor(sessionId)
-    if (!start || start.state === 'sent' || start.state === 'gone') {
+    const owed = freshStarts.ofSuccessor(sessionId)
+    if (!owed || owed.state === 'sent' || owed.state === 'gone') {
       return null
     }
-    if (start.state === 'preparing') {
+    if (owed.state === 'preparing') {
       freshStarts.markStarted(sessionId)
     }
     const directory = (await hostTurnWorkspace(deps(), sessionId))?.directory
     if (directory === undefined) {
       return 'held'
     }
+    const start = await withFilesFoundAgain(owed, directory)
     const { approval } = start
     const [context, evidence, filesNow] = await Promise.all([
       chatContext.read(sessionId, { person: true }),

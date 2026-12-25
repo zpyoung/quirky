@@ -308,7 +308,7 @@ export function freshStartHandoff({
           textItem(
             'missing-files',
             'instruction',
-            `The user named these files, and they aren’t there: ${approval.missing.map(quotedFileName).join(', ')}.`
+            `The user named these files, and Quirky can’t find or read them: ${approval.missing.map(quotedFileName).join(', ')}.`
           )
         ]
       : []),
