@@ -56,6 +56,7 @@ import {
 import { resetGitLabMrMocks } from './client-mr-test-harness'
 
 type MergeRequestDetail = Parameters<typeof mapMRInfo>[0]
+type BranchMergeRequest = MergeRequestDetail & { source_project_id: number | null }
 
 function mockBranchLookup(mr: MergeRequestDetail): void {
   glabExecFileAsyncMock
@@ -64,7 +65,7 @@ function mockBranchLookup(mr: MergeRequestDetail): void {
 }
 
 /** Serves branch rows newest-updated first, honoring per_page as GitLab does, plus each MR's detail. */
-function mockBranchMergeRequests(rows: MergeRequestDetail[]): void {
+function mockBranchMergeRequests(rows: BranchMergeRequest[]): void {
   glabExecFileAsyncMock.mockImplementation(async (args: string[]) => {
     const url = new URL(args[1], 'https://gitlab.com/api/v4/')
     if (url.searchParams.has('source_branch')) {
@@ -232,8 +233,14 @@ describe('gitlab client — MR operations', () => {
       async (state) => {
         getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
         mockBranchMergeRequests([
-          { iid: 1, title: 'Superseded', state },
-          { iid: 2, title: 'Replacement', state: 'opened', head_pipeline: { status: 'running' } }
+          { iid: 1, title: 'Superseded', state, source_project_id: 1 },
+          {
+            iid: 2,
+            title: 'Replacement',
+            state: 'opened',
+            source_project_id: 1,
+            head_pipeline: { status: 'running' }
+          }
         ])
 
         await expect(getMergeRequestForBranch('/repo', 'release/next')).resolves.toMatchObject({
@@ -247,8 +254,8 @@ describe('gitlab client — MR operations', () => {
     it('uses the most recently updated MR when none on the branch is open', async () => {
       getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
       mockBranchMergeRequests([
-        { iid: 1, title: 'Closed last', state: 'closed' },
-        { iid: 2, title: 'Merged earlier', state: 'merged' }
+        { iid: 1, title: 'Closed last', state: 'closed', source_project_id: 1 },
+        { iid: 2, title: 'Merged earlier', state: 'merged', source_project_id: 1 }
       ])
 
       await expect(getMergeRequestForBranch('/repo', 'release/next')).resolves.toMatchObject({
@@ -256,6 +263,27 @@ describe('gitlab client — MR operations', () => {
         state: 'closed'
       })
     })
+
+    it.each([
+      { newestSource: 1, openSource: 2 },
+      { newestSource: 1, openSource: null },
+      { newestSource: null, openSource: null }
+    ])(
+      'keeps the newest MR over an open one from another fork: %j',
+      async ({ newestSource, openSource }) => {
+        getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
+        mockBranchMergeRequests([
+          { iid: 50, title: 'Just merged', state: 'merged', source_project_id: newestSource },
+          { iid: 30, title: 'Fork MR', state: 'opened', source_project_id: openSource }
+        ])
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+          number: 50,
+          state: 'merged'
+        })
+        await expect(getMergeRequestForBranch('/repo', 'main')).resolves.toBeNull()
+      }
+    )
 
     // Why: GitLab does not proactively recompute merge status on list endpoints, so without the
     // recheck request the row can sit at `unchecked` forever and the sidebar merge button — which

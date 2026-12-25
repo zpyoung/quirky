@@ -22,14 +22,25 @@ import {
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 
 type GitLabBranchLookupOptions = HostedReviewExecutionOptions & { currentHeadOid?: string | null }
-type BranchMergeRequestRow = Parameters<typeof mapMRInfo>[0]
+type BranchMergeRequestRow = Parameters<typeof mapMRInfo>[0] & {
+  /** Null once the source fork has been deleted. */
+  source_project_id?: number | null
+}
 type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>
 
 // Why: rows are newest-updated first, so with a page of one a just-closed MR hides the open one.
 const BRANCH_MR_LOOKUP_PAGE_SIZE = 10
 
+// Why: `source_branch` matches by name in every fork, so an open MR replaces only one from its own project.
 function preferOpenMergeRequest(rows: BranchMergeRequestRow[]): BranchMergeRequestRow {
-  return rows.find((mr) => mr.state === 'opened') ?? rows[0]
+  const newest = rows[0]
+  const sourceProjectId = newest.source_project_id
+  if (typeof sourceProjectId !== 'number') {
+    return newest
+  }
+  return (
+    rows.find((mr) => mr.state === 'opened' && mr.source_project_id === sourceProjectId) ?? newest
+  )
 }
 
 function hostedReviewLocalGitOptionArgs(
@@ -145,8 +156,8 @@ async function excludesBranchHead(
 }
 
 /**
- * Find the explicitly linked merge request, or the MR whose source branch matches, preferring an
- * open one over the most recently updated.
+ * Find the explicitly linked merge request, or the MR whose source branch matches: the most
+ * recently updated, or an open one from the same source project.
  * Returns null when neither exists.
  */
 export async function getMergeRequestForBranch(
@@ -201,7 +212,7 @@ export async function getMergeRequestForBranch(
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity and state are used.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity, state and source project are used.
       const data = JSON.parse(stdout) as BranchMergeRequestRow[]
       if (Array.isArray(data) && data.length > 0) {
         // Why: list summaries omit head_pipeline; only the detail read can supply an authoritative check result.
