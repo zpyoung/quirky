@@ -6,7 +6,13 @@ export const VIEW_RECORD = 'view'
  * Says whether a saved view can still be named, for a plugin that keeps a reference to it. The
  * content stays with the host, which checks both plugins' access on every open.
  */
-export async function resolveViewReference(ctx: Context, input: unknown) {
+export async function resolveViewReference(
+  ctx: Pick<Context, 'invocation'> & {
+    requests: Pick<Context['requests'], 'verify'>
+    resourceViews: Pick<Context['resourceViews'], 'list'>
+  },
+  input: unknown
+) {
   const caller = ctx.invocation
   const [projectKey] = caller?.projectKeys ?? []
   if (caller?.kind !== 'plugin' || !caller.authority || !projectKey) {

@@ -34,7 +34,7 @@ import {
   type ResourceViewContent
 } from './resource-view-reading'
 import { ResourceViewReviews } from './resource-view-reviews'
-import { currentRevision, ResourceViewStore } from './resource-view-store'
+import { currentRevision, resourceViewFailure, ResourceViewStore } from './resource-view-store'
 
 /** Puts a preview into the chat of the agent that asked. Null when that chat can't take it. */
 export type PublishResourceViewCard = (
@@ -46,13 +46,6 @@ export type ResourceViewPorts = LiveResourcePorts & {
   projects?: () => Promise<ProjectIdentities>
   audit?: CatalogAudit
   publishCard?: PublishResourceViewCard
-}
-
-export function resourceViewFailure(error: unknown): ResourceViewUnavailable {
-  if (error instanceof Error && error.message === 'storage_unavailable') {
-    return { status: 'unavailable', reason: 'storage_unavailable' }
-  }
-  throw error
 }
 
 /** What an agent may not use, in its own words. It never says whether anything else exists. */

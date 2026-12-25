@@ -5,8 +5,8 @@ import type {
   OpenedResourceView,
   ResourceViewChangeAnswer,
   ResourceViewDecisionAnswer,
-  ResourceViewEntries,
   ResourceViewEntry,
+  ResourceViewListAnswer,
   ResourceViewOpenAnswer
 } from './resource-view-review'
 
@@ -53,7 +53,7 @@ export function followHost<Answer>(
 }
 
 /** Loose, because a newer host can say more than this app knows. */
-const entries: z.ZodType<ResourceViewEntries> = z.object({
+const entries = z.object({
   projectKey: z.string(),
   views: z.array(
     z.object({
@@ -118,6 +118,7 @@ const unavailable = z.object({
   status: z.literal('unavailable'),
   reason: z.enum(['missing', 'storage_unavailable'])
 })
+const listAnswer: z.ZodType<ResourceViewListAnswer> = z.union([entries, unavailable])
 const openAnswer: z.ZodType<ResourceViewOpenAnswer> = z.union([opened, unavailable])
 
 const refusedFor = <const Reasons extends readonly [string, ...string[]]>(reasons: Reasons) =>
@@ -156,7 +157,7 @@ async function ask<Answer>(
 }
 
 export const listResourceViews = (port: ResourceViewPort, place: ResourceViewPlace) =>
-  ask(port, () => port.list(place), entries)
+  ask(port, () => port.list(place), listAnswer)
 
 export const openResourceView = (
   port: ResourceViewPort,

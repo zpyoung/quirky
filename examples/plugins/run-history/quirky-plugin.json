@@ -24,6 +24,7 @@
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "requests:send" },
+    { "kind": "requests:verify" },
     { "kind": "liveResources:read" },
     { "kind": "resourceViews:propose" },
     { "kind": "toolSource:read" },
@@ -53,8 +54,7 @@
       { "id": "panel.follow", "title": "Follow a pipeline run in panel" },
       { "id": "panel.stages", "title": "Read changed stages in panel" },
       { "id": "panel.unfollow", "title": "Stop following a pipeline run in panel" },
-      { "id": "tools.dispatch", "title": "Run History tools" },
-      { "id": "provide.captures.resolve", "title": "Find a saved view" }
+      { "id": "tools.dispatch", "title": "Run History tools" }
     ],
     "panelCommands": [
       { "id": "history.projects", "access": "projects" },

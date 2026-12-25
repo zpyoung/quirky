@@ -1,11 +1,13 @@
 import type { ResourceViewDisplay } from '../../packages/plugin-sdk/resource-view-composition'
-import type { ResourceViewSourceReading } from '../../packages/plugin-sdk/resource-views'
+import type {
+  ResourceViewSourceReading,
+  ResourceViewUnavailable
+} from '../../packages/plugin-sdk/resource-views'
 import type { ResourceViewRow, ResourceViewTrouble } from './resource-view-client'
 import type {
   OpenedResourceView,
   ResourceViewChangeAnswer,
-  ResourceViewDecisionAnswer,
-  ResourceViewOpenAnswer
+  ResourceViewDecisionAnswer
 } from './resource-view-review'
 
 type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string
@@ -19,7 +21,11 @@ export const resourceViewWords = (t: Translate): ResourceViewDisplay['words'] =>
     t('components.pluginTab.resourceView.value.hiddenRows', 'Rows not shown: {{count}}', { count })
 })
 
-export function describeViewTrouble({ reason }: ResourceViewTrouble, t: Translate): string {
+/** Why there is nothing to show. */
+export function describeViewTrouble(
+  { reason }: ResourceViewTrouble | ResourceViewUnavailable,
+  t: Translate
+): string {
   switch (reason) {
     case 'unsupported_host':
       return t(
@@ -36,20 +42,14 @@ export function describeViewTrouble({ reason }: ResourceViewTrouble, t: Translat
         'components.pluginTab.resourceView.trouble.unreachable',
         'Can’t check this with the computer right now, so nothing is shown.'
       )
-  }
-}
-
-/** Why there is no view to show. */
-export function describeUnavailableView(
-  { reason }: Extract<ResourceViewOpenAnswer, { status: 'unavailable' }>,
-  t: Translate
-): string {
-  return reason === 'missing'
-    ? t(
+    case 'missing':
+      return t(
         'components.pluginTab.resourceView.unavailable.missing',
         'This view isn’t available any more. It was removed, declined or never saved.'
       )
-    : storageTrouble(t)
+    case 'storage_unavailable':
+      return storageTrouble(t)
+  }
 }
 
 const storageTrouble = (t: Translate) =>

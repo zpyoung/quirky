@@ -149,13 +149,21 @@ export function liveResourceHost({
   const hooks: {
     answer: (request: ResourceProviderRequest) => unknown
     derive: (request: ResourceDerivationRequest) => unknown
+    /** Answers what one plugin asks of another. */
+    provide: (input: unknown, invocation: unknown) => unknown
   } = {
     answer: (request) => source.answer(request),
     derive: () => {
       throw new Error('nothing derived')
+    },
+    provide: () => {
+      throw new Error('nothing provided')
     }
   }
   const invokeCommand: PluginWorkerHandle['invokeCommand'] = async (command, input, invocation) => {
+    if (command.startsWith('provide.')) {
+      return hooks.provide(input, invocation)
+    }
     if (typeof input === 'object' && input !== null && 'sources' in input) {
       const request = readDerivationRequest(input)
       derivations.push({ request, invocation })

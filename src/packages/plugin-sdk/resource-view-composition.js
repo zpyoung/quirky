@@ -63,7 +63,7 @@ export function composeResourceView({ definition, sources, isSample }, display) 
   const { words, locale } = display
   const records = new Map(sources.map(({ id, records: held }) => [id, held]))
 
-  const textIn = (record, { field, format, currency }) => {
+  const textIn = (record, { field, format = 'text', currency }) => {
     if (isSample) {
       return format === 'text'
         ? words.sample

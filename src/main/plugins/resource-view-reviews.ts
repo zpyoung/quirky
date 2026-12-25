@@ -4,8 +4,8 @@ import type {
   OpenedResourceView,
   ResourceViewChangeAnswer,
   ResourceViewDecisionAnswer,
-  ResourceViewEntries,
   ResourceViewEntry,
+  ResourceViewListAnswer,
   ResourceViewOpenAnswer
 } from '../../shared/plugins/resource-view-review'
 import type {
@@ -26,6 +26,7 @@ import {
 import {
   currentRevision,
   RESOURCE_VIEW_STORE_LIMITS,
+  resourceViewFailure,
   type ResourceViewStore,
   type StoredResourceView
 } from './resource-view-store'
@@ -69,9 +70,12 @@ export class ResourceViewReviews {
     private readonly ports: ResourceViewPorts
   ) {}
 
-  async list(owner: ResourceViewOwner, target: ProjectTarget): Promise<ResourceViewEntries> {
+  async list(owner: ResourceViewOwner, target: ProjectTarget): Promise<ResourceViewListAnswer> {
     const projectKey = await this.projectOf(target)
-    const saved = await this.store.list(projectKey)
+    const saved = await this.store.list(projectKey).catch(resourceViewFailure)
+    if ('status' in saved) {
+      return saved
+    }
     const waiting = new Map(this.drafts.of(projectKey).map((draft) => [draft.viewId, draft]))
     const isSaved = new Set(saved.map(({ viewId }) => viewId))
     const entries: ResourceViewEntry[] = [
@@ -124,7 +128,10 @@ export class ResourceViewReviews {
     const projectKey = await this.projectOf(target)
     const held = proposal
       ? this.drafts.find(projectKey, viewId)
-      : await this.store.find(projectKey, viewId)
+      : await this.store.find(projectKey, viewId).catch(resourceViewFailure)
+    if (held && 'status' in held) {
+      return held
+    }
     if (!held || !this.mayReview(owner, held.pluginKey, projectKey)) {
       return { status: 'unavailable', reason: 'missing' }
     }

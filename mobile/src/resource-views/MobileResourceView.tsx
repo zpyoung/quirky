@@ -11,7 +11,6 @@ import {
 } from '../../../src/shared/plugins/resource-view-client'
 import type { OpenedResourceView } from '../../../src/shared/plugins/resource-view-review'
 import {
-  describeUnavailableView,
   describeViewDecision,
   describeViewSources,
   describeViewStatus,
@@ -83,11 +82,9 @@ export function MobileResourceView({
   const notice =
     answer === null
       ? t('components.pluginTab.resourceView.loading', 'Opening the view…')
-      : answer.status === 'trouble'
-        ? describeViewTrouble(answer, t)
-        : answer.status === 'unavailable'
-          ? describeUnavailableView(answer, t)
-          : describeViewStatus(answer, t)
+      : answer.status === 'open'
+        ? describeViewStatus(answer, t)
+        : describeViewTrouble(answer, t)
   return (
     <>
       {failure ? <Text style={styles.text}>{failure}</Text> : null}

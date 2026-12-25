@@ -28,6 +28,7 @@ export type ResourceViewReview = {
   revises: number | null
   expiresAt: number
 }
+export type ResourceViewListAnswer = ResourceViewEntries | ResourceViewUnavailable
 export type OpenedResourceView = ResourceViewReading & {
   pluginKey: string
   pluginName: string

@@ -17,7 +17,7 @@ const runtime = vi.hoisted(() => ({
 }))
 vi.mock('@/runtime/use-worktree-runtime-target', () => {
   const target = { kind: 'environment', environmentId: 'env-1' }
-  return { useWorktreeRuntimeTarget: () => target }
+  return { useWorktreeProjectTarget: () => target }
 })
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeRpcClientModule>()),

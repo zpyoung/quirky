@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runAgentTool } from '../../../examples/plugins/run-history/src/agent-tools'
+import { resolveViewReference } from '../../../examples/plugins/run-history/src/saved-view-references'
 import {
   PROJECT,
   RUN,
@@ -132,6 +133,12 @@ async function saved(): Promise<string> {
   return viewId
 }
 
+const pluginCaller = z.object({
+  kind: z.literal('plugin'),
+  subject: z.string(),
+  authority: z.string(),
+  projectKeys: z.array(z.string())
+})
 const kept = () => readFile(join(directory, 'resource-views.json'), 'utf8')
 /** Everything that a person would read. */
 const shown = (view: ResourceViewReading) =>
@@ -260,7 +267,7 @@ describe('what an agent may not do', () => {
         problems: [{ path: 'sources.0', message: 'is not a resource that this task may use' }]
       }
     })
-    expect((await reviews().list(owner, here)).views).toEqual([])
+    expect(await reviews().list(owner, here)).toMatchObject({ views: [] })
   })
 
   it('refuses a field that was withdrawn, code and another project', async () => {
@@ -283,6 +290,16 @@ describe('what an agent may not do', () => {
       await expect(history.call(method, here, AGENT)).rejects.toThrow()
     }
   )
+})
+
+it('says that views can’t be read, and leaves their file alone', async () => {
+  await writeFile(join(directory, 'resource-views.json'), 'cut off')
+  const unreadable = { status: 'unavailable', reason: 'storage_unavailable' }
+  expect(await reviews().list(owner, here)).toEqual(unreadable)
+  expect(await reviews().open(owner, here, { viewId: 'view_1', proposal: false })).toEqual(
+    unreadable
+  )
+  expect(await kept()).toBe('cut off')
 })
 
 describe('a review that no longer fits', () => {
@@ -328,12 +345,12 @@ describe('a review that no longer fits', () => {
       kind: 'paired',
       device: { deviceId: 'tablet', credentialRevision: 1, isCurrent: () => true }
     }
-    expect((await reviews().list(other, here)).views).toEqual([])
+    expect(await reviews().list(other, here)).toMatchObject({ views: [] })
     expect(await reviews().open(other, here, { viewId, proposal: true })).toMatchObject({
       reason: 'missing'
     })
     vi.setSystemTime(STARTED_AT + 24 * 60 * 60_000)
-    expect((await reviews().list(owner, here)).views).toEqual([])
+    expect(await reviews().list(owner, here)).toMatchObject({ views: [] })
     expect(closed).toEqual([viewId])
   })
 })
@@ -342,8 +359,10 @@ describe('a view that another plugin pinned', () => {
   const homeManifest = {
     ...readerManifest('project-resources'),
     publisher: 'quirky',
-    requires: { ...readerManifest().requires, resourceViews: 1 },
+    requires: { ...readerManifest().requires, resourceViews: 1, requests: 1 },
+    capabilities: [...readerManifest().capabilities, { kind: 'requests:send' }],
     contributes: {
+      requests: [{ pluginKey: HISTORY, name: 'captures.resolve', version: 1 }],
       liveResourceReads: ['run-delivery', 'run-status', 'run-cost', 'run-verification'].map(
         (type) => ({ pluginKey: PIPELINES, type, schemas: [1] })
       )
@@ -388,6 +407,45 @@ describe('a view that another plugin pinned', () => {
 
     await reviews().change(owner, here, { viewId: waiting, revision: 1 })
     expect(await openPin(home, reference)).toEqual(PINNED_VIEW.removed)
+  })
+
+  it('names a saved view for the plugin that pinned it', async () => {
+    const home = live.host.install(homeManifest, [PROJECT])
+    live.host.hooks.provide = (input, invocation) => {
+      const caller = pluginCaller.parse(invocation)
+      return resolveViewReference(
+        {
+          invocation: caller,
+          requests: {
+            verify: async (query) => z.boolean().parse(await history.call('requests.verify', query))
+          },
+          resourceViews: {
+            list: async (params) =>
+              listed.result.parse(await history.call(listed.name, params, caller))
+          }
+        },
+        input
+      )
+    }
+    const viewId = await saved()
+    const resolve = () =>
+      home.call(
+        'requests.send',
+        {
+          pluginKey: HISTORY,
+          name: 'captures.resolve',
+          version: 1,
+          projectKey: PROJECT,
+          input: { type: 'view', id: viewId }
+        },
+        DESKTOP
+      )
+    expect(await resolve()).toEqual({
+      available: true,
+      result: { state: 'found', title: definition.title, revision: '1' }
+    })
+    await reviews().change(owner, here, { viewId, revision: 1 })
+    expect(await resolve()).toEqual({ available: true, result: { state: 'missing' } })
   })
 
   it('answers a plugin that the view is not shared with as if there were none', async () => {

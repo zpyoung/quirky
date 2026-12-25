@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { SavedViewsMenuItem } from '@/components/resource-view/SavedViewsMenuItem'
-import { useWorktreeRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
+import { useWorktreeProjectTarget } from '@/runtime/use-worktree-runtime-target'
 import { useAppStore } from '@/store'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
 import { PLUGIN_RUNTIME_PANELS_CAPABILITY } from '../../../../shared/host-runtime-capabilities'
@@ -22,7 +22,7 @@ export function RuntimePluginTabMenu({
   worktreeId: string
   groupId?: string
 }) {
-  const target = useWorktreeRuntimeTarget(worktreeId)
+  const target = useWorktreeProjectTarget(worktreeId)
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const openModal = useAppStore((state) => state.openModal)
   const [loaded, setLoaded] = useState<{ id: string; panels: RuntimePluginPanel[] } | null>(null)

@@ -10,7 +10,6 @@ import type {
   ResourceViewReview
 } from '../../../../shared/plugins/resource-view-review'
 import {
-  describeUnavailableView,
   describeViewDecision,
   describeViewSources,
   describeViewStatus,
@@ -55,11 +54,9 @@ export function ResourceViewPanel({
   const notice =
     answer === null
       ? translate('components.pluginTab.resourceView.loading', 'Opening the view…')
-      : answer.status === 'trouble'
-        ? describeViewTrouble(answer, translate)
-        : answer.status === 'unavailable'
-          ? describeUnavailableView(answer, translate)
-          : describeViewStatus(answer, translate)
+      : answer.status === 'open'
+        ? describeViewStatus(answer, translate)
+        : describeViewTrouble(answer, translate)
   return (
     <div className="flex min-w-0 flex-col gap-3" data-resource-view={shown.viewId}>
       <div role="status" className="text-xs text-muted-foreground">

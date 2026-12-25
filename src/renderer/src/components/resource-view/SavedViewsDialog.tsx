@@ -3,7 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import { useWorktreeRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
+import { useWorktreeProjectTarget } from '@/runtime/use-worktree-runtime-target'
 import { useAppStore } from '@/store'
 import {
   changeResourceView,
@@ -25,7 +25,7 @@ export default function SavedViewsDialog(): React.JSX.Element | null {
   const modalData = useAppStore((state) => state.modalData)
   const closeModal = useAppStore((state) => state.closeModal)
   const workspace = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : null
-  const target = useWorktreeRuntimeTarget(workspace)
+  const target = useWorktreeProjectTarget(workspace)
   if (!workspace || !target) {
     return null
   }

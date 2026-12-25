@@ -17,7 +17,11 @@ export function resourceViewPort(target: RuntimeClientTarget): ResourceViewPort 
   return {
     capabilities: async () => {
       if (target.kind === 'local') {
-        return (await ensureLocalRuntimeCapabilities()) ?? []
+        const known = await ensureLocalRuntimeCapabilities()
+        if (!known) {
+          throw new Error('This app did not say what it supports.')
+        }
+        return known
       }
       return (await runtimeEnvironmentSupportsCapability(
         target.environmentId,

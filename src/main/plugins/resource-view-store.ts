@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { readResourceAddress } from '../../packages/plugin-sdk/live-resources'
 import type { ResourceAddress } from '../../packages/plugin-sdk/live-resources'
+import type { ResourceViewUnavailable } from '../../packages/plugin-sdk/resource-views'
 import { projectScope } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-tab-key'
 import { resourceViewDefinition } from '../../shared/plugins/resource-view-definition'
@@ -41,6 +42,14 @@ const storeFile = z.strictObject({
   version: z.literal(1),
   views: z.array(storedView).max(RESOURCE_VIEW_STORE_LIMITS.views)
 })
+
+/** Settles an unreadable file as an answer. Anything else is still thrown. */
+export function resourceViewFailure(error: unknown): ResourceViewUnavailable {
+  if (error instanceof Error && error.message === 'storage_unavailable') {
+    return { status: 'unavailable', reason: 'storage_unavailable' }
+  }
+  throw error
+}
 
 export function currentRevision({ revisions }: StoredResourceView): ResourceViewRevision {
   const latest = revisions.at(-1)
