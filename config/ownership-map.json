@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "ae28a1d1b2abd1f6e597d1e813e8ed695a522aac",
+  "sourceRevision": "b6a2954642764637aca076eb63850160f83a489d",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,7 +68,7 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "c127f0f185f1e186c9385cd12e71d8881abb1f0b1550d82db5e32ec31c98ccc7"
+            "digest": "12b9adb5cebef2f9267af1a241dfca901c7c8689fe77a3ed2fb3d70d23c8ff1d"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
@@ -137,7 +137,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "16f845fd542629d6be24b85d74a2aa781bfe9c888f1890f5fa304e422bc9b97d"
+            "digest": "7e5d8fe8985df6c24560606886ce4b01ca5b00621ec9b3fe69232db13468ddf7"
           }
         ],
         "provider": {
@@ -260,11 +260,16 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
         "modules": [
+          {
+            "path": "plugins/pipelines/src/engine/stage-advance.ts",
+            "declares": ["advanceCurrentStage"],
+            "digest": "86054f4b85d0478db22ffa55339aece8c20d48bda55a8684e94181a5a3429ac9"
+          },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
             "declares": [
@@ -272,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "d218db7bf885f195cfb2ff3be9a6d0982b1d71ba02ba5c79e8511aaed025db17"
+            "digest": "6815db573bafa32f0cc9490e4936ae490bbdc28a3943ce6fa24d207c89d7ce3d"
           }
         ],
         "provider": {
