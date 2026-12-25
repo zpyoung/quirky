@@ -32,7 +32,7 @@ type Denominators = Pick<
 
 export type ProposalSummary = Pick<
   Proposal,
-  'id' | 'title' | 'status' | 'cohort' | 'pattern' | 'spendLimitMicros' | 'createdAt'
+  'id' | 'title' | 'status' | 'proposer' | 'cohort' | 'pattern' | 'spendLimitMicros' | 'createdAt'
 > & {
   revision: number
   updatedAt: number
@@ -92,11 +92,13 @@ export function listProposals(
         return []
       }
       const { proposal, revision, updatedAt } = stored
-      const { title, status, cohort, pattern, spendLimitMicros, createdAt, change } = proposal
+      const { title, status, proposer, cohort, pattern, spendLimitMicros, createdAt, change } =
+        proposal
       return {
         id,
         title,
         status,
+        proposer,
         cohort,
         pattern,
         spendLimitMicros,

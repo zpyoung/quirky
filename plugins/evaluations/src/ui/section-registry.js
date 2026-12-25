@@ -1,9 +1,11 @@
 import { datasetsPanel } from './datasets-panel.js'
 import { experimentsPanel } from './experiments-panel.js'
+import { improvementsPanel } from './improvements-panel.js'
 import { outcomesPanel } from './outcomes-panel.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import experimentTexts from './translations-experiments.json'
 import frontierTexts from './translations-frontier.json'
+import improvementTexts from './translations-improvements.json'
 import outcomeTexts from './translations-outcomes.json'
 import reasonTexts from './translations-reasons.json'
 import verificationTexts from './translations-verification.json'
@@ -31,6 +33,11 @@ export const SECTIONS = [
     // Place for the texts of searches, which open inside this tab.
     texts: [experimentTexts],
     panel: experimentsPanel
+  },
+  {
+    id: 'improvements',
+    nameKey: 'improvements.tab',
+    texts: [improvementTexts],
+    panel: improvementsPanel
   }
-  // Place for the tab "Improvements", with findings and proposals.
 ]

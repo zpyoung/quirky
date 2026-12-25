@@ -127,10 +127,12 @@ export function stageMayBeTruncated(stage: ProviderStage): boolean {
 }
 
 /** v1 names who settled a decision but not whether that was a person or a coordinator agent. */
-export function countInterventions(stages: readonly ProviderStage[]): number {
+export function interventionsIn(
+  stages: readonly ProviderStage[]
+): ProviderStage['decisions'][number][] {
   return stages
     .flatMap((stage) => stage.decisions)
-    .filter((decision) => decision.state === 'settled' && decision.by !== 'system').length
+    .filter((decision) => decision.state === 'settled' && decision.by !== 'system')
 }
 
 export class ObservationPaused extends Error {}
@@ -335,7 +337,7 @@ export class RunObservations {
             run.revision,
             run.revision,
             detail.truncated || stages.some(stageMayBeTruncated) ? 1 : 0,
-            countInterventions(stages),
+            interventionsIn(stages).length,
             projectKey,
             run.runId
           )

@@ -20,7 +20,7 @@ export const CLEAN_CONTROLS_PASS = 'clean-controls-pass'
 const CHECK_PREFIX = 'check:'
 
 /** All that Quirky can learn about an attempt that someone else ran. */
-const MEASURABLE = {
+export const MEASURABLE = {
   'hidden-tests-passed': {
     unit: 'share',
     direction: 'maximize',
@@ -30,6 +30,12 @@ const MEASURABLE = {
   cost: { unit: COST_UNIT, direction: 'minimize', category: 'cost', range: null },
   time: { unit: 'ms', direction: 'minimize', category: 'latency', range: null }
 } as const satisfies Record<string, Omit<EvaluationMetric, 'id' | 'tolerance' | 'limit'>>
+
+export const HIDDEN_TEST_SCORING: RevisionRef = {
+  id: 'hidden-tests',
+  revision: 1,
+  digest: canonicalDigest('scoring', ['hidden-tests', 1])
+}
 
 /** The agents have already run, so ending early for a limit would only throw results away. */
 const NO_LIMIT = 1_000_000_000_000_000
@@ -245,11 +251,7 @@ export function experimentDraft(
       cohort,
       dataset,
       partition: plan.purpose === 'search' ? 'development' : 'validation',
-      scoring: {
-        id: 'hidden-tests',
-        revision: 1,
-        digest: canonicalDigest('scoring', ['hidden-tests', 1])
-      },
+      scoring: HIDDEN_TEST_SCORING,
       environment: statedCondition('environment', plan.environment),
       providers: statedCondition('providers', plan.providers),
       resourceLimits: null

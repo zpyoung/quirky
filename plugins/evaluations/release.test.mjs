@@ -36,7 +36,8 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'projects:read',
     'pullRequests:read',
     'requests:send',
-    'secrets'
+    'secrets',
+    'toolSource:read'
   ])
 
   // Tests go on by themselves only when the job and its command are both in the packed manifest.

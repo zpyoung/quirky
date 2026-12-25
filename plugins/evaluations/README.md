@@ -38,7 +38,7 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
    Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
    `runs.evidence` and `artifacts.get`. Delivery outcomes also read `runs.snapshot` and
    `runs.evidence`, and `lookup` of [Issues](../issues/README.md). Showing the text of a finding uses
-   `artifacts.get`.
+   `artifacts.get`. Drafting a change reads `definitions.get`.
 4. Open **Evaluations** from Settings.
 
 On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
@@ -546,6 +546,37 @@ The full format is [`src/experiments/recorded-plan.ts`](src/experiments/recorded
   `fresh` or `adaptive`. They may differ in nothing else. Set `maximumRepairs` too, and make
   `hidden-tests-passed` the primary metric.
 
+## Improvements
+
+**Improvements** looks for problems that keep coming back in finished work, and lets you try a change.
+It needs a success rule under Outcomes.
+
+| Pattern                                  | Counts when                                        |
+| ---------------------------------------- | -------------------------------------------------- |
+| The same check fails again               | One check or reviewer failed in more than one turn |
+| The work was started again               | An issue needed another run                        |
+| Delivered without another agent's review | Nothing shows a review before the first delivery   |
+| A person had to step in                  | A person made a decision in the run                |
+
+A pattern is **confirmed** only when issues with it failed more often than others by more than chance,
+with at least 10 independent issues on each side and the same kind of task, risk and pipeline version.
+What nobody recorded counts as unknown. Nothing records yet which issues are related, so they count as
+one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is a link, not a cause.
+
+- **Look for patterns** reads what is stored and costs nothing. **Look every week** is off until you
+  turn it on, and looks once at each week, over the last 12.
+- **Draft a change** works for confirmed patterns. It writes a fixed draft from Quirky, so you can
+  approve it: whoever drafts can't approve.
+- Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
+  of them submits, approves, starts, dismisses or offers a change, and none tells what a person decided.
+  Only an agent that Quirky started and can identify may draft.
+- You approve an amount, and only at the desktop app. If the draft or the pipeline changed since you
+  read it, the approval is refused.
+- **No search and no test of a change can be started from here yet**, so a draft can only be read or
+  dismissed. Exact changes are refused for the same reason.
+
+A paired phone or another computer sees only how many there are.
+
 ## Stored data
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
@@ -606,6 +637,15 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   code has one in every language of `translations-reasons.json`. A section can keep the texts of its
   own codes in its own file and check them with `src/ui/reason-codes.fixture.ts`. A text has one home:
   one that two sections need goes into `translations-reasons.json`.
+
+### Improvements
+
+- `src/proposals/observation-source.ts` turns stored outcomes and checks into observations, and
+  `pattern-detectors.ts` holds the patterns. A new one also needs a name in
+  `translations-improvements.json` and a template in `change-idea.ts`.
+- `AuthorizedWork` in `proposal-work.ts` carries out what a person authorized. `NO_WORK` refuses all of
+  it. To connect a search, pass another one to `improvementSection` in `src/section-commands.ts`. A
+  request is saved before it is sent, so a lost answer is looked up under the same ID.
 
 ### Experiments
 
