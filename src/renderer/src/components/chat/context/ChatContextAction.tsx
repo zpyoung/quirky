@@ -110,7 +110,7 @@ export function ChatContextAction({
           title={translate('components.chat.context.open', 'Pin context and see what was sent')}
         >
           <Pin aria-hidden="true" />
-          <span className="sr-only @2xl/header:not-sr-only">
+          <span className="sr-only @4xl/header:not-sr-only">
             {translate('components.chat.context.button', 'Context')}
           </span>
         </Button>

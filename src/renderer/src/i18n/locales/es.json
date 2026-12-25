@@ -20087,7 +20087,7 @@
       },
       "freshStart": {
         "description": "Un chat nuevo sigue con tu petición. Su agente recibe lo que aparece aquí y nada de lo que escribió el agente de este chat. Tus archivos y este chat quedan como están.",
-        "working": "El agente sigue trabajando. Empezar de cero lo detiene.",
+        "working": "Aún hay trabajo en curso en este chat. Empezar de cero lo detiene todo.",
         "kept": "Se lleva al chat nuevo",
         "left": "Se queda en este chat",
         "costUnknown": "Quirky no puede saber cuánto ha costado esta petición, así que el chat nuevo no tiene ninguna corrección automática.",

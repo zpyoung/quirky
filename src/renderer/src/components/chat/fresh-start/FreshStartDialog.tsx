@@ -84,11 +84,11 @@ function Preview({ preview }: { preview: ShownFreshStart }): React.JSX.Element {
         <p>
           {translate(
             'components.chat.freshStart.working',
-            'The agent is still working. Starting fresh stops it.'
+            'Work is still going on in this chat. Starting fresh stops all of it.'
           )}
         </p>
       ) : null}
-      <div className="flex max-h-72 flex-col gap-3 overflow-y-auto scrollbar-sleek">
+      <div className="flex max-h-[clamp(6rem,calc(100vh-29rem),18rem)] flex-col gap-3 overflow-y-auto text-left scrollbar-sleek">
         <h3 className="text-xs font-medium text-foreground">
           {translate('components.chat.freshStart.kept', 'Carried over')}
         </h3>
@@ -158,6 +158,7 @@ export function FreshStartDialog({
   return (
     <Dialog open onOpenChange={(next) => !next && !isStarting && flow.close()}>
       <DialogContent
+        scrollable
         showCloseButton={false}
         // The dialog has no trigger element to hand the focus back to.
         onCloseAutoFocus={(event) => {

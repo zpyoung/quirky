@@ -20220,7 +20220,7 @@
       },
       "freshStart": {
         "description": "Une nouvelle discussion poursuit votre demande. Son agent reçoit ce qui figure ici et rien de ce que l’agent de cette discussion a écrit. Vos fichiers et cette discussion restent tels quels.",
-        "working": "L’agent travaille encore. Repartir de zéro l’arrête.",
+        "working": "Du travail est encore en cours dans cette discussion. Repartir de zéro arrête tout.",
         "kept": "Repris",
         "left": "Laissé dans cette discussion",
         "costUnknown": "Quirky ne peut pas déterminer le coût de cette demande : la nouvelle discussion n’a donc aucune correction automatique.",

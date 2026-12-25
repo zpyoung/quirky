@@ -83,16 +83,24 @@ function PeerCardHeader({
         aria-hidden="true"
         className={cn('size-2 shrink-0 rounded-full', PEER_SWATCH_CLASS[body.peer.color])}
       />
-      <span className={cn('shrink-0 font-medium', PEER_TEXT_CLASS[body.peer.color])}>
-        {body.peer.name}
-      </span>
-      <span className="shrink-0 text-muted-foreground">{askedBy}</span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            className={cn('min-w-0 truncate font-medium', PEER_TEXT_CLASS[body.peer.color])}
+          >
+            {body.peer.name}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{body.peer.name}</TooltipContent>
+      </Tooltip>
+      <span className="min-w-0 shrink-[9999] truncate text-muted-foreground">{askedBy}</span>
       <Tooltip>
         <TooltipTrigger asChild>
           <span
             tabIndex={0}
             data-peer-provenance
-            className="min-w-0 truncate font-mono text-muted-foreground"
+            className="min-w-8 shrink-[9999] truncate font-mono text-muted-foreground"
           >
             {`${body.peer.agent}/${shortModelName(body.peer.model)}`}
           </span>

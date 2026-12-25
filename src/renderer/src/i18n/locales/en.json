@@ -22383,7 +22383,7 @@
       },
       "freshStart": {
         "description": "A new chat goes on with your request. Its agent gets what is listed here and nothing this chat’s agent wrote. Your files and this chat stay as they are.",
-        "working": "The agent is still working. Starting fresh stops it.",
+        "working": "Work is still going on in this chat. Starting fresh stops all of it.",
         "kept": "Carried over",
         "left": "Left behind in this chat",
         "costUnknown": "Quirky can’t tell what this request has cost, so the new chat gets no automatic correction.",

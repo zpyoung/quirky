@@ -114,7 +114,9 @@ test('a delegated task shows its state and cost, stops, and ends with a chat sta
       await expect(button(cardOf(second, NEVER_ENDS), 'Stop')).toBeVisible()
       await button(chat, 'Start fresh').click()
       const dialog = page.getByRole('dialog', { name: 'Start this request fresh?', exact: true })
-      await expect(dialog).toContainText('The agent is still working. Starting fresh stops it.')
+      await expect(dialog).toContainText(
+        'Work is still going on in this chat. Starting fresh stops all of it.'
+      )
       await expect(dialog).toContainText('Answers of specialists: 3')
       await expect(dialog).not.toContainText(FOUND)
       await captureThemes(page, testInfo, 'delegation-fresh-start', dialog)

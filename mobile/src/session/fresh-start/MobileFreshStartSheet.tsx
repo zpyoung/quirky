@@ -79,7 +79,10 @@ function Preview({
       </Text>
       {isWorking ? (
         <Text style={styles.message}>
-          {t('session.freshStart.working', 'The agent is still working. Starting fresh stops it.')}
+          {t(
+            'session.freshStart.working',
+            'Work is still going on in this chat. Starting fresh stops all of it.'
+          )}
         </Text>
       ) : null}
       <Text style={styles.heading}>{t('session.freshStart.kept', 'Carried over')}</Text>

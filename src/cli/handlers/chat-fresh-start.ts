@@ -114,7 +114,9 @@ function previewLines(sessionId: string, preview: Shown): string {
             : `Automatic corrections left: ${corrections.remaining}`
         ]
       : []),
-    ...(preview.isWorking ? ['The agent is still working. Starting fresh stops it.'] : []),
+    ...(preview.isWorking
+      ? ['Work is still going on in this chat. Starting fresh stops all of it.']
+      : []),
     'Your files and this chat stay as they are. Start the new chat with:',
     `  quirky chat fresh-start ${sessionId} --preview ${preview.previewId} --yes`
   ].join('\n')

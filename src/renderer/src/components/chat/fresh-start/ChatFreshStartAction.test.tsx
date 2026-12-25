@@ -109,7 +109,7 @@ it('shows what is kept and left, and changes nothing when it is closed', async (
   expect(dialog).toHaveTextContent('Your requestFix the timeout.')
   expect(dialog).toHaveTextContent('The agent said this passedNot verifiedUnit tests')
   expect(dialog).toHaveTextContent('Agent messages: 4')
-  expect(dialog).toHaveTextContent('Starting fresh stops it.')
+  expect(dialog).toHaveTextContent('Starting fresh stops all of it.')
   expect(dialog).toHaveTextContent('Automatic corrections left for this request: 1.')
   fireEvent.click(button('Cancel'))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

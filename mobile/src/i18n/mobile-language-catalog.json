@@ -4438,11 +4438,11 @@
     "zh": "新聊天会继续你的请求。其智能体只会收到此处列出的内容，不会收到此聊天的智能体所写的任何内容。你的文件和此聊天保持不变。"
   },
   "session.freshStart.working": {
-    "es": "El agente sigue trabajando. Empezar de cero lo detiene.",
-    "fr": "L’agent travaille encore. Repartir de zéro l’arrête.",
-    "ja": "Agent はまだ作業中です。最初からやり直すと停止します。",
-    "ko": "에이전트가 아직 작업 중입니다. 새로 시작하면 중지됩니다.",
-    "zh": "智能体仍在工作。重新开始会将其停止。"
+    "es": "Aún hay trabajo en curso en este chat. Empezar de cero lo detiene todo.",
+    "fr": "Du travail est encore en cours dans cette discussion. Repartir de zéro arrête tout.",
+    "ja": "このチャットではまだ作業が続いています。最初からやり直すと、すべて停止します。",
+    "ko": "이 채팅에서 아직 작업이 진행 중입니다. 새로 시작하면 모두 중지됩니다.",
+    "zh": "此聊天中仍有工作在进行。重新开始会将其全部停止。"
   },
   "session.freshStart.kept": {
     "es": "Se lleva al chat nuevo",

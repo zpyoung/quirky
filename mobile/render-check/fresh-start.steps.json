@@ -7,7 +7,7 @@
     "tap": "Start fresh",
     "expect": [
       "Start this request fresh?",
-      "The agent is still working. Starting fresh stops it.",
+      "Work is still going on in this chat. Starting fresh stops all of it.",
       "Your request",
       "Show more"
     ],
