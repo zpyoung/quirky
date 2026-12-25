@@ -12,7 +12,6 @@ import {
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { BotRuntime } from './bot-runtime'
 import { deliverBotOccurrence } from './bot-delivery-occurrence'
-import { answersHeldByCap } from './bot-item-limits'
 
 export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
 const ASK_KEY_PREFIX = 'ask:'
@@ -246,12 +245,12 @@ export class BotAsks implements BotAskPort {
       if (answer === null || item.cappedAt === null) {
         return
       }
-      // read before this answer is recorded, so the bot isn't told "Resume" as an answer
-      const held = answersHeldByCap(store, item)
+      if (answer === 'Resume') {
+        await this.runtime.resumeAndWake(item.id, answer)
+        return
+      }
       store.addActivity(item.id, 'answered', answer)
-      await (answer === 'Resume'
-        ? this.runtime.resumeAndWake(item.id, held)
-        : this.runtime.cancelItem(item.id, 'Canceled at its cap'))
+      await this.runtime.cancelItem(item.id, 'Canceled at its cap')
       return
     }
     if (answer !== null) {

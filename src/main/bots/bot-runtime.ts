@@ -9,8 +9,7 @@ import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-m
 import { createTimeOrderedId } from '../time-ordered-id'
 import { PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
-import { answersHeldByCap, resumedItemText } from './bot-item-limits'
-import { reviewItemIsEnrolled } from './bot-review-chat-admission'
+import { resumeCappedItem } from './bot-item-resume'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 import type { BotWorkerLinks } from './bot-worker-launch'
 import { BotWorkflowChats } from './bot-workflow-chats'
@@ -246,31 +245,10 @@ export class BotRuntime extends BotWorkflowChats {
 
   /**
    * Clears an item's cap, withdraws its cap question and wakes the bot to carry on, with the
-   * answers you gave while it was paused.
+   * answers you gave while it was paused. `cardAnswer` is your choice on the cap's own card.
    */
-  async resumeAndWake(itemId: string, heldAnswers?: string[]): Promise<BotItem | null> {
-    const current = this.store.getItem(itemId)
-    if (
-      current?.reviewSource !== undefined &&
-      !reviewItemIsEnrolled(this.deps, this.store.getBot(current.botId), current)
-    ) {
-      return null
-    }
-    const resumed = this.resumeItem(itemId)
-    if (resumed === null) {
-      return null
-    }
-    this.deps.avatar.cancelAsks([itemId])
-    await this.deliver({
-      botId: resumed.botId,
-      kind: resumed.reviewSource === undefined ? 'home' : 'review',
-      title: resumed.title,
-      askedBy: 'owner',
-      itemId: resumed.id,
-      ...(resumed.chatId === null ? {} : { chatId: resumed.chatId }),
-      text: resumedItemText(resumed, heldAnswers ?? answersHeldByCap(this.store, current))
-    })
-    return resumed
+  resumeAndWake(itemId: string, cardAnswer?: string): Promise<BotItem | null> {
+    return resumeCappedItem(this, this.deps, itemId, cardAnswer)
   }
 
   /**
