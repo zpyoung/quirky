@@ -7,6 +7,11 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { runsGetResult } from '../../plugins/pipelines/src/contracts/pipelines-exports-v1'
+import { runsEvidenceResult } from '../../plugins/pipelines/src/contracts/pipelines-exports-v2'
+import {
+  rechecksReportResult,
+  runsRechecksResult
+} from '../../plugins/pipelines/src/contracts/pipelines-rechecks-v1'
 import plugin from '../../plugins/pipelines/src/worker'
 import { WorkstreamCoordination } from '../../plugins/workstreams/src/domain/workstream-coordination'
 import { WorkstreamDecisions } from '../../plugins/workstreams/src/domain/workstream-decisions'
@@ -169,6 +174,7 @@ async function setup() {
     return { available: true, result: z.record(z.string(), z.unknown()).parse(await answer()) }
   }
   const check = { exitCode: 0, stderr: '' }
+  const workspace = { head }
   // SAFETY: the usage reader asks the runtime only for its projects.
   const runtime = {
     listProjects: () => [{ id: 'shop', sourceRepoIds: ['web'] }]
@@ -183,7 +189,7 @@ async function setup() {
     consentFingerprint: 'consent',
     generation: 'current'
   }
-  // SAFETY: the worker commands exercised here use only these host capabilities.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the worker commands exercised here use only these host capabilities.
   const context = {
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
     profile: { directory: async () => ({ path: directory, generation: 'current' }) },
@@ -208,15 +214,15 @@ async function setup() {
         status: 'completed',
         timedOut: false,
         stdout: '',
-        headBefore: head,
-        headAfter: head,
+        headBefore: workspace.head,
+        headAfter: workspace.head,
         sourceChanged: false,
         durationMs: 5,
         ...check
       }),
       readState: async () => ({
         state: 'git',
-        headOid: head,
+        headOid: workspace.head,
         dirty: false,
         dirtyPaths: [],
         branch: 'feat/cart',
@@ -236,27 +242,29 @@ async function setup() {
       .object({ value: z.unknown() })
       .parse(await invoke('tools.dispatch', context, { method: 'call', projectKey, name, input }))
       .value
+  const provide = (name: string, input: Record<string, unknown>) =>
+    invoke(
+      name,
+      {
+        ...context,
+        invocation: { kind: 'plugin', subject: 'quirky.evaluations', projectKeys: [projectKey] }
+      },
+      input
+    )
   return {
     chats,
     reports,
     check,
+    workspace,
     call,
+    provide,
     lifecycle,
     command: (name: string, input: unknown) => invoke(name, context, input),
     act: (action: string, payload: Record<string, unknown>) =>
       invoke('panel.action', context, { projectKey, action, payload }),
     tick: () => invoke('job.tick', context, { lease: { jobId: 'tick', token: 'lease' } }),
     detail: async (runId: string) =>
-      runsGetResult.parse(
-        await invoke(
-          'provide.runs.get',
-          {
-            ...context,
-            invocation: { kind: 'plugin', subject: 'quirky.evaluations', projectKeys: [projectKey] }
-          },
-          { runId }
-        )
-      ),
+      runsGetResult.parse(await provide('provide.runs.get', { runId })),
     resolve: (input: unknown) =>
       invoke(
         'provide.captures.resolve',
@@ -453,6 +461,68 @@ it('replaces the agent after a failed check and says in the run what the new one
   expect(page()).toContain(
     'Attempt 1 · Advice: keep going (still exploring) · Not followed: low confidence'
   )
+})
+
+it('shows a check that ran again for a later stage, and the requirement its failure affects', async () => {
+  const f = await setup()
+  await savePipeline(f, 'ship', 'Ship', ['    required: true', '    recheck: {}'])
+  const { items } = z
+    .object({ items: z.array(z.object({ id: z.string(), digest: z.string() })) })
+    .parse(await f.provide('provide.definitions.list', {}))
+  const { reference } = z.object({ reference: z.object({ runId: z.string() }) }).parse(
+    await f.provide('provide.v2.runs.start', {
+      operationId: 'cart',
+      workspace: `worktree:${worktreeId}`,
+      brief: 'Fix the cart total',
+      tracker: { namespace: 'issues', id: 'SHOP-1' },
+      approval: { subject: 'owner', digest: '0'.repeat(64), expiresAt: Date.now() + 60_000 },
+      definition: {
+        id: 'ship',
+        revision: 2,
+        digest: items.find(({ id }) => id === 'ship')?.digest
+      },
+      requirements: {
+        source: 'heimdall',
+        id: 'cart',
+        revision: 'r3',
+        digest: '1'.repeat(64),
+        snapshot: { id: 'snap-3', digest: null },
+        criteria: [{ id: 'HEIM-REQ-1', stages: ['build'] }]
+      }
+    })
+  )
+  const { runId } = reference
+  await f.call('stage_advance', { runId, stageId: 'build' })
+  f.workspace.head = 'b'.repeat(40)
+  Object.assign(f.check, { exitCode: 1, stderr: 'FAIL cart.test.ts' })
+  expect(await f.call('stage_advance', { runId, stageId: 'polish' })).toMatchObject({
+    outcome: 'failed',
+    message: expect.stringContaining('This affects HEIM-REQ-1.')
+  })
+
+  const listed = runsRechecksResult.parse(await f.provide('provide.runs.rechecks', { runId }))
+  expect(listed).toMatchObject({ enabled: true, cursor: null })
+  expect(listed.records.map(({ record }) => record)).toEqual(['recheck', 'requirement', 'finding'])
+  expect(await f.call('runs_rechecks', { runId })).toEqual(listed)
+  const evidence = runsEvidenceResult.parse(
+    await f.provide('provide.v2.runs.evidence', { runId, record: 'check' })
+  )
+  expect(evidence.records.map(({ key }) => key)).toContain(
+    listed.records.flatMap((record) => (record.record === 'recheck' ? [record.checkKey] : []))[0]
+  )
+  rechecksReportResult.parse(await f.provide('provide.rechecks.report', {}))
+
+  openPipelinesPanel((name, input) => f.command(name, input))
+  const shown = (text: RegExp) =>
+    [...document.querySelectorAll('button')].find((node) => text.test(node.textContent ?? ''))
+  await vi.waitFor(() => expect(shown(/^Ship \(r2\)$/)).toBeTruthy())
+  shown(/^Run History$/)!.click()
+  shown(/^Ship · running/)!.click()
+  const page = () => document.getElementById('view-root')!.textContent
+  await vi.waitFor(() => expect(page()).toContain('HEIM-REQ-1 · not met'))
+  expect(page()).toContain('Build · passed · its check fails now')
+  expect(page()).toContain('aaaaaaaa → bbbbbbbb · failed · Why: input changed')
+  expect(page()).toContain('Checked again for Polish')
 })
 
 it('offers a run and what its finished stages wrote for saving, and opens them again', async () => {

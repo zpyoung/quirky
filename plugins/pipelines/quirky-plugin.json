@@ -354,6 +354,18 @@
         "consumers": ["quirky.evaluations"]
       },
       {
+        "name": "runs.rechecks",
+        "version": 1,
+        "handler": "provide.runs.rechecks",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "rechecks.report",
+        "version": 1,
+        "handler": "provide.rechecks.report",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
         "name": "artifacts.get",
         "version": 2,
         "handler": "provide.v2.artifacts.get",

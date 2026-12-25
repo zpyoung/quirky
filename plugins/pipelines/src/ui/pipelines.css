@@ -118,6 +118,29 @@
   font-size: 11px;
 }
 
+.run-recovery:empty {
+  display: none;
+}
+
+.run-recovery,
+.run-recovery-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.run-recovery p {
+  margin: 0;
+}
+
+.run-recovery-item {
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 .run-session {
   display: flex;
   flex-wrap: wrap;

@@ -37,6 +37,35 @@ export async function syncScopeEvents(
       deps.runs
     )
   }
+  await afterEarlierDelivery(projectKey, deadline, () =>
+    deliverScopeEvents(projectKey, deps, deadline)
+  )
+}
+
+// module-level because every command opens its own engine; two reading one page would apply it twice.
+const deliveries = new Map<string, Promise<void>>()
+
+async function afterEarlierDelivery(
+  projectKey: string,
+  deadline: number,
+  deliver: () => Promise<void>
+): Promise<void> {
+  let earlier = deliveries.get(projectKey)
+  while (earlier) {
+    const delivery = earlier
+    await withinScopeSyncDeadline(deadline, () => delivery.catch(() => undefined))
+    earlier = deliveries.get(projectKey)
+  }
+  const delivery = deliver().finally(() => deliveries.delete(projectKey))
+  deliveries.set(projectKey, delivery)
+  await delivery
+}
+
+async function deliverScopeEvents(
+  projectKey: string,
+  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
+  deadline: number
+): Promise<void> {
   const operationId = 'scope-events'
   const kind = 'scope.events.cursor'
   let cursor =

@@ -13,10 +13,16 @@ import { sendStageFiling } from './stage-decision-filing'
 import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
   applyStageProof,
+  holdsAfterCheck,
   markSeenCommits,
   observeStageProof,
   type StageObservations
 } from './stage-proof'
+import {
+  closeInterruptedRechecks,
+  evaluationAfterRechecks,
+  recheckAcceptedProof
+} from './stage-recheck'
 import { commitGateEvaluation } from './stage-transitions'
 
 export type StageAdvanceInput = {
@@ -27,15 +33,23 @@ export type StageAdvanceInput = {
   handoffNote?: string
   /** The handoff the reporting session was started with. */
   handoffId?: string
+  /** A person asks for this check, so the stage's agent never hears its result. */
+  askedByPerson?: true
 }
 
 export type StageAdvanceResult = {
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error' | 'stale-discarded'
   run: PipelineRunRecord | null
+  /** Why earlier proof keeps this stage from passing. */
+  message?: string
 }
 
 // module-level because every command builds its own engine; empty again after a worker restart.
 const runningChecks = new Set<string>()
+
+export function isStageCheckRunning(projectKey: string, runId: string): boolean {
+  return runningChecks.has(JSON.stringify([projectKey, runId]))
+}
 
 /** Reopens a stage whose check will never record a result, keeping which commits it saw. */
 function releaseGate(
@@ -63,12 +77,20 @@ function releaseGate(
 }
 
 /** An unconfirmed agent may be running, so moving on could leave two agents alive for one run. */
+export function isStageAgentUnproven(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stageId: string
+): boolean {
+  return run.oneOff !== null && unresolvedStageLaunch(runs, run, stageId) !== null
+}
+
 function requireConfirmedAgent(
   runs: PipelineRunStore,
   run: PipelineRunRecord,
   stageId: string
 ): void {
-  if (run.oneOff && unresolvedStageLaunch(runs, run, stageId)) {
+  if (isStageAgentUnproven(runs, run, stageId)) {
     throw new Error(
       'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
     )
@@ -108,8 +130,11 @@ export async function advanceCurrentStage(
     if (runningChecks.has(checkKey)) {
       throw new Error('stage_gate_in_progress')
     }
-    releaseGate(runs, initial, stage, deps.nowIso())
-    return advanceCurrentStage(deps, current()!, stage, input)
+    // the background job asks for an unconfirmed agent again only on an open stage. Any other stage
+    // stays cut off until its next check begins, so a failure before that hides nothing.
+    if (isStageAgentUnproven(runs, initial, stage.id)) {
+      releaseGate(runs, initial, stage, deps.nowIso())
+    }
   }
   requireConfirmedAgent(runs, initial, stage.id)
 
@@ -129,7 +154,7 @@ export async function advanceCurrentStage(
       : null
   const run = current()
   if (!run || run.status !== 'running' || run.revision !== initial.revision) {
-    if (run?.status === 'running' && run.stages[stage.id]?.status === 'checking-gate') {
+    if (run?.status === 'running' && runningChecks.has(checkKey)) {
       throw new Error('stage_gate_in_progress')
     }
     return { outcome: 'stale-discarded', run }
@@ -168,8 +193,15 @@ export async function advanceCurrentStage(
   if (testCommands) {
     state.testCommands = testCommands
   }
+  closeInterruptedRechecks(run, deps.nowIso())
   state.handoffNote = input.handoffNote ?? null
   state.status = 'checking-gate'
+  if (input.askedByPerson) {
+    const { sessions, attempts } = state
+    state.unreportedCheck = { at: deps.nowIso(), sessions: sessions.length, attempts }
+  } else {
+    delete state.unreportedCheck
+  }
   run.revision += 1
   run.updatedAt = deps.nowIso()
   runs.commitRun(run, preRevision)
@@ -184,36 +216,72 @@ export async function advanceCurrentStage(
   runningChecks.add(checkKey)
   let checking = true
   let seen: StageObservations | undefined
+  const isUnchanged = (latest: PipelineRunRecord): boolean => {
+    const latestStage = latest.stages[stage.id]
+    return (
+      latest.status === 'running' &&
+      latest.revision === origin.runRevision &&
+      latest.scopeEpoch === origin.scopeEpoch &&
+      latest.membershipRevision === origin.membershipRevision &&
+      latest.currentStageId === stage.id &&
+      latestStage?.status === 'checking-gate' &&
+      latestStage.attempts === origin.attempt &&
+      latestStage.round === origin.round
+    )
+  }
+  const hasSameScope = async (): Promise<boolean> => {
+    const now = await scope.get(projectKey, run.scopeId)
+    return (
+      now.found &&
+      now.snapshot.active &&
+      now.snapshot.lifecycleEpoch === origin.scopeEpoch &&
+      now.snapshot.membershipRevision === origin.membershipRevision
+    )
+  }
   try {
-    const { evaluation, outputs, observed } = await observeStageProof(
+    const checked = await observeStageProof(
       run,
       stage,
       fetched.snapshot.members,
       deps.gates,
       runs.replay.keepsContent(projectKey)
     )
+    const { outputs } = checked
+    let { evaluation, observed } = checked
     seen = observed
-    const postScope = await scope.get(projectKey, run.scopeId)
+    const rechecked = holdsAfterCheck(evaluation, observed)
+      ? await recheckAcceptedProof(
+          {
+            runs,
+            gates: deps.gates,
+            nowIso: deps.nowIso,
+            isCurrent: isUnchanged,
+            hasSameScope
+          },
+          run,
+          stage,
+          fetched.snapshot.members,
+          observed.after
+        )
+      : null
+    if (rechecked && rechecked !== 'late') {
+      observed = {
+        ...observed,
+        after: rechecked.after,
+        noted: [...observed.noted, observed.after]
+      }
+      seen = observed
+    }
+    const isSameScope = await hasSameScope()
     // no await from this read to the commit, so nothing can move the run in between.
     const latest = current()
-    const latestStage = latest?.stages[stage.id]
-    if (
-      !latest ||
-      latest.status !== 'running' ||
-      latest.revision !== origin.runRevision ||
-      latest.scopeEpoch !== origin.scopeEpoch ||
-      latest.membershipRevision !== origin.membershipRevision ||
-      latest.currentStageId !== stage.id ||
-      latestStage?.status !== 'checking-gate' ||
-      latestStage.attempts !== origin.attempt ||
-      latestStage.round !== origin.round ||
-      !postScope.found ||
-      !postScope.snapshot.active ||
-      postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
-      postScope.snapshot.membershipRevision !== origin.membershipRevision
-    ) {
+    if (rechecked === 'late' || !latest || !isSameScope || !isUnchanged(latest)) {
       releaseGate(runs, run, stage, deps.nowIso(), observed)
       return { outcome: 'stale-discarded', run: current() }
+    }
+    let message: string | null = null
+    if (rechecked) {
+      ;({ evaluation, message } = evaluationAfterRechecks(latest, stage, evaluation, rechecked))
     }
     const accepted = applyStageProof(
       latest,
@@ -221,12 +289,13 @@ export async function advanceCurrentStage(
       evaluation,
       observed,
       fetched.snapshot.members,
-      deps.nowIso()
+      deps.nowIso(),
+      rechecked ? [...rechecked.asks, ...rechecked.broken] : []
     )
     // the commit ends the check; a later advance of this run may start while this one still reports.
     checking = false
     runningChecks.delete(checkKey)
-    return await commitGateEvaluation({
+    const committed = await commitGateEvaluation({
       runs,
       scope,
       run: latest,
@@ -237,6 +306,7 @@ export async function advanceCurrentStage(
       nowIso: deps.nowIso(),
       refereeProvider: deps.refereeProvider
     })
+    return message ? { ...committed, message } : committed
   } catch (error) {
     if (checking) {
       try {

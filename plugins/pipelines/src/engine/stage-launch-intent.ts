@@ -7,9 +7,10 @@ import { z } from 'zod'
 import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import { modelFamilySchema } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
+import { attemptKey } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 import type { StoredEffect } from './effect-receipt-rows'
-import type { PipelineRunRecord } from './run-state'
+import type { GivenUpStart, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 
 export const STAGE_LAUNCH = 'stage.launch'
@@ -111,12 +112,17 @@ export function unresolvedStageLaunch(
 ): { status: string; intent: StageLaunchIntent | null } | null {
   const stage = run.definition.stages.find(({ id }) => id === stageId)
   const state = run.stages[stageId]
+  const key = { runId: run.runId, stageId }
   if (stage && stageUsesHandoffs(stage)) {
-    const { launch } = state?.startingHandoff ?? {}
+    const { launch, id } = state?.startingHandoff ?? {}
+    if (run.status !== 'running') {
+      // ending a run lets go of its launch, and leaves the receipt of an unanswered one.
+      const last = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, UNRESOLVED)
+      return last && attemptKey(run.runId, last.operationId) === id ? readableLaunch(last) : null
+    }
     const saved = launch ? runs.readEffect(run.projectKey, launch, STAGE_LAUNCH) : null
     return isUnresolvedLaunch(saved) ? readableLaunch(saved) : null
   }
-  const key = { runId: run.runId, stageId }
   const row = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, UNRESOLVED)
   if (!row || !state) {
     return null
@@ -131,6 +137,42 @@ export function unresolvedStageLaunch(
     return null
   }
   return readableLaunch(row)
+}
+
+/** What a given-up start asked for, while that can still be asked again and has no answer. */
+export function givenUpIntent(
+  runs: PipelineRunStore,
+  projectKey: string,
+  { launch }: GivenUpStart
+): StageLaunchIntent | null {
+  const saved = runs.readEffect(projectKey, launch, STAGE_LAUNCH)
+  return isUnresolvedLaunch(saved) ? readableLaunch(saved).intent : null
+}
+
+/** The given-up start that must be answered before this run starts another agent. */
+export function startHoldingNextAgent(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord
+): StageLaunchIntent | null {
+  for (const { givenUpStart } of Object.values(run.stages)) {
+    const intent =
+      givenUpStart && !givenUpStart.ownerTold
+        ? givenUpIntent(runs, run.projectKey, givenUpStart)
+        : null
+    if (intent) {
+      return intent
+    }
+  }
+  return null
+}
+
+/** Whether an agent this run asked for may be at work, although nobody heard that it started. */
+export function mayHaveUnheardAgent(runs: PipelineRunStore, run: PipelineRunRecord): boolean {
+  const { status, currentStageId } = run
+  return status === 'running'
+    ? (currentStageId !== null && unresolvedStageLaunch(runs, run, currentStageId) !== null) ||
+        startHoldingNextAgent(runs, run) !== null
+    : run.definition.stages.some(({ id }) => unresolvedStageLaunch(runs, run, id) !== null)
 }
 
 export function readableLaunch(row: StoredEffect): {

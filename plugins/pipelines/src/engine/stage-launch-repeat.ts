@@ -6,9 +6,8 @@ import { sentReportId, withReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { bindStageSession, recordAuthor, startedLaunch } from './stage-launch-binding'
 import {
-  isUnresolvedLaunch,
+  givenUpIntent,
   launchAuthor,
-  readableLaunch,
   STAGE_LAUNCH,
   unresolvedStageLaunch,
   type StageLaunchIntent
@@ -128,7 +127,7 @@ export async function settleGivenUpStarts(
     }
     const { launch, ownerTold } = givenUpStart
     const saved = deps.runs.readEffect(projectKey, launch, STAGE_LAUNCH)
-    const { intent } = isUnresolvedLaunch(saved) ? readableLaunch(saved) : { intent: null }
+    const intent = givenUpIntent(deps.runs, projectKey, givenUpStart)
     const copies = intent ? await checkLaunchCopies(deps, run, intent) : 'allowed'
     if (intent && copies === 'refused' && !ownerTold) {
       return askAboutRefusedCopies(deps, run, current, intent)

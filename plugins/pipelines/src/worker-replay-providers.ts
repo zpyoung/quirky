@@ -6,11 +6,14 @@ import {
   runsListParamsV2,
   runsSnapshotParams
 } from './contracts/pipelines-exports-v2'
+import { rechecksReportParams, runsRechecksParams } from './contracts/pipelines-rechecks-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { recheckPage } from './replay/recheck-records'
+import { recheckReport } from './replay/recheck-report'
 import { runDetailPageV2, runSnapshotV2, runSummaryV2 } from './replay/run-exports-v2'
 import type { OpenedPluginContext } from './worker-providers'
 
-/** Version 2 reads: whole run details, launch snapshots, evidence records and artifact bodies. */
+/** Reads for replay: whole run details, launch snapshots, evidence, artifact bodies and rechecks. */
 export function registerReplayProviders(
   registry: Registry,
   deps: {
@@ -82,6 +85,18 @@ export function registerReplayProviders(
     runs.replay.recordHistorical(run)
     return { runId: query.runId, ...runs.replay.ledger.page(projectKey, query) }
   })
+  read('provide.runs.rechecks', runsRechecksParams, ({ runs }, projectKey, { runId, cursor }) => {
+    const run = runs.getRun(projectKey, runId)
+    return run ? recheckPage(run, runs.replay.ledger.records(projectKey, runId), cursor) : null
+  })
+  read(
+    'provide.rechecks.report',
+    rechecksReportParams,
+    async ({ history, runs }, projectKey, { runIds }, context) => {
+      await deps.syncProjectUsage(context, history, projectKey)
+      return recheckReport(runs, projectKey, runIds)
+    }
+  )
   read(
     'provide.v2.artifacts.get',
     artifactsGetParams,

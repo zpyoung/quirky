@@ -99,6 +99,17 @@ export const stageRefereeSchema = z.strictObject({
   cooldown: z.number().int().min(1).max(10).optional()
 })
 
+/**
+ * Runs this stage's check again when a later required stage would rest on its result and the work,
+ * the test or the requirements have changed since.
+ */
+export const stageRecheckSchema = z.strictObject({
+  /** Times each workspace is checked again in one run before the owner is asked. */
+  max: z.number().int().min(1).max(10).default(3),
+  /** What happens when a result can be neither confirmed nor repeated. */
+  unavailable: z.enum(['ask', 'fail']).default('ask')
+})
+
 const roundSideSchema = z.strictObject({
   cast: stageCastSchema.nullable().default(null),
   skill: z.string().max(256).nullable().default(null),
@@ -166,6 +177,7 @@ export const pipelineStageSchema = z.strictObject({
   continueSession: z.boolean().default(false),
   handoff: stageHandoffSchema.optional(),
   referee: stageRefereeSchema.optional(),
+  recheck: stageRecheckSchema.optional(),
   gate: stageGateSchema,
   rounds: stageRoundsSchema.nullable().default(null),
   inputs: z.array(stageInputRefSchema).max(32).default([]),
@@ -214,6 +226,21 @@ export type PipelineValidationIssue = {
   field?: string
   code: string
   message: string
+}
+
+/** A gate whose result says something about the workspace's own content. */
+export function bindsMemberContent({ gate }: { gate: { kind: string; check?: string } }): boolean {
+  if (gate.kind === 'reviewer') {
+    return true
+  }
+  // a reproduction is a claim about the base, and a pull request's state has no binding.
+  return (
+    gate.kind === 'evidence' && gate.check !== 'test-fails-now' && gate.check !== 'draft-pr-open'
+  )
+}
+
+export function pipelineUsesRechecks({ stages }: PipelineDefinition): boolean {
+  return stages.some(({ recheck }) => recheck !== undefined)
 }
 
 function hasInstructions(side?: { skill: string | null; prompt: string | null }): boolean {
@@ -300,6 +327,22 @@ export function validatePipelineDefinition(def: PipelineDefinition): PipelineVal
           )
         }
       }
+    }
+
+    if (stage.recheck && (stage.gate.kind !== 'evidence' || !bindsMemberContent(stage))) {
+      push(
+        'gate',
+        'recheck',
+        'recheck_without_check',
+        'recheck needs a check that reads the work: tests-pass, fails-at-base-passes-now or shell.'
+      )
+    } else if (stage.recheck && !stage.required) {
+      push(
+        'gate',
+        'recheck',
+        'recheck_not_required',
+        'recheck needs required: true, because later stages rest only on required stages.'
+      )
     }
 
     if (stage.limits.softMinutes >= stage.limits.hardMinutes) {
