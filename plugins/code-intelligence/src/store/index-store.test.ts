@@ -117,6 +117,28 @@ it('never answers for another project, even with a valid generation ID', () => {
   expect(store.claimByRecipe(build, 'first', () => true)).toBeNull()
 })
 
+it('finds a module by what its links mention, within one index and as long as they say so', () => {
+  const store = openStore(temporaryDirectory())
+  const index = (project: string, name: string, keys: string[]) => {
+    const key = partition(project)
+    const build = store.begin(key)
+    const module = moduleOf(store, build, name)
+    const shard = { key: `links ${name}`, recipe: name, outline: {}, body: name, keys }
+    const links = store.save(build, 'links', shard)
+    store.publish(build, [{ ...module, links }], record(name, key))
+    store.end(build)
+    return store.published(key)!.partition
+  }
+  const a = index('project:a', 'a', ['sends event saved', 'uses b.ts#save'])
+  const b = index('project:b', 'b', ['sends event other'])
+  expect(store.modulesWith(a, 'sends event saved', 5)).toEqual(['a.ts'])
+  expect(store.modulesWith(a, 'uses b.ts#save', 5)).toEqual(['a.ts'])
+  expect(store.modulesWith(b, 'sends event saved', 5)).toEqual([])
+  const next = index('project:a', 'changed', ['uses b.ts#save'])
+  expect(store.modulesWith(next, 'sends event saved', 5)).toEqual([])
+  expect(store.modulesWith(next, 'uses b.ts#save', 5)).toEqual(['a.ts'])
+})
+
 it('evicts the least recently used index first and spares the one being built', () => {
   let time = 1
   const store = openStore(temporaryDirectory(), 9_000, () => (time += 1))
