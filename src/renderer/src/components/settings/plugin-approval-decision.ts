@@ -73,6 +73,8 @@ export function usePluginApprovalDecision({
       if (decision === 'approve') {
         onApproved()
       } else {
+        // Declining doesn't change the plugin list, so nothing else reads the rows again.
+        void reload()
         onClose()
       }
     } catch (cause) {

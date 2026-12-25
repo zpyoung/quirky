@@ -255,6 +255,24 @@ describe('plugin approvals in Settings', () => {
     expect(row()?.textContent).toContain('Changed')
   })
 
+  it('shows modules as off once they are turned off', async () => {
+    const turnedOn = { ...extensionRow, state: 'approved' as const }
+    approvals.mockResolvedValue([{ ...agentRow, state: 'approved' }, turnedOn])
+    await renderSection()
+    const row = () => document.body.querySelector('[data-approval="extension:pi-bolt"]')
+    expect(row()?.textContent).toContain('Allowed')
+    await clickElement(row()!.querySelector('button')!)
+    approvals.mockResolvedValue([
+      { ...agentRow, state: 'approved' },
+      { ...extensionRow, state: 'declined' }
+    ])
+
+    await clickElement(findButton('Turn all off'))
+
+    expect(dialogTitle()).toBeNull()
+    expect(row()?.textContent).toContain('Off')
+  })
+
   it('opens approvals, not base consent, after installing a plugin of only agents and views', async () => {
     await renderSection()
 
