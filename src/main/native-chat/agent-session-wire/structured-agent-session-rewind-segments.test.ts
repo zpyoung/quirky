@@ -564,6 +564,22 @@ describe('host rewind across harness segments', () => {
     )
   })
 
+  async function rewindTo(text: string) {
+    expect(await host.rewind(caller, await params(await messageId(text)))).toMatchObject({
+      ok: true
+    })
+  }
+
+  /** The next message takes the history of `first`; the one after it does not. */
+  async function expectHistoryOwedOnce(agent: 'claude' | 'codex') {
+    const dispatched = () => JSON.stringify(dispatch.mock.calls.at(-1)?.[0].body)
+    await send('next', identityOf(agent, 'next', true))
+    await handoffSent()
+    expect(dispatched()).toContain('first')
+    await send('after', identityOf(agent, 'after', true))
+    expect(dispatched()).not.toContain('first')
+  }
+
   /** The agent refuses a send it had admitted, so what the send carried is owed again. */
   async function refuseLate(clientMessageId: string) {
     await host.settleLateDispatch({
@@ -636,12 +652,7 @@ describe('host rewind across harness segments', () => {
       }
 
       const agent = undone ? 'codex' : 'claude'
-      const dispatched = () => JSON.stringify(dispatch.mock.calls.at(-1)?.[0].body)
-      await send('next', identityOf(agent, 'next', true))
-      await handoffSent()
-      expect(dispatched()).toContain('first')
-      await send('after', identityOf(agent, 'after', true))
-      expect(dispatched()).not.toContain('first')
+      await expectHistoryOwedOnce(agent)
     }
   )
 
@@ -654,16 +665,12 @@ describe('host rewind across harness segments', () => {
       await send('fourth', identityOf(agent, 'fourth', true))
       const nativeRewind = agent === 'claude' ? forkForRewind : rewind
 
-      expect(await host.rewind(caller, await params(await messageId('fourth')))).toMatchObject({
-        ok: true
-      })
+      await rewindTo('fourth')
       expect(await texts()).toEqual(['first', 'quick', 'third'])
       expect(nativeRewind).toHaveBeenCalledOnce()
 
       // That cut dropped the refused message and gave the rest the provider's keys.
-      expect(await host.rewind(caller, await params(await messageId('third')))).toMatchObject({
-        ok: true
-      })
+      await rewindTo('third')
       expect(await texts()).toEqual(['first', 'quick'])
       expect(nativeRewind).toHaveBeenCalledOnce()
       expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
@@ -671,6 +678,31 @@ describe('host rewind across harness segments', () => {
         providerHandleChain: [],
         pendingHandoff: { kind: 'full', untilItemId: await messageId('quick') }
       })
+    }
+  )
+
+  it.each(['claude', 'codex'] as const)(
+    'hands %s the history again at a message kept from before the rewound one that carried it',
+    async (agent) => {
+      await quickSendWithoutHandoff(agent)
+      await send('/review', identityOf(agent, '/review', true))
+      await send('third', identityOf(agent, 'third', true))
+      await handoffSent()
+      await rewindTo('third')
+      expect(await texts()).toEqual(['first', 'quick', '/review'])
+      await send('third again', identityOf(agent, 'third again', true))
+      await handoffSent()
+
+      await rewindTo('/review')
+
+      expect(await texts()).toEqual(['first', 'quick'])
+      expect(agent === 'claude' ? forkForRewind : rewind).not.toHaveBeenCalled()
+      expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+        provider: agent,
+        providerHandleChain: [],
+        pendingHandoff: { kind: 'full', untilItemId: await messageId('quick') }
+      })
+      await expectHistoryOwedOnce(agent)
     }
   )
 
@@ -694,13 +726,9 @@ describe('host rewind across harness segments', () => {
     )
     await host.flushStreamedEvents(HOST_TEST_SESSION)
 
-    expect(await host.rewind(caller, await params(await messageId('third')))).toMatchObject({
-      ok: true
-    })
+    await rewindTo('third')
     expect(rewind).toHaveBeenCalledOnce()
-    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
-      ok: true
-    })
+    await rewindTo('second')
 
     expect(rewind).toHaveBeenCalledOnce()
     expect(await texts()).toEqual(['first'])
@@ -717,9 +745,7 @@ describe('host rewind across harness segments', () => {
     await send('second', identityOf('claude', 'second'))
     await handoffSent()
 
-    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
-      ok: true
-    })
+    await rewindTo('second')
 
     expect(await texts()).toEqual(['first', 'quick'])
     expect(forkForRewind).not.toHaveBeenCalled()

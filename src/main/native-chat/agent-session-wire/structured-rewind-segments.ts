@@ -327,10 +327,11 @@ function cutLacksHistory(
     const { handoff, resumed, toSegmentId } = row.body
     if (handoff.state === 'sent') {
       const { carriedBy } = handoff
-      // With no carrier named, or one a rebuild left out, the first words sent carried it.
-      const delivered = items.some((item) => item.itemId === carriedBy)
-        ? context.some((item) => item.itemId === carriedBy && reached(item))
-        : context.slice(start + 1).some(couldCarry)
+      // An older host's row names no carrier: the first words sent carried it.
+      const delivered =
+        carriedBy === undefined
+          ? context.slice(start + 1).some(couldCarry)
+          : context.some((item) => item.itemId === carriedBy && reached(item))
       if (delivered) {
         return false
       }
