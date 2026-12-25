@@ -1088,7 +1088,8 @@
             "same": "在相同预算下，这次两者效果相同。",
             "inconclusive": "没有足够的证据判断哪种工作方式更好。"
           },
-          "exportedRemote": "已导出到循环所在的主机：{{path}}"
+          "exportedRemote": "已导出到循环所在的主机：{{path}}",
+          "answerFirst": "请先答复竞赛。"
         }
       }
     }

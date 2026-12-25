@@ -1088,7 +1088,8 @@
             "same": "À budget égal, les deux se valent cette fois-ci.",
             "inconclusive": "Il n’y a pas assez de preuves pour dire quelle façon de travailler était la meilleure."
           },
-          "exportedRemote": "Exporté sur l’hôte de la boucle : {{path}}"
+          "exportedRemote": "Exporté sur l’hôte de la boucle : {{path}}",
+          "answerFirst": "Répondez d’abord à la course."
         }
       }
     }

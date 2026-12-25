@@ -1088,7 +1088,8 @@
             "same": "Con el mismo presupuesto, ambas dieron el mismo resultado esta vez.",
             "inconclusive": "No hay pruebas suficientes para saber qué forma de trabajar fue mejor."
           },
-          "exportedRemote": "Exportado en el host del bucle: {{path}}"
+          "exportedRemote": "Exportado en el host del bucle: {{path}}",
+          "answerFirst": "Primero responde a la carrera."
         }
       }
     }

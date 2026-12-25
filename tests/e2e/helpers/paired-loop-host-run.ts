@@ -16,7 +16,7 @@ export type PairedLoopRun = {
   readLoop: () => Promise<LoopSnapshot>
 }
 
-/** A server running one loop in a folder workspace. */
+/** A server running one loop, in a folder workspace unless `kind` says otherwise. */
 export async function startPairedLoopRun(
   agent: FakeLoopAgent,
   folder: string,
@@ -24,6 +24,7 @@ export async function startPairedLoopRun(
     name: string
     adaptive?: AdaptiveLoopConfig
     config?: Partial<LoopConfig>
+    kind?: 'folder' | 'git'
     extraEnv?: Record<string, string>
   }
 ): Promise<PairedLoopRun> {
@@ -35,7 +36,7 @@ export async function startPairedLoopRun(
   try {
     const added = await host.client.call<{ repo: { id: string } }>('repo.add', {
       path: folder,
-      kind: 'folder'
+      kind: options.kind ?? 'folder'
     })
     const worktreeId = await waitForWorktree(host, added.result.repo.id)
     const { result: created } = await host.client.call<LoopSnapshot>(

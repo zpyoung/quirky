@@ -1088,7 +1088,8 @@
             "same": "같은 예산에서 이번에는 둘의 결과가 같았습니다.",
             "inconclusive": "어느 작업 방식이 더 나았는지 판단할 근거가 부족합니다."
           },
-          "exportedRemote": "루프의 호스트로 내보냈습니다: {{path}}"
+          "exportedRemote": "루프의 호스트로 내보냈습니다: {{path}}",
+          "answerFirst": "먼저 경쟁에 답하세요."
         }
       }
     }
