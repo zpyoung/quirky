@@ -30,7 +30,8 @@ function judged(
   return {
     pass: current.some((entry) => entry.verdict === 'pass'),
     fail: current.some((entry) => entry.verdict === 'fail'),
-    stale: matching.some((entry) => entry.state === 'stale')
+    // a verdict replaced at the head itself was not judged at an older commit
+    stale: matching.some((entry) => entry.state === 'stale' && entry.commitSha !== headSha)
   }
 }
 

@@ -45,6 +45,9 @@ const JUDGE_KINDS: Readonly<Record<BotAssignmentEvidenceKind, readonly string[]>
   monitor: ['monitor']
 }
 
+/** Verdicts a CI rerun can change without a new commit; a review stands until the head moves. */
+const RERUN_KINDS: ReadonlySet<BotAssignmentEvidenceKind> = new Set(['checks', 'monitor'])
+
 function assertBot(caller: BotAssignmentCaller, row: BotAssignmentRow): void {
   if (caller.kind !== 'bot' || caller.botId !== row.botId) {
     refuseAssignment('not-yours', `Only the bot carrying ${row.assignmentId} reports on it.`)
@@ -152,15 +155,32 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       } else {
         commitSha = null
       }
-      const id = `bevd_${stableHash({ subject: subject.assignmentId, from: judge.assignmentId, kind: input.kind, commitSha }).slice(0, 32)}`
       const refs = input.refs ?? []
-      const prior = this.rows.evidence(subject.assignmentId).find((entry) => entry.id === id)
+      const recorded = this.rows
+        .evidence(subject.assignmentId)
+        .filter(
+          (entry) =>
+            entry.fromAssignmentId === judge.assignmentId &&
+            entry.kind === input.kind &&
+            entry.commitSha === commitSha
+        )
+      const prior = recorded.find((entry) => entry.state === 'valid')
       if (prior !== undefined) {
-        if (prior.verdict !== input.verdict || stableHash(prior.refs) !== stableHash(refs)) {
+        if (prior.verdict === input.verdict && stableHash(prior.refs) === stableHash(refs)) {
+          return 'duplicate' as const
+        }
+        if (!RERUN_KINDS.has(input.kind)) {
           refuseAssignment('conflict', 'That evidence was recorded with another verdict.')
         }
-        return 'duplicate' as const
+        this.rows.replaceEvidence(prior.id)
       }
+      const key = {
+        subject: subject.assignmentId,
+        from: judge.assignmentId,
+        kind: input.kind,
+        commitSha
+      }
+      const id = `bevd_${stableHash(recorded.length === 0 ? key : { ...key, sequence: recorded.length }).slice(0, 32)}`
       const evidence: BotAssignmentEvidence = {
         id,
         assignmentId: subject.assignmentId,
