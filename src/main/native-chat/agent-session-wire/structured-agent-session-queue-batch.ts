@@ -11,11 +11,15 @@ import type {
 import { agentSessionSendBodyFingerprint } from '../../../shared/structured-agent-session-send-mutation'
 import { combinedQueueBody, queueExecutionGroups } from './structured-agent-session-queue-groups'
 import { QueuedMessageNotConsumableError } from '../agent-session-journal/queued-message-consume-error'
-import { isUnsettledQueuedMessage } from '../agent-session-journal/queued-message-table'
+import {
+  isUnsettledQueuedMessage,
+  type QueuedMessageRow
+} from '../agent-session-journal/queued-message-table'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import type { StructuredAgentSessionCaller } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { journalRowReceiptResult } from './structured-agent-session-mutation-plans'
+import { queuedCardForLiveAgent } from './structured-agent-session-execution-options'
 import { structuredQueueHold } from './structured-agent-session-queued-messages'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import { structuredAgentSessionHostInstance } from './structured-agent-session-queued-pause'
@@ -48,7 +52,14 @@ export function sendAllQueuedStructuredAgentMessages(
         return invalid('Wait for the conversation to be idle before sending the queue.')
       }
       const queue = ctx.journal.queuedMessages
-      const rows = queue.list().filter(isUnsettledQueuedMessage)
+      const rows: QueuedMessageRow[] = []
+      for (const row of queue.list().filter(isUnsettledQueuedMessage)) {
+        const card = queuedCardForLiveAgent(ctx, row)
+        if ('refusal' in card) {
+          return { ok: false, refusal: card.refusal }
+        }
+        rows.push(card.row)
+      }
       if (
         rows.length < 2 ||
         rows.length !== entries.length ||

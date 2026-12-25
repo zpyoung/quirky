@@ -143,6 +143,7 @@ export class WatcherRunnerActions {
             .map((candidate) => candidate.action)
           const result = await this.dependencies.dispatchLifecycle.dispatchAttempt(attempt, {
             lease: executionLease,
+            recordingLease: rawLease,
             enrollment: runner.enrollment,
             action,
             fingerprint,
@@ -155,6 +156,10 @@ export class WatcherRunnerActions {
               concurrency?.canRunWhenBudgetExhausted(action, snapshot, dispatchLedger) ?? false
           })
           dispatched = result.status === 'dispatched'
+          if (runner.stopped || runner.suspended) {
+            // suspend and stop closed the worker intervals before this start could open one
+            this.dependencies.dispatchLifecycle.closeForContactLoss(runner.enrollment.watcherId)
+          }
           return result
         }
       })

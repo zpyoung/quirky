@@ -24,6 +24,7 @@ import {
 } from './structured-agent-session-mutation-plans'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { CommandReceiptResult } from '../agent-session-journal/command-receipt-schema'
+import { queuedCardForLiveAgent } from './structured-agent-session-execution-options'
 import { structuredQueueHold } from './structured-agent-session-queued-messages'
 import {
   resumeStructuredQueue,
@@ -39,6 +40,7 @@ import {
   structuredAgentSessionSendBlock
 } from './structured-agent-session-send-preparation'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+import { dropDeletedCardDelivery } from '../consult/consult-lead-delivery'
 
 function invalid(message: string): {
   ok: false
@@ -186,6 +188,11 @@ export function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
+      const card = queuedCardForLiveAgent(ctx, row)
+      if ('refusal' in card) {
+        return { ok: false, refusal: card.refusal }
+      }
+      const { options } = card.row
       const submissionId = operationId
       try {
         await ctx.journal.appendSubmission(
@@ -195,7 +202,7 @@ export function sendQueuedStructuredAgentMessage(
             origin: 'client',
             payloadFingerprint: row.fingerprint,
             body: row.body,
-            ...(row.options ? { options: row.options } : {}),
+            ...(options ? { options } : {}),
             fence: ctx.fence,
             handoverRecorded: true
           },
@@ -289,9 +296,11 @@ export function deleteQueuedStructuredAgentMessage(
         },
         ctx.operationReceipt
       )
-      return withdrawn.length > 0
-        ? { ok: true, value: { deleted: true, messageId } }
-        : { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      if (withdrawn.length === 0) {
+        return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      }
+      dropDeletedCardDelivery(ctx.sessionId, messageId)
+      return { ok: true, value: { deleted: true, messageId } }
     },
     // The receipt alone answers, so a pruned tombstone cannot lose it.
     replay: (_ctx, _outcome, receipt) => {

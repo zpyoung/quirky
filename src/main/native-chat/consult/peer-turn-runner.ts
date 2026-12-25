@@ -21,6 +21,7 @@ import type { SubmissionRejectionKind } from '../../../shared/agent-session-fail
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
 import { peerUsage, sessionCostBefore } from './peer-turn-usage'
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
+import type { QueuedMessageState } from '../agent-session-journal/queued-message-table'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
   nativeChatToolLineLabel
@@ -69,6 +70,10 @@ export type PeerTurnHost = {
   }): () => void
   journalSnapshot(sessionId: string): Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
   cancelTurn(sessionId: string, turnId: string): Promise<void>
+  /** Where a queued card stands; null when the queue no longer holds it. */
+  queuedCardState(sessionId: string, messageId: string): Promise<QueuedMessageState | null>
+  /** Takes a card that has not gone out off the queue; a no-op for one that has. */
+  withdrawQueuedCard(sessionId: string, messageId: string): Promise<void>
   /** The session's runtime fence, or null when it has no record. */
   fence(sessionId: string): number | null
 }
@@ -126,16 +131,13 @@ export async function runPeerTurn(request: PeerTurnRequest): Promise<PeerTurnRes
     }
     if (sent.kind === 'queued') {
       return request.delivery === 'queue'
-        ? await watch.settled(agentJournalSubmissionKey(sent.clientMessageId))
+        ? await watch.settled({ queuedCardId: sent.queued.messageId })
         : failed('crashed', 'The peer was busy with another brief.')
     }
     if (sent.submission?.dispatchState === 'rejected') {
-      return failed(
-        rejectionFailureReason(sent.submission),
-        sent.submission.reason ?? 'The peer could not take the brief.'
-      )
+      return rejectedResult(sent.submission)
     }
-    return await watch.settled(agentJournalSubmissionKey(sent.clientMessageId))
+    return await watch.settled({ clientMessageId: sent.clientMessageId })
   } finally {
     watch.dispose()
   }
@@ -154,6 +156,13 @@ function rejectionFailureReason(submission: AgentJournalSubmission): PeerFailure
   return kind !== undefined && START_CRASH_KINDS.has(kind) ? 'crashed' : 'unavailable'
 }
 
+function rejectedResult(submission: AgentJournalSubmission | undefined): PeerTurnResult {
+  return failed(
+    submission ? rejectionFailureReason(submission) : 'unavailable',
+    submission?.reason ?? 'The peer could not take the brief.'
+  )
+}
+
 function failed(
   reason: PeerFailure['reason'],
   detail: string,
@@ -168,7 +177,9 @@ function failed(
 }
 
 class PeerTurnWatch {
+  /** Null while a queued brief has not gone out. */
   private submissionKey: string | null = null
+  private queuedCardId: string | null = null
   private turnId: string | null = null
   private readonly completions = new Map<string, AgentJournalTurnOutcome>()
   private completionsSeen = 0
@@ -228,8 +239,12 @@ class PeerTurnWatch {
     )
   }
 
-  settled(submissionKey: string): Promise<PeerTurnResult> {
-    this.submissionKey = submissionKey
+  settled(sent: { clientMessageId: string } | { queuedCardId: string }): Promise<PeerTurnResult> {
+    if ('queuedCardId' in sent) {
+      this.queuedCardId = sent.queuedCardId
+    } else {
+      this.submissionKey = agentJournalSubmissionKey(sent.clientMessageId)
+    }
     const promise = new Promise<PeerTurnResult>((resolve) => {
       this.resolve = resolve
     })
@@ -284,6 +299,12 @@ class PeerTurnWatch {
       this.openGrace ??= setTimeout(() => {
         this.finish(this.interruptedResult(null, null))
       }, STOPPED_TURN_OPEN_GRACE_MS)
+      if (this.queuedCardId !== null) {
+        await this.request.host
+          .withdrawQueuedCard(this.request.sessionId, this.queuedCardId)
+          .catch(() => undefined)
+        this.poke()
+      }
       return
     }
     await this.cancelOpenedTurn(this.turnId)
@@ -295,7 +316,7 @@ class PeerTurnWatch {
   }
 
   private poke(): void {
-    if (this.submissionKey === null || this.result) {
+    if (this.resolve === null || this.result) {
       return
     }
     if (this.evaluating) {
@@ -312,28 +333,39 @@ class PeerTurnWatch {
   }
 
   private async evaluate(): Promise<void> {
-    const key = this.submissionKey
-    if (key === null || this.result) {
+    if (this.result) {
       return
     }
     const completionsBefore = this.completionsSeen
+    // read ahead of the snapshot, so a card that settled holds no hand-off the snapshot lacks
+    const cardState =
+      this.queuedCardId === null
+        ? null
+        : await this.request.host.queuedCardState(this.request.sessionId, this.queuedCardId)
     const snapshot = await this.request.host.journalSnapshot(this.request.sessionId)
     if (this.completionsSeen !== completionsBefore) {
       // a snapshot read before the completion edge can predate the turn's last rows
       return this.evaluate()
     }
-    const rejected = snapshot.submissions.find(
-      (submission) =>
-        agentJournalSubmissionKey(submission.clientMessageId) === key &&
-        submission.dispatchState === 'rejected'
-    )
-    if (rejected) {
-      this.finish(
-        failed(
-          rejectionFailureReason(rejected),
-          rejected.reason ?? 'The peer could not take the brief.'
+    const submission = this.followedSubmission(snapshot.submissions)
+    if (this.queuedCardId !== null && (!submission || submission.dispatchState === 'rejected')) {
+      // a card the queue still holds goes out again, under another submission
+      if (cardState !== 'waiting' && cardState !== 'dispatched') {
+        this.finish(
+          cardState === 'returned' ? rejectedResult(submission) : this.interruptedResult(null, null)
         )
-      )
+      }
+      return
+    }
+    if (submission?.dispatchState === 'rejected') {
+      this.finish(rejectedResult(submission))
+      return
+    }
+    if (this.queuedCardId !== null && submission) {
+      this.submissionKey = agentJournalSubmissionKey(submission.clientMessageId)
+    }
+    const key = this.submissionKey
+    if (key === null) {
       return
     }
     const found = findTurn(snapshot.items, snapshot.submissions, key)
@@ -360,6 +392,17 @@ class PeerTurnWatch {
     this.finish(
       this.classify(found.turn, items, sessionCostBefore(snapshot.items, found.item.sequence))
     )
+  }
+
+  /** A queued card goes out under a fresh id, again after a refusal, so its latest one counts. */
+  private followedSubmission(
+    submissions: readonly AgentJournalSubmission[]
+  ): AgentJournalSubmission | undefined {
+    return this.queuedCardId === null
+      ? submissions.find(
+          ({ clientMessageId }) => agentJournalSubmissionKey(clientMessageId) === this.submissionKey
+        )
+      : submissions.findLast(({ queuedMessageId }) => queuedMessageId === this.queuedCardId)
   }
 
   private classify(

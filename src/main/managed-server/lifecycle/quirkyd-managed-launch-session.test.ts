@@ -117,6 +117,15 @@ describe('restartManagedQuirkydEnvironment', () => {
     }
   )
 
+  it('never stops a server while a chat is working, and says so', async () => {
+    mocks.census.mockResolvedValue({ ...census(0), workingChats: 2 })
+    await expect(restartManagedQuirkydEnvironment('/u', 'env-1')).resolves.toEqual({
+      outcome: 'not-restarted',
+      reason: expect.stringContaining('2 chats are still working')
+    })
+    expect(mocks.stop).not.toHaveBeenCalled()
+  })
+
   it('stops, starts from this session and follows the new port', async () => {
     mocks.census.mockResolvedValue(census(0))
     await expect(restartManagedQuirkydEnvironment('/u', 'env-1')).resolves.toEqual({
