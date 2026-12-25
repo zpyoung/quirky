@@ -141,6 +141,22 @@ whose agent isn't confirmed yet. **Read**
 | Observations        | The host's session records and the approval broker's events. The host's answer to a first orchestrator launch is kept as a receipt, even when the Workstream changed meanwhile ([coordinator launch](../../plugins/workstreams/src/domain/coordinator-launch.ts)). Without one, `operations.get` 2 says `unknown`. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                                                                                                                |
 | Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+### Work started from saved resources
+
+|                     |                                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Storage owner       | `starts` in the Project Resources plugin's `project-resources.db` ([start store](../../plugins/project-resources/src/store/start-store.ts))                                                                                    |
+| Stable key          | `start:` and the digest of what the person reviewed. Every retry and every owner uses it                                                                                                                                       |
+| Write order         | Draft → everything checked again → `sending` → one request to the session host, New loop or Workstreams → the outcome and its backlinks in one transaction ([commands](../../plugins/project-resources/src/start-commands.ts)) |
+| Lease or generation | None. A second press joins the first one in the same worker, and the row only changes from the state it was read in                                                                                                            |
+| Recovery entry      | `starts.check`, which only asks the owner. A person can send it again once the owner has nothing of it, between one minute and one day after it was sent, while the draft is valid                                             |
+| Observations        | `sessions.receipt`, `sessions.loopStart` or Workstreams' `operations.get` 2                                                                                                                                                    |
+| Terminal states     | `applied`, `refused`, `canceled`. `unknown` stays open until its owner answers                                                                                                                                                 |
+
+A lost answer leaves the start `sending` or `unknown`, never a draft again. **Test**: "is only looked up after its
+answer was lost" in [start-commands.test.ts](../../plugins/project-resources/src/start-commands.test.ts), with the
+owners mocked.
+
 ### Bots
 
 |                     |                                                                                                         |
