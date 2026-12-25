@@ -90,7 +90,8 @@ agents, drop every signal that is `unknown` for either one. In particular:
 - Retry notices don't name a request, and calls never name the call they repeat. No retry is linked.
 - In a Git repository, an edit is a difference between two workspace snapshots. Someone else can have
   made it. In a plain folder it comes from the edit tools, which don't say whether the file was new. Its
-  kind of change is then unknown.
+  kind of change is then unknown. Files that commands changed there aren't reported, so a turn without
+  edits can still have changed files.
 - Claude's usage is one response's input, not the turn's total. A context report soon replaces it in the
   journal, so a chat read later usually has none. Neither agent reports a request's model or its cost.
 - A Claude turn that ended without a result has no verdict.
