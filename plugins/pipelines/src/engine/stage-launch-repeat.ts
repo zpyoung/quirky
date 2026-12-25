@@ -2,7 +2,7 @@ import type { ScopeStartWorkerResult } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
 import { askAboutRefusedCopies, checkLaunchCopies } from './launch-copies'
-import { HIDDEN_REPORT_ID, sentReportId } from './reviewer-report-id'
+import { sentReportId, withReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { bindStageSession, recordAuthor, startedLaunch } from './stage-launch-binding'
 import {
@@ -35,7 +35,7 @@ export function sendLaunch(
   const reportId = sentReportId(runs, run, request, nowIso())
   return scope.startWorker(run.projectKey, {
     ...request,
-    prompt: reportId ? request.prompt.replaceAll(HIDDEN_REPORT_ID, reportId) : request.prompt,
+    prompt: reportId ? withReportId(request.prompt, reportId) : request.prompt,
     expectedMembershipRevision: run.membershipRevision,
     leaseId: run.lease.leaseId,
     token: run.lease.token

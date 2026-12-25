@@ -13,7 +13,7 @@ import {
   type EnabledAgentDescriptor,
   type SkillAvailabilityLookup
 } from './cast-resolver'
-import { givesReportId, HIDDEN_REPORT_ID } from './reviewer-report-id'
+import { givesReportId, hasReportIdPlace, HIDDEN_REPORT_ID } from './reviewer-report-id'
 import type {
   PipelineRunRecord,
   StageDecisionKind,
@@ -278,7 +278,7 @@ function stageInstructions(
   input: StageLaunchInput
 ): string {
   const instructions = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
-  return !givesReportId(run, stage, input.role) || instructions.includes(HIDDEN_REPORT_ID)
+  return !givesReportId(run, stage, input.role) || hasReportIdPlace(instructions)
     ? instructions
     : `${instructions}\n\nWhen you record your verdict with stage_verdict, add "handoffId":"${HIDDEN_REPORT_ID}" to its input.`
 }

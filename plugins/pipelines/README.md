@@ -140,7 +140,7 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 
 ### Which reviewer reported
 
-Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
+Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. The ID replaces a placeholder in the saved instructions when they are sent, except in the text of an exact copy. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
 
 - It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no approval or round reads it. A review gate reads it only to refuse: a pass from an agent that gives an author's ID fails as `verdict_from_author`.
 - Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents of a one-off run that an earlier release started.

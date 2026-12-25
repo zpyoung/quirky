@@ -1,6 +1,7 @@
 import { asSavedData, type HandoffResourceRef } from '@quirky/plugin-sdk/handoff'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sha256Hex } from '../../plugins/pipelines/src/store/pipelines-db'
+import { HIDDEN_REPORT_ID } from '../../plugins/pipelines/src/engine/reviewer-report-id'
 import { createFrozenInputs } from '../../plugins/pipelines/src/worker-frozen-inputs'
 import {
   closeOneOffPipelineRuns,
@@ -157,6 +158,31 @@ describe('the exact copies a stage names', () => {
       })
     }
   )
+
+  it.each<[string, Stage['gate'], boolean]>([
+    ['a reviewer', { kind: 'reviewer' }, true],
+    ['a check without a verdict', shellGate, false]
+  ])('reach %s unchanged when they quote the place of its ID', async (_, gate, getsId) => {
+    const text = `const PLACE = '${HIDDEN_REPORT_ID}'\nexport { PLACE }`
+    const copy = { ...COPY, digest: sha256Hex(`${SALT}\0${text}`) }
+    const { f, send } = createCopyRun()
+    send.mockResolvedValue(holding(text))
+    await f.start({
+      gate,
+      rounds: {
+        mode: 'check-then-fix',
+        max: 1,
+        check: { prompt: 'Review it.', handoff: { policy: 'clean', resources: [copy] } },
+        fix: {}
+      }
+    })
+    const [review] = f.starts
+    expect(review).toMatchObject({ role: 'check' })
+    const [before = '', after = '', ...more] = review?.prompt.split(asSavedData(text)) ?? []
+    expect(more).toEqual([])
+    expect(`${before}${after}`).not.toContain(HIDDEN_REPORT_ID)
+    expect(/"handoffId":"rvr_[0-9a-f]{32}"/.test(`${before}${after}`)).toBe(getsId)
+  })
 
   it('are not waited for longer than five seconds', async () => {
     vi.useFakeTimers()
