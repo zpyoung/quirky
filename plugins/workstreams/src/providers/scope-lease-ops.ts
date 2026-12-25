@@ -9,7 +9,11 @@ import {
   type ScopeReleaseResult
 } from '../contracts/scope-v1'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
-import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
+import type {
+  ScopeLeaseRecord,
+  WorkstreamRecord,
+  WorkstreamSessionRecord
+} from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 
 const LEASE_TTL_MS = 60 * 60 * 1000
@@ -192,8 +196,40 @@ export async function acquireScopeLease(
   return result
 }
 
+/** Asks the host to end each agent; the caller records them as stopped. */
+export async function stopWorkerSessions(
+  sessions: Context['sessions'] | undefined,
+  projectKey: string,
+  workers: readonly WorkstreamSessionRecord[],
+  operationPrefix: string
+): Promise<void> {
+  for (const worker of workers) {
+    await sessions?.stop({
+      operationId: `${operationPrefix}:${worker.sessionId}`,
+      projectKey,
+      sessionId: worker.sessionId
+    })
+  }
+}
+
+export function liveWorkers(ws: WorkstreamRecord): WorkstreamSessionRecord[] {
+  return ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+}
+
+/** The one-off scope a lease still owns, or null once it closed or a newer run took it over. */
+function heldRestrictedScope(db: WorkstreamsDb, lease: ScopeLeaseRecord): WorkstreamRecord | null {
+  const ws = lease.restricted ? db.getWorkstream(lease.projectKey, lease.scopeId) : null
+  return ws &&
+    ws.status !== 'archived' &&
+    ws.lifecycleEpoch === lease.lifecycleEpoch &&
+    !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
+    ? ws
+    : null
+}
+
 export async function releaseScopeLease(
   db: WorkstreamsDb,
+  sessions: Context['sessions'] | undefined,
   executionLeases: Context['executionLeases'] | undefined,
   nowMs: () => number,
   projectKey: string,
@@ -221,42 +257,45 @@ export async function releaseScopeLease(
       workspacePreserved: true
     })
   }
+  // a finished run's last agent may be the caller handing its stage over, so it is left running.
+  const running = params.outcome === 'finished' ? null : heldRestrictedScope(db, lease)
+  const toStop = running ? liveWorkers(running) : []
+  // before the release is saved: a released lease is never retried, so a failed stop would be lost.
+  await stopWorkerSessions(sessions, projectKey, toStop, `scope-release:${lease.leaseId}`)
   if (executionLeases) {
     await executionLeases.release({ projectKey, leaseId: lease.leaseId })
   }
   const now = nowMs()
   lease.releasedAt = now
   db.saveLease(lease)
-  if (lease.restricted) {
-    const ws = db.getWorkstream(projectKey, lease.scopeId)
-    if (
-      ws &&
-      ws.status !== 'archived' &&
-      ws.lifecycleEpoch === lease.lifecycleEpoch &&
-      !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
-    ) {
-      const prevRev = ws.revision
-      db.releaseAllClaimsForWorkstream(ws.id)
-      ws.status = 'archived'
-      ws.archivedAt = now
-      ws.revision += 1
-      ws.updatedAt = now
-      db.updateWorkstreamCas(ws, prevRev)
-      db.appendScopeEvent(
-        projectKey,
-        ws.id,
-        {
-          eventId: `ev_${randomUUID().slice(0, 10)}`,
-          scopeId: ws.id,
-          lifecycleEpoch: ws.lifecycleEpoch,
-          membershipRevision: ws.membershipRevision,
-          at: new Date(now).toISOString(),
-          kind: 'scope.closed',
-          reason: `restricted_scope_${params.outcome}`
-        },
-        now
-      )
+  const ws = heldRestrictedScope(db, lease)
+  if (ws) {
+    const prevRev = ws.revision
+    for (const session of ws.sessions) {
+      if (toStop.some((stopped) => stopped.sessionId === session.sessionId)) {
+        session.stoppedAt ??= new Date(now).toISOString()
+      }
     }
+    db.releaseAllClaimsForWorkstream(ws.id)
+    ws.status = 'archived'
+    ws.archivedAt = now
+    ws.revision += 1
+    ws.updatedAt = now
+    db.updateWorkstreamCas(ws, prevRev)
+    db.appendScopeEvent(
+      projectKey,
+      ws.id,
+      {
+        eventId: `ev_${randomUUID().slice(0, 10)}`,
+        scopeId: ws.id,
+        lifecycleEpoch: ws.lifecycleEpoch,
+        membershipRevision: ws.membershipRevision,
+        at: new Date(now).toISOString(),
+        kind: 'scope.closed',
+        reason: `restricted_scope_${params.outcome}`
+      },
+      now
+    )
   }
   return scopeReleaseResult.parse({
     status: 'released',
