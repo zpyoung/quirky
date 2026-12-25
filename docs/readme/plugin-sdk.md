@@ -769,8 +769,8 @@ and its code in the plugin's `src/extension/`.
 The `present` module lets the model show one short report in its own chat. Its tool asks Quirky to
 `publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
 `status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
-the sections with the same nodes as `quirky view`, in the built-in view, plugin views
-and on phones. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
+the sections with the same nodes as `quirky view`, in the built-in view and plugin views. A phone
+shows the summary and says to open the view on desktop. A report can't hold HTML, links, task boxes, fields, buttons or anything that runs, and
 nothing is written to the workspace.
 
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
@@ -796,7 +796,7 @@ nothing is written to the workspace.
   it says how the work ended.
 - **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
   are now, and the agent isn't still correcting that check. Anything else is shown as what the agent
-  says.
+  says, which includes a `status` section. Agent text that says "recorded by Quirky" is refused.
 - **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
   question and the ids of the rows shown. The report itself never shows a control for it.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the

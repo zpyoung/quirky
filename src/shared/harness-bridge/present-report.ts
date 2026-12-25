@@ -3,7 +3,7 @@
 // action. The templates for coding work take plain data instead, and write the summary themselves.
 
 import { z } from 'zod'
-import { proseProblems } from './report-plain-text'
+import { proseProblems, recordClaimProblems } from './report-plain-text'
 import { benchmarkV1 } from './report-templates/benchmark-template'
 import type {
   CodingTemplate,
@@ -15,7 +15,7 @@ import { planV1 } from './report-templates/plan-template'
 import type { RecordedChecks } from './report-templates/recorded-checks'
 import { progressV1, type RequestStanding } from './report-templates/request-progress'
 import { behaviorReviewV1, reviewV1 } from './report-templates/review-templates'
-import { line } from './report-templates/template-fields'
+import { line, reportedByAgent } from './report-templates/template-fields'
 import { isPlainObject, utf8Length } from '../view-spec/view-spec-check-state'
 import {
   MAX_COLUMNS,
@@ -124,12 +124,24 @@ function fromMetrics(content: unknown, path: string): SectionNode {
   return { node: { type: 'stack', children: rows } }
 }
 
+/** The agent's own word on how things stand, so no row may read like a check Quirky recorded. */
+function fromStatus(content: unknown, path: string): SectionNode {
+  const list = fromList('status-list', 'items')(content, path)
+  const rows = z.array(z.object({ label: z.string(), detail: z.string().optional() }))
+  const errors = (rows.safeParse(content).data ?? []).flatMap(({ label, detail = '' }, at) =>
+    Object.entries({ label, detail }).flatMap(([field, text]) =>
+      recordClaimProblems(text).map((message) => ({ path: `${path}[${at}].${field}`, message }))
+    )
+  )
+  return 'node' in list && errors.length > 0 ? { errors } : list
+}
+
 const SECTION_CONTENT = {
   metrics: fromMetrics,
   table: fromFields('table'),
   comparison: fromFields('matrix'),
   code: fromFields('code'),
-  status: fromList('status-list', 'items'),
+  status: fromStatus,
   files: fromList('file-map', 'entries')
 } as const
 
@@ -179,6 +191,9 @@ function reportV1({ title, sections }: ReportEnvelope): SectionNode | { spec: Vi
     return { errors }
   }
   const children = nodes.flatMap((node) => ('node' in node ? [node.node] : []))
+  if (sections.some((section) => section.status !== undefined)) {
+    children.push({ type: 'kv', props: { items: [reportedByAgent()] } })
+  }
   return { spec: { title, root: { type: 'stack', children } } }
 }
 
@@ -311,7 +326,10 @@ export function adaptReport(
     return refused(named(envelope.error.issues))
   }
   const { summary } = envelope.data
-  const problems = proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  const problems = [...recordClaimProblems(summary), ...proseProblems(summary)].map((message) => ({
+    path: 'summary',
+    message
+  }))
   const drawn = reportV1(envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])

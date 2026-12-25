@@ -1,31 +1,13 @@
 // Which turns a trace saw begin but not settle, and how the host settles them once the agent's
 // process is gone: with what the chat stored about each turn's end, and not at all without that.
 
-import type {
-  Known,
-  TrajectoryEvent,
-  TrajectoryOutcome
-} from '../../packages/plugin-sdk/trajectory'
+import type { Known, TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import type { AgentJournalTurnLifecycle } from '../../shared/agent-session-journal-types'
-import { readAgentJournalTurnOutcome } from '../../shared/agent-session-turn-record'
-import { agentTurnVerdict } from '../../shared/agent-turn-outcome'
+import { turnOutcome } from '../../shared/agent-trajectory/journal-events'
 import { traceToken, type HostTraceFact } from './trace-event-envelope'
 import { PROCESS_EXITED, remember } from './trace-open-calls'
 
 export type JournaledTurn = Pick<AgentJournalTurnLifecycle, 'turnId' | 'state' | 'outcome'>
-
-/** Null while the stored turn has no end. */
-function storedOutcome(turn: JournaledTurn): Known<TrajectoryOutcome> | null {
-  if (turn.state === 'running') {
-    return null
-  }
-  const outcome = readAgentJournalTurnOutcome(turn)
-  const verdict = agentTurnVerdict({ state: turn.state, outcome })
-  if (verdict === null || verdict === 'unconfirmed') {
-    return { unknown: verdict === null ? 'no_verdict' : 'unverifiable' }
-  }
-  return verdict
-}
 
 export class TraceOpenTurns {
   /** The branch each open turn is on, by its name in the trace. */
@@ -49,10 +31,10 @@ export class TraceOpenTurns {
     return journaled.flatMap((stored): HostTraceFact[] => {
       const turn = traceToken(fingerprintKey, stored.turnId)
       const branch = this.open.get(turn)
-      const outcome = storedOutcome(stored)
-      if (branch === undefined || outcome === null) {
+      if (branch === undefined || stored.state === 'running') {
         return []
       }
+      const outcome = turnOutcome(stored)
       this.open.delete(turn)
       return [
         {

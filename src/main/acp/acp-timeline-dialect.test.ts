@@ -147,6 +147,35 @@ describe('ACP dialect request and turn boundaries', () => {
     ])
   })
 
+  it('reads the exit code of a finished command, and not of a running one or a search', async () => {
+    const { rig, translator, apply, notification } = await dialectRig()
+    apply(translator.openPrompt('send-1', 1000).events)
+    const callOf = async (id: string) => {
+      const found = (await rig.rows()).find(
+        ({ body }) => body.kind === 'tool-call' && body.callId === id
+      )
+      return found?.body
+    }
+    const update = (toolCallId: string, status: string, type: string, exit_code: number) =>
+      notification('session/update', {
+        sessionId: 'provider-1',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId,
+          status,
+          rawOutput: { type, exit_code }
+        }
+      })
+
+    update('shell', 'in_progress', 'Bash', 0)
+    expect(await callOf('shell')).not.toHaveProperty('exitCode')
+    update('shell', 'completed', 'Bash', 1)
+    expect(await callOf('shell')).toMatchObject({ state: 'completed', exitCode: 1 })
+    // Here 1 only says that nothing matched.
+    update('search', 'completed', 'GrepSearch', 1)
+    expect(await callOf('search')).not.toHaveProperty('exitCode')
+  })
+
   it('keeps client prompt settlement on the response, and never gives an autonomous turn invented success', async () => {
     const { rig, translator, apply, notification } = await dialectRig()
     apply(translator.openPrompt('send-1', 1000).events)

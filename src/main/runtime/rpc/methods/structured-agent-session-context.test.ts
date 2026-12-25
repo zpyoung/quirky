@@ -64,22 +64,30 @@ function installHost(): void {
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host is installed, so the handlers read only who calls.
-const PERSON = { runtime: {} } as unknown as RpcContext
-const AGENT: RpcContext = {
-  ...PERSON,
-  publicCaller: { kind: 'agent-session', label: 'chat-1', agentSessionId: 'chat-1' }
-}
+const CALL = { runtime: {} } as unknown as RpcContext
+const PERSON: RpcContext = { ...CALL, caller: { kind: 'desktop' } }
 
-it('keeps what only people may see from an agent, and holds its pin back until a person agrees', async () => {
+it.each<[string, Partial<RpcContext>]>([
+  [
+    'an agent on a paired device',
+    {
+      caller: { kind: 'paired-device', deviceId: 'device-1' },
+      publicCaller: { kind: 'agent-session', label: 'chat-1', agentSessionId: 'chat-1' }
+    }
+  ],
+  ['a runtime socket call outside the public contract', { caller: { kind: 'local-cli' } }],
+  ['the avatar', { caller: { kind: 'avatar', sessionId: 'avatar-1' } }]
+])('keeps what only people may see from %s, and its pin waits for a person', async (_who, from) => {
+  const agent = { ...CALL, ...from }
   installHost()
   const params = { sessionId: 'chat-1' }
-  const suggested = await change.handler({ ...params, change: PIN }, AGENT)
+  const suggested = await change.handler({ ...params, change: PIN }, agent)
   expect(suggested).toMatchObject({
     ok: true,
     context: { nextDigest: null, entries: [{ id: 'pin-1', author: 'agent', reason: 'suggested' }] }
   })
   expect(JSON.stringify(suggested)).not.toContain('canary')
-  expect(JSON.stringify(await read.handler(params, AGENT))).not.toContain('canary')
+  expect(JSON.stringify(await read.handler(params, agent))).not.toContain('canary')
 
   const shown = await read.handler(params, PERSON)
   expect(shown.entries.find(({ id }) => id === 'canary')).toMatchObject({
@@ -93,7 +101,7 @@ it('keeps what only people may see from an agent, and holds its pin back until a
         ...params,
         change: { kind: 'revise', id: 'pin-1', revision: '1', text: 'words', required: true }
       },
-      AGENT
+      agent
     )
   ).resolves.toEqual({ ok: false, reason: 'changed' })
   await expect(

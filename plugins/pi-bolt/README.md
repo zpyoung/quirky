@@ -83,7 +83,7 @@ run on a Mac yet: a module that changes something never runs on an untested vers
 
 - A pin applies to this chat, to every chat in the workspace, or until the goal changes. A new goal
   replaces the old one, along with the pins that belonged to it. A fork starts with copies,
-  and changing one copy leaves the other alone.
+  and changing one copy leaves the other alone. Removing a workspace removes its pins.
 - Pins come after Pi-Bolt's own instructions and your project's `AGENTS.md`. Required ones are sent even
   when they're over the limit; optional ones wait for room, and the sheet says which.
 - What an agent pins, with `quirky rpc agentSession.contextChange`, is a suggestion until you choose

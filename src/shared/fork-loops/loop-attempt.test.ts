@@ -79,10 +79,13 @@ describe('createLoopAttempt', () => {
     ['command flag', 'deploy --api-key hunter2'],
     ['header', 'Authorization: Bearer hunter2'],
     ['URL', 'clone https://bob:hunter2@example.com/repo'],
+    ['URL without a user name', 'redis://:p!ss/hunter2@cache.internal'],
+    ['signed link', 'get https://example.com/file?X-Amz-Signature=hunter2abcdef'],
     ['token split by color', 'gh\u001b[1mp_hunter2aaaaaaaaaaaaaaaaaaaaaaaa\u001b[0m'],
     ['web token', 'eyJhunter2aaaaaaa.eyJhunter2aaaaaaa.hunter2'],
     ['escaped JSON', '{\\"password\\":\\"hunter2\\"}'],
     ['provider key', 'use sk_live_hunter2aaaaaaaa'],
+    ['dashed provider key', 'use pk-hunter2aaaaaaaaa'],
     ['cookie', 'curl -H "Cookie: session=hunter2"'],
     ['absolute path', 'open /Users/hunter2/secret.txt']
   ])('redacts credentials: %s', (_name, text) => {
