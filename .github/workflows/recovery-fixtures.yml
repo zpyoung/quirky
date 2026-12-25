@@ -11,6 +11,7 @@ on:
       - 'plugins/code-intelligence/src/fixtures/interrupted-loop/**'
       - 'plugins/issues/**'
       - 'plugins/pipelines/**'
+      - 'plugins/project-resources/**'
       - 'plugins/workstreams/**'
       - 'src/main/avatar/avatar-hold*.ts'
       - 'src/main/avatar/avatar-inbox-store.ts'

@@ -157,6 +157,27 @@ A lost answer leaves the start `sending` or `unknown`, never a draft again. **Te
 answer was lost" in [start-commands.test.ts](../../plugins/project-resources/src/start-commands.test.ts), with the
 owners mocked.
 
+**Fixture**: [resource-start-exits.unit.test.ts](../../tests/e2e/recovery/resource-start-exits.unit.test.ts) runs the
+real owners and counts the agents and "Used in" entries of each start. A task runs in a folder and an investigation in
+a worktree, with the same results:
+
+| Lost before, during or after the launch                | Agents                               | "Used in"                    | What the person reads                                        |
+| ------------------------------------------------------ | ------------------------------------ | ---------------------------- | ------------------------------------------------------------ |
+| Host, worker or reply, before the launch was asked for | 0, then 1 when sent again            | 0, then 1                    | Unknown for a minute, then not started and can be sent again |
+| Host or reply, once the host recorded the launch       | 0                                    | 0                            | Unknown, never offered again                                 |
+| Host or reply, once the agent runs                     | 1                                    | 0, then 1 with late evidence | Unknown until the evidence arrives                           |
+| Host, worker or reply, once the launch was answered    | 1                                    | 1                            | Started                                                      |
+| The command's time limit, during a slow launch         | 1                                    | 1                            | Asked to start, then started                                 |
+| The plugin's worker, during the launch                 | 1, stopped by the host               | 0                            | Started, then stopped                                        |
+| New loop: worker or reply, once it opened              | 0, then 1 when Start loop is pressed | 0, then 1                    | Sent to New loop                                             |
+| New loop: host, once it opened                         | 0                                    | 0                            | As not started, and the old dialog starts nothing            |
+| New loop: host or reply, once its agent runs           | 1                                    | 0                            | Unknown, never offered again                                 |
+| Workstream: worker or reply, once it was created       | 1 coordinator                        | 1                            | Its coordinator started                                      |
+| Workstream: host, while its folder is made             | 0                                    | 0                            | Unknown, never offered again                                 |
+| Workstream: host, once its coordinator runs            | 1 coordinator                        | 1                            | Its coordinator isn't confirmed                              |
+
+Two presses at the same time start one agent for every kind of start.
+
 ### Bots
 
 |                     |                                                                                                         |
@@ -358,7 +379,7 @@ headless server. Structured chats run only on the host that owns them, so SSH is
 
 ## Exit-point matrix
 
-The fixtures run the packaged Issues, Pipelines and Workstreams workers as separate processes against the
+The fixtures run the packaged Issues, Pipelines, Project Resources and Workstreams workers as separate processes against the
 real plugin host, with a temporary profile, a fake clock and a counted agent runtime at the outer edge.
 
 | Exit point             | What has been saved                                  |
@@ -521,6 +542,8 @@ by distinct id. `readAnswerCursor` returns how far Pipelines has read.
   files inside the test process, so a torn write in the operating system isn't covered.
 - **Agent runtime.** Launches and prompts are counted in memory, following the rules of the launch ledger. No
   provider or agent process starts.
+- **New loop.** The loop service, its drafts and their checks are real. No window shows the dialog, and the agent
+  terminal it opens is counted.
 - **Remote owner.** A second host profile called as a paired device. The network between two hosts isn't
   simulated.
 - **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can

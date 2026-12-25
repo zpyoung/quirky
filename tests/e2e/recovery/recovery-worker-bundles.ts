@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-export const PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
+export const PLUGINS = ['issues', 'pipelines', 'project-resources', 'workstreams'] as const
+/** Those that also work in the background. */
+export const SCHEDULED_PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
 export type PluginName = (typeof PLUGINS)[number]
 
 // A worker has its own Date, so it reads the fixture's clock from the file beside it.
@@ -43,6 +45,9 @@ export function workerBundles(): Promise<string> {
           alias: {
             '@quirky/plugin-sdk/live-resources': resolve(
               'src/packages/plugin-sdk/live-resources.js'
+            ),
+            '@quirky/plugin-sdk/resource-follower': resolve(
+              'src/packages/plugin-sdk/resource-follower.js'
             ),
             '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
             '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
