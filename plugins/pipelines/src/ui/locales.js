@@ -56,7 +56,21 @@ export const PIPELINES_LOCALES = {
       "This pipeline's file was changed outside Quirky, so nothing was saved. Review the file's changes first.",
     definitionExists: 'That id already belongs to a pipeline or a file. Choose another id.',
     definitionInvalid: "This version can't be used: {reason}",
-    definitionFailed: "That didn't work. Press Refresh, then try again."
+    definitionFailed: "That didn't work. Press Refresh, then try again.",
+    replayTitle: 'Run content',
+    replayKeep: 'Keep the content of new runs',
+    replayExplained:
+      'Saves briefs, instructions, diffs, check output, and review findings on this computer, so a run can be examined or repeated later. Quirky removes the secrets it recognizes first. When this is off, only facts such as commits, times, and results are kept.',
+    replayDays: 'Delete after (days)',
+    replaySave: 'Save',
+    replayKept: '{size} kept for this project.',
+    replayKeptNone: 'No run content is kept for this project.',
+    replayDelete: 'Delete kept content',
+    replayDeleteConfirm: 'Delete it for every run in this project? This cannot be undone.',
+    replayDeleteNow: 'Delete',
+    replayDeleteCancel: 'Cancel',
+    replayFailed:
+      "That didn't work, and nothing changed. Run content can only be changed in Quirky on the computer that hosts this project."
   },
   es: {
     title: 'Pipelines',
@@ -118,7 +132,22 @@ export const PIPELINES_LOCALES = {
       'El archivo de este pipeline se modificó fuera de Quirky, así que no se guardó nada. Revisa primero los cambios del archivo.',
     definitionExists: 'Ese id ya pertenece a un pipeline o a un archivo. Elige otro id.',
     definitionInvalid: 'Esta versión no se puede usar: {reason}',
-    definitionFailed: 'No funcionó. Pulsa Actualizar y vuelve a intentarlo.'
+    definitionFailed: 'No funcionó. Pulsa Actualizar y vuelve a intentarlo.',
+    replayTitle: 'Contenido de las ejecuciones',
+    replayKeep: 'Conservar el contenido de las ejecuciones nuevas',
+    replayExplained:
+      'Guarda en este equipo los encargos, las instrucciones, los diffs, la salida de las comprobaciones y los hallazgos de las revisiones, para poder examinar o repetir una ejecución más adelante. Antes, Quirky quita los secretos que reconoce. Si está desactivado, solo se conservan datos como commits, horas y resultados.',
+    replayDays: 'Eliminar después de (días)',
+    replaySave: 'Guardar',
+    replayKept: '{size} conservados en este proyecto.',
+    replayKeptNone: 'Este proyecto no conserva contenido de ejecuciones.',
+    replayDelete: 'Eliminar el contenido conservado',
+    replayDeleteConfirm:
+      '¿Eliminarlo de todas las ejecuciones de este proyecto? No se puede deshacer.',
+    replayDeleteNow: 'Eliminar',
+    replayDeleteCancel: 'Cancelar',
+    replayFailed:
+      'No funcionó y no se cambió nada. El contenido de las ejecuciones solo se puede cambiar en Quirky, en el equipo que aloja este proyecto.'
   },
   fr: {
     title: 'Pipelines',
@@ -181,7 +210,22 @@ export const PIPELINES_LOCALES = {
     definitionExists:
       'Cet identifiant appartient déjà à un pipeline ou à un fichier. Choisissez-en un autre.',
     definitionInvalid: 'Cette version est inutilisable : {reason}',
-    definitionFailed: 'L’action a échoué. Cliquez sur Actualiser, puis réessayez.'
+    definitionFailed: 'L’action a échoué. Cliquez sur Actualiser, puis réessayez.',
+    replayTitle: 'Contenu des exécutions',
+    replayKeep: 'Conserver le contenu des nouvelles exécutions',
+    replayExplained:
+      'Enregistre sur cet ordinateur les demandes, les instructions, les diffs, la sortie des vérifications et les constats des revues, pour pouvoir examiner ou répéter une exécution plus tard. Quirky retire d’abord les secrets qu’il reconnaît. Si cette option est désactivée, seuls des faits comme les commits, les heures et les résultats sont conservés.',
+    replayDays: 'Supprimer après (jours)',
+    replaySave: 'Enregistrer',
+    replayKept: '{size} conservés pour ce projet.',
+    replayKeptNone: 'Aucun contenu d’exécution n’est conservé pour ce projet.',
+    replayDelete: 'Supprimer le contenu conservé',
+    replayDeleteConfirm:
+      'Le supprimer pour toutes les exécutions de ce projet ? Cette action est irréversible.',
+    replayDeleteNow: 'Supprimer',
+    replayDeleteCancel: 'Annuler',
+    replayFailed:
+      'L’action a échoué et rien n’a changé. Le contenu des exécutions ne peut être modifié que dans Quirky, sur l’ordinateur qui héberge ce projet.'
   },
   ja: {
     title: 'パイプライン',
@@ -244,7 +288,21 @@ export const PIPELINES_LOCALES = {
     definitionExists:
       'この ID はすでにパイプラインまたはファイルで使われています。別の ID を選んでください。',
     definitionInvalid: 'このバージョンは使えません: {reason}',
-    definitionFailed: 'うまくいきませんでした。更新を押して、もう一度お試しください。'
+    definitionFailed: 'うまくいきませんでした。更新を押して、もう一度お試しください。',
+    replayTitle: '実行の内容',
+    replayKeep: '新しい実行の内容を保存する',
+    replayExplained:
+      '依頼内容、指示、差分、チェックの出力、レビューの指摘をこのコンピューターに保存し、あとで実行を調べたり再現したりできるようにします。Quirky が認識したシークレットは保存前に取り除かれます。オフのときは、コミット、時刻、結果などの事実だけを保存します。',
+    replayDays: '削除するまでの日数',
+    replaySave: '保存',
+    replayKept: 'このプロジェクトで {size} を保存しています。',
+    replayKeptNone: 'このプロジェクトには保存された実行の内容がありません。',
+    replayDelete: '保存した内容を削除',
+    replayDeleteConfirm: 'このプロジェクトのすべての実行から削除しますか？元に戻せません。',
+    replayDeleteNow: '削除',
+    replayDeleteCancel: 'キャンセル',
+    replayFailed:
+      'うまくいかず、何も変更されませんでした。実行の内容は、このプロジェクトをホストするコンピューターの Quirky でのみ変更できます。'
   },
   ko: {
     title: '파이프라인',
@@ -306,7 +364,21 @@ export const PIPELINES_LOCALES = {
     definitionExists:
       '이 ID는 이미 다른 파이프라인이나 파일에서 사용 중입니다. 다른 ID를 선택하세요.',
     definitionInvalid: '이 버전은 사용할 수 없습니다: {reason}',
-    definitionFailed: '작업에 실패했습니다. 새로고침을 누른 후 다시 시도하세요.'
+    definitionFailed: '작업에 실패했습니다. 새로고침을 누른 후 다시 시도하세요.',
+    replayTitle: '실행 내용',
+    replayKeep: '새 실행의 내용 보관',
+    replayExplained:
+      '요청, 지침, diff, 검사 출력, 리뷰 지적 사항을 이 컴퓨터에 저장하여 나중에 실행을 살펴보거나 반복할 수 있게 합니다. Quirky가 인식한 비밀 정보는 저장 전에 제거됩니다. 꺼져 있으면 커밋, 시간, 결과 같은 사실만 보관합니다.',
+    replayDays: '삭제까지의 기간(일)',
+    replaySave: '저장',
+    replayKept: '이 프로젝트에 {size}가 보관되어 있습니다.',
+    replayKeptNone: '이 프로젝트에 보관된 실행 내용이 없습니다.',
+    replayDelete: '보관된 내용 삭제',
+    replayDeleteConfirm: '이 프로젝트의 모든 실행에서 삭제할까요? 되돌릴 수 없습니다.',
+    replayDeleteNow: '삭제',
+    replayDeleteCancel: '취소',
+    replayFailed:
+      '작업에 실패했으며 변경된 내용이 없습니다. 실행 내용은 이 프로젝트를 호스팅하는 컴퓨터의 Quirky에서만 변경할 수 있습니다.'
   },
   zh: {
     title: '流水线',
@@ -363,7 +435,20 @@ export const PIPELINES_LOCALES = {
       '此流水线的文件在 Quirky 之外被修改，因此未保存任何内容。请先查看文件中的更改。',
     definitionExists: '该 ID 已被其他流水线或文件使用。请选择其他 ID。',
     definitionInvalid: '无法使用此版本：{reason}',
-    definitionFailed: '操作失败。请点击刷新，然后重试。'
+    definitionFailed: '操作失败。请点击刷新，然后重试。',
+    replayTitle: '运行内容',
+    replayKeep: '保留新运行的内容',
+    replayExplained:
+      '将任务说明、指令、差异、检查输出和审查发现保存在这台电脑上，以便以后查看或重现运行。保存前，Quirky 会移除其识别出的机密信息。关闭时，只保留提交、时间和结果等事实。',
+    replayDays: '多少天后删除',
+    replaySave: '保存',
+    replayKept: '此项目已保留 {size}。',
+    replayKeptNone: '此项目没有保留任何运行内容。',
+    replayDelete: '删除已保留的内容',
+    replayDeleteConfirm: '从此项目的所有运行中删除？此操作无法撤销。',
+    replayDeleteNow: '删除',
+    replayDeleteCancel: '取消',
+    replayFailed: '操作失败，未做任何更改。只能在托管此项目的电脑上的 Quirky 中更改运行内容。'
   }
 }
 

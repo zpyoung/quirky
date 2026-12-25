@@ -11,16 +11,9 @@ import {
   executionSnapshotStateParams,
   executionSnapshotStateResult
 } from './execution-snapshots'
-import {
-  sourceSnapshotCloseParams,
-  sourceSnapshotCloseResult,
-  sourceSnapshotListParams,
-  sourceSnapshotListResult,
-  sourceSnapshotOpenParams,
-  sourceSnapshotOpenResult,
-  sourceSnapshotReadParams,
-  sourceSnapshotReadResult
-} from './source-snapshots'
+import { liveResourceMethods } from './live-resources'
+import { hostMethod as method } from './host-method-definition'
+import { workspaceSourceMethods } from './workspace-source-methods'
 import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
@@ -75,10 +68,20 @@ import {
 } from './workspace-operations'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
+import {
+  documentSchema,
+  jobSignalParams,
+  jobSignalResult,
+  jobWaitParams,
+  jobWaitResult
+} from './plugin-job-contract'
 import { z } from 'zod'
-import type { PluginCapabilityKind } from './plugin-capabilities'
+import { jobCheckpoint, jobSchema, lease } from './plugin-job'
+import { workflowKey } from './workflow-key'
 
-export const workflowKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export { jobSchema, lease, type PluginJob } from './plugin-job'
+export { workflowKey } from './workflow-key'
+
 const revision = z.number().int().nonnegative()
 const version = revision.min(1)
 const limit = z.number().int().min(1).max(100).default(25)
@@ -89,23 +92,6 @@ export const writeBatch = z
   .min(1)
   .max(100)
 const idempotency = { operationId: workflowKey }
-export const lease = z.strictObject({ jobId: z.uuid(), token: z.uuid() })
-const checkpoint = z.strictObject({
-  lease,
-  checkpoint: z.json(),
-  status: z.enum(['queued', 'done', 'paused']),
-  dueAt: revision.optional()
-})
-export const jobSchema = z.strictObject({
-  jobId: z.uuid(),
-  handler: workflowKey,
-  version,
-  status: z.enum(['queued', 'running', 'paused', 'done', 'cancelled']),
-  attempts: revision,
-  checkpoint: z.json(),
-  dueAt: revision
-})
-export type PluginJob = z.infer<typeof jobSchema>
 export const completionSchema = z.strictObject({
   eventId: workflowKey,
   session: workflowKey,
@@ -120,30 +106,6 @@ const session = z.strictObject({
   summary: z.string().max(8192).optional()
 })
 const page = { cursor: workflowKey.optional(), limit }
-function method(
-  name: string,
-  capability: PluginCapabilityKind,
-  mutation: boolean,
-  params: z.ZodType,
-  result: z.ZodType
-) {
-  return {
-    name,
-    capability,
-    mutation,
-    params,
-    result,
-    since: '2.0',
-    scope: 'host-project' as const,
-    panel: false
-  }
-}
-const documentSchema = z
-  .record(z.string(), z.json())
-  .refine(
-    (value) => new TextEncoder().encode(JSON.stringify(value)).length <= 65536,
-    'payload_too_large'
-  )
 export const verifyRequest = z.strictObject({
   consumer: workflowKey,
   projectKey: projectScope,
@@ -236,33 +198,9 @@ export const workflowMethods = [
     executionSnapshotRunParams,
     executionSnapshotRunResult
   ),
-  method(
-    'sourceSnapshots.open',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotOpenParams,
-    sourceSnapshotOpenResult
-  ),
-  method(
-    'sourceSnapshots.list',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotListParams,
-    sourceSnapshotListResult
-  ),
-  method(
-    'sourceSnapshots.read',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotReadParams,
-    sourceSnapshotReadResult
-  ),
-  method(
-    'sourceSnapshots.close',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotCloseParams,
-    sourceSnapshotCloseResult
+  ...workspaceSourceMethods,
+  ...liveResourceMethods.map(({ name, capability, params, result }) =>
+    method(name, capability, false, params, result)
   ),
   method(
     'agentUsage.changes',
@@ -446,8 +384,10 @@ export const workflowMethods = [
     z.strictObject({ lease }),
     z.strictObject({ expiresAt: revision })
   ),
-  method('jobs.checkpoint', 'jobs:own', true, checkpoint, jobSchema),
+  method('jobs.checkpoint', 'jobs:own', true, jobCheckpoint, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
+  method('jobs.wait', 'jobs:own', true, jobWaitParams, jobWaitResult),
+  method('jobs.signal', 'jobs:own', true, jobSignalParams, jobSignalResult),
   method(
     'agents.completed',
     'agents:read',

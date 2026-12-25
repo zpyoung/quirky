@@ -1,6 +1,8 @@
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import {
   agentSessionFailureFact,
+  providerDiagnostic,
+  withProviderDiagnostic,
   type SubmissionRejectionFact
 } from '../../shared/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
@@ -22,7 +24,14 @@ import { providerSpawnedProcessIdentity } from '../provider-process/provider-spa
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentLaunchResolver } from '../runtime/structured-agent-launch-composition'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
-import { PiDurableSession, type PiDurableSessionDeps } from './durable-session'
+import { PRACTICE_MODEL_ID } from './durable-model-access'
+import type { PiDurableModelOutcome } from './durable-model-outcome'
+import { piDurablePersonMessages } from './durable-person-messages'
+import {
+  PiDurableSession,
+  type PiDurableModelChoice,
+  type PiDurableSessionDeps
+} from './durable-session'
 import {
   createPiDurableSessionFolder,
   isPiDurableSessionSaved,
@@ -118,10 +127,16 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     if (!text.trim()) {
       return this.rejected(agentSessionFailureFact('emptyMessage'))
     }
+    const chosen = this.choose(input.executionOptions)
+    if ('outcome' in chosen) {
+      return this.rejected(this.modelRefusal(chosen.outcome))
+    }
     input.signal?.throwIfAborted()
     input.onInputPreparation?.()
     return session.submit({
       clientMessageId: input.clientMessageId,
+      choice: chosen.choice,
+      isPersons: piDurablePersonMessages.has(input.sessionId, input.clientMessageId),
       text,
       requestedAt: input.requestedAt ?? Date.now(),
       ...(input.beforeDispatch ? { beforeWrite: input.beforeDispatch } : {})
@@ -151,14 +166,34 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
       input.commit
     )
 
-  setOption: StructuredAgentSessionAdapter['setOption'] = async ({ key }) => {
-    throw new AgentSessionOptionRejectedError(new Error(`${this.name} has no ${key} to choose`))
+  /** Kept by the host and sent with the next message, so nothing changes under a running one. */
+  setOption: StructuredAgentSessionAdapter['setOption'] = async ({ key, value }) => {
+    const { models, profile } = this.deps
+    const isKnown = key === 'model' || key === 'effort'
+    if (!isKnown || !models.approvals.isConfigured(profile.agent)) {
+      throw new AgentSessionOptionRejectedError(new Error(`${this.name} has no ${key} to choose`))
+    }
+    const chosen = key === 'model' ? this.choose({ model: value }) : null
+    if (chosen && 'outcome' in chosen) {
+      const { message } = chosen.outcome
+      throw withProviderDiagnostic(
+        new AgentSessionOptionRejectedError(new Error(message)),
+        providerDiagnostic(message, 'person')
+      )
+    }
   }
-  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async () => ({
-    models: [],
-    acceptsImages: false,
-    current: { model: '' }
-  })
+  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) => {
+    const { choice } = this.live(input.sessionId, input.fence)
+    const { models, profile } = this.deps
+    return {
+      models: models.approvals.isConfigured(profile.agent) ? models.options(profile.agent) : [],
+      acceptsImages: false,
+      current: {
+        model: choice?.id ?? '',
+        ...(choice?.effort ? { effort: choice.effort } : {})
+      }
+    }
+  }
 
   /** Read before a new worker starts, so a message it does not hold was never saved. */
   providerHistoryWindow: NonNullable<StructuredAgentSessionAdapter['providerHistoryWindow']> =
@@ -279,6 +314,25 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     return session.connection.processless
       ? new AgentSessionAcquisitionExitProvenError(error)
       : new AgentSessionAcquisitionRootExitObservedError(error)
+  }
+
+  /** The model a message runs with: this host's own approval of exactly what was asked for. */
+  private choose(
+    options: { model?: string; effort?: string } | undefined
+  ): { choice: PiDurableModelChoice | null } | { outcome: PiDurableModelOutcome } {
+    const id = options?.model
+    if (id === undefined || id === PRACTICE_MODEL_ID) {
+      return { choice: null }
+    }
+    const { models, profile } = this.deps
+    const resolved = models.approvals.resolve(profile.agent, id, options?.effort ?? null)
+    return 'outcome' in resolved ? resolved : { choice: { id, ...resolved } }
+  }
+
+  private modelRefusal({ message }: PiDurableModelOutcome): SubmissionRejectionFact {
+    return agentSessionFailureFact('providerRejected', {
+      detail: providerDiagnostic(message, 'person')
+    })
   }
 
   private rejected(

@@ -64,7 +64,9 @@ export const ProjectGroupUpdate = z.object({
     tabOrder: OptionalFiniteNumber,
     rootProjectOrder: z.number().finite().nullable().optional(),
     color: OptionalString.nullable().optional(),
-    folderScripts: ProjectGroupFolderScriptsSchema.nullable().optional()
+    folderScripts: ProjectGroupFolderScriptsSchema.nullable().optional(),
+    addTags: z.array(z.string()).optional(),
+    removeTags: z.array(z.string()).optional()
   })
 })
 

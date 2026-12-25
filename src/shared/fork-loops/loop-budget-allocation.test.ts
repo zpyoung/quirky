@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   allocateAttempt,
   pauseForBudgetRefusal,
-  rankAllocations,
   type AllocationAttempt,
   type AllocationInput
 } from './loop-budget-allocation'
@@ -87,36 +86,6 @@ describe('allocateAttempt', () => {
     ['only two failed since the last gain', [gained, stuck, stuck]]
   ])('grants one more attempt when %s (B7)', (_name, attempts) => {
     expect(allocate(attempts)).toMatchObject({ rule: 'B7', granted: true })
-  })
-})
-
-describe('rankAllocations', () => {
-  it('puts verified progress first, then value for money, then the older request', () => {
-    const request = (id: string, requestedAt: number, attempts: AllocationAttempt[]) => ({
-      id,
-      requestedAt,
-      decision: allocate(attempts)
-    })
-    const cheap = { ...gained, costMicros: 1_000_000 }
-    const ranked = rankAllocations([
-      request('refused', 0, [stuck, stuck, stuck]),
-      request('one-more', 1, [stuck, stuck]),
-      request('unmeasured', 2, [stuck, unmeasured]),
-      request('diagnosis-late', 9, []),
-      request('diagnosis-early', 3, [stuck]),
-      request('unpriced', 4, [stuck, { ...gained, costMicros: null }]),
-      request('dear', 5, [stuck, gained]),
-      request('cheap', 6, [stuck, cheap])
-    ])
-    expect(ranked.map(({ id }) => id)).toEqual([
-      'cheap',
-      'dear',
-      'unpriced',
-      'diagnosis-early',
-      'diagnosis-late',
-      'unmeasured',
-      'one-more'
-    ])
   })
 })
 

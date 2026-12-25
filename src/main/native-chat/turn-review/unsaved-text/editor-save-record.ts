@@ -31,6 +31,11 @@ export function recordEditorSave(filePath: string): void {
   }
 }
 
+/** Whether the record still holds every save made since `from`. */
+export function editorSavesKnownSince(from: number): boolean {
+  return Date.now() - from <= KEPT_MS && saves.size < MAX_FILES
+}
+
 /** Files under `root` saved from a Quirky editor between `from` and `to`, named from `root`. */
 export function editorSavesUnder(root: string, from: number, to: number): { name: string }[] {
   const realRoot = resolveRealPathSync(root) ?? root

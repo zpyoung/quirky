@@ -1,5 +1,7 @@
 import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
+import { ADAPTIVE_PAUSE_DETAIL_TEXT } from '../../shared/fork-loops/adaptive-loop-text'
+import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
 import type {
   IterationEvidence,
   IterationPhase,
@@ -7,37 +9,24 @@ import type {
   NeedsYouReason,
   PauseReason
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
-import {
-  abortableSleep,
-  awaitLaunchedAgent,
-  errorMessage,
-  interruptForStop,
-  nextIterationSlot,
-  observeUntilSettled,
-  relaunchLoopAgent,
-  resolvePane
-} from './loop-agent-session'
+import { abortableSleep, errorMessage, nextIterationSlot } from './loop-agent-session'
 import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
+import { LoopDriverPayment } from './loop-driver-payment'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import { loopTotalsAfter, recordIterationEnd } from './loop-iteration-end'
+import { endIteration } from './loop-iteration-end'
+import { openIterationPane } from './loop-iteration-pane'
 import {
-  gatherIterationEvidence,
-  logIteration,
-  skippedWallClockTicks
-} from './loop-iteration-evidence'
-import { deliverIterationPrompt } from './loop-iteration-prompt'
+  deliverIterationPrompt,
+  unsentOutcome,
+  type IterationOutcome
+} from './loop-iteration-prompt'
 import { LoopObjectiveRunner, type Attempt } from './loop-objective-runner'
+import { pauseNotice } from './loop-pause-notice'
 import { LoopPromptHold } from './loop-prompt-hold'
 import { claimQueueItem } from './loop-queue-claim'
 
-export type {
-  LoopDriverDeps,
-  LoopDriverRuntime,
-  LoopEvidenceTools,
-  LoopTargets
-} from './loop-driver-types'
+export type * from './loop-driver-types'
 
 const MAX_WAIT_SLICE_MS = 30_000
 
@@ -54,7 +43,7 @@ export class LoopDriver {
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
   /** `starting` until a just-launched agent shows its composer, `used` once it took a prompt. */
-  private session: 'starting' | 'unused' | 'used' = 'unused'
+  private session: 'starting' | 'unused' | 'unconfirmed' | 'used' = 'unused'
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
@@ -67,12 +56,27 @@ export class LoopDriver {
   private finished: Promise<void> = Promise.resolve()
   private reopening: Promise<void> | null = null
   private readonly objective: LoopObjectiveRunner
+  private readonly payment: LoopDriverPayment
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps
   ) {
     this.objective = new LoopObjectiveRunner(loopId, deps, this.now)
+    this.payment = new LoopDriverPayment(
+      loopId,
+      deps,
+      {
+        row: () => this.row(),
+        phase: () => this.iteration?.phase ?? null,
+        isClockRunning: () => this.runningSince !== null,
+        accrue: () => this.accrue(),
+        forgetIteration: () => {
+          this.iteration = null
+        }
+      },
+      this.now
+    )
   }
 
   current(): { n: number; startedAt: number; phase: IterationPhase } | null {
@@ -82,6 +86,10 @@ export class LoopDriver {
   /** Epoch ms since which the loop's host could not be reached, or null while it can. */
   unverifiableSince(): number | null {
     return this.unverifiableSinceMs
+  }
+
+  isRunning(): boolean {
+    return this.running
   }
 
   /**
@@ -97,11 +105,13 @@ export class LoopDriver {
     }
     this.running = true
     this.runningSince = this.now()
+    this.payment.begin()
     this.objective.begin(options.reviewed ?? null)
     this.finished = this.run()
       .catch((error: unknown) => this.crashLoop(error))
       .finally(() => {
         this.running = false
+        this.payment.letGo()
       })
   }
 
@@ -149,6 +159,7 @@ export class LoopDriver {
     }
     const pending = launch().then(() => {
       this.session = 'starting'
+      this.payment.paneReplaced()
     })
     this.reopening = pending.catch(() => undefined)
     try {
@@ -180,13 +191,17 @@ export class LoopDriver {
 
   private async run(): Promise<void> {
     await Promise.resolve()
+    this.payment.verifyLastAttempt()
     while (!this.disposed) {
       const action = this.row().config.adaptive
-        ? await this.objective.decide(() => this.decisionInput())
+        ? await this.payment
+            .readLateUsage()
+            .then(() => this.objective.decide(() => this.decisionInput()))
         : decideNext(this.decisionInput())
       if (this.disposed) {
         return
       }
+      this.payment.decided(action)
       this.promptHold.sync(action)
       this.syncHold(action)
       switch (action.kind) {
@@ -200,8 +215,10 @@ export class LoopDriver {
           await this.waitFor(action)
           break
         case 'observe':
+          this.payment.measuring()
           await this.objective.observe(action, this.renewAbort())
           this.accrue()
+          this.payment.measured(action.reason)
           break
         case 'finish-item':
           this.deps.store.setQueueItemState(this.loopId, action.queueItemId, 'done')
@@ -218,13 +235,19 @@ export class LoopDriver {
           }
           return
       }
+      const refused = this.payment.takeRefusal()
+      if (refused) {
+        return this.endRefused(refused)
+      }
     }
   }
 
   private decisionInput() {
+    const loop = this.row()
     return readDecisionInput({
       deps: this.deps,
-      loop: this.row(),
+      loop,
+      budget: this.payment.gate(loop, this.latest),
       promptHold: this.promptHold,
       latest: this.latest,
       latestDone: this.latestDone,
@@ -248,7 +271,7 @@ export class LoopDriver {
 
   private renewAbort(): AbortSignal {
     this.abort = new AbortController()
-    if (this.stopRequested === 'now') {
+    if (this.stopRequested === 'now' || this.disposed) {
       this.abort.abort()
     }
     return this.abort.signal
@@ -261,10 +284,12 @@ export class LoopDriver {
       this.commit({ nextIterationAt: until })
     }
     const ms = until === null ? (this.deps.pollMs ?? 1000) : until - this.now()
+    this.payment.waiting(action.reason === 'sampling')
     await (this.deps.sleep ?? abortableSleep)(
       Math.max(0, Math.min(ms, MAX_WAIT_SLICE_MS)),
       this.wake.signal
     )
+    this.payment.waited()
   }
 
   private syncHold(action: LoopAction): void {
@@ -285,6 +310,7 @@ export class LoopDriver {
   }
 
   private endHold(): void {
+    this.accrue()
     this.unverifiableSinceMs = null
     if (!this.disposed && this.row().state === 'running') {
       this.runningSince = this.now()
@@ -292,12 +318,15 @@ export class LoopDriver {
   }
 
   private accrue(): void {
+    const isPaid = this.payment.tick()
     if (this.runningSince === null) {
       return
     }
     const at = this.now()
-    const row = this.row()
-    this.deps.store.updateLoop(this.loopId, { activeMs: row.activeMs + (at - this.runningSince) })
+    if (!isPaid) {
+      const row = this.row()
+      this.deps.store.updateLoop(this.loopId, { activeMs: row.activeMs + (at - this.runningSince) })
+    }
     this.runningSince = at
   }
 
@@ -306,6 +335,7 @@ export class LoopDriver {
     if (phase === null) {
       this.iteration = null
     } else if (phase !== undefined && this.iteration) {
+      this.payment.phaseChanges(this.iteration.phase, phase)
       this.iteration = { ...this.iteration, phase }
     }
     const row = this.deps.store.updateLoop(this.loopId, patch)
@@ -318,14 +348,25 @@ export class LoopDriver {
   private pause(reason: PauseReason, detail?: string): void {
     this.accrue()
     this.runningSince = null
+    this.payment.paused(reason)
     const row = this.commit(
       { state: 'paused', pauseReason: reason, pauseDetail: detail ?? null, nextIterationAt: null },
       null
     )
-    if (reason.startsWith('cap-')) {
-      this.deps.notify(row, 'cap-reached', reason)
-    } else if (reason !== 'user' && reason !== 'interrupted-by-restart') {
-      this.deps.notify(row, 'paused', detail ? `${reason}: ${detail}` : reason)
+    const notice = pauseNotice(row, reason)
+    if (notice) {
+      this.deps.notify(row, notice.event, notice.detail)
+    }
+  }
+
+  /** A stop the person already asked for wins over the budget's own pause. */
+  private endRefused(refused: BudgetPause): void {
+    if (this.stopRequested === null) {
+      return this.pause(refused.reason, refused.detail)
+    }
+    this.conclude('stopped')
+    if (refused.detail === 'turn-did-not-stop') {
+      this.deps.notify(this.row(), 'cap-reached', ADAPTIVE_PAUSE_DETAIL_TEXT['turn-did-not-stop'])
     }
   }
 
@@ -336,12 +377,14 @@ export class LoopDriver {
       { state, pauseReason: null, pauseDetail: null, nextIterationAt: null },
       null
     )
+    this.payment.loopEnded()
     if (state === 'completed') {
       this.deps.notify(row, 'completed')
     }
   }
 
   private crashLoop(error: unknown): void {
+    this.payment.crashed()
     try {
       this.pause('crashed', errorMessage(error))
     } catch (persistError) {
@@ -357,6 +400,7 @@ export class LoopDriver {
   }
 
   private leaveNeedsYou(phase: IterationPhase): void {
+    this.accrue()
     this.runningSince = this.now()
     this.commit({ state: 'running' }, phase)
   }
@@ -369,13 +413,20 @@ export class LoopDriver {
     const { store } = this.deps
     let loop = this.row()
     const { n, attempt, reRun } = nextIterationSlot(store, this.loopId, loop, isRetry)
+    if (!this.payment.reserve(loop, { n, attempt }, isRetry, this.latest !== null)) {
+      return
+    }
     // claimed before the first await so a queue edit cannot land between the decision and the claim
     const item = claimQueueItem(store, this.loopId, source, isRetry || reRun)
     if (loop.config.promptSource.kind === 'queue' && item === null) {
+      this.payment.letGo()
       await (this.deps.sleep ?? abortableSleep)(this.deps.pollMs ?? 1000, this.wake.signal)
       return
     }
     await this.reopening
+    if (this.disposed) {
+      return
+    }
     loop = this.row()
     const startedAt = this.now()
     store.insertIteration(this.loopId, {
@@ -399,45 +450,36 @@ export class LoopDriver {
       before: null,
       usageBefore: null,
       error: null,
-      objectiveStatus: this.objective.workerStatus()
+      objectiveStatus: [...this.objective.workerStatus(), ...this.payment.claimsRequest()]
     }
 
-    let pane = resolvePane(this.deps.runtime, loop.paneKey)
-    if (!pane || isRetry || (freshSession && this.session === 'used')) {
-      this.commit({}, 'relaunching')
-      try {
-        const launched = await relaunchLoopAgent(this.deps.runtime, loop, pane)
-        loop = this.commit(
-          { tabId: launched.tabId, paneKey: launched.paneKey, ptyId: launched.ptyId },
-          'sending'
-        )
-        pane = { handle: launched.handle, ptyId: launched.ptyId }
-        ctx.error = launched.closeError
-        ctx.loop = loop
-        this.session = 'starting'
-      } catch (error) {
-        return this.endIteration(ctx, { kind: 'crashed', exitCode: null }, errorMessage(error))
-      }
-    }
-    if (this.session === 'starting') {
-      const ready = await awaitLaunchedAgent({
-        pane,
-        agent: loop.agent,
+    const opened = await openIterationPane({
+      ctx,
+      mustReplace:
+        isRetry || (freshSession && (this.session === 'used' || this.session === 'unconfirmed')),
+      isStarting: this.session === 'starting',
+      watch: {
         ...this.paneWatch(),
+        timeoutMs: this.payment.startupTimeMs(),
         now: this.now,
         onBlocked: (reason) => this.enterNeedsYou(reason),
         onUnblocked: () => this.leaveNeedsYou('sending')
-      })
-      if (ready !== 'ready') {
-        return this.endIteration(ctx, {
-          kind: ready === 'aborted' ? 'aborted' : 'crashed',
-          exitCode: null
-        })
+      },
+      commit: (patch, phase) => this.commit(patch, phase),
+      onReplaced: () => {
+        this.session = 'starting'
+        this.payment.paneReplaced()
       }
+    })
+    if (opened.kind === 'ended') {
+      return this.endIteration(ctx, opened.outcome, opened.failure)
+    }
+    const { pane } = opened
+    if (this.session === 'starting') {
       this.session = 'unused'
     }
 
-    const freshForUsage = this.session !== 'used'
+    const freshForUsage = this.session === 'unused'
     const delivery = await deliverIterationPrompt({
       deps: this.deps,
       ctx,
@@ -446,24 +488,35 @@ export class LoopDriver {
       includePreamble: this.session !== 'used',
       history: () => readHistory(this.deps, this.loopId),
       stopped: () => this.disposed,
+      payment: this.payment.promptPayment(ctx),
+      onSending: () => this.objective.iterationSending(ctx),
       ...this.paneWatch(),
       onNeedsYou: () => this.enterNeedsYou('interactive-prompt'),
-      onResumed: () => this.leaveNeedsYou('sending')
+      onResumed: (phase) => this.leaveNeedsYou(phase)
     })
-    if (delivery.kind !== 'sent') {
-      return this.endIteration(
-        ctx,
-        delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
-        delivery.kind === 'failed' ? delivery.message : undefined
-      )
+    if (delivery.kind === 'refused') {
+      this.objective.promptNotSent(ctx)
+      return this.payment.promptRefused(delivery.pause)
     }
+    if (delivery.kind !== 'sent') {
+      if (delivery.kind === 'unconfirmed') {
+        this.payment.promptSent()
+        // the prompt may be running, so a fresh-session policy must relaunch on resume
+        if (this.session !== 'used') {
+          this.session = 'unconfirmed'
+        }
+      }
+      const failure = delivery.kind === 'aborted' ? undefined : delivery.message
+      return this.endIteration(ctx, unsentOutcome(delivery), failure)
+    }
+    this.payment.promptSent()
     this.session = 'used'
     this.commit({}, 'working')
 
-    const settlement = await observeUntilSettled({
+    const settlement = await this.payment.observe({
       observer: this.deps.observer,
       pane,
-      paneKey: () => this.row().paneKey ?? loop.paneKey ?? '',
+      paneKey: () => this.row().paneKey ?? ctx.loop.paneKey ?? '',
       sentAt: delivery.sentAt,
       ...this.paneWatch(),
       onNeedsYou: (reason) => this.enterNeedsYou(reason),
@@ -478,76 +531,31 @@ export class LoopDriver {
     await this.endIteration(ctx, settlement, undefined, pane.handle, item)
   }
 
-  private async endIteration(
+  private endIteration(
     ctx: IterationContext,
-    settlement: IterationSettlement,
+    settlement: IterationOutcome,
     failure?: string,
     paneHandle?: string,
     item: QueueItem | null = null
   ): Promise<void> {
-    if (this.disposed || settlement.kind === 'unverifiable') {
-      return
-    }
-    const { store, tools } = this.deps
-    const interruptError =
-      settlement.kind === 'aborted' && this.stopRequested === 'now' && paneHandle
-        ? await interruptForStop(this.deps, paneHandle, this.now)
-        : null
-    if (this.disposed) {
-      return
-    }
-    const gathered =
-      settlement.kind === 'settled'
-        ? await gatherIterationEvidence({
-            ctx,
-            tools,
-            runtime: this.deps.runtime,
-            paneHandle,
-            settlement,
-            signal: this.abort.signal,
-            onPhase: (phase) => this.commit({}, phase)
-          })
-        : null
-    if (this.disposed) {
-      return
-    }
-    const stopped =
-      settlement.kind === 'aborted' || (gathered !== null && this.abort.signal.aborted)
-    const endedAt = this.now()
-    const { evidence, endReason } = recordIterationEnd({
-      store,
-      ctx,
-      item,
-      config: this.row().config,
-      settlement,
-      gathered,
-      stopped,
-      endedAt,
-      errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
-    })
-    this.objective.iterationEnded(
-      { n: ctx.n, attempt: ctx.attempt },
-      settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
+    return endIteration(
+      {
+        deps: this.deps,
+        payment: this.payment,
+        objective: this.objective,
+        signal: this.abort.signal,
+        disposed: () => this.disposed,
+        stopsNow: () => this.stopRequested === 'now',
+        now: this.now,
+        row: () => this.row(),
+        accrue: () => this.accrue(),
+        commit: (patch, phase) => this.commit(patch, phase),
+        judgeNext: (latest, done) => {
+          this.latest = latest
+          this.latestDone = done
+        }
+      },
+      { ctx, settlement, failure, paneHandle, item }
     )
-    const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
-    this.latestDone = ctx.loop.config.done
-    this.latest = {
-      n: ctx.n,
-      attempt: ctx.attempt,
-      startedAt: ctx.startedAt,
-      endedAt,
-      endReason,
-      ...evidence,
-      settlement: stopped ? 'aborted' : settlement.kind,
-      usageLimit
-    }
-    const row = this.row()
-    const skippedTicks = skippedWallClockTicks(row, ctx.startedAt, endedAt)
-    this.accrue()
-    this.commit(
-      loopTotalsAfter(row, { n: ctx.n, endReason, costUsd: evidence.costUsd, skippedTicks }),
-      null
-    )
-    await logIteration(ctx, evidence, endReason, skippedTicks)
   }
 }

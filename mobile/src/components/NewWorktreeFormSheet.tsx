@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import type { InheritedTag } from '../../../src/shared/worktree-tags/inherited-tags'
 import type { WorkspaceCreateSetupDecision } from '../tasks/workspace-create-params'
 import type { WorkspaceSshGate } from '../tasks/workspace-ssh-gate'
 import type { useMobileComposerSource } from '../tasks/use-mobile-composer-source'
@@ -38,6 +39,7 @@ export function NewWorktreeFormSheet(props: {
   note: string
   /** The host's tag names, or null when it can't tag. */
   hostTagNames: readonly string[] | null
+  inheritedTags: readonly InheritedTag[]
   tags: readonly string[]
   setupCommand: string | null
   setupSource: string | null
@@ -170,6 +172,7 @@ export function NewWorktreeFormSheet(props: {
               {props.hostTagNames ? (
                 <NewWorkspaceTagsField
                   hostTagNames={props.hostTagNames}
+                  inherited={props.inheritedTags}
                   value={props.tags}
                   onChange={props.onTagsChange}
                   disabled={props.creating}

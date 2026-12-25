@@ -15,6 +15,14 @@ import {
   type WatcherFleetEntry,
   type WatcherTarget
 } from '../../shared/fork-heimdall/fleet-types'
+import type {
+  ObjectiveRequirementsRequest,
+  ObjectiveRequirementsResult
+} from '../../shared/fork-heimdall-objective/requirement-api'
+import type {
+  RequirementRequest,
+  RequirementRequestResult
+} from '../../shared/fork-heimdall-objective/requirement-contract'
 import type { Store } from '../persistence'
 import type { HeimdallDebugReport } from './debug-report'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
@@ -29,6 +37,7 @@ import {
   readRemoteBlockedOperations
 } from './fleet-remote-blocked-operations'
 import { HeimdallRemoteFleetMirrors } from './fleet-remote-mirrors'
+import { proposeRemoteRequirements, readRemoteRequirements } from './fleet-remote-requirements'
 
 export type HeimdallFleetKernel = {
   enroll(input: EnrollInput): Promise<EnrollResult>
@@ -128,6 +137,20 @@ export class HeimdallFleetTransport {
     return target.connectionId === null
       ? this.kernel.answerBlockedOperation(command)
       : answerRemoteBlockedOperation(this.environments, this.remote.mirror(target), target, command)
+  }
+
+  /** For a watcher another runtime owns; the caller reads its own objectives from the store. */
+  remoteRequirements(request: ObjectiveRequirementsRequest): Promise<ObjectiveRequirementsResult> {
+    assertWellFormedTarget(request.target)
+    return readRemoteRequirements(this.environments, this.remote.mirror(request.target), request)
+  }
+
+  proposeRemoteRequirements(
+    target: WatcherTarget,
+    request: RequirementRequest
+  ): Promise<RequirementRequestResult> {
+    assertWellFormedTarget(target)
+    return proposeRemoteRequirements(this.environments, this.remote.mirror(target), target, request)
   }
 
   async debugReport(target: WatcherTarget): Promise<unknown> {

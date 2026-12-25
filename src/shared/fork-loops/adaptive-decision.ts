@@ -65,6 +65,11 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
   const { loop, latest, now } = input
   const capped = capPause(input, latest)
   if (capped?.kind === 'pause') {
+    // a turn that still runs can be measured once it ends, so nobody has to enter its usage yet
+    const running = capped.detail === 'usage-unmeasured' ? holdWait(input.hold) : null
+    if (running) {
+      return running
+    }
     return capped.detail === undefined ? pause(capped.reason, assessment.detail) : capped
   }
   if (!latest) {
@@ -76,7 +81,7 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
 }
 
 /** A worker that never settled was never diffed, so what it touched cannot be accepted yet. */
-function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
+export function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
   const last = history.at(-1)
   return (
     (loop.protectedPaths?.length ?? 0) > 0 && last !== undefined && last.endReason !== 'settled'
@@ -112,7 +117,8 @@ function assessmentAction(
         (next.reason === 'sample' ? timeCapPause(input) : holdWait(input.hold)) ?? {
           kind: 'observe',
           signals: next.signals,
-          reason: next.reason
+          reason: next.reason,
+          ...(next.compare ? { compare: next.compare } : {})
         }
       )
     case 'accept':

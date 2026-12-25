@@ -16,9 +16,15 @@ import {
   parseAndValidatePlannerReport,
   parseAndValidateReviewerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
-import { parseAndValidatePlannerRepairReport } from '../../shared/fork-heimdall-objective/plan-repair-schema'
+import {
+  parseAndValidatePlannerRepairReport,
+  repairedPlan
+} from '../../shared/fork-heimdall-objective/plan-repair-schema'
 import { parseAndValidatePlanReviewReport } from '../../shared/fork-heimdall-objective/plan-review-schema'
-import type { ObjectivePlanAssumption } from '../../shared/fork-heimdall-objective/plan-schema'
+import type {
+  ObjectivePlanAssumption,
+  ObjectivePlanTask
+} from '../../shared/fork-heimdall-objective/plan-schema'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { requireObjectiveOriginalDispatchFingerprint } from '../../shared/fork-heimdall-objective/decision-context'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
@@ -34,6 +40,11 @@ import {
   type ObjectiveReportRole,
   type ObjectiveRoleReportReadResult
 } from './report-ingestion'
+import {
+  declaresRequirementMapping,
+  readDeclaredRequirementMappings,
+  trackedRequirements
+} from './requirement-mapping-report'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 
 const ACCEPTED = { status: 'accepted' } as const
@@ -182,8 +193,12 @@ export function createObjectiveSubmissionAdapter(args: {
         return ACCEPTED
       }
 
+      const watcherId = context.enrollment.watcherId
       let read: ObjectiveRoleReportReadResult
+      let tracked: ReturnType<typeof trackedRequirements> = null
       try {
+        tracked =
+          role === 'planner' ? trackedRequirements(args.objectiveStore, watcherId, contract) : null
         read = await readObjectiveRoleReport({
           target,
           attemptFingerprint: origin.attempt.fingerprint,
@@ -192,7 +207,8 @@ export function createObjectiveSubmissionAdapter(args: {
           ...(action.kind === 'dispatch-node' ? { taskKey: action.taskKey } : {}),
           ...(action.kind === 'dispatch-planner'
             ? { plannerMode: action.plannerMode ?? 'full' }
-            : {})
+            : {}),
+          ...(tracked ? { tracksRequirements: true } : {})
         })
       } catch {
         return ACCEPTED
@@ -203,17 +219,36 @@ export function createObjectiveSubmissionAdapter(args: {
 
       let evidenceFiles: readonly string[] = []
       if (action.kind === 'dispatch-planner') {
+        const mapping = 'requirementMapping' in read ? read.requirementMapping : undefined
+        const checkMapping = (plan: readonly ObjectivePlanTask[]): void => {
+          if (!tracked) {
+            return
+          }
+          if (mapping === undefined && contract.requirements?.mode === 'enforced') {
+            throw new Error(
+              `requirements: map every required ID of approved revision ${tracked.revision} to a task.`
+            )
+          }
+          readDeclaredRequirementMappings({
+            objectiveStore: args.objectiveStore,
+            watcherId,
+            mapping,
+            plan
+          })
+        }
         if (action.plannerMode === 'repair') {
           const currentPlan = args.objectiveStore.getPlan(action.repairRevisionId ?? '')
           if (!currentPlan) {
             return ACCEPTED
           }
           try {
-            parseAndValidatePlannerRepairReport(
+            const report = parseAndValidatePlannerRepairReport(
               read.report,
               { writeTerritory: contract.writeTerritory },
-              currentPlan
+              currentPlan,
+              tracked !== null && declaresRequirementMapping(mapping)
             )
+            checkMapping(repairedPlan(currentPlan, report))
           } catch (error) {
             return rejected(
               role,
@@ -222,10 +257,11 @@ export function createObjectiveSubmissionAdapter(args: {
           }
         } else {
           try {
-            parseAndValidatePlannerReport(read.report, {
+            const report = parseAndValidatePlannerReport(read.report, {
               writeTerritory: contract.writeTerritory,
               dispatchedTaskKeys: dispatchedTaskKeys(context.ledger)
             })
+            checkMapping(report.plan)
           } catch (error) {
             return rejected(
               role,

@@ -10,6 +10,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shar
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import type { RenderRow } from '../listing/render-row'
+import type { WorkspaceTagReader } from '../../../../../../shared/worktree-tags/inherited-tags'
 import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
 import type {
   PinnedWorktreeDisplayPolicy,
@@ -42,6 +43,7 @@ export type PendingSidebarRevealArgs = {
   defaultHostId: ExecutionHostId
   prCache: AppState['prCache'] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  workspaceTags?: WorkspaceTagReader
   settings: AppState['settings']
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
@@ -67,6 +69,7 @@ export function expandGroupsForWorktreeReveal(
     {
       groupBy: args.groupBy,
       workspaceStatuses: args.workspaceStatuses,
+      workspaceTags: args.workspaceTags,
       defaultHostId: args.defaultHostId,
       hostScopedGroups,
       executionHostId

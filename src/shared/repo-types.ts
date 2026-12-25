@@ -130,6 +130,8 @@ export type Repo = {
   workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
+  /** Host-catalog tag names its workspaces inherit; absent when it has none. */
+  tags?: string[]
   /** Dictation terms used only in this repo, kept in Quirky (on the repo's host), never in the checkout. */
   dictationTerms?: DictationTerm[]
 }

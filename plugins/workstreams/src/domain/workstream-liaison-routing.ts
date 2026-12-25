@@ -51,6 +51,8 @@ async function signalLiaison(
     ws.status === 'closing' ||
     ws.status === 'archived' ||
     decision?.state !== 'awaiting-liaison' ||
+    // its domain owner answers it, and Ownership escalates it when nobody does
+    decision.consultation ||
     isWithdrawnByClose(ws, decision)
   ) {
     return 'not_open'

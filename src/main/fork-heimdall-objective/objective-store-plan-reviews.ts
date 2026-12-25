@@ -142,26 +142,33 @@ export function recordPlanReviewAndRejectRoundOneTarget(
   database: ObjectiveDatabase,
   args: RecordPlanReviewArgs
 ): ObjectivePlanReviewRecord {
+  return runObjectiveMutation(database, (db) =>
+    recordPlanReviewAndRejectRoundOneTargetInTransaction(db, args)
+  )
+}
+
+export function recordPlanReviewAndRejectRoundOneTargetInTransaction(
+  db: Database.Database,
+  args: RecordPlanReviewArgs
+): ObjectivePlanReviewRecord {
   const report = PlanReviewReportSchema.parse(args.report)
   const reportJson = JSON.stringify(report)
-  return runObjectiveMutation(database, (db) => {
-    const record = recordPlanReviewInTransaction(db, args, report, reportJson)
-    if (report.verdict === 'revise' && args.round === 1) {
-      if (args.targetKind === 'revision') {
-        rejectDraftRevisionInTransaction(db, {
-          watcherId: args.watcherId,
-          revisionId: args.targetId
-        })
-      } else {
-        rejectPlanPatchInTransaction(db, {
-          patchId: args.targetId,
-          rejection: 'plan-review-revise',
-          resolvedAtMs: args.createdAtMs
-        })
-      }
+  const record = recordPlanReviewInTransaction(db, args, report, reportJson)
+  if (report.verdict === 'revise' && args.round === 1) {
+    if (args.targetKind === 'revision') {
+      rejectDraftRevisionInTransaction(db, {
+        watcherId: args.watcherId,
+        revisionId: args.targetId
+      })
+    } else {
+      rejectPlanPatchInTransaction(db, {
+        patchId: args.targetId,
+        rejection: 'plan-review-revise',
+        resolvedAtMs: args.createdAtMs
+      })
     }
-    return record
-  })
+  }
+  return record
 }
 
 export function listPlanReviews(

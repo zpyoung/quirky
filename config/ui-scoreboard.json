@@ -534,6 +534,17 @@
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
     },
     {
+      "id": "paired-loops-panels-one-owner",
+      "sourceSha": "18573f5465c478d1b510d6edc363db566a6632a6",
+      "runId": 51729618660,
+      "specs": [
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/project-resources.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-runtime-settings",
       "sourceSha": "7f034d3688d34a2d455b3c6f5a7677360ad8f902",
       "runId": 49193302073,
@@ -1146,6 +1157,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workflow-editor-new-workstream-step",
+      "sourceSha": "2b45354bb07818fa237a329a3c769f6079caca28",
+      "runId": 51750650159,
+      "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
+      "artifacts": ["issue-workflows-screenshots"]
+    },
+    {
       "id": "evaluations-run-overview",
       "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
       "runId": 51684641599,
@@ -1168,6 +1186,96 @@
       "sourceSha": "ddafaa3822af77c26852c643c22127da2f81182f",
       "runId": 51684025100,
       "specs": ["tests/e2e/paired-loop-controls.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-collections-files-and-search",
+      "sourceSha": "8b3f0fc815f018e88ee78e3c2f383b01c0df7856",
+      "runId": 51726320632,
+      "specs": ["tests/e2e/project-resources.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "decision-card-in-chat",
+      "sourceSha": "62ae4b292537e2ee4a39de27feeef9e00e8959ad",
+      "runId": 51729980652,
+      "specs": ["tests/e2e/native-chat-decision-card.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "status-board-saved-view-and-tags",
+      "sourceSha": "62ae4b292537e2ee4a39de27feeef9e00e8959ad",
+      "runId": 51729980652,
+      "specs": [
+        "tests/e2e/workspace-board-saved-view.spec.ts",
+        "tests/e2e/workspace-board-agent-job-labels.spec.ts",
+        "tests/e2e/workspace-board-lane-virtualization.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-and-group-tags",
+      "sourceSha": "62ae4b292537e2ee4a39de27feeef9e00e8959ad",
+      "runId": 51729980652,
+      "specs": ["tests/e2e/project-group-tags.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "plan-panel-beside-chat",
+      "sourceSha": "9b2058dba48662ca914412764803a56dcd935bf7",
+      "runId": 51683117021,
+      "specs": [
+        "tests/e2e/native-chat-interaction-mode.spec.ts",
+        "tests/e2e/terminal-search-results.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "ownership-panel",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/packaged-ownership.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "objective-requirements-approval",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/objective-requirements-approval.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-pipeline-change-review",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/avatar-pipeline-change-card.spec.ts",
+        "tests/e2e/avatar-cleanup-card.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-replay-content-settings",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "adaptive-loops",
+      "sourceSha": "ae4c1a4026475798af242018067f02d575b3922f",
+      "runId": 51755536791,
+      "specs": [
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     }
   ]

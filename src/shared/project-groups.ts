@@ -36,6 +36,13 @@ export function createProjectGroup(input: {
   }
 }
 
+function tagFields(value: unknown): Pick<ProjectGroup, 'tags'> {
+  const tags = Array.isArray(value)
+    ? value.filter((tag): tag is string => typeof tag === 'string')
+    : []
+  return tags.length > 0 ? { tags } : {}
+}
+
 export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
   if (!Array.isArray(value)) {
     return []
@@ -87,6 +94,7 @@ export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
       typeof folderScripts.archive === 'string'
         ? { folderScripts: { setup: folderScripts.setup, archive: folderScripts.archive } }
         : {}),
+      ...tagFields(raw.tags),
       // Why: runtime-owned groups otherwise look local after persistence reload.
       ...(executionHostId ? { executionHostId } : {})
     })

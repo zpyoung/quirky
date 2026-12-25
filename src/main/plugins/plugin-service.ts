@@ -44,6 +44,7 @@ import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-servic
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { invokePluginCommand } from './plugin-command-invocation'
+import { createProviderReader } from './plugin-provider-read'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
@@ -79,6 +80,12 @@ export class PluginService {
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   /** Which plugin agents and chat views a person allowed, for the hosts' callers and the roster. */
   readonly approvals = createPluginApprovals(this)
+  /** The route for native reads: what a provider answers the host itself. */
+  readonly readProvider = createProviderReader(
+    this,
+    (key) => this.approvedPlugin(key),
+    (plugin) => this.workerController.ensure(plugin)
+  )
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
@@ -154,11 +161,7 @@ export class PluginService {
           void pauseFailedRelease(plugin).catch(() =>
             this.installed.logs.append(key, 'error', 'Could not persist tracking pause')
           )
-          this.stopTracking = scheduleTrackedUpdates(
-            this,
-            this.approvedPlugins(),
-            this.stopTracking
-          )
+          this.trackUpdates(this.approvedPlugins())
         }
         this.notifyChanged(false)
       },
@@ -186,16 +189,17 @@ export class PluginService {
         !isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)
     )
   }
+  private trackUpdates(approved: ValidDiscoveredPlugin[]): void {
+    this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
+  }
+
   private publishRevisions(): void {
     const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
     this.panels.reconcile()
     this.workflows.reconcile(approved)
-    this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
-    if (!events.length) {
-      this.notifyChanged(true)
-    }
-    for (const event of events) {
+    this.trackUpdates(approved)
+    for (const event of events.length ? events : [undefined]) {
       this.notifyChanged(true, event)
     }
   }

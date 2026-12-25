@@ -161,6 +161,12 @@
         "consumers": ["quirky.pipelines", "lab.scope-consumer"]
       },
       {
+        "name": "scope.renew",
+        "version": 1,
+        "handler": "provide.scope.renew",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
         "name": "scope.release",
         "version": 1,
         "handler": "provide.scope.release",
@@ -183,6 +189,36 @@
         "version": 1,
         "handler": "provide.scope.requestDecision",
         "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.consult",
+        "version": 2,
+        "handler": "provide.scope.consult",
+        "consumers": ["quirky.ownership", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.consultations",
+        "version": 2,
+        "handler": "provide.scope.consultations",
+        "consumers": ["quirky.ownership", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.answerConsultation",
+        "version": 2,
+        "handler": "provide.scope.answerConsultation",
+        "consumers": ["quirky.ownership", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.escalateConsultation",
+        "version": 2,
+        "handler": "provide.scope.escalateConsultation",
+        "consumers": ["quirky.ownership", "lab.scope-consumer"]
+      },
+      {
+        "name": "scope.withdrawConsultation",
+        "version": 2,
+        "handler": "provide.scope.withdrawConsultation",
+        "consumers": ["quirky.ownership", "lab.scope-consumer"]
       },
       {
         "name": "work.create",

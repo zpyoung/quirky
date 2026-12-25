@@ -9,12 +9,18 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
 
-test('the packed plugin reads runs through declared Pipelines routes and works without Pipelines', async (t) => {
+test('the packed plugin reads runs from a Pipelines with only version 1 and works without Pipelines', async (t) => {
   const profile = mkdtempSync(join(tmpdir(), 'evaluations-release-'))
   t.after(() => rmSync(profile, { recursive: true, force: true }))
   const projectKey = 'project:p1'
-  const routes = manifest.contributes.requests.map(({ name }) => name)
-  assert.deepEqual(routes, ['runs.list', 'runs.get', 'runs.changes'])
+  const routes = manifest.contributes.requests.map(({ name, version }) => `${name}@${version}`)
+  assert.deepEqual(routes, [
+    'runs.list@1',
+    'runs.get@1',
+    'runs.changes@1',
+    'runs.list@2',
+    'runs.get@2'
+  ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
     'jobs:own',
     'panel:invoke',
@@ -61,10 +67,12 @@ test('the packed plugin reads runs through declared Pipelines routes and works w
     requests: {
       send: async ({ pluginKey, name, version, input }) => {
         assert.equal(pluginKey, 'quirky.pipelines')
-        assert.equal(version, 1)
-        assert.ok(routes.includes(name))
+        assert.ok(routes.includes(`${name}@${version}`))
         if (!enabled) {
           return { available: false, reason: 'not_enabled' }
+        }
+        if (version !== 1) {
+          return { available: false, reason: 'incompatible' }
         }
         if (name === 'runs.get') {
           return { available: true, result: { run, stages: [], cursor: null } }

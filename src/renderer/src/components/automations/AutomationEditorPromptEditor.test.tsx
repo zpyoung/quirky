@@ -46,6 +46,22 @@ afterEach(() => {
 })
 
 describe('AutomationEditorPromptEditor', () => {
+  it.each([true, undefined])(
+    'keeps Tab in the prompt unless told otherwise: %s',
+    (tabMovesFocus) => {
+      render(
+        <AutomationEditorPromptEditor
+          value=""
+          placeholder=""
+          ariaLabel="Prompt"
+          onChange={vi.fn()}
+          tabMovesFocus={tabMovesFocus}
+        />
+      )
+      expect(editorProps.current?.options).toMatchObject({ tabFocusMode: tabMovesFocus === true })
+    }
+  )
+
   it('owns content through defaultValue so Monaco keeps undo history', () => {
     render(
       <AutomationEditorPromptEditor

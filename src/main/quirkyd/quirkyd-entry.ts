@@ -36,6 +36,7 @@ import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-liste
 import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
+import { startTraceObservation } from '../trace-observation/trace-observation-startup'
 import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
@@ -49,6 +50,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoptio
 import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
 import { shutdownMercury } from '../mercury/mercury-session-service'
+import { shutdownTrajectoryStore } from '../trajectory-store/trajectory-store-shutdown'
 
 export { parseArgs }
 
@@ -151,6 +153,7 @@ async function startQuirkydRuntime(
   registerCleanup(() => agentHookServer.stop())
   // owned Mercury processes drain so a remote host's admitted turns settle before it exits
   registerCleanup(() => shutdownMercury())
+  registerCleanup(() => shutdownTrajectoryStore())
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(async () => {
@@ -385,6 +388,8 @@ async function startQuirkydRuntime(
   if (cleanupRunner) {
     registerCleanup(() => cleanupRunner.stop())
   }
+  const traceObservation = startTraceObservation(runtime, profileStore)
+  registerCleanup(() => traceObservation?.stop())
   console.error(`[quirkyd] ${describeQuirkydBindExposure(bindHost)}`)
 
   const readiness = await buildQuirkydServeReadiness({

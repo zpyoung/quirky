@@ -1,10 +1,12 @@
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import { findingName, storeFindings, type ReportedFinding } from '../replay/reported-findings'
+import { reviewKey } from '../replay/stage-records'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature } from './skip-evaluator'
-import { fileStageDecision } from './stage-transitions'
+import { fileStageDecision } from './stage-decision-filing'
 
 export type StageVerdictDeps = {
   runs: PipelineRunStore
@@ -23,7 +25,7 @@ export async function commitStageVerdicts(
     stageId: string
     bySessionId: string
     status: 'pass' | 'fail'
-    findingKeys?: string[]
+    findingKeys?: readonly ReportedFinding[]
     summary?: string
     relayed?: boolean
     members: { memberKey: string; reviewedHeadOid: string | null }[]
@@ -40,7 +42,8 @@ export async function commitStageVerdicts(
     throw new Error('stage_gate_in_progress')
   }
   const expectedRevision = run.revision
-  const keys = input.findingKeys ?? []
+  const reported = input.findingKeys ?? []
+  const keys = reported.map(findingName)
   for (const member of input.members) {
     stageState.verdicts.push({
       round: stageState.round,
@@ -52,6 +55,16 @@ export async function commitStageVerdicts(
       findingKeys: keys,
       summary: input.summary ?? '',
       at: deps.nowIso(),
+      attempt: stageState.attempts + 1,
+      findings: storeFindings(
+        deps.runs.replay.artifacts,
+        {
+          projectKey: run.projectKey,
+          runId: run.runId,
+          key: reviewKey(run.runId, stage.id, stageState.verdicts.length)
+        },
+        reported
+      ),
       ...(input.independenceUnchecked ? { independenceUnchecked: true } : {})
     })
   }

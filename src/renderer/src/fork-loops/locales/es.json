@@ -59,7 +59,10 @@
         "runEveryIteration": "Después de cada iteración",
         "runOnClaim": "Cuando el agente dice que terminó",
         "maxActiveMinutes": "Máximo de minutos activos",
-        "errorPrompt": "Introduce un prompt para iniciar el bucle."
+        "errorPrompt": "Introduce un prompt para iniciar el bucle.",
+        "editName": "Editar nombre",
+        "sessionFreshShort": "Nueva",
+        "sessionContinueShort": "Continuar"
       },
       "rail": {
         "action": {
@@ -149,6 +152,7 @@
           "capCost": "Se alcanzó el límite de coste",
           "capIterations": "Se alcanzó el límite de iteraciones",
           "capTime": "Se alcanzó el límite de tiempo",
+          "checkpointRecovery": "Un resultado anterior fue mejor",
           "crashed": "El agente siguió fallando",
           "interruptedByRestart": "Interrumpido por un reinicio de la app",
           "measurementUnavailable": "No se pudo medir el objetivo",
@@ -241,6 +245,528 @@
           "stop": "Detener bucle",
           "keepRunning": "Seguir ejecutando",
           "failed": "No se pudo actualizar el bucle, así que la pestaña sigue abierta."
+        }
+      },
+      "host": {
+        "lost": "Quirky no puede contactar con este host. Las acciones vuelven cuando se reconecte.",
+        "unconfirmed": "Esperando a que este host confirme el estado actual del bucle. Las acciones vuelven cuando responda.",
+        "tooOld": "La versión de Quirky de este host no admite esta acción. Actualiza Quirky en el host.",
+        "ambiguous": "Más de un host tiene este espacio de trabajo, así que Quirky no sabe cuál ejecuta el bucle. Abre el espacio de trabajo desde el host que quieras.",
+        "sshUnsupported": "No se pueden ejecutar bucles en este espacio de trabajo porque Quirky no está en ejecución en su host SSH.",
+        "changed": "Este host cambió antes de que Quirky pudiera enviar esto. Revisa el bucle e inténtalo de nuevo.",
+        "noAnswer": "Quirky perdió el contacto antes de que el host respondiera. No volverá a enviar esto.",
+        "lastUpdated": "Última actualización: {{time}}. Puede que esto no esté al día.",
+        "outOfDate": "Desactualizado"
+      },
+      "adaptive": {
+        "status": {
+          "resultUnknown": "Resultado desconocido",
+          "working": "Trabajando",
+          "checking": "Comprobando el resultado",
+          "waiting": "Esperando",
+          "healthy": "En buen estado, esperando",
+          "decision": "Se necesita una decisión",
+          "blocked": "Bloqueado",
+          "paused": "En pausa",
+          "verified": "Finalización verificada",
+          "stopped": "Detenido"
+        },
+        "pauseDetail": {
+          "usageUnmeasured": "Parte del uso no se midió. Indica cuánto contar y luego reanuda.",
+          "boundUnavailable": "Quirky no puede saber cuánto podría usar el siguiente paso.",
+          "finalCheckReserve": "Lo que queda está reservado para la comprobación final.",
+          "lowValueRetries": "Los reintentos recientes gastaron presupuesto sin mejorar el resultado.",
+          "title": "Por qué se pausó",
+          "turnStoppedAtLimit": "El agente ignoró la interrupción, así que Quirky cerró su terminal al llegar al límite de tiempo.",
+          "turnDidNotStop": "El agente seguía trabajando al llegar al límite de tiempo y Quirky no pudo confirmar que se detuvo. Revisa su terminal antes de reanudar."
+        },
+        "edit": {
+          "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",
+          "applies": "Se aplica a partir de la siguiente iteración.",
+          "goalChanged": "Los resultados anteriores se conservan en el historial. Quirky necesita nuevas pruebas para el nuevo objetivo.",
+          "replacesDecision": "Al guardar se reemplaza la decisión pendiente.",
+          "changedSince": "Un ajuste que cambiaste aquí acaba de cambiarse en otro lugar. Revisa el bucle y vuelve a guardar.",
+          "replacesNewer": "Un ajuste que cambiaste aquí también se cambió en otro lugar. Al guardar se reemplaza ese cambio."
+        },
+        "goal": {
+          "title": "Objetivo",
+          "scope": "El objetivo se refiere a",
+          "scopeItem": "Cada elemento de la cola",
+          "scopeLoop": "Todo el bucle",
+          "constraints": "Restricciones",
+          "constraintsHint": "También deben cumplirse: un comando por línea. Un resultado que incumple una nunca cuenta.",
+          "checksUnused": "Las comprobaciones obligatorias son de un objetivo Completar, así que este objetivo no las usa.",
+          "complete": "Completar",
+          "completeHint": "Se detiene cuando pasan todas las comprobaciones obligatorias.",
+          "improve": "Mejorar",
+          "improveHint": "Mueve un número en una dirección.",
+          "maintain": "Mantener",
+          "maintainHint": "Comprueba de forma periódica y solo trabaja cuando algo se desvía."
+        },
+        "panel": {
+          "decision": "Se necesita una decisión: {{title}}"
+        },
+        "error": {
+          "goal": "Estos ajustes se contradicen. Revisa que la meta y sus comprobaciones sean compatibles.",
+          "checks": "Añade una comprobación obligatoria, una condición o una rúbrica.",
+          "number": "Introduce un número.",
+          "command": "Introduce un comando.",
+          "unit": "Introduce una unidad de hasta 40 caracteres.",
+          "aboveZero": "Introduce un número mayor que 0.",
+          "healthy": "Introduce un límite inferior, un límite superior o ambos.",
+          "confirmReadings": "Introduce un número entero del 1 al 10.",
+          "recoverySamples": "Introduce un número entero del 1 al 100."
+        },
+        "mode": {
+          "label": "Modo",
+          "standard": "Estándar",
+          "adaptive": "Adaptativo",
+          "adaptiveHint": "Sigue un objetivo y mide cada iteración respecto a él.",
+          "standardHint": "Repite tu prompt hasta que pasa la comprobación de finalización o se alcanza un límite.",
+          "removesGoal": "Esto quita el objetivo y sus restricciones. Los límites de iteraciones, tiempo y coste se mantienen.",
+          "hostTooOld": "La versión de Quirky de este host no admite bucles adaptativos. Actualiza Quirky en el host o usa Estándar."
+        },
+        "budget": {
+          "limit": {
+            "iterations": "Iteraciones",
+            "time": "Tiempo",
+            "cost": "Coste",
+            "resets": "Reinicios desde cero",
+            "concurrency": "Trabajos a la vez"
+          },
+          "when": {
+            "before": "se comprueba antes de cada inicio",
+            "between": "se comprueba entre iteraciones, así que una iteración puede superarlo",
+            "during": "detiene el trabajo en curso"
+          },
+          "kind": {
+            "worker": "Trabajo del agente",
+            "judge": "Juicio del resultado",
+            "check": "Ejecución de una comprobación",
+            "retry": "Reintento",
+            "reset": "Reinicio desde cero",
+            "other": "Otro trabajo"
+          },
+          "operation": "{{kind}}, iteración {{n}}",
+          "leftUnknown": "queda una cantidad desconocida",
+          "leftAtMost": "quedan como máximo {{amount}}",
+          "left": "quedan {{amount}}",
+          "held": "{{amount}} reservado para el trabajo",
+          "assumedCost": "Coste que contar (USD)",
+          "costPlaceholder": "USD",
+          "assumedMinutes": "Minutos que contar",
+          "minutesPlaceholder": "minutos",
+          "accept": "Contarlo",
+          "quality": {
+            "unavailable": "Sin medir",
+            "estimated": "Aproximadamente {{amount}}",
+            "partial": "Al menos {{amount}}"
+          },
+          "by": {
+            "cli": "línea de comandos",
+            "desktop": "esta app",
+            "paired": "dispositivo vinculado",
+            "avatar": "Avatar",
+            "host": "el host",
+            "unknown": "desconocido"
+          },
+          "noOperations": "Todavía no se ha gastado nada.",
+          "omitted": "{{count}} entradas anteriores no mostradas",
+          "changes": "Cambios de límites",
+          "refused": "Rechazado: {{detail}} ({{by}})",
+          "granted": "{{detail}} ({{by}})",
+          "title": "Presupuesto",
+          "waiting": "Espera, no se cuenta",
+          "assumed": "Introducido por ti, no medido",
+          "partialTime": "Parte del tiempo de ejecución no se midió.",
+          "unmeasured": "Quirky no pudo medir este trabajo. Un bucle con límite espera hasta que indiques cuánto contar.",
+          "history": "Historial de gasto",
+          "unknownCost": "Desconocido. Parte del uso no se midió.",
+          "atLeast": "Al menos {{amount}}. Parte del uso no se midió.",
+          "problem": {
+            "codexEvaluatorCost": "Un bucle de Codex con límite de coste no puede usar un evaluador, porque no se puede limitar su coste",
+            "requiredCost": "No se puede exigir un límite de coste, porque nada puede detener el turno de un agente al llegar a una cantidad. Usa solo el límite de coste, que se comprueba entre turnos",
+            "requiredTimeNeedsLimit": "Un límite de tiempo obligatorio necesita un máximo de minutos activos",
+            "costReserveTooLarge": "El coste reservado para las comprobaciones finales debe ser menor que el límite de coste; si no, no podría empezar ningún trabajo",
+            "timeReserveTooLarge": "El tiempo reservado para las comprobaciones finales debe ser menor que el límite de tiempo; si no, no podría empezar ningún trabajo",
+            "timeReserveBelowChecks": "Con un límite de tiempo obligatorio, el tiempo reservado para las comprobaciones finales debe cubrir el tiempo límite de todas las comprobaciones"
+          }
+        },
+        "measure": {
+          "confirmed": "Confirmado",
+          "notConfirmed": "Sin confirmar",
+          "none": "Sin lectura",
+          "target": "Meta: {{target}} {{unit}}",
+          "healthy": "El rango correcto es {{bounds}}",
+          "higher": "Más alto es mejor",
+          "lower": "Más bajo es mejor",
+          "baseline": "Punto de partida",
+          "now": "Ahora",
+          "best": "Mejor"
+        },
+        "summary": {
+          "constraint": "restricción",
+          "optional": "opcional",
+          "queueItem": "Elemento de la cola: {{item}}",
+          "noEvidence": "Quirky aún no tiene pruebas para este objetivo.",
+          "progress": "Desde el último resultado: {{change}}",
+          "next": "Siguiente"
+        },
+        "judgment": {
+          "pass": "Correcto",
+          "fail": "Fallo",
+          "unknown": "No se pudo juzgar",
+          "calls_one": "1 llamada al modelo",
+          "calls_other": "{{count}} llamadas al modelo",
+          "costUnknown": "coste sin medir",
+          "costAtLeast": "al menos {{amount}}",
+          "preference": "preferencia",
+          "disagreement": "Las llamadas repetidas no coincidieron.",
+          "title": "Juicio de la rúbrica",
+          "by": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica",
+          "reason": {
+            "mandatoryFailed": "{{name}} no pasó.",
+            "mandatoryUnknown": "No se pudo juzgar {{name}}.",
+            "constraintFailed": "No se cumplió la restricción {{name}}.",
+            "constraintUnknown": "No se midió la restricción {{name}}.",
+            "scoredBelowMinimum": "Pasaron muy pocos de los criterios que cuentan.",
+            "scoredMinimumUnknown": "Se pudieron juzgar muy pocos de los criterios que cuentan.",
+            "other": "No se pudo usar la rúbrica."
+          },
+          "artifact": {
+            "text": "Un archivo",
+            "diff": "Archivos modificados",
+            "testReport": "Salida de la comprobación",
+            "screenshot": "Una captura de pantalla"
+          },
+          "score": "puntuación {{score}}",
+          "read": "Basado en: {{artifacts}}",
+          "missing": "Falta: {{artifacts}}"
+        },
+        "trend": {
+          "first": "Primera lectura",
+          "inBounds": "En buen estado",
+          "outOfBounds": "Desviado",
+          "title": "Lecturas"
+        },
+        "bounds": {
+          "atMost": "como máximo {{max}} {{unit}}",
+          "atLeast": "al menos {{min}} {{unit}}",
+          "between": "de {{min}} a {{max}} {{unit}}"
+        },
+        "evidence": {
+          "notRecorded": "Sin registrar",
+          "action": {
+            "observing": "Volvió a medir el resultado",
+            "iterating": "Inició otra iteración",
+            "waiting": "Esperó",
+            "itemSucceeded": "Aceptó el elemento de la cola",
+            "succeeded": "Terminó el bucle",
+            "capped": "Se pausó en un límite",
+            "bestEffort": "Se pausó con el mejor resultado hasta el momento",
+            "paused": "Se pausó",
+            "stopped": "Se detuvo"
+          },
+          "title": "Pruebas",
+          "measured": "Qué se midió",
+          "recommended": "Qué se recomendó",
+          "did": "Qué hizo Quirky",
+          "why": "Por qué",
+          "earlierCheck": "Una comprobación de un objetivo anterior"
+        },
+        "complete": {
+          "checks": "Comprobaciones obligatorias",
+          "checksHint": "Un comando por línea. Cada uno debe terminar con el código 0.",
+          "checksOnClaim": "Ejecutar las comprobaciones solo cuando el agente diga que terminó",
+          "claimHint": "Cuando el agente dice que terminó, se inicia una comprobación. Eso no termina el bucle.",
+          "condition": "Condición obligatoria (opcional)",
+          "conditionHint": "Un segundo agente juzga si esto se cumple después de cada iteración."
+        },
+        "rubric": {
+          "title": "Rúbrica",
+          "hostTooOld": "La versión de Quirky de este host no puede juzgar una rúbrica. Actualiza Quirky en el host.",
+          "problem": {
+            "assessorAgent": "Un bucle de Codex aún no puede usar una rúbrica, porque su evaluador no se puede ejecutar sin herramientas.",
+            "costCapUnmetered": "Este host no puede contar el coste propio de una rúbrica dentro del límite de coste del bucle.",
+            "folderDiff": "Un espacio de trabajo de carpeta no tiene un diff que una rúbrica pueda leer.",
+            "folderProtectedPaths": "No se puede usar una rúbrica con rutas protegidas en un espacio de trabajo de carpeta, donde no se pueden comprobar.",
+            "pairwiseNeedsSnapshots": "Solo se pueden comparar dos versiones con un objetivo Mejorar en un espacio de trabajo de Git, que conserva las anteriores.",
+            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla."
+          },
+          "role": {
+            "mandatory": "Debe pasar",
+            "scored": "Cuenta para el resultado",
+            "preference": "Solo preferencia"
+          },
+          "source": {
+            "diff": "Los cambios",
+            "text": "Un archivo",
+            "testReport": "Salida de las comprobaciones"
+          },
+          "criterion": "Criterio {{n}}",
+          "remove": "Quitar el criterio {{n}}",
+          "name": "Qué se juzga",
+          "passes": "Cómo es un resultado correcto",
+          "fails": "Cómo es un fallo",
+          "weight": "Peso",
+          "evidence": "Se juzga a partir de",
+          "path": "Ruta del archivo en el espacio de trabajo",
+          "hint": "Un modelo aparte juzga el resultado según estos criterios. No ve lo que el agente dijo sobre su propio trabajo.",
+          "stored": "Esta rúbrica tiene ajustes que este formulario no puede mostrar. Cámbiala con quirky loop edit --rubric-file.",
+          "removeStored": "Quitar la rúbrica",
+          "add": "Añadir criterio",
+          "incomplete": "Completa todos los criterios y haz que al menos uno cuente.",
+          "compareTitle": "Comparar versiones (opcional)",
+          "compareHint": "Cuando el número no cambia lo suficiente, un modelo aparte compara el resultado con la mejor versión anterior según estos criterios. No se le dice cuál es la más nueva.",
+          "needsConstraint": "Para juzgar la salida de las comprobaciones, añade una restricción.",
+          "needsCheck": "Para juzgar la salida de las comprobaciones, añade una comprobación obligatoria o una restricción."
+        },
+        "progress": {
+          "progress": "Mejor",
+          "noMaterialChange": "Sin cambio real",
+          "regression": "Peor",
+          "unknown": "Desconocido"
+        },
+        "attempts": {
+          "costUnknown": "coste sin medir",
+          "finding": {
+            "stagnation": "Los intentos recientes no han movido el resultado.",
+            "alternation": "Los intentos van y vienen entre los mismos estados.",
+            "diminishingReturns": "Cada mejora es menor que la anterior.",
+            "regression": "El resultado es peor que antes.",
+            "fixation": "El agente sigue probando el mismo enfoque.",
+            "objectiveDrift": "El trabajo reciente queda fuera del objetivo."
+          },
+          "confidence": {
+            "high": "confianza alta",
+            "medium": "confianza media",
+            "low": "confianza baja"
+          },
+          "claimed": "El agente dijo: {{approach}}",
+          "advice": "Consejo de Quirky. No cambia el bucle.",
+          "empty": "Aún no hay intentos registrados",
+          "omitted": "{{count}} intentos anteriores no mostrados",
+          "title": "Intentos",
+          "timeUnknown": "tiempo sin medir",
+          "action": {
+            "none": "Nada todavía",
+            "retried": "Reintentó tras un fallo del agente",
+            "paused": "Se pausó. {{reason}}"
+          },
+          "evidence": {
+            "output": "salida del agente",
+            "check": "resultados de las comprobaciones",
+            "evaluator": "un juicio del modelo",
+            "tree": "los archivos como estaban",
+            "checkpoint": "un commit de punto de control"
+          },
+          "verified": "Quirky midió: {{result}}",
+          "then": "Después: {{action}}",
+          "kept": "Se conserva: {{evidence}}",
+          "openLabel": "Mostrar las pruebas de la iteración {{n}}",
+          "open": "Mostrar pruebas"
+        },
+        "metric": {
+          "command": "Comando que imprime el número",
+          "commandHint": "Se ejecuta en el espacio de trabajo. Quirky lee el número de su última línea.",
+          "unit": "Unidad",
+          "unitPlaceholder": "ms"
+        },
+        "improve": {
+          "better": "Es mejor cuando es",
+          "lower": "Más bajo",
+          "higher": "Más alto",
+          "minimumChange": "Cambio mínimo que cuenta",
+          "target": "Meta (opcional)",
+          "noTarget": "Sin una meta, el bucle se ejecuta hasta que se alcanza un límite o lo detienes."
+        },
+        "maintain": {
+          "healthyMin": "Correcto desde",
+          "healthyMax": "Correcto hasta",
+          "sampleEvery": "Comprobar cada (minutos)"
+        },
+        "unavailable": {
+          "hostChecking": "Comprobando qué admite este host.",
+          "hostLost": "Quirky no puede contactar con este host. Las acciones vuelven cuando se reconecte.",
+          "loopEnded": "Este bucle ha terminado.",
+          "notPaused": "El bucle ya está en ejecución.",
+          "alreadyPaused": "El bucle ya está en pausa.",
+          "decisionRunning": "Se está aplicando un cambio aprobado.",
+          "decisionRequired": "Responde primero a la decisión pendiente.",
+          "hostTooOld": "La versión de Quirky de este host no admite esta acción. Actualiza Quirky en el host.",
+          "snapshotMissing": "Los archivos guardados de este punto de control ya no están disponibles.",
+          "folderNoRecovery": "Este espacio de trabajo de carpeta no tiene un historial de archivos desde el que restaurar.",
+          "recoveryUnsupported": "Este host no puede hacer este cambio en los bucles."
+        },
+        "bestEffort": {
+          "targetNotMet": "Mejor resultado posible, meta no alcanzada",
+          "resultUnknown": "Mejor resultado posible, resultado desconocido",
+          "noTarget": "Mejor resultado posible"
+        },
+        "check": {
+          "pass": "Correcto",
+          "fail": "Fallo",
+          "unknown": "Sin medir",
+          "unclaimed": "Esperando a que el agente diga que terminó"
+        },
+        "next": {
+          "reconnectAgent": "El bucle continúa cuando responda el host de su agente.",
+          "answerDecision": "Responde a la decisión pendiente.",
+          "applyingDecision": "Quirky está aplicando el cambio que aprobaste.",
+          "raiseLimit": "Sube el límite para continuar o detén el bucle.",
+          "answerAgent": "Responde a la pregunta del agente.",
+          "reviewPaths": "Revisa los archivos protegidos y luego reanuda.",
+          "fixAgent": "Averigua por qué no se puede ejecutar el agente y luego reanuda.",
+          "fixMeasurement": "Corrige la comprobación que Quirky no pudo ejecutar y luego reanuda.",
+          "keepFiles": "Reanuda para conservar los archivos actuales.",
+          "resume": "Reanuda cuando quieras.",
+          "measure": "Quirky está midiendo el resultado.",
+          "finishIteration": "Quirky mide el resultado cuando el agente termina.",
+          "sample": "Quirky toma la siguiente muestra.",
+          "nextIteration": "Empieza la siguiente iteración.",
+          "none": "Nada. Este bucle ha terminado.",
+          "checkChange": "Quirky no puede confirmar si el cambio aprobado se completó. Revisa los archivos antes de reanudar.",
+          "acceptUsage": "Indica cuánto contar por el uso que no se midió y luego reanuda."
+        },
+        "unknownGoal": "Este bucle usa ajustes que esta versión de Quirky no puede mostrar. Actualiza Quirky.",
+        "preview": {
+          "runs": "Ejecuta {{command}}",
+          "judges": "Pregunta a un segundo agente si se cumple: {{condition}}",
+          "onClaim": "cuando el agente dice que terminó",
+          "everyIteration": "después de cada iteración",
+          "required": "{{what}}, {{when}}. Debe pasar.",
+          "optional": "{{what}}, {{when}}. Opcional.",
+          "healthy": "El rango correcto es {{bounds}}. El agente solo trabaja cuando se sale de él.",
+          "measures": "Ejecuta {{command}} después de cada iteración.",
+          "higher": "Cuantos más {{unit}}, mejor.",
+          "lower": "Cuantos menos {{unit}}, mejor.",
+          "minimumChange": "Un cambio de menos de {{change}} {{unit}} no cuenta.",
+          "target": "Termina al llegar a {{target}} {{unit}}.",
+          "cost": "${{amount}} de coste informado",
+          "noLimit": "Sin límite. El bucle se ejecuta hasta que se cumple el objetivo o lo detienes.",
+          "limits": "Se pausa al llegar a: {{limits}}.",
+          "title": "Qué medirá Quirky",
+          "eachItem": "Cada elemento de la cola debe demostrar el objetivo antes de que empiece el siguiente.",
+          "constraint": "También debe cumplirse: {{command}}",
+          "boundedConstraint": "También debe cumplirse: {{command}} se mantiene en {{bounds}}",
+          "incomplete": "Completa el objetivo para ver qué se mide.",
+          "rubric_one": "Pide a un modelo aparte que juzgue 1 criterio de la rúbrica",
+          "rubric_other": "Pide a un modelo aparte que juzgue {{count}} criterios de la rúbrica",
+          "confirm_one": "Quirky da por bueno un cambio tras 1 lectura.",
+          "confirm_other": "Quirky da por bueno un cambio tras {{count}} lecturas que coinciden.",
+          "samples_one": "Ejecuta {{command}} cada minuto.",
+          "samples_other": "Ejecuta {{command}} cada {{minutes}} minutos.",
+          "compares": "Cuando ese número no cambia lo suficiente, pide a un modelo aparte que compare el resultado con la mejor versión anterior.",
+          "iterations_one": "1 iteración",
+          "iterations_other": "{{count}} iteraciones",
+          "minutes_one": "1 minuto en ejecución",
+          "minutes_other": "{{count}} minutos en ejecución"
+        },
+        "read": {
+          "failed": "No se pudo cargar esto desde el host.",
+          "loading": "Cargando…"
+        },
+        "decision": {
+          "restores_one": "Restaurará 1 archivo",
+          "restores_other": "Restaurará {{count}} archivos",
+          "removes_one": "Eliminará 1 archivo",
+          "removes_other": "Eliminará {{count}} archivos",
+          "moreFiles": "{{count}} más sin mostrar",
+          "file": {
+            "restore": "Restaurar",
+            "remove": "Eliminar",
+            "keep": "Conservar"
+          },
+          "hideFiles": "Ocultar archivos",
+          "showFiles": "Mostrar archivos",
+          "keeps": "Conserva: {{items}}",
+          "cannotUndo": "No puede deshacer: {{items}}",
+          "keepWork": "Conservar el trabajo actual",
+          "keepSession": "Conservar esta sesión",
+          "restore": "Restaurar archivos",
+          "startFresh": "Empezar de cero",
+          "afterKeepWork": "Si conservas el trabajo actual, el bucle sigue en pausa hasta que lo reanudes.",
+          "afterKeepSession": "Si conservas esta sesión, el bucle sigue en pausa hasta que lo reanudes.",
+          "keptWork": "Se conservó el trabajo actual. Reanuda cuando quieras.",
+          "keptSession": "Se conservó esta sesión. Reanuda cuando quieras.",
+          "restored": "Se restauraron los archivos.",
+          "startedFresh": "Se inició una sesión nueva.",
+          "failed": "El cambio aprobado no se completó. Revisa los archivos antes de reanudar.",
+          "superseded": "El bucle cambió, así que se retiró su decisión pendiente."
+        },
+        "advanced": {
+          "finalCheck": "Reservar para la comprobación final",
+          "field": "Campo JSON (opcional)",
+          "fieldHint": "Si el comando imprime JSON, la ruta con puntos del número, por ejemplo latency.p95.",
+          "confirmReadings": "Lecturas que deben coincidir",
+          "confirmReadingsHint": "Antes de que Quirky dé por bueno un cambio. Déjalo vacío para usar 2.",
+          "recoverySamples": "Muestras correctas antes de que termine una reparación",
+          "finalCheckHint": "Se toma de los límites que pusiste, para que el último trabajo aún se pueda medir.",
+          "finalMinutes": "Minutos",
+          "finalCost": "Coste (USD)",
+          "budgetHostTooOld": "La versión de Quirky de este host no puede reservar parte de un límite. Actualiza Quirky en el host.",
+          "exploration": "Nivel de exploración",
+          "explorationReason": "Aún no disponible. Cada iteración continúa a partir del trabajo actual, con un enfoque a la vez.",
+          "agentPool": "Grupo de agentes",
+          "agentPoolReason": "Aún no disponible. El bucle siempre usa el agente que elegiste.",
+          "recovery": "Restaurar archivos o empezar de nuevo",
+          "recoveryReason": "Aún no disponible. Un bucle configurado aquí no vuelve a un resultado anterior."
+        },
+        "suggest": {
+          "setting": {
+            "goal": "objetivo",
+            "constraints": "restricciones",
+            "iterations": "máximo de iteraciones",
+            "minutes": "máximo de minutos activos",
+            "cost": "coste máximo",
+            "target": "meta"
+          },
+          "title": "Ajustes sugeridos",
+          "commandRuns": "Este comando se ejecutará en el espacio de trabajo.",
+          "missing": "Sin sugerencia: {{settings}}",
+          "use": "Usar estos ajustes",
+          "dismiss": "Descartar",
+          "ask": "Sugerir a partir del prompt",
+          "askHint": "Usa una llamada breve al modelo. No se aplica nada hasta que lo elijas.",
+          "failed": "No se pudieron sugerir ajustes. Rellénalos abajo.",
+          "applied": "Se rellenaron los campos vacíos. Revísalos antes de empezar.",
+          "appliedKept": "Se rellenaron los campos vacíos. Se conservó lo que habías puesto: {{settings}}."
+        },
+        "comparison": {
+          "newerFailed": "Esta versión no pasó la rúbrica.",
+          "newerUnknown": "No se pudo juzgar esta versión con la rúbrica.",
+          "earlierFailed": "La versión anterior no pasó la rúbrica.",
+          "earlierUnknown": "No se pudo juzgar la versión anterior con la rúbrica.",
+          "prefersNewer": "Esta versión",
+          "prefersEarlier": "La versión anterior",
+          "prefersNeither": "Sin diferencia",
+          "orderDecided": "La respuesta cambió con el orden",
+          "newerFirst": "Con esta versión primero: {{reason}}",
+          "olderFirst": "Con la versión anterior primero: {{reason}}",
+          "with": "Comparado con la iteración {{n}}",
+          "withStart": "Comparado con el punto de partida del bucle",
+          "check": "Comparación con la mejor versión anterior",
+          "newer": "Mejor que la versión anterior",
+          "earlier": "La versión anterior es mejor",
+          "tie": "Ninguna versión es mejor",
+          "mixed": "Cada versión es mejor en parte",
+          "inconclusive": "Sin preferencia clara entre las versiones"
+        },
+        "result": {
+          "met": "Objetivo cumplido",
+          "notYet": "Todavía no",
+          "unknown": "Resultado desconocido"
+        },
+        "recommendation": {
+          "noRoom": "El presupuesto no da para otro intento.",
+          "finalChecksOnly": "Solo queda la cantidad reservada para las comprobaciones finales.",
+          "tooFew": "Aún hay muy pocos intentos para juzgar.",
+          "progress": "El último intento medido logró un avance verificado.",
+          "unmeasured": "El último intento no se midió, así que nada indica que tuviera poco valor.",
+          "lowValue": "Los últimos intentos medidos usaron un mismo enfoque y no mejoraron nada.",
+          "notLowValue": "Nada indica todavía que este trabajo tenga poco valor.",
+          "start": "Empieza otro intento.",
+          "hold": "No empieces otro intento."
         }
       }
     }

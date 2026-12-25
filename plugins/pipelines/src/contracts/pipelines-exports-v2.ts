@@ -1,0 +1,143 @@
+import { z } from 'zod'
+import {
+  exportedRunSummarySchema,
+  exportedStageDetailSchema,
+  pipelineMemberKey,
+  pipelineToken,
+  runsGetParams,
+  runsListParams,
+  runsStartParams
+} from './pipelines-exports-v1'
+import {
+  artifactRefSchema,
+  checkRecordSchema,
+  evidenceRecordSchema,
+  launchSnapshotSchema,
+  mechanismRefSchema,
+  outputRecordSchema,
+  parentAttemptSchema,
+  pipelineStageId,
+  requirementsRefSchema,
+  runLineageSchema
+} from './replay-records-v2'
+
+/**
+ * Version 2 of the run exports, beside an unchanged version 1. A consumer asks for version 2 and
+ * falls back when the host answers `incompatible`. `runs.changes` and `operations.get` exist only
+ * in version 1 and cover both.
+ */
+
+const unknownSchema = z.strictObject({ unknown: pipelineToken })
+
+export const runsStartParamsV2 = runsStartParams.extend({
+  /** Recorded with the run, not added to any agent's instructions. */
+  acceptanceCriteria: z.string().min(1).max(16_000).optional(),
+  lineage: z
+    .strictObject({
+      purpose: z.string().min(1).max(64).optional(),
+      parentRunId: pipelineToken.optional(),
+      parentAttempt: parentAttemptSchema.optional()
+    })
+    .optional(),
+  requirements: requirementsRefSchema.optional(),
+  mechanism: mechanismRefSchema.optional()
+})
+
+export const exportedRunSummaryV2 = exportedRunSummarySchema.extend({
+  ...runLineageSchema.shape,
+  currentStageId: pipelineStageId.nullable()
+})
+
+export const runsListParamsV2 = runsListParams
+export const runsListResultV2 = z.strictObject({
+  runs: z.array(exportedRunSummaryV2).max(100),
+  cursor: pipelineToken.nullable(),
+  coverage: z.enum(['complete', 'partial', 'degraded'])
+})
+
+const { checks, sessions, decisions } = exportedStageDetailSchema.shape
+export const exportedStageDetailV2 = exportedStageDetailSchema.extend({
+  stageId: pipelineStageId,
+  /** True when this repeats the last stage of the page before with its next records. */
+  continued: z.boolean(),
+  checks: z.array(checks.element),
+  sessions: z.array(sessions.element.extend({ chargeId: pipelineToken })),
+  decisions: z.array(decisions.element)
+})
+
+/** Every record, paged by size. Start again when `run.revision` changes between pages. */
+export const runsGetParamsV2 = runsGetParams
+export const runsGetResultV2 = z.strictObject({
+  run: exportedRunSummaryV2,
+  stages: z.array(exportedStageDetailV2),
+  cursor: pipelineToken.nullable()
+})
+
+export const runsSnapshotParams = z.strictObject({ runId: pipelineToken })
+export const runsSnapshotResult = z.strictObject({
+  runId: pipelineToken,
+  /** Unknown for runs launched before Pipelines recorded it. */
+  snapshot: z.union([launchSnapshotSchema, unknownSchema]),
+  members: z
+    .array(
+      z.strictObject({
+        key: pipelineMemberKey,
+        finalCommit: outputRecordSchema.shape.head,
+        review: checkRecordSchema.shape.review
+      })
+    )
+    .max(64),
+  replay: z.strictObject({
+    exact: z.boolean(),
+    /** Why the run can't be repeated exactly. */
+    missing: z
+      .array(z.strictObject({ part: pipelineToken, reason: pipelineToken, count: z.number() }))
+      .max(100)
+  })
+})
+
+export const runsEvidenceParams = z.strictObject({
+  runId: pipelineToken,
+  stageId: pipelineStageId.optional(),
+  record: z
+    .enum(['attempt', 'launch', 'output', 'check', 'review', 'finding', 'resolution', 'decision'])
+    .optional(),
+  cursor: pipelineToken.optional(),
+  limit: z.number().int().min(1).max(200).default(100)
+})
+/** Records in the order they were made. They never change, so a cursor stays valid. */
+export const runsEvidenceResult = z.strictObject({
+  runId: pipelineToken,
+  records: z.array(evidenceRecordSchema).max(200),
+  cursor: pipelineToken.nullable()
+})
+
+export const artifactsGetParams = z.strictObject({
+  artifactId: pipelineToken,
+  /** Position in the UTF-8 body, in bytes. */
+  offset: z.number().int().nonnegative().default(0)
+})
+export const artifactsGetResult = z.discriminatedUnion('state', [
+  z.strictObject({
+    state: z.literal('available'),
+    artifact: artifactRefSchema,
+    expiresAt: z.string().max(64),
+    offset: z.number().int().nonnegative(),
+    base64: z.string().max(48_000),
+    nextOffset: z.number().int().positive().nullable()
+  }),
+  z.strictObject({
+    state: z.literal('unavailable'),
+    artifact: artifactRefSchema,
+    /** `not_captured`, `pending`, `expired`, `deleted`, `altered`, `too_large` or a host reason. */
+    reason: pipelineToken
+  })
+])
+
+export type RunsStartParamsV2 = z.infer<typeof runsStartParamsV2>
+export type ExportedRunSummaryV2 = z.infer<typeof exportedRunSummaryV2>
+export type ExportedStageDetailV2 = z.infer<typeof exportedStageDetailV2>
+export type RunsGetResultV2 = z.infer<typeof runsGetResultV2>
+export type RunsSnapshotResult = z.infer<typeof runsSnapshotResult>
+export type RunsEvidenceResult = z.infer<typeof runsEvidenceResult>
+export type ArtifactsGetResult = z.infer<typeof artifactsGetResult>

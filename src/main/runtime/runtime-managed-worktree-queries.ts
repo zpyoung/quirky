@@ -39,6 +39,10 @@ import { pruneLineageForMissingRepoWorktrees } from '../worktree-lineage-pruning
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from '../ipc/worktrees/listing/authoritative-local-worktree-metadata-pruning'
 import type { Store } from '../persistence'
 import type { RuntimeStore } from './runtime-store-contract'
+import {
+  buildInheritedTagIndex,
+  inheritedTagFields
+} from '../../shared/worktree-tags/inherited-tags'
 import { getWorkspaceAttachments } from '../../shared/workspace-attachments'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
@@ -101,10 +105,15 @@ export class RuntimeManagedWorktreeQueries {
       runtimeHiddenHostIds(this.deps.getStore())
     )
     const page = buildWorktreeListingPage(worktrees, limit, knownHostIds)
+    const inheritedTags = buildInheritedTagIndex(
+      this.deps.getStore()?.getRepos() ?? [],
+      this.deps.getStore()?.getProjectGroups?.() ?? []
+    )
     return {
       ...page,
       worktrees: page.worktrees.map((worktree) => ({
         ...worktree,
+        ...inheritedTagFields(inheritedTags.inheritedByWorktree(worktree)),
         linkedItems: getWorkspaceAttachments(worktree)
       }))
     }

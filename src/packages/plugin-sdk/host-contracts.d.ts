@@ -170,6 +170,164 @@ export type SourceSnapshotsContext = {
   }>
 }
 
+export type LanguageOverlay = { relativePath: string; version: string; content: string }
+
+/** The SHA-256 of a file's bytes, with the version of the unsaved buffer that holds them, if any. */
+export type LanguageDocument = {
+  relativePath: string
+  contentDigest: string
+  overlayVersion?: string
+}
+
+/** Lines and columns count from 1. A column counts UTF-16 units, as editors do. */
+export type LanguageRange = {
+  startLine: number
+  startColumn: number
+  endLine: number
+  endColumn: number
+}
+
+export type LanguageNavigationOpenRequest = {
+  operationId: string
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+  /** `typescript` and `javascript` share a server. Other names answer `unsupported_language`. */
+  language: string
+  /** A project file such as `packages/app/tsconfig.json`. Defaults to the one at the root. */
+  configuration?: string
+  /** Only `working` can be answered. A commit is refused, never read from the working files. */
+  tree?: 'working' | 'head' | 'base'
+  overlays?: LanguageOverlay[]
+  ttlSeconds?: number
+}
+
+export type LanguageNavigationOpenResult =
+  | {
+      status: 'open'
+      lease: string
+      revision: number
+      expiresAt: number
+      workspace: {
+        hostId: string
+        projectKey: string
+        workspaceId: string
+        kind: 'git' | 'folder'
+      }
+    }
+  | { status: 'cancelled' }
+  | {
+      status: 'unavailable'
+      reason:
+        | 'not_found'
+        | 'wrong_host'
+        | 'peer_unsupported'
+        | 'unsupported_language'
+        | 'historical_unsupported'
+        | 'server_missing'
+        | 'too_many_leases'
+        | 'operation_in_use'
+    }
+
+export type LanguageNavigationQuery = {
+  operationId: string
+  projectKey: string
+  lease: string
+  document: LanguageDocument
+  limit?: number
+} & (
+  | {
+      kind: 'definition' | 'references' | 'implementations'
+      position: { line: number; column: number }
+    }
+  | { kind: 'diagnostics' }
+)
+
+export type LanguageLocation =
+  | ({
+      origin: 'source'
+      range: LanguageRange
+      name?: string
+      symbolKind?: string
+      definition?: boolean
+    } & LanguageDocument)
+  | { origin: 'dependency'; package: string; name?: string }
+  | { origin: 'standard_library'; name?: string }
+
+export type LanguageDiagnostic = {
+  severity: 'error' | 'warning' | 'suggestion' | 'message'
+  code: number
+  message: string
+  range: LanguageRange
+}
+
+/** Why an answer may miss something. */
+export type LanguagePartialReason =
+  | 'unresolved_imports'
+  | 'configuration_errors'
+  | 'outside_configuration'
+  | 'overlay_omitted'
+  | 'unreadable_source'
+  | 'file_limit'
+  | 'result_limit'
+
+export type LanguageNavigationQueryResult =
+  | {
+      status: 'ok'
+      kind: LanguageNavigationQuery['kind']
+      revision: number
+      /** Changes whenever any file, buffer or setting behind the answer does. */
+      generation: string
+      configuration: string | null
+      document: LanguageDocument
+      locations: LanguageLocation[]
+      diagnostics: LanguageDiagnostic[]
+      omitted: number
+      partial: LanguagePartialReason[]
+    }
+  | { status: 'stale' }
+  | { status: 'cancelled' }
+  | {
+      status: 'unavailable'
+      reason:
+        | 'lease_unavailable'
+        | 'document_unavailable'
+        | 'position_unavailable'
+        | 'configuration_unavailable'
+        | 'unsupported_language'
+        | 'operation_in_use'
+        | 'busy'
+        | 'timed_out'
+        | 'server_missing'
+        | 'server_failed'
+        | 'unreadable'
+    }
+
+export type LanguageNavigationContext = {
+  open(input: LanguageNavigationOpenRequest): Promise<LanguageNavigationOpenResult>
+  /** Each query extends the lease by its full time. */
+  query(input: LanguageNavigationQuery): Promise<LanguageNavigationQueryResult>
+  /** Replaces every unsaved buffer. Queries still running answer `stale`. */
+  update(input: {
+    projectKey: string
+    lease: string
+    overlays: LanguageOverlay[]
+  }): Promise<
+    | { status: 'updated'; revision: number; expiresAt: number }
+    | { status: 'unavailable'; reason: 'lease_unavailable' }
+  >
+  cancel(input: {
+    projectKey: string
+    lease: string
+    operationId: string
+  }): Promise<{ cancelled: boolean }>
+  /** Pass the operation ID to cancel an open whose lease never arrived. */
+  close(input: { projectKey: string } & ({ lease: string } | { operationId: string })): Promise<{
+    closed: boolean
+    usage: { answers: number; staleAnswers: number; cancelledQueries: number } | null
+  }>
+}
+
 export type WorkspacesContext = {
   createWorktree(input: {
     operationId: string

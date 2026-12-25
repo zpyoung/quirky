@@ -9,6 +9,7 @@ import {
   type ObjectiveDecisionOutcome
 } from './decision-context'
 import { decidePlannerAction } from './decide-planner'
+import { owedRequirementIds } from './decide-requirements'
 import { objectiveRepairEpisodeAttempts } from './objective-repair-state'
 import type { ActivatePlanAction, ApplyPlanPatchAction, ObjectiveAction } from './objective-actions'
 import type {
@@ -65,9 +66,9 @@ function objectivePlanReviewApplies(
  * A draft's review round counts `revise` verdicts on earlier drafts of the same lineage: the ones
  * rejected since the last approval (or since enrollment, when nothing has ever been approved).
  */
-function objectiveDraftReviewRound(
+export function objectiveDraftReviewRound(
   world: ObjectiveWorld,
-  draft: ObjectiveRevisionProjection
+  draft: Pick<ObjectiveRevisionProjection, 'number'>
 ): 1 | 2 {
   const sinceMs = activeObjectiveRevision(world)?.approvedAtMs ?? 0
   const priorRejectedIds = new Set(
@@ -96,10 +97,10 @@ function objectiveDraftReviewRound(
  * A predecessor rejected for touching a frozen task or an invalid report never escalated a review,
  * so it must not advance the round either.
  */
-function objectivePatchReviewRound(
+export function objectivePatchReviewRound(
   world: ObjectiveWorld,
   attempts: readonly ObjectiveAttempt[],
-  patch: ObjectivePlanPatchProjection
+  patch: Pick<ObjectivePlanPatchProjection, 'revisionId' | 'repairOrdinal'>
 ): 1 | 2 {
   const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, attempts, patch.revisionId)
   const priorRejectedCount = (world.plan.patches ?? []).filter(
@@ -217,7 +218,8 @@ function objectivePlanReviewDispatchLookup(
  * or a pre-upgrade draft passes it through unchanged; otherwise a review is dispatched, ingested, and
  * its verdict resolved before the wrapped action ever lands. A round-1 `revise` rejects the target
  * (already done by ingestion) and redispatches the planner instead of emitting the wrapped action;
- * `escalate` or a round-2 `revise` emits it with `approvalRequired` for a human or owner to decide.
+ * `escalate` or a round-2 `revise` emits it with `approvalRequired` for a human or owner to decide,
+ * and so does a target that still leaves an enforced requirement without a task.
  * A `not-landed` dispatch, or a landed dispatch whose report fails ingestion, is retried once at a
  * distinct evidence key for the same (target, round); if the retry also fails that way, that is
  * treated the same as an `escalate` verdict.
@@ -231,10 +233,18 @@ export function decideObjectivePlanReviewGate(
   action: ActivatePlanAction | ApplyPlanPatchAction
 ): ObjectiveDecisionOutcome {
   const world = snapshot.world
-  if (!objectivePlanReviewApplies(world, attempts, target)) {
-    return { action }
-  }
   const targetId = target.kind === 'revision' ? target.revision.id : target.patch.id
+  const owedIds = [...owedRequirementIds(world, target.kind, targetId)]
+  const held = {
+    action: {
+      ...action,
+      approvalRequired: true as const,
+      ...(owedIds.length === 0 ? {} : { uncoveredRequirementIds: owedIds })
+    }
+  }
+  if (!objectivePlanReviewApplies(world, attempts, target)) {
+    return owedIds.length === 0 ? { action } : held
+  }
   const round =
     target.kind === 'revision'
       ? objectiveDraftReviewRound(world, target.revision)
@@ -249,7 +259,7 @@ export function decideObjectivePlanReviewGate(
   )
   if (review) {
     if (review.verdict === 'approve') {
-      return { action }
+      return owedIds.length === 0 ? { action } : held
     }
     if (review.verdict === 'revise' && round === 1) {
       return decidePlannerAction(
@@ -261,7 +271,10 @@ export function decideObjectivePlanReviewGate(
         target.revision.number
       )
     }
-    return { action: { ...action, approvalRequired: true } }
+    return held
+  }
+  if (owedIds.length > 0) {
+    return held
   }
 
   const primaryEvidenceKey = `plan-review:${target.kind}:${targetId}:${round}`
@@ -316,7 +329,7 @@ export function decideObjectivePlanReviewGate(
     }
   }
   // the retry also settled not-landed: stop retrying, the same outcome as an `escalate` verdict.
-  return { action: { ...action, approvalRequired: true } }
+  return held
 }
 
 /**

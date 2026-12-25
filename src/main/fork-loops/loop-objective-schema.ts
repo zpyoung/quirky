@@ -1,4 +1,6 @@
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
+import { isCheckpointPauseReason } from './loop-checkpoint-schema'
 
 /**
  * Version 2 keeps objectives out of `config_json` and new pause reasons out of `pause_reason`: an
@@ -50,15 +52,39 @@ CREATE TABLE objective_decisions (
 `
 
 export const OBJECTIVE_READ_COLUMNS = `objective_revision, reviewed_hits_through,
-  (SELECT adaptive_json FROM objective_revisions AS r
+  (SELECT COALESCE(full_adaptive_json, adaptive_json) FROM objective_revisions AS r
     WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS adaptive_json,
   (SELECT since_json FROM objective_revisions AS r
     WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS since_json`
 
+/** The nearest goal a build without rubrics can parse; such a build only lists it. */
+export function withoutRubrics(adaptive: AdaptiveLoopConfig): AdaptiveLoopConfig {
+  const { objective } = adaptive
+  if (objective.kind === 'improve' && objective.comparison) {
+    const { comparison: _comparison, ...rest } = objective
+    return { ...adaptive, objective: rest }
+  }
+  if (objective.kind !== 'complete' || objective.signals.every((s) => s.probe.kind !== 'rubric')) {
+    return adaptive
+  }
+  const signals = objective.signals.map((signal) =>
+    signal.probe.kind === 'rubric'
+      ? {
+          ...signal,
+          probe: { kind: 'evaluator' as const, condition: 'Judged by a rubric in a newer Quirky' }
+        }
+      : signal
+  )
+  return { ...adaptive, objective: { ...objective, signals } }
+}
+
 const ADAPTIVE_PAUSE_REASON: PauseReason = 'measurement-unavailable'
 
-/** What `pause_reason` holds: a reason every build knows, the nearest one for an adaptive pause. */
+/** What `pause_reason` holds: a reason every build knows, the nearest one for a newer pause. */
 export function encodePauseReason(reason: PauseReason | null): PauseReason | null {
+  if (isCheckpointPauseReason(reason)) {
+    return 'no-progress'
+  }
   return reason === ADAPTIVE_PAUSE_REASON ? 'unverifiable' : reason
 }
 

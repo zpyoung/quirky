@@ -1,9 +1,29 @@
 import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
-  HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE
+  HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
+  HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
 import type { EnrollInput } from '../../shared/fork-heimdall/watcher-types'
+import { HeimdallCommandCapabilityError } from './fleet-environment-transport'
 import type { HeimdallCommandSupport } from './fleet-projection'
+
+/** Refuses fields an old host would reject or ignore, where dropping one would break a promise. */
+export function assertObjectiveEnrollmentSupported(
+  input: EnrollInput,
+  support: Readonly<Record<'newWorktreeSupport' | 'requirementSupport', HeimdallCommandSupport>>
+): void {
+  const { kind, kindPayload } = input
+  if (kind !== 'objective' || typeof kindPayload !== 'object' || kindPayload === null) {
+    return
+  }
+  if ('newWorktree' in kindPayload && support.newWorktreeSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY)
+  }
+  if ('requirements' in kindPayload && support.requirementSupport !== 'supported') {
+    throw new HeimdallCommandCapabilityError(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY)
+  }
+}
 
 /** Strips `roleLaunch` from an objective enrollment when the remote host has not negotiated it. */
 export function enrollmentWithoutUnsupportedRoleLaunch(

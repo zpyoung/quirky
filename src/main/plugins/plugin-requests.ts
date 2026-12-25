@@ -1,3 +1,4 @@
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { operationDigest } from './plugin-workflow-store'
 import {
@@ -18,8 +19,26 @@ export type RequestDependency = (target: {
 }) => void
 export type RequestScope = {
   check: () => void
+  /** Who the running command is for, as the host authenticated it. */
+  caller?: PluginInvocation
   dependency?: RequestDependency
   authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
+}
+
+/** Whether a plugin is the one that a request started with, and still has its project. */
+export function isUnchangedPlugin(
+  plugin: ValidDiscoveredPlugin,
+  current: ValidDiscoveredPlugin | null,
+  projectKey: string
+): boolean {
+  return (
+    !!current &&
+    current.generation === plugin.generation &&
+    current.consentFingerprint === plugin.consentFingerprint &&
+    current.contentHash === plugin.contentHash &&
+    current.revision === plugin.revision &&
+    !!current.projectScopes?.includes(projectKey)
+  )
 }
 
 function authority(
@@ -40,6 +59,21 @@ function authority(
       p.revision ?? null
     ])
   ])
+}
+
+/** Throws once one of these plugins was reloaded, changed, disabled or lost the project. */
+export function requireUnchangedPlugins(
+  plugins: ValidDiscoveredPlugin[],
+  projectKey: string,
+  find: (key: string) => ValidDiscoveredPlugin | undefined,
+  approved: (plugin: ValidDiscoveredPlugin) => boolean
+) {
+  for (const plugin of plugins) {
+    const current = find(plugin.pluginKey)
+    if (!current || !approved(current) || !isUnchangedPlugin(plugin, current, projectKey)) {
+      throw new Error('stale_generation')
+    }
+  }
 }
 
 export function verifyPluginRequest(
@@ -134,20 +168,7 @@ export async function sendPluginRequest(
   const check = () => {
     scope?.check()
     scope?.dependency?.({ pluginKey, projectKey, name, version })
-    for (const plugin of [caller, provider]) {
-      const current = find(plugin.pluginKey)
-      if (
-        !current ||
-        current.generation !== plugin.generation ||
-        current.consentFingerprint !== plugin.consentFingerprint ||
-        current.contentHash !== plugin.contentHash ||
-        current.revision !== plugin.revision ||
-        !approved(current) ||
-        !current.projectScopes?.includes(projectKey)
-      ) {
-        throw new Error('stale_generation')
-      }
-    }
+    requireUnchangedPlugins([caller, provider], projectKey, find, approved)
   }
   // Only the initiating command may opt in. A dependency cannot grant another hop.
   const dependencies =

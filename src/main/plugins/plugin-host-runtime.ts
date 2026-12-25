@@ -149,6 +149,25 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          liveResources: {
+            open: method('liveResources.open'),
+            subscribe: method('liveResources.subscribe'),
+            next: method('liveResources.next'),
+            release: method('liveResources.release'),
+            changed: method('liveResources.changed')
+          },
+          fileReferences: {
+            pick: method('fileReferences.pick'),
+            inspect: method('fileReferences.inspect'),
+            open: method('fileReferences.open')
+          },
+          languageNavigation: {
+            open: method('languageNavigation.open'),
+            query: method('languageNavigation.query'),
+            update: method('languageNavigation.update'),
+            cancel: method('languageNavigation.cancel'),
+            close: method('languageNavigation.close')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
@@ -194,7 +213,9 @@ export function createPluginWorkerRuntime(
             enqueue: method('jobs.enqueue'),
             verify: method('jobs.verify'),
             checkpoint: method('jobs.checkpoint'),
-            cancel: method('jobs.cancel')
+            cancel: method('jobs.cancel'),
+            wait: method('jobs.wait'),
+            signal: method('jobs.signal')
           },
           agents: {
             completed: method('agents.completed'),

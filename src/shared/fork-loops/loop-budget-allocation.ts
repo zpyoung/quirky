@@ -1,5 +1,6 @@
 import type { BudgetAmount, BudgetOutcome } from '../../packages/plugin-sdk/budget-reservations'
 import type { LoopAttempt } from './loop-attempt'
+import type { AllocationDecision } from './loop-budget-gate'
 import type { PauseReason } from './loop-types'
 
 const DIAGNOSIS_ATTEMPTS = 2
@@ -19,14 +20,7 @@ export type AllocationAttempt = {
   costMicros: number | null
 }
 
-export type AllocationRule = 'B1' | 'B2' | 'B3' | 'B4' | 'B5' | 'B6' | 'B7'
-
-export type AllocationDecision = {
-  rule: AllocationRule
-  granted: boolean
-  explanation: string
-  gainPerDollar: number | null
-}
+type AllocationRule = AllocationDecision['rule']
 
 export type AllocationInput = {
   /** What the reservation fold answered for this attempt; null when it was admitted. */
@@ -103,32 +97,6 @@ export function allocateAttempt({
       : decide('B6', true, `${finding}. Funded because the no-progress pause is off.`)
   }
   return decide('B7', true, 'One more attempt: nothing shows this work is low value yet.')
-}
-
-const COMPETING_ORDER: readonly AllocationRule[] = ['B4', 'B3', 'B5', 'B7', 'B6']
-
-/** Orders granted requests that compete for one allowance, best first. Refused ones are dropped. */
-export function rankAllocations<T extends { decision: AllocationDecision; requestedAt: number }>(
-  requests: readonly T[]
-): T[] {
-  return requests
-    .filter(({ decision }) => decision.granted)
-    .sort(
-      (a, b) =>
-        COMPETING_ORDER.indexOf(a.decision.rule) - COMPETING_ORDER.indexOf(b.decision.rule) ||
-        compareGainPerDollar(a.decision, b.decision) ||
-        a.requestedAt - b.requestedAt
-    )
-}
-
-function compareGainPerDollar(a: AllocationDecision, b: AllocationDecision): number {
-  if (a.gainPerDollar === b.gainPerDollar) {
-    return 0
-  }
-  if (a.gainPerDollar === null || b.gainPerDollar === null) {
-    return a.gainPerDollar === null ? 1 : -1
-  }
-  return b.gainPerDollar - a.gainPerDollar
 }
 
 export type BudgetPause = { reason: PauseReason; detail?: string }

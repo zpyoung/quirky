@@ -2,10 +2,14 @@ import React, { isValidElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import type { WorkspaceStatusDefinition } from '../../../../shared/worktree/types'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import SidebarFilter from './SidebarFilter'
 import WorkspaceKanbanDrawerHeader from './WorkspaceKanbanDrawerHeader'
 import WorkspaceKanbanSearchField from './WorkspaceKanbanSearchField'
 import WorkspaceKanbanSettingsMenu from './WorkspaceKanbanSettingsMenu'
+import type { WindowWorkspaceView } from './workspace-views/workspace-view-state'
 
 type InspectableProps = {
   children?: React.ReactNode
@@ -14,6 +18,21 @@ type InspectableProps = {
   onClick?: () => void
 }
 
+const ALL_VIEW_STATE = {
+  filters: NO_WORKSPACE_ROW_FILTERS,
+  activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+  groupBy: 'none',
+  sortBy: 'manual'
+} as const
+const ALL_VIEW: WindowWorkspaceView = {
+  ...ALL_VIEW_STATE,
+  viewId: ALL_WORKSPACE_VIEW_ID,
+  kind: 'all',
+  isChanged: false,
+  canSave: false,
+  deletedTags: [],
+  persisted: ALL_VIEW_STATE
+}
 const statuses: WorkspaceStatusDefinition[] = [{ id: 'todo', label: 'Todo' }]
 
 function findNode(
@@ -55,6 +74,7 @@ function renderHeader(
   overrides: Partial<Parameters<typeof WorkspaceKanbanDrawerHeader>[0]> = {}
 ): React.ReactElement {
   return WorkspaceKanbanDrawerHeader({
+    view: ALL_VIEW,
     selectedCount: 0,
     query: '',
     isFiltering: false,

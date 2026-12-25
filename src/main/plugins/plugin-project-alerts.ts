@@ -1,5 +1,6 @@
 import { projectAlert } from '../../shared/plugins/plugin-workflows'
 import { alertAudience } from './plugin-device-grants'
+import { runJobEffect } from './plugin-job-effects'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { operationDigest } from './plugin-workflow-store'
 
@@ -41,19 +42,14 @@ export async function sendProjectAlert(
     lease,
     digest: operationDigest(payload)
   }
-  const prior = await call('authorize', request)
-  permitted()
-  if (prior) {
-    return prior
-  }
-  const result = await dispatch({
-    pluginId: plugin.pluginKey,
-    title,
-    body,
-    desktop: to.includes('desktop'),
-    mobile: to.includes('mobile'),
-    visibleTo: alertAudience(plugin.pluginKey, projectKey, permitted)
-  })
-  permitted()
-  return call('complete', { ...request, result })
+  return runJobEffect(call, request, permitted, () =>
+    dispatch({
+      pluginId: plugin.pluginKey,
+      title,
+      body,
+      desktop: to.includes('desktop'),
+      mobile: to.includes('mobile'),
+      visibleTo: alertAudience(plugin.pluginKey, projectKey, permitted)
+    })
+  )
 }

@@ -97,6 +97,15 @@ export const QUIRKYD_EMOJI_SHORTCODE_DATASET =
 // linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
 export const QUIRKYD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
 
+/** The compiler language navigation loads: a Resources folder on the desktop, a slot folder here. */
+export const TYPESCRIPT_LANGUAGE_DIRECTORY = 'typescript-language'
+export const TYPESCRIPT_LANGUAGE_COMPILER = 'typescript.js'
+/** Every lib.*.d.ts in one file, so a slot need not name a hundred of them. */
+export const TYPESCRIPT_LANGUAGE_LIBRARIES = 'libraries.json'
+export const TYPESCRIPT_LANGUAGE_LICENSES = ['LICENSE.txt', 'ThirdPartyNoticeText.txt'] as const
+/** Shared with the desktop build, which unpacks the same entry. */
+export const QUIRKYD_LANGUAGE_SERVER_ENTRY = 'language-server-entry.js'
+
 // One file for the whole bundled plugin set, so the artifact list stays static across plugin builds.
 export const QUIRKYD_BUNDLED_PLUGINS_FILENAME = 'quirkyd-bundled-plugins.json'
 
@@ -264,6 +273,13 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: QUIRKYD_PARCEL_WATCHER_NATIVE },
   { filename: QUIRKYD_EMOJI_SHORTCODE_DATASET },
   { filename: QUIRKYD_LINEAR_SDK_ENTRY },
+  // Forked so a large program's memory never belongs to the server.
+  { filename: QUIRKYD_LANGUAGE_SERVER_ENTRY },
+  ...[
+    TYPESCRIPT_LANGUAGE_COMPILER,
+    TYPESCRIPT_LANGUAGE_LIBRARIES,
+    ...TYPESCRIPT_LANGUAGE_LICENSES
+  ].map((file) => ({ filename: `${TYPESCRIPT_LANGUAGE_DIRECTORY}/${file}` })),
   { filename: QUIRKYD_BUNDLED_PLUGINS_FILENAME },
   ...QUIRKYD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...QUIRKYD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),

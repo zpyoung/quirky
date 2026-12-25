@@ -18,6 +18,7 @@ import {
   OBJECTIVE_REPORT_MAX_FILES,
   OBJECTIVE_TASK_MAX_CRITERIA
 } from './plan-schema'
+import { RequirementMappingReportSchema } from './requirement-contract'
 import { RevisionAmendmentPatchSchema } from './revision-amendment'
 
 const IdSchema = z.string().trim().min(1).max(OWNER_INTERVENTION_ID_MAX_LENGTH)
@@ -59,6 +60,8 @@ export const AmendPlanInterventionSchema = z
     kind: z.literal('amend-plan'),
     revisionId: IdSchema,
     patch: RevisionAmendmentPatchSchema,
+    /** Maps the amended tasks when the objective tracks requirements. */
+    requirements: RequirementMappingReportSchema.optional(),
     attestation: OwnerTextSchema
   })
   .strict()

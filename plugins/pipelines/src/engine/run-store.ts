@@ -1,6 +1,7 @@
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
+import { RunEvidence } from '../replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import type { OneOffMetadata, PipelineRunRecord } from './run-state'
 
@@ -74,9 +75,11 @@ function hydrateRunRow(row: RawRunRow): PipelineRunRecord {
 
 export class PipelineRunStore {
   readonly history: RunHistoryStore
+  readonly replay: RunEvidence
 
   constructor(private readonly store: PipelinesDb) {
     this.history = new RunHistoryStore(store)
+    this.replay = new RunEvidence(store)
   }
 
   getRun(projectKey: string, runId: string): PipelineRunRecord | null {
@@ -151,13 +154,17 @@ export class PipelineRunStore {
   }
 
   /** Atomically writes run state, stage history projections, and resumable run event. */
-  commitRun(run: PipelineRunRecord, expectedRevision?: number): PipelineRunRecord {
+  commitRun(
+    run: PipelineRunRecord,
+    expected?: number | 'absent',
+    launch?: Parameters<RunEvidence['recordLaunch']>[1]
+  ): PipelineRunRecord {
     return this.store.transaction(() => {
-      if (expectedRevision !== undefined) {
+      if (expected !== undefined) {
         const current = this.store.db
           .prepare('SELECT revision FROM runs WHERE project_key = ? AND run_id = ?')
           .get(run.projectKey, run.runId) as { revision: number } | undefined
-        if (!current || current.revision !== expectedRevision) {
+        if (expected === 'absent' ? current : current?.revision !== expected) {
           throw new Error('stale_run_revision')
         }
       }
@@ -263,6 +270,10 @@ export class PipelineRunStore {
           }))
         })
       }
+      if (launch) {
+        this.replay.recordLaunch(run, launch)
+      }
+      this.replay.recordProgress(run)
       if (
         run.status !== 'running' &&
         !this.getReceipt(run.projectKey, run.runId, 'engine.finalize')

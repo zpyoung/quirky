@@ -9,8 +9,9 @@ import type {
   ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
-import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
+import { insertBudget, revisionAssignments } from './loop-adaptive-columns'
+import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
 import {
   boundCheck,
   encodeConfig,
@@ -41,6 +42,7 @@ import {
   type StoredIteration,
   type StoredLoop
 } from './loop-database'
+import { writeLoopRecords } from './loop-database-write'
 import {
   appendDecision,
   appendObservations,
@@ -76,7 +78,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -103,9 +105,12 @@ export class LoopStore {
         timestamp,
         timestamp,
         isEnded(input.state) ? timestamp : null,
-        encodeAdaptivePauseReason(input.pauseReason ?? null)
+        encodeAdaptivePauseReason(input.pauseReason ?? null),
+        encodeCheckpointPauseReason(input.pauseReason ?? null),
+        nullableJson(input.config.checkpoints)
       )
-      writeObjective(db, input.id, null, input.config.adaptive, timestamp)
+      insertBudget(db, input.id, input.config)
+      writeObjective(db, input.id, null, input.config, timestamp)
       return this.requireLoop(db, input.id)
     })
   }
@@ -126,12 +131,12 @@ export class LoopStore {
       ) {
         assignments.push(['ended_at', this.now()])
       }
-      assignments.push(['updated_at', this.now()])
+      assignments.push(['updated_at', this.now()], ...revisionAssignments(current, patch))
       db.prepare(
         `UPDATE loops SET ${assignments.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`
       ).run(...assignments.map(([, value]) => value), id)
       if (patch.config) {
-        writeObjective(db, id, current, patch.config.adaptive, this.now())
+        writeObjective(db, id, current, patch.config, this.now())
       }
       return this.requireLoop(db, id)
     })
@@ -403,13 +408,20 @@ export class LoopStore {
     })
   }
 
-  /** Appends one round of observations, all or none, and returns them as numbered. */
+  /**
+   * Appends one round of observations, all or none, and returns them as numbered. A round measured
+   * before the loop's files were restored describes a discarded attempt, so none of it is kept.
+   */
   recordObservations(
     loopId: string,
-    observations: readonly NewLoopObservation[]
+    observations: readonly NewLoopObservation[],
+    restoreEpoch?: number
   ): LoopObservation[] {
     return this.write((db) => {
       const loop = this.requireLoop(db, loopId)
+      if (restoreEpoch !== undefined && loop.restoreEpoch !== restoreEpoch) {
+        return []
+      }
       const recorded = appendObservations(db, loopId, observations)
       if (loop.config.adaptive?.objective.kind === 'maintain') {
         pruneObservations(db, loopId)
@@ -436,14 +448,7 @@ export class LoopStore {
   }
 
   private write<T>(operation: (db: Database.Database) => T): T {
-    if (this.database.isReadOnly()) {
-      throw new LoopStoreError(
-        'loop_store_read_only',
-        'Loop database is read-only; its schema is newer than this build'
-      )
-    }
-    const db = this.database.connection()
-    return withImmediateTransaction(db, () => operation(db))
+    return writeLoopRecords(this.database, operation)
   }
 
   private readLoop(db: Database.Database, id: string): StoredLoop | null {
