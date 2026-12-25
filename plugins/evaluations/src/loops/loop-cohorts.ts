@@ -1,3 +1,4 @@
+import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { boundedMeanInterval } from '../evidence/mean-interval'
 import { exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
@@ -54,7 +55,7 @@ function known(values: readonly (number | null)[]) {
 
 /** An amount that the owner typed in, or that lacks a part, isn't what the loop cost. */
 const costOf = ({ total }: LoopSummary): number | null =>
-  total.cost.quality === 'partial' || total.assumedMicros > 0 ? null : total.cost.micros
+  isCompleteQuality(total.cost.quality) && total.assumedMicros === 0 ? total.cost.micros : null
 
 const heldUp = ({ outcome }: Ended): UnitRange =>
   outcome.state === 'confirmed'
