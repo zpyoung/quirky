@@ -5,21 +5,13 @@ import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import type { IterationDetail } from '../../../shared/fork-loops/api'
 import type { IterationSummary } from '../../../shared/fork-loops/loop-types'
+import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
+import { IterationEvidenceSection } from './adaptive/IterationEvidenceSection'
+import { LoopRubricJudgment } from './adaptive/LoopRubricJudgment'
+import { formatLoopDuration } from './loop-duration-text'
 import type { LoopHost } from './loop-host'
+import { loopCostText } from './loop-rail-parts'
 import { loopHostApi } from './loop-host-api'
-
-/** Formats a span as `45s`, `3m 05s`, or `2h 10m`. */
-export function formatLoopDuration(ms: number): string {
-  const totalSeconds = Math.max(0, Math.round(ms / 1000))
-  if (totalSeconds < 60) {
-    return `${totalSeconds}s`
-  }
-  const minutes = Math.floor(totalSeconds / 60)
-  if (minutes < 60) {
-    return `${minutes}m ${String(totalSeconds % 60).padStart(2, '0')}s`
-  }
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
-}
 
 export function iterationCheckLabel(checkPass: boolean | null): string {
   if (checkPass === null) {
@@ -192,18 +184,34 @@ export function LoopIterationDetail({
   loopId,
   host,
   iteration,
+  adaptive,
+  goalRevision,
   onBack
 }: {
   loopId: string
   host: LoopHost
   iteration: IterationSummary
+  /** The loop's goal, for naming what was measured; absent on a Standard loop. */
+  adaptive?: AdaptiveLoopConfig
+  goalRevision?: number
   onBack: () => void
 }): React.JSX.Element {
   const output = useIterationOutput(loopId, host, iteration)
+  const section = useRef<HTMLElement>(null)
+  const opensFromGoal = adaptive !== undefined
+  useEffect(() => {
+    // the attempt that opened this can be far above it in the rail
+    if (opensFromGoal) {
+      section.current?.focus()
+    }
+  }, [opensFromGoal])
   const duration =
     iteration.endedAt === null ? null : formatLoopDuration(iteration.endedAt - iteration.startedAt)
   return (
     <section
+      ref={section}
+      tabIndex={opensFromGoal ? -1 : undefined}
+      className="outline-none"
       aria-label={translate('fork.loops.rail.detail.title', 'Iteration {{n}}', { n: iteration.n })}
     >
       <div className="flex items-center justify-between gap-2">
@@ -219,9 +227,11 @@ export function LoopIterationDetail({
         <DetailRow label={translate('fork.loops.rail.detail.outcome', 'Outcome')}>
           {endReasonLabel(iteration.endReason)}
         </DetailRow>
-        <DetailRow label={translate('fork.loops.rail.detail.check', 'Done check')}>
-          {iterationCheckLabel(iteration.checkPass)}
-        </DetailRow>
+        {adaptive ? null : (
+          <DetailRow label={translate('fork.loops.rail.detail.check', 'Done check')}>
+            {iterationCheckLabel(iteration.checkPass)}
+          </DetailRow>
+        )}
         {iteration.evaluatorVerdict !== null ? (
           <DetailRow label={translate('fork.loops.rail.detail.evaluator', 'Evaluator')}>
             {iteration.evaluatorVerdict === 'met'
@@ -254,10 +264,22 @@ export function LoopIterationDetail({
         ) : null}
         {iteration.costUsd !== null ? (
           <DetailRow label={translate('fork.loops.rail.detail.cost', 'Cost')}>
-            ${iteration.costUsd.toFixed(2)}
+            {loopCostText(iteration.costUsd, adaptive !== undefined)}
           </DetailRow>
         ) : null}
       </dl>
+      {adaptive && output.status === 'ready' ? (
+        <>
+          <IterationEvidenceSection
+            adaptive={adaptive}
+            goalRevision={goalRevision}
+            detail={output.detail?.adaptive ?? { observations: [], decision: null }}
+          />
+          {(output.detail?.adaptive?.judgments ?? []).map((judgment) => (
+            <LoopRubricJudgment key={judgment.id} judgment={judgment} adaptive={adaptive} />
+          ))}
+        </>
+      ) : null}
       <IterationOutput state={output} />
     </section>
   )

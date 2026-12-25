@@ -1,0 +1,252 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
+import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
+import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
+import { improve } from './loop-checkpoint.test-support'
+import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
+
+afterEach(closeHarnessDatabases)
+
+const settled = (lastAssistantMessage: string) => ({
+  kind: 'settled' as const,
+  settledAt: 0,
+  lastAssistantMessage
+})
+
+describe('what an adaptive loop files about its attempts', () => {
+  it('keeps what the agent claimed apart from what the host verified', async () => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop(),
+      tree: () => 'same',
+      checks: [FAIL, PASS]
+    })
+    scriptTurns(h, [
+      {
+        costUsd: 0.2,
+        ending: settled(
+          'All tests pass now.\nLOOP_APPROACH: clear the cache\nLOOP_HYPOTHESIS: the cache is stale\napi_key=abcdef123456'
+        )
+      },
+      {
+        costUsd: 0.3,
+        ending: settled('LOOP_APPROACH: use token=hunter2secret')
+      }
+    ])
+    await h.run()
+
+    const { attempts } = h.attempts.report(h.row())
+    expect(attempts).toMatchObject([
+      {
+        disposition: 'unchanged',
+        claimed: { approach: 'clear the cache', hypothesis: 'the cache is stale' },
+        verified: { observations: [{ id: 'tests', source: 'check', outcome: 'failed' }] },
+        cost: { micros: 200_000, quality: 'estimated' },
+        actionTaken: 'started another attempt'
+      },
+      {
+        disposition: 'advanced',
+        verified: { observations: [{ outcome: 'passed' }] },
+        cost: { micros: 300_000 },
+        actionTaken: 'completed the loop'
+      }
+    ])
+    const stored = JSON.stringify(
+      h.database.connection().prepare('SELECT attempt_json FROM loop_attempts').all()
+    )
+    expect(stored).not.toContain('abcdef123456')
+    expect(stored).not.toContain('hunter2secret')
+  })
+
+  it('asks for a claim but never repeats an earlier one to a fresh worker', async () => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({ sessionPolicy: 'fresh' }),
+      tree: () => 'same',
+      checks: [FAIL, PASS]
+    })
+    h.steps.push(settled('LOOP_APPROACH: clear the cache\nLOOP_HYPOTHESIS: the cache is stale'))
+    await h.run()
+
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[0]?.prompt).toContain('LOOP_HYPOTHESIS')
+    expect(h.prompts[1]?.prompt).not.toContain('clear the cache')
+    expect(h.prompts[1]?.prompt).not.toContain('the cache is stale')
+  })
+
+  it('reports stagnation without acting on it', async () => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({ caps: { maxIterations: 5 } }),
+      tree: () => 'same',
+      checks: Array(5).fill(FAIL)
+    })
+    await h.run()
+
+    const { attempts, findings } = h.attempts.report(h.row())
+    expect(attempts).toHaveLength(5)
+    expect(findings.map(({ signal }) => signal)).toContain('stagnation')
+    expect(h.row().pauseReason).toBe('cap-iterations')
+  })
+
+  it('stops paying for one approach that keeps gaining nothing, unless told to go on', async () => {
+    const run = async (noProgress: boolean) => {
+      const h = createHarness({
+        paid: true,
+        config: adaptiveLoop({ noProgress, caps: { maxIterations: 6 } }),
+        tree: () => 'same',
+        checks: Array(6).fill(FAIL)
+      })
+      h.steps.push(...Array(6).fill(settled('LOOP_APPROACH: clear the cache')))
+      await h.run()
+      return h
+    }
+    const stopped = await run(true)
+    expect(stopped.row()).toMatchObject({
+      pauseReason: 'no-progress',
+      pauseDetail: 'low-value-retries'
+    })
+    expect(stopped.prompts).toHaveLength(3)
+    expect((await run(false)).row().pauseReason).toBe('cap-iterations')
+  })
+})
+
+it('verifies an attempt whose host stopped right after measuring it', async () => {
+  const score = (value: number) => ({ ...PASS, stdoutTail: `${value}\n` })
+  const options = {
+    paid: true,
+    config: adaptiveLoop({ adaptive: improve, caps: { maxIterations: 2 } }),
+    tree: () => 'same'
+  }
+  const h = createHarness({ ...options, checks: [score(100), score(70)] })
+  // the first call finds no attempt yet
+  vi.spyOn(h.attempts, 'recordVerification')
+    .mockImplementationOnce(() => undefined)
+    .mockImplementationOnce(() => {
+      throw new Error('killed')
+    })
+  await h.run()
+  expect(h.prompts).toHaveLength(1)
+
+  const next = createHarness({ ...options, database: h.database, checks: [score(90)] })
+  next.store.updateLoop('loop-1', { state: 'running', pauseReason: null, pauseDetail: null })
+  await next.run()
+  const { attempts } = next.attempts.report(next.row())
+  expect(attempts.map(({ disposition }) => disposition)).toEqual(['advanced', 'regressed'])
+})
+
+describe('what an attempt started from', () => {
+  /** An adaptive loop over a workspace whose tree the test names. */
+  function namedTrees(rest: Parameters<typeof adaptiveLoop>[0] = {}) {
+    const workspace = { tree: 'start' }
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop(rest),
+      tree: () => workspace.tree,
+      checks: Array(8).fill(FAIL)
+    })
+    const leaves = (tree: string) => {
+      h.steps.push(() => {
+        workspace.tree = tree
+        return settled('')
+      })
+    }
+    const goOn = async (patch: Parameters<typeof h.store.updateLoop>[1]) => {
+      h.store.updateLoop('loop-1', { state: 'running', pauseReason: null, ...patch })
+      h.driver.resume()
+      await h.driver.whenIdle()
+    }
+    return { h, workspace, leaves, goOn }
+  }
+
+  it('sees a worker go back and forth between two states', async () => {
+    const { h, leaves } = namedTrees({ caps: { maxIterations: 3 } })
+    leaves('a')
+    leaves('b')
+    leaves('a')
+    await h.run()
+
+    const { attempts, findings } = h.attempts.report(h.row())
+    expect(attempts.map(({ input }) => input)).toMatchObject([
+      { identity: 'tree:start', parentCheckpoint: 'start' },
+      { identity: 'tree:start', parentCheckpoint: 'a' },
+      { identity: 'tree:start', parentCheckpoint: 'b' }
+    ])
+    expect(findings).toContainEqual(
+      expect.objectContaining({
+        signal: 'alternation',
+        confidence: 'high',
+        missingEvidence: []
+      })
+    )
+  })
+
+  it('tells one command run on changed inputs from the same command run again', async () => {
+    const { h, workspace, leaves, goOn } = namedTrees({ caps: { maxIterations: 2 } })
+    leaves('a')
+    leaves('a')
+    await h.run()
+    workspace.tree = 'edited'
+    await goOn({ config: { ...h.row().config, caps: { maxIterations: 3 } } })
+
+    const { attempts } = h.attempts.report(h.row())
+    const { events } = toAttemptHistory(attempts, { droppedAttempts: 0, ending: 'running' })
+    const [first, second, third] = events.map(attemptActionKey)
+    expect(first).toBeTruthy()
+    expect(second).toBe(first)
+    expect(third).toBeTruthy()
+    expect(third).not.toBe(first)
+  })
+
+  it('says nothing about the input when a crash hid who changed the files', async () => {
+    const { h, workspace } = namedTrees({ caps: { maxIterations: 1 } })
+    h.steps.push(() => {
+      workspace.tree = 'half-done'
+      return { kind: 'crashed', exitCode: 1 }
+    })
+    await h.run()
+
+    const { attempts } = h.attempts.report(h.row())
+    expect(attempts).toMatchObject([
+      { disposition: 'crashed', input: { parentCheckpoint: 'start' } },
+      { attempt: 1, input: { identity: null, parentCheckpoint: 'half-done' } }
+    ])
+  })
+
+  it('reports work that keeps leaving the scope the owner declared', async () => {
+    const { h, leaves, goOn } = namedTrees({ protectedPaths: ['src/**'] })
+    leaves('a')
+    leaves('b')
+    leaves('c')
+    await h.run()
+    await goOn({ reviewedHitsThrough: 1 })
+    await goOn({ reviewedHitsThrough: 2 })
+
+    const { attempts, findings } = h.attempts.report(h.row())
+    expect(attempts.map(({ verified }) => verified.inScope)).toEqual([false, false, false])
+    expect(findings.map(({ signal }) => signal)).toContain('objective-drift')
+  })
+
+  it('files an iteration that ended after its loop got an objective', async () => {
+    const h = createHarness({ paid: true, tree: () => 'same', checks: [FAIL, FAIL] })
+    h.steps.push(() => {
+      h.store.updateLoop('loop-1', {
+        config: { ...h.row().config, done: {}, adaptive: TESTS_PASS, caps: { maxIterations: 1 } }
+      })
+      return settled('LOOP_APPROACH: clear the cache')
+    })
+    await h.run()
+
+    const { attempts } = h.attempts.report(h.row())
+    expect(attempts).toMatchObject([
+      {
+        n: 1,
+        claimed: { approach: 'clear the cache' },
+        verified: { observations: [{ outcome: 'failed' }] },
+        time: { activeMsUnknown: true },
+        cost: { micros: null, quality: 'unavailable' },
+        actionTaken: 'paused: cap-iterations'
+      }
+    ])
+  })
+})
