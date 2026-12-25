@@ -1,5 +1,6 @@
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
 import { LOOP_GOAL_EDIT_SWITCHES, LOOP_GOAL_VALUE_FLAGS } from './adaptive-options'
+import { LOOP_AGENT_RACE_CLEAR_FLAGS, LOOP_AGENT_RACE_VALUE_FLAGS } from './agent-race-options'
 import { LOOP_BUDGET_COMMAND_SPECS } from './budget-commands'
 import { LOOP_BUDGET_FLAGS } from './budget-options'
 import { LOOP_DECISION_COMMAND_SPECS } from './decision-commands'
@@ -33,13 +34,20 @@ const CREATE_FLAGS = [
   ...LOOP_BUDGET_FLAGS.filter((flag) => !flag.startsWith('no-')),
   ...LOOP_RUBRIC_FLAGS.filter((flag) => !flag.startsWith('no-')),
   ...LOOP_TRADEOFF_FLAGS.filter((flag) => !flag.startsWith('no-')),
-  'keep-output'
+  'keep-output',
+  ...LOOP_AGENT_RACE_VALUE_FLAGS
 ]
 
 const GOAL_USAGE =
-  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--tradeoffs-file <path>] [--keep-output <path>]... [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>]'
+  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--tradeoffs-file <path>] [--keep-output <path>]... [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>] [--exploration keep-going|new-approach|other-agents] [--agents-file <path>] [--race <path>]'
 
-const GOAL_SWITCHES = [...LOOP_GOAL_EDIT_SWITCHES, 'no-budget', 'no-rubric', 'no-tradeoffs']
+const GOAL_SWITCHES = [
+  ...LOOP_GOAL_EDIT_SWITCHES,
+  'no-budget',
+  'no-rubric',
+  'no-tradeoffs',
+  ...LOOP_AGENT_RACE_CLEAR_FLAGS
+]
 
 const EDIT_CLEAR_FLAGS = [
   'no-check',
@@ -76,6 +84,9 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
       '--tradeoffs-file is JSON that names other numbers an improve goal measures. The loop then keeps every result that does best on some mix of them, and asks which one you prefer unless the file has an order.',
       '--keep-output names a file or folder to save with each result when git does not hold it. A folder workspace needs it for trade-offs.',
+      '--exploration says what a loop with a goal does when progress stalls: keep-going pauses, new-approach first tries a new session and then a different approach, and other-agents also hands the work to the agents in --agents-file. The last two need --no-progress.',
+      '--agents-file is JSON with the whole agent plan: the level, other agents and an independent critic. --exploration replaces its level.',
+      '--race is JSON that lets several agents work on the goal at once, each in its own copy. Start a race with `quirky loop race`.',
       '--objective-file takes the JSON at .result.config.adaptive of `quirky loop show --json`, or - for stdin.'
     ],
     examples: [
@@ -145,7 +156,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Change a loop prompt, done signal, caps, or options',
     usage:
       'quirky loop edit <loopId> [--name <name>] [--prompt <text>] [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--no-check] [--no-evaluator] [--no-max-iterations] [--no-max-minutes] [--no-max-cost] [--no-protected-paths] [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
-      `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--no-tradeoffs] [--json]`,
+      `${GOAL_USAGE} [--standard] [--no-target] [--no-constraints] [--no-budget] [--no-rubric] [--no-tradeoffs] [--no-agents] [--no-race] [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, 'loop-id', ...EDIT_FLAGS],
     booleanFlags: GOAL_SWITCHES,
     positionalArgs: ['loop-id'],
@@ -154,7 +165,9 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Only the flags you pass change; everything else keeps its current value. Changes apply from the next iteration.',
       'Put the loop id before any boolean flag so the id is not read as the flag value.',
       'The --no-check, --no-evaluator, --no-max-*, and --no-protected-paths flags remove that setting; combining one with its setting flag is an error.',
-      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget and its checkpoint policy but keeps the --max-* limits.'
+      'Goal flags change only what they name. --constraint replaces the command constraints and keeps those with bounds; use --no-constraints to remove them all. --objective-file replaces the goal, and --standard removes the goal, its budget, its checkpoint policy, its agent plan and its race settings but keeps the --max-* limits.',
+      '--exploration changes only the level. A level that uses no other agents also drops them from the plan, unless a fixed rotation uses them.',
+      "A loop's own agents can't change its agents or races."
     ],
     examples: [
       'quirky loop edit loop_01J000000000000000000000 --max-iterations 20 --check "pnpm test"'

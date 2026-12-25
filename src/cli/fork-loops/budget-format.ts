@@ -14,11 +14,11 @@ import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 
 const MS_PER_MINUTE = 60_000
 
-function plural(count: number, noun: string): string {
+export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
-function formatMinutes(ms: number): string {
+export function formatMinutes(ms: number): string {
   const minutes = ms / MS_PER_MINUTE
   return minutes > 0 && minutes < 1 ? `${Math.ceil(ms / 1000)}s` : `${Math.round(minutes)}m`
 }
