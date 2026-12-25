@@ -3,10 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
-import { HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
+import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../shared/fork-heimdall/capability'
 import { REQUIREMENT_FIXTURE_REFERENCE } from '../../shared/fork-heimdall-objective/requirement-contract-fixtures'
 import type { HandlerContext } from '../dispatch'
 import { HEIMDALL_HANDLERS } from './handlers'
+import { unverifiedRequirementEntry } from '../../shared/fork-heimdall-objective/requirement-verification'
 import { requirementCoverageLines } from './requirement-text-format'
 
 const TARGET = { watcherId: 'watcher-1', connectionId: 'ssh:builder', pairingRevision: 7 }
@@ -108,6 +112,62 @@ describe('quirky heimdall requirements', () => {
     })
   })
 
+  it('counts verified requirements apart from planned ones, and says when it cannot', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const approved = {
+      status: 'approved',
+      references: {
+        version: 1,
+        objectiveId: 'watcher-1',
+        approvalRevision: 1,
+        current: true,
+        entries: [
+          { id: 'R1', kind: 'deliver', required: true, state: 'approved', intent: 'Export a file' }
+        ]
+      }
+    }
+    answers[HEIMDALL_CHANNELS.objectiveRequirements] = approved
+    await HEIMDALL_HANDLERS['heimdall requirements'](context([]))
+    expect(log.mock.calls.at(-1)?.[0]).toContain('Verification: NOT AVAILABLE')
+    expect(callMock).toHaveBeenLastCalledWith(
+      HEIMDALL_CHANNELS.objectiveRequirements,
+      expect.objectContaining({ include: ['intent', 'source'] })
+    )
+
+    answers['status.get'] = {
+      capabilities: [
+        HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+        HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+      ]
+    }
+    answers[HEIMDALL_CHANNELS.objectiveRequirements] = {
+      ...approved,
+      verification: {
+        version: 1,
+        approvedRevision: 1,
+        asOfMs: 1,
+        entries: [
+          {
+            id: 'R1',
+            digest: 'digest-1',
+            required: true,
+            verdict: 'unverified',
+            recorded: 'met',
+            applicability: 'stale',
+            reasons: ['input_changed'],
+            evidenceId: null,
+            tested: null
+          }
+        ],
+        detail: null
+      }
+    }
+    await HEIMDALL_HANDLERS['heimdall requirements'](context([]))
+    const printed = log.mock.calls.at(-1)?.[0]
+    expect(printed).toContain('Verification: 0 of 1 required')
+    expect(printed).toContain('unverified; an earlier review said met, but input_changed')
+  })
+
   it('names each uncovered requirement once, and says when its wording moved on', () => {
     expect(
       requirementCoverageLines({
@@ -126,7 +186,79 @@ describe('quirky heimdall requirements', () => {
       })
     ).toEqual([
       'Requirements (enforced): approved revision 2; plan revision 1',
-      'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5'
+      'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5',
+      'Verified coverage: NOT AVAILABLE, this host cannot verify requirements independently'
+    ])
+  })
+
+  it('names the corrections already applied to a gap that needs a decision', () => {
+    const requirement = {
+      id: 'R1',
+      kind: 'deliver',
+      required: true,
+      digest: 'digest-1'
+    } as const
+    const lines = requirementCoverageLines({
+      version: 1,
+      mode: 'enforced',
+      status: 'approved',
+      approvedRevision: 1,
+      planRevision: 1,
+      sourceDigest: 'source-digest',
+      sourceChanged: false,
+      complete: true,
+      uncoveredIds: [],
+      outdatedIds: [],
+      requirements: [
+        {
+          ...requirement,
+          excerpt: 'One run per launch',
+          verification: null,
+          source: {
+            kind: 'brief',
+            sourceId: 'brief',
+            itemId: 'L-1',
+            revision: null,
+            range: null,
+            digest: 'brief-digest',
+            itemDigest: 'item-digest'
+          },
+          coverage: 'planned',
+          taskKeys: ['client']
+        }
+      ],
+      pending: null,
+      verification: {
+        version: 1,
+        approvedRevision: 1,
+        asOfMs: 1,
+        requirements: [
+          {
+            ...unverifiedRequirementEntry(requirement),
+            verdict: 'missing',
+            reason: 'Two runs started.',
+            repairs: {
+              appliedCount: 1,
+              applied: [
+                {
+                  patchId: 'patch-1',
+                  taskKeys: ['reuse-request-id'],
+                  authority: 'allowance',
+                  findingId: 'finding-1',
+                  atMs: 1
+                }
+              ],
+              openCount: 0,
+              openAuthority: null
+            }
+          }
+        ]
+      }
+    })
+    expect(lines.slice(-3)).toEqual([
+      '  verdict: missing: Two runs started.',
+      '  corrections applied: reuse-request-id',
+      '  another correction needs approval'
     ])
   })
 })

@@ -8,6 +8,7 @@ import {
   executionSnapshotsOwner,
   reconcileOwnedExecutionSnapshots
 } from './plugin-execution-snapshot-owner'
+import { checkRunsOwner } from './plugin-check-runs-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
 import { sessionsOwner } from './plugin-sessions-owner'
@@ -47,6 +48,7 @@ export function pluginOwnerOptions(
   const profileDirectory = dirname(store.getDataFile())
   void reconcileOwnedExecutionSnapshots(profileDirectory).catch(() => {})
   const environmentProjectGrants = readProjectGrants(process.env.QUIRKY_PLUGIN_PROJECT_SCOPES)
+  const executionSnapshots = executionSnapshotsOwner(store, runtime, profileDirectory)
   return {
     userDataPath,
     hostVersion,
@@ -69,7 +71,8 @@ export function pluginOwnerOptions(
       ),
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
-    executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
+    executionSnapshots,
+    checkRuns: checkRunsOwner(store, runtime, executionSnapshots),
     sourceSnapshots: {
       resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
       pinnedTrees: new PinnedSourceTrees()

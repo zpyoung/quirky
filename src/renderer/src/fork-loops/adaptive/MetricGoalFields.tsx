@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { SelectField, TextField } from '../LoopLabeledFields'
 import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive-draft-state'
 import { RubricCriteriaFields } from './RubricCriteriaFields'
 

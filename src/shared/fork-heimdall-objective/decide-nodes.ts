@@ -1,7 +1,18 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import {
+  amendedTaskDispatch,
+  objectiveTaskAmendments,
+  type AmendedTaskDispatch
+} from './amended-task-dispatch'
 import { explainHeldTasks, type ObjectiveConflictSchedule } from './conflict-scheduling'
+import {
+  decideSuspendedTask,
+  dispatchNeverStarted,
+  scheduleSuspendedTasks
+} from './decide-dependency-waits'
 import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
+import { decidePlannerAction } from './decide-planner'
 import { objectiveRetryExhaustedDeviation } from './deviation-context'
 import {
   latestObjectiveAttempt,
@@ -29,6 +40,9 @@ import {
   rejectedObjectiveReportResult,
   unattributedConflictSummary
 } from './node-failure-context'
+import type { ObjectiveAction } from './objective-actions'
+import { retriedNodeDispatch } from './node-dispatch-retry'
+import { objectiveRepairEpisodeOpen } from './objective-repair-state'
 import { objectivePausedDispatchRetry, objectiveRemainingChainLengths } from './parallel-scheduling'
 
 export function decideObjectiveNodes(
@@ -53,6 +67,8 @@ export function decideObjectiveNodes(
   for (const taskKey of objectiveActiveDispatchTaskKeys(projectedDispatches, revision.id)) {
     activeTaskKeys.add(taskKey)
   }
+  const amendments = objectiveTaskAmendments(revision, attempts, ledger)
+  const amendedDispatches = new Map<string, AmendedTaskDispatch>()
   const failureContext = { snapshot, ledger, attempts, reports, revision, ownerConfigured }
 
   for (const report of reports) {
@@ -72,7 +88,8 @@ export function decideObjectiveNodes(
       continue
     }
     const node = byKey.get(report.taskKey)
-    if (!node) {
+    // a report on what the task said before an amendment decides nothing about it now
+    if (!node || amendments(node.taskKey, dispatch.attempt.attemptId) !== null) {
       continue
     }
     unavailableTaskKeys.add(node.taskKey)
@@ -234,7 +251,11 @@ export function decideObjectiveNodes(
         candidate.action.kind === 'dispatch-node'
     )
     const node = byKey.get(trainHead.taskKey)
-    if (original?.action.kind === 'dispatch-node' && node) {
+    if (
+      original?.action.kind === 'dispatch-node' &&
+      node &&
+      amendments(node.taskKey, original.attempt.attemptId) === null
+    ) {
       const latest = latestObjectiveAttempt(
         attempts,
         (action) =>
@@ -267,17 +288,7 @@ export function decideObjectiveNodes(
         failedTaskKeys.add(node.taskKey)
       } else if (!inFlightTaskKeys.has(node.taskKey) && !conflictAlreadyRedispatched) {
         conflictRetry = {
-          action: {
-            kind: 'dispatch-node',
-            capability: 'implement',
-            visibility: 'local',
-            contentIdentity: snapshot.contentIdentity,
-            evidenceKey: `${revision.id}:${node.taskKey}:r${retryOrdinal}`,
-            revisionId: revision.id,
-            taskKey: node.taskKey,
-            depsOrchestrationIds: original.action.depsOrchestrationIds,
-            retryOf: original.action.retryOf ?? original.action.evidenceKey
-          }
+          action: retriedNodeDispatch(original.action, snapshot.contentIdentity, retryOrdinal)
         }
       }
     }
@@ -285,6 +296,23 @@ export function decideObjectiveNodes(
 
   for (const node of nodes) {
     if (node.state === 'succeeded' || node.state === 'replanned') {
+      continue
+    }
+    const amended = amendedTaskDispatch({
+      world: snapshot.world,
+      attempts,
+      ledger,
+      revisionId: revision.id,
+      taskKey: node.taskKey,
+      amendments
+    })
+    if (amended === 'waiting') {
+      unavailableTaskKeys.add(node.taskKey)
+      activeTaskKeys.add(node.taskKey)
+      continue
+    }
+    if (amended) {
+      amendedDispatches.set(node.taskKey, amended)
       continue
     }
     const dispatch = latestObjectiveAttempt(
@@ -323,13 +351,19 @@ export function decideObjectiveNodes(
       continue
     }
     const disposition = objectiveAttemptDisposition(dispatch.attempt, ledger)
-    if (durableDispatch?.state === 'failed' && disposition !== 'not-landed') {
+    const unattributedConflict = durableDispatch
+      ? unattributedConflictSummary(durableDispatch)
+      : null
+    if (
+      durableDispatch?.state === 'failed' &&
+      (disposition !== 'not-landed' || unattributedConflict !== null)
+    ) {
       failureOutcomes.push(
         decideObjectiveNodeFailure({
           ...failureContext,
           node,
           dispatch,
-          summary: unattributedConflictSummary(durableDispatch)
+          summary: unattributedConflict
         })
       )
       unavailableTaskKeys.add(node.taskKey)
@@ -358,16 +392,22 @@ export function decideObjectiveNodes(
       }
       continue
     }
+    const retryAs = (action: ObjectiveAction): void => {
+      // a conflict still holds the slot that its own redispatch needs
+      if (trainHead?.state === 'resolving-conflict' && trainHead.taskKey === node.taskKey) {
+        conflictRetry = { action }
+      } else {
+        retryByTaskKey.set(node.taskKey, { action })
+      }
+    }
     const pausedDispatch = objectivePausedDispatchRetry(dispatch, snapshot.contentIdentity)
     if (pausedDispatch) {
-      if (trainHead?.state === 'resolving-conflict' && trainHead.taskKey === node.taskKey) {
-        conflictRetry = { action: pausedDispatch }
-      } else {
-        retryByTaskKey.set(node.taskKey, { action: pausedDispatch })
-      }
+      retryAs(pausedDispatch)
       continue
     }
-    const retryable = objectiveRetryableFailure(dispatch.attempt, ledger)
+    const retryable =
+      objectiveRetryableFailure(dispatch.attempt, ledger) ??
+      (dispatchNeverStarted(dispatch, ledger) ? 'infra' : null)
     if (retryable === null) {
       unavailableTaskKeys.add(node.taskKey)
       failureOutcomes.push(decideObjectiveNodeFailure({ ...failureContext, node, dispatch }))
@@ -392,20 +432,16 @@ export function decideObjectiveNodes(
       failedTaskKeys.add(node.taskKey)
       continue
     }
-    retryByTaskKey.set(node.taskKey, {
-      action: {
-        kind: 'dispatch-node',
-        capability: 'implement',
-        visibility: 'local',
-        contentIdentity: snapshot.contentIdentity,
-        evidenceKey: `${revision.id}:${node.taskKey}:r${retryOrdinal}`,
-        revisionId: revision.id,
-        taskKey: node.taskKey,
-        depsOrchestrationIds: dispatch.action.depsOrchestrationIds,
-        retryOf: dispatch.action.retryOf ?? dispatch.action.evidenceKey
-      }
-    })
+    retryAs(retriedNodeDispatch(dispatch.action, snapshot.contentIdentity, retryOrdinal))
   }
+  failureOutcomes.push(
+    ...scheduleSuspendedTasks(failureContext, {
+      unavailableTaskKeys,
+      activeTaskKeys,
+      failedTaskKeys,
+      retryByTaskKey
+    })
+  )
 
   if (conflictRetry) {
     return conflictRetry
@@ -419,7 +455,8 @@ export function decideObjectiveNodes(
     nodes,
     unavailableTaskKeys,
     failedTaskKeys,
-    retryByTaskKey
+    retryByTaskKey,
+    amendedDispatches
   })
   if (conflictSchedule) {
     observeConflicts?.(conflictSchedule)
@@ -436,6 +473,18 @@ export function decideObjectiveNodes(
   if (failureOutcomes.length > 0) {
     return explainHeldTasks(failureOutcomes[0], conflictSchedule)
   }
+  // an owner can settle the failure a repair was for; its report still has to close the repair
+  if (
+    incomplete.length > 0 &&
+    objectiveRepairEpisodeOpen(snapshot.world, ledger, attempts, revision.id)
+  ) {
+    const { number } = revision
+    return decidePlannerAction(snapshot, ledger, attempts, reports, 'replan-after-failure', number)
+  }
+  const suspendedOutcome = decideSuspendedTask(failureContext)
+  if (suspendedOutcome?.action) {
+    return suspendedOutcome
+  }
   const activeTaskKey =
     incomplete.find((node) => activeTaskKeys.has(node.taskKey) && !failedTaskKeys.has(node.taskKey))
       ?.taskKey ?? null
@@ -444,6 +493,9 @@ export function decideObjectiveNodes(
       objectiveNoAction('implementation', 'node-in-flight', activeTaskKey),
       conflictSchedule
     )
+  }
+  if (suspendedOutcome) {
+    return explainHeldTasks(suspendedOutcome, conflictSchedule)
   }
   if (incomplete.length > 0) {
     const lengths = objectiveRemainingChainLengths(nodes)

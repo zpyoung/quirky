@@ -12,6 +12,7 @@ import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objec
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import { ObjectivePlanTaskSchema } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { Store } from '../persistence'
+import { NO_DEPENDENCY_WAITS } from './action-executor-test-fixtures'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { deriveObjectiveFailureContext } from './dispatch-failure-context'
 import { executeObjectiveDispatch } from './dispatch-executor'
@@ -111,6 +112,7 @@ const retryDispatchNode: ObjectiveAction = {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of ObjectiveStore, a class with private fields no object literal can structurally satisfy; only the methods below are exercised.
 const objectiveStore = {
+  dependencyWaits: NO_DEPENDENCY_WAITS,
   getPlan: () => [
     {
       taskKey: 'node-a',

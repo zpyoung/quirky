@@ -275,6 +275,17 @@ export class WorkstreamsDb {
       .run(projectKey, operationId)
   }
 
+  /** The sessions `scope.startWorker` started since then, so not the ones a person registered. */
+  listScopeWorkerSessions(projectKey: string, since: number): Set<string> {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(result_json, '$.sessionId') AS session_id FROM operation_receipts
+         WHERE project_key = ? AND operation_id >= 'scope.startWorker:' AND operation_id < 'scope.startWorker;' AND created_at >= ?`
+      )
+      .all(projectKey, since)
+    return new Set(rows.map((row) => String(row.session_id)))
+  }
+
   /** Oldest first. */
   listReceipts(projectKey: string, kind: string): { result: unknown }[] {
     return this.db
@@ -303,6 +314,16 @@ export class WorkstreamsDb {
       }
     }
     return null
+  }
+
+  /** The newest lease nobody released. It may have expired, since its holder can still renew it. */
+  getHeldLease(scopeId: string): ScopeLeaseRecord | null {
+    const row = this.db
+      .prepare(
+        'SELECT data_json FROM scope_leases WHERE scope_id = ? AND released_at IS NULL ORDER BY rowid DESC LIMIT 1'
+      )
+      .get(scopeId)
+    return row ? JSON.parse(String(row.data_json)) : null
   }
 
   /** Keeps an old lease's cleanup from ending a replacement scope, even after expiry. */
@@ -351,6 +372,10 @@ export class WorkstreamsDb {
       .prepare('UPDATE scope_events SET data_json = ? WHERE seq = ?')
       .run(JSON.stringify(full), seq)
     return full
+  }
+
+  hasScopeEvent(eventId: string): boolean {
+    return Boolean(this.db.prepare('SELECT 1 FROM scope_events WHERE event_id = ?').get(eventId))
   }
 
   /** Drops a reopened decision's answer, so a reader that hasn't seen it never acts on it. */

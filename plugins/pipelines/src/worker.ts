@@ -1,8 +1,9 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
-import { pipelineDefinitionSchema } from './domain/pipeline-schema'
+import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
+import { stageAdviceSummary } from './engine/stage-referee'
 import { runOutputs } from './history/captured-records'
 import { withStageCompletions } from './history/stage-completion'
 import { createRequestScopePort } from './engine/scope-port'
@@ -10,6 +11,7 @@ import { readStageWait } from './engine/stage-wait-status'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
+import { readPanelProjects } from './panel-projects'
 import { PipelinesDb } from './store/pipelines-db'
 import {
   buildRuntimeCoordinators,
@@ -185,8 +187,13 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         detail && {
           ...detail,
           launch: oneOffLaunchState(runs, run),
+          handoffs: runs.replay.handoffs(projectKey, input.runId),
           ...(run ? { outputs: runOutputs(run) } : {}),
-          wait: await readStageWait(createRequestScopePort(context), run)
+          wait: await readStageWait(createRequestScopePort(context), run),
+          stages: detail.stages.map((stage) => ({
+            ...stage,
+            advice: stageAdviceSummary(run, stage.stageId)
+          }))
         }
       )
     }
@@ -204,6 +211,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.create',
         'definition.saveYaml',
         'definition.saveDefinition',
+        'definition.setHandoff',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
@@ -261,6 +269,15 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary)
+        })
+      case 'definition.setHandoff':
+        return library.saveStageHandoff(projectKey, {
+          id: z.string().parse(p.id),
+          stageId: z.string().parse(p.stageId),
+          side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
+          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
+          actor: caller.subject
         })
       case 'definition.archive':
         return library.archive(projectKey, {
@@ -368,29 +385,7 @@ export default definePlugin({
     registry.command('slot.run', async () => ({ panelId: 'pipelines', tab: 'run' }))
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
     registry.command('slot.badge', async () => ({ panelId: 'pipelines' }))
-    registry.command('panel.projects', async (context) => {
-      const caller = context.invocation
-      if (!caller) {
-        throw new Error('scope_denied')
-      }
-      const catalog = await context.projects.catalog()
-      const allowed = new Set(caller.projectKeys)
-      const entries = [
-        ...catalog.projects
-          .filter((p) => allowed.has(`project:${p.id}`))
-          .map((p) => ({ key: `project:${p.id}`, label: p.displayName, kind: 'project' })),
-        ...catalog.folders
-          .filter((f) => allowed.has(`folder:${f.id}`))
-          .map((f) => ({ key: `folder:${f.id}`, label: f.name, kind: 'folder' }))
-      ]
-      const listed = new Set(entries.map((entry) => entry.key))
-      for (const key of catalog.approved) {
-        if (allowed.has(key) && !listed.has(key)) {
-          entries.push({ key, label: key, kind: key.startsWith('folder:') ? 'folder' : 'project' })
-        }
-      }
-      return { projects: entries }
-    })
+    registry.command('panel.projects', readPanelProjects)
     registry.command('panel.read', forCaller(handlePanelRead))
     registry.command('panel.action', forCaller(handlePanelAction))
     registry.command('tools.dispatch', forCaller(handleTools))

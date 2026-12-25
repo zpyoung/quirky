@@ -7,7 +7,6 @@ import type {
 import { MICROS_PER_DOLLAR, toMicros } from '../../shared/fork-loops/loop-budget-terms'
 import type Database from '../sqlite/sync-database'
 import {
-  foldAll,
   LOOP_ALLOWANCE_ID,
   loopBudgetTotals,
   recordPastSpending,
@@ -122,5 +121,5 @@ export function withEarlierSpending(
   }
   return events.length === 0
     ? { state, notes }
-    : { state: recordPastSpending(state, (unlimited) => foldAll(unlimited, events)), notes }
+    : { state: recordPastSpending(state, events), notes }
 }

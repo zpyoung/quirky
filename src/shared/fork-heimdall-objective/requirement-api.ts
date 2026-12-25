@@ -6,6 +6,7 @@ import {
   RequirementRequestSchema,
   RequirementTrackingStatusSchema
 } from './requirement-contract'
+import { RequirementEvidenceIdSchema, RequirementEvidenceViewSchema } from './requirement-evidence'
 import {
   RequirementReferenceFilterSchema,
   RequirementReferencesSchema
@@ -16,7 +17,9 @@ export const ObjectiveRequirementsRequestSchema = z
     target: WatcherTargetSchema,
     filter: RequirementReferenceFilterSchema,
     /** Wording and sources stay withheld unless the reader asks for them. */
-    include: z.array(z.enum(['intent', 'source'])).max(2)
+    include: z.array(z.enum(['intent', 'source', 'verification'])).max(3),
+    /** One evidence locator from an earlier answer. The owner checks it again before it opens it. */
+    evidenceId: RequirementEvidenceIdSchema.optional()
   })
   .strict()
 export type ObjectiveRequirementsRequest = z.infer<typeof ObjectiveRequirementsRequestSchema>
@@ -25,7 +28,9 @@ export type ObjectiveRequirementsRequest = z.infer<typeof ObjectiveRequirementsR
 export const ObjectiveRequirementsResultSchema = z
   .object({
     status: z.enum(['not-tracked', ...RequirementTrackingStatusSchema.options]),
-    references: RequirementReferencesSchema.nullable()
+    references: RequirementReferencesSchema.nullable(),
+    /** Absent unless asked for; null when this host has no current scope it can verify. */
+    verification: RequirementEvidenceViewSchema.nullable().optional()
   })
   .strict()
 export type ObjectiveRequirementsResult = z.infer<typeof ObjectiveRequirementsResultSchema>

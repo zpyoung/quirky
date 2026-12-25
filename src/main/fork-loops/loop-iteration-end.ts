@@ -71,7 +71,7 @@ function recordIterationEnd(args: {
 /** What ending an iteration needs from the driver that ran it. */
 export type IterationEndHost = {
   deps: LoopDriverDeps
-  payment: Pick<LoopDriverPayment, 'beforeEnding' | 'end' | 'adopt'>
+  payment: Pick<LoopDriverPayment, 'beforeEnding' | 'end' | 'adopt' | 'mayStillRun'>
   objective: Pick<LoopObjectiveRunner, 'iterationEnded'>
   /** The iteration's own signal, aborted by a stop-now or a shutdown. */
   signal: AbortSignal
@@ -147,11 +147,17 @@ export async function endIteration(
     endedAt,
     errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
   })
-  const pending = host.objective.iterationEnded(
-    ctx,
-    evidence.treeAfter,
-    settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
-  )
+  const { ptyId } = ctx.loop
+  const hasExited = (): boolean =>
+    ptyId !== null && deps.runtime.getPtyLivenessVerdict?.(ptyId)?.status === 'exited'
+  const pending = host.objective.iterationEnded(ctx, {
+    agentDone:
+      endReason !== 'interrupted' &&
+      ((interruptError === null && !host.payment.mayStillRun()) || hasExited()),
+    treeAfter: evidence.treeAfter,
+    lastAssistantMessage:
+      settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
+  })
   const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
   host.judgeNext(
     {

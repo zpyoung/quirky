@@ -60,6 +60,7 @@ export function bindWorkflows(
       projectGrants: options.projectGrants,
       publishResourceViewCard: options.publishResourceViewCard,
       audit
-    }
+    },
+    options.checkRuns
   )
 }

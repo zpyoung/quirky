@@ -6,6 +6,7 @@ import {
   objectiveAttemptDisposition,
   objectiveAttemptReportValidation,
   objectiveNoAction,
+  projectObjectiveReports,
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
 } from './decision-context'
@@ -13,7 +14,8 @@ import type { ObjectivePendingReport, ObjectiveWorld } from './detail-types'
 import type { DispatchPlannerAction } from './objective-actions'
 import {
   nextObjectiveRepairOrdinal,
-  objectiveRepairEpisodeAttempts
+  objectiveRepairEpisodeAttempts,
+  objectiveRepairEpisodeOpen
 } from './objective-repair-state'
 
 /** One retry after a rejected repair patch; the attempt after that escalates (C8). */
@@ -63,6 +65,26 @@ function notLandedRepairIngestionCount(
     count += 1
   }
   return count
+}
+
+const PLANNING_ACTION_KINDS: ReadonlySet<string> = new Set([
+  'dispatch-planner',
+  'ingest-plan',
+  'dispatch-plan-review',
+  'ingest-plan-review',
+  'apply-plan-patch'
+])
+
+/** Repairs that applied without any other work starting since: another one like them could go on forever. */
+function idleRepairCount(world: ObjectiveWorld, attempts: readonly ObjectiveAttempt[]): number {
+  const lastWork = attempts.findLastIndex(({ action }) => !PLANNING_ACTION_KINDS.has(action.kind))
+  return attempts
+    .slice(lastWork + 1)
+    .filter(
+      ({ action }) =>
+        action.kind === 'apply-plan-patch' &&
+        world.plan.patches?.some(({ id, status }) => id === action.patchId && status === 'applied')
+    ).length
 }
 
 /**
@@ -149,6 +171,7 @@ export function decideRepairPlannerAction(
   const repairOrdinal = nextObjectiveRepairOrdinal(snapshot.world, attempts, revisionId)
   const consumedRetryBudget =
     episode.rejectedPatchCount +
+    idleRepairCount(snapshot.world, attempts) +
     notLandedRepairIngestionCount(ledger, attempts, revisionId, episode.sinceOrdinal)
   return {
     action: {
@@ -167,4 +190,30 @@ export function decideRepairPlannerAction(
         : {})
     }
   }
+}
+
+/** An owner may have answered with a repair: finish that one before asking about the same thing again. */
+export function openRepairBeforeQuestion(
+  snapshot: Snapshot<ObjectiveWorld>,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  outcome: ObjectiveDecisionOutcome
+): ObjectiveDecisionOutcome {
+  const { world } = snapshot
+  const revision = 'deviation' in outcome ? activeObjectiveRevision(world) : null
+  if (!revision || !objectiveRepairEpisodeOpen(world, ledger, attempts, revision.id)) {
+    return outcome
+  }
+  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, attempts, revision.id)
+  // nobody knows whether this planner ever started, so only the owner can move the run on
+  return latestAttempt &&
+    objectiveAttemptDisposition(latestAttempt.attempt, ledger) === 'indeterminate'
+    ? outcome
+    : decideRepairPlannerAction(
+        snapshot,
+        ledger,
+        attempts,
+        projectObjectiveReports(ledger),
+        'owner-directed'
+      )
 }

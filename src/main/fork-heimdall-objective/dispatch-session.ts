@@ -280,17 +280,18 @@ function shouldRetainSerialLaneWorker(
     enabled: true
   })
   const taskIndex = lane?.taskKeys.indexOf(dispatchAction.taskKey) ?? -1
-  return (
-    taskIndex !== -1 &&
-    taskIndex < (lane?.taskKeys.length ?? 0) - 1 &&
-    countObjectiveLaneTerminalNodes({
-      ledger,
-      revisionId: dispatchAction.revisionId,
-      laneTaskKeys: lane?.taskKeys ?? [],
-      taskKey: dispatchAction.taskKey,
-      terminalHandle: result.terminalHandle
-    }) < 5
-  )
+  if (!lane || taskIndex === -1 || taskIndex === lane.taskKeys.length - 1) {
+    return false
+  }
+  const sessionNodeCount = countObjectiveLaneTerminalNodes({
+    ledger,
+    revisionId: dispatchAction.revisionId,
+    laneTaskKeys: lane.taskKeys,
+    taskKey: dispatchAction.taskKey,
+    terminalHandle: result.terminalHandle
+  })
+  // zero once an amended task ran again elsewhere, where its lane goes on
+  return sessionNodeCount > 0 && sessionNodeCount < 5
 }
 
 /** Kernel retention hook: isolated workers stay warm through apply and lane/conflict continuation. */
@@ -302,7 +303,10 @@ export function shouldRetainObjectiveWorker(
 ): boolean {
   const record = objectiveStore.getDispatch(attempt.fingerprint)
   if (!record) {
-    return shouldRetainSerialLaneWorker(objectiveStore, attempt, ledger, enrollment)
+    const suspended =
+      attempt.dispatchId !== undefined &&
+      objectiveStore.dependencyWaits.forDispatch(attempt.watcherId, attempt.dispatchId) !== null
+    return !suspended && shouldRetainSerialLaneWorker(objectiveStore, attempt, ledger, enrollment)
   }
   if (
     record.dispatchId === null ||

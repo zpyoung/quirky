@@ -96,7 +96,7 @@ it('keeps an interrupted start open while Workstreams cannot release it', async 
   const { approve } = await reviewed(host, LOCAL_WORKTREE)
   await interrupt(host, approve)
   host.advance(11 * 60_000)
-  const restore = host.remove('workstreams')
+  const restore = host.disable('workstreams')
 
   expect(await approve()).toMatchObject({ status: 'uncertain' })
   restore()
@@ -239,7 +239,7 @@ it('names the pipelines a folder cannot run', async () => {
 it('says Workstreams is the cause when it is turned off before approval', async () => {
   const host = await openHost()
   const { approve } = await reviewed(host, LOCAL_WORKTREE)
-  host.remove('workstreams')
+  host.disable('workstreams')
 
   expect(await approve()).toMatchObject({ status: 'refused', reason: 'workstreams_required' })
   expect(countWork(host, LOCAL_WORKTREE.projectKey)).toMatchObject({ runsCreated: 0 })

@@ -13,4 +13,7 @@ it('leaves a fault beside a granted project to the method parser', () => {
   expect(refusesCallerProject('jobs.wait', { wait: signal('project:a') }, caller)).toBe(false)
   expect(refusesCallerProject('jobs.signal', signal('project:b'), caller)).toBe(true)
   expect(refusesCallerProject('jobs.wait', { wait: signal('project:b') }, caller)).toBe(true)
+  expect(refusesCallerProject('checks.wait', { wait: signal('project:b') }, caller)).toBe(true)
+  expect(refusesCallerProject('checks.control', signal('project:b'), caller)).toBe(true)
+  expect(refusesCallerProject('checks.status', signal('project:b'), caller)).toBe(true)
 })

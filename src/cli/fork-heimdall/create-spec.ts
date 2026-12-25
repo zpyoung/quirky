@@ -29,6 +29,7 @@ const OBJECTIVE_PAYLOAD_KEYS: Record<string, true> = {
   sitterOverrides: true,
   gates: true,
   requirements: true,
+  runtimeDependencies: true,
   flowQueries: true
 }
 const HOSTED_REVIEW_PAYLOAD_KEYS: Record<string, true> = {

@@ -27,6 +27,7 @@ QUIRKY loop create --agent <agent> [--worktree <selector>] [--name <name>]
   [--preset until-done|interval|queue]
   (--prompt <text> | --queue-item <text> ...) [--repeat-queue]
   [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue]
+  [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path> ...]
   [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim]
   [--evaluator <condition>]
   [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>]
@@ -170,6 +171,44 @@ starts nothing and runs no suggested command. Read the commands before you use t
 A host that is too old for a goal or an allowance refuses it with `incompatible_runtime` and names
 the flags to leave out. No loop is created without the settings you asked for.
 
+### Choose what a new session inherits
+
+`--session` decides only whether the agent's session is kept. `--handoff <policy>` replaces it, so
+passing both is an error, and also decides what a new session is told. Every policy passes the task,
+protected paths, steering notes, remaining limits and any `--handoff-file`; no policy passes earlier
+transcripts.
+
+| Policy          | A new session also gets                                            |
+| --------------- | ------------------------------------------------------------------ |
+| `continue`      | nothing new: the same session goes on, or `handoff` if it was lost |
+| `handoff`       | the last verified failure and the notes file                       |
+| `evidence-only` | the last verified failure, without notes                           |
+| `clean`         | neither                                                            |
+| `adaptive`      | chosen for each iteration from the loop's progress                 |
+
+A `--handoff-file` that is not text is left out, because its content can't be checked.
+In `loop edit` it replaces the list; a file already on it keeps its approved digest.
+The new session works in the same folder, so it can still read files that earlier ones left there.
+`edit --handoff-checkpoint <n>` names a verified result that must stay current, and `edit
+--no-handoff` returns the loop to `--session`. `paused: handoff` means a replacement could not start
+safely; the detail says why. Nothing was sent, so it costs none of the loop's cost or iterations.
+A new session never renews a limit or an allowance.
+
+### Ask whether the approach still pays off
+
+`--referee advise`, on `create` with a goal or on `edit`, records after each iteration whether to keep
+going, start over, go back or ask, with the iterations it is based on. The rail shows it on the
+iteration. Nothing else changes. `--referee act` also lets the loop follow it:
+wait, pause as `no-progress`, start a new session (with `--handoff adaptive`), or restore a checkpoint
+(with automatic recovery). Limits, stops and `--no-progress` always come first, and advice never
+completes a loop. `--max-resets` limits how many new sessions advice may start; those that `--session`
+or another handoff policy starts don't count. Once they are used up, a stall pauses the loop as
+`no-progress` instead. `edit --no-referee` turns it off, and so does `--standard`.
+`advise` can also suggest another approach, from what the agent said it tried and which files it
+changed. A loop can't switch approaches by itself, so `act` never does.
+With `--tradeoffs-file`, a result that trades one number for another counts as neither a gain nor a
+stall, and advice never goes back over a result a person chose.
+
 ### Set limits
 
 No `--max-*` flag means no cap on that measure, so set at least one for unattended runs.
@@ -254,8 +293,9 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 - On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the
   command constraints. Constraints with bounds stay: change those with `--objective-file`, or remove
   every constraint with `--no-constraints`. `--no-target`, `--no-rubric`, `--no-tradeoffs` and
-  `--no-budget` remove one setting. `--standard` removes the goal, its allowance and its checkpoint
-  policy, but keeps the `--max-*` limits and the checkpoints already taken.
+  `--no-budget` remove one setting. `--standard` removes the goal, its allowance, its checkpoint
+  policy and its `--referee` setting, but keeps `--handoff`, the `--max-*` limits and the
+  checkpoints already taken.
 - `decide` answers a change the loop is asking about. `show` prints the command only when the host
   accepts it. Declining changes nothing and leaves the loop paused. Approving is for a person: it
   asks for confirmation at a terminal, and the loop's own terminal cannot do it.

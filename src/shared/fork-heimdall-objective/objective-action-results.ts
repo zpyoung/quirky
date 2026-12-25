@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { OWNER_INTERVENTION_TEXT_MAX_LENGTH } from '../fork-heimdall/owner/intervention'
 import { OBJECTIVE_PATH_MAX_LENGTH, ObjectiveWorkspacePathSchema } from './contract-types'
 import { ObjectiveReviewRoleSchema, ObjectiveVerdictSchema } from './detail-types'
-import { ObjectiveActionNaturalKeySchema } from './objective-actions'
+import { ObjectiveActionNaturalKeySchema } from './objective-action-natural-key'
 
 const IdSchema = z.string().trim().min(1).max(1_024)
 const NaturalKeyResultBase = {
@@ -17,6 +17,10 @@ export const ObjectiveActionResultSchema = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ ...NaturalKeyResultBase, kind: z.literal('plan-activated') }).strict(),
   z.object({ ...NaturalKeyResultBase, kind: z.literal('report-ingested') }).strict(),
+  /** The task is suspended, not finished: its report asked for another task's result. */
+  z
+    .object({ ...NaturalKeyResultBase, kind: z.literal('report-parked'), operationId: IdSchema })
+    .strict(),
   z
     .object({
       ...NaturalKeyResultBase,

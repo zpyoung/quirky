@@ -62,7 +62,7 @@ export function LoopModeField({
         <p role="status" className="text-xs text-status-warning-foreground">
           {translate(
             'fork.loops.adaptive.mode.removesGoal',
-            'This removes the goal and its constraints. Iteration, time and cost limits stay.'
+            "This removes the goal and its constraints, along with the loop's budget settings, checkpoint recovery and progress advice. Iteration, time and cost limits stay."
           )}
         </p>
       ) : null}

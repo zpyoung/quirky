@@ -354,7 +354,14 @@
         "optional": "Optional",
         "planned": "Planned",
         "outdated": "Needs remapping",
-        "uncovered": "No task"
+        "uncovered": "No task",
+        "progress": "{{planned}} of {{required}} planned · {{verified}} of {{required}} verified",
+        "progressUnverifiable": "{{planned}} of {{required}} planned · verification not available",
+        "verdictMet": "Verified",
+        "verdictPartial": "Partly met",
+        "verdictMissing": "Not met",
+        "verdictUnverified": "Not verified",
+        "reviewLapsed": "A review said “{{verdict}}”, but it no longer covers the current files."
       }
     }
   }

@@ -4,12 +4,8 @@ import { LoopSessionPolicySchema } from '../../../shared/fork-loops/loop-types'
 import { isFolderRepo } from '../../../shared/repo-kind'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import {
-  SelectField,
-  TextField,
-  wholeNumberError,
-  type SectionProps
-} from './LoopSetupAdvancedFields'
+import { wholeNumberError, type SectionProps } from './LoopSetupAdvancedFields'
+import { SelectField, TextField } from './LoopLabeledFields'
 
 export const DEFAULT_ID_PREFIX = 'loop-setup'
 

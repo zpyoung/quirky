@@ -7,6 +7,7 @@ import {
 import {
   RevisionAmendmentPatchSchema,
   applyRevisionAmendmentPatch,
+  changedAmendmentTasks,
   revisionAmendmentTouchedTaskKeys,
   unknownAmendmentDropTaskKeys
 } from '../../shared/fork-heimdall-objective/revision-amendment'
@@ -20,12 +21,15 @@ import {
   type RevisionAmendmentResult
 } from './objective-store-data'
 import { oneRow } from './objective-store-queries'
-import { amendRequirementMappings } from './objective-store-requirement-mappings'
+import {
+  amendRequirementMappings,
+  revisionHasMappings
+} from './objective-store-requirement-mappings'
 
 /**
  * Corrects an approved plan revision in place: the revision keeps its id and `approved` status, so
- * nothing it dispatched projects as `replanned`, while nodes named in the patch are updated and
- * reset to `pending` for redispatch. A node the patch does not name is left untouched. A node that
+ * nothing it dispatched projects as `replanned`, while tasks the patch changes are updated and reset
+ * to `pending` for redispatch. A task it does not name, or repeats unchanged, stays as it is. A node that
  * succeeded or is still in flight cannot be dropped — only one whose dispatch already failed can.
  */
 export function amendObjectiveRevision(
@@ -47,9 +51,11 @@ export function amendObjectiveRevisionInTransaction(
   const patch = RevisionAmendmentPatchSchema.parse(args.patch)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node:sqlite returns an untyped row; plan_revision's status/payload_json columns are written only by this store to match ObjectiveRevisionStatus and JSON text.
   const revision = db
-    .prepare('SELECT status, payload_json FROM plan_revision WHERE id = ? AND watcher_id = ?')
+    .prepare(
+      'SELECT status, digest, payload_json FROM plan_revision WHERE id = ? AND watcher_id = ?'
+    )
     .get(args.revisionId, args.watcherId) as
-    | { status: ObjectiveRevisionStatus; payload_json: string }
+    | { status: ObjectiveRevisionStatus; digest: string; payload_json: string }
     | undefined
   if (!revision) {
     throw new Error('Plan revision was not found for amendment')
@@ -62,13 +68,34 @@ export function amendObjectiveRevisionInTransaction(
   const replay = db
     .prepare('SELECT ordinal FROM revision_amendment WHERE revision_id = ? AND digest = ?')
     .get(args.revisionId, patch.digest) as { ordinal: number } | undefined
-  if (replay) {
+  const currentReport = parseJson(PlannerReportSchema, revision.payload_json, 'plan payload')
+  const currentPlan = currentReport.plan
+  const touchedTaskKeys = revisionAmendmentTouchedTaskKeys(currentPlan, patch)
+  const changesNothing =
+    touchedTaskKeys.length === 0 &&
+    revisionHasMappings(db, args.revisionId, args.requirementMappings ?? [])
+  if (
+    replay &&
+    (args.replayOfAppliedPatch ?? (revision.digest === patch.digest && changesNothing))
+  ) {
     return {
       ok: true,
       revisionId: args.revisionId,
       digest: patch.digest,
       ordinal: replay.ordinal,
       replayed: true
+    }
+  }
+
+  // reviews are keyed by the digest, so a repeated one would wait for verdicts this deletes
+  if (replay || patch.digest === revision.digest || patch.digest === args.activatedDigest) {
+    return {
+      ok: false,
+      reason: 'digest-in-use',
+      detail:
+        args.replayOfAppliedPatch === undefined
+          ? `this revision already had the digest ${patch.digest}. Send the change again with a new patch.digest (for skip-node, another rationale)`
+          : 'this repair repeats one that was already applied. Propose a different change'
     }
   }
 
@@ -84,8 +111,16 @@ export function amendObjectiveRevisionInTransaction(
     }
   }
 
-  const currentReport = parseJson(PlannerReportSchema, revision.payload_json, 'plan payload')
-  const currentPlan = currentReport.plan
+  // applying it would start a new repair episode, so repeating it could go on without end
+  if (args.replayOfAppliedPatch !== undefined && changesNothing) {
+    return {
+      ok: false,
+      reason: 'changes-nothing',
+      detail:
+        'the plan already says all of this, so no task would run again. Change or replace a task, or add one'
+    }
+  }
+
   const unknownDrops = unknownAmendmentDropTaskKeys(currentPlan, patch)
   if (unknownDrops.length > 0) {
     throw new Error(`Amendment cannot drop unknown task key ${unknownDrops[0]}`)
@@ -161,11 +196,34 @@ export function amendObjectiveRevisionInTransaction(
       taskKey
     )
   }
-  for (const task of patch.upsertTasks) {
+  for (const task of changedAmendmentTasks(currentPlan, patch)) {
     upsertAmendedNode(db, args, task, ordinalByTaskKey.get(task.taskKey)!)
   }
 
-  return recordAmendment(db, args, revisionAmendmentTouchedTaskKeys(patch))
+  if (args.replayOfAppliedPatch === undefined) {
+    rejectOverruledPatches(db, args, touchedTaskKeys)
+  }
+  return recordAmendment(db, args, touchedTaskKeys)
+}
+
+/** A waiting repair was written for the old text of these tasks, and the owner has now decided it. */
+function rejectOverruledPatches(
+  db: Database.Database,
+  { revisionId, amendedAtMs }: AmendRevisionArgs,
+  taskKeys: readonly string[]
+): void {
+  db.prepare(
+    `UPDATE plan_patch SET status = 'rejected', rejection = ?, resolved_at_ms = ?
+     WHERE revision_id = ? AND status = 'pending' AND EXISTS (
+       SELECT 1 FROM json_each(?) AS amended WHERE amended.value IN (
+         SELECT json_extract(value, '$.taskKey') FROM json_each(payload_json, '$.repair.upsertTasks')
+         UNION SELECT value FROM json_each(payload_json, '$.repair.dropTaskKeys')))`
+  ).run(
+    'changes-amended-task: the owner has changed a task of this repair since',
+    amendedAtMs,
+    revisionId,
+    JSON.stringify(taskKeys)
+  )
 }
 
 function recordAmendment(

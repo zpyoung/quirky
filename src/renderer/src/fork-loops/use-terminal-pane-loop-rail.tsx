@@ -66,9 +66,13 @@ export function LoopStatusStrip({
       : [translate('fork.loops.rail.state.unverifiable', 'Unverifiable')]),
     ...(outOfDateSince === null ? [] : [translate('fork.loops.host.outOfDate', 'Out of date')]),
     getAgentLabel(loop.agent),
-    loop.config.sessionPolicy === 'fresh'
-      ? translate('fork.loops.rail.strip.sessionFresh', 'fresh session')
-      : translate('fork.loops.rail.strip.sessionContinued', 'continued session'),
+    ...(loop.config.handoff
+      ? []
+      : [
+          loop.config.sessionPolicy === 'fresh'
+            ? translate('fork.loops.rail.strip.sessionFresh', 'fresh session')
+            : translate('fork.loops.rail.strip.sessionContinued', 'continued session')
+        ]),
     ...(current ? [formatLoopDuration((frozenAt ?? now) - current.startedAt)] : [])
   ]
   return (

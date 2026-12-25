@@ -23,16 +23,18 @@ export type CastAttemptNote = {
   reason: string
 }
 
+export type ResolvedCast = {
+  ok: true
+  agent: string
+  model: string | null
+  effort: string | null
+  family: ModelFamily
+  surface: 'chat' | 'terminal'
+  reason: string
+}
+
 export type CastResolutionResult =
-  | {
-      ok: true
-      agent: string
-      model: string | null
-      effort: string | null
-      family: ModelFamily
-      surface: 'chat' | 'terminal'
-      reason: string
-    }
+  | ResolvedCast
   | { ok: false; kind: 'missing-skill'; skill: string }
   | { ok: false; kind: 'no-agent-fits'; tried: CastAttemptNote[] }
 
@@ -86,7 +88,7 @@ export function resolveStageCast(input: {
     effort: string | null,
     reason: string,
     enforceDifferentFamily: boolean
-  ): Extract<CastResolutionResult, { ok: true }> | null => {
+  ): ResolvedCast | null => {
     const descriptor = enabledByAgent.get(agent)
     if (!descriptor) {
       tried.push({ selector, agent, reason: `agent ${agent} is not enabled` })
