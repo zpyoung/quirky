@@ -158,6 +158,7 @@ const commands = {
     await host.flushStreamedEvents(session)
     const { items, submissions } = await host.journalSnapshot(session)
     const { lease, providerHandleChain } = record(session)
+    const messages = new Map(items.map(({ itemId, body }) => [itemId, body]))
     return {
       status: host.readStatusSummary(session)?.status,
       fence: lease.runtimeFence,
@@ -166,7 +167,8 @@ const commands = {
       turns: items.flatMap(({ body }) => readAgentJournalTurn(body) ?? []),
       submissions: submissions.map((sent) => ({
         id: sent.clientMessageId,
-        state: sent.dispatchState
+        state: sent.dispatchState,
+        text: textOf(messages.get(`quirky:${sent.clientMessageId}`) ?? { blocks: [] })
       })),
       rows: items.flatMap(({ body }) => {
         if (body?.kind === 'message') {
@@ -186,7 +188,7 @@ const commands = {
   async quit() {
     await stopStructuredAgentSessionRuntime()
     await stopPlugins()
-    store.flushOrThrow()
+    // No settings are saved here: `saveSettings` did, and a second host may have saved them since.
     setImmediate(() => process.exit(0))
   }
 }

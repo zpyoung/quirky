@@ -17,11 +17,13 @@ async function runCase(hosts, { name, run }) {
   const checks = []
   const check = (what, found, expected) =>
     checks.push({ what, found, expected, held: isDeepStrictEqual(found, expected) })
+  const notes = []
+  const note = (text) => notes.push(text)
   const started = Date.now()
   const profile = await hosts.newProfile()
   let error
   try {
-    await run({ profile, check })
+    await run({ profile, check, note })
   } catch (cause) {
     error = String(cause?.stack ?? cause)
   } finally {
@@ -29,7 +31,8 @@ async function runCase(hosts, { name, run }) {
   }
   const failures = checks.filter(({ held }) => !held)
   const passed = !error && checks.length > 0 && failures.length === 0
-  return { name, passed, ms: Date.now() - started, checks, failures, ...(error ? { error } : {}) }
+  const ms = Date.now() - started
+  return { name, passed, ms, notes, checks, failures, ...(error ? { error } : {}) }
 }
 
 const cases = OWNERSHIP_CASES.filter(
@@ -49,6 +52,9 @@ try {
         console.log(
           `${result.passed ? 'ok  ' : 'FAIL'} ${result.name} (${result.checks.length} checks, ${result.ms} ms)`
         )
+        for (const text of result.notes) {
+          console.log(`     ${text}`)
+        }
         for (const { what, found, expected } of result.failures) {
           console.log(
             `     ${what}: found ${JSON.stringify(found)}, not ${JSON.stringify(expected)}`

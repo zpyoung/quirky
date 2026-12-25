@@ -13,15 +13,17 @@ const PLUGIN = join(REPOSITORY, 'plugins/pi-durable')
 const WORKER = 'bin/pi-durable-worker.mjs'
 const HOST_DATABASE = 'agent-session-journal.db'
 const WAIT_MS = 30_000
+/** Where the drilled worker can freeze before the shipped one is even loaded. */
+export const BEFORE_OPENING = 'session:before-opening'
 export const SESSION = 'session-owned'
 
 /**
  * Runs the shipped worker, untouched, as the file `drill` says: frozen at a point, on a disk with
  * no room, or as an older release. A real host starts it, so nothing else about the launch differs.
  */
-const drilledEntry = (drill) => `import { readFileSync } from 'node:fs'
+const drilledEntry = (drill) => `import { appendFileSync, readFileSync } from 'node:fs'
 const { version, fileBlocks, ...options } = JSON.parse(readFileSync(${JSON.stringify(drill)}, 'utf8'))
-const [, , command] = process.argv
+const [, , command, folder] = process.argv
 if (command === '--version' && version) {
   console.log('Pi Durable worker ' + version)
   process.exit(0)
@@ -32,6 +34,11 @@ if (command === 'session' && fileBlocks && !process.env.HAS_FILE_LIMIT) {
     ['sh', '-c', 'ulimit -f "$1"; shift; exec "$@"', 'sh', String(fileBlocks), process.execPath, ...process.argv.slice(1)],
     { ...process.env, HAS_FILE_LIMIT: '1' }
   )
+}
+if (command === 'session' && options.hold?.point === ${JSON.stringify(BEFORE_OPENING)}) {
+  const held = { kind: 'held', point: options.hold.point, pid: process.pid }
+  appendFileSync(folder + '/calls.jsonl', JSON.stringify(held) + '\\n')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
 }
 if (command === 'session') {
   process.argv.push('--drill', JSON.stringify(options))
@@ -207,6 +214,12 @@ async function createProfile(directory, { entry, home }) {
           )
           .run()
       ),
+    /** Keeps every host from saving to its journal until the returned function is called. */
+    lockJournal() {
+      const holder = new DatabaseSync(join(directory, 'data', HOST_DATABASE))
+      holder.exec('BEGIN IMMEDIATE')
+      return () => holder.close()
+    },
     journalRows: () =>
       hostDatabase((opened) =>
         opened.prepare('SELECT count(*) AS rows, max(seq) AS last FROM journal_rows').get()
@@ -228,6 +241,18 @@ async function createProfile(directory, { entry, home }) {
       return host
     },
     endWorker,
+    /** Repeats the host's idle check, as its own timer does, until that has ended the worker. */
+    async restWorker(host) {
+      const { pid } = await workerProcess()
+      await eventually(
+        async () => {
+          await host.ask('sweepIdle')
+          return isRunning(pid)
+        },
+        (isStillThere) => !isStillThere,
+        'the idle check to end the worker'
+      )
+    },
     async stopEverything() {
       await Promise.all([...hosts].map((host) => host.kill()))
       await endWorker()
@@ -318,7 +343,12 @@ async function startHost(entry, directory, home, idOf) {
     },
     signal: (name) => child.kill(name),
     async quit() {
-      ask('quit').catch(() => {})
+      const asked = ask('quit').catch((error) => {
+        if (child.exitCode === null && child.signalCode === null) {
+          throw error
+        }
+      })
+      await Promise.race([asked, exited])
       return exited
     },
     kill() {

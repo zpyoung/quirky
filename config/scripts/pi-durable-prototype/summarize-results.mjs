@@ -108,7 +108,11 @@ function ownershipSection(report) {
   return [
     '## Real hosts and their workers, killed, raced and replaced',
     `${report.runtime}, ${report.platform}. ${report.interruption} Result: ${report.passed ? 'every check held' : 'FAILED'}.`,
-    checkTable(report)
+    checkTable(report),
+    'Two of these are left to chance. In this run:',
+    report.results
+      .flatMap(({ name, notes }) => notes.map((note) => `- ${name}. ${note}.`))
+      .join('\n')
   ]
 }
 
