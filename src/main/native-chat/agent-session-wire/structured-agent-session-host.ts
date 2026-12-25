@@ -104,6 +104,7 @@ export class StructuredAgentSessionHost {
   readonly chatContext = this.chatRecords.chatContext
   /** What each chat's changes still need checked. */
   readonly checkPlan = this.chatRecords.checkPlan
+  readonly workFacts = this.chatRecords.workFacts
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
     context: () => this.mutationContext(),

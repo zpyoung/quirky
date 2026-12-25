@@ -86,8 +86,9 @@ async function openClaimingChat(...how: Parameters<typeof openObservedChat>) {
 }
 
 it('keeps a claim as it was made and adds what became of its checks, also after a restart', async () => {
-  const { work, claim, lists, restart } = await openClaimingChat()
+  const { chat, work, claim, lists, restart } = await openClaimingChat()
   const id = await work({ write: 'edited\n', check: 'completed' })
+  const madeOn = chat.records.claim(CHAT, id)?.input
   const made = claim()
   expect(made).toMatchObject({ id, reported: [], observed: [], later: [] })
   expect(kinds(made)).toEqual(ALWAYS_OPEN)
@@ -117,6 +118,11 @@ it('keeps a claim as it was made and adds what became of its checks, also after 
   await work({ check: 'completed' })
   expect(kinds(claim())).toEqual(ALWAYS_OPEN)
   expect(lists()[0]).toEqual(first)
+  // The record says what each update was judged on. The row in the chat has no use for it.
+  const [update] = chat.records.claimUpdates(CHAT, id)
+  expect(update).toMatchObject({ to: 'stale', input: { kind: madeOn?.kind } })
+  expect(update?.input?.id).not.toBe(madeOn?.id)
+  expect(first?.claim?.later[0]).not.toHaveProperty('input')
   expect(lists()[1]?.claim?.later.at(-1)).toMatchObject({
     from: 'stale',
     to: 'passed',

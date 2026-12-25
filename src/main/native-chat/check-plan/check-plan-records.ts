@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS journal_check_claim_updates (
 `
 const RESULTS_PER_CHAT = 400
 /** A replaced row holds what its claim came to, so only the newest are read again. */
-const CLAIMS_PER_CHAT = 50
+export const CLAIMS_PER_CHAT = 50
 
 type CheckPlanBaseline = {
   /** quirky.yaml as the chat started; null when there was none. */
@@ -91,12 +91,14 @@ export type StoredCorrection = {
 }
 
 /** What an agent claimed by finishing a turn, and how each check stood then. Never rewritten. */
-type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
+export type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
   at: number
   input: VerificationChecklist['input']
   requirements: VerificationChecklist['requirements']
   standings: { item: string; status: VerificationStatus; reason: string | null }[]
 }
+/** `input` names the contents that were judged then. Absent from one that an older build kept. */
+export type StoredClaimUpdate = CompletionUpdate & Partial<Pick<StoredClaim, 'input'>>
 
 /** Where a request keeps why it got no correction, below the ordinals of its claims. */
 const WITHHELD_ORDINAL = 0
@@ -178,6 +180,15 @@ export class CheckPlanRecords {
     return row ? JSON.parse(String(row.claim)) : null
   }
 
+  /** Oldest first. The first is missing once `CLAIMS_PER_CHAT` came after it. */
+  claimIds(sessionId: string): string[] {
+    const rows =
+      this.db()
+        ?.prepare('SELECT claim_id FROM journal_check_claims WHERE session_id=? ORDER BY rowid')
+        .all(sessionId) ?? []
+    return rows.map((row) => String(row.claim_id))
+  }
+
   claim(sessionId: string, claimId: string): StoredClaim | null {
     const row = this.db()
       ?.prepare('SELECT claim FROM journal_check_claims WHERE session_id=? AND claim_id=?')
@@ -209,7 +220,7 @@ export class CheckPlanRecords {
   }
 
   /** How the claim's checks changed since, oldest first. */
-  claimUpdates(sessionId: string, claimId: string): CompletionUpdate[] {
+  claimUpdates(sessionId: string, claimId: string): StoredClaimUpdate[] {
     const rows =
       this.db()
         ?.prepare(
@@ -219,7 +230,14 @@ export class CheckPlanRecords {
     return rows.map((row) => JSON.parse(String(row.claim_update)))
   }
 
-  addClaimUpdates(sessionId: string, claimId: string, updates: readonly CompletionUpdate[]): void {
+  claimUpdateCount(sessionId: string): number {
+    const row = this.db()
+      ?.prepare('SELECT COUNT(*) AS held FROM journal_check_claim_updates WHERE session_id=?')
+      .get(sessionId)
+    return Number(row?.held ?? 0)
+  }
+
+  addClaimUpdates(sessionId: string, claimId: string, updates: readonly StoredClaimUpdate[]): void {
     if (updates.length === 0) {
       return
     }
