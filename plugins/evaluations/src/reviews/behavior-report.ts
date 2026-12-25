@@ -211,28 +211,41 @@ export function isRecorded(record: BehaviorRecord, { recordedAs }: ExpectedChang
   )
 }
 
+/** How much the records of these cases hold, and what making them took. */
+export function recordAmounts(
+  inputs: readonly string[],
+  records: JudgedBehavior['records']
+): Pick<BehaviorReport['records'], 'cases' | 'characters' | 'preparation'> {
+  const entries = inputs.flatMap((input) => records.get(input) ?? [])
+  const sizes = entries.map(({ answer }) => recordSection(answer).length)
+  const times = entries.flatMap(({ preparedMs }) => preparedMs ?? [])
+  return {
+    cases: { count: entries.length, of: inputs.length },
+    characters: { total: sum(sizes), largest: Math.max(0, ...sizes) },
+    preparation: { ms: sum(times), measured: times.length, missing: inputs.length - times.length }
+  }
+}
+
 function recordTotals(
   { comparer, extractorVersion }: BehaviorPlan['records'],
   cases: readonly JudgedCase[],
   records: JudgedBehavior['records']
 ): BehaviorReport['records'] {
-  const compared = cases.map((about) => ({ about, entry: records.get(about.inputDigest) }))
-  const entries = compared.flatMap(({ entry }) => entry ?? [])
-  const sizes = entries.map(({ answer }) => recordSection(answer).length)
-  const times = entries.flatMap(({ preparedMs }) => preparedMs ?? [])
   return {
     comparer,
     extractorVersion,
-    cases: { count: entries.length, of: cases.length },
-    coverage: share(
-      compared.flatMap(({ about, entry }) =>
-        (about.behavior?.expected ?? []).map(
-          (change) => entry !== undefined && isRecorded(entry.answer, change)
-        )
-      )
+    ...recordAmounts(
+      cases.map(({ inputDigest }) => inputDigest),
+      records
     ),
-    characters: { total: sum(sizes), largest: Math.max(0, ...sizes) },
-    preparation: { ms: sum(times), measured: times.length, missing: cases.length - times.length }
+    coverage: share(
+      cases.flatMap(({ inputDigest, behavior }) => {
+        const answer = records.get(inputDigest)?.answer
+        return (behavior?.expected ?? []).map(
+          (change) => answer !== undefined && isRecorded(answer, change)
+        )
+      })
+    )
   }
 }
 
