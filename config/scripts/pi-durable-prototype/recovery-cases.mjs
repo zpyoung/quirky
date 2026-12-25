@@ -121,6 +121,26 @@ const input = [
     }
   },
   {
+    name: 'receipts-read-while-no-worker-runs',
+    interrupts: 'input',
+    exitPoint: 'before acknowledgement',
+    profiles: ['guarded'],
+    async run(host) {
+      await host.start({ hold: { point: 'input:before-acknowledgement', occurrence: 2 } })
+      await host.send('request-1', 'plan: ci:main')
+      await host.reaches(hasTool('run_ci', 'sleeping'), 'the CI wait')
+      const sent = host.send('request-2', 'Saved, never acknowledged')
+      await host.killAt('input:before-acknowledgement')
+      await sent
+      await host.send('request-3', 'Never delivered', { lost: true })
+      const receipts = await host.readReceipts()
+      host.note({ receipts: receipts.map(({ requestId, status }) => `${requestId}: ${status}`) })
+      await host.reopen()
+      await deliverCiOnce(host)
+      await host.finished()
+    }
+  },
+  {
     name: 'request-id-reused-for-another-message',
     interrupts: 'nothing',
     exitPoint: 'none',
@@ -219,6 +239,22 @@ const tools = [
     options: { receiptLookup: true, model: { repeatsInterrupted: true } },
     profiles: ['guarded'],
     run: killAt('edit:before-effect', EDIT_ONCE)
+  },
+  {
+    name: 'edit-settled-by-a-person',
+    interrupts: 'file mutation before its receipt',
+    exitPoint: 'after the side effect',
+    profiles: ['guarded'],
+    async run(host) {
+      await killAt('edit:after-effect', EDIT_ONCE)(host)
+      await host.send('request-2', 'plan: edit:blocked')
+      await host.finished()
+      host.note({ settledEdits: await host.settleEdits(true) })
+      await host.kill()
+      await host.reopen()
+      await host.send('request-3', 'plan: edit:y')
+      await host.finished()
+    }
   },
   {
     name: 'edit-after-receipt',

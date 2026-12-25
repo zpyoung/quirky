@@ -106,6 +106,12 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       if (current.kind === 'implement' && commitSha === null) {
         refuseAssignment('not-ready', 'An implementation result names the commit it delivers.')
       }
+      if (commitSha !== null && current.pastHeads.some((past) => isSameCommit(past, commitSha))) {
+        refuseAssignment(
+          'stale-commit',
+          `The head moved past ${commitSha} to ${current.headSha}; report that commit instead.`
+        )
+      }
       const at = this.now()
       const result: BotAssignmentResult = {
         resultId: input.resultId,
@@ -243,7 +249,14 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       return
     }
     const at = this.now()
-    if (!this.rows.update(row, { headSha }, at)) {
+    const pastHeads = row.pastHeads.filter((past) => !isSameCommit(past, headSha))
+    // each wake key is taken in once, so a head that may have been seen before needs its own
+    const seenBefore = row.attempt > 1 || pastHeads.length < row.pastHeads.length
+    const move = seenBefore ? `${headSha}:r${row.revision}` : headSha
+    if (row.headSha !== null) {
+      pastHeads.push(row.headSha)
+    }
+    if (!this.rows.update(row, { headSha, pastHeads }, at)) {
       refuseAssignment('stale-revision', 'It changed; read it again and retry.')
     }
     this.rows.staleEvidence(row.assignmentId, headSha)
@@ -262,7 +275,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
           this.owe(
             subjectWake(
               judge,
-              `head:${row.assignmentId}:${headSha}`,
+              `head:${row.assignmentId}:${move}`,
               `the work you judge moved to ${short}; judge it again`
             )
           )
@@ -270,7 +283,7 @@ export class BotAssignments extends BotAssignmentLifecycle implements MercuryAss
       }
       const parent = this.parentOf(row)
       if (parent?.state === 'open') {
-        this.owe(parentWake(parent, row, `head:${headSha}`, `moved to commit ${short}`))
+        this.owe(parentWake(parent, row, `head:${move}`, `moved to commit ${short}`))
       }
     }
   }

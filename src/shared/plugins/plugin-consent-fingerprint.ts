@@ -28,7 +28,7 @@ export function hasInstructionalPluginContributions(manifest: PluginConsentSubje
 }
 
 const PARTS_ONLY_FAMILIES = ['agentHarnesses', 'chatViews']
-const PARTS_ONLY_CONTRACTS = ['agentHarness', 'chatView']
+const PARTS_ONLY_CONTRACTS = ['agentHarness', 'agentHarness.durable', 'chatView']
 const PARTS_ONLY_CAPABILITIES: readonly string[] = ['agentHarness:run', 'chatView:appCode']
 
 /** Whether everything the plugin declares is approved part by part: agents and chat views. */

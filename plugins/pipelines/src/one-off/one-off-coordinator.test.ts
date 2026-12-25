@@ -7,6 +7,7 @@ import { PipelineEngine } from '../engine/pipeline-engine'
 import { PipelineRunStore } from '../engine/run-store'
 import { createFakeScopePort } from '../engine/scope-port'
 import { OneOffCoordinator } from './one-off-coordinator'
+import { startWaitingOneOffStageAgents } from './one-off-stage-launch'
 
 function setupOneOff(customGates?: Partial<GateExecutionPorts>) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
@@ -310,6 +311,22 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     db.close()
   })
 
+  it('tells the Reproduce agent how to declare its test when it hands over', async () => {
+    const { db, coordinator, scope } = setupOneOff()
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-bug-start',
+      workspaceId: 'worktree:wt-bug',
+      workspaceLabel: 'wrong-total',
+      pipelineId: 'bug-fix',
+      goal: 'The cart total is wrong',
+      startedBy: 'user'
+    })
+    expect(started.status).toBe('started')
+    expect(startWorker.mock.lastCall![1].prompt).toMatch(/--input '\{.*"testCommand":.*"testFile":/)
+    db.close()
+  })
+
   it('stops the run and says why when Claude cannot start on Discovery', async () => {
     const { db, coordinator, runs, scope } = setupOneOff()
     const release = vi.spyOn(scope, 'release')
@@ -475,5 +492,202 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     expect(retried).toEqual(first)
     expect(runs.listPendingFinalizations('project:p1')).toEqual([])
     db.close()
+  })
+
+  it('runs the fix role after each failed review, and once more when the owner allows another round', async () => {
+    const { db, library, coordinator, engine, scope, ws, runs } = setupOneOff({
+      async readWorkspaceState() {
+        return {
+          state: 'git',
+          headOid: 'b'.repeat(40),
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/oneoff',
+          activeSessions: 0
+        }
+      }
+    })
+    const feature = library.get('project:p1', 'feature')!
+    const review = feature.definition!.stages.find((stage) => stage.id === 'review')!
+    if (review.rounds?.mode !== 'check-then-fix') {
+      throw new Error('Expected Review to check, then fix')
+    }
+    const check = { ...review.rounds.check, cast: null }
+    library.saveDefinition('project:p1', {
+      definition: {
+        ...feature.definition!,
+        stages: [{ ...review, rounds: { ...review.rounds, max: 2, check } }]
+      },
+      expectedRevision: feature.revision,
+      actor: 'owner'
+    })
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-review-rounds',
+      workspaceId: 'worktree:wt-review',
+      workspaceLabel: 'feat/oneoff',
+      pipelineId: 'feature',
+      goal: 'Fix search',
+      startedBy: 'user'
+    })
+    if (started.status !== 'started') {
+      throw new Error(started.reason)
+    }
+    const { runId, scopeId } = started.run
+    const tick = () =>
+      startWaitingOneOffStageAgents('project:p1', { runs, engine, scope }, Number.POSITIVE_INFINITY)
+    const advance = () => engine.advanceStage('project:p1', { runId, stageId: 'review' })
+    const fail = (finding: string) =>
+      engine.recordReviewerVerdict('project:p1', {
+        runId,
+        stageId: 'review',
+        bySessionId: 'tool:reviewer',
+        status: 'fail',
+        summary: `Found ${finding}`,
+        findingKeys: [finding]
+      })
+    const roles = () => startWorker.mock.calls.map(([, request]) => request.role)
+
+    await fail('search-drops-accents')
+    await advance()
+    await tick()
+    expect(roles()).toEqual(['check', 'fix'])
+    expect(startWorker.mock.lastCall?.[1].prompt).toContain('Found search-drops-accents')
+    await advance()
+    await tick()
+    expect(roles()).toEqual(['check', 'fix', 'check'])
+
+    const { decisionId } = await fail('search-misses-titles')
+    expect(decisionId).not.toBeNull()
+    await tick()
+    expect(roles()).toHaveLength(3)
+    ws.settleDecision({
+      scopeId,
+      decisionId: decisionId!,
+      optionId: 'more-rounds',
+      text: null,
+      settledBy: 'owner'
+    })
+    const { events } = await scope.changes('project:p1', { scopeId })
+    expect(await engine.handleScopeEvent('project:p1', events.at(-1)!)).toBe(true)
+    await tick()
+    // the fixer must keep the stage until it hands over, though the last check still lacked a verdict.
+    await tick()
+    expect(roles()).toEqual(['check', 'fix', 'check', 'fix'])
+    expect(startWorker.mock.lastCall?.[1].prompt).toContain('Found search-misses-titles')
+    db.close()
+  })
+
+  async function startBugFix(run: { exitCode: number | null; timedOut: boolean }) {
+    const f = setupOneOff({
+      async runSnapshot() {
+        const head = 'b'.repeat(40)
+        return {
+          ...run,
+          status: 'completed',
+          stdout: 'cart total 12, expected 10',
+          stderr: '',
+          headBefore: head,
+          headAfter: head,
+          sourceChanged: false,
+          durationMs: 15
+        }
+      }
+    })
+    const { library, coordinator, engine, scope, ws, runs } = f
+    const bugFix = library.get('project:p1', 'bug-fix')!
+    const [reproduce, ...later] = bugFix.definition!.stages
+    library.saveDefinition('project:p1', {
+      definition: {
+        ...bugFix.definition!,
+        stages: [{ ...reproduce!, handoffApproval: true }, ...later]
+      },
+      expectedRevision: bugFix.revision,
+      actor: 'owner'
+    })
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-bug-fix',
+      workspaceId: 'worktree:wt-bug',
+      workspaceLabel: 'wrong-total',
+      pipelineId: 'bug-fix',
+      goal: 'The cart total is wrong',
+      startedBy: 'user'
+    })
+    if (started.status !== 'started') {
+      throw new Error(started.reason)
+    }
+    const { runId, scopeId } = started.run
+    const { memberKey } = startWorker.mock.lastCall![1]
+    const stages = () => runs.getRun('project:p1', runId)!.stages
+    return {
+      db: f.db,
+      startWorker,
+      stages,
+      handOver: async (testFilePath?: string) => {
+        const { outcome } = await engine.advanceStage('project:p1', {
+          runId,
+          stageId: 'reproduce',
+          ...(testFilePath
+            ? {
+                declaredTest: { memberKey, command: `sh ${testFilePath}`, testFilePath },
+                lockedTestContents: 'exit 1\n'
+              }
+            : {})
+        })
+        return outcome
+      },
+      answer: async (optionId: string, text: string | null = null) => {
+        const { decisionId } = stages().reproduce!.decisions.at(-1)!
+        ws.settleDecision({ scopeId, decisionId, optionId, text, settledBy: 'owner' })
+        const { events } = await scope.changes('project:p1', { scopeId })
+        expect(await engine.handleScopeEvent('project:p1', events.at(-1)!)).toBe(true)
+      },
+      nextBrief: async () => {
+        const before = startWorker.mock.calls.length
+        await startWaitingOneOffStageAgents(
+          'project:p1',
+          { runs, engine, scope },
+          Number.POSITIVE_INFINITY
+        )
+        expect(startWorker).toHaveBeenCalledTimes(before + 1)
+        return startWorker.mock.lastCall![1].prompt
+      }
+    }
+  }
+
+  it('makes the agent that revises a sent-back Reproduce declare its own test, and holds Fix to that one', async () => {
+    const f = await startBugFix({ exitCode: 1, timedOut: false })
+    expect(await f.handOver('total.sh')).toBe('needs-approval')
+    expect(f.stages().fix!.lockedTest?.testFilePath).toBe('total.sh')
+
+    await f.answer('send-back', 'Test the discount instead')
+    expect(f.stages().fix!.lockedTest).toBeNull()
+    const revision = await f.nextBrief()
+    expect(revision).toContain('Test the discount instead')
+    expect(revision).toContain('An earlier agent declared the test total.sh')
+    expect(revision).toContain('"testCommand":')
+
+    expect(await f.handOver()).toBe('failed')
+    expect(f.stages().reproduce!.gateResults.at(-1)?.reason).toBe('missing_declared_test')
+    expect(await f.handOver('discount.sh')).toBe('needs-approval')
+    await f.answer('approve')
+    const fix = await f.nextBrief()
+    expect(fix).toContain('The reproduction test is discount.sh')
+    expect(fix).not.toContain('"testCommand":')
+    expect(f.stages().fix!.lockedTest?.testFilePath).toBe('discount.sh')
+    f.db.close()
+  })
+
+  it('starts an agent when the owner retries a check that kept timing out', async () => {
+    const f = await startBugFix({ exitCode: null, timedOut: true })
+    for (let error = 0; error < 3; error++) {
+      expect(await f.handOver('total.sh')).toBe('check-error')
+    }
+    await f.answer('retry')
+    const brief = await f.nextBrief()
+    expect(brief).toContain('Its last check could not finish:\ncart total 12, expected 10')
+    expect(brief).toContain('An earlier agent declared the test total.sh')
+    f.db.close()
   })
 })

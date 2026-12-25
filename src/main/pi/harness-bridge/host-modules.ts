@@ -1,0 +1,35 @@
+import type { z } from 'zod'
+import { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import {
+  defineHostModule,
+  hostEvent,
+  hostRequest,
+  type HostHarnessModule,
+  type HostModuleCall
+} from './host-module'
+
+const { requests, events, commands } = RUN_SUMMARY_CONTRACT
+
+/** The chat's totals across restarts, which only the host remembers. */
+function chatTotals(call: HostModuleCall): z.infer<typeof requests.totals.result> {
+  const runs = call.reported('run-finished', events['run-finished'])
+  return runs.reduce(
+    (totals, run) => ({
+      runs: totals.runs + 1,
+      toolCalls: totals.toolCalls + run.toolCalls,
+      toolFailures: totals.toolFailures + run.toolFailures
+    }),
+    { runs: 0, toolCalls: 0, toolFailures: 0 }
+  )
+}
+
+const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
+  requests: { totals: hostRequest(requests.totals, (_params, call) => chatTotals(call)) },
+  events: {
+    'run-finished': hostEvent(events['run-finished'], (_run, call) =>
+      call.command('show-totals', commands['show-totals'], chatTotals(call))
+    )
+  }
+})
+
+export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary]

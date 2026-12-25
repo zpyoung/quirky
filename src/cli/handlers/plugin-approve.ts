@@ -11,7 +11,7 @@ import type {
   PluginApprovalSubject
 } from '../../shared/plugins/plugin-approval'
 import type { CommandHandler, HandlerContext } from '../dispatch'
-import { getRequiredStringFlag } from '../flags'
+import { getRepeatedStringFlag, getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
 import { readPluginSystem } from './plugin-system'
 
@@ -79,6 +79,21 @@ function describeAgent(row: PluginApprovalRow): string {
   ]
     .filter((line) => line !== null)
     .join('\n')
+}
+
+function describeExtension({ extension, subject, ...row }: PluginApprovalRow): string {
+  const { modules = [], testedVersions = [], allowUntested } = extension ?? {}
+  return [
+    `\nPi extension of "${visible(row.title)}" (${subject.id}), ${visible(row.pluginName)} ${visible(row.pluginVersion)}`,
+    '  Access:  Runs inside the agent: it can read, change and run anything you can',
+    '  Modules:',
+    ...modules.map(
+      ({ id, name, access, on }) =>
+        `    ${visible(id)}  ${visible(name)}, ${access === 'read' ? 'only reads' : 'can make changes'}, ${on ? 'on' : 'off'}`
+    ),
+    `  Tested on this computer: ${testedVersions.length > 0 ? `Pi-Bolt ${testedVersions.map(visible).join(', ')}` : 'no version of Pi-Bolt'}`,
+    ...(allowUntested ? ['  Modules that only read may run on versions Quirky hasn’t tested.'] : [])
+  ].join('\n')
 }
 
 /** One service the way the desktop dialog shows it: its command, then the variables it receives. */
@@ -182,17 +197,79 @@ async function reviewBaseConsent(
   return true
 }
 
+const SUBJECT_FLAGS = ['agent', 'view', 'extension'] as const
+
 function selectRows(ctx: HandlerContext, rows: PluginApprovalRow[]): PluginApprovalRow[] {
-  const agent = ctx.flags.get('agent')
-  const view = ctx.flags.get('view')
-  if ((agent !== undefined && view !== undefined) || agent === true || view === true) {
-    throw new RuntimeClientError('invalid_argument', 'Pass one of --agent <id> or --view <id>.')
+  const passed = SUBJECT_FLAGS.filter((kind) => ctx.flags.has(kind))
+  const [kind] = passed
+  if (passed.length > 1 || (kind && ctx.flags.get(kind) === true)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Pass one of --agent <id>, --view <id> or --extension <agent id>.'
+    )
   }
-  if (agent === undefined && view === undefined) {
-    return rows
+  return kind
+    ? rows.filter(({ subject }) => subject.kind === kind && subject.id === ctx.flags.get(kind))
+    : rows
+}
+
+type ModuleChoice = { modules: string[]; allowUntested: boolean; off: boolean }
+
+function readModuleChoice(ctx: HandlerContext): ModuleChoice | null {
+  const modules = getRepeatedStringFlag(ctx.flags, 'module')
+  const allowUntested = ctx.flags.has('allow-untested')
+  const off = ctx.flags.has('off')
+  if (!off && modules.length === 0 && !allowUntested) {
+    return null
   }
-  const kind = agent === undefined ? 'view' : 'agent'
-  return rows.filter(({ subject }) => subject.kind === kind && subject.id === (agent ?? view))
+  if (!ctx.flags.has('extension') || off === modules.length > 0 || (off && allowUntested)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'With --extension <agent id>, pass --module <id> for each module to turn on, or --off for none.'
+    )
+  }
+  return { modules, allowUntested, off }
+}
+
+/** Modules are named by the person each time; nothing here turns one on by itself. */
+async function reviewExtension(
+  ctx: HandlerContext,
+  terminal: ApprovalTerminal,
+  row: PluginApprovalRow,
+  choice: ModuleChoice | null
+): Promise<void> {
+  const { pluginKey, subject, fingerprint, extension, problem } = row
+  console.log(describeExtension(row))
+  if (problem || !fingerprint) {
+    console.log(`Can't be approved: ${problem ?? 'unavailable'}.`)
+    return
+  }
+  if (!choice) {
+    console.log(
+      `Turn modules on with quirky plugin approve ${pluginKey} --extension ${subject.id} --module <id>.`
+    )
+    return
+  }
+  const { modules, allowUntested, off } = choice
+  const unknown = modules.filter((id) => !extension?.modules.some((module) => module.id === id))
+  if (unknown.length > 0) {
+    throw new RuntimeClientError('not_found', `No such module: ${unknown.map(visible).join(', ')}.`)
+  }
+  const what = `its code to run with ${modules.join(', ')} on${allowUntested ? ', untested versions included' : ''}`
+  if (!off && !(await confirm(terminal, what))) {
+    console.log('Not approved. Nothing changed.')
+    return
+  }
+  const outcome = await decide(ctx, {
+    pluginKey,
+    subject,
+    reviewedFingerprint: fingerprint,
+    ...(off ? { decision: 'decline' } : { decision: 'approve', modules, allowUntested })
+  })
+  const done = off
+    ? 'Modules are off. Chats go on without them.'
+    : 'Approved. Chats use it from their next start.'
+  console.log(outcome.kind === 'decided' ? done : OPENED_IN_APP)
 }
 
 /** A plugin with no agents or chat views has only its base consent to give. */
@@ -251,20 +328,24 @@ export function pluginApprove(terminal: ApprovalTerminal = processTerminal): Com
       )
     }
     const pluginKey = getRequiredStringFlag(ctx.flags, 'key')
-    const { result } = await ctx.client.call<PluginApprovalRow[]>('plugins.approvals')
+    const choice = readModuleChoice(ctx)
+    const { result } = await ctx.client.call<PluginApprovalRow[]>('plugins.approvals', {
+      extensions: true
+    })
     const rows = selectRows(
       ctx,
       result.filter((row) => row.pluginKey === pluginKey)
     )
+    const wholePlugin = !SUBJECT_FLAGS.some((kind) => ctx.flags.has(kind))
     const first = rows.find((row) => row.state !== 'approved') ?? rows[0]
-    if (!first && !ctx.flags.has('agent') && !ctx.flags.has('view')) {
+    if (!first && wholePlugin) {
       await approveBaseOnly(ctx, terminal, pluginKey)
       return
     }
     if (!first) {
       throw new RuntimeClientError(
         'not_found',
-        `No such agent or chat view in an enabled plugin ${pluginKey}.`
+        `No such agent, extension or chat view in an enabled plugin ${pluginKey}.`
       )
     }
     if (await openedInApp(ctx, pluginKey, first.subject)) {
@@ -272,7 +353,6 @@ export function pluginApprove(terminal: ApprovalTerminal = processTerminal): Com
       return
     }
     const base = await pendingBaseReview(ctx, pluginKey)
-    const wholePlugin = !ctx.flags.has('agent') && !ctx.flags.has('view')
     if (base && wholePlugin && !(await reviewBaseConsent(ctx, terminal, base))) {
       console.log('Not approved. Nothing changed.')
       return
@@ -282,6 +362,10 @@ export function pluginApprove(terminal: ApprovalTerminal = processTerminal): Com
         console.log(
           `\nChat view "${visible(row.title)}": approve it on the desktop that shows it, in Settings, Plugins.`
         )
+        continue
+      }
+      if (row.subject.kind === 'extension') {
+        await reviewExtension(ctx, terminal, row, choice)
         continue
       }
       console.log(describeAgent(row))

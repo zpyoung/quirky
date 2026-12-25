@@ -62,7 +62,7 @@ export function pluginAgentSessionHistory(
   driver: PluginAgentDriver,
   binaryNames: () => readonly string[]
 ): StructuredAgentSessionHistory {
-  if (driver === 'acp') {
+  if (driver !== 'pi-rpc') {
     return {
       rowAgents: [],
       rowSessionId: (link) => link.handle.nativeId,

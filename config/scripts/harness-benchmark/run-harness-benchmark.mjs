@@ -1,9 +1,10 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { constants } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { defaultArms, parseArm } from './arms/arm-registry.mjs'
 import { runHarnessBenchmark } from './harness-benchmark.mjs'
+import { saveJson } from './json-file.mjs'
 import { buildReport, formatReport } from './run-report.mjs'
 
 const USAGE = `Usage: node config/scripts/harness-benchmark/run-harness-benchmark.mjs [options]
@@ -103,12 +104,6 @@ function readOptions(args) {
       cacheFolder: values.cache ? path.resolve(values.cache) : undefined
     }
   }
-}
-
-/** Replaces the file in one step, so that a crash cannot leave half of it. */
-async function saveJson(file, value) {
-  await writeFile(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`)
-  await rename(`${file}.tmp`, file)
 }
 
 /** Workers run in groups of their own, so they would outlive a runner that just ended. */

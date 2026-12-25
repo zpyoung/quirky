@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_COST } from './arms/harness-arm.mjs'
 import { prepareScoring } from './check-process.mjs'
 import { runAttempt } from './harness-attempt.mjs'
+import { heldOutAnswersIn } from './hidden-check-exposure.mjs'
 import { CHECK_FOLDER, CORPUS_FOLDER, loadCorpus } from './task-corpus.mjs'
 
 const { tasks } = loadCorpus()
@@ -104,6 +105,7 @@ describe('hidden checks', () => {
     expect(seen).not.toContain(someTask.canary)
     expect(seen).not.toContain(CORPUS_FOLDER)
     expect(seen).not.toContain('not-for-workers')
+    expect(heldOutAnswersIn(someTask, seen)).toEqual([])
     for (const { content } of someTask.hiddenChecks) {
       expect(seen).not.toContain(content)
     }

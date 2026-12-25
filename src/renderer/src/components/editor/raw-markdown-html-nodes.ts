@@ -24,6 +24,8 @@ export function createRawMarkdownHtmlInline(transport: RichMarkdownSourceTranspo
   return createRawSourceNode({
     name: 'rawMarkdownHtmlInline',
     kind: 'inline-html',
+    // Ordered-list continuation lines are lexed inline only, so block envelopes can land here.
+    fallbackKind: 'block-html',
     inline: true,
     transport,
     marker: 'data-raw-markdown-html-inline',
@@ -34,6 +36,7 @@ export function createRawMarkdownHtmlInline(transport: RichMarkdownSourceTranspo
 function createRawSourceNode({
   name,
   kind,
+  fallbackKind,
   inline,
   transport,
   marker,
@@ -41,6 +44,7 @@ function createRawSourceNode({
 }: {
   name: string
   kind: RichMarkdownSourceKind
+  fallbackKind?: RichMarkdownSourceKind
   inline: boolean
   transport: RichMarkdownSourceTransport
   marker: string
@@ -73,7 +77,8 @@ function createRawSourceNode({
         ? skipInlineTransportStartScan
         : createMarkdownTokenizerStart(transport.startFor(kind)),
       tokenize(src) {
-        const matched = transport.match(src, kind)
+        const matched =
+          transport.match(src, kind) ?? (fallbackKind ? transport.match(src, fallbackKind) : null)
         if (!matched) {
           return undefined
         }

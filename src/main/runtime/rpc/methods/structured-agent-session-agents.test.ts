@@ -105,6 +105,21 @@ describe('plugin agent rows', () => {
     }
   })
 
+  it.each([
+    ['pi-rpc', true],
+    ['pi-durable', true],
+    ['acp', undefined]
+  ] as const)('on %s say whether Full access is the only mode', async (driver, fullAccessOnly) => {
+    structuredAgentRoster.add(testPluginRegistration(AGENT, { driver }))
+    try {
+      const { agents } = await method.handler({}, context({}))
+      const row = agents.find(({ agent }) => agent === AGENT)
+      expect([row?.driver, row?.fullAccessOnly]).toEqual([driver, fullAccessOnly])
+    } finally {
+      await structuredAgentRoster.remove(AGENT)
+    }
+  })
+
   it('send the roster revision, and why it cannot start only to a client that reads it', async () => {
     const revision = structuredAgentRoster.revision()
 

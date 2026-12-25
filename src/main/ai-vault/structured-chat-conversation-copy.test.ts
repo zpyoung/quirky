@@ -4,9 +4,18 @@ import {
 } from '../../shared/agent-session-record.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionProviderHandle } from '../../shared/agent-session-provider-handle'
+import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import type { AiVaultPrepareSessionResumeArgs } from '../../shared/ai-vault-resume-preparation'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import { copyStructuredChatConversation } from './structured-chat-conversation-copy'
+import type { runCodexAppServerSession } from '../codex/codex-app-server-session'
+import { adapterFor, fakeCodex } from '../codex/codex-structured-session-adapter-fixture'
+import { createCodexStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
+import {
+  copyStructuredChatConversation,
+  copyStructuredChatRecordConversation,
+  deleteStructuredChatRecordConversationCopy
+} from './structured-chat-conversation-copy'
 import { installCopyingChat as installChat } from './structured-session-ownership.test-support'
 
 const OMP_ID = '019fd611-2b3c-7d4e-9f50-6b7c8d9e0f1a'
@@ -80,4 +89,53 @@ describe('copying a chat conversation for Resume in New CLI', () => {
       'already owned by a chat'
     )
   })
+})
+
+it('copies a Codex chat, and deletes the copy, under the account the chat moved to', async () => {
+  const fixture = agentSessionRecordFixture()
+  const record: AgentSessionRecord = {
+    ...fixture,
+    provider: 'codex',
+    accountHome: { variable: 'CODEX_HOME', path: '/homes/created' },
+    launchedAccount: {
+      provider: 'codex',
+      fence: fixture.lease.runtimeFence,
+      home: { variable: 'CODEX_HOME', path: '/homes/moved' }
+    },
+    providerHandleChain: [
+      { ...fixture.providerHandleChain[0]!, handle: codexProviderHandle('thread-1') }
+    ]
+  }
+  const requests: { method: string; home: string | undefined }[] = []
+  const runAppServerSession: typeof runCodexAppServerSession = async (invocation, body) =>
+    body({
+      request: async (method) => {
+        requests.push({ method, home: invocation.env?.CODEX_HOME })
+        return { thread: { id: 'thread-copy' } }
+      },
+      notify: () => {}
+    })
+  const resolveLaunch = createCodexStructuredLaunchResolver({
+    store: { getRecord: () => record, pinLaunchDirectory: vi.fn() },
+    resolveCommand: () => '/bin/codex',
+    resolveLaunchArgs: () => []
+  })
+  const adapter = adapterFor(fakeCodex(), {}, [], {
+    readLaunch: (identity) => resolveLaunch({ identity }),
+    runAppServerSession
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy reads only `deps.store.listRecords` and `deps.adapter`; the rest of the host is never reached.
+  setStructuredAgentSessionHost({
+    deps: { store: { listRecords: () => [record] }, adapter }
+  } as never)
+
+  const { forkedSession } = await copyStructuredChatRecordConversation(record, 'thread-1')
+  expect(forkedSession).toEqual({ sessionId: 'thread-copy', agent: 'codex' })
+  await expect(
+    deleteStructuredChatRecordConversationCopy(record, { sessionId: 'thread-copy' })
+  ).resolves.toBe(true)
+  expect(requests).toEqual([
+    { method: 'thread/fork', home: '/homes/moved' },
+    { method: 'thread/delete', home: '/homes/moved' }
+  ])
 })

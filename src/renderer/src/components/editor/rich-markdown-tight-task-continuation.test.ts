@@ -129,3 +129,61 @@ describe('tight bullet task continuations', () => {
     }
   })
 })
+
+describe('tab-indented task children', () => {
+  it.each([
+    [
+      'two levels',
+      '- [ ] A\n\t- [ ] B\n\t\t- [x] C\n\t- [ ] D',
+      '- [ ] A\n  - [ ] B\n    - [x] C\n  - [ ] D'
+    ],
+    [
+      'tabs mixed with spaces',
+      '- [ ] A\n\t- [ ] B\n\t\t- [ ] C\n        - [x] D\n    - [ ] E',
+      '- [ ] A\n  - [ ] B\n    - [ ] C\n    - [x] D\n  - [ ] E'
+    ],
+    ['a bullet', '- [ ] A\n\t- note', '- [ ] A\n  - note'],
+    ['numbered items', '- [ ] A\n\t1. call\n\t2. pay', '- [ ] A\n  1. call\n  2. pay'],
+    [
+      'a task and a fence under a numbered item',
+      '- [ ] A\n\t1. call\n\t\t- [ ] B\n\t\t```make\n\t\tall:\n\t\t\techo hi\n\t\t```\n\t2. pay',
+      '- [ ] A\n  1. call\n     - [ ] B\n     ```make\n     all:\n     \techo hi\n     ```\n  2. pay'
+    ],
+    ['a note after a blank line', '- [ ] A\n\n\tSecond', '- [ ] A\n\n  Second'],
+    [
+      'a nested fence with tabs in its code',
+      '- [ ] A\n\t- [ ] B\n\t\t```make\n\t\tall:\n\t\t\techo hi\n\t\t```\n\t\t- [x] C',
+      '- [ ] A\n  - [ ] B\n    ```make\n    all:\n    \techo hi\n    ```\n    - [x] C'
+    ]
+  ])('keeps %s', (_name, source, expected) => {
+    expect(roundTrip(source)).toBe(expected)
+  })
+
+  it('saves untouched sub-tasks intact when a task is added at the end', () => {
+    const source =
+      '# Shopping\n\n- [ ] Buy milk\n\t- [ ] Whole milk\n\t- [x] Oat milk\n- [ ] Bake bread\n'
+    const editor = openMarkdown(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      let end = -1
+      editor.state.doc.descendants((node, position) => {
+        if (node.isText && node.text === 'Bake bread') {
+          end = position + node.nodeSize
+        }
+      })
+      expect(end).toBeGreaterThan(0)
+      editor.commands.setTextSelection(end)
+      expect(editor.commands.splitListItem('taskItem')).toBe(true)
+      editor.view.dispatch(editor.state.tr.insertText('New step'))
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        `${source}- [ ] New step\n`
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+})

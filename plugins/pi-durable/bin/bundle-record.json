@@ -1,0 +1,17 @@
+{
+  "worker": "0.1.0",
+  "library": "1.11.0",
+  "esbuild": "0.28.2",
+  "bytes": 418987,
+  "sha256": "6340baabb5ed0fdadc3503f5bdd23dfad5be42ebf7d979ae56bbb5ff41ea91a6",
+  "importsOutsideNode": [],
+  "packages": [
+    "@earendil-works/chord@1.11.0 (MIT)",
+    "@earendil-works/pi-ai@1.11.0 (MIT)",
+    "@earendil-works/pi-codemode@1.11.0 (MIT)",
+    "@earendil-works/pi-durable@1.11.0 (MIT)",
+    "@earendil-works/pi-schema@1.11.0 (MIT)",
+    "@earendil-works/pi-telemetry@1.11.0 (MIT)",
+    "partial-json@0.1.7 (MIT)"
+  ]
+}
