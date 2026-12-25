@@ -36,6 +36,14 @@ export function handoffDraft(handoff: LoopHandoffConfig | undefined): LoopHandof
   }
 }
 
+/** The paths typed into a field that takes one per line. */
+export function pathLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+}
+
 /** Keeps what the form doesn't show: approved digests, the named checkpoint and resources. */
 export function handoffFromDraft(
   { handoffPolicy, handoffFiles }: LoopHandoffDraft,
@@ -44,12 +52,8 @@ export function handoffFromDraft(
   if (handoffPolicy === 'session') {
     return undefined
   }
-  const paths = handoffFiles
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
   const { artifacts: _before, ...kept } = current ?? {}
-  const artifacts = handoffArtifacts(paths, current)
+  const artifacts = handoffArtifacts(pathLines(handoffFiles), current)
   return {
     ...kept,
     version: LOOP_HANDOFF_VERSION,

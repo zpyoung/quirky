@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
+import type { LoopCheckpointReference } from '../../../shared/fork-loops/loop-checkpoint'
 import {
   LoopEditPatchSchema,
   type LoopConfig,
@@ -438,6 +439,113 @@ describe('LoopEditForm', () => {
     save()
 
     expect(savedPatch(onSave)).toEqual({ protectedPaths: ['tests/**', 'ci/**', 'src/**'] })
+  })
+
+  it('keeps handoff and advice settings changed elsewhere while the form was open', () => {
+    const digest = 'a'.repeat(64)
+    const checkpoint: LoopCheckpointReference = {
+      version: 1,
+      loopId: 'loop-1',
+      checkpoint: 5,
+      objectiveRevision: 1,
+      scope: 'loop',
+      attempt: null,
+      input: null,
+      outputs: null,
+      epoch: 0
+    }
+    const onSave = vi.fn()
+    const { rerender } = render(
+      editForm(
+        makeLoop({
+          adaptive: OBJECTIVE,
+          handoff: {
+            version: 1,
+            policy: 'handoff',
+            artifacts: [{ path: 'a.md' }, { path: 'old.md' }]
+          },
+          referee: { version: 1, mode: 'advise' }
+        }),
+        onSave
+      )
+    )
+    rerender(
+      editForm(
+        makeLoop({
+          adaptive: OBJECTIVE,
+          handoff: {
+            version: 1,
+            policy: 'clean',
+            artifacts: [{ path: 'a.md', digest }, { path: 'old.md' }, { path: 'b.md' }],
+            checkpoint
+          },
+          referee: { version: 1, mode: 'advise', cooldown: 4 }
+        }),
+        onSave
+      )
+    )
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: 'c.md\na.md' }
+    })
+    fireEvent.change(selectWithOption('advise'), { target: { value: 'act' } })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({
+      handoff: {
+        version: 1,
+        policy: 'clean',
+        artifacts: [{ path: 'c.md' }, { path: 'a.md', digest }, { path: 'b.md' }],
+        checkpoint
+      },
+      referee: { version: 1, mode: 'act', cooldown: 4 }
+    })
+  })
+
+  it('changes the handoff policy without reverting a file list changed elsewhere', () => {
+    const onSave = vi.fn()
+    const { rerender } = render(
+      editForm(
+        makeLoop({ handoff: { version: 1, policy: 'handoff', artifacts: [{ path: 'a.md' }] } }),
+        onSave
+      )
+    )
+    const artifacts = [{ path: 'b.md' }, { path: 'a.md' }]
+    rerender(editForm(makeLoop({ handoff: { version: 1, policy: 'clean', artifacts } }), onSave))
+    openAdvanced()
+    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'evidence-only' } })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({
+      handoff: { version: 1, policy: 'evidence-only', artifacts }
+    })
+  })
+
+  it('keeps approved digests when saving a handoff that was turned off elsewhere', () => {
+    const digest = 'a'.repeat(64)
+    const onSave = vi.fn()
+    const { rerender } = render(
+      editForm(
+        makeLoop({
+          handoff: { version: 1, policy: 'handoff', artifacts: [{ path: 'a.md', digest }] }
+        }),
+        onSave
+      )
+    )
+    rerender(editForm(makeLoop(), onSave))
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: 'b.md\na.md' }
+    })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({
+      handoff: {
+        version: 1,
+        policy: 'handoff',
+        artifacts: [{ path: 'b.md' }, { path: 'a.md', digest }]
+      }
+    })
   })
 
   it('keeps a cap this version does not know when another cap changes', () => {

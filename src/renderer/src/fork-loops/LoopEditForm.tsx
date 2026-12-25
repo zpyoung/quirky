@@ -9,13 +9,19 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
+import type { LoopHandoffConfig } from '../../../shared/fork-loops/loop-handoff'
 import {
   LoopSetupAdvancedFields,
   type FieldError,
   type LoopSetupDraft
 } from './LoopSetupAdvancedFields'
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
-import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import {
+  handoffDraft,
+  handoffFromDraft,
+  pathLines,
+  type LoopHandoffDraft
+} from './LoopHandoffFields'
 import { LoopRefereeField, refereeFromChoice, type LoopRefereeChoice } from './LoopRefereeField'
 import {
   IntervalFields,
@@ -128,10 +134,7 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
       ...(maxCostUsd === undefined ? {} : { maxCostUsd })
     },
     noProgress: draft.noProgress,
-    protectedPaths: draft.protectedPaths
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== ''),
+    protectedPaths: pathLines(draft.protectedPaths),
     checkpointCommits: draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
     resumeAtLimitReset: draft.resumeAtLimitReset,
@@ -152,11 +155,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Applies what `changed` added to and removed from `before` to `base`, in the order of `base`. */
+function mergeList<T>(before: readonly T[], changed: readonly T[], base: readonly T[]): T[] {
+  const kept = base.filter((item) => changed.includes(item) || !before.includes(item))
+  return [...new Set([...kept, ...changed.filter((item) => !before.includes(item))])]
+}
+
 /** Lays only what the user changed over the host's current value, so nothing changed elsewhere reverts. */
 function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknown {
   if (Array.isArray(before) && Array.isArray(next) && Array.isArray(live)) {
-    const kept = live.filter((item) => next.includes(item) || !before.includes(item))
-    return [...new Set([...kept, ...next.filter((item) => !before.includes(item))])]
+    return mergeList<unknown>(before, next, live)
   }
   if (!isRecord(before) || !isRecord(next) || !isRecord(live)) {
     return next
@@ -175,11 +183,49 @@ function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknow
   return merged
 }
 
+/** Merges the fields the form shows; everything else in the handoff stays as the host has it. */
+function mergeHandoff(
+  draft: LoopHandoffDraft,
+  opened: LoopHandoffConfig | undefined,
+  live: LoopHandoffConfig | undefined
+): LoopHandoffConfig | undefined {
+  const before = handoffDraft(opened)
+  const current = handoffDraft(live)
+  return handoffFromDraft(
+    {
+      handoffPolicy:
+        draft.handoffPolicy === before.handoffPolicy ? current.handoffPolicy : draft.handoffPolicy,
+      // based on the user's list, so the order they chose survives
+      handoffFiles:
+        draft.handoffFiles === before.handoffFiles
+          ? current.handoffFiles
+          : mergeList(
+              pathLines(before.handoffFiles),
+              pathLines(current.handoffFiles),
+              pathLines(draft.handoffFiles)
+            ).join('\n')
+    },
+    live
+  )
+}
+
 /** Only what the user changed, laid over the settings in `live`. */
 function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): LoopEditPatch {
   const next = configFromDraft(draft, baseline.config)
   // read back through the draft, so settings the form cannot show never count as changed
   const before = configFromDraft(draftFromLoop(baseline), baseline.config)
+  const overLive = {
+    ...next,
+    caps: mergeUserChanges(before.caps, next.caps, live.caps),
+    done: mergeUserChanges(before.done, next.done, live.done),
+    protectedPaths: mergeUserChanges(
+      before.protectedPaths,
+      next.protectedPaths,
+      live.protectedPaths
+    ),
+    handoff: mergeHandoff(draft, baseline.config.handoff, live.handoff ?? baseline.config.handoff),
+    referee: refereeFromChoice(draft.referee, live.referee ?? baseline.config.referee)
+  }
   const patch: LoopEditPatch = {}
   const name = draft.name.trim()
   if (name !== baseline.name) {
@@ -187,11 +233,7 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
   }
   for (const key of CONFIG_KEYS) {
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
-      const value =
-        key === 'caps' || key === 'done' || key === 'protectedPaths'
-          ? mergeUserChanges(before[key], next[key], live[key])
-          : (next[key] ?? null)
-      Object.assign(patch, { [key]: value })
+      Object.assign(patch, { [key]: overLive[key] ?? null })
     }
   }
   return patch
