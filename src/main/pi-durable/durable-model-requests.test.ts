@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openStandInProvider } from '../../../config/scripts/pi-durable-prototype/stand-in-provider.mjs'
 import { MERCURY_SPEND_HEADERS } from '../mercury/mercury-spend-attribution'
+import { holdMercurySpendLedger } from '../mercury/mercury-spend-holder'
+import { MERCURY_SPEND_HOLDER_STALE_MS } from '../mercury/mercury-spend-ledger'
 import Database from '../sqlite/sync-database'
 import { PiDurableModelAccess, piDurableSpendKey } from './durable-model-access'
 import { PiDurableModelRequests } from './durable-model-requests'
@@ -42,6 +44,7 @@ afterEach(async () => {
   await requests.close()
   await provider.close()
   rmSync(directory, { recursive: true, force: true })
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -136,4 +139,47 @@ it('approves nothing when the limit it was approved under cannot be saved', asyn
   record.close()
   expect(() => approve({ dailyLimitMicros: 1 })).toThrow('was not approved')
   expect(access.approvals.list(AGENT)).toEqual([])
+})
+
+it('keeps its spending and that of Mercury going after the computer slept', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  const mercury = holdMercurySpendLedger(join(directory, 'mercury'))
+  approve()
+  await expect(post(await ask())).resolves.toBe(200)
+  const spender = { profileKey: 'avatar', launchId: 'launch', sessionId: 'avatar-chat' }
+  const minted = mercury.ledger.mintGrant({
+    ...spender,
+    actor: 'avatar',
+    role: 'avatar',
+    trigger: 'owner',
+    submissionId: 'message',
+    assignmentId: null,
+    parentGrantHash: null,
+    capMicros: null,
+    model: 'stand-in-model',
+    billing: { kind: 'flat' }
+  })
+  if ('refused' in minted) {
+    throw new Error(minted.refused)
+  }
+
+  // The clock moves while the computer sleeps, and no timer runs until it wakes.
+  vi.setSystemTime(Date.now() + 2 * MERCURY_SPEND_HOLDER_STALE_MS)
+  vi.advanceTimersByTime(30_000)
+
+  await expect(post(await ask())).resolves.toBe(200)
+  const reserved = mercury.ledger.reserve({
+    ...spender,
+    grantToken: minted.token,
+    admissionId: 'admission',
+    callId: 'call',
+    attemptId: 'attempt',
+    callKind: 'turn',
+    parentCallId: null,
+    model: 'stand-in-model',
+    shape: { requestBytes: 1_000, maxOutputTokens: 1_000, imageBlocks: 0 }
+  })
+  expect(reserved).toMatchObject({ ok: true })
+  mercury.release()
+  await expect(post(await ask())).resolves.toBe(200)
 })

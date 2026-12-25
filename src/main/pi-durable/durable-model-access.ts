@@ -10,6 +10,7 @@ import {
 import { MercuryMessagesRelay } from '../mercury/mercury-messages-relay'
 import { LedgerSpendGate } from '../mercury/mercury-spend-gate'
 import { MERCURY_PRICE_BOOK } from '../mercury/mercury-spend-prices'
+import { holdMercurySpendLedger } from '../mercury/mercury-spend-holder'
 import { MercurySpendLedger, type MercurySpendScope } from '../mercury/mercury-spend-ledger'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import {
@@ -23,7 +24,6 @@ import { piDurableModelProblem } from './durable-model-outcome'
 /** What a chat that picked no model runs, and the only one there is until a person approves more. */
 export const PRACTICE_MODEL_ID = 'quirky/practice'
 
-const SPEND_HEARTBEAT_MS = 30_000
 const RETRY_DELAY_MS = 2_000
 
 /** The spend record's name for an agent: beside the Mercury profiles, under the same shared limit. */
@@ -32,14 +32,14 @@ export const piDurableSpendKey = (agent: string): string => `agent/${agent}`
 /** What sending one request takes: the loopback route and the record it is counted in. */
 export type PiDurableModelProvider = { relay: MercuryMessagesRelay; ledger: MercurySpendLedger }
 
-type OpenProvider = PiDurableModelProvider & { users: number; heartbeat: NodeJS.Timeout }
+type OpenProvider = PiDurableModelProvider & { users: number; releaseLedger: () => void }
 
 const effortLabel = (effort: string): string => `${effort[0]?.toUpperCase()}${effort.slice(1)}`
 
 /** A record that is busy, or a newer Quirky's, never stops what was done with it. */
-function releaseLedger(ledger: MercurySpendLedger): void {
+function releaseQuietly(release: () => void): void {
   try {
-    ledger.release()
+    release()
   } catch (error) {
     // The next holder's heartbeat closes what this one could not.
     console.warn('[pi-durable] the spending record was not released:', error)
@@ -78,9 +78,8 @@ export class PiDurableModelAccess {
       return
     }
     this.provider = null
-    clearInterval(provider.heartbeat)
     await provider.relay.close()
-    releaseLedger(provider.ledger)
+    releaseQuietly(provider.releaseLedger)
   }
 
   /** The models a chat may pick, the practice one first because it is what no pick means. */
@@ -223,23 +222,12 @@ export class PiDurableModelAccess {
     try {
       return read(ledger)
     } finally {
-      releaseLedger(ledger)
+      releaseQuietly(() => ledger.release())
     }
   }
 
   private createProvider(): OpenProvider {
-    const ledger = new MercurySpendLedger({ directory: this.spendDirectory })
-    const beat = (): void => {
-      try {
-        ledger.heartbeat()
-      } catch (error) {
-        // Every reservation is refused while the record can't be written.
-        console.warn('[pi-durable] the spending record is unavailable:', error)
-      }
-    }
-    beat()
-    const heartbeat = setInterval(beat, SPEND_HEARTBEAT_MS)
-    heartbeat.unref()
+    const { ledger, release } = holdMercurySpendLedger(this.spendDirectory)
     const relay = new MercuryMessagesRelay({
       // Every route signs its own requests, so the relay is never asked to open a key.
       openCredential: () => null,
@@ -253,7 +241,7 @@ export class PiDurableModelAccess {
         }
       }
     })
-    return { relay, ledger, heartbeat, users: 0 }
+    return { relay, ledger, releaseLedger: release, users: 0 }
   }
 }
 
