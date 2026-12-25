@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTestStore } from './store-test-helpers'
+import { createTestStore, makeTab } from './store-test-helpers'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -9,6 +9,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
+import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 
 export function registerReposProjectGroupsDeleteTests(): void {
   const remoteRepo: Repo = {
@@ -108,6 +109,51 @@ export function registerReposProjectGroupsDeleteTests(): void {
         { id: 'nested', projectGroupId: null },
         { id: 'sibling', projectGroupId: siblingGroup.id }
       ])
+    })
+
+    it('drops the tabs of removed folder workspaces that no other host still lists', async () => {
+      const folder = (id: string, executionHostId: 'local' | 'runtime:env-1'): FolderWorkspace => ({
+        id,
+        projectGroupId: projectGroup.id,
+        name: id,
+        folderPath: '/workspace/platform',
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 1,
+        lastActivityAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+        executionHostId
+      })
+      const goneKey = folderWorkspaceKey('gone')
+      const twinKey = folderWorkspaceKey('twin')
+      projectGroupsDelete.mockResolvedValue(true)
+      const store = createTestStore()
+      store.setState({
+        projectGroups: [
+          { ...projectGroup, executionHostId: 'local' },
+          { ...projectGroup, executionHostId: 'runtime:env-1' }
+        ],
+        folderWorkspaces: [
+          folder('gone', 'local'),
+          folder('twin', 'local'),
+          folder('twin', 'runtime:env-1')
+        ],
+        tabsByWorktree: {
+          [goneKey]: [makeTab({ id: 'gone-tab', worktreeId: goneKey })],
+          [twinKey]: [makeTab({ id: 'twin-tab', worktreeId: twinKey })]
+        }
+      })
+
+      await expect(
+        store.getState().deleteProjectGroup(projectGroup.id, { hostId: 'local' })
+      ).resolves.toBe(true)
+
+      expect(store.getState().tabsByWorktree[goneKey]).toBeUndefined()
+      expect(store.getState().tabsByWorktree[twinKey]).toHaveLength(1)
     })
 
     it('uses the remote delete response shape before mutating local state', async () => {
