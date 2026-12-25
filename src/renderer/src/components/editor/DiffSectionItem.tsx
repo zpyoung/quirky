@@ -16,6 +16,7 @@ import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
 import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
 import { submitDiffSectionComment } from './diff-section-comment-submit'
 import type { DiffSectionItemProps } from './diff-section-item-props'
+import { useDiffSectionCitedLines } from './use-diff-section-cited-lines'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/hooks/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
@@ -43,6 +44,7 @@ export function DiffSectionItem({
   addLineCommentPlaceholder,
   inlineComments,
   getCommentableLineNumbers,
+  cited = null,
   setSectionHeights,
   setSections,
   modifiedEditorsRef,
@@ -155,6 +157,8 @@ export function DiffSectionItem({
       lineNumberOptionsSubRef.current = null
     }
   }, [sideBySide])
+
+  useDiffSectionCitedLines({ cited, section, sideBySide, diffEditorRef, modifiedEditor })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,

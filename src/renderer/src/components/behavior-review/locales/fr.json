@@ -108,6 +108,8 @@
         "analyzerOutdated": "Mettez à jour Code Intelligence pour voir les changements de comportement.",
         "versionsGone": "Les changements de comportement ne peuvent pas être affichés, car il n’y a aucun instantané à comparer.",
         "noVersions": "Les changements de comportement ne peuvent pas être affichés, car ce dossier n’a pas été capturé avant et après.",
+        "notFetched": "Ces commits ne sont pas encore dans ce dépôt. Récupérez-les pour voir les changements de comportement.",
+        "noCommonBase": "Impossible d’afficher les changements de comportement, car les deux versions n’ont aucun historique commun.",
         "remote": "Les changements de comportement ne peuvent pas être affichés pour des fichiers situés sur un autre ordinateur.",
         "tooLarge": "Cet espace de travail est trop volumineux pour comparer le comportement.",
         "failed": "Impossible de comparer le comportement."
@@ -122,6 +124,18 @@
         "attribution": "Voici ce qui a changé pendant le tour. Cela n’indique pas qui a fait chaque modification.",
         "namedOnly": "Seuls les fichiers cités par les outils d’édition sont inclus. Cela n’indique pas qui a fait chaque modification.",
         "someReverted": "Certaines modifications de ce tour ont été annulées."
+      },
+      "review": {
+        "toggle": "Comportement",
+        "close": "Fermer les changements de comportement",
+        "previous": "Changement précédent",
+        "next": "Changement suivant",
+        "moved": "La branche a changé depuis. Ceci concerne les versions de ce diff.",
+        "openLatest": "Ouvrir les derniers changements",
+        "earlier": "Comparaison précédente",
+        "outdated": "Obsolète. Elle comparait {{base}} et {{head}}, que cette revue n’affiche plus.",
+        "waiting": "En attente d’une réponse",
+        "committedOnly": "Les changements non commités ne sont pas inclus."
       }
     }
   }

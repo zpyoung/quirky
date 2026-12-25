@@ -108,6 +108,8 @@
         "analyzerOutdated": "Update Code Intelligence to see behavioral changes.",
         "versionsGone": "Behavioral changes can’t be shown because there are no snapshots to compare.",
         "noVersions": "Behavioral changes can’t be shown because this folder wasn’t captured both before and after.",
+        "notFetched": "These commits aren’t in this repository yet. Fetch them to see behavioral changes.",
+        "noCommonBase": "Behavioral changes can’t be shown because the two versions share no history.",
         "remote": "Behavioral changes can’t be shown for files on another computer.",
         "tooLarge": "This workspace is too large to compare behavior.",
         "failed": "Couldn’t compare behavior."
@@ -122,6 +124,18 @@
         "attribution": "This is what changed during the turn. It doesn’t show who made each change.",
         "namedOnly": "Only files that edit tools named are included. This doesn’t show who made each change.",
         "someReverted": "Some changes from this turn were reverted."
+      },
+      "review": {
+        "toggle": "Behavior",
+        "close": "Close behavioral changes",
+        "previous": "Previous change",
+        "next": "Next change",
+        "moved": "The branch has changed since. This is about the versions in this diff.",
+        "openLatest": "Open the latest changes",
+        "earlier": "Earlier comparison",
+        "outdated": "Out of date. It compared {{base}} with {{head}}, which this review no longer shows.",
+        "waiting": "Waiting for an answer",
+        "committedOnly": "Uncommitted changes aren’t included."
       }
     }
   }

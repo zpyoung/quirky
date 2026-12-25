@@ -1,7 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { BehaviorReviewPanel } from '@/components/behavior-review/BehaviorReviewPanel'
 import type { BehaviorSourceReader } from '@/components/behavior-review/BehaviorSourceExcerpt'
+import { fileHolding, passagesOf } from '@/components/behavior-review/behavior-passages'
+import { ShownPassageAnnouncement } from '@/components/behavior-review/ShownPassageAnnouncement'
 import { useBehaviorReview } from '@/components/behavior-review/use-behavior-review'
+import { useShownBehaviorChange } from '@/components/behavior-review/use-shown-behavior-change'
 import { translate } from '@/i18n/i18n'
 import {
   structuredAgentSessionHostKey,
@@ -14,19 +17,12 @@ import {
 } from '@/runtime/structured-agent-session-turn-behavior-client'
 import { AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
-import type {
-  BehaviorChange,
-  BehaviorPassage
-} from '../../../../../shared/behavior-review/behavior-review'
+import type { BehaviorPassage } from '../../../../../shared/behavior-review/behavior-review'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
 import type { CitedPassages } from './cited-patch-lines'
 
 type OpenFile = (path: string, line?: number) => void
-
-function passagesOf({ before, after }: BehaviorChange): BehaviorPassage[] {
-  return [...(after?.passages ?? []), ...(before?.passages ?? [])]
-}
 
 function notesFor(
   body: AgentJournalTurnChangesItem,
@@ -109,42 +105,15 @@ export function TurnBehaviorReview({
     read: useCallback((ask) => readTurnBehavior(turn, ask), [turn]),
     automatic
   })
-  const [shown, setShown] = useState<{
-    id: string
-    passage: BehaviorPassage
-    inDiff: boolean
-  } | null>(null)
+  const { shown, showChange } = useShownBehaviorChange({
+    files: canShowDiffs ? files : [],
+    onShowInDiff,
+    ...(pair || !onOpenFile ? {} : { onOpenFile })
+  })
   const readSource = useCallback<BehaviorSourceReader>(
     (passage) => readTurnSource(turn, passage),
     [turn]
   )
-  /** The file whose diff holds a passage; a renamed file's old lines are under its new name. */
-  const diffOf = (passage: BehaviorPassage): string | undefined =>
-    files.find(
-      ({ path, oldPath }) => passage.path === ((passage.side === 'before' && oldPath) || path)
-    )?.path
-  const showChange = (change: BehaviorChange): void => {
-    const passages = passagesOf(change)
-    const inDiff = canShowDiffs ? passages.find((passage) => diffOf(passage)) : undefined
-    const path = inDiff && diffOf(inDiff)
-    const passage = inDiff ?? passages[0]
-    if (!passage) {
-      return
-    }
-    if (path) {
-      setShown({ id: change.id, passage, inDiff: true })
-      onShowInDiff({
-        path,
-        passages: passages.filter((one) => diffOf(one) === path),
-        onMissing: () =>
-          setShown((now) => (now?.id === change.id ? { ...now, inDiff: false } : now))
-      })
-    } else if (pair) {
-      setShown({ id: change.id, passage, inDiff: false })
-    } else {
-      onOpenFile?.(passage.path, passage.line)
-    }
-  }
   return (
     <>
       <BehaviorReviewPanel
@@ -153,18 +122,14 @@ export function TurnBehaviorReview({
         notes={notesFor(body, review)}
         {...(pair || onOpenFile ? { onShowChange: showChange } : {})}
         {...(onOpenFile ? { onOpenTest: ({ path }) => onOpenFile(path) } : {})}
-        isReverted={(change) => isReverted(passagesOf(change).filter((one) => diffOf(one)))}
+        isReverted={(change) =>
+          isReverted(passagesOf(change).filter((one) => fileHolding(files, one)))
+        }
         shownId={shown?.id ?? null}
         excerpt={shown && !shown.inDiff ? { passage: shown.passage, read: readSource } : null}
         {...(className === undefined ? {} : { className })}
       />
-      <p aria-live="polite" className="sr-only">
-        {shown &&
-          translate('components.behaviorReview.panel.showing', 'Showing {{path}}, line {{line}}', {
-            path: shown.passage.path,
-            line: shown.passage.line
-          })}
-      </p>
+      <ShownPassageAnnouncement passage={shown?.passage} />
     </>
   )
 }

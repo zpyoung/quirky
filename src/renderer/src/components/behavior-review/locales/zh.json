@@ -108,6 +108,8 @@
         "analyzerOutdated": "请更新 Code Intelligence 以查看行为变更。",
         "versionsGone": "没有可比较的快照，因此无法显示行为变更。",
         "noVersions": "此文件夹没有更改前后的快照，因此无法显示行为变更。",
+        "notFetched": "这些提交尚未在此仓库中。请先获取它们，再查看行为变更。",
+        "noCommonBase": "两个版本没有共同历史，因此无法显示行为变更。",
         "remote": "无法显示位于其他电脑上的文件的行为变更。",
         "tooLarge": "此工作区过大，无法比较行为。",
         "failed": "无法比较行为。"
@@ -122,6 +124,18 @@
         "attribution": "这是本轮期间的更改，并不表明每项更改由谁做出。",
         "namedOnly": "仅包含编辑工具指明的文件，并不表明每项更改由谁做出。",
         "someReverted": "本轮的部分更改已被还原。"
+      },
+      "review": {
+        "toggle": "行为",
+        "close": "关闭行为变更",
+        "previous": "上一项更改",
+        "next": "下一项更改",
+        "moved": "分支此后已发生变化。此处内容针对的是此差异中的版本。",
+        "openLatest": "打开最新更改",
+        "earlier": "先前的比较",
+        "outdated": "已过期。它比较的是 {{base}} 和 {{head}}，此审查已不再显示这些版本。",
+        "waiting": "正在等待响应",
+        "committedOnly": "不包含未提交的更改。"
       }
     }
   }

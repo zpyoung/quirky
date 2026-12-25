@@ -12,16 +12,18 @@ export type BehaviorReviewAsk = {
 }
 
 /** Reads one comparison from its host; null when the answer is about other versions. */
-export type BehaviorReviewReader = (ask: BehaviorReviewAsk) => Promise<BehaviorReviewState | null>
+export type BehaviorReviewReader<State extends BehaviorReviewState = BehaviorReviewState> = (
+  ask: BehaviorReviewAsk
+) => Promise<State | null>
 
 /**
  * Reads a comparison until it settles, and again after a lost connection. Once the returned function
  * was called, a reply that was still on its way tells nobody.
  */
-export function followBehaviorReview(
-  read: BehaviorReviewReader,
+export function followBehaviorReview<State extends BehaviorReviewState>(
+  read: BehaviorReviewReader<State>,
   { start, retry }: BehaviorReviewAsk,
-  tell: (state: BehaviorReviewState) => void
+  tell: (state: State) => void
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined

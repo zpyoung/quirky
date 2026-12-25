@@ -108,6 +108,8 @@
         "analyzerOutdated": "Actualiza Code Intelligence para ver los cambios de comportamiento.",
         "versionsGone": "No se pueden mostrar los cambios de comportamiento porque no hay capturas para comparar.",
         "noVersions": "No se pueden mostrar los cambios de comportamiento porque esta carpeta no se capturó antes y después.",
+        "notFetched": "Estos commits aún no están en este repositorio. Haz fetch para ver los cambios de comportamiento.",
+        "noCommonBase": "No se pueden mostrar los cambios de comportamiento porque las dos versiones no comparten historial.",
         "remote": "No se pueden mostrar los cambios de comportamiento de archivos que están en otro ordenador.",
         "tooLarge": "Este espacio de trabajo es demasiado grande para comparar el comportamiento.",
         "failed": "No se pudo comparar el comportamiento."
@@ -122,6 +124,18 @@
         "attribution": "Esto es lo que cambió durante el turno. No indica quién hizo cada cambio.",
         "namedOnly": "Solo se incluyen los archivos nombrados por las herramientas de edición. No indica quién hizo cada cambio.",
         "someReverted": "Se revirtieron algunos cambios de este turno."
+      },
+      "review": {
+        "toggle": "Comportamiento",
+        "close": "Cerrar los cambios de comportamiento",
+        "previous": "Cambio anterior",
+        "next": "Cambio siguiente",
+        "moved": "La rama ha cambiado desde entonces. Esto trata de las versiones de este diff.",
+        "openLatest": "Abrir los cambios más recientes",
+        "earlier": "Comparación anterior",
+        "outdated": "Desactualizada. Comparó {{base}} con {{head}}, que esta revisión ya no muestra.",
+        "waiting": "Esperando una respuesta",
+        "committedOnly": "Los cambios sin confirmar no están incluidos."
       }
     }
   }

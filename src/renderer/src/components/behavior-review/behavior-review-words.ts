@@ -199,6 +199,16 @@ export function behaviorUnavailableWords(reason: BehaviorReviewUnavailable): str
         'components.behaviorReview.unavailable.noVersions',
         'Behavioral changes can’t be shown because this folder wasn’t captured both before and after.'
       )
+    case 'not-fetched':
+      return translate(
+        'components.behaviorReview.unavailable.notFetched',
+        'These commits aren’t in this repository yet. Fetch them to see behavioral changes.'
+      )
+    case 'no-common-base':
+      return translate(
+        'components.behaviorReview.unavailable.noCommonBase',
+        'Behavioral changes can’t be shown because the two versions share no history.'
+      )
     case 'remote':
       return translate(
         'components.behaviorReview.unavailable.remote',

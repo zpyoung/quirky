@@ -9,17 +9,17 @@ import {
  * Follows a comparison on its host. `key` names the versions on screen: an answer that comes back
  * for another key is dropped, and null asks nothing.
  */
-export function useBehaviorReview({
+export function useBehaviorReview<State extends BehaviorReviewState>({
   key,
   read,
   automatic
 }: {
   key: string | null
-  read: BehaviorReviewReader
+  read: BehaviorReviewReader<State>
   /** Whether to have the host compare without being asked. */
   automatic: boolean
-}): { state: BehaviorReviewState | null; check: () => void } {
-  const [answer, setAnswer] = useState<{ key: string; state: BehaviorReviewState } | null>(null)
+}): { state: State | null; check: () => void } {
+  const [answer, setAnswer] = useState<{ key: string; state: State } | null>(null)
   const [asked, setAsked] = useState<{ key: string | null; times: number }>({ key: null, times: 0 })
   const wanted = key !== null && asked.key === key
   const start = automatic || wanted
