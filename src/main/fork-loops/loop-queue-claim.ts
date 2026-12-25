@@ -25,8 +25,9 @@ export function claimQueueItem(
       store.setQueueItemState(loopId, item.id, 'pending')
     }
   }
-  if (chosen) {
-    store.setQueueItemState(loopId, chosen.id, 'in-flight')
+  if (!chosen) {
+    return null
   }
-  return chosen
+  store.setQueueItemState(loopId, chosen.id, 'in-flight')
+  return store.listQueue(loopId).find((item) => item.id === chosen.id) ?? null
 }

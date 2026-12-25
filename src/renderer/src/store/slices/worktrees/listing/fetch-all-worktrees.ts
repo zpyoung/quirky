@@ -21,6 +21,7 @@ import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
 import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { registeredWorktreeIds } from '../../../../../../shared/worktree/registered-worktree-ids'
 
 export function createFetchAllWorktrees(
   set: WorktreeSliceSet,
@@ -200,8 +201,8 @@ export function createFetchAllWorktrees(
       if (!result.authoritative) {
         continue
       }
-      for (const w of result.worktrees) {
-        validIds.add(w.id)
+      for (const id of registeredWorktreeIds(result)) {
+        validIds.add(id)
       }
     }
     const folderRepoIds = new Set(

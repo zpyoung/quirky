@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import {
+  AdaptiveLoopConfigSchema,
+  ObjectiveRevisionSchema,
+  type ObjectiveRevision
+} from '../../shared/fork-loops/adaptive-objective'
+import {
   CheckOutcomeSchema,
   DiffStatsSchema,
   EvaluatorVerdictSchema,
@@ -28,11 +33,17 @@ import {
   ScopedSqliteDatabase,
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
+import {
+  encodeAdaptivePauseReason,
+  encodePauseReason,
+  LOOP_SCHEMA_V2_SQL,
+  OBJECTIVE_READ_COLUMNS
+} from './loop-objective-schema'
 
-export const LOOP_DATABASE_SCHEMA_VERSION = 1
+export const LOOP_DATABASE_SCHEMA_VERSION = 2
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
-const LOOP_SCHEMA_V1_SQL = `
+export const LOOP_SCHEMA_V1_SQL = `
 CREATE TABLE loops (
   id TEXT PRIMARY KEY,
   worktree_id TEXT NOT NULL,
@@ -114,7 +125,7 @@ export class LoopDatabase {
       subdirectory: 'fork-loops',
       filename: 'loops.db',
       schemaVersion: LOOP_DATABASE_SCHEMA_VERSION,
-      migrations: [LOOP_SCHEMA_V1_SQL],
+      migrations: [LOOP_SCHEMA_V1_SQL, LOOP_SCHEMA_V2_SQL],
       busyTimeoutMs: LOOP_DATABASE_BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Loop persistence requires a profile storage directory',
       readOnlyMessage: 'Loop database schema is newer than this build; database is read-only'
@@ -176,6 +187,10 @@ export type StoredLoop = {
   createdAt: number
   updatedAt: number
   endedAt: number | null
+  /** The host's numbering of `config.adaptive`; null on a Standard loop. */
+  objective: ObjectiveRevision | null
+  /** The last iteration whose protected-path hits a person resumed past. */
+  reviewedHitsThrough: number
 }
 
 export type LoopInsert = Pick<
@@ -191,9 +206,11 @@ export type LoopInsert = Pick<
   | 'config'
   | 'state'
 > &
-  Partial<Omit<StoredLoop, 'createdAt' | 'updatedAt' | 'endedAt'>>
+  Partial<
+    Omit<StoredLoop, 'createdAt' | 'updatedAt' | 'endedAt' | 'objective' | 'reviewedHitsThrough'>
+  >
 
-export type LoopPatch = Partial<Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt'>>
+export type LoopPatch = Partial<Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective'>>
 
 export type StoredIteration = {
   loopId: string
@@ -214,13 +231,14 @@ export type StoredIteration = {
   protectedPathHits: string[]
   checkpointCommit: string | null
   error: string | null
+  queueClaim: string | null
 }
 
 export type IterationInsert = Pick<StoredIteration, 'n' | 'attempt' | 'promptSent' | 'startedAt'> &
   Partial<Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'promptSent' | 'startedAt'>>
 
 export type IterationPatch = Partial<
-  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt'>
+  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt' | 'queueClaim'>
 >
 
 export type QueueItem = {
@@ -229,6 +247,7 @@ export type QueueItem = {
   position: number
   body: string
   state: QueueItemState
+  claim: number
 }
 
 export type SteerNote = {
@@ -263,6 +282,7 @@ const LoopRowSchema = z.object({
   config_json: z.string(),
   state: LoopStateSchema,
   pause_reason: PauseReasonSchema.nullable(),
+  adaptive_pause_reason: PauseReasonSchema.nullable(),
   pause_detail: z.string().nullable(),
   tab_id: z.string().nullable(),
   pane_key: z.string().nullable(),
@@ -275,7 +295,11 @@ const LoopRowSchema = z.object({
   next_iteration_at: z.number().nullable(),
   created_at: z.number(),
   updated_at: z.number(),
-  ended_at: z.number().nullable()
+  ended_at: z.number().nullable(),
+  objective_revision: z.number().nullable(),
+  reviewed_hits_through: z.number(),
+  adaptive_json: z.string().nullable(),
+  since_json: z.string().nullable()
 })
 
 const IterationRowSchema = z.object({
@@ -296,7 +320,8 @@ const IterationRowSchema = z.object({
   tree_after: z.string().nullable(),
   protected_path_hits_json: z.string().nullable(),
   checkpoint_commit: z.string().nullable(),
-  error: z.string().nullable()
+  error: z.string().nullable(),
+  queue_claim: z.string().nullable()
 })
 
 const QueueRowSchema = z.object({
@@ -304,7 +329,8 @@ const QueueRowSchema = z.object({
   id: z.string(),
   position: z.number(),
   body: z.string(),
-  state: z.enum(['pending', 'in-flight', 'done'])
+  state: z.enum(['pending', 'in-flight', 'done']),
+  claim: z.number()
 })
 
 const SteerNoteRowSchema = z.object({
@@ -318,13 +344,14 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at`
+  created_at, updated_at, ended_at, adaptive_pause_reason`
+export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
-  protected_path_hits_json, checkpoint_commit, error`
+  protected_path_hits_json, checkpoint_commit, error, queue_claim`
 
-export const QUEUE_COLUMNS = 'loop_id, id, position, body, state'
+export const QUEUE_COLUMNS = 'loop_id, id, position, body, state, claim'
 export const STEER_NOTE_COLUMNS = 'loop_id, id, body, created_at, consumed_by_iteration'
 
 export function nullableJson(value: unknown): string | null {
@@ -350,6 +377,11 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
+/** The config without its objective, which `objective_revisions` owns. */
+export function encodeConfig({ adaptive: _adaptive, ...config }: LoopConfig): string {
+  return JSON.stringify(config)
+}
+
 export function patchAssignments(patch: LoopPatch): [string, Database.BindValue][] {
   const out: [string, Database.BindValue][] = []
   assign(out, 'worktree_id', patch.worktreeId, identity)
@@ -360,9 +392,10 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'agent', patch.agent, identity)
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
-  assign(out, 'config_json', patch.config, (value) => JSON.stringify(value))
+  assign(out, 'config_json', patch.config, encodeConfig)
   assign(out, 'state', patch.state, identity)
-  assign(out, 'pause_reason', patch.pauseReason, identity)
+  assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
+  assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
   assign(out, 'pause_detail', patch.pauseDetail, identity)
   assign(out, 'tab_id', patch.tabId, identity)
   assign(out, 'pane_key', patch.paneKey, identity)
@@ -374,6 +407,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'skipped_ticks', patch.skippedTicks, identity)
   assign(out, 'next_iteration_at', patch.nextIterationAt, identity)
   assign(out, 'ended_at', patch.endedAt, identity)
+  assign(out, 'reviewed_hits_through', patch.reviewedHitsThrough, identity)
   return out
 }
 
@@ -398,6 +432,9 @@ export function toStoredLoop(raw: unknown): StoredLoop {
   if (!isTuiAgent(row.agent)) {
     throw new Error(`Loop ${row.id} has unknown agent "${row.agent}"`)
   }
+  const config = parseJson(LoopConfigSchema, row.config_json)
+  const adaptive =
+    row.adaptive_json === null ? null : parseJson(AdaptiveLoopConfigSchema, row.adaptive_json)
   return {
     id: row.id,
     worktreeId: row.worktree_id,
@@ -411,9 +448,9 @@ export function toStoredLoop(raw: unknown): StoredLoop {
         ? null
         : parseJson(LoopLaunchOverridesSchema, row.launch_overrides_json),
     preset: row.preset,
-    config: parseJson(LoopConfigSchema, row.config_json),
+    config: adaptive ? { ...config, adaptive } : config,
     state: row.state,
-    pauseReason: row.pause_reason,
+    pauseReason: row.adaptive_pause_reason ?? row.pause_reason,
     pauseDetail: row.pause_detail,
     tabId: row.tab_id,
     paneKey: row.pane_key,
@@ -426,7 +463,15 @@ export function toStoredLoop(raw: unknown): StoredLoop {
     nextIterationAt: row.next_iteration_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    endedAt: row.ended_at
+    endedAt: row.ended_at,
+    objective:
+      row.objective_revision === null || row.since_json === null
+        ? null
+        : ObjectiveRevisionSchema.parse({
+            revision: row.objective_revision,
+            since: JSON.parse(row.since_json)
+          }),
+    reviewedHitsThrough: row.reviewed_hits_through
   }
 }
 
@@ -455,7 +500,8 @@ export function toStoredIteration(raw: unknown): StoredIteration {
         ? []
         : parseJson(z.array(z.string()), row.protected_path_hits_json),
     checkpointCommit: row.checkpoint_commit,
-    error: row.error
+    error: row.error,
+    queueClaim: row.queue_claim
   }
 }
 
@@ -466,7 +512,8 @@ export function toQueueItem(raw: unknown): QueueItem {
     id: row.id,
     position: row.position,
     body: row.body,
-    state: row.state
+    state: row.state,
+    claim: row.claim
   }
 }
 

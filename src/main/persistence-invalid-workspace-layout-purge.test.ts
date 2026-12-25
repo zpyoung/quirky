@@ -34,6 +34,7 @@ vi.mock('electron', () => ({
 const REPO = 'repo-a'
 const KEPT = `${REPO}::/work/kept`
 const DELETED = `${REPO}::/work/deleted`
+const UNPLUGGED = `${REPO}::/Volumes/X/app`
 const SSH_REPO = 'ssh-repo'
 const SSH_WORKTREE = `${SSH_REPO}::/home/me/app`
 const SSH_HOST = 'ssh:target-1'
@@ -173,6 +174,45 @@ describe('main drops the layout of workspaces the catalog no longer validates', 
       // Other repos have no listing in this catalog, so they are untouched.
       expect(storedKeys(store)).toEqual([KEPT, 'other-repo::/x'].sort())
       expect(events).toContainEqual(expect.objectContaining({ type: 'removed', key: DELETED }))
+    })
+
+    it('keeps a workspace on an unplugged drive until Git no longer registers it', () => {
+      const slept = {
+        paneKey: 'tab-1:leaf-1',
+        tabId: 'tab-1',
+        worktreeId: UNPLUGGED,
+        agent: 'codex' as const,
+        providerSession: { key: 'session_id' as const, id: 'sess-1' },
+        prompt: 'finish the task',
+        state: 'waiting' as const,
+        capturedAt: 1,
+        updatedAt: 1,
+        origin: 'worktree-sleep' as const
+      }
+      writeDataFile({
+        schemaVersion: 1,
+        repos: [makeRepo({ id: REPO, path: '/work/kept' })],
+        worktreeMeta: {},
+        workspaceSession: {
+          ...sessionWith(KEPT, UNPLUGGED, DELETED),
+          sleepingAgentSessionsByPaneKey: { [slept.paneKey]: slept }
+        }
+      })
+      const store = createStore()
+
+      dropWorkspacesTheListingInvalidates(
+        store,
+        listing([KEPT], { unmountedWorktreeIds: [UNPLUGGED] })
+      )
+
+      expect(storedKeys(store)).toEqual([KEPT, UNPLUGGED].sort())
+      expect(
+        store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[slept.paneKey]
+      ).toMatchObject({ worktreeId: UNPLUGGED, providerSession: slept.providerSession })
+
+      dropWorkspacesTheListingInvalidates(store, listing([KEPT]))
+
+      expect(storedKeys(store)).toEqual([KEPT])
     })
 
     it('keeps every workspace after a scan that could not prove deletion', () => {

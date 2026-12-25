@@ -1,0 +1,67 @@
+import type { PauseReason } from '../../shared/fork-loops/loop-types'
+
+/**
+ * Version 2 keeps objectives out of `config_json` and new pause reasons out of `pause_reason`: an
+ * older build parses both strictly, and one unknown value would stop it listing any loop at all.
+ */
+export const LOOP_SCHEMA_V2_SQL = `
+ALTER TABLE loops ADD COLUMN objective_revision INTEGER;
+ALTER TABLE loops ADD COLUMN adaptive_pause_reason TEXT;
+ALTER TABLE loops ADD COLUMN reviewed_hits_through INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE iterations ADD COLUMN queue_claim TEXT;
+ALTER TABLE queue_items ADD COLUMN claim INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE objective_revisions (
+  loop_id TEXT NOT NULL REFERENCES loops(id),
+  revision INTEGER NOT NULL,
+  adaptive_json TEXT NOT NULL,
+  since_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (loop_id, revision)
+);
+
+CREATE TABLE observations (
+  loop_id TEXT NOT NULL REFERENCES loops(id),
+  seq INTEGER NOT NULL,
+  round INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  iteration_n INTEGER,
+  iteration_attempt INTEGER,
+  scope TEXT NOT NULL,
+  objective_revision INTEGER NOT NULL,
+  signal_id TEXT NOT NULL,
+  source_json TEXT NOT NULL,
+  input TEXT,
+  value_json TEXT NOT NULL,
+  reliability TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  output_tail TEXT,
+  PRIMARY KEY (loop_id, seq)
+);
+
+CREATE TABLE objective_decisions (
+  loop_id TEXT NOT NULL REFERENCES loops(id),
+  seq INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  explanation_json TEXT NOT NULL,
+  basis_json TEXT NOT NULL,
+  PRIMARY KEY (loop_id, seq)
+);
+`
+
+export const OBJECTIVE_READ_COLUMNS = `objective_revision, reviewed_hits_through,
+  (SELECT adaptive_json FROM objective_revisions AS r
+    WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS adaptive_json,
+  (SELECT since_json FROM objective_revisions AS r
+    WHERE r.loop_id = loops.id AND r.revision = loops.objective_revision) AS since_json`
+
+const ADAPTIVE_PAUSE_REASON: PauseReason = 'measurement-unavailable'
+
+/** What `pause_reason` holds: a reason every build knows, the nearest one for an adaptive pause. */
+export function encodePauseReason(reason: PauseReason | null): PauseReason | null {
+  return reason === ADAPTIVE_PAUSE_REASON ? 'unverifiable' : reason
+}
+
+export function encodeAdaptivePauseReason(reason: PauseReason | null): PauseReason | null {
+  return reason === ADAPTIVE_PAUSE_REASON ? reason : null
+}

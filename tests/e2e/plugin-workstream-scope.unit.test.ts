@@ -835,9 +835,13 @@ describe('host-confirmed workstream reads', () => {
         send: async (params) => responseSchema.parse(await call('requests.send', params))
       }
     })
+    const library = new DefinitionLibrary(db, { persistFiles: false })
+    for (const repoKey of ['service-repo', 'web-repo']) {
+      library.testCommands.save(owner, repoKey, { command: 'pnpm test', cwd: null }, Date.now())
+    }
     const engine = new PipelineEngine({
       runs: new PipelineRunStore(db),
-      library: new DefinitionLibrary(db, { persistFiles: false }),
+      library,
       scope,
       gates: {
         supportsScopeReads: true,
