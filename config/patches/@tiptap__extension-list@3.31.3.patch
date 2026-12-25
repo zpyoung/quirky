@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee229fcdc0 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..50bbe8a2f54ddefad922e8142154f954060a1e52 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -26,43 +26,160 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
-@@ -897,6 +898,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -754,11 +755,6 @@ const ListKeymap = _tiptap_core.Extension.create({
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -805,10 +801,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -822,7 +837,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -830,29 +845,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -897,6 +922,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -920,7 +941,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -920,7 +980,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1076,7 +1097,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1076,7 +1136,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -72,7 +189,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1110,7 +1132,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1110,7 +1171,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -83,7 +200,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..fa973ffc49e9e85cc9e364479f37ecee
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c4fe757c6 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..824c36bf395ee8e9e7106b04da0832ac4e622210 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -110,43 +227,160 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
-@@ -885,6 +886,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -742,11 +743,6 @@ const ListKeymap = Extension.create({
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -793,10 +789,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -810,7 +825,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -818,29 +833,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -885,6 +910,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -908,7 +929,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -908,7 +968,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1064,7 +1085,8 @@ const OrderedList = Node.create({
+@@ -1064,7 +1124,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -156,7 +390,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1098,7 +1120,8 @@ const OrderedList = Node.create({
+@@ -1098,7 +1159,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -167,7 +401,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..362f47cb5bb98bf097ff6e01675b288c
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/item/index.cjs b/dist/item/index.cjs
-index 4d65c663f87541a808836c1f0fa7de705767c802..9c6602a430f7ccb64c55706eba902fa549fb439f 100644
+index 4d65c663f87541a808836c1f0fa7de705767c802..d243bfb3f4bf24ecc131037d3ef348376d8d4b6a 100644
 --- a/dist/item/index.cjs
 +++ b/dist/item/index.cjs
 @@ -285,7 +285,9 @@ const ListItem = _tiptap_core.Node.create({
@@ -182,7 +416,7 @@ index 4d65c663f87541a808836c1f0fa7de705767c802..9c6602a430f7ccb64c55706eba902fa5
  			}
  			return "- ";
 diff --git a/dist/item/index.js b/dist/item/index.js
-index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a78f948824 100644
+index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..f50a012dc906ab29e2c2407228d322caba0a53ba 100644
 --- a/dist/item/index.js
 +++ b/dist/item/index.js
 @@ -284,7 +284,9 @@ const ListItem = Node.create({
@@ -197,7 +431,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a7
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3bcb37227a 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..9997991a277abba02aa670302446e9c6f6c3d700 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -224,43 +458,160 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
-@@ -839,6 +840,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -696,11 +697,6 @@ const ListKeymap = _tiptap_core.Extension.create({
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -747,10 +743,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -764,7 +779,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -772,29 +787,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -839,6 +864,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -862,7 +883,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -862,7 +922,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1018,7 +1039,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1018,7 +1078,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -270,7 +621,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1052,7 +1074,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -1052,7 +1113,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -281,7 +632,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c7fb81d7c0ba97f4729556373401ce3b
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddbc5033752 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c32fed96865a893485ca124662eac4ca5ce6f770 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -308,43 +659,160 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
-@@ -838,6 +839,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -695,11 +696,6 @@ const ListKeymap = Extension.create({
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -746,10 +742,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -763,7 +778,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -771,29 +786,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -838,6 +863,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -861,7 +882,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -861,7 +921,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -1017,7 +1038,8 @@ const OrderedList = Node.create({
+@@ -1017,7 +1077,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -354,7 +822,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -1051,7 +1073,8 @@ const OrderedList = Node.create({
+@@ -1051,7 +1112,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -365,7 +833,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..04b37cf709e156eef1188d3a2a927ddb
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e0bcba91f 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..8fd814be08a4978fc31440cec4087b5b5d59ed1e 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -381,43 +849,160 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -333,6 +332,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -190,11 +189,6 @@ function getListMarker(type, index, separator = ". ") {
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -241,10 +235,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -258,7 +271,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -266,29 +279,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -333,6 +356,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -356,7 +375,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -356,7 +414,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -512,7 +531,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -512,7 +570,8 @@ const OrderedList = _tiptap_core.Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -427,7 +1012,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -546,7 +566,8 @@ const OrderedList = _tiptap_core.Node.create({
+@@ -546,7 +605,8 @@ const OrderedList = _tiptap_core.Node.create({
  			return {
  				type: "list",
  				ordered: true,
@@ -438,7 +1023,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..3ade688989d56c9906a6c8add381974e
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d1cfd965a 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..0396ad86c0cc0dc24bd5a133c63c0cea11e78f6f 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -454,43 +1039,160 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
-@@ -332,6 +331,26 @@ function parsePlainTextOrderedListPaste(text) {
+@@ -189,11 +188,6 @@ function getListMarker(type, index, separator = ". ") {
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
+ /**
+-* Matches any line that starts with whitespace (indented content).
+-* Used to identify continuation content that belongs to a list item.
+-*/
+-const INDENTED_LINE_REGEX = /^\s/;
+-/**
+ * This are blocks that can interrupt a paragraph, so a line starting with one of
+ * them can never be lazy continuation text of a list item
+ */
+@@ -240,10 +234,29 @@ function splitItemContent(contentLines) {
+ 		blockLines
+ 	};
+ }
++/** Quirky patch: width of the leading whitespace, with tabs at 4-column stops. */
++function indentColumns(text) {
++	let column = 0;
++	for (const char of text) {
++		if (char === "\t") column += 4 - column % 4;
++		else if (/\s/.test(char)) column += 1;
++		else break;
++	}
++	return column;
++}
++/** Quirky patch: removes up to `columns` of leading whitespace, keeping the rest of a tab it cuts as spaces. */
++function dedentColumns(line, columns) {
++	let column = 0;
++	let index = 0;
++	while (column < columns && /\s/.test(line.charAt(index))) {
++		column += line[index] === "\t" ? 4 - column % 4 : 1;
++		index += 1;
++	}
++	return " ".repeat(Math.max(0, column - columns)) + line.slice(index);
++}
+ /**
+-* Collects all ordered list items from lines, parsing them into a flat array
+-* with indentation information. Stops collecting continuation content when
+-* encountering nested list items, allowing them to be processed separately.
++* Collects the ordered list items that share one list. Quirky patch: lines indented past an item's marker, numbered
++* ones included, stay in its content so the block lexer nests them under the right parent and leaves fences alone.
+ *
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+@@ -257,7 +270,7 @@ function collectOrderedListItems(lines) {
+ 		const match = line.match(ORDERED_LIST_ITEM_REGEX);
+ 		if (!match) break;
+ 		const [, indent, marker, _separator, content] = match;
+-		const indentLevel = indent.length;
++		const indentLevel = indentColumns(indent);
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
+@@ -265,29 +278,39 @@ function collectOrderedListItems(lines) {
+ 		let nextLineIndex = currentLineIndex + 1;
+ 		const itemLines = [line];
+ 		let sawBlankLine = false;
++		const markerEnd = indentLevel + marker.length + 1;
++		const contentColumn = indentColumns(line.replace(/\S+/, (text) => " ".repeat(text.length)));
++		let contentIndent = content.trim() === "" || contentColumn - markerEnd > 4 ? markerEnd + 1 : contentColumn;
++		let fence = null;
+ 		while (nextLineIndex < lines.length) {
+ 			const nextLine = lines[nextLineIndex];
+-			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
++			const nextIndent = indentColumns(nextLine);
++			const isOrderedItem = ORDERED_LIST_ITEM_REGEX.test(nextLine);
++			if (isOrderedItem && nextIndent <= indentLevel) break;
+ 			if (nextLine.trim() === "") {
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push("");
+ 				sawBlankLine = true;
+ 				nextLineIndex += 1;
+-			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+-				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++			} else if (nextIndent > indentLevel) {
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent)));
++				const text = nextLine.trimStart();
++				const fenceMarker = text.match(/^(?:`{3,}(?=[^`]*$)|~{3,})/)?.[0];
++				if (fence) {
++					if (fenceMarker?.startsWith(fence.marker) && text.trimEnd() === fenceMarker) fence = null;
++				} else if (fenceMarker) fence = { marker: fenceMarker, indent: nextIndent };
++				else if (isOrderedItem || PARAGRAPH_INTERRUPTERS.bulletItem.test(text)) contentIndent = Math.min(contentIndent, nextIndent);
+ 				nextLineIndex += 1;
+ 			} else {
+-				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine.trimStart())) break;
+ 				itemLines.push(nextLine);
+-				itemContentLines.push(nextLine);
++				itemContentLines.push(dedentColumns(nextLine, contentIndent));
+ 				nextLineIndex += 1;
+ 			}
+ 		}
+ 		listItems.push({
+-			indent: indentLevel,
++			indent: listItems[0]?.indent ?? indentLevel,
+ 			number: itemNumber,
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+@@ -332,6 +355,41 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
  /**
-+* Quirky patch: marker columns are counted without the delimiter, so trim() left later sibling tasks indented and
-+* parseIndentedBlocks cut into them. Dedent by the first task; a task one column deeper is a sibling, and other
-+* text at or within the first task's column stays nested under the task above.
++* Quirky patch: dedent by the first task so parseIndentedBlocks sees sibling tasks at column 0; a task one column
++* deeper is a sibling too. Lazy text stays nested under the task above; other blocks at the task column follow it.
 +*/
 +function dedentOrderedItemTaskBlock(blockLines) {
 +	const isTaskLine = (line) => /^\s*[-+*]\s+\[[ xX]\][^\S\r\n]/.test(line);
-+	const leadingWidth = (line) => line.length - line.trimStart().length;
 +	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
 +	if (firstIndex === -1 || !isTaskLine(blockLines[firstIndex])) return null;
-+	const firstIndent = leadingWidth(blockLines[firstIndex]);
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	let inTask = true;
++	let afterBlank = false;
 +	return blockLines.slice(firstIndex).map((line) => {
-+		if (line.trim() === "") return "";
-+		const indent = leadingWidth(line);
-+		const depth = indent - firstIndent;
-+		if (isTaskLine(line)) return depth === 1 ? line.trimStart() : line.slice(Math.min(indent, firstIndent));
-+		if (depth > 0) return depth === 1 ? ` ${line.slice(firstIndent)}` : line.slice(firstIndent);
-+		return indent > 0 ? `  ${line.trimStart()}` : line;
++		if (line.trim() === "") {
++			afterBlank = true;
++			return "";
++		}
++		const text = line.trimStart();
++		const depth = indentColumns(line) - firstIndent;
++		const isTask = isTaskLine(line);
++		if (isTask) inTask = true;
++		else if (depth <= 0 && (afterBlank || ORDERED_LIST_ITEM_REGEX.test(text) || interruptsLazyContinuation(text))) inTask = false;
++		afterBlank = false;
++		if (isTask && depth === 1) return text;
++		if (isTask || !inTask) return dedentColumns(line, firstIndent);
++		return depth > 1 ? dedentColumns(line, firstIndent) : `  ${text}`;
 +	}).join("\n").trimEnd();
++}
++/** Quirky patch: dedents by the first block line, unless a blank line and four columns make it indented code. */
++function dedentOrderedItemBlock(blockLines) {
++	const firstIndex = blockLines.findIndex((line) => line.trim() !== "");
++	if (firstIndex === -1) return "";
++	const firstIndent = indentColumns(blockLines[firstIndex]);
++	const columns = firstIndex > 0 && firstIndent >= 4 ? 0 : firstIndent;
++	return blockLines.slice(firstIndex).map((line) => dedentColumns(line, columns)).join("\n").trimEnd();
 +}
 +/**
  * Recursively builds a nested structure from a flat array of list items
  * based on their indentation levels. Creates proper markdown tokens with
  * nested lists where appropriate.
-@@ -355,7 +374,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -355,7 +413,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				raw: mainText,
  				tokens: lexer.inlineTokens(mainText)
  			});
 -			const additionalContent = blockLines.join("\n").trim();
-+			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? blockLines.join("\n").trim();
++			const additionalContent = dedentOrderedItemTaskBlock(blockLines) ?? dedentOrderedItemBlock(blockLines);
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
  				tokens.push(...blockTokens);
-@@ -511,7 +530,8 @@ const OrderedList = Node.create({
+@@ -511,7 +569,8 @@ const OrderedList = Node.create({
  	markdownTokenName: "list",
  	parseMarkdown: (token, helpers) => {
  		if (token.type !== "list" || !token.ordered) return [];
@@ -500,7 +1202,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..ae10dc002d02d87f3c7b4a5873022f4d
  		const typeValue = token.typeMarker;
  		const content = token.items ? parseListItems(token.items, helpers) : [];
  		const attrs = {};
-@@ -545,7 +565,8 @@ const OrderedList = Node.create({
+@@ -545,7 +604,8 @@ const OrderedList = Node.create({
  			return {
  				type: "list",
  				ordered: true,

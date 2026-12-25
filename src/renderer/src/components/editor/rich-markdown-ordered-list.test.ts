@@ -2,17 +2,30 @@
 import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from './raw-markdown-html'
+import { registerRichMarkdownBlockSource } from './rich-markdown-block-source'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
+import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 function openMarkdown(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
-  return new Editor({
+  const editor = new Editor({
     element: null,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
   })
+  registerRichMarkdownBlockSource(editor, codec, false)
+  return editor
+}
+
+function roundTrip(source: string): string {
+  const editor = openMarkdown(source)
+  try {
+    return editor.getMarkdown()
+  } finally {
+    editor.destroy()
+  }
 }
 
 function orderedListCount(editor: Editor): number {
@@ -39,12 +52,54 @@ describe('rich markdown ordered list markers', () => {
     ['1. one\nDr. Smith said.', 1],
     ['3. three\n4. four', 1],
     ['1. parent\n   1. child\n   2. child two\n2. sibling', 2],
-    ['1. [ ] task\n2. [x] done', 1]
+    ['1. [ ] task\n2. [x] done', 1],
+    ['1. a\n   - b\n     1. c\n   - d\n2. e', 2],
+    ['1. a\n   1. b\n   - c', 2],
+    ['1. run\n   ```md\n   1. first\n     detail\n   ```\n2. next', 1]
   ] as const)('round-trips numeric list %j unchanged', (source, lists) => {
     const editor = openMarkdown(source)
     try {
       expect(orderedListCount(editor)).toBe(lists)
       expect(editor.getMarkdown()).toBe(source)
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['10. a\n   - b\n     1. c\n   - d', '10. a\n    - b\n      1. c\n    - d'],
+    ['10. a\n   ```\n   1. code\n   ```', '10. a\n    ```\n    1. code\n    ```'],
+    ['1. a\n\t- b\n\t\t1. c\n\t- d', '1. a\n   - b\n     1. c\n   - d'],
+    ['1. a\n    - [ ] b\n    1. c', '1. a\n   - [ ] b\n   1. c'],
+    ['1. a\n  1. b\n2. c', '1. a\n   1. b\n2. c'],
+    [' 9. nine\n10. ten', '9. nine\n10. ten']
+  ])('keeps every line of %j under its own parent', (source, canonical) => {
+    expect(roundTrip(source)).toBe(canonical)
+  })
+
+  it('adds only the new sub-step when Enter splits a step nested in a bullet', () => {
+    const source =
+      '1. Prepare\n   - Pick a host\n     1. Ping it\n     2. Log in\n   - Pick a user\n2. Deploy'
+    const editor = openMarkdown(source)
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      let end = -1
+      editor.state.doc.descendants((node, position) => {
+        if (node.isText && node.text === 'Log in') {
+          end = position + node.nodeSize
+        }
+      })
+      expect(end).toBeGreaterThan(0)
+      editor.commands.setTextSelection(end)
+      expect(editor.commands.splitListItem('listItem')).toBe(true)
+      editor.view.dispatch(editor.state.tr.insertText('new item'))
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        source.replace('2. Log in', '2. Log in\n     3. new item')
+      )
     } finally {
       editor.destroy()
     }
