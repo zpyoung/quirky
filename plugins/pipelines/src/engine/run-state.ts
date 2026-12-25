@@ -1,3 +1,5 @@
+import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
+import type { ArtifactRef } from '../contracts/replay-records-v2'
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
   CastSelector,
@@ -42,6 +44,14 @@ export type StageSessionBinding = {
   startedAt: string
   endedAt: string | null
   outcome: string
+  /** Its attempt record; absent on sessions started before Pipelines kept one. */
+  attemptKey?: string
+}
+
+export type VerdictFinding = {
+  findingId: string
+  criterion: string | null
+  detail: ArtifactRef
 }
 
 export type StageVerdict = {
@@ -56,6 +66,9 @@ export type StageVerdict = {
   at: string
   /** Set when Quirky couldn't tell whether the reviewer is a different agent from the author. */
   independenceUnchecked?: boolean
+  /** Absent on verdicts recorded before Pipelines kept them. */
+  attempt?: number
+  findings?: VerdictFinding[]
 }
 
 /** Where a member's tests run and who chose them, or why no command could be chosen. */
@@ -88,6 +101,25 @@ export type MemberGateCheckResult = {
   round: number
   /** Which reviewer verdict a reviewer gate read; absent on other gates and older records. */
   reviewVerdictDigest?: string
+  /** The pull request a review-state check found. */
+  review?: ReviewIdentity
+  /** Host time spent on its commands, with and without waiting for the host. */
+  runnerMs?: number
+  elapsedMs?: number
+  /** The workspace around the check, read only while the project keeps replay content. */
+  observed?: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult }
+  at: string
+}
+
+/** What a member held when the stage was handed over. */
+export type StageOutputSnapshot = {
+  memberKey: string
+  hostId: string
+  workspaceId: string
+  attempt: number
+  round: number
+  head: string | null
+  changes: 'clean' | 'uncommitted' | null
   at: string
 }
 
@@ -126,10 +158,25 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  settledAt?: string
   /** What was written with the answer; absent when nothing was, and on older records. */
   reply?: string
   /** How many sessions the stage had when this was answered; absent on older records. */
   sessionsWhenSettled?: number
+}
+
+/** A decision request saved before it is sent, until its card is recorded or refused. */
+export type StageDecisionFiling = {
+  operationId: string
+  title: string
+  body: string
+  decision: {
+    correlationId: string
+    kind: StageDecisionKind
+    round: number | null
+    at: string
+    degradedReasons: string[]
+  }
 }
 
 export type CastOverride = {
@@ -160,8 +207,11 @@ export type StageRunState = {
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>
+  /** One per member and hand-over; absent on runs older than it. */
+  outputSnapshots?: StageOutputSnapshot[]
   handoffNote: string | null
   decisions: StageDecisionRecord[]
+  filing?: StageDecisionFiling | null
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
   skipReason: string | null

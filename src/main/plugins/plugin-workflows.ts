@@ -9,6 +9,7 @@ import {
   type WorkspaceSourceOwners
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
+import { runJobEffect } from './plugin-job-effects'
 import { PluginLiveResourceLeases } from './plugin-live-resource-leases'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
@@ -27,8 +28,8 @@ import { z } from 'zod'
 import { type Completion, workflowKey } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { jobClaim, operationDigest, type WorkflowIdentity } from './plugin-workflow-store'
-import { workflowIdentity } from './plugin-workflow-identity'
 import { PluginWorkflowClient } from './plugin-workflow-client'
+import { workflowIdentity } from './plugin-workflow-identity'
 import { PluginWorkstreamReads } from './plugin-workstream-reads'
 
 export type WorkflowPorts = {
@@ -416,7 +417,8 @@ export class PluginWorkflows {
           break
       }
       if (method === 'agents.start' || method === 'agents.message') {
-        if (!this.ports) {
+        const ports = this.ports
+        if (!ports) {
           throw new Error('unsupported_contract')
         }
         const { lease, ...payload } = args
@@ -426,17 +428,10 @@ export class PluginWorkflows {
           lease,
           digest: operationDigest(payload)
         }
-        const prior = await call('authorize', request)
-        if (prior) {
-          return prior
-        }
-        check()
         const prompt = z.string().parse(args.prompt)
-        const result =
-          method === 'agents.start'
-            ? await this.ports.start(project, workflowKey.parse(args.source), prompt, check)
-            : await this.ports.message(project, workflowKey.parse(args.session), prompt, check)
-        return call('complete', { ...request, result })
+        const target = workflowKey.parse(method === 'agents.start' ? args.source : args.session)
+        const perform = method === 'agents.start' ? ports.start : ports.message
+        return runJobEffect(call, request, check, () => perform(project, target, prompt, check))
       }
       return call(method, input)
     }

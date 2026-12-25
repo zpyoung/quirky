@@ -68,6 +68,13 @@ import {
 } from './workspace-operations'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
+import {
+  documentSchema,
+  jobSignalParams,
+  jobSignalResult,
+  jobWaitParams,
+  jobWaitResult
+} from './plugin-job-contract'
 import { z } from 'zod'
 import { jobCheckpoint, jobSchema, lease } from './plugin-job'
 import { workflowKey } from './workflow-key'
@@ -99,12 +106,6 @@ const session = z.strictObject({
   summary: z.string().max(8192).optional()
 })
 const page = { cursor: workflowKey.optional(), limit }
-const documentSchema = z
-  .record(z.string(), z.json())
-  .refine(
-    (value) => new TextEncoder().encode(JSON.stringify(value)).length <= 65536,
-    'payload_too_large'
-  )
 export const verifyRequest = z.strictObject({
   consumer: workflowKey,
   projectKey: projectScope,
@@ -385,6 +386,8 @@ export const workflowMethods = [
   ),
   method('jobs.checkpoint', 'jobs:own', true, jobCheckpoint, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
+  method('jobs.wait', 'jobs:own', true, jobWaitParams, jobWaitResult),
+  method('jobs.signal', 'jobs:own', true, jobSignalParams, jobSignalResult),
   method(
     'agents.completed',
     'agents:read',

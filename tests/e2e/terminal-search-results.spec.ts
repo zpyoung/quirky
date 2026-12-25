@@ -41,12 +41,38 @@ test('terminal search counts real matches and repeat find selects the query', as
   await input.press('Enter')
   await expect.poll(() => search.innerText()).not.toBe(initialCount)
   await quirkyPage.screenshot({ path: testInfo.outputPath('search-results.png') })
+
+  let current = Number(/([1-3])\/3/.exec(await search.innerText())?.[1])
+  const expectStep = async (offset: 1 | -1): Promise<void> => {
+    current = ((current - 1 + offset + 3) % 3) + 1
+    await expect(search).toContainText(`${current}/3`)
+  }
+  // A full lap backwards, so one step wraps from the first match to the last.
+  for (let step = 0; step < 3; step++) {
+    await input.press('Shift+Enter')
+    await expectStep(-1)
+  }
+  await input.press(`${modifier}+g`)
+  await expectStep(1)
+  await input.press(`${modifier}+Shift+g`)
+  await expectStep(-1)
+  await focusActiveTerminalInput(quirkyPage)
+  await quirkyPage.keyboard.press(`${modifier}+g`)
+  await expectStep(1)
+  await quirkyPage.keyboard.press(`${modifier}+Shift+g`)
+  await expectStep(-1)
+  // Enter continues from the match the shortcuts left selected.
+  await input.press('Enter')
+  await expectStep(1)
   await input.press('ArrowLeft')
   await quirkyPage.keyboard.press(`${modifier}+f`)
   await expect(input).toBeFocused()
   await expect
     .poll(() =>
-      input.evaluate((element) => ({ start: element.selectionStart, end: element.selectionEnd }))
+      input.evaluate((element: HTMLInputElement) => ({
+        start: element.selectionStart,
+        end: element.selectionEnd
+      }))
     )
     .toEqual({ start: 0, end: query.length })
   await quirkyPage.screenshot({ path: testInfo.outputPath('search-query-selected.png') })

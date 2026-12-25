@@ -1,6 +1,5 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
 import { LIVE_RESOURCE_READS } from '../../shared/plugins/live-resources'
-import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -23,6 +22,7 @@ import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
+import { refusesCallerProject } from './plugin-host-call-project-scope'
 import { startInvocationClock, type InvocationClock } from './plugin-invocation-clock'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
@@ -266,25 +266,15 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
-          if (message.method === 'projectAlerts.send' || message.method === 'botItems.execute') {
-            const schema = message.method === 'botItems.execute' ? botAction : projectAlert
-            const jobRequest = schema.safeParse(message.params)
-            const caller = invocation?.caller
-            if (
-              !jobRequest.success ||
-              caller?.kind !== 'job' ||
-              caller.subject !== jobRequest.data.lease.jobId ||
-              !caller.projectKeys.includes(jobRequest.data.projectKey)
-            ) {
-              sendToChild({
-                type: 'hostResult',
-                callId: message.callId,
-                ok: false,
-                errorCode: 'capability_denied',
-                error: 'scope_denied'
-              })
-              return
-            }
+          if (refusesCallerProject(message.method, message.params, invocation?.caller)) {
+            sendToChild({
+              type: 'hostResult',
+              callId: message.callId,
+              ok: false,
+              errorCode: 'capability_denied',
+              error: 'scope_denied'
+            })
+            return
           }
           const tiedToCommand =
             /^(?:sourceSnapshots|fileReferences|languageNavigation)\./.test(message.method) ||
@@ -338,6 +328,7 @@ export async function startPluginWorker(
                   'records.get',
                   'records.commit',
                   'jobs.enqueue',
+                  'jobs.signal',
                   'liveResources.changed',
                   'projects.catalog',
                   'profile.directory'

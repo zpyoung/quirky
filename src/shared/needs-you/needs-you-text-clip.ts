@@ -5,14 +5,14 @@ function notShownLine(omitted: number): string {
 }
 
 /**
- * Fits `text` in `AVATAR_ORIGINAL_TEXT_MAX` characters. Text that doesn't fit ends, at a line break
+ * Fits `text` in `max` characters. Text that doesn't fit ends, at a line break
  * when one is near, with a line saying how much is missing, so nobody answers words they never saw.
  */
-export function clippedForNeedsYou(text: string): string {
-  if (text.length <= AVATAR_ORIGINAL_TEXT_MAX) {
+export function clippedForNeedsYou(text: string, max = AVATAR_ORIGINAL_TEXT_MAX): string {
+  if (text.length <= max) {
     return text
   }
-  const room = AVATAR_ORIGINAL_TEXT_MAX - notShownLine(text.length).length
+  const room = max - notShownLine(text.length).length
   const lineEnd = text.lastIndexOf('\n', room)
   const kept = text.slice(0, lineEnd > room - 400 ? lineEnd : room).trimEnd()
   return kept + notShownLine(text.length - kept.length)

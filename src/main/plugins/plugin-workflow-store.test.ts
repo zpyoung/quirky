@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { jobSchema } from '../../shared/plugins/plugin-workflows'
+import SqliteDatabase from '../sqlite/sync-database'
 import {
   PluginWorkflowStore,
   jobClaim,
@@ -174,4 +175,113 @@ it('migrates records once, refuses a changed checksum and checks the whole plugi
   } finally {
     db.close()
   }
+})
+
+function startedJob(db: PluginWorkflowStore, owner: WorkflowIdentity) {
+  db.run(owner, 'jobs.enqueue', {
+    handler: 'review',
+    version: 1,
+    dueAt: 1,
+    operationId: 'job',
+    checkpoint: null
+  })
+  return jobClaim.parse(db.run(owner, 'claim', {}))!.lease
+}
+const agentStart = (operationId: string) => ({
+  kind: 'agents.start',
+  operationId,
+  digest: operationDigest(operationId)
+})
+
+it('keeps the result of an effect that outlived its lease, without letting the old job move on', () => {
+  let now = 1000
+  const db = new PluginWorkflowStore(':memory:', 1024, () => now)
+  try {
+    const owner = identity()
+    const lease = startedJob(db, owner)
+    const start = { ...agentStart('review'), lease }
+    expect(db.run(owner, 'authorize', start)).toBeNull()
+    now += 60_001
+    db.run(owner, 'complete', { ...start, result: { session: 'one' } })
+    expect(() => db.run(owner, 'jobs.verify', { lease })).toThrow('stale_lease')
+    expect(() => db.run(owner, 'authorize', start)).toThrow('stale_lease')
+    const next = jobClaim.parse(db.run(owner, 'claim', {}))!.lease
+    expect(db.run(owner, 'authorize', { ...start, lease: next })).toEqual({ session: 'one' })
+    expect(() =>
+      db.run(owner, 'authorize', { ...start, lease: next, digest: operationDigest('changed') })
+    ).toThrow('revision_conflict')
+  } finally {
+    db.close()
+  }
+})
+
+it('runs a proven-unstarted effect again, and counts only the others against the launch limit', () => {
+  const db = new PluginWorkflowStore(':memory:')
+  try {
+    const owner = identity()
+    const lease = startedJob(db, owner)
+    const first = { ...agentStart('first'), lease }
+    const second = { ...agentStart('second'), lease }
+    expect(db.run(owner, 'authorize', first)).toBeNull()
+    db.run(owner, 'fail', first)
+    expect(db.run(owner, 'authorize', second)).toBeNull()
+    expect(() => db.run(owner, 'authorize', first)).toThrow('quota_exceeded')
+    db.run(owner, 'fail', second)
+    expect(db.run(owner, 'authorize', first)).toBeNull()
+    // Running again reopens the receipt, so a second lost answer is not a third run.
+    expect(() => db.run(owner, 'authorize', first)).toThrow('outcome_unknown')
+  } finally {
+    db.close()
+  }
+})
+
+it('records nothing for a revoked plugin, so its unresolved effect stays unknown', () => {
+  const db = new PluginWorkflowStore(':memory:')
+  try {
+    const owner = identity()
+    const start = { ...agentStart('review'), lease: startedJob(db, owner) }
+    expect(db.run(owner, 'authorize', start)).toBeNull()
+    Atomics.store(owner.guard, 0, 0)
+    expect(() => db.run(owner, 'complete', { ...start, result: {} })).toThrow('stale_generation')
+    expect(() => db.run(owner, 'fail', start)).toThrow('stale_generation')
+    expect(() => db.run(owner, 'authorize', start)).toThrow('stale_generation')
+    Atomics.store(owner.guard, 0, 1)
+    expect(() => db.run(owner, 'authorize', start)).toThrow('outcome_unknown')
+  } finally {
+    db.close()
+  }
+})
+
+it('reads receipts written before identities, and honours a stricter stored policy', ({
+  onTestFinished
+}) => {
+  const directory = mkdtempSync(join(tmpdir(), 'plugin-receipt-'))
+  const db = new PluginWorkflowStore(directory)
+  const owner = identity()
+  owner.launchLimit = 5
+  const lease = startedJob(db, owner)
+  const done = { ...agentStart('done'), lease }
+  const open = { ...agentStart('open'), lease }
+  const strict = { ...agentStart('strict'), lease }
+  for (const effect of [done, open, strict]) {
+    db.run(owner, 'authorize', effect)
+  }
+  db.run(owner, 'complete', { ...done, result: { session: 'one' } })
+  db.run(owner, 'fail', strict)
+  const file = new SqliteDatabase(join(directory, 'plugins-data', 'workflows.sqlite'))
+  onTestFinished(() => {
+    file.close()
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  file.exec("UPDATE receipts SET payload=NULL WHERE operation<>'strict'")
+  file.exec(
+    "UPDATE receipts SET payload=json_set(payload,'$.policy','never') WHERE operation='strict'"
+  )
+  expect(db.run(owner, 'authorize', done)).toEqual({ session: 'one' })
+  expect(() => db.run(owner, 'authorize', open)).toThrow('outcome_unknown')
+  expect(() => db.run(owner, 'authorize', strict)).toThrow('outcome_unknown')
+  expect(() => db.run(owner, 'authorize', { ...done, digest: open.digest })).toThrow(
+    'revision_conflict'
+  )
 })

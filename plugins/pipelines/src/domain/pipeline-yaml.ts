@@ -177,3 +177,40 @@ export function diffYamlRevisions(beforeYaml: string, afterYaml: string): string
   }
   return lines.join('\n')
 }
+
+/** Changes only top-level fields, so a copy keeps its source's comments, order and omitted defaults. */
+export function withPipelineFields(
+  rawYaml: string,
+  fields: Partial<Pick<PipelineDefinition, 'id' | 'name' | 'defaultFor'>>
+): string {
+  const doc = parseDocument(rawYaml)
+  for (const [key, value] of Object.entries(fields)) {
+    doc.set(key, doc.createNode(value))
+  }
+  return doc.toString({ lineWidth: 0 })
+}
+
+const CONTEXT_LINES = 3
+
+const unchangedLines = (count: number): string =>
+  `… ${count} unchanged ${count === 1 ? 'line' : 'lines'}`
+
+/** The same diff with long unchanged runs replaced by how many lines they held. */
+export function changedYamlLines(beforeYaml: string, afterYaml: string): string[] {
+  const lines = diffYamlRevisions(beforeYaml, afterYaml).split('\n')
+  const changed = lines.flatMap((line, index) => (line.startsWith(' ') ? [] : [index]))
+  const shown: string[] = []
+  let hidden = 0
+  for (const [index, line] of lines.entries()) {
+    if (changed.some((at) => Math.abs(at - index) <= CONTEXT_LINES)) {
+      if (hidden > 0) {
+        shown.push(unchangedLines(hidden))
+        hidden = 0
+      }
+      shown.push(line)
+    } else {
+      hidden += 1
+    }
+  }
+  return hidden > 0 && changed.length > 0 ? [...shown, unchangedLines(hidden)] : shown
+}

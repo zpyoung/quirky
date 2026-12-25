@@ -6,8 +6,10 @@ import { OWNER_INTERVENTION_CAPABILITY } from '../../shared/fork-heimdall/owner/
 import {
   OBJECTIVE_CAPABILITY_KEYS,
   OBJECTIVE_GATE_DEFAULT_TIMEOUT_SECONDS,
-  ObjectiveGateSchema
+  ObjectiveGateSchema,
+  ObjectiveRequirementsModeSchema
 } from '../../shared/fork-heimdall-objective/contract-types'
+import { REQUIREMENT_CONTRACT_VERSION } from '../../shared/fork-heimdall-objective/requirement-contract'
 import { REPEATED_FLAG_SEPARATOR } from '../args'
 import { getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime-client'
@@ -43,7 +45,7 @@ function repeatedCreateValues(flags: Map<string, string | boolean>, name: string
   return values
 }
 
-function readTextFlag(
+export function readTextFlag(
   flags: Map<string, string | boolean>,
   name: string,
   cwd: string
@@ -141,6 +143,17 @@ export function buildHeimdallCreateFlagOverrides(
         )
       }
       payload.lanesEnabled = false
+    }
+    const requirementsMode = valueFlag(flags, 'requirements')
+    if (requirementsMode !== undefined) {
+      payload.requirements = {
+        version: REQUIREMENT_CONTRACT_VERSION,
+        mode: parseHeimdallCreateSchema(
+          ObjectiveRequirementsModeSchema,
+          requirementsMode,
+          '--requirements'
+        )
+      }
     }
     const territories = repeatedCreateValues(flags, 'territory')
     if (territories.length > 0) {

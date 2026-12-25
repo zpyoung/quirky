@@ -34,6 +34,35 @@ function publishFixAction(
 }
 
 describe('approval action presentation', () => {
+  it('shows the wording and the reduction an approver of requirements accepts', () => {
+    const scope = {
+      actionKind: 'approve-requirements',
+      contentIdentity: 'proposal-digest',
+      evidenceKey: 'proposal-1'
+    }
+    const summary = '3 requirements; reduces approved scope: R3\nR3 removed: Print the row count'
+    const presentation = approvalActionPresentation(scope, {
+      kind: 'approve-requirements',
+      capability: 'plan',
+      visibility: 'local',
+      contentIdentity: scope.contentIdentity,
+      evidenceKey: scope.evidenceKey,
+      recovery: 'replay-safe',
+      proposalId: 'proposal-1',
+      baseRevision: 1,
+      digest: scope.contentIdentity,
+      summary,
+      reducedIds: ['R3'],
+      approvalRequired: true
+    })
+
+    expect(presentation.title).toBe('Approve requirements')
+    expect(presentation.details).toEqual([
+      { label: 'Requirements', value: summary },
+      { label: 'Reduces approved scope', value: 'R3', mono: true }
+    ])
+  })
+
   it.each([
     { checkScope: 'all', label: 'All checks' },
     { checkScope: 'required', label: 'Required checks only' }

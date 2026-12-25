@@ -149,6 +149,7 @@
           "capCost": "비용 한도에 도달했습니다",
           "capIterations": "반복 한도에 도달했습니다",
           "capTime": "시간 한도에 도달했습니다",
+          "checkpointRecovery": "이전 결과가 더 좋았습니다",
           "crashed": "에이전트가 계속 충돌했습니다",
           "interruptedByRestart": "앱 재시작으로 중단되었습니다",
           "measurementUnavailable": "목표를 측정할 수 없습니다",
