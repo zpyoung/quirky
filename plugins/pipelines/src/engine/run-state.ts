@@ -121,6 +121,8 @@ export type StageDecisionRecord = {
   gone?: string[]
   /** Workspaces seen at another commit since; never cleared, so restoring one revives nothing. */
   staleMembers?: string[]
+  /** The answer was refused because the work had changed; it covers nothing. */
+  notApplied?: boolean
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */

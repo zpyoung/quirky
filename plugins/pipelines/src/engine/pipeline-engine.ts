@@ -12,7 +12,7 @@ import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-ap
 import { releaseFailedPipelineStart } from './pipeline-startup'
 import { observeAnsweredInputs } from './stage-answer-proof'
 import { sendStageFiling } from './stage-decision-filing'
-import { retireSeenApprovals } from './stage-proof'
+import { readMembers, retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -338,7 +338,21 @@ export class PipelineEngine {
           : current
       )
     }
-    retireSeenApprovals(this.deps.runs, projectKey, input.runId, reads, this.nowIso())
+    // a failed verdict can reach the round cap, whose card is bound to every workspace.
+    const observed =
+      input.status === 'fail' && this.stageDef(initial, input.stageId).rounds
+        ? await readMembers(initial, this.deps.gates, fetched.snapshot.members, reads).catch(
+            (error: unknown) => {
+              console.error(
+                'Could not read every workspace for the review card',
+                input.runId,
+                error
+              )
+              return reads
+            }
+          )
+        : reads
+    retireSeenApprovals(this.deps.runs, projectKey, input.runId, observed, this.nowIso())
     const run = this.requireRunning(projectKey, input.runId)
     const before = initial.stages[input.stageId]!
     const after = run.stages[input.stageId]!
@@ -348,7 +362,8 @@ export class PipelineEngine {
     const recorded = await commitStageVerdicts(this.verdictDeps(), run, {
       ...input,
       members: pinned,
-      independenceUnchecked: true
+      independenceUnchecked: true,
+      observed: { members: fetched.snapshot.members, reads: observed }
     })
     const unpinned = pinned.flatMap((member) =>
       member.unpinnedReason ? [{ memberKey: member.memberKey, reason: member.unpinnedReason }] : []

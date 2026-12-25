@@ -57,7 +57,8 @@ export class WorkstreamsScopeProvider {
     token: string,
     scopeId: string,
     expectedEpoch?: number,
-    expectedMembershipRevision?: number
+    expectedMembershipRevision?: number,
+    followUp = false
   ):
     | { ok: true; lease: ScopeLeaseRecord; ws: WorkstreamRecord }
     | {
@@ -80,7 +81,10 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'scope_denied', reason: 'Invalid or mismatched scope lease token.' }
     }
-    if (lease.releasedAt !== null || lease.expiresAt <= now) {
+    if (
+      lease.releasedAt !== null ||
+      (lease.expiresAt <= now && !(followUp && this.mayFollowUp(lease)))
+    ) {
       return {
         ok: false,
         code: 'scope_inactive',
@@ -107,6 +111,24 @@ export class WorkstreamsScopeProvider {
       return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
     }
     return { ok: true, lease, ws }
+  }
+
+  /**
+   * An expired lease no longer runs anything, but its holder may still ask again about a question
+   * the owner already answered, as long as nobody has leased the scope since.
+   */
+  private mayFollowUp({ projectKey, scopeId, leaseId }: ScopeLeaseRecord): boolean {
+    if (this.db.hasNewerLease(scopeId, leaseId)) {
+      return false
+    }
+    return !!this.db
+      .getWorkstream(projectKey, scopeId)
+      ?.decisions.some(
+        (decision) =>
+          decision.state === 'settled' &&
+          decision.answeredBy !== 'system' &&
+          this.db.getReceipt(projectKey, `scope.decision-owner:${decision.id}`)?.result === leaseId
+      )
   }
 
   get(projectKey: string, rawInput: unknown): ScopeGetResult {
@@ -395,7 +417,9 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch
+      params.expectedEpoch,
+      undefined,
+      true
     )
     if (!check.ok) {
       // a card saved before the lease ran out stays filed, or its answer would match nothing.
@@ -445,7 +469,9 @@ export class WorkstreamsScopeProvider {
       params.leaseId,
       params.token,
       params.scopeId,
-      params.expectedEpoch
+      params.expectedEpoch,
+      undefined,
+      true
     )
     if (!current.ok) {
       await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, check.lease)

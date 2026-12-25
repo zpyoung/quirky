@@ -128,6 +128,7 @@ export async function advanceCurrentStage(
   }
   runningChecks.add(checkKey)
   let checking = true
+  let seen: StageObservations | undefined
   try {
     const { evaluation, observed } = await observeStageProof(
       run,
@@ -135,6 +136,7 @@ export async function advanceCurrentStage(
       fetched.snapshot.members,
       deps.gates
     )
+    seen = observed
     const postScope = await scope.get(projectKey, run.scopeId)
     // no await from this read to the commit, so nothing can move the run in between.
     const latest = current()
@@ -180,7 +182,7 @@ export async function advanceCurrentStage(
   } catch (error) {
     if (checking) {
       try {
-        releaseGate(runs, run, stage, deps.nowIso())
+        releaseGate(runs, run, stage, deps.nowIso(), seen)
       } catch {
         // the caller needs the original error; the next advance reopens the stage.
       }

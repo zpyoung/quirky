@@ -174,10 +174,12 @@ export function applyStageProof(
 ): { evaluation: GateEvaluationSummary; proof: StageProofBinding } {
   const { before, after } = observed
   markSeenCommits(run, observed)
+  const stageState = run.stages[stage.id]!
+  // each check replaces what the last one said, so an unverified commit never reads as `applies`.
+  delete stageState.applicability
   if (after.size === 0) {
     return { evaluation, proof: {} }
   }
-  const stageState = run.stages[stage.id]!
   const holds = evaluation.outcome === 'passed' || evaluation.outcome === 'needs-approval'
   let changed = false
   const results = evaluation.results.map((result) => {

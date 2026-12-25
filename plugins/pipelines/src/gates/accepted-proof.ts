@@ -80,6 +80,7 @@ function approvalsFor(run: PipelineRunRecord, stageId: string) {
       .filter(
         (d) =>
           d.state === 'settled' &&
+          !d.notApplied &&
           (d.optionId === 'approve' || d.optionId === 'accept') &&
           (state.stageId === stageId || d.covers?.includes(stageId))
       )
@@ -103,6 +104,18 @@ export function markMovedApprovals(run: PipelineRunRecord, heads: Record<string,
   return marked
 }
 
+const inputHead = (input: unknown): string | null =>
+  isCheckInput(input) && input.kind === 'git-worktree' ? input.head : null
+
+/** The commit the workspace's latest bound result was checked at. */
+export function recordedHead(
+  results: PipelineRunRecord['stages'][string]['gateResults'],
+  memberKey: string
+): string | null {
+  const record = results.findLast((r) => r.memberKey === memberKey && r.checkResult)
+  return inputHead(record?.checkResult?.input)
+}
+
 function machineProof(
   run: PipelineRunRecord,
   stage: PipelineStage,
@@ -122,10 +135,7 @@ function machineProof(
       : { applicability: 'unavailable', reasons: ['unrecorded_input'], head: null }
   }
   const recorded = record.checkResult
-  const head =
-    isCheckInput(recorded.input) && recorded.input.kind === 'git-worktree'
-      ? recorded.input.head
-      : null
+  const head = inputHead(recorded.input)
   const verdict = assessCheckResult(
     recorded,
     gateCheckExpectation({

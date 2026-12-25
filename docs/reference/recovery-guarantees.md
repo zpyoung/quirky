@@ -284,7 +284,7 @@ Two results sit outside the table:
 | Worker or host, after Pipelines reads the answer and before it applies it                       | The next `job.tick` reads it again and moves the run once                                                                                                                                                                                |
 | Worker, host or reply, after Workstreams files the question and before Pipelines saves the card | The answer moves the run once, with one question, even if the lease has expired by then                                                                                                                                                  |
 | Saved cursor, now ahead of the Workstreams feed                                                 | Workstreams reads the feed again from the start, and replayed answers change nothing                                                                                                                                                     |
-| Scope lease, expired before the answer                                                          | The answer moves the run once. No agent starts for the next stage                                                                                                                                                                        |
+| Scope lease, expired before the answer                                                          | The answer moves the run once. No agent starts for the next stage. If a commit landed since the card, the run asks again instead, unless something else has leased the scope since                                                       |
 | Workstreams or Pipelines, removed and restored                                                  | The answer waits on the feed and is applied once                                                                                                                                                                                         |
 
 An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
@@ -317,20 +317,20 @@ the Workstreams decision keeps all of it.
 [pipeline-proof-approvals.unit.test.ts](../../tests/e2e/pipeline-proof-approvals.unit.test.ts), in one process
 with a simulated remote host.
 
-| Changed                                                             | What happens                                                                                                  |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A workspace, while another workspace of the same gate is checked    | Its result is discarded as `member_changed` and the stage can be checked again                                |
-| A commit after a `required` stage passed                            | The next required, last or Draft PR stage files one card naming what changed                                  |
-| The same, on a check that fails or errors                           | The stored proof is marked, and a card asking to skip or retry says what changed                              |
-| A commit between an approval card and its answer                    | The approval isn't applied, and one new card says what changed                                                |
-| The same commit restored after Pipelines read another               | A machine result holds again. An owner's approval given before the change doesn't                             |
-| A commit in a workspace the card's stage doesn't check              | Nothing. The approval applies                                                                                 |
-| Uncommitted files approved, then committed                          | Nothing. An approval on an uncommitted tree isn't tied to a commit, unless the card answers for changed proof |
-| The process exits while replacing an approval                       | The new card is saved in the same write that settles the old answer, so `job.tick` sends it                   |
-| The workspace holding the required proof leaves the workstream      | The next required, last or Draft PR stage asks the owner                                                      |
-| Pull request head differs from the workspace                        | The Draft PR check errors and spends no attempt. It counts towards asking the owner after a minute unchanged  |
-| A folder, uncommitted files, an unreadable or unsupported workspace | The proof is recorded `unavailable`, isn't shown as verified, and doesn't block                               |
-| A run saved before results recorded their inputs                    | Read as `unavailable`, so it doesn't block                                                                    |
+| Changed                                                             | What happens                                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A workspace, while another workspace of the same gate is checked    | Its result is discarded as `member_changed` and the stage can be checked again                                                                   |
+| A commit after a `required` stage passed                            | The next required, last or Draft PR stage files one card naming what changed                                                                     |
+| The same, on a check that fails or errors                           | The stored proof is marked, and a card asking to skip or retry says what changed                                                                 |
+| A commit between an approval card and its answer                    | The approval isn't applied and covers nothing, and one new card says what changed, even after the scope lease expired                            |
+| The same commit restored after Pipelines read another               | A machine result holds again. An owner's approval given before the change doesn't                                                                |
+| A commit in a workspace the card's stage doesn't check              | Nothing. The approval applies                                                                                                                    |
+| Uncommitted files approved, then committed                          | Nothing. An approval on an uncommitted tree isn't tied to a commit, unless the card answers for changed proof                                    |
+| The process exits while replacing an approval                       | The new card is saved in the same write that settles the old answer, so `job.tick` sends it                                                      |
+| The workspace holding the required proof leaves the workstream      | The next required, last or Draft PR stage asks the owner                                                                                         |
+| Pull request head differs from the workspace                        | The Draft PR check errors and spends no attempt. It counts towards asking the owner once the pull request has stayed at that commit for a minute |
+| A folder, uncommitted files, an unreadable or unsupported workspace | The proof is recorded `unavailable`, isn't shown as verified, and doesn't block                                                                  |
+| A run saved before results recorded their inputs                    | Read as `unavailable`, so it doesn't block                                                                                                       |
 
 Nothing is re-run and no agent starts. A change that's undone before Pipelines next reads the workspace
 is never seen.
