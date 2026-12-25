@@ -202,6 +202,17 @@ export function frozenInputFound(
   answer: unknown,
   digestOf: (text: string) => string
 ): HandoffResourceFound | null
+/**
+ * The place of an exact copy in its list, counted from one, or null for an item whose ID isn't
+ * `resource-<index>`. Text about a copy names that place, since it can reach devices that must not
+ * see the copy's own name.
+ */
+export function frozenInputNumber(itemId: string | null): number | null
+/**
+ * Why a paused handoff can't go on without `copy`, in words with no full stop. Null when `reason`
+ * isn't about a copy.
+ */
+export function frozenInputProblem(reason: string, copy: string): string | null
 /** Cuts a worker's notes to `HANDOFF_SUMMARY_LIMIT`, keeping the end. */
 export function boundHandoffSummary(text: string): string
 export function assessHandoffOperation(
