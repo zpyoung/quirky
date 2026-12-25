@@ -98,6 +98,8 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 These contracts also have major 1. The
 [manifest validator](../../src/shared/plugins/plugin-manifest.ts) enforces what each one needs.
 
+- `agentHarness.durable` is required with the [`pi-durable` driver](#the-pi-durable-driver), and
+  refused without it.
 - `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
@@ -418,13 +420,14 @@ complete manifest.
 | `id`                | Matches `^[a-z][a-z0-9-]{0,26}$` and is unique in the plugin.                                                               |
 | `title`             | The agent's name, 1 to 40 characters on one line.                                                                           |
 | `icon`              | Optional `.svg` or `.png` in the plugin, up to 32 KiB. Phones show a generic icon for SVG.                                  |
-| `driver`            | `pi-rpc` for a program that speaks Pi's RPC protocol, or `acp` for an Agent Client Protocol agent.                          |
+| `driver`            | `pi-rpc` for Pi's RPC protocol, `acp` for the Agent Client Protocol, or [`pi-durable`](#the-pi-durable-driver).             |
 | `command`           | A program name found on the login shell's `PATH`, or `./` and a file in the plugin. No absolute paths, `..` or backslashes. |
 | `args`              | Required, may be empty. Up to 32 strings of up to 1,024 characters each.                                                    |
 | `version.args`      | The arguments that print the version. Defaults to `["--version"]`.                                                          |
 | `version.label`     | Literal text that comes before the version, up to 40 characters.                                                            |
 | `version.supported` | Space-separated comparators on full versions that must all hold, such as `>=1.5.0 <2.0.0`. No `^`, `~` or `\|\|`.           |
 | `install`           | Optional install command on one line, up to 512 characters. Quirky shows it and never runs it.                              |
+| `extension`         | Optional, `pi-rpc` only: code Quirky loads into the agent. See [Agent extensions](#agent-extensions).                       |
 
 With `pi-rpc`, Quirky adds `--mode rpc` and the session flags itself. The manifest can't
 pass `--mode`, `--print`, `-p`, `--no-session`, `--session`, `-r`, `--resume`, `-c`,
@@ -475,13 +478,53 @@ ACP agents, but it is still a process running as the owner.
 A plugin's files can total at most 50 MB. Install a larger program separately and name it
 in `command`.
 
+### The pi-durable driver
+
+`pi-durable` runs an agent whose work is saved by the program itself, so it goes on after a killed worker, a
+crash or a restart. [Pi Durable](../../plugins/pi-durable/README.md) is the only agent on it. It is
+experimental, it is not bundled with Quirky, and it calls no AI model: its answers are fixed practice text.
+
+**Why it has its own driver.** ACP has no message id to look a lost message up by, cancels running work to
+steer, and drops an approval when the agent restarts. Adding private requests to ACP needs the same new
+code and leaves two records of every turn. `pi-rpc` runs a Pi program with Pi's own
+sign-ins, settings and sessions, and this agent never reads those. [The comparison](../reference/pi-durable-decision.md) has the evidence.
+
+**What an older host does.** The manifest needs `"agentHarness.durable": 1` in `requires` beside
+`"agentHarness": 1`. A host from before the driver refuses the plugin, and its message names `driver` and the
+ones it does know. The contract is what a host that knows the driver, but not this version of it, refuses by
+name. No host runs the agent through ACP or `pi-rpc` instead. If the driver goes away, turn the plugin off: its chats
+stay readable, and any of them can continue with another agent.
+
+**Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
+ships one 0.4 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
+the approval covers the exact file that runs. The host runs it on its own runtime, without the
+tokens in your environment.
+
+**Messages.** Each message is saved under its chat and its own id, with a digest of its text. A retry of one
+id makes one submission, the same id with other text is refused, and two equal texts with different ids
+are two messages. When nobody can tell whether a message or an edit went through, the chat says so and
+a person settles it. Later edits wait for that answer.
+
+**Saved sessions.** Each one is a folder of its own, beside the chat's other data on the host that runs it.
+That is the same for a git worktree, a plain folder and an SSH host, and nothing is written to the workspace.
+The program can't copy or rewind a saved session. After a fork or a rewind, Quirky starts a new one from the
+visible messages, and the chat says so. If the saved session is missing, the chat stays readable and refuses
+to go on.
+
+**Not there yet.** The agent always has full access: it asks only about an edit whose outcome is unknown. Two
+things are left as extension points:
+
+- Asking before an edit, real models and sign-in belong in the program's model and approval steps. The host already
+  shows and answers its cards.
+- Waiting for CI is in the program and its recovery suite, but no chat can start such a wait yet.
+
 ### Approving on a server
 
 Each host runs its own agents and keeps its own approvals. A paired desktop or phone can't
 approve one. On the host, run:
 
 ```sh
-quirky plugin approve <plugin key> [--agent <id> | --view <id>]
+quirky plugin approve <plugin key> [--agent <id> | --view <id> | --extension <agent id>]
 ```
 
 On quirkyd, or `quirky serve` with no window, the command shows what the dialog shows and
@@ -508,6 +551,98 @@ agents show the agent's id with a letter icon.
 
 Turning off or removing the plugin keeps its chats readable, and the desktop asks first if
 a turn is running. You can turn it on again or continue a chat with another agent.
+
+### Agent extensions
+
+A `pi-rpc` agent can bring a Pi extension made of modules that Quirky knows:
+
+```json
+"extension": { "entry": "extension/index.mjs", "modules": ["run-summary"] }
+```
+
+`entry` is one `.mjs` file of up to 1 MiB, bundled from `src/extension/<agent id>.ts`. `modules`
+names 1 to 16 modules from `src/shared/harness-bridge/harness-module-contracts.ts`; one that a
+Quirky doesn't have stays off there. A Quirky without this field refuses the manifest, so
+`engines.quirky` must name a release that has it, which 2026.1224.0 doesn't. Left as
+`>=__FIRST_V2_HOST__`, it becomes the version of the Quirky that packs the plugin.
+
+**An extension has its own approval, and every module starts off.** The owner turns modules on
+from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
+
+```sh
+quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested]
+quirky plugin approve <plugin key> --extension <agent id> --off
+```
+
+Approving the agent or the chat view turns nothing on, and turning modules on or off doesn't ask
+about those again. Quirky asks again when the file or its list of modules changes.
+
+#### What runs
+
+- Quirky checks the file against its approved SHA-256 and copies it, under that hash, into its own
+  `harness-extensions` folder. Pi gets the copy's absolute path with `-e`. The copy and the
+  approval are checked again right before Pi starts. A workspace can't choose or change the file.
+- A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
+  starts with the next chat process. Old copies stay, since a chat may still use them.
+- Turning a module off stops it in running chats at once and takes its line out of the status strip.
+  A chat that started with it picks it up again when you turn it back on. Any other module starts with
+  the next chat process.
+- The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
+  load it, the chat starts without it.
+- The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
+
+#### Tested versions
+
+Each module names the parts of Pi-Bolt it needs, and Quirky ships the
+probe reports in `config/scripts/pi-bolt-probe/results` that say which builds have them.
+
+| The build that starts                                  | What the module does                            |
+| ------------------------------------------------------ | ----------------------------------------------- |
+| Has a report for its version, Pi version and platform  | Runs if the report says its parts work          |
+| Failed the module's checks on another platform         | Stays off                                       |
+| Has no report                                          | Stays off, unless untested versions are allowed |
+| Has no report, and the owner allowed untested versions | Runs if it only reads, and the chat says so     |
+
+A module that can make changes never runs on a build without a report. When a module that is on
+can't run, the chat works without it and a row in the chat says why, on phones, paired desktops and
+in the built-in view too.
+
+#### Talking to Quirky
+
+`@quirky/plugin-sdk/harness-bridge` connects the extension to the Quirky that runs the chat, over a
+private socket. Each message names its host, workspace, session, process and agent run. Quirky
+refuses a connection that speaks for another session or shares no version, and drops messages over
+64 KiB. Outside Quirky the extension does nothing.
+
+```ts
+import { defineHarnessModule, harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
+
+const runSummary = defineHarnessModule({
+  id: 'run-summary',
+  start(bridge) {
+    bridge.on('agent_settled', () => bridge.report('run-finished', counts))
+    bridge.onCommand('show-totals', (totals) => {
+      bridge.showStatus(`${totals.runs} runs`)
+      return { shown: true }
+    })
+  }
+})
+export default harnessExtension([runSummary])
+```
+
+| Call         | Delivery                                                                                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                         |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                      |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
+
+After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
+Otherwise it only asks what became of it.
+
+To add a module, write its contract, its handlers in
+`src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
+and its code in the plugin's `src/extension/`.
 
 ### Chat views
 
@@ -748,6 +883,9 @@ project scope and workspace membership before and after every call.
   completion, timeout, cancellation or crash recovery. It never resets or edits the
   user's active working tree or index, and reports `sourceChanged: true` if the
   source workspace moved while the check ran.
+
+Time spent in `ctx.executionSnapshots` calls doesn't count against the 30-second limit on a
+plugin command. `timeoutSeconds` bounds the check itself.
 
 ### Source snapshots
 

@@ -13,6 +13,7 @@
     "./scripts/happy-dom-mutation-observer-retention.ts",
     "./scripts/happy-dom-animation-cancel.ts",
     "./scripts/vitest-node-runtime-pool.ts",
+    "./scripts/pi-bolt-probe/results/*-*.json",
     "../src/main/**/*",
     "../src/renderer/src/lib/skill-freshness-display-status.ts",
     "../src/renderer/src/store/slices/worktrees/create/worktree-create-payload.ts",

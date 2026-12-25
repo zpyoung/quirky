@@ -11,7 +11,7 @@ export function createHoldPoints(world, wanted) {
       return
     }
     world.log('held', { point })
-    writeSync(1, `${JSON.stringify({ event: 'held', point })}\n`)
+    writeSync(1, `${JSON.stringify({ type: 'held', point })}\n`)
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
   }
 }

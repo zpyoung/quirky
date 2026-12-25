@@ -73,7 +73,11 @@ export function createStandInModels({ world, hold, repeatsInterrupted, tokensPer
     const step = steps[index]
     if (step === undefined || step === 'stream') {
       const seen = messages.filter((message) => message.role === 'user').length
-      return fauxAssistantMessage(step ? LONG_ANSWER : `Finished after ${seen} user messages.`)
+      return fauxAssistantMessage(
+        step
+          ? LONG_ANSWER
+          : `Practice reply: no AI model was called. Finished after ${seen} user messages.`
+      )
     }
     return fauxAssistantMessage(toolCallFor(step), { stopReason: 'toolUse' })
   }

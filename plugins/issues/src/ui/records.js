@@ -89,7 +89,7 @@ export function history(ctx, items, undo) {
           item.body && prose(item.body),
           item.to && details(t('Changes'), code({ from: item.from, to: item.to })),
           undo &&
-            ['status', 'edit', 'claim'].includes(item.type) &&
+            item.type === 'status' &&
             button(t('Undo'), () => ctx.save('undo', { activityId: item.id }))
         )
       )

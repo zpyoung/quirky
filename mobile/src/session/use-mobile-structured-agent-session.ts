@@ -32,8 +32,8 @@ import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
 } from './mobile-structured-agent-session-contract'
-import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { useMobileStructuredAgentState } from './use-mobile-structured-agent-state'
+import { useMobileStructuredChatSources } from './use-mobile-structured-chat-sources'
 import { useMobileStructuredStopPress } from './use-mobile-structured-stop-press'
 import { useMobileStructuredSessionHostStopping } from './use-mobile-structured-session-host-stopping'
 import { useMobileStructuredPromptResponses } from './use-mobile-structured-prompt-responses'
@@ -443,21 +443,18 @@ export function useMobileStructuredAgentSession(
   )
 
   const decisions = useMobileDecisionHost(args, state, queuedMessages)
-  const visualSource = useMemo<MobileNativeChatVisualSource | null>(
-    () => (client && sessionId ? { client, sessionId } : null),
-    [client, sessionId]
-  )
-  const rewindUndoSource = useMemo(() => {
-    const epoch = state.epoch
-    return hostSupport?.rewindUndo && visualSource && epoch ? { ...visualSource, epoch } : undefined
-  }, [hostSupport?.rewindUndo, state.epoch, visualSource])
+  const chatSources = useMobileStructuredChatSources({
+    client,
+    sessionId,
+    epoch: state.epoch,
+    rewindUndoServed: hostSupport?.rewindUndo === true
+  })
 
   return {
     ...options,
     consultActions,
     decisions,
-    visualSource,
-    ...(rewindUndoSource ? { rewindUndoSource } : {}),
+    ...chatSources,
     ...(rewind.action ? { rewind: rewind.action } : {}),
     ...(interruptedContinue ? { interruptedContinue } : {}),
     switchHarness,
@@ -494,6 +491,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? pendingStructuredPromptIdentity(stateRef.current)),
     receipts: structuredQuestionTranscript(transcriptItems).receipts,
     actionablePromptIds: state.actionablePromptIds,
+    latestWorkflow: state.latestWorkflow,
     permission: projectStructuredPermission(approvalPrompt),
     question: projectStructuredQuestion(questionPrompt, groupedDraft),
     respondPermission,

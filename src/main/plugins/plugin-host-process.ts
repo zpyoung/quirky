@@ -28,6 +28,7 @@ import {
 } from './plugin-host-contract-dispatch'
 import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
+import { startInvocationClock, type InvocationClock } from './plugin-invocation-clock'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -105,7 +106,7 @@ type PendingCall = {
   commandId: string
   resolve: (value: unknown) => void
   reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
+  clock: InvocationClock
 }
 
 export async function startPluginWorker(
@@ -154,7 +155,7 @@ export async function startPluginWorker(
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
-      clearTimeout(entry.timer)
+      entry.clock.stop()
       pendingCommands.delete(callId)
       entry.reject(new Error(reason))
     }
@@ -245,7 +246,7 @@ export async function startPluginWorker(
           if (!entry) {
             return
           }
-          clearTimeout(entry.timer)
+          entry.clock.stop()
           pendingCommands.delete(message.callId)
           lastActivityAt = Date.now()
           if (message.ok) {
@@ -396,7 +397,11 @@ export async function startPluginWorker(
                   }
                 }
               : undefined
+          const resumeClock = message.method.startsWith('executionSnapshots.')
+            ? invocation?.clock.pause()
+            : undefined
           void options.executeHostCall(message.method, message.params, scope).then((outcome) => {
+            resumeClock?.()
             lastActivityAt = Date.now()
             sendToChild(
               outcome.ok
@@ -444,10 +449,10 @@ export async function startPluginWorker(
       }
       const callId = nextCallId++
       return new Promise<unknown>((resolve, reject) => {
-        const timer = setTimeout(() => {
+        const clock = startInvocationClock(invokeTimeoutMs, () => {
           pendingCommands.delete(callId)
           reject(new Error(`${tag} ${commandId} timed out after ${invokeTimeoutMs}ms`))
-        }, invokeTimeoutMs)
+        })
         pendingCommands.set(callId, {
           caller: invocation,
           dependency,
@@ -455,7 +460,7 @@ export async function startPluginWorker(
           commandId,
           resolve,
           reject,
-          timer
+          clock
         })
         sendToChild({
           type: 'invokeCommand',

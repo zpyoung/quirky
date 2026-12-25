@@ -6,15 +6,18 @@ function readLines(path) {
 }
 
 /**
- * Everything the worker touches outside its database: an edited file, a CI service and a call log.
- * Each write is synchronous, so a killed worker leaves exactly what it had done.
+ * Everything the worker touches outside its database: an edited file, a CI service and, in a
+ * drill, a call log. Each write is synchronous, so a killed worker leaves exactly what it had done.
  */
-export function openExternalWorld(directory) {
+export function openExternalWorld(directory, { recordsCalls = true } = {}) {
   const editedFile = join(directory, 'edited-file.txt')
   const builds = join(directory, 'ci-builds.jsonl')
   const calls = join(directory, 'calls.jsonl')
   const read = (path) => readLines(path).map((line) => JSON.parse(line))
   const log = (kind, detail = {}) => {
+    if (!recordsCalls) {
+      return
+    }
     const call = { kind, pid: process.pid, at: Date.now(), ...detail }
     appendFileSync(calls, `${JSON.stringify(call)}\n`)
   }

@@ -417,7 +417,10 @@ function agentProject(root: string) {
     await mkdir(dirname(join(root, path)), { recursive: true })
     await writeFile(join(root, path), content)
   }
-  const declare = (command: string, extra: { main?: string; icon?: string } = {}) =>
+  const declare = (
+    command: string,
+    extra: { main?: string; icon?: string; extension?: string } = {}
+  ) =>
     put(
       'quirky-plugin.json',
       JSON.stringify({
@@ -437,7 +440,10 @@ function agentProject(root: string) {
               id: 'agent',
               title: 'Agent',
               ...(extra.icon ? { icon: extra.icon } : {}),
-              driver: 'acp',
+              driver: extra.extension ? 'pi-rpc' : 'acp',
+              ...(extra.extension
+                ? { extension: { entry: extra.extension, modules: ['run-summary'] } }
+                : {}),
               command,
               args: [],
               version: { label: 'Agent', supported: '>=1.0.0' }
@@ -480,6 +486,34 @@ it('gives a rebuild and its running copy a program made executable after the fir
     expect(await executable(await running())).toBe(true)
   } finally {
     await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('bundles an agent’s extension, SDK included, into the one file Pi loads', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'quirky-extension-'))
+  const { put, declare } = agentProject(root)
+  try {
+    await declare('agent', { extension: 'extension/index.mjs' })
+    await put(
+      'src/extension/agent.ts',
+      `import { harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
+export default harnessExtension([])`
+    )
+    await cp(resolve('src/packages/plugin-sdk'), join(root, 'sdk'), { recursive: true })
+    await mkdir(join(root, 'node_modules', '@quirky'), { recursive: true })
+    await symlink(join(root, 'sdk'), join(root, 'node_modules', '@quirky', 'plugin-sdk'), 'dir')
+    await symlink(resolve('node_modules', 'esbuild'), join(root, 'node_modules', 'esbuild'), 'dir')
+    const built = await buildPlugin(root, '2026.1212.0')
+    const entry = join(built.path, 'extension', 'index.mjs')
+
+    expect(await readFile(entry, 'utf8')).not.toContain('@quirky/plugin-sdk')
+    const extension = await import(pathToFileURL(entry).href)
+    // Loaded by a Pi outside Quirky, it listens to nothing.
+    const on = vi.fn()
+    extension.default({ on })
+    expect(on).not.toHaveBeenCalled()
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

@@ -1,6 +1,9 @@
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
+// Two workers that ask at the same moment can block each other, and without a wait both are refused.
+const CONTENTION_WAIT_MS = 250
+
 export class OwnerLeaseHeldError extends Error {
   constructor() {
     super('Another process owns this durable session')
@@ -13,7 +16,9 @@ export class OwnerLeaseHeldError extends Error {
  * ends with the process, however that ends, and a stopped (not dead) owner still holds it.
  */
 export function acquireOwnerLease(directory) {
-  const database = new DatabaseSync(join(directory, 'owner-lease.sqlite'), { timeout: 0 })
+  const database = new DatabaseSync(join(directory, 'owner-lease.sqlite'), {
+    timeout: CONTENTION_WAIT_MS
+  })
   try {
     database.exec('BEGIN EXCLUSIVE')
   } catch (error) {

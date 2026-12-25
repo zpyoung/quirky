@@ -3,7 +3,7 @@ import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { PipelineRunRecord, StageDecisionKind } from './run-state'
+import type { DeclaredTest, LockedTest, PipelineRunRecord, StageDecisionKind } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
@@ -197,6 +197,11 @@ export function applySettledDecisionToRun(
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
+  dec.sessionsWhenSettled = stageState.sessions.length
+  const reply = event.text?.trim()
+  if (reply) {
+    dec.reply = reply
+  }
 
   for (const other of stageState.decisions) {
     if (other.state === 'pending') {
@@ -241,8 +246,28 @@ export function applySettledDecisionToRun(
     stageState.status = stage.rounds ? 'in-round' : 'open'
   } else {
     stageState.status = stage.rounds ? 'in-round' : 'open'
+    const next = run.definition.stages[run.definition.stages.indexOf(stage) + 1]
+    if (run.oneOff && next) {
+      // locked when this stage's check passed, before the owner sent it back.
+      run.stages[next.id]!.lockedTest = null
+    }
   }
   return 'applied'
+}
+
+export function lockTest(
+  declared: DeclaredTest,
+  contents: string,
+  hostId: string,
+  startingCommitByMember: Record<string, string>
+): LockedTest {
+  return {
+    ...declared,
+    hostId,
+    commitOid: startingCommitByMember[declared.memberKey] ?? '',
+    contentsSha256: sha256Hex(contents),
+    contents
+  }
 }
 
 export async function commitGateEvaluation(deps: {
@@ -273,15 +298,12 @@ export async function commitGateEvaluation(deps: {
       const nextStage =
         run.definition.stages[run.definition.stages.findIndex((s) => s.id === stage.id) + 1]
       if (nextStage) {
-        run.stages[nextStage.id]!.lockedTest = {
-          memberKey: st.declaredTest.memberKey,
-          hostId: deps.defaultHostId,
-          command: st.declaredTest.command,
-          testFilePath: st.declaredTest.testFilePath,
-          commitOid: st.startingCommitByMember[st.declaredTest.memberKey] ?? '',
-          contentsSha256: sha256Hex(deps.lockedTestContents),
-          contents: deps.lockedTestContents
-        }
+        run.stages[nextStage.id]!.lockedTest = lockTest(
+          st.declaredTest,
+          deps.lockedTestContents,
+          deps.defaultHostId,
+          st.startingCommitByMember
+        )
       }
     }
     if (evaluation.prUrl && run.oneOff) {
@@ -372,14 +394,22 @@ export async function commitGateEvaluation(deps: {
     return { outcome: 'check-error', run }
   }
 
-  st.attempts += 1
+  // a one-off's reviewer starts only after this hand-over, so asking for one is no failed attempt.
+  const asksForReviewer =
+    run.oneOff !== null &&
+    st.sessions.at(-1)?.role !== 'check' &&
+    evaluation.results.length > 0 &&
+    evaluation.results.every((result) => result.reason === 'missing_verdict')
+  if (!asksForReviewer) {
+    st.attempts += 1
+  }
   st.consecutiveCheckErrors = 0
   st.status = stage.rounds ? 'in-round' : 'open'
   const cap = (stage.gate.kind === 'evidence' ? stage.gate.attempts : 3) + st.extraAttempts
   run.revision += 1
   run.updatedAt = nowIso
   runs.commitRun(run, expectedRevision)
-  if (st.attempts >= cap) {
+  if (!asksForReviewer && st.attempts >= cap) {
     await fileStageDecision(
       runs,
       scope,

@@ -486,6 +486,8 @@ export function Turn({
   // A plugin agent's name can arrive after the turn is drawn.
   usePluginAgentDirectoryVersion()
   const refused = useChatDeliveryError(turn.user?.itemId) !== undefined
+  // Rows from before the first message: nobody has asked for a reply yet.
+  const unasked = turn.user === null && turn.turnId === null && !turn.startedByAgent
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
   const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
@@ -597,7 +599,7 @@ export function Turn({
       {rows && turn.user ? rows.user(turn.user.itemId, message) : message}
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <PeersWaitingLine turn={turn} />
-      {refused && layout.ending === 'no-reply' ? null : (
+      {(refused || unasked) && layout.ending === 'no-reply' ? null : (
         <TurnFooter
           ending={layout.ending}
           startedAt={turn.startedAt}

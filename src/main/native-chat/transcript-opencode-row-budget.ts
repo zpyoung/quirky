@@ -3,6 +3,10 @@ import type SyncDatabase from '../sqlite/sync-database'
 type BindValue = SyncDatabase.BindValue
 type SqliteStatement = SyncDatabase.Statement
 
+// The worker boundary carries only an error's message, so the full reader recognises this text.
+export const OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR =
+  'OpenCode transcript page exceeds its read limit'
+
 // Every transcript query reads within one row and byte budget so a corrupt store cannot exhaust memory.
 export function rowsOf<T>(statement: SqliteStatement, ...params: BindValue[]): T[] {
   return rowsWithinBudget<T>(statement, { bytes: 0 }, ...params)
@@ -20,7 +24,7 @@ export function rowsWithinBudget<T>(
       0
     )
     if (rows.length >= 10000 || budget.bytes > 16 * 1024 * 1024) {
-      throw new Error('OpenCode transcript query exceeds its read limit')
+      throw new Error(OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR)
     }
     rows.push(row)
   }

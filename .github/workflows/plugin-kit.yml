@@ -65,6 +65,32 @@ jobs:
       - name: Compile the original API 1 admission check
         run: |
           pnpm exec esbuild old-host/src/shared/plugins/plugin-manifest.ts --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/legacy.cjs"
+      - uses: actions/checkout@v6
+        with:
+          # v2026.1224.0, the last release without the pi-durable driver.
+          ref: 0549dbc65b6c15ac433a0091cb3fb2fbb36aac27
+          path: host-without-durable
+          sparse-checkout: src/shared
+          persist-credentials: false
+      - name: Check that a host without the pi-durable driver refuses its plugin
+        run: |
+          pnpm exec esbuild host-without-durable/src/shared/plugins/plugin-manifest.ts --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/host-without-durable.cjs"
+          node - plugins/pi-durable/quirky-plugin.json <<'JS'
+          const assert = require('node:assert/strict')
+          const { readFileSync } = require('node:fs')
+          const { parsePluginManifest } = require(process.env.RUNNER_TEMP + '/host-without-durable.cjs')
+          const shipped = JSON.parse(readFileSync(process.argv[2], 'utf8'))
+          const asAcp = structuredClone(shipped)
+          asAcp.contributes.agentHarnesses[0].driver = 'acp'
+          const withoutContract = structuredClone(asAcp)
+          delete withoutContract.requires['agentHarness.durable']
+          const refusal = (manifest) => parsePluginManifest(manifest).error
+          assert.match(refusal(shipped), /agentHarnesses\.0\.driver/)
+          assert.match(refusal(asAcp), /unsupported_contract: agentHarness\.durable@1/)
+          // Those two are all it refuses the plugin for.
+          assert.equal(parsePluginManifest(withoutContract).ok, true)
+          console.log(refusal(shipped))
+          JS
       - name: Test isolated projects and verify the actual release manifests
         run: |
           cli="$PWD/out/cli/index.js"
