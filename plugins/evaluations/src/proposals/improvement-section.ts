@@ -1,5 +1,4 @@
 import type { WorkerSection } from '../section-commands'
-import { deleteAnalyses } from './analysis-deletion'
 import { changeImprovements, readImprovements } from './proposal-panel-commands'
 import { proposalSteps } from './proposal-steps'
 import { runProposalTools } from './proposal-tools'
@@ -12,6 +11,5 @@ export const improvementSection = (workFor = authorizedWork): WorkerSection => (
     'proposals.act': changeImprovements(workFor),
     'proposals.tools': runProposalTools
   },
-  step: proposalSteps(workFor),
-  deleteMadeFromRuns: deleteAnalyses
+  step: proposalSteps(workFor)
 })

@@ -2,6 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
+import { deleteAnalyses } from './proposals/analysis-deletion'
 import { improvementSection } from './proposals/improvement-section'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
 import { changeSearches, readSearches } from './search/search-commands'
@@ -47,7 +48,7 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
     step: searchSteps
   },
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
-  improvementSection()
+  { ...improvementSection(), deleteMadeFromRuns: deleteAnalyses }
 ]
 
 export const SECTION_COMMANDS = WORKER_SECTIONS.flatMap(({ commands = {} }) =>
