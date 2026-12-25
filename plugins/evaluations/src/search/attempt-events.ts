@@ -359,6 +359,14 @@ function requeueDraft(state: SearchState, attempt: SearchAttempt, now: number): 
   return reserved.ok ? { ...withAttempt(state, again), budget: reserved.budget } : null
 }
 
+const UNSCORED_DRAFT = {
+  failed: 'draft_failed',
+  cancelled: 'draft_cancelled',
+  'not-sent': 'draft_not_sent',
+  unavailable: 'draft_unavailable',
+  'no-score': 'draft_no_score'
+}
+
 const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, event) => {
   const { ending, usage, now } = event
   const isUnsent = ending === 'not-sent' || ending === 'unavailable'
@@ -375,10 +383,7 @@ const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, event) => {
   const isCheck = attempt.candidate !== null
   const reasons = [
     event.reason ??
-      decisionReason(
-        isCheck ? 'draft_not_scored' : `draft_${ending.replace('-', '_')}`,
-        attempt.attemptId
-      )
+      decisionReason(isCheck ? 'draft_not_scored' : UNSCORED_DRAFT[ending], attempt.attemptId)
   ]
   if (attempt.state === 'drafted') {
     return accept(discardUnscored(state, attempt, reasons), reasons)

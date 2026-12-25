@@ -433,8 +433,8 @@ function planSection({ approval }, context) {
       [t('experiments.environment'), plan.environment],
       [t('experiments.providers'), plan.providers],
       [t('experiments.shared'), prose(plan.sharedSettings)],
-      [t('experiments.author'), plan.author.id],
-      approval && [t('approved'), `${approval.by} · ${values.time(approval.at)}`]
+      [t('experiments.author'), values.person(plan.author.id)],
+      approval && [t('approved'), `${values.person(approval.by)} · ${values.time(approval.at)}`]
     ]),
     table(
       t('experiments.setups'),
