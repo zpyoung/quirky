@@ -557,13 +557,18 @@ known when the agent starts: with an older one the chat is saved, but its prompt
 
 - Claude reads the project's own settings and instructions, and an organization's managed ones. It
   gets no personal settings, hooks, memory, plugins, MCP servers, launch arguments or shared
-  skills, and no web tools.
+  skills, and none of the instructions in folders above the workspace.
+- It keeps only the tools for work in the workspace. Web tools, `Monitor`, schedules, cloud agents,
+  agents in another worktree and any tool that Quirky doesn't know are refused.
+- A project is refused if its Claude settings change the sandbox, or allow a folder or a website
+  (`WebFetch(...)`) outside it.
 - It gets a short list of environment variables: the basic ones, proxy and certificate settings,
   and its own sign-in. All others are removed, also those the person set for this agent. Quirky's
   log names them, without their values.
 - Shell commands run in Claude's own sandbox, without network access and without the home folder.
   Programs that keep files elsewhere in the home folder can fail. Claude's file tools are refused
-  any path outside the workspace, links included.
+  any path outside the workspace, links included, and can't change Claude's settings files or
+  anything in `.git`.
 - Git commits under the person's name and email, but refuses `https` and `ssh`, and `gh` isn't
   signed in.
 - The person's permission mode stays as it is. In "Ask", every command still waits for them.

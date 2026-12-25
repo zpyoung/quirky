@@ -1,6 +1,8 @@
 // How Claude starts in a chat that runs without the person's own settings and keys. It isn't a wall:
 // the agent is the same macOS user. CLAUDE_ISOLATION_UNPROVEN says what no signed-in Mac has shown.
 
+import { realpath } from 'node:fs/promises'
+import { dirname, posix } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
@@ -11,8 +13,8 @@ import { isolatedAgentEnvironment } from '../native-chat/isolated-agent-environm
 import { prepareIsolatedAgentFolder } from '../native-chat/isolated-agent-folder'
 import type { StructuredAgentLaunchBasis } from '../runtime/structured-agent-launch-composition'
 import type { ClaudeCliFlag } from './claude-cli-flag-support'
-import { claudeIsolatedFileHooks } from './claude-isolated-file-access'
 import { claudeIsolatedSandbox } from './claude-isolated-sandbox'
+import { claudeIsolatedToolHooks } from './claude-isolated-tool-access'
 import { admitClaudeIsolation } from './claude-isolation-admission'
 import { CLAUDE_SESSION_STATE_EVENTS_ENV } from './claude-structured-child-env'
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-resolution'
@@ -34,8 +36,17 @@ const CLAUDE_OWN_NAMES = [
   CLAUDE_USER_CONFIG_DIR_ENV
 ]
 
-/** They reach outside the shell, and so outside its sandbox, or go on after the chat. */
-const OUTSIDE_TOOLS = ['WebFetch', 'WebSearch', 'Artifact', 'RemoteTrigger', 'CronCreate']
+/** Not shown to Claude at all. The tool hooks refuse any other that isn't for its work. */
+const OUTSIDE_TOOLS = [
+  'WebFetch',
+  'WebSearch',
+  'Artifact',
+  'RemoteTrigger',
+  'CronCreate',
+  'Monitor',
+  'EnterWorktree',
+  'PushNotification'
+]
 
 export function claudeIsolationRefused(reason: string): AgentSessionPreSpawnError {
   return new AgentSessionPreSpawnError(new Error(reason), { reason: 'isolationUnavailable' })
@@ -48,6 +59,22 @@ export function isolatedLaunchBasis(basis: StructuredAgentLaunchBasis): Structur
     visuals: () => Promise.resolve(null),
     sharedSkills: () => Promise.resolve(null)
   }
+}
+
+/** Claude reads instructions in every folder above its own too: the person's, and another checkout's. */
+async function instructionsAbove(workspace: string): Promise<string[]> {
+  const folders = new Set<string>()
+  for (const start of [workspace, await realpath(workspace)]) {
+    for (let folder = start; folder !== dirname(folder);) {
+      folder = dirname(folder)
+      folders.add(folder.replace(/[\\*?[\]{}()!+@]/g, '\\$&'))
+    }
+  }
+  return [...folders].flatMap((folder) =>
+    ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md', '.claude/rules/**'].map((name) =>
+      posix.join(folder, name)
+    )
+  )
 }
 
 export async function claudeIsolatedLaunch(input: {
@@ -68,14 +95,16 @@ export async function claudeIsolatedLaunch(input: {
     console.info(`[claude] isolated chat ${sessionId} starts without: ${removedNames.join(', ')}`)
   }
   const folder = await prepareIsolatedAgentFolder(sessionId, workspace)
+  // Claude keeps the output of background commands here, by default beside that of every other chat.
+  const folderEnv = { ...folder.env, CLAUDE_CODE_TMPDIR: folder.temporary }
   return {
-    env: { ...env, ...folder.env },
+    env: { ...env, ...folderEnv },
     options: {
       settingSources: ['project'],
       strictMcpConfig: true,
       mcpServers: {},
       disallowedTools: OUTSIDE_TOOLS,
-      hooks: claudeIsolatedFileHooks({
+      hooks: claudeIsolatedToolHooks({
         workspace,
         ownFolder: folder.path,
         claudeConfigDir,
@@ -85,9 +114,10 @@ export async function claudeIsolatedLaunch(input: {
         autoMemoryEnabled: false,
         autoDreamEnabled: false,
         disableClaudeAiConnectors: true,
+        claudeMdExcludes: await instructionsAbove(workspace),
         enabledPlugins: Object.fromEntries(admission.projectPlugins.map((id) => [id, false])),
         // Over the project's own `env`, which would win over the environment.
-        env: folder.env,
+        env: folderEnv,
         permissions: { blockReadsOutsideWorkingDirectories: true },
         sandbox: await claudeIsolatedSandbox({
           workspace,

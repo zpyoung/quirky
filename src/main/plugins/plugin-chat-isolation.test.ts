@@ -91,7 +91,7 @@ describe('an isolated chat', () => {
       chat: {},
       prepare: () => writeSettings('workspace/.claude', { sandbox: {} }),
       reason:
-        "The project's own Claude settings change the sandbox or open folders outside it, so Quirky can't isolate Claude here."
+        "The project's own Claude settings change the sandbox, or open folders or websites outside it, so Quirky can't isolate Claude here."
     }
   ])('refuses $name and starts nothing', async ({ chat, prepare, reason }) => {
     prepare()

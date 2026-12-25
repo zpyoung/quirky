@@ -9,6 +9,7 @@ import { gitExecFileAsync } from '../git/runner'
 
 export type IsolatedAgentFolder = {
   path: string
+  temporary: string
   /** Keeps shells, Git and gh off the person's own files. The agent can set them back. */
   env: Record<string, string>
 }
@@ -53,6 +54,7 @@ export async function prepareIsolatedAgentFolder(
   }
   return {
     path,
+    temporary,
     env: {
       TMPDIR: temporary,
       // zsh reads its start files from ZDOTDIR; bash has no such switch.

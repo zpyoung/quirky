@@ -101,7 +101,11 @@ export async function claudeIsolatedSandbox(input: {
         ...[...git.read, ...toolFolders(pathVariable, home), ...quirky.read].filter(isOpen)
       ]),
       allowWrite: await resolved([workspace, ownFolder, ...git.write]),
-      denyWrite: await resolved(git.denyWrite)
+      denyWrite: await resolved([
+        ...git.denyWrite,
+        // Claude reads these again while it runs, and their hooks run outside the sandbox.
+        ...['settings.json', 'settings.local.json'].map((name) => join(workspace, '.claude', name))
+      ])
     },
     network: { allowedDomains: [], strictAllowlist: true, allowUnixSockets: quirky.sockets }
   }

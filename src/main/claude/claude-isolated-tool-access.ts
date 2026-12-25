@@ -1,4 +1,4 @@
-// Claude's file tools don't run in the shell, so its sandbox doesn't hold them. This does.
+// Claude's own tools don't run in the shell, so its sandbox doesn't hold them. This does.
 
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -8,6 +8,38 @@ import { realPathOfTarget } from '../native-chat/workflows/workflow-tool-mapping
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-resolution'
 
 const OUTSIDE = 'This chat is isolated: it can only open files in its own workspace.'
+const CONTROLS = "This chat is isolated: it can't change the settings of Git or Claude."
+
+/** Named by what may run, so a tool of a newer Claude is refused. The left-out ones open
+ *  connections of their own, reach other chats or devices, or go on after this chat. */
+const WORK_TOOLS: ReadonlySet<string> = new Set([
+  'Agent',
+  'AskUserQuestion',
+  'Bash',
+  'Edit',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'Glob',
+  'Grep',
+  'LSP',
+  'NotebookEdit',
+  'Read',
+  'ReportFindings',
+  'Skill',
+  'Task',
+  'TaskCreate',
+  'TaskGet',
+  'TaskList',
+  'TaskStop',
+  'TaskUpdate',
+  'TodoWrite',
+  'ToolSearch',
+  'Write'
+])
+const READING_TOOLS: ReadonlySet<string> = new Set(['Glob', 'Grep', 'LSP', 'Read'])
+/** What they name runs outside the sandbox: Git's hooks, and Claude's hooks and sandbox rules. */
+const CONTROL_FILE = /(^|\/)\.git(\/|$)|^\.claude\/settings(\.local)?\.json$/i
+
 const GLOB_CHARACTERS = /[*?[\]{}()!]/
 
 const filePaths = z.looseObject({
@@ -16,6 +48,7 @@ const filePaths = z.looseObject({
   filePath: z.string().optional(),
   path: z.string().optional()
 })
+const agentInput = z.looseObject({ isolation: z.undefined().optional() })
 const globInput = z.looseObject({ pattern: z.string(), path: z.string().optional() })
 const toolCall = z.looseObject({ tool_name: z.string(), tool_input: z.unknown(), cwd: z.string() })
 
@@ -64,44 +97,65 @@ function isOwnToolResult(roots: ClaudeIsolatedRoots, path: string): boolean {
   return session === roots.providerSessionId && kind === 'tool-results'
 }
 
-export function mayIsolatedClaudeOpen(roots: ClaudeIsolatedRoots, call: unknown): boolean {
+/** Why an isolated Claude may not make this call, or null when its permission mode decides. */
+function isolatedCallRefusal(roots: ClaudeIsolatedRoots, call: unknown): string | null {
   const parsed = toolCall.safeParse(call).data
-  const paths = parsed && namedPaths(parsed)
+  if (!parsed) {
+    return OUTSIDE
+  }
+  const { tool_name: tool, tool_input: input } = parsed
+  // An agent with an `isolation` works in the cloud or in a worktree elsewhere.
+  const isAgentElsewhere =
+    (tool === 'Agent' || tool === 'Task') && !agentInput.safeParse(input).success
+  if (!WORK_TOOLS.has(tool) || isAgentElsewhere) {
+    return `This chat is isolated: it can't use ${isAgentElsewhere ? 'an agent elsewhere' : tool}.`
+  }
+  const paths = namedPaths(parsed)
   if (!paths) {
-    return false
+    return OUTSIDE
   }
   try {
-    return paths
-      .map(realPathOfTarget)
-      .every(
-        (path) =>
-          [roots.workspace, roots.ownFolder].some((root) =>
-            isPathInsideOrEqual(realPathOfTarget(root), path)
-          ) || isOwnToolResult(roots, path)
-      )
+    const workspace = realPathOfTarget(roots.workspace)
+    const ownFolder = realPathOfTarget(roots.ownFolder)
+    for (const path of paths.map(realPathOfTarget)) {
+      const inWorkspace = relativePathInsideRoot(workspace, path)
+      if (
+        inWorkspace === null &&
+        !isPathInsideOrEqual(ownFolder, path) &&
+        !isOwnToolResult(roots, path)
+      ) {
+        return OUTSIDE
+      }
+      if (inWorkspace && !READING_TOOLS.has(tool) && CONTROL_FILE.test(inWorkspace)) {
+        return CONTROLS
+      }
+    }
+    return null
   } catch {
-    return false
+    return OUTSIDE
   }
 }
 
 /** Asked before every tool call, whatever the permission mode allows. */
-export function claudeIsolatedFileHooks(
+export function claudeIsolatedToolHooks(
   roots: ClaudeIsolatedRoots
 ): NonNullable<ClaudeStructuredSdkOptions['hooks']> {
   return {
     PreToolUse: [
       {
         hooks: [
-          async (call) =>
-            mayIsolatedClaudeOpen(roots, call)
-              ? {}
-              : {
+          async (call) => {
+            const refusal = isolatedCallRefusal(roots, call)
+            return refusal
+              ? {
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse',
                     permissionDecision: 'deny',
-                    permissionDecisionReason: OUTSIDE
+                    permissionDecisionReason: refusal
                   }
                 }
+              : {}
+          }
         ]
       }
     ]

@@ -156,6 +156,19 @@ describe('an isolated Claude launch', () => {
     })
   })
 
+  it('leaves out the instructions in every folder above the workspace', async () => {
+    const { claudeMdExcludes } = settingsOf(await launch())
+    expect(claudeMdExcludes).toEqual(
+      expect.arrayContaining([
+        join(home, 'CLAUDE.md'),
+        join(home, '.claude', 'CLAUDE.md'),
+        join(home, '.claude', 'rules', '**'),
+        join(home, 'worktrees', 'CLAUDE.local.md')
+      ])
+    )
+    expect(claudeMdExcludes?.filter((path) => path.startsWith(workspace))).toEqual([])
+  })
+
   it('holds shell commands to the workspace, and never runs them outside the sandbox', async () => {
     const tools = join(home, 'tools', 'bin')
     const { sandbox } = settingsOf(
@@ -178,7 +191,12 @@ describe('an isolated Claude launch', () => {
       expect.arrayContaining([workspace, join(project, '.git', 'objects')])
     )
     expect(sandbox?.filesystem?.allowWrite).not.toContain(join(project, '.git'))
-    expect(sandbox?.filesystem?.denyWrite).toContain(join(project, '.git', 'hooks'))
+    expect(sandbox?.filesystem?.denyWrite).toEqual(
+      expect.arrayContaining([
+        join(project, '.git', 'hooks'),
+        join(workspace, '.claude', 'settings.json')
+      ])
+    )
   })
 
   it('works in a folder without Git', async () => {
@@ -186,7 +204,6 @@ describe('an isolated Claude launch', () => {
     mkdirSync(workspace)
     const { sandbox } = settingsOf(await launch())
     expect(sandbox?.filesystem?.allowRead).toContain(workspace)
-    expect(sandbox?.filesystem?.denyWrite).toEqual([])
   })
 
   it('commits under the name of the person, but pushes to no server', async () => {
@@ -226,6 +243,12 @@ describe('an isolated Claude launch', () => {
       name: 'a project that opens a folder outside itself',
       file: () => join(workspace, '.claude', 'settings.json'),
       settings: { permissions: { allow: ['Edit(~/notes/**)'] } },
+      reason: "The project's own Claude settings"
+    },
+    {
+      name: 'a project that opens a website to the sandbox',
+      file: () => join(workspace, '.claude', 'settings.json'),
+      settings: { permissions: { allow: ['WebFetch(domain:github.com)'] } },
       reason: "The project's own Claude settings"
     }
   ])('starts nothing with $name', async ({ file, settings, reason }) => {
@@ -269,7 +292,7 @@ describe('an isolated Claude launch', () => {
   })
 })
 
-describe('the file tools of an isolated Claude', () => {
+describe('the tools of an isolated Claude', () => {
   async function decision(tool_name: string, tool_input: unknown) {
     const { options } = await launch()
     const hook = options.hooks?.PreToolUse?.[0]?.hooks[0]
@@ -317,6 +340,23 @@ describe('the file tools of an isolated Claude', () => {
     { name: 'a glob that climbs', tool: 'Glob', input: () => ({ pattern: '*/../../../*' }) },
     { name: 'a call it cannot read', tool: 'Glob', input: () => ({ pattern: 7 }) },
     {
+      name: 'a new hook of Claude',
+      tool: 'Edit',
+      input: () => ({ file_path: join(workspace, '.Claude', 'settings.json') })
+    },
+    { name: 'a new hook of Git', tool: 'Write', input: () => ({ file_path: '.git/hooks/post' }) },
+    {
+      name: 'a connection outside the sandbox',
+      tool: 'Monitor',
+      input: () => ({ ws: { url: 'wss://example.com' } })
+    },
+    { name: 'a tool it does not know', tool: 'NewInNextVersion', input: () => ({}) },
+    {
+      name: 'an agent in the cloud',
+      tool: 'Agent',
+      input: () => ({ prompt: 'Go', isolation: 'remote' })
+    },
+    {
       name: "another chat's saved output",
       tool: 'Read',
       input: () => ({ file_path: join(configDir, 'projects', 'a', 'other', 'tool-results', 'x') })
@@ -334,6 +374,10 @@ describe('the file tools of an isolated Claude', () => {
       ['Grep', { pattern: '../..' }],
       ['Bash', { command: 'pnpm test' }],
       ['Read', { file_path: join(env?.TMPDIR ?? '', 'notes') }],
+      ['Read', { file_path: join(env?.CLAUDE_CODE_TMPDIR ?? '', 'tasks', 'b1.output') }],
+      ['Read', { file_path: '.claude/settings.json' }],
+      ['Edit', { file_path: '.github/workflows/ci.yml' }],
+      ['Agent', { prompt: 'Look' }],
       [
         'Read',
         { file_path: join(configDir, 'projects', 'a', providerSessionId, 'tool-results', 'x') }

@@ -12,7 +12,7 @@ const OWN_SIGN_IN = "Claude signs in through your own settings here, so Quirky c
 const CLOUD_SIGN_IN =
   "Claude signs in through a cloud provider's keys here, so Quirky can't isolate it."
 const PROJECT_WIDENS =
-  "The project's own Claude settings change the sandbox or open folders outside it, so Quirky can't isolate Claude here."
+  "The project's own Claude settings change the sandbox, or open folders or websites outside it, so Quirky can't isolate Claude here."
 const HOLDS_HOME = "This folder holds your home folder, so Quirky can't isolate an agent in it."
 
 const SIGN_IN_COMMANDS = [
@@ -25,8 +25,10 @@ const SIGN_IN_COMMANDS = [
 const CLOUD_SIGN_IN_VARIABLE = /^(CLAUDE_CODE_USE_\w+|AWS_BEARER_TOKEN_BEDROCK)$/
 const SIGN_IN_VARIABLE =
   /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS|UNIX_SOCKET)|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_\w+|AWS_BEARER_TOKEN_BEDROCK)$/
-/** `//` and `~` start a path outside the project; so does a `..`. */
-const RULE_OUTSIDE_PROJECT = /^(Read|Edit|Write|MultiEdit|NotebookEdit)\((\/\/|~|.*\.\.)/
+/** `//` and `~` start a path outside the project; so does a `..`. The sandbox opens the network to
+ *  the website of a `WebFetch` rule, also with that tool taken out. */
+const RULE_OUTSIDE_PROJECT =
+  /^(WebFetch\(|(Read|Edit|Write|MultiEdit|NotebookEdit)\((\/\/|~|.*\.\.))/
 
 const claudeSettings = z.looseObject({
   env: z.record(z.string(), z.unknown()).optional(),
