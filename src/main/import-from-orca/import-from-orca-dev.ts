@@ -2,7 +2,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
-import { getDefaultSettings } from '../../shared/constants'
+import { getDefaultPersistedState } from '../../shared/constants'
 import type {
   ImportDetectResult,
   ImportError,
@@ -10,6 +10,7 @@ import type {
   ImportReport
 } from '../../shared/import-from-orca-types'
 import { getSecretStore, type SecretStore } from '../../shared/secret-store'
+import { getPersistedUI } from '../persistence/applying-settings/ui-state-read'
 import { applyImportPlan, type ApplyResult, type ImportStore } from './apply'
 import { SOURCE_DEFAULT_SUBDIR, SOURCE_HOME_DIRNAME } from './constants'
 import { copyAccountDirs, copyKeybindings, removeWritten, writeSealedFile } from './files'
@@ -192,8 +193,13 @@ export async function importFromOrcaDev(
       }
     }
 
+    const defaults = getDefaultPersistedState(homedir())
     applied = await applyImportPlan(deps.store, plan, receipt.idMap ?? {}, {
-      defaultSettings: getDefaultSettings(homedir())
+      defaultSettings: defaults.settings,
+      interfaceDefaults: {
+        ui: getPersistedUI(defaults, defaults.ui.activeView),
+        onboarding: defaults.onboarding
+      }
     })
     const run = {
       at: deps.now().toISOString(),

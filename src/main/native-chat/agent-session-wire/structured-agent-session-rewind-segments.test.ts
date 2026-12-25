@@ -177,6 +177,7 @@ describe('host rewind across harness segments', () => {
       store,
       adapter: codexRewinds ? { ...claudeAdapter, rewind, recoverRewind } : claudeAdapter,
       journalDatabase: openTestJournalHostDatabase(directory),
+      sharedSkills: { homeDir: directory },
       claimKeyId: 'key',
       now: () => clock,
       probeOwner: async () => ({ outcome: 'exit-observed' })

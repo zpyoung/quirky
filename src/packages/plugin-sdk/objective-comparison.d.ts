@@ -63,12 +63,37 @@ export type CandidateStanding =
   | 'withdrawn'
   | 'unreadable'
 
+export type ComparisonReasonCode =
+  | 'unsupported_version'
+  | 'malformed_candidate'
+  | 'duplicate_id'
+  | 'withdrawn'
+  | 'basis_unknown'
+  | 'basis_mismatch'
+  | 'constraint_failed'
+  | 'constraint_unknown'
+  | 'limit_failed'
+  | 'limit_unknown'
+  | 'metric_unknown'
+  | 'metric_unit_mismatch'
+  | 'dominated_by'
+  | 'tolerance_cycle'
+
+export type ComparisonReason = {
+  code: ComparisonReasonCode
+  /**
+   * The basis key, constraint, metric or other candidate it is about. For `withdrawn`, why it was
+   * withdrawn. Null when it is about the whole candidate.
+   */
+  subject: string | null
+}
+
 export type CandidateRow = {
   id: string | null
   standing: CandidateStanding
   /** Comparable, and every mandatory constraint and limit is known to pass, so the user may pick it. */
   selectable: boolean
-  reasons: string[]
+  reasons: ComparisonReason[]
   /** Also filled on a frontier row whose reason is `tolerance_cycle`. */
   dominatedBy: { id: string; better: string[] }[]
   tiedWith: string[]
@@ -78,7 +103,11 @@ export type CandidateRow = {
 
 export type ComparisonReport =
   | { status: 'compared'; reason: null; rows: CandidateRow[] }
-  | { status: 'unreadable'; reason: string; rows: [] }
+  | {
+      status: 'unreadable'
+      reason: 'unsupported_version' | 'malformed_comparison' | 'malformed_candidates'
+      rows: []
+    }
 
 export type SelectionPolicy = {
   mode: 'ask' | 'order'

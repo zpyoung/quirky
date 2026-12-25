@@ -1,14 +1,11 @@
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopRubricArtifact } from '../../shared/fork-loops/loop-rubric'
+import { PROTECTED_PATHS_UNVERIFIED } from '../../shared/fork-loops/loop-progress'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { restoreBeforeAttempt, sentBefore, type LoopRestoreRecords } from './loop-applied-restores'
 import type { StoredIteration } from './loop-database'
 import type { IterationContext, LoopEvidenceTools } from './loop-driver-types'
-import {
-  isLoopFile,
-  PROTECTED_PATHS_UNVERIFIED,
-  type iterationEvidenceOf
-} from './loop-iteration-evidence'
+import { isLoopFile, type iterationEvidenceOf } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 
 /** What the host knows an attempt was measured against, null where it can't tell. */

@@ -5,6 +5,7 @@ import {
   useDiffCommentDraftZone,
   type UseDiffCommentDraftZoneArgs
 } from './diff-comment-draft-zone'
+import { DiffCommentDraftSlot } from './diff-comment-draft-slot'
 import {
   createFakeDiffCommentEditor,
   type FakeDiffCommentEditor
@@ -16,10 +17,19 @@ const BODY = 'Needs revision'
 
 type CreateComment = NonNullable<UseDiffCommentDraftZoneArgs['onCreateComment']>
 
-function renderDraftZone(fake: FakeDiffCommentEditor, onCreateComment: CreateComment) {
+function renderDraftZone(
+  fake: FakeDiffCommentEditor,
+  onCreateComment: CreateComment,
+  draftSlot?: DiffCommentDraftSlot
+) {
   return renderHook(
     ({ monacoModelIdentity }: { monacoModelIdentity: string }) =>
-      useDiffCommentDraftZone({ editor: fake.editor, monacoModelIdentity, onCreateComment }),
+      useDiffCommentDraftZone({
+        editor: fake.editor,
+        monacoModelIdentity,
+        onCreateComment,
+        draftSlot
+      }),
     { initialProps: { monacoModelIdentity: 'model-v1' } }
   )
 }
@@ -309,5 +319,102 @@ describe('useDiffCommentDraftZone teardown', () => {
     await settle(false)
     pumpFrames()
     expect(fake.zones.size).toBe(0)
+  })
+})
+
+describe('useDiffCommentDraftZone row remounts', () => {
+  it('brings an unsaved draft back on a line the reloaded file still has, until it is cancelled', () => {
+    const draftSlot = new DiffCommentDraftSlot()
+    const first = createFakeDiffCommentEditor()
+    const row = renderDraftZone(first, vi.fn().mockResolvedValue(true), draftSlot)
+    openDraftAt(row, DRAFT_LINE)
+    typeDraft(first, BODY)
+    row.unmount()
+    expect(first.zones.size).toBe(0)
+
+    const second = createFakeDiffCommentEditor({ lineCount: 3 })
+    const reloadedRow = renderDraftZone(second, vi.fn().mockResolvedValue(true), draftSlot)
+    pumpFrames()
+
+    const { dom, textarea } = draftCard(second)
+    expect(textarea.value).toBe(BODY)
+    expect([...second.zones.values()][0].afterLineNumber).toBe(3)
+
+    fireEvent.click(within(dom).getByRole('button', { name: 'Cancel' }))
+    reloadedRow.unmount()
+    const third = createFakeDiffCommentEditor()
+    renderDraftZone(third, vi.fn().mockResolvedValue(true), draftSlot)
+    pumpFrames()
+    expect(third.zones.size).toBe(0)
+  })
+
+  it('returns a failed save to the replacement row, and not before it has failed', async () => {
+    const draftSlot = new DiffCommentDraftSlot()
+    const first = createFakeDiffCommentEditor()
+    const { onCreateComment, settle } = deferredCreateComment()
+    const row = renderDraftZone(first, onCreateComment, draftSlot)
+    openDraftAt(row, DRAFT_LINE)
+    submitDraft(first, BODY)
+    row.unmount()
+
+    const second = createFakeDiffCommentEditor()
+    renderDraftZone(second, onCreateComment, draftSlot)
+    pumpFrames()
+    expect(second.zones.size).toBe(0)
+
+    await settle(false)
+
+    expect(first.zones.size).toBe(0)
+    expect(draftCard(second).textarea.value).toBe(BODY)
+  })
+
+  it('keeps a save that failed while the row was scrolled away for its next mount', async () => {
+    const draftSlot = new DiffCommentDraftSlot()
+    const first = createFakeDiffCommentEditor()
+    const { onCreateComment, settle } = deferredCreateComment()
+    const row = renderDraftZone(first, onCreateComment, draftSlot)
+    openDraftAt(row, DRAFT_LINE)
+    submitDraft(first, BODY)
+    row.unmount()
+    await settle(false)
+
+    const second = createFakeDiffCommentEditor()
+    renderDraftZone(second, onCreateComment, draftSlot)
+    pumpFrames()
+
+    expect(draftCard(second).textarea.value).toBe(BODY)
+  })
+
+  it('takes focus for a restored draft only when nothing else holds it', () => {
+    const draftSlot = new DiffCommentDraftSlot()
+    const first = createFakeDiffCommentEditor()
+    const row = renderDraftZone(first, vi.fn().mockResolvedValue(true), draftSlot)
+    openDraftAt(row, DRAFT_LINE)
+    typeDraft(first, BODY)
+    pumpFrames()
+    const elsewhere = document.createElement('input')
+    document.body.appendChild(elsewhere)
+    elsewhere.focus()
+    row.unmount()
+
+    const showRestoredCard = (fake: FakeDiffCommentEditor): HTMLTextAreaElement => {
+      pumpFrames()
+      const { textarea } = draftCard(fake)
+      act(() => [...fake.zones.values()][0].onDomNodeTop?.(0))
+      pumpFrames()
+      return textarea
+    }
+
+    const second = createFakeDiffCommentEditor()
+    const reloadedRow = renderDraftZone(second, vi.fn().mockResolvedValue(true), draftSlot)
+    expect(showRestoredCard(second).value).toBe(BODY)
+    expect(document.activeElement).toBe(elsewhere)
+
+    elsewhere.blur()
+    reloadedRow.unmount()
+    const third = createFakeDiffCommentEditor()
+    renderDraftZone(third, vi.fn().mockResolvedValue(true), draftSlot)
+    const restored = showRestoredCard(third)
+    expect(document.activeElement).toBe(restored)
   })
 })

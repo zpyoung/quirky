@@ -30,7 +30,12 @@ import {
   PIPELINE_APPLIED_REPORT_KIND,
   queuePipelineHandoff
 } from '../domain/pipeline-handoff-delivery'
-import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
+import {
+  acquireScopeLease,
+  releaseScopeLease,
+  renewHostLease,
+  renewScopeLease
+} from './scope-lease-ops'
 
 export type ScopeProviderPorts = {
   sessions?: Context['sessions']
@@ -67,7 +72,6 @@ export class WorkstreamsScopeProvider {
           | 'scope_denied'
         reason: string
       } {
-    const now = this.nowMs()
     const lease = this.db.getLease(leaseId)
     if (
       !lease ||
@@ -76,13 +80,6 @@ export class WorkstreamsScopeProvider {
       lease.projectKey !== projectKey
     ) {
       return { ok: false, code: 'scope_denied', reason: 'Invalid or mismatched scope lease token.' }
-    }
-    if (lease.releasedAt !== null || lease.expiresAt <= now) {
-      return {
-        ok: false,
-        code: 'scope_inactive',
-        reason: 'Scope lease has been released or expired.'
-      }
     }
     const ws = this.db.getWorkstream(projectKey, scopeId)
     if (!ws) {
@@ -103,7 +100,15 @@ export class WorkstreamsScopeProvider {
     ) {
       return { ok: false, code: 'membership_mismatch', reason: 'Stale membership revision.' }
     }
-    return { ok: true, lease, ws }
+    const renewed = renewScopeLease(this.db, leaseId, this.nowMs())
+    if (!renewed) {
+      return {
+        ok: false,
+        code: 'scope_inactive',
+        reason: 'Scope lease has been released or replaced.'
+      }
+    }
+    return { ok: true, lease: renewed, ws }
   }
 
   get(projectKey: string, rawInput: unknown): ScopeGetResult {
@@ -198,6 +203,18 @@ export class WorkstreamsScopeProvider {
         code: 'worker_limit_reached',
         reason: `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
       })
+    }
+
+    if (this.ports.executionLeases) {
+      const host = await renewHostLease(this.db, this.ports.executionLeases, ws, check.lease)
+      if (!host.ok) {
+        return scopeStartWorkerResult.parse({
+          status: 'refused',
+          operationId: params.operationId,
+          code: 'scope_denied',
+          reason: host.reason
+        })
+      }
     }
 
     const now = this.nowMs()

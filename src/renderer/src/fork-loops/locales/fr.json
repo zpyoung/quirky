@@ -285,6 +285,7 @@
           "applies": "S’applique à partir de la prochaine itération.",
           "goalChanged": "Les résultats précédents restent dans l’historique. Quirky a besoin de nouvelles preuves pour le nouvel objectif.",
           "replacesDecision": "L’enregistrement remplace la décision en attente.",
+          "changedSince": "Un réglage que vous avez modifié ici vient d'être modifié ailleurs. Vérifiez la boucle, puis enregistrez à nouveau.",
           "replacesNewer": "Un réglage que vous avez modifié ici l’a aussi été ailleurs. L’enregistrement remplace cette modification."
         },
         "goal": {

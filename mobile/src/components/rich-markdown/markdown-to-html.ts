@@ -1,7 +1,12 @@
 import { escapeAttr, escapeLiteralHtml } from './markdown-escaping'
-import { renderInline } from './markdown-inline-render'
+import { ITEM_PARAGRAPH_ATTRIBUTE, renderInline, SOFT_BREAK } from './markdown-inline-render'
 import { renderListItems } from './markdown-list-render'
-import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import {
+  indentationWidth,
+  isThematicBreak,
+  parseListTree,
+  removeIndentation
+} from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
@@ -10,7 +15,7 @@ import type { RichMarkdownEditorScope } from './document-scope'
 /** Whether a line opens a block of its own, which is what ends the paragraph being gathered. */
 export function isBlockStart(line: string): boolean {
   return (
-    /^( {0,3}```| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    /^( {0,3}(?:```|~~~)| {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
     isThematicBreak(line)
   )
 }
@@ -25,7 +30,7 @@ const withoutTrailingSpaces = (markdown: string) =>
 const unquote = (markdown: string) => withoutTrailingSpaces(markdown.replace(/^> ?/gm, ''))
 const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
 
-// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops continuation and lazy lines.
+// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves; the list reader drops lazy lines.
 // A code block always keeps the quote blocks: the literal paragraph reads its fences as inline code and joins the code onto one line.
 function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
   const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
@@ -48,17 +53,28 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
   return blockMarkdown(element) === structuredMarkdown ? structured : literal
 }
 
+const isIndentedCode = (line: string) => indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '') >= 4
+
+const codeBlockHtml = (code: string[], language = '') =>
+  `<pre data-language="${escapeAttr(language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
+
+/** The source lines one top-level block was read from, as a half-open range. */
+export type MarkdownLineSpan = { start: number; end: number }
+
 // Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
-// Inside a list item paragraphs read `<br>` tokens, the item writer's only line-break spelling.
+// Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a break that is not a wrapped line.
 export function markdownToHtml(
   scope: RichMarkdownEditorScope,
   markdown: string,
-  insideListItem = false
+  insideListItem = false,
+  spans: MarkdownLineSpan[] = []
 ): string {
   let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   let html: string[] = []
   let index = 0
-  const parents: { lines: string[]; html: string[]; index: number }[] = []
+  let listOpen = false
+  let blockStart = 0
+  const parents: { lines: string[]; html: string[]; index: number; listOpen: boolean }[] = []
   let quoteProbe: Element | null = null
   // Inert document so probed images and links never load.
   const probe = () =>
@@ -66,7 +82,17 @@ export function markdownToHtml(
       .getDocument()
       .implementation.createHTMLDocument('')
       .createElement('blockquote'))
+  const recordSpan = () => {
+    if (parents.length === 0 && html.length > spans.length) {
+      let end = index
+      while (end > blockStart && !lines[end - 1]?.trim()) {
+        end -= 1
+      }
+      spans.push({ start: blockStart, end })
+    }
+  }
   while (index < lines.length || parents.length > 0) {
+    recordSpan()
     if (index >= lines.length) {
       const parent = parents.pop()
       if (!parent) {
@@ -76,12 +102,36 @@ export function markdownToHtml(
       lines = parent.lines
       html = parent.html
       index = parent.index
+      listOpen = parent.listOpen
       html.push(`<blockquote>${markup}</blockquote>`)
       continue
     }
     const line = lines[index] ?? ''
     if (!line.trim()) {
       index += 1
+      continue
+    }
+    if (parents.length === 0) {
+      blockStart = index
+    }
+    const afterBlank = !lines[index - 1]?.trim()
+    if (afterBlank && /^\S/.test(line)) {
+      listOpen = false
+    }
+    // Under a list the same indentation can be the text of an item, which must not turn into code.
+    if (afterBlank && !listOpen && isIndentedCode(line)) {
+      const code: string[] = []
+      while (
+        index < lines.length &&
+        (!lines[index]?.trim() || isIndentedCode(lines[index] ?? ''))
+      ) {
+        code.push(removeIndentation(lines[index] ?? '', 4))
+        index += 1
+      }
+      while (!code.at(-1)?.trim()) {
+        code.pop()
+      }
+      html.push(codeBlockHtml(code))
       continue
     }
     const fence = openingFence(line)
@@ -96,9 +146,7 @@ export function markdownToHtml(
       if (index < lines.length) {
         index += 1
       }
-      html.push(
-        `<pre data-language="${escapeAttr(fence.language)}"><code>${escapeLiteralHtml(code.join('\n'))}</code></pre>`
-      )
+      html.push(codeBlockHtml(code, fence.language))
       continue
     }
     if (isThematicBreak(line)) {
@@ -147,10 +195,11 @@ export function markdownToHtml(
         quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
         index += 1
       }
-      parents.push({ lines, html, index })
+      parents.push({ lines, html, index, listOpen })
       lines = quote
       html = []
       index = 0
+      listOpen = false
       continue
     }
     if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
@@ -161,6 +210,7 @@ export function markdownToHtml(
           renderListItems(scope, list.items, (content) => markdownToHtml(scope, content, true))
         )
         index = list.nextIndex
+        listOpen = true
         continue
       }
     }
@@ -183,9 +233,13 @@ export function markdownToHtml(
       paragraph.push(lines[index] ?? '')
       index += 1
     }
+    const text = renderInline(paragraph.join('\n'), insideListItem)
     html.push(
-      `<p>${renderInline(paragraph.join('\n'), insideListItem).replace(/\n/g, '<br />')}</p>`
+      insideListItem
+        ? `<p ${ITEM_PARAGRAPH_ATTRIBUTE}="">${text.replace(/\n/g, SOFT_BREAK)}</p>`
+        : `<p>${text.replace(/\n/g, '<br />')}</p>`
     )
   }
+  recordSpan()
   return html.join('\n') || '<p class="is-empty"><br /></p>'
 }

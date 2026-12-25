@@ -26,6 +26,7 @@ vi.mock('../ephemeral-vm-runtime-ssh', () => ({
 }))
 
 import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handlers'
+import { provisionEphemeralVmRuntime } from '../ephemeral-vm-runtime-service'
 
 const tempDirs: string[] = []
 
@@ -87,6 +88,47 @@ it('removes the hidden SSH target when provider cleanup cannot start', async () 
     sshTargetId: undefined
   })
   expect(removeRuntimeOwnedSshTargetMock).toHaveBeenCalledWith('runtime-ssh-missing-context')
+})
+
+it('destroys the VM from the recorded checkout after its source project was removed', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-vm-runtime-handler-'))
+  const repoPath = mkdtempSync(join(tmpdir(), 'quirky-vm-runtime-repo-'))
+  tempDirs.push(userDataPath, repoPath)
+  getPathMock.mockReturnValue(userDataPath)
+  const startPath = join(repoPath, 'start.js')
+  const destroyPath = join(repoPath, 'destroy.js')
+  const recipeResult = {
+    schemaVersion: 1,
+    connection: {
+      type: 'ssh',
+      projectRoot: '/workspace/repo',
+      target: { label: 'VM', host: 'host', port: 22, username: 'quirky' }
+    }
+  }
+  writeFileSync(startPath, `console.log(${JSON.stringify(JSON.stringify(recipeResult))})`)
+  writeFileSync(destroyPath, `require('fs').writeFileSync('destroyed.txt', 'yes')`)
+  const provisioned = await provisionEphemeralVmRuntime({
+    userDataPath,
+    repoPath,
+    recipe: {
+      id: 'cloud-sandbox',
+      name: 'Cloud Sandbox',
+      create: nodeCommand(startPath),
+      destroy: nodeCommand(destroyPath)
+    },
+    repoId: 'removed-repo'
+  })
+  if (!provisioned.ok) {
+    throw new Error(provisioned.start.error)
+  }
+  registerEphemeralVmRuntimeHandlers({ getRepo: vi.fn() } as never)
+
+  const cleaned = await handlers.get('ephemeralVm:cleanup')?.(null, {
+    runtimeId: provisioned.runtime.id
+  })
+
+  expect(cleaned).toMatchObject({ status: 'cleaned', cleanupStatus: 'succeeded' })
+  expect(existsSync(join(repoPath, 'destroyed.txt'))).toBe(true)
 })
 
 it('stops in-flight cleanup and retains the runtime for retry', async () => {
