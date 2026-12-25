@@ -126,6 +126,11 @@ export class HarnessBridge {
     this.turns.started(turnId)
   }
 
+  /** The agent run goes on under another turn. */
+  runContinuesIn(turnId: string): void {
+    this.turns.continuesIn(turnId)
+  }
+
   /** Pi reported a tool call, whose row is on its way to the chat. */
   toolStarted(toolCallId: string): void {
     this.tools.start(toolCallId)

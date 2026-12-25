@@ -355,6 +355,19 @@ describe('calls', () => {
     ])
   })
 
+  it('files what follows a person’s message under their turn, in the run it reached', async () => {
+    const { bridge, extension } = await connected()
+    bridge.runStarted('turn-1')
+    bridge.runContinuesIn('turn-2')
+    extension.call('event', { run: 1 })
+    await extension.next('ack')
+
+    const { db } = openTestJournalHostDatabase(stateDirectory)
+    expect(db.prepare('SELECT turn_id FROM journal_harness_events').all()).toEqual([
+      expect.objectContaining({ turn_id: 'turn-2' })
+    ])
+  })
+
   it('stores and acts on a repeated event once, across connections too', async () => {
     const { socket, extension } = await connected()
     extension.call('event')
