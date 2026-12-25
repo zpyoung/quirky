@@ -27,7 +27,7 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file.",
   [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --tradeoffs-file and --keep-output.",
+    "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --recovery, --tradeoffs-file and --keep-output.",
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
   [LOOPS_HANDOFF_RUNTIME_CAPABILITY]:

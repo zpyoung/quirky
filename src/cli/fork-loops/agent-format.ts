@@ -18,6 +18,7 @@ import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
 import type { LoopFinding } from '../../shared/fork-loops/loop-finding'
 import type { LoopStrategySkip } from '../../shared/fork-loops/loop-strategy-decision'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { memberName, requestedModel } from './agent-name'
 import { plural } from './budget-format'
 import { textOfCode } from './newer-host-code'
 
@@ -105,10 +106,6 @@ function detailText(detail: string | null): string[] {
   return text === null ? [] : [text]
 }
 
-function memberName(member: string, agent: string | undefined): string {
-  return agent === undefined ? member : `${agent} (${member})`
-}
-
 function stepText(step: LoopAgentStep, to: string, nameOf: NameOf): string {
   return step === 'rotate' ? `${nameOf(to)} takes over` : textOfCode(STEP_TEXT, step)
 }
@@ -137,11 +134,6 @@ function nextStepText(next: LoopNextStep, nameOf: NameOf): string {
     default:
       return 'something this version of Quirky does not know'
   }
-}
-
-/** A terminal agent doesn't say which model it runs, so this is only what was asked for. */
-function requestedModel(model: string | null): string {
-  return model === null ? 'default model' : `${model} requested`
 }
 
 function formatSummary(

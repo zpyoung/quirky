@@ -31,6 +31,7 @@ import {
   formatLoopIterations,
   formatObjectiveDraft
 } from './adaptive-format'
+import { readLoopSessions } from './attempt-agents'
 import { formatLoopChange } from './format'
 import { requireLoopCapability } from './loop-host-capability'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
@@ -119,7 +120,11 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     if (limit > MAX_ITERATIONS) {
       throw invalid(`--limit must be at most ${MAX_ITERATIONS}`)
     }
-    await requireLoopCapability(context, LOOPS_RUNTIME_CAPABILITY, unsupported('loops'))
+    const capabilities = await requireLoopCapability(
+      context,
+      LOOPS_RUNTIME_CAPABILITY,
+      unsupported('loops')
+    )
     const loopId = getRequiredStringFlag(flags, 'loop-id')
     const response = await client.call<IterationDetail[]>(LOOPS_CHANNELS.iterations, {
       loopId,
@@ -130,8 +135,9 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
       ? (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
       : undefined
     const goal = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
+    const sessions = loop ? await readLoopSessions(context, capabilities, loop) : null
     printResult(response, json, (iterations) =>
-      formatLoopIterations(iterations, goal, loop?.objective?.revision)
+      formatLoopIterations(iterations, goal, loop?.objective?.revision, sessions)
     )
   },
   'loop draft': async (context) => {

@@ -22,6 +22,7 @@ import {
 } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
+import { readLoopSessions } from './attempt-agents'
 import { formatLoopChange } from './format'
 import { formatLoopAttempts, formatLoopBudgetReport } from './budget-format'
 import { requireLoopCapability } from './loop-host-capability'
@@ -72,7 +73,7 @@ export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'loop attempts': async (context) => {
-    await requireLoopCapability(
+    const capabilities = await requireLoopCapability(
       context,
       LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
       unsupported('loop attempt history')
@@ -93,7 +94,8 @@ export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
       context.json || response.result.attempts.length === 0
         ? undefined
         : (await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
-    printResult(response, context.json, (report) => formatLoopAttempts(report, loop))
+    const sessions = loop ? await readLoopSessions(context, capabilities, loop) : null
+    printResult(response, context.json, (report) => formatLoopAttempts(report, loop, sessions))
   }
 }
 

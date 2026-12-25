@@ -1,6 +1,7 @@
 import { hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
+import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
 import type {
@@ -11,6 +12,7 @@ import type {
 } from '../../shared/fork-loops/loop-budget-report'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { formatAttemptAgent } from './attempt-agents'
 
 const MS_PER_MINUTE = 60_000
 
@@ -132,7 +134,8 @@ export function formatLoopBudgetReport(report: LoopBudgetReport): string {
 
 function formatAttempt(
   attempt: LoopAttempt,
-  goal: { adaptive: AdaptiveLoopConfig; revision: string } | null
+  goal: { adaptive: AdaptiveLoopConfig; revision: string } | null,
+  sessions: readonly LoopAgentSessionView[] | null
 ): string[] {
   const { n, claimed, verified, cost, evidence, disposition, actionTaken } = attempt
   const { measurement } = verified
@@ -145,6 +148,7 @@ function formatAttempt(
     .map(({ id, outcome, summary }) => `${nameOf(id)} ${outcome}${summary ? ` (${summary})` : ''}`)
   return [
     `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatMicros(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
+    ...formatAttemptAgent(attempt.time.endedAt, sessions),
     ...(measurement ? [`  Measured: ${measurement.value} ${measurement.unit}`] : []),
     ...(seen.length > 0 ? [`  Verified: ${seen.join(', ')}`] : []),
     ...(claimed.approach ? [`  Agent says it tried: ${claimed.approach}`] : []),
@@ -159,7 +163,8 @@ function formatAttempt(
 /** `loop` names the checks of its current goal; an earlier goal's keep their ids. */
 export function formatLoopAttempts(
   { attempts, omitted, findings }: LoopAttemptReport,
-  loop?: LoopSnapshot
+  loop?: LoopSnapshot,
+  sessions: readonly LoopAgentSessionView[] | null = null
 ): string {
   const adaptive = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
   const revision = loop?.objective?.revision
@@ -169,7 +174,7 @@ export function formatLoopAttempts(
   }
   return [
     ...(omitted > 0 ? [`${plural(omitted, 'older attempt')} not shown`] : []),
-    ...attempts.flatMap((attempt) => formatAttempt(attempt, goal)),
+    ...attempts.flatMap((attempt) => formatAttempt(attempt, goal, sessions)),
     ...(findings.length > 0 ? ['Signs to look at (the loop does not act on these):'] : []),
     ...findings.map(
       ({ signal, confidence, evidence }) =>

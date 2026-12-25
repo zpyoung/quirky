@@ -34,6 +34,7 @@ import { readGoalSettings, type GoalSettings } from './goal-settings'
 import { readHandoffFlags } from './handoff-flags'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 import { readRefereeFlags } from './referee-flags'
+import { LOOP_RESUME_HANDLERS } from './resume-command'
 
 type Flags = Map<string, string | boolean>
 
@@ -443,19 +444,6 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
       'Pausing'
     )
   },
-  'loop resume': async (context) => {
-    await requireLoopsCapability(context)
-    const addIterations = getOptionalPositiveIntegerFlag(context.flags, 'add-iterations')
-    await callLoopMutation(
-      context,
-      LOOPS_CHANNELS.resume,
-      {
-        loopId: requireLoopId(context.flags),
-        ...(addIterations === undefined ? {} : { addIterations })
-      },
-      'Resumed'
-    )
-  },
   'loop stop': async (context) => {
     await requireLoopsCapability(context)
     await callLoopMutation(
@@ -520,5 +508,6 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   ...LOOP_BUDGET_HANDLERS,
-  ...LOOP_DECISION_HANDLERS
+  ...LOOP_DECISION_HANDLERS,
+  ...LOOP_RESUME_HANDLERS
 }

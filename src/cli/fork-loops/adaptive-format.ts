@@ -32,9 +32,11 @@ import {
   LOOP_UNAVAILABLE_ACTION_TEXT,
   loopActionAvailability
 } from '../../shared/fork-loops/loop-action-availability'
+import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-report'
 import type { PendingLoopDecision } from '../../shared/fork-loops/loop-owner-decision'
 import { resultQuestionText } from '../../shared/fork-loops/loop-result-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { formatAttemptAgent } from './attempt-agents'
 import { formatRubricJudgment } from './rubric-format'
 
 const NOT_RECORDED = 'Not recorded'
@@ -169,9 +171,10 @@ const UNNAMED_CHECK = 'A check from an earlier goal'
 function formatIteration(
   iteration: IterationDetail,
   goal: AdaptiveLoopConfig | undefined,
-  goalRevision: number | undefined
+  goalRevision: number | undefined,
+  sessions: readonly LoopAgentSessionView[] | null
 ): string[] {
-  const { n, attempt, endReason, check, adaptive } = iteration
+  const { n, attempt, endReason, endedAt, check, adaptive } = iteration
   const head = `#${n}.${attempt}  ${endReason}`
   if (!adaptive) {
     const outcome = check ? (check.pass ? 'check passed' : 'check failed') : 'no check'
@@ -182,6 +185,7 @@ function formatIteration(
   const reason = explanation ? iterationReason(goal, explanation, observations, goalRevision) : ''
   return [
     head,
+    ...formatAttemptAgent(endedAt, sessions),
     ...(observations.length === 0
       ? [`  Measured: ${NOT_RECORDED}`]
       : observations.map(
@@ -199,11 +203,14 @@ function formatIteration(
 export function formatLoopIterations(
   iterations: readonly IterationDetail[],
   goal?: AdaptiveLoopConfig,
-  goalRevision?: number
+  goalRevision?: number,
+  sessions: readonly LoopAgentSessionView[] | null = null
 ): string {
   return iterations.length === 0
     ? 'No iterations finished yet.'
-    : iterations.flatMap((iteration) => formatIteration(iteration, goal, goalRevision)).join('\n')
+    : iterations
+        .flatMap((iteration) => formatIteration(iteration, goal, goalRevision, sessions))
+        .join('\n')
 }
 
 const DRAFT_FAILURE_TEXT: Record<Extract<LoopObjectiveDraft, { ok: false }>['reason'], string> = {

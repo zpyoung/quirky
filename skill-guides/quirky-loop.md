@@ -89,6 +89,10 @@ what happens next. Without it, nothing about a loop changes.
   [Compare results on several numbers](#compare-results-on-several-numbers).
 - `--keep-output <path>` is repeatable. It names a file or folder to save with each kept result when
   git does not hold it.
+- `--recovery ask|automatic` makes the loop go back when results get worse. See
+  [Go back to an earlier result](#go-back-to-an-earlier-result).
+- `--ask-before-reset` makes the loop wait for a person before it ends a session that is stuck and
+  starts a new one. See [Ask before a fresh session](#ask-before-a-fresh-session).
 - `--objective-file <path|->` takes the whole goal as JSON. It is the same JSON that
   `show --json` prints at `.result.config.adaptive`, so a goal can be copied between loops.
 - `--exploration`, `--agents-file` and `--race` bring in other approaches and agents. See
@@ -130,6 +134,9 @@ A rubric names its criteria and the evidence they are judged on. `role` is `mand
   "pairwise": false
 }
 ```
+
+When the reviewer's samples still disagree, or it can't show evidence for its answer, the loop pauses
+with `measurement-unavailable` and asks a person to look instead of going on until a cap.
 
 #### Compare results on several numbers
 
@@ -209,9 +216,20 @@ completes a loop. `--max-resets` limits how many new sessions advice and `--expl
 together; those that `--session` or another handoff policy starts don't count. Once they are used up,
 a stall pauses the loop as `no-progress` instead. `edit --no-referee` turns it off, and so does `--standard`.
 `advise` can also suggest another approach, from what the agent said it tried and which files it
-changed. `act` never does that; only `--exploration` makes a loop switch approaches.
+changed. `act` then takes the next step that `--exploration` or `onStall` of the race settings allows:
+a new session, a different approach, another agent or a race. It never allows a step by itself: without
+those settings it pauses. Advice that needs a model call is paid from the loop's budget.
 With `--tradeoffs-file`, a result that trades one number for another counts as neither a gain nor a
 stall, and advice never goes back over a result a person chose.
+
+### Ask before a fresh session
+
+With `--ask-before-reset` the loop pauses and asks before it ends the working session because progress
+stalled or because of advice. It needs a goal. The question lists what is lost; files, checks, limits
+and checkpoints stay. Answer it with `decide`. After `--approve` the next `resume` starts the new
+session once. After `--decline` the loop goes on with the next step its settings allow, and doesn't ask
+again until a result improves. New sessions that `--session` or `--handoff` starts for every iteration
+aren't asked about. `edit --no-ask-before-reset` turns it off, and so does `--standard`.
 
 ### More than one agent
 
@@ -348,6 +366,9 @@ pauses after 3 consecutive iterations with no git change and identical check out
 after each iteration. `--ask-before-next` pauses after every iteration until you resume.
 `--resume-at-reset` resumes automatically when a usage limit resets.
 
+The budget counts the loop's own sessions, its checks and its model calls. It doesn't count work that
+an agent starts elsewhere, such as Pipelines, other terminals or Codex subagents.
+
 ### Show the worker what it changed
 
 `--flow-queries` adds a few cited lines from the Code Intelligence plugin to each prompt: what the
@@ -382,7 +403,8 @@ QUIRKY loop attempts <loopId> [--limit <n>] [--json]
   iteration, the agent's `LOOP_BLOCKED: <reason>` or `LOOP_DECIDE: <question>` message, warnings, and the latest iterations.
 - For an Adaptive loop, `show` also prints the goal, its readings, what each signal said, what the
   loop does next, and any decision a person must make. `iterations` prints the evidence behind each
-  iteration, `budget` what was spent and what is held, and `attempts` what was tried.
+  iteration, `budget` what was spent and what is held, and `attempts` what was tried. When the loop
+  can use more than one agent, `iterations` and `attempts` name who did the work.
 
 Read the result, not the state: only `Verified complete` means the goal is proven. `Best effort`
 means the loop ended without proof. `No reading` and `unknown` are never a pass or a zero.
@@ -408,7 +430,8 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 - `pause` holds the loop after the current iteration finishes.
 - `resume` continues a paused loop. For a loop paused at its iteration cap, `--add-iterations N`
   raises the cap by N. Read the pause reason with `show` first: resuming without changing what
-  caused it can pause the loop again.
+  caused it can pause the loop again. If the loop changes while you resume it, the command fails with
+  `loop_changed` and resumes nothing: look at it again before you retry.
 - `stop` ends the loop after the current iteration. `--now` aborts the iteration in flight. A
   stopped loop cannot be resumed, so prefer `pause` when you may continue.
 - `steer` adds a note to the next iteration's prompt. It is delivered once.
@@ -422,7 +445,8 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 - On an Adaptive loop, goal flags change only what they name. `--constraint` replaces the
   command constraints. Constraints with bounds stay: change those with `--objective-file`, or remove
   every constraint with `--no-constraints`. `--no-target`, `--no-rubric`, `--no-tradeoffs`,
-  `--no-agents`, `--no-race` and `--no-budget` remove one setting. `--standard` removes the goal, its
+  `--no-ask-before-reset`, `--recovery off`, `--no-agents`, `--no-race` and `--no-budget` remove one
+  setting. `--standard` removes the goal, its
   allowance, its checkpoint policy, its `--referee` setting, its agents and its races, but keeps
   `--handoff`, the `--max-*` limits and the checkpoints already taken.
 - `edit --exploration <level>` changes only the level. A level that uses no other agents also drops
@@ -437,7 +461,13 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 ## Go back to an earlier result
 
 A loop with a checkpoint policy keeps the baseline, the best verified result and the latest state.
-`--tradeoffs-file` turns it on.
+`--recovery` turns it on, on `create` with a goal or on `edit`, and so does `--tradeoffs-file`.
+
+- `--recovery ask` pauses and asks before it goes back to the best result. `automatic` goes back by
+  itself. `off` keeps no more checkpoints; the ones it has stay restorable. Trade-offs need them.
+- `--recovery-after <n>` is how many worse iterations in a row are allowed first: 0 to 100, 3 when you
+  turn recovery on without it.
+- In a folder workspace only the files that `--keep-output` names can come back.
 
 ```text
 QUIRKY loop checkpoints <loopId> [--json]
