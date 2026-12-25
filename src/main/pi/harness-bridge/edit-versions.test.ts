@@ -27,11 +27,11 @@ afterEach(() => {
 })
 
 let calls = 0
-function start(versions: EditVersions, session: string, turnId: string, path = 'a.txt'): string {
+function start(versions: EditVersions, session: string, turnId: string, path = 'a.txt') {
   calls += 1
   const callId = `call-${calls}`
-  versions.started(session, { callId, turnId, tool: 'edit', workspace: WORKSPACE, path })
-  return callId
+  const edit = { callId, turnId, tool: 'edit', workspace: WORKSPACE, path } as const
+  return { callId, row: versions.started(session, edit) }
 }
 function edit(
   versions: EditVersions,
@@ -41,10 +41,10 @@ function edit(
   after: string,
   path?: string
 ): string {
-  const id = start(versions, session, turnId, path)
+  const { callId, row } = start(versions, session, turnId, path)
   const from = before === null ? null : Buffer.from(before)
-  expect(versions.proven(session, [{ id, before: from, after: Buffer.from(after) }])).toBe(true)
-  return id
+  expect(versions.proven(session, [{ row, before: from, after: Buffer.from(after) }])).toBe(true)
+  return callId
 }
 const states = (versions: EditVersions, session: string, turnId: string) =>
   versions.ofTurn(session, turnId).map((file) => [file.path, file.state])
@@ -142,4 +142,23 @@ it('goes with its chat, and leaves the same contents of another chat alone', () 
   expect(records.editVersions.ofTurn('chat-1', 'turn-1')).toEqual([])
   expect(states(records.editVersions, 'chat-2', 'turn-1')).toEqual([['a.txt', 'proven']])
   expect(count('journal_edit_contents')).toBe(1)
+})
+
+it('stores no contents for a call whose row is gone', () => {
+  const records = new HarnessBridgeRecords(database)
+  const { row } = start(records.editVersions, 'chat-1', 'turn-1')
+  records.forget('chat-1')
+  const step = { row, before: Buffer.from('one'), after: Buffer.from('two') }
+  expect(records.editVersions.proven('chat-1', [step])).toBe(false)
+  expect(count('journal_edit_contents')).toBe(0)
+})
+
+it('keeps calls with the same id in two turns apart', () => {
+  const versions = open()
+  const again = { callId: 'edit:0', tool: 'edit', workspace: WORKSPACE, path: 'a.txt' } as const
+  const row = versions.started('chat-1', { ...again, turnId: 'turn-1' })
+  versions.started('chat-1', { ...again, turnId: 'turn-2' })
+  versions.proven('chat-1', [{ row, before: null, after: Buffer.from('one') }])
+  expect(states(versions, 'chat-1', 'turn-1')).toEqual([['a.txt', 'proven']])
+  expect(states(versions, 'chat-1', 'turn-2')).toEqual([['a.txt', 'review-only']])
 })

@@ -10,6 +10,7 @@ import { sameContents, type EditStep, type FileContents } from './edit-explanati
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_edit_versions (
+  id INTEGER PRIMARY KEY,
   session_id TEXT NOT NULL,
   call_id TEXT NOT NULL,
   turn_id TEXT NOT NULL,
@@ -22,9 +23,9 @@ CREATE TABLE IF NOT EXISTS journal_edit_versions (
   reason TEXT,
   before_digest TEXT,
   after_digest TEXT,
-  saved_at INTEGER NOT NULL,
-  PRIMARY KEY (session_id, call_id)
+  saved_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS journal_edit_versions_turn ON journal_edit_versions (session_id, turn_id);
 CREATE TABLE IF NOT EXISTS journal_edit_contents (
   session_id TEXT NOT NULL,
   digest TEXT NOT NULL,
@@ -70,6 +71,8 @@ export type StartedEdit = {
   workspace: EditedWorkspace
   path: string
 }
+/** A stored call. Its own id can't name it: providers may use one again. */
+export type EditRow = number
 export type SavedEdit = {
   callId: string
   tool: EditTool
@@ -117,33 +120,44 @@ export class EditVersions {
     return database
   }
 
-  /** Written before the call runs: if Quirky never learns how it ended, a version is missing. */
-  started(session: string, { callId, turnId, tool, workspace, path }: StartedEdit): boolean {
+  /** Written before the call runs: if Quirky never learns how it ended, a version is missing.
+   *  Null when it can't be stored. */
+  started(session: string, { callId, turnId, tool, workspace, path }: StartedEdit): EditRow | null {
     const db = this.open()?.db
     if (!db) {
-      return false
+      return null
     }
-    db.prepare(
-      `INSERT INTO journal_edit_versions
-       (session_id, call_id, turn_id, position, workspace, root, path, tool, state, reason, saved_at)
-       SELECT ?, ?, ?, COALESCE(MAX(position), 0) + 1, ?, ?, ?, ?, 'review-only', 'no-version', ?
-       FROM journal_edit_versions WHERE session_id=?`
-    ).run(session, callId, turnId, workspace.id, workspace.root, path, tool, this.now(), session)
+    const { lastInsertRowid } = db
+      .prepare(
+        `INSERT INTO journal_edit_versions
+         (session_id, call_id, turn_id, position, workspace, root, path, tool, state, reason, saved_at)
+         SELECT ?, ?, ?, COALESCE(MAX(position), 0) + 1, ?, ?, ?, ?, 'review-only', 'no-version', ?
+         FROM journal_edit_versions WHERE session_id=?`
+      )
+      .run(session, callId, turnId, workspace.id, workspace.root, path, tool, this.now(), session)
     this.makeRoom(db, session)
-    return true
+    return Number(lastInsertRowid)
   }
 
-  /** The calls that changed a file, in the order that explains it. */
-  proven(session: string, steps: readonly EditStep[]): boolean {
+  /** The calls that changed a file, in the order that explains it. False when a call's row is gone, as
+   *  after its chat was deleted: contents no row names would never be dropped. */
+  proven(
+    session: string,
+    steps: readonly (Omit<EditStep, 'id'> & { row: EditRow | null })[]
+  ): boolean {
     const saved = this.open()?.transaction((db) => {
+      const known = db.prepare('SELECT 1 FROM journal_edit_versions WHERE session_id=? AND id=?')
+      if (!steps.every(({ row }) => row !== null && known.get(session, row))) {
+        return false
+      }
       const place = db.prepare(
         `UPDATE journal_edit_versions SET state='proven', reason=NULL, before_digest=?, after_digest=?,
            position=(SELECT MAX(position) + 1 FROM journal_edit_versions WHERE session_id=?)
-         WHERE session_id=? AND call_id=?`
+         WHERE session_id=? AND id=?`
       )
-      for (const { id, before, after } of steps) {
+      for (const { row, before, after } of steps) {
         const from = before && this.keep(db, session, before)
-        place.run(from, this.keep(db, session, after), session, session, id)
+        place.run(from, this.keep(db, session, after), session, session, row)
       }
       this.makeRoom(db, session)
       return true
@@ -152,22 +166,22 @@ export class EditVersions {
     return saved ?? false
   }
 
-  reviewOnly(session: string, callIds: readonly string[], reason: EditVersionReason): void {
-    const row = this.open()?.db.prepare(
-      'UPDATE journal_edit_versions SET reason=? WHERE session_id=? AND call_id=?'
+  reviewOnly(session: string, rows: readonly (EditRow | null)[], reason: EditVersionReason): void {
+    const place = this.open()?.db.prepare(
+      'UPDATE journal_edit_versions SET reason=? WHERE session_id=? AND id=?'
     )
-    for (const id of callIds) {
-      row?.run(reason, session, id)
+    for (const row of rows) {
+      place?.run(reason, session, row)
     }
   }
 
   /** Forgets calls that changed nothing. */
-  unchanged(session: string, callIds: readonly string[]): void {
-    const row = this.open()?.db.prepare(
-      'DELETE FROM journal_edit_versions WHERE session_id=? AND call_id=?'
+  unchanged(session: string, rows: readonly (EditRow | null)[]): void {
+    const place = this.open()?.db.prepare(
+      'DELETE FROM journal_edit_versions WHERE session_id=? AND id=?'
     )
-    for (const id of callIds) {
-      row?.run(session, id)
+    for (const row of rows) {
+      place?.run(session, row)
     }
   }
 

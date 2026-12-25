@@ -4,8 +4,9 @@
 import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { lstat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { relativePathInsideRoot } from '../../../shared/cross-platform-path'
+import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
 import { isDescendantOrEqualExact } from '../../ipc/filesystem-path-containment'
 import { REVERT_MAX_FILE_BYTES } from '../../native-chat/turn-review/revert/turn-tree-version'
 import { realLocation } from '../../native-chat/turn-review/unsaved-text/workspace-real-paths'
@@ -59,6 +60,20 @@ export async function locateEditedFile(root: string, given: string): Promise<Edi
     return { path: inside, problem: 'outside-workspace' }
   }
   return { path: relative(root, real), real }
+}
+
+/** Whether the named file can have changed since then. One that isn't there holds no change. */
+export async function mayHaveChangedSince(
+  root: string,
+  given: string,
+  sinceMs: number
+): Promise<boolean> {
+  try {
+    const { ctimeMs } = await stat(await namedFile(root, given))
+    return ctimeMs >= sinceMs - CLOCK_STEP_MS
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
+  }
 }
 
 export class EditedFileReads {

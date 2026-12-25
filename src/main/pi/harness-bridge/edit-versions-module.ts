@@ -65,12 +65,9 @@ export function editVersionsModule(
   reads: EditedFileReads
 ): HostHarnessModule {
   const notCaptured = new NotCaptured()
-  const capture = new EditVersionCapture(
-    { session, workspace, folder },
-    versions,
-    reads,
-    notCaptured.add
-  )
+  const newCapture = () =>
+    new EditVersionCapture({ session, workspace, folder }, versions, reads, notCaptured.add)
+  let capture = newCapture()
   const module = defineHostModule(EDIT_VERSIONS_CONTRACT, {
     requests: {
       before: hostRequest(requests.before, async (edit, { turnId, signal, note }) => {
@@ -89,6 +86,10 @@ export function editVersionsModule(
       notCaptured.heard(turnId, note)
       capture.reported(report, turnId)
     },
-    stopped: () => capture.stop()
+    stopped: () => {
+      capture.stop()
+      // A person can turn the module on again while the chat runs.
+      capture = newCapture()
+    }
   }
 }

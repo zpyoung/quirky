@@ -10,7 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { EditTool } from '../../../shared/harness-bridge/edit-versions-contract'
 import {
@@ -22,23 +22,29 @@ import { replayableEdits } from './edit-replay'
 import { EditVersionCapture } from './edit-version-capture'
 import { EditVersions } from './edit-versions'
 import { EditedFileReads } from './edited-file-read'
+import { HarnessBridgeRecords } from './harness-bridge-records'
 
 const TURN = 'turn-1'
 const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 
 let base: string
 let folder: string
+let records: HarnessBridgeRecords
 let versions: EditVersions
 let capture: EditVersionCapture
 let missed: string[]
+/** What was stored when the chat was told of a missing version. */
+let storedWhenTold: unknown[]
 let calls = 0
 
 beforeEach(() => {
   base = realpathSync(mkdtempSync(join(tmpdir(), 'edit-capture-')))
   folder = join(base, 'workspace')
   mkdirSync(folder)
-  versions = new EditVersions(() => openTestJournalHostDatabase(join(base, 'state')))
+  records = new HarnessBridgeRecords(database)
+  versions = records.editVersions
   missed = []
+  storedWhenTold = []
   capture = newCapture()
 })
 afterEach(() => {
@@ -47,31 +53,34 @@ afterEach(() => {
   rmSync(base, { recursive: true, force: true })
 })
 
+const database = () => openTestJournalHostDatabase(join(base, 'state'))
 const newCapture = (kept = versions) =>
   new EditVersionCapture(
     { session: 'chat-1', workspace: 'folder-1', folder },
     kept,
     new EditedFileReads(),
-    (_turn, path, reason) => missed.push(`${path}: ${reason}`)
+    (_turn, path, reason) => {
+      missed.push(`${path}: ${reason}`)
+      storedWhenTold.push(...standing())
+    }
   )
 const at = (name: string) => join(folder, name)
 
 type Args = { path: string } & ({ content: string } | { oldText: string; newText: string })
 
 /** One call the way Pi and its extension report it; each step is awaited as Pi awaits it. */
-function call(args: Args) {
-  calls += 1
-  const id = `call-${calls}`
+function call(args: Args, id = `call-${(calls += 1)}`, turn = TURN) {
   const tool: EditTool = 'content' in args ? 'write' : 'edit'
   const report = (phase: 'start' | 'end', isError = false) =>
-    capture.reported({ toolCallId: id, toolName: tool, args, phase, isError }, TURN)
+    capture.reported({ toolCallId: id, toolName: tool, args, phase, isError }, turn)
   return {
+    report,
     id,
     async begin() {
       report('start')
       return capture.before(
         { callId: id, tool, path: args.path },
-        TURN,
+        turn,
         new AbortController().signal
       )
     },
@@ -82,6 +91,7 @@ function call(args: Args) {
       const before = existsSync(file) ? readFileSync(file) : null
       const after = operation && applyEditOperation(operation, before)
       if (after) {
+        mkdirSync(dirname(file), { recursive: true })
         writeFileSync(file, after)
       }
     },
@@ -100,9 +110,11 @@ async function does(args: Args, meanwhile = () => {}) {
   each.run()
   await each.end()
 }
-const standing = () =>
+/** Long enough for the system to tell of what happened before. */
+const pause = () => new Promise((resolve) => setTimeout(resolve, 300))
+const standing = (turn = TURN) =>
   versions
-    .ofTurn('chat-1', TURN)
+    .ofTurn('chat-1', turn)
     .map((file) => [file.path, file.state === 'review-only' ? file.reason : file.state])
     .toSorted()
 const settled = (expected: unknown[]) =>
@@ -132,6 +144,7 @@ it('explains overlapping calls on one file together, and leaves another file out
   const other = call({ path: 'b.txt', oldText: 'one', newText: '1' })
   await Promise.all([first.begin(), second.begin(), other.begin()])
   second.run()
+  await pause()
   first.run()
   other.run()
   appendFileSync(at('b.txt'), ' and a person')
@@ -170,15 +183,99 @@ it('has a missing version for a call it was told of too late, or never', async (
   await late.begin()
   late.run()
   await late.end({ held: false })
-  const ran = { toolCallId: 'unheld', toolName: 'edit', isError: false } as const
-  const args = { path: 'b.txt', oldText: 'one', newText: '1' }
-  capture.reported({ ...ran, args, phase: 'start' }, TURN)
-  capture.reported({ ...ran, args, phase: 'end' }, TURN)
+  const unheld = call({ path: 'b.txt', oldText: 'one', newText: '1' })
+  unheld.report('start')
+  unheld.report('end')
   await settled([
     ['a.txt', 'no-version'],
     ['b.txt', 'no-version']
   ])
-  expect(missed.toSorted()).toEqual(['a.txt: no-version', 'b.txt: no-version'])
+  await vi.waitFor(() =>
+    expect(missed.toSorted()).toEqual(['a.txt: no-version', 'b.txt: no-version'])
+  )
+  expect(storedWhenTold).toContainEqual(['b.txt', 'no-version'])
+})
+
+it('has a missing version for a failed call it never held only if the file changed', async () => {
+  await does({ path: 'a.txt', content: 'one' })
+  await does({ path: 'b.txt', content: 'one' })
+  await settled([
+    ['a.txt', 'proven'],
+    ['b.txt', 'proven']
+  ])
+  for (const path of ['a.txt', 'b.txt']) {
+    const failed = call({ path, content: 'two' })
+    failed.report('start')
+    if (path === 'b.txt') {
+      failed.run()
+    }
+    failed.report('end', true)
+  }
+  await settled([
+    ['a.txt', 'proven'],
+    ['b.txt', 'no-version']
+  ])
+  expect(missed).toEqual(['b.txt: no-version'])
+})
+
+it('doubts every file of a call whose id was used before', async () => {
+  const later = 'turn-2'
+  for (const [turn, content] of [
+    [TURN, 'one'],
+    [later, 'two']
+  ] as const) {
+    const each = call({ path: 'a.txt', content }, 'edit:0', turn)
+    await each.begin()
+    each.run()
+    await each.end()
+    await vi.waitFor(() => expect(standing(turn)).toHaveLength(1))
+    await vi.waitFor(() => expect(standing()).toEqual([['a.txt', 'proven']]))
+  }
+  const last = call({ path: 'a.txt', content: 'three' }, 'edit:1', later)
+  await last.begin()
+  last.run()
+  await last.end()
+  await vi.waitFor(() => expect(versions.ofTurn('chat-1', later)).toHaveLength(1))
+  expect(standing(later)).toEqual([['a.txt', 'no-version']])
+  expect(standing()).toEqual([['a.txt', 'proven']])
+  expect(missed).toEqual(['a.txt: no-version'])
+})
+
+it('keeps nothing of an edit it judges after its chat was deleted', async () => {
+  writeFileSync(at('a.txt'), 'one')
+  const edit = call({ path: 'a.txt', oldText: 'one', newText: '1' })
+  await edit.begin()
+  edit.run()
+  await capture.after(edit.id, true)
+  capture.stop()
+  records.forget('chat-1')
+  const judged = vi.spyOn(versions, 'proven')
+  // Pi's last word lets the edit be judged.
+  edit.report('end')
+  await vi.waitFor(() => expect(judged).toHaveReturnedWith(false))
+  for (const table of ['journal_edit_versions', 'journal_edit_contents']) {
+    expect(database().db.prepare(`SELECT COUNT(*) AS held FROM ${table}`).get()?.held).toBe(0)
+  }
+  expect(missed).toEqual([])
+})
+
+it('notices a save in a folder that wasn’t there when the call began', async () => {
+  const quiet = call({ path: 'quiet/deep/new.txt', content: 'from pi' })
+  const shared = call({ path: 'src/deep/new.txt', content: 'from pi' })
+  await quiet.begin()
+  await shared.begin()
+  mkdirSync(at('src/deep'), { recursive: true })
+  await pause()
+  writeFileSync(at('src/deep/new.txt'), 'from a person')
+  await pause()
+  quiet.run()
+  shared.run()
+  await quiet.end()
+  await shared.end()
+  await settled([
+    ['quiet/deep/new.txt', 'proven'],
+    ['src/deep/new.txt', 'other-writer']
+  ])
 })
 
 it('follows links and the letter case of the disk to the one file that is there', async () => {

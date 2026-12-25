@@ -2,15 +2,21 @@
 // alone explain what became of it. Nothing here can stop an edit: what fails is only not captured.
 
 import { realpath } from 'node:fs/promises'
+import { z } from 'zod'
 import type { EditTool } from '../../../shared/harness-bridge/edit-versions-contract'
 import { decodeRevertText } from '../../native-chat/turn-review/revert/revert-text-form'
-import { readFileSignature, type ContainedSourceRead } from '../../plugins/contained-source-file'
+import {
+  isSameContainedSource,
+  readFileSignature,
+  sourceDirectoryCheck,
+  type ContainedSourceRead
+} from '../../plugins/contained-source-file'
 import { sourceRootIdentity } from '../../plugins/plugin-source-capture'
 import { sourcePathExclusion } from '../../plugins/source-path-exclusion'
 import { explainEdits, type FileContents } from './edit-explanation'
 import { readEditOperation, type EditOperation } from './edit-operation'
-import type { EditedWorkspace, EditVersionReason, EditVersions } from './edit-versions'
-import { EditedFileReads, locateEditedFile } from './edited-file-read'
+import type { EditRow, EditVersionReason, EditVersions, StartedEdit } from './edit-versions'
+import { EditedFileReads, locateEditedFile, mayHaveChangedSince } from './edited-file-read'
 import { EditedPathWatch } from './edited-path-watch'
 import { HarnessToolStarts } from './harness-tool-starts'
 import type { PiToolReport } from './host-module'
@@ -20,6 +26,8 @@ const AFTER_GRACE_MS = 500
 const REMEMBERED_CALLS = 256
 const REPORTS_HELD = 64
 const READ_ATTEMPTS = 3
+/** How late Pi's word that a call started can be, when it didn't wait for Quirky. */
+const LATE_REPORT_MS = 1_000
 
 type Observation = { contents: FileContents; file: string | null }
 
@@ -28,6 +36,9 @@ type Call = {
   turnId: string
   tool: EditTool
   given: string
+  startedAt: number
+  /** Null until it is stored, and when it can't be. */
+  row: EditRow | null
   /** Settles once Pi may go on. */
   opened: Promise<boolean>
   group: Group | null
@@ -49,7 +60,15 @@ type Group = {
   problem: EditVersionReason | null
 }
 
-type Reported = { tool: EditTool; turnId: string | null; operation: EditOperation | null }
+type Reported = {
+  tool: EditTool
+  turnId: string | null
+  given: string | null
+  operation: EditOperation | null
+  startedAt: number
+}
+
+const namesPath = z.object({ path: z.string() })
 
 export type EditCaptureChat = {
   session: string
@@ -88,13 +107,16 @@ export class EditVersionCapture {
   private readonly ends = new HarnessToolStarts()
   /** One after another, so the edits of a file are saved in the order they ran. */
   private settling = Promise.resolve()
+  /** Each file as it was last read, to tell a call that left it alone. */
+  private readonly left = new Map<string, string>()
+  private isStopped = false
 
   constructor(
     private readonly chat: EditCaptureChat,
     private readonly versions: EditVersions,
     private readonly reads: EditedFileReads,
     /** Told of each file in a turn whose change Quirky can't vouch for. */
-    private readonly notCaptured: (turnId: string, path: string, reason: EditVersionReason) => void
+    private readonly tell: (turnId: string, path: string, reason: EditVersionReason) => void
   ) {}
 
   /** What Pi itself says of a call, which is where the requested operation comes from. */
@@ -106,12 +128,27 @@ export class EditVersionCapture {
       return
     }
     if (phase === 'start') {
-      this.reports.set(id, { tool: toolName, turnId, operation: readEditOperation(toolName, args) })
+      const report = {
+        tool: toolName,
+        turnId,
+        given: namesPath.safeParse(args).data?.path ?? null,
+        operation: readEditOperation(toolName, args),
+        startedAt: Date.now()
+      }
+      const earlier = this.reports.get(id)
+      if (earlier || this.over.has(id)) {
+        // Which message is about which of these calls can't be told anymore.
+        for (const each of earlier ? [earlier, report] : [report]) {
+          void this.lost(id, each).catch(() => undefined)
+        }
+        return
+      }
+      this.reports.set(id, report)
       this.dropOldest(this.reports, REPORTS_HELD)
       this.starts.start(id)
       return
     }
-    if (isError) {
+    if (isError && this.reports.has(id)) {
       this.failed.add(id)
       this.dropOldest(this.failed, REMEMBERED_CALLS)
     }
@@ -135,6 +172,8 @@ export class EditVersionCapture {
       turnId,
       tool,
       given,
+      startedAt: Date.now(),
+      row: null,
       opened: Promise.resolve(false),
       group: null,
       before: null,
@@ -162,8 +201,10 @@ export class EditVersionCapture {
     return call.group?.problem === null
   }
 
-  /** The module is off or its process is over. Calls still open stay without a version. */
+  /** The module is off or its process is over, for good. Calls still open stay without a version, and
+   *  the chat may be deleted next, so nothing new is written for it. */
   stop(): void {
+    this.isStopped = true
     for (const { watch } of this.groups.values()) {
       void watch?.end()
     }
@@ -182,7 +223,8 @@ export class EditVersionCapture {
     if (!group) {
       return false
     }
-    if (!this.store(call, group, workspace)) {
+    call.row = this.store({ ...call, callId: call.id, path: group.path, workspace })
+    if (call.row === null) {
       group.problem ??= 'not-stored'
     }
     const read = group.problem === null ? await this.look(group, signal) : null
@@ -194,12 +236,11 @@ export class EditVersionCapture {
     return group.problem === null
   }
 
-  private store(call: Call, { path }: Group, workspace: EditedWorkspace): boolean {
-    const { id: callId, turnId, tool } = call
+  private store(edit: StartedEdit): EditRow | null {
     try {
-      return this.versions.started(this.chat.session, { callId, turnId, tool, workspace, path })
+      return this.isStopped ? null : this.versions.started(this.chat.session, edit)
     } catch {
-      return false
+      return null
     }
   }
 
@@ -259,6 +300,10 @@ export class EditVersionCapture {
     if (group.last && group.last.file !== null && group.last.file !== seen.file) {
       group.problem = 'other-writer'
     }
+    if (read.kind === 'file' && group.real !== null) {
+      this.left.set(group.real, read.signature)
+      this.dropOldest(this.left, REMEMBERED_CALLS)
+    }
     group.first ??= seen
     group.last = seen
     return seen
@@ -307,15 +352,17 @@ export class EditVersionCapture {
     await Promise.all(
       group.calls.flatMap(({ id }) => [this.starts.whenStarted(id), this.ends.whenStarted(id)])
     )
-    const ids = group.calls.map(({ id }) => id)
-    const hasFailed = ids.every((id) => this.failed.has(id))
     const { session } = this.chat
     const problem = group.problem ?? (group.watch?.hasGaps ? 'unwatched' : null)
-    if (hasFailed && (problem !== null || !group.first)) {
-      // Nothing says that a call Pi refused touched the file.
-      this.versions.unchanged(session, ids)
-    } else if (problem !== null || !group.first || !group.last) {
-      this.missed(group, problem ?? 'no-version')
+    if (problem !== null || !group.first || !group.last) {
+      if (await this.leftAlone(group)) {
+        this.versions.unchanged(
+          session,
+          group.calls.map(({ row }) => row)
+        )
+      } else {
+        this.missed(group, problem ?? 'no-version')
+      }
     } else {
       const found = explainEdits({
         edits: group.calls.map(({ id, before, after }) => ({
@@ -332,12 +379,14 @@ export class EditVersionCapture {
       if ('reason' in found) {
         this.missed(group, found.reason)
       } else {
-        const changed = new Set(found.steps.map(({ id }) => id))
-        this.versions.unchanged(
-          session,
-          ids.filter((id) => !changed.has(id))
-        )
-        if (changed.size > 0 && !this.versions.proven(session, found.steps)) {
+        const rows = new Map(group.calls.map(({ id, row }) => [id, row]))
+        const steps = found.steps.map(({ id, before, after }) => {
+          const row = rows.get(id) ?? null
+          rows.delete(id)
+          return { row, before, after }
+        })
+        this.versions.unchanged(session, [...rows.values()])
+        if (steps.length > 0 && !this.versions.proven(session, steps)) {
           this.missed(group, 'not-stored')
         }
       }
@@ -345,19 +394,36 @@ export class EditVersionCapture {
     this.forget(group.calls)
   }
 
+  /** Whether calls that all failed, as when Pi refused them, didn't touch the file either. */
+  private async leftAlone({ root, calls }: Group): Promise<boolean> {
+    const since = Math.min(...calls.map(({ startedAt }) => startedAt))
+    const given = calls[0]?.given
+    return (
+      given !== undefined &&
+      calls.every(({ id }) => this.failed.has(id)) &&
+      !(await mayHaveChangedSince(root, given, since))
+    )
+  }
+
   private missed(group: Group, reason: EditVersionReason): void {
-    for (const { turnId } of group.calls) {
-      this.notCaptured(turnId, group.path, reason)
-    }
     this.forget(group.calls)
     try {
       this.versions.reviewOnly(
         this.chat.session,
-        group.calls.map(({ id }) => id),
+        group.calls.map(({ row }) => row),
         reason
       )
     } catch {
       // The rows still say that a version is missing.
+    }
+    for (const { turnId } of group.calls) {
+      this.notCaptured(turnId, group.path, reason)
+    }
+  }
+
+  private notCaptured(turnId: string, path: string, reason: EditVersionReason): void {
+    if (!this.isStopped) {
+      this.tell(turnId, path, reason)
     }
   }
 
@@ -373,33 +439,50 @@ export class EditVersionCapture {
       await this.finish(call)
       return
     }
+    // Pi ran an edit the extension didn't hold for Quirky.
     const report = this.reports.get(id)
-    if (report && !this.over.has(id) && !this.failed.has(id)) {
-      await this.neverHeld(id, report).catch(() => undefined)
+    if (!report || this.over.has(id)) {
+      return
     }
-    this.reports.delete(id)
+    const hasFailed = this.failed.has(id)
+    this.forget([{ id }])
+    await this.lost(id, report, hasFailed).catch(() => undefined)
   }
 
-  /** Pi ran an edit the extension didn't hold for Quirky. */
-  private async neverHeld(id: string, { tool, turnId, operation }: Reported): Promise<void> {
-    if (turnId === null || operation === null) {
+  /** Stores that a call has no version, and then says so. */
+  private async lost(
+    callId: string,
+    { tool, turnId, given, startedAt }: Reported,
+    hasFailed = false
+  ): Promise<void> {
+    if (turnId === null || given === null) {
       return
     }
     const root = await realpath(this.chat.folder)
-    const { path } = await locateEditedFile(root, operation.path)
+    const found = await locateEditedFile(root, given)
+    const { path } = found
     if (path === null) {
       return
     }
-    this.over.add(id)
-    this.notCaptured(turnId, path, 'no-version')
+    if (hasFailed) {
+      const read = 'real' in found && this.left.get(found.real)
+      if (
+        !(await mayHaveChangedSince(root, given, startedAt - LATE_REPORT_MS)) ||
+        (read && (await isSameContainedSource(root, path, read, sourceDirectoryCheck(root))))
+      ) {
+        return
+      }
+    }
     const workspace = { id: this.chat.workspace, root: await sourceRootIdentity(root) }
-    this.versions.started(this.chat.session, { callId: id, turnId, tool, workspace, path })
+    const row = this.store({ callId, turnId, tool, workspace, path })
+    this.notCaptured(turnId, path, row === null ? 'not-stored' : 'no-version')
   }
 
-  private forget(calls: readonly Call[]): void {
+  private forget(calls: readonly Pick<Call, 'id'>[]): void {
     for (const { id } of calls) {
       this.calls.delete(id)
       this.reports.delete(id)
+      this.failed.delete(id)
       this.over.add(id)
     }
     this.dropOldest(this.over, REMEMBERED_CALLS)
