@@ -93,7 +93,9 @@ await Promise.all(
   })
 )
 
-const lock = JSON.parse(await readFile(new URL('package-lock.json', import.meta.url), 'utf8'))
+const lock = JSON.parse(
+  await readFile(new URL('../../../plugins/pi-durable/package-lock.json', import.meta.url), 'utf8')
+)
 const controls = results.filter((result) => result.profile === CONTROL)
 const controlsCaught = controls.filter(({ violations }) =>
   Object.values(violations ?? {}).some((count) => count > 0)
@@ -120,7 +122,9 @@ const report = {
   library: lock.packages['node_modules/@earendil-works/pi-durable'].version,
   runtime: process.versions.electron
     ? `Electron ${process.versions.electron} as Node ${process.versions.node}`
-    : `Node ${process.versions.node}`,
+    : process.versions.bun
+      ? `Bun ${process.versions.bun}`
+      : `Node ${process.versions.node}`,
   platform: `${process.platform}-${process.arch}`,
   interruption: 'SIGKILL of the worker process. Power loss was not tested.',
   passed:
