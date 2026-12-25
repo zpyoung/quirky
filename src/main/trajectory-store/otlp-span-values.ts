@@ -1,4 +1,28 @@
 import { createHash } from 'node:crypto'
+import {
+  isTrajectoryUnknown,
+  type Known,
+  type TrajectoryEvent,
+  type TrajectoryOutcome
+} from '../../packages/plugin-sdk/trajectory'
+
+const KINDS: Partial<Record<TrajectoryEvent['type'], string>> = {
+  launch: 'AGENT',
+  child: 'AGENT',
+  usage: 'LLM',
+  tool: 'TOOL'
+}
+
+/** What TrajectDB's trajectory patterns match on. */
+export const spanKind = (type: TrajectoryEvent['type']): string => KINDS[type] ?? 'CHAIN'
+
+/** Unset is all OTLP offers for an outcome that nobody knows. Null is work that has none. */
+export function statusCode(outcome: Known<TrajectoryOutcome> | null): number {
+  if (outcome === null || isTrajectoryUnknown(outcome)) {
+    return 0
+  }
+  return outcome === 'success' ? 1 : 2
+}
 
 /** Hex of the length an OTLP ID needs. The same parts always give the same ID. */
 export const spanDigest = (parts: readonly string[], length: 16 | 32): string =>
