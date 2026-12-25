@@ -10,11 +10,8 @@ import {
   ownerInterventionSubmissionSubject,
   recordDeviation
 } from './deviation-ledger'
-import {
-  driveOwnerDeviation,
-  rememberOwnerSubmissionRejection,
-  type DeviationRoutingDependencies
-} from './deviation-routing'
+import { driveOwnerDeviation, type DeviationRoutingDependencies } from './deviation-routing'
+import { rememberOwnerSubmissionRejection } from './owner-submission-rejection'
 import {
   appendAcceptedOwnerReady,
   baseDeps,

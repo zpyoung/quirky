@@ -45,6 +45,10 @@ import { issueOwnerReportPath, ownerReportPathForWake, readOwnerReport } from '.
 import { resolveOwnerReportLocation, type OwnerReportLocation } from './owner-report-location'
 import { recordOwnerSendOnce } from './owner-send-record'
 import { ensureOwnerSession, sendOwnerTurn } from './owner-session'
+import {
+  cachedOwnerSubmissionRejection,
+  clearOwnerSubmissionRejection
+} from './owner-submission-rejection'
 import { workspaceRuntimeId } from '../orchestration/orchestration-adapter'
 import type { WatcherQuestionState } from '../orchestration/orchestration-contract'
 import type { BudgetClock } from '../budget-clock'
@@ -90,36 +94,6 @@ export type DeviationRoutingDependencies = {
 }
 
 export type DriveOwnerDeviationOutcome = 'idle' | 'handled'
-
-type CachedOwnerSubmissionRejection = {
-  escalationId: string
-  reason: string
-}
-
-const rejectedOwnerSubmissions = new WeakMap<WatcherRunner, CachedOwnerSubmissionRejection>()
-
-/** Keeps a rejected, non-durable preflight diagnostic for this escalation's next applicable prompt. */
-export function rememberOwnerSubmissionRejection(
-  runner: WatcherRunner,
-  pending: OwnerDeviationEscalation,
-  reason: string
-): void {
-  rejectedOwnerSubmissions.set(runner, {
-    escalationId: pending.escalationId,
-    reason
-  })
-}
-
-/** A corrected ready submission supersedes any earlier invalid-input diagnostic for this turn. */
-export function clearOwnerSubmissionRejection(
-  runner: WatcherRunner,
-  pending: OwnerDeviationEscalation
-): void {
-  const cached = rejectedOwnerSubmissions.get(runner)
-  if (cached?.escalationId === pending.escalationId) {
-    rejectedOwnerSubmissions.delete(runner)
-  }
-}
 
 /**
  * Advances the current owner deviation one step: sends the brief if it hasn't gone out yet, polls
@@ -430,10 +404,8 @@ async function sendOwnerBrief(
   if (!owner || !enrollment.owner) {
     return null
   }
-  const cachedRejection = rejectedOwnerSubmissions.get(runner)
   const previousSubmissionRejection =
-    rejectionReason ??
-    (cachedRejection?.escalationId === current.escalationId ? cachedRejection.reason : undefined)
+    rejectionReason ?? cachedOwnerSubmissionRejection(runner, current)
   const brief = buildOwnerBrief({
     contentIdentity: snapshot.contentIdentity,
     snapshot,
@@ -473,9 +445,7 @@ async function sendOwnerBrief(
   if (recordOwnerSendOnce(deps.ledgerRecord, enrollment.watcherId, send)) {
     await sendOwnerTurn({ session, turnText: promptText })
   }
-  if (cachedRejection?.escalationId === current.escalationId) {
-    rejectedOwnerSubmissions.delete(runner)
-  }
+  clearOwnerSubmissionRejection(runner, current)
   return null
 }
 
