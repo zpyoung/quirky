@@ -175,6 +175,18 @@ describe('dispatchStructuredAgentSessionComposerCommand', () => {
       '/vim is not available in chat sessions. Use the slash menu to see available commands.'
     )
   })
+  it.each([
+    ['/vim', '/vim is not available in chat sessions.'],
+    ['/review check the upload path', '/review is not available in chat sessions.'],
+    ['/model gpt', 'unavailable for this chat session.'],
+    ['/effort high', 'unavailable for this chat session.']
+  ])('does not accept %s when nothing ran', async (text, error) => {
+    expect(await dispatchStructuredAgentSessionComposerCommand(text, controller)).toMatchObject({
+      handled: true,
+      accepted: false,
+      error: expect.stringContaining(error)
+    })
+  })
   it.each(['claude', 'codex'] as const)(
     'handles %s conversation commands without message fallthrough',
     async (agent) => {
