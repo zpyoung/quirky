@@ -159,7 +159,7 @@ export const flowResult = z.strictObject({
     declared: z.enum(['yes', 'no', 'not_applicable']),
     /** `unproven`: a registration with a computed name may be the one. */
     registered: z.enum(['yes', 'unproven', 'no', 'not_applicable']),
-    /** `production`: code outside tests names it. `unproven`: such code might. */
+    /** `production`: code outside tests calls it or sends to it. `unproven`: such code might. */
     callers: z.enum(['production', 'unproven', 'tests_only', 'none'])
   }),
   surfaces: z.array(z.strictObject({ surface: z.string(), production: count, tests: count })),

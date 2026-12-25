@@ -3,7 +3,7 @@ import { RESOLVERS, type Contract, type FlowInput, type FlowStart } from './flow
 import { declarationOf, routeEdge, siteAt, type FlowEdge } from './flow-edge'
 import { deadEnd, withoutTests, type HandoffRoutes, type Route } from './handoff-routes'
 import type { FlowNode, IndexedModules } from './indexed-modules'
-import { isPluginRequest, type PluginRoutes } from './plugin-routes'
+import { citeDeclaration, isPluginRequest, type PluginRoutes } from './plugin-routes'
 import type { UpstreamEdges } from './upstream-edges'
 
 /** How a provider's manifest lists what can be asked of it. A command is found by its own ID. */
@@ -84,7 +84,14 @@ function routesOf(start: ContractStart, { handoffs, plugins }: StartParts): Rout
       : manifests.flatMap((manifest) =>
           transport === 'plugin-job'
             ? plugins.job(manifest, [name], version)
-            : plugins.command(manifest, name)
+            : plugins.command(
+                manifest,
+                name,
+                plugins
+                  .declared(manifest)
+                  .filter(({ declaration }) => declaration.handler === name)
+                  .map(citeDeclaration)
+              )
         )
   }
   if (transport === 'preload-bridge') {

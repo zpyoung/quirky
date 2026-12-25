@@ -22,6 +22,10 @@ For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) i
 - tests from Vitest, Jest, Playwright, Mocha, Bun and Node, and lookalikes marked `certain: false`
 - guards, the branches they open, and `try`, `catch` and `finally` regions
 - returns, throws, writes to outer state, deletes, `await` and `yield`
+- handoffs: calls that send to, or register with, another process, a listener or a plugin
+
+From each `quirky-plugin.json` it reads what the plugin declares: tools, commands, jobs, provided
+operations and requests, with their versions and consumers.
 
 ## Targets
 
@@ -41,6 +45,26 @@ A target that names a `variable` names the variable, not the function it holds.
 Every generation says `semantics: "syntax"`. Quirky has no contract yet that shares results from a
 language service, so types are never used. The field is part of the generation's identity, so an
 index with semantic results can't be mistaken for this one later.
+
+## Handoffs
+
+A call graph ends where code hands work to another process. A resolver joins the two sides by the
+name both of them use. [`handoff-recorder.ts`](./src/extraction/handoff-recorder.ts) says which calls
+count, and [`flow-contract.ts`](./src/flow/flow-contract.ts) holds the version of each resolver.
+
+| Resolver             | Joins                                                                     |
+| -------------------- | ------------------------------------------------------------------------- |
+| `electron-ipc`       | `ipcRenderer.invoke` with `ipcMain.handle`, and `send` in both directions |
+| `preload-bridge`     | `window.api.x.y()` with what `contextBridge.exposeInMainWorld` hands out  |
+| `runtime-rpc`        | Runtime clients on every surface with `defineMethod`                      |
+| `events`             | `emit` with the listeners on the same emitter                             |
+| `quirky-plugin-api2` | Commands, jobs, requests and exports, checked against both manifests      |
+| `symbol-links`       | Calls and values passed by name inside one process                        |
+
+A name can be a literal, a constant or a template with fixed parts. A function that only passes a
+name on, such as `send(name)`, counts once for each literal its callers in the same file give it.
+A constant is told apart by its declaration, so a literal on one side and a constant from another
+file on the other side don't match. A name nobody can read is `dynamic`, never a guess.
 
 ## Generations
 
@@ -67,8 +91,9 @@ then, the generations that used them are unavailable.
 ## Where it is stored
 
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
-paths, import specifiers, ranges and digests. It never holds source text, string literals or test
-titles.
+paths, import specifiers, ranges and digests. It never holds source text or test titles. The only
+string literals it holds are names of contracts, such as `plugins:list`, taken from the calls and
+manifests above. A string with a space or a URL is never kept.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -90,12 +115,62 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `cancel_refresh` | `operationId`                                                          |
 | `list_modules`   | `generationId`, `cursor?`, `limit?`                                    |
 | `read_module`    | `generationId`, `path`, `section`, `cursor?`                           |
+| `trace_flow`     | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`     |
+| `change_impact`  | the same                                                               |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
 
 `coverage` counts what was left out and how calls were resolved. `complete` is false when a file
 couldn't be captured, had syntax errors or couldn't be parsed, or when a settings file couldn't be read.
+
+### Following a capability
+
+`trace_flow` goes from a start to what it leads to, with its nearest callers. `change_impact` goes
+the other way, to every caller, sender, importer and test. `index` is a `generationId`, or a
+`workspaceId` with the view it was indexed with. `start` is a file and a symbol, or a contract:
+
+```json
+{
+  "index": { "workspaceId": "worktree:…" },
+  "start": {
+    "transport": "plugin-request",
+    "provider": "quirky.workstreams",
+    "name": "scope.startWorker",
+    "version": 1,
+    "consumer": "quirky.pipelines"
+  }
+}
+```
+
+Each step has an ID, the step before it, its branches, its effects and citations with a file digest
+and a range. IDs depend on the generation and the claim, so every client gets the same ones.
+`status` tells how sure a step is, from `resolved` to `unresolved`, and `reason` says why. `kind`
+tells a `call` from `may_dispatch`, `callback` and `queued`. No step says that code ran.
+
+`evidence` keeps three facts apart: whether a manifest declares the operation, whether code registers
+a handler, and whether code outside tests sends to it. A test that calls the function behind a
+handler changes none of them.
+
+| `status`      | Meaning                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `ok`          | Nothing the index knows was left out                                                             |
+| `partial`     | `limits` and `omitted` say what was left out                                                     |
+| `empty`       | The index was read and has nothing, or not the start                                             |
+| `stale`       | With `requireCurrent`, the workspace changed. Or the cursor is of another question or generation |
+| `unavailable` | There is no such index, or the question was cancelled                                            |
+
+One answer has up to 400 steps and 12 levels, reads up to 16 MiB of compressed index and takes up to
+8 seconds. A page holds about 40 KiB. Nothing is cached between questions, and each one checks the
+grant before it reads and before it answers.
+
+`ownership` is always `unavailable`, because Quirky has no service that records who owns code.
+
+### Native clients
+
+The plugin provides `trace_flow@1` and `change_impact@1` to the host itself (`quirky.host`). A window,
+the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
+answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 ## Limits
 
@@ -115,8 +190,11 @@ npm test
 quirky plugin pack --json > release.json
 node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
+npm run trace:repository -- trace.json /path/to/quirky
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
 cached bytes and a refresh that runs out of quota. CI keeps its report as
-`code-intelligence-index.json` in the `standalone-plugin-kit` artifact.
+`code-intelligence-index.json` in the `standalone-plugin-kit` artifact. The trace follows
+`plugins:list` and what Pipelines asks of Workstreams through the real source, and is kept as
+`code-intelligence-trace.json`.

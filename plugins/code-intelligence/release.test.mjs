@@ -13,7 +13,10 @@ import { sourceHost } from './src/fixtures/source-host.ts'
 
 const { path } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
-const commands = manifest.contributes.commands.map(({ id }) => id)
+const commands = [
+  ...manifest.contributes.commands.map(({ id }) => id),
+  ...manifest.contributes.provides.map(({ handler }) => handler)
+]
 
 test('the packed plugin keeps its index across a restart and removes it with the grant', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-release-'))
@@ -57,6 +60,14 @@ test('the packed plugin keeps its index across a restart and removes it with the
     section: 'calls'
   })
   assert.equal(value.items[0].target.path, 'src/store.ts')
+
+  const question = { index: { generationId }, start: { path: 'src/store.ts', symbol: 'load' } }
+  const impact = await tool('change_impact', question)
+  assert.equal(impact.value.evidence.callers, 'production')
+  assert.deepEqual(
+    await invoke('flow.impact', host.context(directory, 'desktop'), question),
+    impact.value
+  )
 
   host.state.disk.set('src/format.ts', 'export const format = (value: string) => value\n')
   assert.equal((await tool('index_status', { workspaceId })).value.status, 'outdated')

@@ -11,7 +11,7 @@ import {
 import type { IndexedModule, IndexedModules } from './indexed-modules'
 
 /** Names Quirky itself as the consumer. It has no manifest, so only the provider can vouch for it. */
-export const HOST_CONSUMER = 'quirky.host'
+const HOST_CONSUMER = 'quirky.host'
 
 export type Declared = { manifest: IndexedModule; declaration: PluginDeclaration }
 

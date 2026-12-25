@@ -1,48 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, onTestFinished } from 'vitest'
 import { z } from 'zod'
+import { indexedWorkspace } from './fixtures/indexed-workspace'
 import { SAMPLE_WORKSPACE } from './fixtures/sample-workspace'
-import { sourceHost } from './fixtures/source-host'
-import { runTool } from './index-tools'
 import type { IndexContext } from './refresh/index-context'
-import { RefreshSessions } from './refresh/refresh-sessions'
-import { openIndexDb } from './store/index-db'
-import { IndexStore } from './store/index-store'
 
-const readyResult = z.object({
-  ok: z.literal(true),
-  value: z.object({ status: z.literal('ready'), generation: z.object({ id: z.string() }) })
-})
 const pageResult = z.object({
   ok: z.literal(true),
   value: z.object({ items: z.array(z.record(z.string(), z.json())), cursor: z.string().nullable() })
 })
 
-function setup(files: Record<string, string> = SAMPLE_WORKSPACE) {
-  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-tools-'))
-  const store = new IndexStore(openIndexDb(directory))
-  onTestFinished(() => {
-    store.close()
-    rmSync(directory, { recursive: true, force: true })
-  })
-  const sessions = new RefreshSessions(store)
-  const host = sourceHost(files)
-  const run = (input: unknown, context: IndexContext = host.context(directory)) =>
-    runTool(context, input, async () => ({ store, sessions }))
-  const call = (name: string, input: Record<string, unknown>) =>
-    run({ method: 'call', projectKey: host.projectKey, name, input })
-  const refresh = async () => {
-    const answer = await call('refresh_index', {
-      operationId: 'operation-1',
-      workspaceId: host.workspaceId
-    })
-    return readyResult.parse(answer).value.generation.id
-  }
-  return { directory, host, run, call, refresh }
-}
+const setup = (files: Record<string, string> = SAMPLE_WORKSPACE) => indexedWorkspace(files)
 
 it('reads a file with its names resolved', async () => {
   const { call, refresh } = setup()
@@ -126,7 +95,9 @@ it('answers only the project the host checked for this caller', async () => {
     'index_status',
     'cancel_refresh',
     'list_modules',
-    'read_module'
+    'read_module',
+    'trace_flow',
+    'change_impact'
   ])
   const context = host.context(directory)
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')
@@ -145,7 +116,7 @@ it('removes everything about a project as soon as its grant is gone', async () =
   await expect(call('list_modules', { generationId })).rejects.toThrow('scope_denied')
   const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
   onTestFinished(() => db.close())
-  for (const table of ['partitions', 'shards', 'modules']) {
+  for (const table of ['partitions', 'shards', 'modules', 'link_keys']) {
     expect(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get()).toEqual({ total: 0 })
   }
 })
@@ -188,7 +159,15 @@ it.each([
   ['index_status', { workspaceId: 'worktree:w1', within: 'src/.GIT' }],
   ['index_status', { workspaceId: 'worktree:w1', tree: 'head', overlays: [BUFFER] }],
   ['index_status', { workspaceId: 'worktree:w1', overlays: [BUFFER, BUFFER] }],
-  ['read_module', { generationId: 'x', path: 'src/main.ts', section: 'calls' }]
+  ['read_module', { generationId: 'x', path: 'src/main.ts', section: 'calls' }],
+  ['trace_flow', { index: { workspaceId: 'worktree:w1' }, start: { path: '../main.ts' } }],
+  [
+    'change_impact',
+    {
+      index: { workspaceId: 'worktree:w1' },
+      start: { transport: 'plugin-request', name: 'no-provider' }
+    }
+  ]
 ])('refuses %s with input %j', async (name, input) => {
   const { host, call } = setup()
   expect(await call(name, input)).toMatchObject({ ok: false, code: 'invalid_argument' })

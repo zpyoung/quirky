@@ -82,23 +82,27 @@ function evidenceOf(steps: readonly FlowStep[]): FlowResult['evidence'] {
   const contract = entries.find(({ via }) => via)
   const cited = (role: string) =>
     entries.some(({ citations }) => citations.some((one) => one.role === role))
-  // A manifest that lists a command is a claim. Only a place in the code is a caller.
+  // A manifest that lists a command, or a file that only imports a function, calls nothing.
   const callers = steps.filter(
-    ({ parent, direction, citations }) =>
+    ({ parent, direction, kind, citations }) =>
       direction === 'upstream' &&
       parent !== null &&
       starts.has(parent) &&
+      kind !== 'reference' &&
       citations.some(({ role }) => role === 'site')
   )
   const production = callers.filter(({ from }) => !from?.test)
-  const proven = production.some(({ status }) => status === 'resolved' || status === 'candidate')
+  // What receives a callback may never call it.
+  const proven = production.some(
+    ({ kind, status }) => kind !== 'callback' && (status === 'resolved' || status === 'candidate')
+  )
   const guessed = entries.some(
     ({ reason }) => reason === 'computed_name' || reason === 'dynamic_registration'
   )
   return {
     declared: !contract?.via?.transport.startsWith('plugin-')
       ? 'not_applicable'
-      : cited('declaration')
+      : cited('declaration') && !entries.every(({ reason }) => reason === 'incompatible_version')
         ? 'yes'
         : 'no',
     registered: !contract
@@ -177,7 +181,8 @@ async function answer(
     {
       direction: 'upstream',
       edges: (node) => upstream.to(node),
-      depth: traces ? CALLER_DEPTH : depth,
+      depth: traces ? Math.min(CALLER_DEPTH, depth) : depth,
+      brief: traces,
       nodes: traces ? Math.ceil(nodes / CALLER_SHARE) : nodes
     }
   )
@@ -205,7 +210,8 @@ async function answer(
   const limits = [...budget.limits].sort()
   const empty = steps.every(({ direction }) => direction === 'start')
   return {
-    ...(empty ? { status: 'empty', reason } : { status: limits.length > 0 ? 'partial' : 'ok' }),
+    status: limits.length > 0 ? 'partial' : empty ? 'empty' : 'ok',
+    ...(empty ? { reason } : {}),
     steps,
     total: steps.length,
     limits,

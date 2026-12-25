@@ -25,6 +25,8 @@ export type WalkOptions = {
   edges: (node: FlowNode) => Iterable<FlowEdge>
   effects?: (node: FlowNode) => NonNullable<FlowStep['effects']>
   depth: number
+  /** Set when the walk is short by design, so that its depth cuts no answer short. */
+  brief?: boolean
   /** Steps the whole answer may have once this walk is done. */
   nodes: number
 }
@@ -163,7 +165,7 @@ export class FlowWalk {
   private follow(
     edge: FlowEdge,
     { parent, depth: before, trail }: Visit,
-    { direction, depth: limit, effects, edges }: WalkOptions,
+    { direction, depth: limit, brief, effects, edges }: WalkOptions,
     visited: Set<string>,
     queue: Visit[]
   ): void {
@@ -184,8 +186,10 @@ export class FlowWalk {
     const step = this.add(direction, edge, { parent, depth }, stop)
     if (!step || !next || stop) {
       if (step && stop === 'depth') {
-        this.budget.limits.add('depth')
         this.unvisited += 1
+        if (!brief) {
+          this.budget.limits.add('depth')
+        }
       }
       return
     }

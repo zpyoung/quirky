@@ -142,13 +142,13 @@ export class DownstreamEdges {
       call: { module, at },
       candidates: []
     }
+    const crossing = [...module.facts.handoffs.entries()].filter(([, { call }]) => call === at)
     switch (target.to) {
       case 'symbol': {
         const node = this.modules.node(target)
         // What a sender does inside is the same for every message, and the route is already known.
-        const sends = module.facts.handoffs.some(
-          ({ call, role }, index) =>
-            call === at && role === 'send' && module.links.handoffs[index]!.names.length > 0
+        const sends = crossing.some(
+          ([index, { role }]) => role === 'send' && module.links.handoffs[index]!.names.length > 0
         )
         yield {
           ...edge,
@@ -176,7 +176,10 @@ export class DownstreamEdges {
         return
       }
       case 'dynamic':
-        yield* this.namesakes(target, edge)
+        // The way it is written already says what such a call is for.
+        if (crossing.length === 0) {
+          yield* this.namesakes(target, edge)
+        }
         return
       case 'unresolved':
         yield {

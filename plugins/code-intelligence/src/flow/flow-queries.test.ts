@@ -1,0 +1,350 @@
+import { expect, it } from 'vitest'
+import { z } from 'zod'
+import { APP_WORKSPACE, PLUGIN_WORKSPACE } from '../fixtures/flow-workspace'
+import { indexedWorkspace } from '../fixtures/indexed-workspace'
+import type { FlowBudgetOptions } from './flow-budget'
+import { flowResult, type FlowResult, type FlowSite, type FlowStep } from './flow-contract'
+
+const answered = z.object({ ok: z.literal(true), value: flowResult })
+
+async function indexed(files: Record<string, string>, budget?: FlowBudgetOptions) {
+  const workspace = indexedWorkspace(files, budget)
+  await workspace.refresh()
+  const index = { workspaceId: workspace.host.workspaceId }
+  const ask =
+    (name: string) =>
+    async (start: Record<string, unknown>, options: Record<string, unknown> = {}) =>
+      answered.parse(await workspace.call(name, { index, start, ...options })).value
+  return { ...workspace, index, trace: ask('trace_flow'), impact: ask('change_impact') }
+}
+
+function named(site: FlowSite | null): string | null {
+  return site && `${site.path}#${site.symbol ?? ''}`
+}
+
+function going(direction: FlowStep['direction'], { steps }: FlowResult) {
+  return steps
+    .filter((step) => step.direction === direction)
+    .map(({ from, to, kind, status, stop }) => ({
+      at: named(direction === 'upstream' ? from : to),
+      kind,
+      status,
+      ...(stop ? { stop } : {})
+    }))
+}
+
+it('follows a window through the preload bridge to the handler main registered', async () => {
+  const { trace } = await indexed(APP_WORKSPACE)
+  const result = await trace({ transport: 'preload-bridge', name: 'api.plugins.list' })
+  expect(result.status).toBe('ok')
+  expect(going('start', result)).toEqual([
+    { at: 'src/preload/plugins-bridge.ts#pluginsApi.list', kind: 'entry', status: 'resolved' }
+  ])
+  expect(going('upstream', result)).toEqual([
+    { at: 'src/renderer/plugin-list.ts#showPlugins', kind: 'may_dispatch', status: 'resolved' }
+  ])
+  expect(going('downstream', result)).toEqual([
+    {
+      at: 'src/main/ipc/plugins.ts#registerPlugins>@handle',
+      kind: 'may_dispatch',
+      status: 'resolved'
+    },
+    { at: 'src/main/plugins/plugin-list.ts#listPlugins', kind: 'call', status: 'resolved' },
+    { at: 'src/main/plugins/changes.ts#@on', kind: 'may_dispatch', status: 'resolved' },
+    { at: 'src/main/plugins/changes.ts#remember', kind: 'may_dispatch', status: 'resolved' },
+    { at: 'src/main/plugins/changes.ts#audit', kind: 'call', status: 'resolved' },
+    { at: 'src/main/plugins/changes.ts#again', kind: 'call', status: 'resolved' },
+    { at: 'src/main/plugins/changes.ts#remember', kind: 'call', status: 'resolved', stop: 'cycle' }
+  ])
+  const crossing = result.steps.find(({ via }) => via?.transport === 'electron-ipc')!
+  expect(crossing).toMatchObject({
+    resolver: 'electron-ipc@1',
+    via: { name: 'plugins:list' },
+    citations: [
+      { role: 'site', path: 'src/preload/plugins-bridge.ts', range: [4, 33, 4, 67] },
+      { role: 'registration', path: 'src/main/ipc/plugins.ts' },
+      { role: 'target', path: 'src/main/ipc/plugins.ts' }
+    ]
+  })
+  const caller = result.steps.find(({ direction }) => direction === 'upstream')!
+  expect(caller.branches).toEqual([
+    { kind: 'true', range: [4, 6, 4, 19], predicate: expect.any(String) }
+  ])
+  expect(result.evidence).toEqual({
+    declared: 'not_applicable',
+    registered: 'yes',
+    callers: 'production'
+  })
+})
+
+it('finds every surface that depends on an exported function', async () => {
+  const { impact } = await indexed(APP_WORKSPACE)
+  const result = await impact({ path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' })
+  expect(going('upstream', result)).toEqual([
+    { at: 'src/main/ipc/plugins.ts#registerPlugins>@handle', kind: 'call', status: 'resolved' },
+    {
+      at: 'src/main/plugins/plugin-list.test.ts#@it',
+      kind: 'call',
+      status: 'resolved',
+      stop: 'test'
+    },
+    {
+      at: 'src/main/runtime/rpc/plugins.ts#@defineMethod.handler',
+      kind: 'call',
+      status: 'resolved'
+    },
+    {
+      at: 'src/preload/plugins-bridge.ts#pluginsApi.list',
+      kind: 'may_dispatch',
+      status: 'resolved'
+    },
+    { at: 'mobile/src/plugins.ts#loadPlugins', kind: 'may_dispatch', status: 'candidate' },
+    { at: 'src/renderer/plugin-list.ts#showPlugins', kind: 'may_dispatch', status: 'resolved' },
+    {
+      at: 'src/renderer/plugin-list.ts#showPlugins',
+      kind: 'may_dispatch',
+      status: 'resolved',
+      stop: 'seen'
+    }
+  ])
+  expect(result.surfaces).toEqual([
+    { surface: 'desktop-main', production: 1, tests: 1 },
+    { surface: 'desktop-renderer', production: 1, tests: 0 },
+    { surface: 'mobile', production: 1, tests: 0 },
+    { surface: 'preload', production: 1, tests: 0 },
+    { surface: 'runtime', production: 1, tests: 0 }
+  ])
+})
+
+it('follows a runtime method to its handler and to the clients that ask for it', async () => {
+  const { trace } = await indexed(APP_WORKSPACE)
+  const result = await trace({ transport: 'runtime-rpc', name: 'plugins.list' })
+  expect(going('start', result)).toEqual([
+    {
+      at: 'src/main/runtime/rpc/plugins.ts#@defineMethod.handler',
+      kind: 'entry',
+      status: 'resolved'
+    }
+  ])
+  expect(going('upstream', result).map(({ at }) => at)).toEqual([
+    'mobile/src/plugins.ts#loadPlugins',
+    'src/renderer/plugin-list.ts#showPlugins'
+  ])
+  expect(going('downstream', result)[0]).toMatchObject({
+    at: 'src/main/plugins/plugin-list.ts#listPlugins'
+  })
+})
+
+const RECORD = { transport: 'plugin-request', provider: 'lab.index', name: 'record' }
+const START = { transport: 'plugin-request', provider: 'lab.index', name: 'scope.start' }
+
+it('follows a declared consumer to the provider that declared and registered the operation', async () => {
+  const { trace } = await indexed(PLUGIN_WORKSPACE)
+  const result = await trace({ path: 'plugins/notes/src/save.ts', symbol: 'save' })
+  const crossing = result.steps.find(({ via }) => via?.transport === 'plugin-request')!
+  expect(crossing).toMatchObject({
+    status: 'resolved',
+    via: { provider: 'lab.index', name: 'record', version: 1 },
+    to: {
+      path: 'plugins/index/src/worker.ts',
+      symbol: '@definePlugin.prepare>@command',
+      surface: 'plugin:lab.index'
+    },
+    citations: [
+      { role: 'site', path: 'plugins/notes/src/save.ts' },
+      { role: 'declaration', path: 'plugins/index/quirky-plugin.json' },
+      { role: 'registration', path: 'plugins/index/src/worker.ts' },
+      { role: 'target', path: 'plugins/index/src/worker.ts' }
+    ]
+  })
+  expect(going('downstream', result).at(-1)).toMatchObject({
+    at: 'plugins/index/src/record.ts#record'
+  })
+  const contract = await trace({ ...RECORD, version: 1, consumer: 'lab.notes' })
+  expect(contract.evidence).toEqual({ declared: 'yes', registered: 'yes', callers: 'production' })
+})
+
+it.each([
+  [{ ...RECORD, version: 2 }, 'incompatible_version', 'no'],
+  [{ ...RECORD, version: 1, consumer: 'quirky.host' }, 'consumer_not_allowed', 'yes'],
+  [{ ...RECORD, version: 1, consumer: 'lab.other' }, 'consumer_absent', 'no'],
+  [{ ...RECORD, provider: 'lab.gone', consumer: 'lab.notes' }, 'provider_absent', 'no'],
+  [{ ...RECORD, name: 'erase' }, 'operation_not_provided', 'no']
+])('refuses the request %j as the host would', async (start, reason, declared) => {
+  const { trace } = await indexed(PLUGIN_WORKSPACE)
+  const result = await trace(start)
+  expect(result.steps[0]).toMatchObject({ kind: 'entry', status: 'unresolved', reason, to: null })
+  expect(result.evidence).toMatchObject({ declared, registered: 'no' })
+  expect(going('downstream', result)).toEqual([])
+})
+
+it('keeps requests it cannot resolve visible', async () => {
+  const send = (fields: string) => `  await context.requests.send({ ${fields} })\n`
+  const { trace } = await indexed({
+    ...PLUGIN_WORKSPACE,
+    'plugins/notes/src/loose.ts': `export async function loose(context, input) {
+${send("pluginKey: 'lab.gone', name: 'record', version: 1")}${send(
+      "pluginKey: 'lab.index', name: 'record', version: 2"
+    )}${send("pluginKey: 'lab.index', name: input.name, version: 1")}}\n`
+  })
+  const { steps } = await trace({ path: 'plugins/notes/src/loose.ts', symbol: 'loose' })
+  const crossings = steps.filter(({ direction }) => direction === 'downstream')
+  expect(crossings).toMatchObject([
+    { status: 'unresolved', reason: 'provider_absent', to: null },
+    { status: 'unresolved', reason: 'incompatible_version', to: null },
+    {
+      status: 'dynamic',
+      reason: 'dynamic_name',
+      to: null,
+      candidates: [{ symbol: 'lab.index record@1' }, { symbol: 'lab.index scope.start@1' }]
+    }
+  ])
+})
+
+const sender = (wrap: (call: string) => string) =>
+  wrap(
+    "context.requests.send({ pluginKey: 'lab.index', name: 'scope.start', version: 1, input: {} })"
+  )
+
+it('tells a declaration, a registration and a production caller apart', async () => {
+  const start = { ...START, version: 1, consumer: 'lab.notes' }
+  // A test of the function behind the operation is there from the beginning.
+  const alone = await indexed(PLUGIN_WORKSPACE)
+  expect((await alone.trace(start)).evidence).toEqual({
+    declared: 'yes',
+    registered: 'unproven',
+    callers: 'none'
+  })
+  const tested = await indexed({
+    ...PLUGIN_WORKSPACE,
+    'plugins/notes/src/launch.test.ts': sender((call) => `it('launches', () => ${call})\n`)
+  })
+  expect((await tested.trace(start)).evidence.callers).toBe('tests_only')
+  const used = await indexed({
+    ...PLUGIN_WORKSPACE,
+    'plugins/notes/src/launch.ts': sender(
+      (call) => `export function launch(context) { return ${call} }\n`
+    )
+  })
+  expect((await used.trace(start)).evidence.callers).toBe('production')
+  const impact = await used.impact({ path: 'plugins/index/src/start.ts', symbol: 'start' })
+  expect(going('upstream', impact)).toContainEqual({
+    at: 'plugins/notes/src/launch.ts#launch',
+    kind: 'may_dispatch',
+    status: 'candidate'
+  })
+})
+
+it('lists every handler of a channel that has two', async () => {
+  const { trace } = await indexed({
+    ...APP_WORKSPACE,
+    'src/main/ipc/other.ts': `import { ipcMain } from 'electron'
+ipcMain.handle('plugins:list', () => [])
+`
+  })
+  const result = await trace({ transport: 'electron-ipc', name: 'plugins:list' })
+  expect(going('start', result)).toEqual([
+    { at: 'src/main/ipc/other.ts#@handle', kind: 'entry', status: 'ambiguous' },
+    {
+      at: 'src/main/ipc/plugins.ts#registerPlugins>@handle',
+      kind: 'entry',
+      status: 'ambiguous'
+    }
+  ])
+})
+
+it('does not guess which emitter an event name belongs to', async () => {
+  const { trace } = await indexed({
+    ...APP_WORKSPACE,
+    'src/main/other.ts': `import { EventEmitter } from 'node:events'
+const others = new EventEmitter()
+export function announce() { others.emit('read') }
+`
+  })
+  const { steps } = await trace({ path: 'src/main/other.ts', symbol: 'announce' })
+  expect(steps.at(-1)).toMatchObject({
+    direction: 'downstream',
+    status: 'dynamic',
+    reason: 'receiver_unknown',
+    candidates: [
+      { path: 'src/main/plugins/changes.ts', symbol: null },
+      { path: 'src/main/plugins/changes.ts', symbol: 'watch' }
+    ]
+  })
+})
+
+it('says which limit cut an answer short', async () => {
+  const { trace, impact } = await indexed(APP_WORKSPACE)
+  const start = { path: 'src/main/plugins/plugin-list.ts', symbol: 'listPlugins' }
+  expect(await impact(start, { depth: 1 })).toMatchObject({ status: 'partial', limits: ['depth'] })
+  const few = await impact(start, { nodes: 2 })
+  expect(few).toMatchObject({ status: 'partial', limits: ['nodes'], total: 2 })
+  expect(few.omitted.unvisited).toBeGreaterThan(0)
+  expect(await trace({ path: start.path, symbol: 'gone' })).toMatchObject({
+    status: 'empty',
+    reason: 'start_not_found',
+    steps: []
+  })
+
+  let clock = 0
+  const slow = await indexed(APP_WORKSPACE, { now: () => (clock += 5000) })
+  expect(await slow.impact(start)).toMatchObject({ status: 'partial', limits: ['time'], total: 1 })
+  const small = await indexed(APP_WORKSPACE, { sourceBytes: 1 })
+  expect(await small.impact(start)).toMatchObject({ status: 'partial', limits: ['source_bytes'] })
+})
+
+it('ends a question when the plugin stops', async () => {
+  const running = new AbortController()
+  const { trace } = await indexed(APP_WORKSPACE, { signal: running.signal })
+  running.abort()
+  expect(await trace({ transport: 'runtime-rpc', name: 'plugins.list' })).toMatchObject({
+    status: 'unavailable',
+    reason: 'cancelled',
+    steps: []
+  })
+})
+
+it('pages without a gap and never continues in another generation', async () => {
+  const count = 150
+  const names = Array.from({ length: count }, (_, at) => `step${at}`)
+  const { host, index, refresh, trace } = await indexed({
+    'many.ts': `${names.map((name) => `function ${name}() {}`).join('\n')}
+export function many() {
+  ${names.map((name) => `${name}()`).join('\n  ')}
+}
+`
+  })
+  const start = { path: 'many.ts', symbol: 'many' }
+  const options = { nodes: 400 }
+  const first = await trace(start, options)
+  expect(first.cursor).not.toBeNull()
+  const seen = [...first.steps]
+  for (let { cursor } = first; cursor !== null;) {
+    const page = await trace(start, { ...options, cursor })
+    expect(page.total).toBe(count + 1)
+    seen.push(...page.steps)
+    cursor = page.cursor
+  }
+  expect(seen).toHaveLength(count + 1)
+  expect(new Set(seen.map(({ id }) => id)).size).toBe(count + 1)
+
+  const stale = { status: 'stale', reason: 'cursor_of_another_question', steps: [] }
+  const { cursor } = first
+  expect(await trace(start, { ...options, depth: 2, cursor })).toMatchObject(stale)
+  host.state.disk.set('many.ts', `${host.state.disk.get('many.ts')}\n// changed`)
+  expect(await trace(start, { ...options, requireCurrent: true })).toMatchObject({
+    status: 'stale',
+    reason: 'workspace_changed'
+  })
+  await refresh()
+  expect(await trace(start, { ...options, cursor })).toMatchObject(stale)
+  const old = { generationId: first.generation!.id }
+  expect(await trace(start, { ...options, index: old })).toMatchObject({
+    status: 'unavailable',
+    reason: 'generation_unavailable'
+  })
+  expect(await trace(start, { index: { ...index, tree: 'head' } })).toMatchObject({
+    status: 'unavailable',
+    reason: 'not_indexed'
+  })
+})

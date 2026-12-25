@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev",
-    "benchmark:index": "node index-benchmark.mjs"
+    "benchmark:index": "node index-benchmark.mjs",
+    "trace:repository": "node repository-trace.mjs"
   },
   "devDependencies": {
     "@babel/parser": "8.1.9",

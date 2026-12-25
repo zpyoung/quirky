@@ -13,7 +13,7 @@ import {
   type FlowEdge
 } from './flow-edge'
 import { handoffOf, siteOf, type Endpoint, type HandoffRoutes } from './handoff-routes'
-import type { FlowNode, IndexedModule, IndexedModules } from './indexed-modules'
+import { nodeKey, type FlowNode, type IndexedModule, type IndexedModules } from './indexed-modules'
 import { citeDeclaration, isPluginRequest, type Declared, type PluginRoutes } from './plugin-routes'
 
 /** Whether a target names a node, and whether it is only one of several candidates. */
@@ -149,6 +149,8 @@ export class UpstreamEdges {
     const { module, at } = endpoint
     const handoff = handoffOf(endpoint)
     const from = { module, symbol: module.facts.calls[handoff.call]!.owner }
+    // A sender that is itself unproven says nothing about who called it.
+    const proven = status === 'resolved' || status === 'candidate'
     return {
       kind: 'may_dispatch',
       status,
@@ -160,8 +162,8 @@ export class UpstreamEdges {
       citations: [siteOf(endpoint)],
       call: { module, at: handoff.call },
       candidates: [],
-      // A sender that is itself unproven says nothing about who called it.
-      next: status === 'resolved' || status === 'candidate' ? from : null
+      next: proven ? from : null,
+      ...(proven ? {} : { stop: 'unproven' })
     }
   }
 
@@ -264,8 +266,15 @@ export class UpstreamEdges {
       if (handoff.transport === 'plugin-command') {
         const { name } = handoff
         const manifest = this.modules.manifestOf(user.path)
+        // A name registered on its own is never the one a template makes.
         const answers = (id: string) =>
-          name.to === 'pattern' ? fitsPattern(id, name.parts) : known.includes(id)
+          known.includes(id) ||
+          (name.to === 'pattern' &&
+            fitsPattern(id, name.parts) &&
+            manifest !== null &&
+            this.plugins
+              .command(manifest, id)
+              .some((route) => route.node && nodeKey(route.node) === nodeKey(node)))
         const declarations = manifest ? this.plugins.declared(manifest) : []
         for (const declared of declarations.filter(({ declaration: { handler: id } }) =>
           id === null ? false : answers(id)
@@ -332,7 +341,8 @@ export class UpstreamEdges {
           citations: [module.cite('site', range)],
           call: { module, at },
           candidates: [],
-          next: null
+          next: null,
+          stop: 'unproven'
         }
       }
     }

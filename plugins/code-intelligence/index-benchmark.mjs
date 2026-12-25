@@ -1,10 +1,9 @@
 // Run by the standalone kit workflow on a slice of the Quirky repository, without a user profile.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { build } from 'esbuild'
+import { join } from 'node:path'
+import { loadIndex, sliceFiles } from './repository-slice.mjs'
 
 const [reportPath, repository = process.env.GITHUB_WORKSPACE] = process.argv.slice(2)
 if (!repository) {
@@ -22,45 +21,9 @@ const request = {
 }
 const scratch = mkdtempSync(join(tmpdir(), 'code-intelligence-benchmark-'))
 
-function sliceFiles() {
-  const settings = ['', 'config'].flatMap((folder) =>
-    readdirSync(join(repository, folder))
-      .filter((name) => /^(tsconfig.*|package)\.json$/.test(name))
-      .map((name) => join(folder, name))
-  )
-  const sources = FOLDERS.flatMap((folder) =>
-    readdirSync(join(repository, folder), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && !entry.parentPath.includes('node_modules'))
-      .map((entry) => relative(repository, join(entry.parentPath, entry.name)))
-  )
-  return Object.fromEntries(
-    [...settings, ...sources].map((path) => [path, readFileSync(join(repository, path), 'utf8')])
-  )
-}
-
-async function loadIndex() {
-  const outfile = join(scratch, 'index.mjs')
-  await build({
-    stdin: {
-      contents: `
-        export { sourceHost } from './src/fixtures/source-host'
-        export { RefreshSessions } from './src/refresh/refresh-sessions'
-        export { openIndexDb } from './src/store/index-db'
-        export { IndexStore } from './src/store/index-store'`,
-      resolveDir: import.meta.dirname,
-      loader: 'ts'
-    },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    outfile
-  })
-  return import(pathToFileURL(outfile).href)
-}
-
 async function measure() {
-  const { sourceHost, RefreshSessions, openIndexDb, IndexStore } = await loadIndex()
-  const files = sliceFiles()
+  const { sourceHost, RefreshSessions, openIndexDb, IndexStore } = await loadIndex(scratch)
+  const files = sliceFiles(repository, FOLDERS)
   const host = sourceHost(files)
   const { disk } = host.state
   const baselineRss = process.memoryUsage().rss
