@@ -4,6 +4,7 @@ import {
   AVATAR_ORIGINAL_TEXT_MAX,
   AVATAR_SEED_LOG_MAX,
   AVATAR_SEED_LOG_WINDOW_MS,
+  AVATAR_SEED_OPENING,
   type AvatarDirective,
   type AvatarLogEntry,
   type AvatarSeedInput,
@@ -58,7 +59,7 @@ function section(title: string, lines: string[]): string[] {
  */
 export function buildAvatarSeed(input: AvatarSeedInput): string {
   const lines: string[] = [
-    "You are the user's avatar: their one way into everything running in Quirky.",
+    `${AVATAR_SEED_OPENING} their one way into everything running in Quirky.`,
     ''
   ]
   if (input.mode === 'restart') {

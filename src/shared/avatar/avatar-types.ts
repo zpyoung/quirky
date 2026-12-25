@@ -18,6 +18,8 @@ export const AVATAR_SCREEN_CONTEXT_MAX_BYTES = 2 * 1024
 export const AVATAR_LOG_READ_LIMIT_MAX = 500
 export const AVATAR_SEED_LOG_WINDOW_MS = 24 * 60 * 60 * 1000
 export const AVATAR_SEED_LOG_MAX = 200
+/** How every seed starts, so a chat can tell one from the person's own message. */
+export const AVATAR_SEED_OPENING = "You are the user's avatar:"
 
 export const AVATAR_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 export const AVATAR_RESOLVED_ITEM_RETENTION_MS = 7 * 24 * 60 * 60 * 1000

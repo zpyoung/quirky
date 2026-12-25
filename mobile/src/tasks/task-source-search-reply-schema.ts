@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
+import { reviewMergeDependency } from '../session/github-pr-entity-reply-schema'
 import { linearIssueRowSchema } from './task-item-detail-reply-schema'
 import {
   salvagedNullableText,
@@ -27,6 +28,8 @@ const workItemRow = z.looseObject({
   state: salvagedText('state'),
   url: salvagedText('url'),
   updatedAt: salvagedText('updatedAt'),
+  baseRefName: salvagedText('baseRefName'),
+  mergeDependency: reviewMergeDependency('mergeDependency'),
   // Required: both label editors read `item.source.labels.filter(...)` with no guard
   // (use-mobile-tasks-hosted-metadata-actions.tsx:154,
   // use-mobile-tasks-gitlab-github-status-actions.tsx:107), and `labels: string[]` is non-optional

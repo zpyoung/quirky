@@ -385,6 +385,65 @@ describe('sidebar PR query', () => {
     expect(derived).toMatchObject({ stack: undefined, mergeable: 'UNKNOWN' })
   })
 
+  it.each([
+    { shape: 'dependent', stack: null, stackEntry: null, waitsFor: 37 },
+    {
+      shape: 'stacked',
+      stack: { number: 12, size: 2, baseRefName: 'main' },
+      stackEntry: { position: 2 },
+      waitsFor: undefined
+    }
+  ])(
+    'reads what a $shape PR waits for from the merge metadata it already loads',
+    async ({ stack, stackEntry, waitsFor }) => {
+      exec
+        .mockResolvedValueOnce(
+          response({
+            ...fields,
+            state: 'OPEN',
+            baseRefName: 'feature/parent',
+            stack,
+            stackEntry
+          })
+        )
+        .mockResolvedValueOnce({
+          stdout: JSON.stringify({
+            data: {
+              repository: {
+                defaultBranchRef: { name: 'main' },
+                pullRequests: {
+                  nodes: [{ number: 37, headRefName: 'feature/parent', isCrossRepository: false }]
+                }
+              }
+            }
+          })
+        })
+      const data = await getPRByNumber(repository, 42, options, 'local:host', undefined, {
+        includeStackSummary: true
+      })
+      if (!data) {
+        throw new Error('Expected the PR metadata')
+      }
+      expect(exec).toHaveBeenCalledTimes(2)
+      const outcome = assemblePRRefreshFoundOutcome({
+        data,
+        dataRepo: repository,
+        dataHeadRepo: repository,
+        stack: data.stack,
+        mergeable: 'MERGEABLE',
+        stackMergeMetadata: undefined,
+        confirmedContainedHeadOid: null,
+        headDivergedFromMergedPRAtOid: null,
+        conflictSummary: undefined
+      })
+      if (outcome.kind !== 'found') {
+        throw new Error('Expected a found PR')
+      }
+      expect(outcome.pr.mergeDependency?.number).toBe(waitsFor)
+      expect(outcome.pr.baseRefName).toBe('feature/parent')
+    }
+  )
+
   it('does not cache mutable PR fields or delay a later refresh', async () => {
     exec
       .mockResolvedValueOnce(response())

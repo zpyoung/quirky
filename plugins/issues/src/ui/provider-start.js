@@ -113,10 +113,7 @@ export function providerStart({ call, perform, project, render, id }, issue) {
       workspace,
       group('actions', submit)
     )
-    body.replaceChildren(
-      plan,
-      note(t('Pipelines are not offered here yet: only their first stage starts an agent.'))
-    )
+    body.replaceChildren(plan, note(t('Pipelines are not offered here yet.')))
   }
   return { node: body, load }
 }

@@ -134,8 +134,6 @@ export type OwnershipAnswer =
       mechanisms: (OwnershipMechanism & { freshness: OwnershipFreshness })[]
     }
 
-export const QUIRKY_OWNERSHIP_MAP: OwnershipMap
-
 export function ownershipEvidencePaths(map: OwnershipMap): string[]
 
 /** Reads only its arguments and validates all four. `map: null` turns the lookup off. */

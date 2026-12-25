@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
-import { activateTabAndFocusPane } from '@/lib/activate-tab-and-focus-pane'
-import { activateTerminalTabOnOwner } from '@/lib/terminal-tab-owner-activation'
+import { focusRevealedTerminalPane } from '@/lib/reveal-terminal-pane'
 import { activateStructuredAgentSessionTab } from '@/lib/structured-agent-session-tab-activation'
 import { activateAiVaultStructuredSession } from '@/lib/activate-ai-vault-structured-session'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
@@ -68,8 +67,7 @@ export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
     }
     return true
   }
-  activateTabAndFocusPane(args.tabId, args.leafId, { flashFocusedPane: true })
-  activateTerminalTabOnOwner(args.worktreeId, args.tabId, args.leafId)
+  focusRevealedTerminalPane(args)
   return true
 }
 
