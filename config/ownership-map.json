@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 5,
-  "sourceRevision": "036b47e23910398fc32d1b5365c0b977eec6d872",
+  "sourceRevision": "9d823a90532df258360db9de0d1b1c8d3fabcbc1",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "0835be533fd541da346332f1b4c85a65037f379c8e4d47c1c3c237296d2d7a73"
+            "digest": "9e52da4600cb14dac2af77025b61f5723707bf2d5b69b1c2478f90c47d56b4a3"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "73e70e46a733e0dbcdfa56dde381193fec90bb388e9a99e66fc6cb8beb64350c"
+            "digest": "bb0c0769d628dbe99f0b6c8eee03a31a7e15496938cacaacc057453316d1948b"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -127,7 +127,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "174f834883e66a5fb5226e6cfa2d19d16cd4812f49a606db0e91da52c914af8e"
+            "digest": "45db558df4585d6307ba9c52cfb5444cc872c1fa1b1c8b5d81cea2c0cdfbe691"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -137,7 +137,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "7e5d8fe8985df6c24560606886ce4b01ca5b00621ec9b3fe69232db13468ddf7"
+            "digest": "8cc49cecd231a7f90a6d77d26762f9b26b355b216c04c4233f70d814fcb4641d"
           }
         ],
         "provider": {
@@ -270,7 +270,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "86a79980d69c8613ed8ed2951b511ecbceb409104a75ee94bd84e25076023c20"
+            "digest": "e83b9572cbe1644c62742817c76450d9a82e90b247d05a828fb4f0e9c8c40942"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -279,7 +279,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "8a633171cdf3180d90fdd7ed2042f7599ff1451726d3a2137071189f222498e8"
+            "digest": "ab12b735d493c87b2219b257aa378663d45b704e13ebb316722659a6de0ce979"
           }
         ],
         "provider": {
