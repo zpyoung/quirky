@@ -432,6 +432,38 @@ describe('sessions.children@1', () => {
     expect((await run.read()).completion.blockers).toEqual([blocker('writer', 'outcome-unknown')])
   })
 
+  it('reserves no workspace for a writer that a lease it does not name already holds', async () => {
+    const host = startHost()
+    const run = host()
+    const other = host(plugin('other', false))
+    const renew = () =>
+      other.call('executionLeases.update', {
+        leaseId: 'lease-2',
+        allowedWorkspaceIds: [`worktree:${WORKTREE}`],
+        maxConcurrentWorkers: 4,
+        ttlMs: 60_000
+      })
+    await other.acquire('lease-2', `worktree:${WORKTREE}`)
+    await run.acquire('lease-1', OTHER_WORKTREE)
+    await run.record(open)
+
+    const unleased = await run.record(attach('writer', { writes: true }))
+    expect(await renew()).toMatchObject({ status: 'updated' })
+    expect(unleased).toMatchObject(refused('workspace-busy'))
+    const ownWorkspace = { writes: true, workspaceId: OTHER_WORKTREE }
+    expect(await run.record(attach('writer', ownWorkspace))).toMatchObject(
+      refused('workspace-busy')
+    )
+    expect(await run.record(attach('reader'))).toMatchObject({ outcome: { ok: true } })
+    expect(
+      await run.record(attach('writer', { ...ownWorkspace, leaseId: 'lease-1' }))
+    ).toMatchObject({ outcome: { ok: true } })
+
+    await other.release('lease-2')
+    const later = attach('later', { writes: true })
+    expect(await run.record(later)).toMatchObject({ outcome: { ok: true } })
+  })
+
   it('gives a worker slot back whether its child exits or is stopped before anyone looks', async () => {
     const run = startHost()()
     await run.acquire('lease-1', WORKTREE, { maxConcurrentWorkers: 1 })
