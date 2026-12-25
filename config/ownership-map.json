@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 5,
-  "sourceRevision": "d4f1078965ab35f6302a2f087f48cdd4f76280a8",
+  "revision": 9,
+  "sourceRevision": "cd49c48fbd57f58e3e44fc4947d794948c9c6cbb",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 1,
+      "revision": 2,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -108,7 +108,9 @@
       ],
       "constraints": [
         "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
-        "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
+        "A missing receipt after a dispatch is an unknown outcome, not a failed launch.",
+        "One operation ID starts one input. Other input under it is refused.",
+        "A saved run does not say its agent started. Version 2 of operations.get reports that apart, as launch."
       ],
       "reviewRule": {
         "id": "rule:launch-receipt",
@@ -163,6 +165,7 @@
           "domain": "workstreams",
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/scope-worker-start.ts",
             "plugins/workstreams/src/domain/workstream-close.ts",
             "plugins/workstreams/src/domain/workstream-completion.ts"
           ]
@@ -176,7 +179,8 @@
         "One active lease per scope.",
         "The host refuses a workspace that another active lease holds.",
         "A repeated operation ID returns the saved answer.",
-        "A lease that could not be saved is released on the host."
+        "A lease that could not be saved is released on the host.",
+        "A stopped one-off keeps its workspace until its agents are confirmed stopped."
       ],
       "reviewRule": {
         "id": "rule:workspace-lease",
@@ -187,7 +191,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 4,
+      "revision": 5,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -199,8 +203,17 @@
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
+            "declares": [
+              "withdrawDecisions",
+              "withdrawLeaseDecisions",
+              "retireClosedConsultations"
+            ],
             "digest": "bc3819183a23dbabdee5b41d3567c07584f553eb8df0b3d33771567d266b4963"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
+            "declares": ["carryOpenQuestions"],
+            "digest": "17e98ca29521dc3cbd52aee476011cfa5444405c6e590bdfb3e33806ef512b30"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
@@ -216,7 +229,7 @@
         "provider": {
           "plugin": "quirky.workstreams",
           "version": 1,
-          "operations": ["scope.requestDecision", "scope.changes"]
+          "operations": ["scope.requestDecision", "scope.changes", "scope.decisionStatus"]
         }
       },
       "readers": [
@@ -233,7 +246,8 @@
             "plugins/pipelines/src/worker-scope-events.ts",
             "plugins/pipelines/src/engine/stage-decision-filing.ts",
             "plugins/pipelines/src/engine/stage-answer-proof.ts",
-            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
+            "plugins/pipelines/src/engine/stage-wait-status.ts"
           ]
         },
         {
@@ -244,14 +258,17 @@
             "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
-            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
+            "plugins/workstreams/src/domain/workstream-liaison-routing.ts"
           ]
         }
       ],
       "constraints": [
         "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
-        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
+        "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
+        "A question the liaison leaves for 3 minutes, passes on or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
