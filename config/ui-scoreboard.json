@@ -1597,6 +1597,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "resource-start-paired-goal-note",
+      "sourceSha": "59ac124f6e414080f12558a6c92bc6554d8be02a",
+      "runId": 51828312365,
+      "specs": [
+        "tests/e2e/project-resources-start.spec.ts",
+        "tests/e2e/project-resources-presets.spec.ts",
+        "tests/e2e/project-resources-preset-retries.spec.ts",
+        "tests/e2e/system-explorer-requirements.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "project-resources-start-work",
       "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
       "runId": 51812944757,

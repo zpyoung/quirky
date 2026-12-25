@@ -59,30 +59,6 @@ function sourceWorkers(): Promise<string> {
           format: 'esm',
           target: 'es2022',
           banner: { js: CLOCK_BANNER },
-          alias: {
-            '@quirky/plugin-sdk/agent-usage': resolve('src/packages/plugin-sdk/agent-usage.js'),
-            '@quirky/plugin-sdk/live-resources': resolve(
-              'src/packages/plugin-sdk/live-resources.js'
-            ),
-            '@quirky/plugin-sdk/resource-follower': resolve(
-              'src/packages/plugin-sdk/resource-follower.js'
-            ),
-            '@quirky/plugin-sdk/budget-reservations': resolve(
-              'src/packages/plugin-sdk/budget-reservations.js'
-            ),
-            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
-            '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
-            '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
-            '@quirky/plugin-sdk/effect-receipts': resolve(
-              'src/packages/plugin-sdk/effect-receipts.js'
-            ),
-            '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
-            '@quirky/plugin-sdk/recovery-state': resolve(
-              'src/packages/plugin-sdk/recovery-state.js'
-            ),
-            '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
-            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
-          },
           logLevel: 'silent'
         })
       )
