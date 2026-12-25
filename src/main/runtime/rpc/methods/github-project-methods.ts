@@ -1,4 +1,5 @@
 import { defineMethod } from '../core'
+import { gitHubRepoSelector } from './github-repo-selector-param'
 import { SlugRepo } from '../../../../shared/rpc-contract/github-repo-target-params'
 import {
   ClearProjectItemField,
@@ -106,12 +107,14 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.updateIssueCommentBySlug',
     permission: 'workspace',
     params: SlugIssueCommentEdit,
-    handler: async (params, { runtime }) => runtime.updateGitHubIssueCommentBySlug(params)
+    handler: async ({ accountRepo, ...args }, { runtime }) =>
+      runtime.updateGitHubIssueCommentBySlug(args, accountRepo && gitHubRepoSelector(accountRepo))
   }),
   defineMethod({
     name: 'github.project.deleteIssueCommentBySlug',
     permission: 'workspace',
     params: SlugIssueCommentDelete,
-    handler: async (params, { runtime }) => runtime.deleteGitHubIssueCommentBySlug(params)
+    handler: async ({ accountRepo, ...args }, { runtime }) =>
+      runtime.deleteGitHubIssueCommentBySlug(args, accountRepo && gitHubRepoSelector(accountRepo))
   })
 ]

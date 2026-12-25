@@ -147,6 +147,24 @@ export async function runWorkItemBodyUpdate(args: {
     if (!targetSlug) {
       throw new Error('No GitHub repository context available for this pull request.')
     }
+    if (!args.projectOrigin) {
+      const repoTarget = getGitHubRepoRoutingTarget(
+        useAppStore.getState(),
+        args.item.repoId,
+        args.sourceContext
+      )
+      if (args.repoPath || repoTarget.kind === 'environment') {
+        await runRepoPullRequestUpdate(repoTarget, 'github.updatePR', {
+          repoPath: args.repoPath,
+          repoId: args.item.repoId,
+          sourceContext: args.sourceContext,
+          number: args.item.number,
+          prRepo: targetSlug,
+          updates: { body: args.body }
+        })
+        return
+      }
+    }
     const target =
       args.sourceContext?.provider === 'github'
         ? taskSourceRuntimeTarget(args.sourceContext)
@@ -193,6 +211,50 @@ export async function runWorkItemBodyUpdate(args: {
     number: args.item.number,
     updates: { body: args.body }
   })
+}
+
+async function runRepoPullRequestUpdate(
+  target: RuntimeClientTarget,
+  method: 'github.updatePR' | 'github.updatePRState',
+  args: {
+    repoPath: string | null
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    number: number
+    prRepo?: GitHubOwnerRepo | null
+    updates: { state: 'open' | 'closed' } | { body: string }
+  }
+): Promise<void> {
+  const res = await callRuntimeRpc<GitHubPRActionResult>(
+    target,
+    method,
+    {
+      ...gitHubRepoParams(target, getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''), {
+        repoPath: args.repoPath ?? '',
+        repoId: args.repoId,
+        sourceContext: args.sourceContext
+      }),
+      prNumber: args.number,
+      prRepo: args.prRepo ?? null,
+      updates: args.updates
+    },
+    { timeoutMs: 30_000 }
+  )
+  if (!res.ok) {
+    throw new Error(res.error)
+  }
+  if (target.kind === 'environment') {
+    notifyWorkItemDetailsMutation(
+      {
+        repoPath: args.repoPath ?? '',
+        repoId: args.repoId ?? undefined,
+        sourceContext: args.sourceContext,
+        type: 'pr',
+        number: args.number
+      },
+      { local: false }
+    )
+  }
 }
 
 export async function runPullRequestStateUpdate(args: {
@@ -246,34 +308,5 @@ export async function runPullRequestStateUpdate(args: {
   if (!args.repoPath && target.kind !== 'environment') {
     throw new Error('No repo context available for this pull request.')
   }
-  const res = await callRuntimeRpc<GitHubPRActionResult>(
-    target,
-    'github.updatePRState',
-    {
-      ...gitHubRepoParams(target, getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? ''), {
-        repoPath: args.repoPath ?? '',
-        repoId: args.repoId,
-        sourceContext: args.sourceContext
-      }),
-      prNumber: args.number,
-      prRepo: args.prRepo ?? null,
-      updates: args.updates
-    },
-    { timeoutMs: 30_000 }
-  )
-  if (!res.ok) {
-    throw new Error(res.error)
-  }
-  if (target.kind === 'environment') {
-    notifyWorkItemDetailsMutation(
-      {
-        repoPath: args.repoPath ?? '',
-        repoId: args.repoId ?? undefined,
-        sourceContext: args.sourceContext,
-        type: 'pr',
-        number: args.number
-      },
-      { local: false }
-    )
-  }
+  await runRepoPullRequestUpdate(target, 'github.updatePRState', args)
 }
