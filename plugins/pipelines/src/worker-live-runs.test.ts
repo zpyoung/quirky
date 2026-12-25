@@ -86,6 +86,7 @@ it('reports a cost found in the background to cost readers only, and answers it 
   await tick()
   expect(signals).toEqual([
     { projectKey: PROJECT, type: 'run', key: RUN },
+    { projectKey: PROJECT, type: 'run-cost', key: RUN },
     { projectKey: PROJECT, type: 'run-stage', key: liveStageKey(RUN, 0) }
   ])
 

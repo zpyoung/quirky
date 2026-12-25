@@ -97,11 +97,15 @@ describe('following a run', () => {
     const readers = [
       { type: 'run', key: RUN },
       { type: 'run-status', key: RUN },
-      { type: 'run-stage', key: STAGE }
+      { type: 'run-stage', key: STAGE },
+      { type: 'run-cost', key: RUN },
+      { type: 'run-verification', key: RUN }
     ].map(({ type, key }) => ({ type, key, held: reader(type, key) }))
     readers.forEach(({ held }) => held.read())
     const steps: [string, () => void, string | null][] = [
       ['a stage update', PASS_BUILD, null],
+      ['a review', () => recorded.review('c0ffee'), null],
+      ['a review of a newer commit', () => recorded.review('beef00'), null],
       ['a first cost', () => recorded.usage('1000', 1), '1000'],
       ['the end and the archive', () => recorded.archive(), '1000'],
       ['a late correction', () => recorded.usage('4500', 2), '4500'],
@@ -126,6 +130,7 @@ describe('following a run', () => {
       expect(readers[2].held.view().records.get('stage')).toMatchObject({
         cost: detail?.stages[0]?.cost
       })
+      expect(readers[3].held.view().records.get('cost')).toMatchObject({ cost: detail?.run.cost })
     }
   })
 
@@ -276,6 +281,43 @@ describe('what a reader may learn', () => {
     const reported = recorded.changes.slice(reports)
     expect(reported.length).toBeGreaterThan(0)
     expect(reported.every(({ hasProgress }) => !hasProgress)).toBe(true)
+  })
+
+  it('keeps verification readers from learning about costs, and cost readers about progress', () => {
+    const [verification, cost] = [reader('run-verification'), reader('run-cost')]
+    const before = [verification.read(), cost.read()].map(({ cursor }) => cursor.revision)
+    recorded.usage('1000', 1)
+    expect(verification.read().cursor.revision).toBe(before[0])
+    const { revision } = cost.read().cursor
+    expect(revision).toBeGreaterThan(before[1])
+    PASS_BUILD()
+    expect(cost.read().cursor.revision).toBe(revision)
+    expect(verification.read().cursor.revision).toBe(reader('run-status').read().cursor.revision)
+  })
+
+  it('shares what a gate found last, without a place, a command or an unproven pass', () => {
+    recorded.review('c0ffee')
+    const held = reader('run-verification')
+    held.read()
+    expect(held.view().records.get('stage.0')).toMatchObject({ check: null, checks: [] })
+    expect(held.view().records.get('stage.1')).toMatchObject({
+      check: 'reviewer',
+      checks: [{ hostId: 'local', outcome: 'verified', digest: 'c0ffee' }]
+    })
+
+    recorded.update((run, at) => {
+      const { gateResults } = run.stages.review!
+      const [first] = gateResults
+      gateResults.push(
+        { ...first!, hostId: 'ssh:olivia@build-box', reason: 'reviewer_pass_relayed', at },
+        { ...first!, inputFingerprint: null, at }
+      )
+    })
+    const text = JSON.stringify(held.read())
+    expect(held.view().records.get('stage.1')).toMatchObject({
+      checks: [{ outcome: 'unverified' }, { outcome: 'unverified', digest: null }]
+    })
+    expect(text).not.toMatch(/srv|private|olivia|build-box|diagnostic/)
   })
 
   it('says when costs are missing or late instead of passing them off as current', () => {

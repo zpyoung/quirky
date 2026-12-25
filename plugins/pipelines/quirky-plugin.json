@@ -359,7 +359,7 @@
             "paired": true
           }
         ],
-        "consumers": ["quirky.project-resources"]
+        "consumers": ["lab.run-history", "quirky.project-resources"]
       },
       {
         "type": "run-stage",
@@ -416,6 +416,133 @@
           }
         ],
         "consumers": ["lab.run-history"]
+      },
+      {
+        "type": "run-cost",
+        "keyspace": 1,
+        "handler": "live.run-cost",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality",
+              "stages.stageId",
+              "stages.cost.currency",
+              "stages.cost.micros",
+              "stages.cost.quality"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"]
+      },
+      {
+        "type": "run-verification",
+        "keyspace": 1,
+        "handler": "live.run-verification",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "stageId",
+              "ordinal",
+              "check",
+              "testsBaseline",
+              "passedBy",
+              "checks.memberId",
+              "checks.hostId",
+              "checks.outcome",
+              "checks.attempt",
+              "checks.round",
+              "checks.digest",
+              "checks.at"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"]
+      },
+      {
+        "type": "run-delivery",
+        "keyspace": 1,
+        "handler": "live.run-delivery",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "delivery",
+              "status",
+              "currentStageId",
+              "startedAt",
+              "finishedAt",
+              "progress.done",
+              "progress.total",
+              "stageId",
+              "ordinal",
+              "name",
+              "attempt",
+              "round",
+              "pendingDecision",
+              "verification.state",
+              "verification.verified",
+              "verification.required",
+              "verification.check",
+              "verification.passedBy",
+              "verification.checks.memberId",
+              "verification.checks.hostId",
+              "verification.checks.state",
+              "verification.checks.attempt",
+              "verification.checks.round",
+              "verification.checks.digest",
+              "verification.checks.at",
+              "cost.currency",
+              "cost.micros",
+              "cost.quality",
+              "sources.id",
+              "sources.state",
+              "sources.revision"
+            ],
+            "paired": true
+          }
+        ],
+        "sources": [
+          {
+            "id": "run",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-status",
+            "schemas": [1],
+            "fields": [
+              "status",
+              "currentStageId",
+              "startedAt",
+              "finishedAt",
+              "progress",
+              "name",
+              "attempt",
+              "round",
+              "pendingDecision"
+            ]
+          },
+          {
+            "id": "cost",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-cost",
+            "schemas": [1],
+            "fields": ["cost"]
+          },
+          {
+            "id": "verification",
+            "pluginKey": "quirky.pipelines",
+            "type": "run-verification",
+            "schemas": [1],
+            "fields": ["verification"]
+          }
+        ],
+        "consumers": ["lab.run-history", "quirky.project-resources"]
       }
     ],
     "requests": [

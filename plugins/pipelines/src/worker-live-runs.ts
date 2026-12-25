@@ -1,5 +1,5 @@
 import type { Context, Registry } from '@quirky/plugin-sdk'
-import { readResourceRequest } from '@quirky/plugin-sdk/live-resources'
+import { readDerivationRequest, readResourceRequest } from '@quirky/plugin-sdk/live-resources'
 import { readLiveRun } from './history/live-run-frames'
 import {
   LIVE_RUN_TYPES,
@@ -7,15 +7,19 @@ import {
   liveStagePages,
   type LiveRunType
 } from './history/live-run-records'
+import { deriveRunDelivery, RUN_DELIVERY_TYPE } from './history/run-delivery'
 import type { RunHistoryStore } from './history/run-history'
 import type { RunLiveChange } from './store/run-live-positions'
 import type { PipelinesDb } from './store/pipelines-db'
 
-/** The resources that a commit changed. A change that is only about cost never names `run-status`. */
-function changedResources({ runId, ordinal, items, hasProgress }: RunLiveChange) {
+/** The resources that a commit changed. One kind of change never names a type without its data. */
+function changedResources({ runId, ordinal, items, hasProgress, hasCost }: RunLiveChange) {
   const resources: { type: LiveRunType; key: string }[] = [{ type: 'run', key: runId }]
   if (hasProgress) {
-    resources.push({ type: 'run-status', key: runId })
+    resources.push({ type: 'run-status', key: runId }, { type: 'run-verification', key: runId })
+  }
+  if (hasCost) {
+    resources.push({ type: 'run-cost', key: runId })
   }
   if (ordinal !== null) {
     for (let page = 0; page < liveStagePages(items ?? 0); page += 1) {
@@ -74,4 +78,11 @@ export function registerLiveRunCommands(
       }
     })
   }
+  registry.command(`live.${RUN_DELIVERY_TYPE}`, async (_context, rawInput) => {
+    const request = readDerivationRequest(rawInput)
+    if (request.type !== RUN_DELIVERY_TYPE) {
+      throw new Error('invalid_resource_request')
+    }
+    return deriveRunDelivery(request)
+  })
 }
