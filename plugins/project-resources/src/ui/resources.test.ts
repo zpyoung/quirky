@@ -495,12 +495,13 @@ it('adds the chosen resources in one request and retries a lost reply as the sam
   await openCollection()
   press('Add saved resources')
   await vi.waitFor(() =>
-    expect([...document.querySelectorAll('.choice')].map((label) => label.textContent)).toEqual([
-      'Workflow',
-      'Dashboard'
-    ])
+    expect(
+      [...document.querySelectorAll('.choices .choice')].map((label) => label.textContent)
+    ).toEqual(['Workflow', 'Dashboard'])
   )
-  document.querySelectorAll<HTMLInputElement>('.choice input').forEach((box) => box.click())
+  document
+    .querySelectorAll<HTMLInputElement>('.choices .choice input')
+    .forEach((box) => box.click())
   press('Add selected')
   expect(find('#feedback').textContent).toBe('Say why they matter in this collection.')
   expect(requests).toEqual([])
