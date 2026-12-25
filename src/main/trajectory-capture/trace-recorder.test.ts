@@ -13,6 +13,7 @@ import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtu
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 import { traceCollectionGate, type TraceCollectionGrant } from './trace-collection-gate'
 import type { JournaledToolCall } from './trace-open-calls'
+import type { JournaledTurn } from './trace-open-turns'
 import { TraceRecorder, TraceRecorderBusyError, type TraceOrigin } from './trace-recorder'
 
 const KEY = 'a-project-key-of-at-least-32-characters'
@@ -41,12 +42,14 @@ function recorder(
     generation = 'process-1',
     attempt = 'pi-1',
     origin = { kind: 'new' },
-    calls = []
+    calls = [],
+    turns = []
   }: {
     generation?: string
     attempt?: string
     origin?: TraceOrigin
     calls?: JournaledToolCall[]
+    turns?: JournaledTurn[]
   } = {}
 ) {
   const recording = new TraceRecorder({
@@ -57,7 +60,7 @@ function recorder(
     gate,
     log: () => {}
   })
-  recording.opened({ attempt, origin, toolCalls: () => calls })
+  recording.opened({ attempt, origin, toolCalls: () => calls, turns: () => turns })
   return recording
 }
 
@@ -161,7 +164,7 @@ describe('while the shipped gate is closed', () => {
 })
 
 describe('the shared trajectory fixtures', () => {
-  // The other two hold task, edit, check and recovery events, which no harness fact can be.
+  // The other two hold task, check and recovery events, which no harness fact can be.
   it.each(TRAJECTORY_SCENARIOS.slice(0, 3))('keep their graph: $name', async (scenario) => {
     const { gate, events } = granting()
     const runs = new Map(['turn-1', 'turn-2'].map((turn, index) => [index + 1, turn]))
@@ -369,5 +372,42 @@ describe('an ending the harness never delivered', () => {
       source: { id: 'quirky-host' },
       recovery: { interruption: { cause: 'process_exited', effect: { unknown: 'not_observed' } } }
     })
+  })
+})
+
+describe('a turn whose process went away', () => {
+  const settlements = (events: readonly TrajectoryEvent[]) =>
+    events.flatMap((event) =>
+      event.type === 'settlement' ? [[event.source.id, event.scope.turn, event.outcome]] : []
+    )
+
+  it.each<[JournaledTurn, unknown]>([
+    [{ turnId: TURN, state: 'interrupted' }, 'interruption'],
+    [{ turnId: TURN, state: 'interrupted', outcome: 'cancellation' }, 'cancellation'],
+    [{ turnId: TURN, state: 'completed', outcome: 'success' }, 'success'],
+    [{ turnId: TURN, state: 'completed' }, { unknown: 'no_verdict' }],
+    [{ turnId: TURN, state: 'unverifiable' }, { unknown: 'unverifiable' }]
+  ])('settles as the chat stored it: %j', async (turn, outcome) => {
+    const { gate, events } = granting()
+    const recording = recorder(gate, { turns: [{ turnId: 'earlier', state: 'interrupted' }, turn] })
+    await recording.capture(batch(started('call-1')), turnOf)
+    await recording.close()
+    expect(settlements(await events())).toEqual([['quirky-host', TURN, outcome]])
+  })
+
+  it('stays open while the chat stored no end for it', async () => {
+    const { gate, events } = granting()
+    const recording = recorder(gate, { turns: [{ turnId: TURN, state: 'running' }] })
+    await recording.capture(batch(started('call-1')), turnOf)
+    await recording.close()
+    expect(settlements(await events())).toEqual([])
+  })
+
+  it('is not settled again, also when a call of it is reported late', async () => {
+    const { gate, events } = granting()
+    const recording = recorder(gate, { turns: [{ turnId: TURN, state: 'interrupted' }] })
+    await recording.capture(batch(started('call-1'), settled(), ended('call-1')), turnOf)
+    await recording.close()
+    expect(settlements(await events())).toEqual([['pi-bolt-extension', TURN, 'success']])
   })
 })

@@ -2,9 +2,11 @@
 // hands every batch to the recorder, which drops it unless collection is allowed.
 
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { JournaledToolCall } from '../../trajectory-capture/trace-open-calls'
+import type { JournaledTurn } from '../../trajectory-capture/trace-open-turns'
 import {
   TraceRecorderBusyError,
   type TraceOrigin,
@@ -37,11 +39,11 @@ export function piTraceOrigin(lineage: PiSessionLineage): TraceOrigin {
   return { kind: sessionFile ? 'resume' : 'new' }
 }
 
-export function journaledToolCalls(
-  visitItems: (
-    visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void
-  ) => void
-): JournaledToolCall[] {
+type VisitItems = (
+  visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void
+) => void
+
+export function journaledToolCalls(visitItems: VisitItems): JournaledToolCall[] {
   const calls: JournaledToolCall[] = []
   visitItems((_itemId, _sequence, body) => {
     if (body.kind === 'tool-call') {
@@ -49,6 +51,17 @@ export function journaledToolCalls(
     }
   })
   return calls
+}
+
+export function journaledTurns(visitItems: VisitItems): JournaledTurn[] {
+  const turns: JournaledTurn[] = []
+  visitItems((_itemId, _sequence, body) => {
+    const turn = readAgentJournalTurn(body)
+    if (turn) {
+      turns.push(turn)
+    }
+  })
+  return turns
 }
 
 export function trajectoryModule(recorder: TraceRecorder): HostHarnessModule {

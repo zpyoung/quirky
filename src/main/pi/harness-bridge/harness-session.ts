@@ -30,7 +30,12 @@ import {
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { describePiBoltBuild } from './harness-module-standing'
 import { hostHarnessModules } from './host-modules'
-import { journaledToolCalls, piTraceOrigin, type PiSessionLineage } from './trajectory-module'
+import {
+  journaledToolCalls,
+  journaledTurns,
+  piTraceOrigin,
+  type PiSessionLineage
+} from './trajectory-module'
 
 const PRODUCER = 'pi-bolt'
 
@@ -167,7 +172,8 @@ export class HarnessSession {
       this.trace.opened({
         attempt: sessionIdFromFileName(sessionFile),
         origin: piTraceOrigin(this.input.lineage),
-        toolCalls: () => journaledToolCalls(deps.visitItems)
+        toolCalls: () => journaledToolCalls(deps.visitItems),
+        turns: () => journaledTurns(deps.visitItems)
       })
       if (this.loaded) {
         this.bridge.sessionOpened(sessionFile)
@@ -204,8 +210,12 @@ export class HarnessSession {
   close(): void {
     this.stopFollowing()
     this.safely(() => this.bridge.close())
-    void this.trace.close()
     void this.socket?.close()
+  }
+
+  /** Call it once the chat stored how the process left every turn and call. */
+  chatEnded(): void {
+    this.trace.close().catch((error: unknown) => this.log('Quirky could not end a trace', error))
   }
 
   private approvalChanged(): void {

@@ -24,6 +24,7 @@ import {
   type TraceAttempt
 } from './trace-event-envelope'
 import { TraceOpenCalls, type JournaledToolCall } from './trace-open-calls'
+import { TraceOpenTurns, type JournaledTurn } from './trace-open-turns'
 
 export type TraceOrigin =
   | { kind: 'new' | 'resume' }
@@ -45,6 +46,7 @@ export type TraceSession = {
   origin: TraceOrigin
   /** The chat's stored tool calls, newest last. */
   toolCalls: () => JournaledToolCall[]
+  turns: () => JournaledTurn[]
 }
 
 export type TraceBatch = {
@@ -61,6 +63,7 @@ type RecordedTrace = {
   epoch: string
   sequence: number
   calls: TraceOpenCalls
+  turns: TraceOpenTurns
   /** Kept, so a launch that has to be sent again is the same event. */
   launch: { event: TrajectoryEvent | null; kept: boolean } | null
 }
@@ -114,14 +117,16 @@ export class TraceRecorder {
     }
   }
 
-  /** The agent's process is gone, so whatever is still open ends here. */
+  /** The agent's process is gone and the chat stored how it left everything, so whatever is still
+   *  open ends here. */
   async close(): Promise<void> {
     await this.delivering
     const { session } = this
     if (session) {
-      await this.settle(({ calls, fingerprintKey }) =>
-        calls.exited(session.toolCalls(), fingerprintKey)
-      )
+      await this.settle(({ calls, turns, fingerprintKey }) => [
+        ...calls.exited(session.toolCalls(), fingerprintKey),
+        ...turns.exited(session.turns(), fingerprintKey)
+      ])
     }
   }
 
@@ -185,6 +190,7 @@ export class TraceRecorder {
     }
     for (const event of events) {
       trace.calls.seen(event)
+      trace.turns.seen(event)
     }
     const settled = events.flatMap(({ type, scope }) =>
       type === 'settlement' && typeof scope.turn === 'string' ? [scope.turn] : []
@@ -219,6 +225,7 @@ export class TraceRecorder {
         epoch: `${this.input.generation}.${this.traces}`,
         sequence: 0,
         calls: new TraceOpenCalls(),
+        turns: new TraceOpenTurns(),
         launch: null
       }
     }
