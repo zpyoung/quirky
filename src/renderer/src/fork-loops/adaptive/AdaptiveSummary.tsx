@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/fork-loops/adaptive-loop-view'
 import type { ObjectiveReading } from '../../../../shared/fork-loops/adaptive-observation'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { loopTimeText } from '../loop-time-text'
 import { boundsText, goalText } from './adaptive-goal-text'
 import { checkResultLabel, nextStepText, progressLabel } from './adaptive-status-labels'
 
@@ -202,10 +203,7 @@ export function AdaptiveNextStep({
       <p className="text-xs">
         {nextStepText(next.code)}
         {next.at === undefined ? null : (
-          <span className="text-muted-foreground">
-            {' '}
-            {new Date(next.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-          </span>
+          <span className="text-muted-foreground"> {loopTimeText(next.at)}</span>
         )}
       </p>
       {reason ? <p className="text-xs break-words text-muted-foreground">{reason}</p> : null}
