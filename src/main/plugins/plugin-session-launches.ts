@@ -48,3 +48,8 @@ export function isChatLaunch(row: LaunchRow): boolean {
 export function chatLaunchMessageId(row: LaunchRow): string {
   return row.launchId.slice(CHAT_LAUNCH.length)
 }
+
+/** Only a chat started with `startChat` can run without a tab. */
+export function isLaunchedChatLive(row: LaunchRow, chat: { open: boolean; running: boolean }) {
+  return chat.open || (isChatLaunch(row) && chat.running)
+}

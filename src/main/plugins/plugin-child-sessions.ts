@@ -4,7 +4,7 @@ import type { ChildSessionEvidence, ChildSessionsPort } from './plugin-child-tas
 import { operationKey } from './plugin-operation-file'
 import type { PluginSessionEvidence } from './plugin-session-evidence'
 import { launchedTerminal, readTerminalAgent, readTerminals } from './plugin-session-inventory'
-import type { LaunchRow, StartedSession } from './plugin-session-launches'
+import { isLaunchedChatLive, type LaunchRow, type StartedSession } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 
 type Observed = Pick<Extract<ChildSessionEvidence, { status: 'launched' }>, 'state' | 'delegated'>
@@ -38,13 +38,18 @@ export function childSessions(
     }
   }
 
-  const observeChat = async (sessionId: string, read = listings()): Promise<Observed> => {
+  const observeChat = async (
+    launch: LaunchRow,
+    sessionId: string,
+    read = listings()
+  ): Promise<Observed> => {
     const chat = (await read.chats()).find((each) => each.sessionId === sessionId)
+    const isLive = chat && isLaunchedChatLive(launch, chat)
     // A chat at rest can be woken again, so only a closed one has ended.
-    if (chat && !chat.open && !chat.running && evidence.chatExited(sessionId)) {
+    if (chat && !isLive && evidence.chatExited(sessionId)) {
       return EXITED
     }
-    if (!(chat?.open || chat?.running) || !evidence.chatObserved(sessionId)) {
+    if (!isLive || !evidence.chatObserved(sessionId)) {
       return UNVERIFIABLE
     }
     return {
@@ -98,7 +103,7 @@ export function childSessions(
         // A host that can't answer has not said that anything ended.
         const observed = await (
           session.surface === 'chat'
-            ? observeChat(session.sessionId, read)
+            ? observeChat(launch, session.sessionId, read)
             : observeTerminal(session, read)
         ).catch(() => UNVERIFIABLE)
         seen.push({
@@ -119,11 +124,11 @@ export function childSessions(
       }
       if (session.surface === 'chat') {
         const chat = (await host.chats()).find((each) => each.sessionId === session.sessionId)
-        if (chat?.open || chat?.running) {
+        if (chat && isLaunchedChatLive(launch, chat)) {
           await host.stopChat(session.sessionId)
           return evidence.chatExited(session.sessionId)
         }
-        return (await observeChat(session.sessionId)).state === 'exited'
+        return (await observeChat(launch, session.sessionId)).state === 'exited'
       }
       const match = launchedTerminal(host, session, await readTerminals(host))
       if (match) {

@@ -4,7 +4,7 @@ import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { basename } from 'node:path'
 import type { Store } from '../persistence'
-import type { LaunchRow } from './plugin-session-launches'
+import { isLaunchedChatLive, type LaunchRow } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 import {
   pluginFolderPath,
@@ -235,7 +235,7 @@ export async function openSessions(
     const own = ownChats.get(chat.sessionId)
     const inScope = granted.has(workspaceId) || own?.workspaceId.startsWith(`${own.pluginKey}:`)
     // Another caller's chat without a tab, such as a consult's peer, stays out.
-    if (!(chat.open || (own && chat.running)) || !inScope) {
+    if (!(own ? isLaunchedChatLive(own, chat) : chat.open) || !inScope) {
       continue
     }
     found.push({

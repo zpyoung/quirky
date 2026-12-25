@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
@@ -467,10 +467,21 @@ describe('sessions.children@1', () => {
     }
   )
 
-  it('waits for a chat without a tab until its agent has gone', async () => {
+  it('takes a chat whose tab was closed as ended, though its host still holds it', async () => {
     const run = startHost()()
     await run.record(open)
     await run.start('review')
+    Object.assign(agents.chat('agent-1'), { open: false, running: true })
+    expect((await run.read()).completion.blockers).toEqual([blocker('review', 'outcome-unknown')])
+  })
+
+  it('waits for a chat that never had a tab until its agent has gone', async () => {
+    const first = startHost()()
+    await first.record(open)
+    await first.start('review')
+    const file = join(directory, 'plugin-sessions.json')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"launchId":"', '"launchId":"chat-'))
+    const run = startHost()()
     const chat = agents.chat('agent-1')
     chat.open = false
     chat.running = true

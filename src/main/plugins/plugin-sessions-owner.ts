@@ -26,6 +26,7 @@ import {
 import {
   digest,
   isChatLaunch,
+  isLaunchedChatLive,
   launchRow,
   mintLaunchId,
   type LaunchRow,
@@ -286,6 +287,7 @@ export function sessionsOwner(
   }
 
   const inspectLaunched = async (
+    row: LaunchRow,
     session: StartedSession
   ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason'>> => {
     const of = (state: SessionInspectResult['state'], waitingReason: string | null = null) => ({
@@ -294,7 +296,7 @@ export function sessionsOwner(
     })
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
-      if (!chat?.open && !chat?.running) {
+      if (!chat || !isLaunchedChatLive(row, chat)) {
         return of('ended')
       }
       return of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null)
@@ -424,7 +426,7 @@ export function sessionsOwner(
       }
       return {
         found: true,
-        ...(await inspectLaunched(row.session)),
+        ...(await inspectLaunched(row, row.session)),
         workspaceId: row.workspaceId,
         hostId: row.hostId
       }
