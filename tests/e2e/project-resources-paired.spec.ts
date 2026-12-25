@@ -1,0 +1,277 @@
+import type { ElectronApplication, FrameLocator, Page } from '@stablyai/playwright-test'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { z } from 'zod'
+import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
+import { openMobilePanelView } from './helpers/mobile-panel-view'
+import { setDeviceProjects } from './helpers/paired-device-grants'
+import { launchPairedElectronClient, launchPairedWebClient } from './helpers/paired-electron-client'
+import { pairMobileClient } from './helpers/paired-mobile-client'
+import { launchResourcesHost, savedLink, savedPlan } from './helpers/project-resources-paired-host'
+import {
+  capturePanel,
+  folder,
+  press,
+  project,
+  resources,
+  settled,
+  showScope,
+  tracker,
+  withRepository
+} from './helpers/project-resources-profile'
+import { expect, test } from './helpers/quirky-app'
+
+const present = [resources, tracker].every((key) =>
+  existsSync(resolve('plugins', key.slice('quirky.'.length), 'quirky-plugin.json'))
+)
+test.skip(!present, 'Requires both first-party plugin packages')
+
+const planId = 'res_00000000-0000-4000-8000-00000000000a'
+const saved = ['The plan', 'Budget.numbers', savedLink.label, 'src']
+const handoff = 'Open this in Quirky on the computer that has it.'
+const denied = { ok: false, error: { code: 'scope_denied' } }
+const pageSchema = z.object({
+  available: z.literal(true),
+  result: z.object({
+    ok: z.literal(true),
+    value: z.looseObject({
+      items: z.array(z.looseObject({ id: z.string(), title: z.string() })),
+      total: z.number()
+    })
+  })
+})
+
+const shownRows = (frame: FrameLocator) => frame.locator('#resources > li')
+
+async function expectReadOnly(frame: FrameLocator) {
+  await expect(frame.locator('#desktop-only')).toBeVisible()
+  await expect(frame.locator('#save-form')).toBeHidden()
+  await expect(shownRows(frame)).toHaveCount(saved.length)
+  await expect(shownRows(frame).filter({ hasText: handoff })).toHaveCount(3)
+  await expect(shownRows(frame).filter({ hasText: savedLink.label })).not.toContainText(handoff)
+  await expect(frame.getByRole('button', { name: /^(Remove|Rename|Pin|Open) / })).toHaveCount(0)
+}
+
+/** Records what the default browser of this process would show instead of opening it. */
+const recordBrowser = (app: ElectronApplication) =>
+  app.evaluateHandle(({ shell }) => {
+    const opened: string[] = []
+    shell.openExternal = async (url) => {
+      opened.push(url)
+    }
+    return opened
+  })
+
+async function readOnPhone(base: string, repository: string) {
+  const host = await launchResourcesHost('mobile', base, repository)
+  const phone = pairMobileClient(host.offer)
+  try {
+    const read = (name: string, input: object, workspace = folder) =>
+      phone.request('plugins.readProvider', {
+        pluginKey: resources,
+        name,
+        version: 1,
+        workspace,
+        input
+      })
+    const summaries = async (workspace?: string) => {
+      const reply = await read('resources.summaries', {}, workspace)
+      return pageSchema.parse(reply.ok ? reply.result : reply)
+    }
+    const { worktrees } = (
+      await host.client.call<{ worktrees: { id: string; path: string }[] }>('worktree.list', {})
+    ).result
+    const worktree = worktrees[0]?.id ?? ''
+    expect(worktree).not.toBe('')
+    expect(await read('resources.summaries', {})).toMatchObject(denied)
+
+    await setDeviceProjects(host, resources, [folder])
+    const { value } = (await summaries()).result
+    expect(new Set(value.items.map(({ title }) => title))).toEqual(new Set(saved))
+    expect(value.total).toBe(saved.length)
+    expect(value).toMatchObject({ project: 'Release desk' })
+    expect(JSON.stringify(value)).not.toMatch(/\/work\/app|handle-1|https:/)
+    expect(await read('resources.summaries', {}, worktree)).toMatchObject(denied)
+    expect(await read('resources.detail', { id: savedLink.id })).toMatchObject({
+      result: { result: { value: { url: savedLink.url } } }
+    })
+    // A read route can't reach a command that writes.
+    expect(await read('resources.unlink', { id: planId })).toMatchObject({
+      result: { available: false }
+    })
+
+    const socket = await phone.openSocket()
+    const request = async (method: string, params: unknown) => {
+      const id = randomUUID()
+      socket.send(id, method, params)
+      const frame = () => socket.frames.find((one) => one.id === id)
+      await expect.poll(frame, { timeout: 15_000 }).toMatchObject({ ok: true })
+      return frame()?.result
+    }
+    const handle = randomUUID()
+    const ready = mobilePluginPanelFrameSchema.parse(
+      await request('plugins.mobile.panelOpen', {
+        handle,
+        pluginKey: resources,
+        panelId: 'resources'
+      })
+    )
+    if (ready.type !== 'ready') {
+      throw new Error('Project Resources did not open')
+    }
+    expect(ready.opensLinks).toBe(true)
+    const forged = await request('plugins.mobile.panelAction', {
+      handle,
+      sessionToken: ready.sessionToken,
+      action: 'commands.invoke',
+      params: {
+        id: 'resources.unlink',
+        args: {
+          projectKey: folder,
+          operationId: 'forged-on-phone',
+          id: planId,
+          expectedRevision: 3
+        }
+      }
+    })
+    expect(JSON.stringify(forged)).toContain('read_only')
+    expect((await summaries()).result.value.total).toBe(saved.length)
+
+    const page = await openMobilePanelView(host.app, request, handle, ready, 'Project Resources')
+    try {
+      const frame = page.frameLocator('iframe[title="Project Resources"]')
+      await expect(shownRows(frame)).toHaveCount(saved.length, { timeout: 30_000 })
+      await expectReadOnly(frame)
+      expect(
+        await frame.locator('html').evaluate((root) => root.scrollWidth <= root.clientWidth)
+      ).toBe(true)
+      await capturePanel(page, frame, 'project-resources-phone')
+
+      await frame.locator('#query').fill('runner')
+      await expect(frame.locator('#feedback')).toHaveText('1 of 1 results')
+      await expect(frame.locator('#results > li')).toContainText(savedLink.label)
+
+      await setDeviceProjects(host, resources, [])
+      expect(await read('resources.detail', { id: savedLink.id })).toMatchObject(denied)
+      await press(frame, 'Refresh')
+      await expect(frame.locator('#feedback')).toHaveAttribute('role', 'alert')
+      await expect(frame.locator('main')).not.toContainText(savedPlan)
+      await expect(frame.locator('main')).not.toContainText('Release desk')
+    } finally {
+      await page.close()
+    }
+  } finally {
+    phone.dispose()
+    await host.dispose()
+  }
+}
+
+async function openOnHostTab(page: Page, id: string, hostId?: `runtime:${string}`) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ([worktree, owner]) => {
+          const state = window.__store!.getState()
+          const known = state.allWorktrees().some((one) => one.id === worktree)
+          if (known) {
+            state.setActiveWorktree(worktree, owner)
+          }
+          return known
+        },
+        [id, hostId] as const
+      )
+    )
+    .toBe(true)
+  await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+  await page.getByRole('menuitem', { name: 'Host plugin: Project Resources' }).click()
+  return page.frameLocator('iframe[title="Project Resources"]')
+}
+
+async function readOnClient(kind: 'desktop' | 'browser', base: string, repository: string) {
+  const host = await launchResourcesHost('runtime', base, repository)
+  try {
+    await host.client.call('terminal.create', {
+      worktree: `path:${repository}`,
+      title: 'Release workspace'
+    })
+    const { worktrees } = (
+      await host.client.call<{ worktrees: { id: string }[] }>('worktree.list', {})
+    ).result
+    const desktop =
+      kind === 'desktop'
+        ? await launchPairedElectronClient(host.offer, test.info(), 'paired resources')
+        : null
+    const client = desktop ?? (await launchPairedWebClient(host.app, host.offer))
+    try {
+      const { page } = client
+      await setDeviceProjects(host, resources, [project, folder])
+      const frame = await openOnHostTab(
+        page,
+        worktrees[0]?.id ?? '',
+        desktop ? `runtime:${desktop.environmentId}` : undefined
+      )
+      await expect(shownRows(frame)).toHaveCount(saved.length, { timeout: 30_000 })
+      await showScope(frame, folder)
+      await expectReadOnly(frame)
+      await showScope(frame, project)
+      await expectReadOnly(frame)
+
+      const onHost = await recordBrowser(host.app)
+      const link = frame.getByRole('link', { name: savedLink.label, exact: true })
+      if (desktop) {
+        const onClient = await recordBrowser(desktop.app)
+        await link.dispatchEvent('click')
+        await expect.poll(() => onClient.jsonValue()).toEqual([savedLink.url])
+      } else {
+        const opened = await page.evaluateHandle(() => {
+          const urls: string[] = []
+          window.open = (url) => {
+            urls.push(String(url))
+            return null
+          }
+          return urls
+        })
+        await link.dispatchEvent('click')
+        await expect.poll(() => opened.jsonValue()).toEqual([savedLink.url])
+      }
+      expect(await onHost.jsonValue()).toEqual([])
+      await capturePanel(page, frame, `project-resources-paired-${kind}`)
+
+      if (desktop) {
+        await host.restartServeProcess()
+        await expect(async () => {
+          await press(frame, 'Refresh')
+          await settled(frame)
+          await expect(shownRows(frame)).toHaveCount(saved.length, { timeout: 5_000 })
+        }).toPass({ timeout: 60_000 })
+      }
+      await setDeviceProjects(host, resources, [folder])
+      await press(frame, 'Refresh')
+      await expect(frame.locator('#scope option')).toHaveCount(1)
+      await expect(frame.locator('main')).not.toContainText('Release app')
+      await setDeviceProjects(host, resources, [])
+      await press(frame, 'Refresh')
+      await expect(frame.locator('#feedback')).toHaveAttribute('role', 'alert')
+      await expect(frame.locator('main')).not.toContainText(savedLink.label)
+    } finally {
+      await client.dispose()
+    }
+  } finally {
+    await host.dispose()
+  }
+}
+
+test('a phone reads the saved resources of its own workspaces, changes nothing and loses them when revoked', async () => {
+  test.setTimeout(300_000)
+  await withRepository(readOnPhone)
+})
+
+test.describe('a paired client reads a project and a folder, and opens a link where its user is', () => {
+  for (const kind of ['desktop', 'browser'] as const) {
+    test(`on a ${kind}`, async () => {
+      test.setTimeout(360_000)
+      await withRepository((base, repository) => readOnClient(kind, base, repository))
+    })
+  }
+})

@@ -1,0 +1,87 @@
+// A host without a window whose saved resources a paired client reads.
+import { mkdir, readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { profileDataDirectory } from '../../../src/main/plugins/plugin-project-scopes'
+import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
+import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
+import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
+import { folder, hostGrants, project, resources, seedProfile } from './project-resources-profile'
+import { expect } from './quirky-app'
+
+export const savedPlan = 'Read before changing CI'
+export const savedLink = {
+  id: 'res_00000000-0000-4000-8000-00000000000d',
+  label: 'Runner guide',
+  url: 'https://example.com/runner-guide'
+}
+
+const insertLink = (() => {
+  const { id, label, url } = savedLink
+  const identity = JSON.stringify(['url', url])
+  const source = { kind: 'link', identity, name: 'example.com/runner-guide', url }
+  const texts = [identity, JSON.stringify(source), JSON.stringify({ label })]
+  const [identityText, sourceText, userText] = texts.map((text) => `'${text}'`)
+  return `INSERT INTO resources VALUES ('local', 'project:app', '${id}', 3, ${identityText}, ${sourceText}, ${userText}, '{"savedFrom":"desktop"}', 1, 1790000001800, 1790000001800, NULL, NULL);`
+})()
+
+/** Leaves what an older version saved, in both the project and the folder. */
+async function seedOlderStore(userDataDir: string) {
+  const directory = profileDataDirectory(
+    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
+    resources
+  )
+  await mkdir(directory, { recursive: true })
+  const older = await readFile(
+    resolve('plugins/project-resources/src/fixtures/store-v3.sql'),
+    'utf8'
+  )
+  const saved = `${older}\n${insertLink}\n`
+  const db = new DatabaseSync(join(directory, 'project-resources.db'))
+  try {
+    db.exec(saved.replaceAll("'project:app'", `'${folder}'`))
+    db.exec(
+      saved
+        .split('\n')
+        .filter((line) => line.startsWith('INSERT INTO'))
+        .join('\n')
+        .replaceAll("'project:app'", `'${project}'`)
+    )
+  } finally {
+    db.close()
+  }
+}
+
+/** A paired device reads nothing until it is granted a project. */
+export async function launchResourcesHost(
+  pairingScope: 'runtime' | 'mobile',
+  base: string,
+  repository: string
+) {
+  const host = await launchHeadlessPairedRuntimeHost({
+    pairingScope,
+    pinnedServePort: true,
+    extraEnv: hostGrants,
+    prepareProfile: async (directory) => {
+      await seedProfile(directory, base, repository)
+      await seedOlderStore(directory)
+    }
+  })
+  try {
+    const { result } =
+      await host.client.call<{ pluginKey: string; consentFingerprint: string | null }[]>(
+        'plugins.list'
+      )
+    const reviewedFingerprint = result.find((p) => p.pluginKey === resources)?.consentFingerprint
+    expect(reviewedFingerprint).toBeTruthy()
+    await host.client.call('plugins.consent', {
+      pluginKey: resources,
+      reviewedFingerprint,
+      decision: 'approve'
+    })
+    return host
+  } catch (error) {
+    await host.dispose()
+    throw error
+  }
+}

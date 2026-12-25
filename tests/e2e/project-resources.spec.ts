@@ -6,26 +6,21 @@ import type {
   TestInfo
 } from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { profileDataDirectory } from '../../src/main/plugins/plugin-project-scopes'
-import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type {} from '../../src/preload/api-types'
-import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { clickFileInExplorer } from './helpers/file-explorer'
-import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
+import { launchResourcesHost, savedPlan } from './helpers/project-resources-paired-host'
 import {
   acceptInput,
   approve,
   capturePanel,
   expectKeyboardOn,
   folder,
-  hostGrants,
   openResources,
   press,
   project,
@@ -565,55 +560,9 @@ async function findAndFollow(testInfo: TestInfo, base: string, repository: strin
   }
 }
 
-const savedPlan = 'Read before changing CI'
-
-/** Leaves what an older version saved, in both the project and the folder. */
-async function seedOlderStore(userDataDir: string) {
-  const directory = profileDataDirectory(
-    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
-    resources
-  )
-  await mkdir(directory, { recursive: true })
-  const saved = await readFile(
-    resolve('plugins/project-resources/src/fixtures/store-v3.sql'),
-    'utf8'
-  )
-  const db = new DatabaseSync(join(directory, 'project-resources.db'))
-  try {
-    db.exec(saved.replaceAll("'project:app'", `'${folder}'`))
-    db.exec(
-      saved
-        .split('\n')
-        .filter((line) => line.startsWith('INSERT INTO'))
-        .join('\n')
-        .replaceAll("'project:app'", `'${project}'`)
-    )
-  } finally {
-    db.close()
-  }
-}
-
 async function findOnPairedHost(testInfo: TestInfo, base: string, repository: string) {
-  const host = await launchHeadlessPairedRuntimeHost({
-    pairingScope: 'runtime',
-    extraEnv: hostGrants,
-    prepareProfile: async (directory) => {
-      await seedProfile(directory, base, repository)
-      await seedOlderStore(directory)
-    }
-  })
+  const host = await launchResourcesHost('runtime', base, repository)
   try {
-    const { result } =
-      await host.client.call<{ pluginKey: string; consentFingerprint: string | null }[]>(
-        'plugins.list'
-      )
-    const reviewedFingerprint = result.find((p) => p.pluginKey === resources)?.consentFingerprint
-    expect(reviewedFingerprint).toBeTruthy()
-    await host.client.call('plugins.consent', {
-      pluginKey: resources,
-      reviewedFingerprint,
-      decision: 'approve'
-    })
     await host.client.call('terminal.create', {
       worktree: `path:${repository}`,
       title: 'Release workspace'
