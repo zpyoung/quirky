@@ -5,10 +5,12 @@ import type {
   IterationRecord,
   LoopConfig
 } from '../../shared/fork-loops/loop-types'
-import { isAgentBusy, isUserTyping, loopConnection } from './loop-agent-session'
+import { loopConnection } from './loop-agent-session'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { buildRuntimeState, toRecord } from './loop-iteration-evidence'
+import { isUserTyping } from './loop-pane-activity'
+import type { LoopPromptHold } from './loop-prompt-hold'
 
 /** Every ended attempt of the loop, oldest first. */
 export function readHistory(
@@ -25,6 +27,7 @@ export function readHistory(
 export function readDecisionInput(args: {
   deps: LoopDriverDeps
   loop: StoredLoop
+  promptHold: Pick<LoopPromptHold, 'read'>
   latest: IterationEvidence | null
   latestDone: LoopConfig['done'] | null
   requested: Pick<HoldSignals, 'userPaused' | 'stopRequested'>
@@ -42,7 +45,7 @@ export function readDecisionInput(args: {
     now: args.now,
     hold: {
       ...args.requested,
-      awaitingApproval: isAgentBusy(deps.runtime, loop.paneKey),
+      awaitingApproval: args.promptHold.read(deps, loop.paneKey) !== 'idle',
       connection: last ? loopConnection(deps.runtime, loop) : 'live',
       userTyping: isUserTyping(deps, loop.paneKey)
     },
