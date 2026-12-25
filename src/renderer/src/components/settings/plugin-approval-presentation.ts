@@ -1,11 +1,14 @@
 import type { PluginHostListEntry } from '../../../../preload/api-types'
-import type {
-  PluginApprovalRow,
-  PluginApprovalState
-} from '../../../../shared/plugins/plugin-approval'
+import type { PluginApprovalRow } from '../../../../shared/plugins/plugin-approval'
 import { translate } from '@/i18n/i18n'
 
-export function pluginApprovalStateLabel(state: PluginApprovalState): string {
+export function pluginApprovalStateLabel({
+  state,
+  subject
+}: Pick<PluginApprovalRow, 'state' | 'subject'>): string {
+  if (subject.kind === 'extension' && state === 'declined') {
+    return translate('auto.components.settings.PluginApproval.extensionOff', 'Off')
+  }
   switch (state) {
     case 'approved':
       return translate('auto.components.settings.PluginApproval.allowed', 'Allowed')

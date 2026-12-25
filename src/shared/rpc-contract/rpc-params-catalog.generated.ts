@@ -134,6 +134,7 @@ import {
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
+import { AgentSessionViewReplyParams } from './agent-session-view-reply-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
   WorkflowActParams,
@@ -720,6 +721,7 @@ import {
   MobilePluginPanelClose,
   MobilePluginPanelOpen,
   MobilePluginPanelRead,
+  PluginApprovalsParams,
   PluginConsentParams,
   PluginDecideApprovalParams,
   PluginGrantProjectsParams,
@@ -728,6 +730,7 @@ import {
   PluginPanelPushSubscribeParams,
   PluginReadExportParams,
   PluginReadPanelEntryParams,
+  PluginReadProviderParams,
   PluginRestartServiceParams,
   PluginRunActionParams,
   PluginSetEnabledParams,
@@ -1087,6 +1090,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.view.get': AgentSessionViewGetParams,
   'agentSession.view.open': AgentSessionViewOpenParams,
   'agentSession.view.patch': AgentSessionViewPatchParams,
+  'agentSession.view.reply': AgentSessionViewReplyParams,
   'agentSession.view.update': AgentSessionViewUpdateParams,
   'agentSession.workflow.act': WorkflowActParams,
   'agentSession.workflow.artifact': WorkflowArtifactParams,
@@ -1772,7 +1776,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
-  'plugins.approvals': null,
+  'plugins.approvals': PluginApprovalsParams,
   'plugins.consent': PluginConsentParams,
   'plugins.decideApproval': PluginDecideApprovalParams,
   'plugins.grantProjects': PluginGrantProjectsParams,
@@ -1791,6 +1795,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.protocol': null,
   'plugins.readExport': PluginReadExportParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
+  'plugins.readProvider': PluginReadProviderParams,
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.runAction': PluginRunActionParams,
   'plugins.setEnabled': PluginSetEnabledParams,

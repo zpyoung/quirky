@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { ListFilter, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -8,45 +8,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { countActiveWorkspaceViewActivityFilters } from '../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
-import {
-  countActiveWorkspaceFilters,
-  formatActiveFilterBadge
-} from '../../../../shared/workspace-view/workspace-row-filters'
+import { formatActiveFilterBadge } from '../../../../shared/workspace-view/workspace-row-filters'
+import { LockedViewMenuButton } from './LockedViewMenuButton'
 import { OptionsFilterCountBadge } from './options-filter-count-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
-import {
-  useWorkspaceViewEditor,
-  type WorkspaceViewEditor
-} from './workspace-views/use-workspace-view-editor'
+import { useViewFilterCount } from './workspace-views/use-view-filter-count'
+import { useWorkspaceViewEditor } from './workspace-views/use-workspace-view-editor'
 import type { WorkspaceViewMenu } from '../../../../shared/workspace-view/workspace-view-options'
 
 type WorkspaceViewMenuProps = {
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
-}
-
-function disabledTooltip(): string {
-  return translate(
-    'auto.components.sidebar.SidebarWorkspaceViewMenus.needsYouFixed',
-    'Attention is built in. Switch to All or a saved view to change this.'
-  )
-}
-
-/** The Filter button's active count, from the filters the window is showing. */
-function useFilterMenuCount(editor: WorkspaceViewEditor): number {
-  const repos = useAppStore((s) => s.repos)
-  return useMemo(
-    () =>
-      editor.disabled
-        ? 0
-        : countActiveWorkspaceFilters(
-            editor.filters,
-            repos.map((repo) => repo.id)
-          ) + countActiveWorkspaceViewActivityFilters(editor.activityFilters),
-    [editor.disabled, editor.filters, editor.activityFilters, repos]
-  )
 }
 
 function WorkspaceViewMenuButton({
@@ -56,7 +28,7 @@ function WorkspaceViewMenuButton({
 }: WorkspaceViewMenuProps & { menu: WorkspaceViewMenu }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const editor = useWorkspaceViewEditor()
-  const filterCount = useFilterMenuCount(editor)
+  const filterCount = useViewFilterCount(editor)
   const isFilter = menu === 'filter'
   const label = isFilter
     ? filterCount > 0
@@ -77,31 +49,7 @@ function WorkspaceViewMenuButton({
   )
 
   if (editor.disabled) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex" data-view-menu-disabled={menu}>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              type="button"
-              disabled
-              className="relative text-muted-foreground"
-              aria-label={label}
-            >
-              {isFilter ? (
-                <ListFilter className="size-3.5" strokeWidth={2.25} />
-              ) : (
-                <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
-              )}
-            </Button>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {disabledTooltip()}
-        </TooltipContent>
-      </Tooltip>
-    )
+    return <LockedViewMenuButton menu={menu} label={label} />
   }
 
   return (

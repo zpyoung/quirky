@@ -385,7 +385,11 @@ export default function TabGroupPanel({
               )}
             >
               {tab.entityId.startsWith(RUNTIME_PLUGIN_TAB_PREFIX) ? (
-                <RuntimePluginMainTab tabKey={tab.entityId} hostId={tab.executionHostId} />
+                <RuntimePluginMainTab
+                  tabKey={tab.entityId}
+                  tabId={tab.id}
+                  hostId={tab.executionHostId}
+                />
               ) : (
                 <PluginMainTab tabKey={tab.entityId} tabId={tab.id} />
               )}

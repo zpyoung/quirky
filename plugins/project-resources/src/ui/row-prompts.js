@@ -1,0 +1,145 @@
+import { button, element } from './panel-element.js'
+import { nameOf } from './resource-name.js'
+
+const FIELDS = {
+  rename: [{ key: 'label', name: 'Name', max: 200 }],
+  note: [
+    { key: 'description', name: 'What it is', max: 2000, lines: 3 },
+    { key: 'assumption', name: 'What to assume', max: 1000, lines: 2 },
+    { key: 'sourceRevision', name: 'Version or commit it describes', max: 200 }
+  ],
+  place: [
+    { key: 'purpose', name: 'Why it matters here', max: 300 },
+    { key: 'label', name: 'Name in this collection (optional)', max: 200 },
+    { key: 'note', name: 'Note for this collection (optional)', max: 2000, lines: 3 }
+  ]
+}
+const HINTS = {
+  note: 'Every collection in this project or folder shows this note. It stays when a workspace is removed.',
+  place: 'Only this collection shows these.'
+}
+
+/** Enter saves a single line. A longer text needs a modifier, because Enter starts a new line. */
+export function editorKeys(save, cancel) {
+  return (event) => {
+    if (event.isComposing) {
+      return
+    }
+    const multiline = event.target.tagName === 'TEXTAREA'
+    if (event.key === 'Enter' && (!multiline || event.metaKey || event.ctrlKey)) {
+      event.preventDefault()
+      save()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      cancel()
+    }
+  }
+}
+
+function field({ key, name, max, lines }, open, row, { t, save, cancel }) {
+  const input = element(lines ? 'textarea' : 'input', {
+    ...(lines ? { rows: String(lines) } : { type: 'text' }),
+    maxlength: String(max),
+    'data-control': key,
+    placeholder: open.kind === 'rename' ? row.entry.source.name : null,
+    input: () => {
+      open.values[key] = input.value
+      open.operationId = crypto.randomUUID()
+    },
+    keydown: editorKeys(save, cancel)
+  })
+  input.value = open.values[key]
+  return element('label', { class: 'field' }, element('span', {}, t(name)), input)
+}
+
+function changedNotice(open, row, t) {
+  if (open.gone) {
+    return t('This was removed somewhere else. Your text is kept here so you can copy it.')
+  }
+  if (!open.changed) {
+    return null
+  }
+  return open.kind === 'rename'
+    ? t('This was renamed “{name}” somewhere else. Your text is kept. Save again to use it.', {
+        name: nameOf(row.entry)
+      })
+    : t('This changed somewhere else, as shown above. Your text is kept. Save again to use it.')
+}
+
+export function rowForm(open, row, actions) {
+  const { t, save, cancel } = actions
+  const notice = changedNotice(open, row, t)
+  return element(
+    'div',
+    { class: 'form' },
+    ...FIELDS[open.kind].map((entry) => field(entry, open, row, actions)),
+    HINTS[open.kind] ? element('p', { class: 'hint' }, t(HINTS[open.kind])) : null,
+    notice ? element('p', { class: 'problem', role: 'alert' }, notice) : null,
+    element(
+      'div',
+      { class: 'actions' },
+      open.gone ? null : button(t('Save'), 'save', save, { class: 'primary' }),
+      button(t(open.gone ? 'Close' : 'Cancel'), 'cancel', cancel, { class: 'quiet' })
+    )
+  )
+}
+
+const namesOf = (placements, language) =>
+  new Intl.ListFormat(language).format(placements.map(({ collectionName }) => collectionName))
+
+function removalText(open, { entry, placements }, { t, language }) {
+  const sentences = [
+    open.changed
+      ? t('This changed to “{name}” somewhere else. Remove it anyway?', { name: nameOf(entry) })
+      : t("Remove this from the list? The original isn't changed.")
+  ]
+  if (placements.length > 0) {
+    const collections = namesOf(placements, language)
+    sentences.push(
+      t('It also leaves these collections, with what each says about it: {collections}.', {
+        collections
+      })
+    )
+  }
+  if (entry.guidance) {
+    sentences.push(t('Its shared note is deleted.'))
+  }
+  return sentences.join(' ')
+}
+
+function leavingText(open, { membership, placements }, { t, language, collection }) {
+  const others = placements.filter(({ membershipId }) => membershipId !== membership.id)
+  const { name } = collection
+  return [
+    open.changed
+      ? t('This changed somewhere else, as shown above. Remove it from “{name}” anyway?', { name })
+      : t('Remove this from “{name}”? Its reason, name and note there are deleted.', { name }),
+    others.length > 0
+      ? t('It stays in {collections}.', { collections: namesOf(others, language) })
+      : t('No other collection has it. It stays in All resources, with its shared note.')
+  ].join(' ')
+}
+
+function moveText(open, row, { t, titleOf }) {
+  const name = titleOf(row.membership.id)
+  const other = open.after && titleOf(open.after)
+  const question = other
+    ? t('Move “{name}” after “{other}”?', { name, other })
+    : t('Move “{name}” to the top?', { name })
+  return open.changed ? `${t('The order changed somewhere else.')} ${question}` : question
+}
+
+const QUESTIONS = { remove: removalText, leave: leavingText, move: moveText }
+
+export function rowQuestion(open, row, actions) {
+  const { t, save, cancel } = actions
+  const question = QUESTIONS[open.kind](open, row, actions)
+  const moving = open.kind === 'move'
+  return element(
+    'div',
+    { class: 'actions', role: 'group', 'aria-label': question },
+    element('p', { class: 'question' }, question),
+    button(t(moving ? 'Move' : 'Remove'), 'save', save, { class: moving ? 'primary' : 'danger' }),
+    button(t('Cancel'), 'cancel', cancel, { class: 'quiet' })
+  )
+}

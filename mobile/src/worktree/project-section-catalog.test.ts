@@ -22,6 +22,7 @@ function repo(
     projectGroupId: undefined,
     projectGroupOrder: undefined,
     hiddenAt: undefined,
+    tags: undefined,
     ...(repoIcon ? { repoIcon } : {})
   }
 }

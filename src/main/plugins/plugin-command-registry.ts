@@ -27,7 +27,12 @@ export type PluginCommandRegistration = {
   handler:
     | { type: 'built-in'; action: PluginCommandAliasActionId }
     | { type: 'worker' }
-    | { type: 'panel'; panelId: string; selection?: 'project' | 'editor'; presentation?: 'dialog' }
+    | {
+        type: 'panel'
+        panelId: string
+        selection?: PluginCommandContribution['selection']
+        presentation?: 'dialog'
+      }
   keybindings: PluginCommandKeybinding[]
 }
 

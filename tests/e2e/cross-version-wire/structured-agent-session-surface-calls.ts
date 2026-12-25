@@ -295,6 +295,7 @@ export const STRUCTURED_CALLS: {
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.close', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.get', hostMethod: null, refusal: IN_CHAT_ONLY },
+  { method: 'agentSession.view.reply', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
   { method: 'agentSession.workflow.act', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
   { method: 'agentSession.workflow.artifact', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
   { method: 'agentSession.workflow.exit', hostMethod: null, refusal: CONSULT_OWNER_ONLY },

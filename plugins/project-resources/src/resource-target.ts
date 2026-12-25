@@ -1,32 +1,76 @@
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
+import { resourceIdentity } from '@quirky/plugin-sdk/live-resources'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
-import type { ResourceSource } from './resource-entry'
+import {
+  fileItemSchema,
+  liveAddressSchema,
+  OWNING_HOST,
+  savedLinesSchema,
+  type ResourceSource,
+  type SavedLines
+} from './resource-entry'
 import { readTrackerItem, TRACKER_PROVIDERS, type TrackerItem } from './tracker-item'
+import { refuseCredentials, snippetTextSchema } from './user-text'
 import { normalizeWebAddress } from './web-address'
 
 const MAX_NAME_LENGTH = 200
+const MAX_SNIPPET_NAME_LENGTH = 80
 
-export const resourceTargetSchema = z.discriminatedUnion('kind', [
-  /** Saved as a tracker item when the address is exactly one, otherwise as a link. */
-  z.strictObject({ kind: z.literal('url'), url: z.string() }),
-  /** Always the tracker item, whichever of its pages the address shows. */
-  z.strictObject({
-    kind: z.literal('tracker'),
-    url: z.string(),
-    provider: z.enum(TRACKER_PROVIDERS).optional()
-  }),
+const pathFields = {
+  path: z.string(),
+  /** What the user chose. Saving then checks that it is there, with any lines unchanged. */
+  item: fileItemSchema.optional(),
+  lines: savedLinesSchema.optional()
+}
+const targets = {
   /** The same path in whichever checkout of the project is in use. */
-  z.strictObject({ kind: z.literal('project-path'), path: z.string() }),
+  projectPath: z.strictObject({ kind: z.literal('project-path'), ...pathFields }),
   /** A path in one exact worktree or folder. */
-  z.strictObject({
+  workspacePath: z.strictObject({
     kind: z.literal('workspace-path'),
     workspaceKey: z.string().regex(/^(worktree|folder):./),
-    path: z.string()
+    ...pathFields
+  }),
+  /** Something outside the project, by the handle its host made when the user chose it. */
+  externalItem: z.strictObject({
+    kind: z.literal('external-item'),
+    handle: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .max(8192),
+    name: z.string().min(1).max(1024),
+    item: fileItemSchema
   })
-])
+}
+const linesNeedFile = (target: { kind: string; item?: string; lines?: SavedLines }) =>
+  target.lines === undefined || target.item === 'file'
+
+export const fileTargetSchema = z
+  .discriminatedUnion('kind', [targets.projectPath, targets.workspacePath, targets.externalItem])
+  .refine(linesNeedFile)
+export type FileTarget = z.infer<typeof fileTargetSchema>
+
+export const resourceTargetSchema = z
+  .discriminatedUnion('kind', [
+    /** Saved as a tracker item when the address is exactly one, otherwise as a link. */
+    z.strictObject({ kind: z.literal('url'), url: z.string() }),
+    /** Always the tracker item, whichever of its pages the address shows. */
+    z.strictObject({
+      kind: z.literal('tracker'),
+      url: z.string(),
+      provider: z.enum(TRACKER_PROVIDERS).optional()
+    }),
+    /** Only the address. What it shows is read from its provider each time. */
+    z.strictObject({ kind: z.literal('live'), address: liveAddressSchema }),
+    z.strictObject({ kind: z.literal('snippet'), text: snippetTextSchema }),
+    targets.projectPath,
+    targets.workspacePath,
+    targets.externalItem
+  ])
+  .refine(linesNeedFile)
 export type ResourceTarget = z.infer<typeof resourceTargetSchema>
 
 function belongsToScope(catalog: ProjectCatalog, projectKey: string, workspaceKey: string) {
@@ -64,6 +108,32 @@ function trackerSource(item: TrackerItem, url: string): ResourceSource {
   }
 }
 
+type PathTarget = Extract<FileTarget, { path: string }>
+
+/** The fields every saved path has. `place` is what tells it apart from the same path elsewhere. */
+function pathSource(target: PathTarget, place: string[], root: string) {
+  const { item, lines } = target
+  const path = normalizeRelativePath(target.path)
+  const range = lines && (lines.start === lines.end ? lines.start : `${lines.start}-${lines.end}`)
+  return {
+    identity: JSON.stringify([
+      target.kind,
+      ...place,
+      path,
+      ...(lines ? [lines.start, lines.end] : [])
+    ]),
+    name: `${path === '.' ? root : path}${range ? `:${range}` : ''}`.slice(-MAX_NAME_LENGTH),
+    path,
+    ...(item ? { item } : {}),
+    ...(lines ? { lines } : {})
+  }
+}
+
+const scopeName = ({ projects, folders }: ProjectCatalog, projectKey: string) =>
+  projects.find(({ id }) => `project:${id}` === projectKey)?.displayName ??
+  folders.find(({ id }) => `folder:${id}` === projectKey)?.name ??
+  '.'
+
 export function resolveTarget(
   target: ResourceTarget,
   catalog: ProjectCatalog,
@@ -82,27 +152,54 @@ export function resolveTarget(
       }
       return trackerSource(item, item.url)
     }
-    case 'project-path': {
-      const path = normalizeRelativePath(target.path)
+    case 'live': {
+      const { address } = target
+      if (address.projectKey !== projectKey || address.hostId !== OWNING_HOST) {
+        throw new ReferenceRefusal('invalid_argument')
+      }
+      refuseCredentials(address.key)
+      return { kind: 'live', identity: resourceIdentity(address), name: address.key, address }
+    }
+    case 'project-path':
       return {
         kind: 'project-path',
-        identity: JSON.stringify(['project-path', path]),
-        name: path.slice(-MAX_NAME_LENGTH),
-        path
+        ...pathSource(target, [], scopeName(catalog, projectKey))
       }
-    }
     case 'workspace-path': {
-      if (!belongsToScope(catalog, projectKey, target.workspaceKey)) {
+      const { workspaceKey } = target
+      if (!belongsToScope(catalog, projectKey, workspaceKey)) {
         throw new ReferenceRefusal('unknown_workspace')
       }
-      const path = normalizeRelativePath(target.path)
-      const workspace = createHash('sha256').update(target.workspaceKey).digest('hex')
+      const workspace = createHash('sha256').update(workspaceKey).digest('hex')
       return {
         kind: 'workspace-path',
-        identity: JSON.stringify(['workspace-path', workspace, path]),
-        name: path.slice(-MAX_NAME_LENGTH),
-        path,
-        workspaceKey: target.workspaceKey
+        ...pathSource(target, [workspace], scopeName(catalog, projectKey)),
+        workspaceKey
+      }
+    }
+    case 'external-item': {
+      const { handle, name, item } = target
+      refuseCredentials(name)
+      return {
+        kind: 'external-item',
+        identity: JSON.stringify([
+          'external-item',
+          createHash('sha256').update(handle).digest('hex')
+        ]),
+        name: name.slice(-MAX_NAME_LENGTH),
+        item,
+        handle
+      }
+    }
+    case 'snippet': {
+      const { text } = target
+      refuseCredentials(text)
+      const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? text
+      return {
+        kind: 'snippet',
+        identity: JSON.stringify(['snippet', createHash('sha256').update(text).digest('hex')]),
+        name: [...firstLine.trim()].slice(0, MAX_SNIPPET_NAME_LENGTH).join(''),
+        text
       }
     }
   }

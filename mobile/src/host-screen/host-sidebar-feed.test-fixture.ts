@@ -93,6 +93,7 @@ function servedRepo(fields: Pick<ServedRepo, 'id' | 'path'> & Partial<ServedRepo
     projectGroupId: undefined,
     projectGroupOrder: undefined,
     hiddenAt: undefined,
+    tags: undefined,
     ...fields
   }
 }

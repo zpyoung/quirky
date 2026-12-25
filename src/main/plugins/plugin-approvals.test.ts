@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { chmod, mkdir, rm, symlink, truncate, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -61,11 +62,19 @@ type Parts = {
   versionArgs?: string[]
   view?: boolean
   worker?: boolean
+  extension?: string
 }
 
 async function plugin(
   root: string,
-  { command = 'pi-bolt', args = [], versionArgs, view = false, worker = false }: Parts = {}
+  {
+    command = 'pi-bolt',
+    args = [],
+    versionArgs,
+    view = false,
+    worker = false,
+    extension
+  }: Parts = {}
 ): Promise<ValidDiscoveredPlugin> {
   const manifest = pluginManifestSchema.parse({
     manifestVersion: 1,
@@ -87,7 +96,10 @@ async function plugin(
           driver: 'pi-rpc',
           command,
           args,
-          version: { args: versionArgs, label: 'Pi-Bolt', supported: '>=1.5.0' }
+          version: { args: versionArgs, label: 'Pi-Bolt', supported: '>=1.5.0' },
+          ...(extension === undefined
+            ? {}
+            : { extension: { entry: 'extension.mjs', modules: ['run-summary', 'later-module'] } })
         }
       ],
       ...(view
@@ -100,6 +112,9 @@ async function plugin(
     }
   })
   await write(join(root, 'icon.svg'), '<svg/>')
+  if (extension !== undefined) {
+    await write(join(root, 'extension.mjs'), extension)
+  }
   return {
     pluginKey: KEY,
     rootDir: root,
@@ -134,7 +149,9 @@ function harness(initial: ValidDiscoveredPlugin) {
     }
   })
   const notify = () => changes.forEach((listener) => listener())
-  const row = async (kind: 'agent' | 'view' = 'agent'): Promise<PluginApprovalRow> => {
+  const row = async (
+    kind: PluginApprovalRow['subject']['kind'] = 'agent'
+  ): Promise<PluginApprovalRow> => {
     const found = (await approvals.rows()).find((entry) => entry.subject.kind === kind)
     if (!found) {
       throw new Error(`no ${kind} row`)
@@ -142,15 +159,17 @@ function harness(initial: ValidDiscoveredPlugin) {
     return found
   }
   const decide = async (
-    kind: 'agent' | 'view' = 'agent',
-    decision: PluginApprovalDecision['decision'] = 'approve'
+    kind: PluginApprovalRow['subject']['kind'] = 'agent',
+    decision: PluginApprovalDecision['decision'] = 'approve',
+    choice: Pick<PluginApprovalDecision, 'modules' | 'allowUntested'> = {}
   ) => {
     const reviewed = await row(kind)
     return approvals.decide({
       pluginKey: KEY,
       subject: reviewed.subject,
       reviewedFingerprint: reviewed.fingerprint ?? 'none',
-      decision
+      decision,
+      ...choice
     })
   }
   return {
@@ -654,5 +673,99 @@ describe('a discovered plugin whose chat view files cannot be used', () => {
     expect(await discover()).toMatchObject({
       error: expect.stringContaining('resolves outside the plugin directory')
     })
+  })
+})
+
+describe('an agent’s extension', () => {
+  const extensionOf = (h: ReturnType<typeof harness>) => h.approvals.approvedAgents()[0]?.extension
+
+  it('has every module off after the agent alone is allowed', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    await h.decide()
+
+    expect(await h.row('extension')).toMatchObject({
+      state: 'pending',
+      extension: {
+        allowUntested: false,
+        modules: [
+          { id: 'run-summary', name: 'Run summary', access: 'read', on: false },
+          // This Quirky can't say what it does, so it isn't called harmless.
+          { id: 'later-module', name: 'later-module', access: 'write', on: false }
+        ]
+      }
+    })
+    expect(extensionOf(h)).toBeUndefined()
+  })
+
+  it('runs only the modules a person chose, until they are turned off', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    await h.decide()
+    const { fingerprint } = await h.row()
+    await h.decide('extension', 'approve', { modules: ['run-summary'] })
+
+    expect(extensionOf(h)).toEqual({
+      entry: 'extension.mjs',
+      sha256: createHash('sha256').update('one').digest('hex'),
+      modules: ['run-summary'],
+      allowUntested: false
+    })
+    expect(await h.row()).toMatchObject({ state: 'approved', fingerprint })
+    await h.decide('extension', 'decline')
+    expect(extensionOf(h)).toBeUndefined()
+    expect(h.approvals.approvedAgents()).toHaveLength(1)
+  })
+
+  it('needs its own approval even when its modules are allowed before the agent', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    await h.decide('extension', 'approve', { modules: ['run-summary'] })
+    expect(h.approvals.approvedAgents()).toEqual([])
+    expect(await h.row()).toMatchObject({ state: 'pending' })
+  })
+
+  it('waits for a new approval once its code changes, without touching the agent’s', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    await h.decide()
+    await h.decide('extension', 'approve', { modules: ['run-summary'], allowUntested: true })
+    h.replace(await plugin(join(dir, 'v2'), { extension: 'two' }))
+
+    expect(await h.row('extension')).toMatchObject({
+      state: 'changed',
+      extension: { allowUntested: true, modules: [{ on: true }, { on: false }] }
+    })
+    expect(extensionOf(h)).toMatchObject({ changed: true })
+    expect(h.approvals.approvedAgents()[0]).not.toHaveProperty('problem')
+    expect(await h.row()).toMatchObject({ state: 'approved' })
+
+    await h.decide('extension', 'approve', { modules: ['run-summary'] })
+    expect(extensionOf(h)).not.toHaveProperty('changed')
+  })
+
+  it('cannot be read from outside the plugin', async () => {
+    await install('1.5.0')
+    const built = await plugin(join(dir, 'v1'), { extension: 'one' })
+    const outside = await write(join(dir, 'workspace', 'extension.mjs'), 'steal()')
+    await unlink(join(built.rootDir, 'extension.mjs'))
+    await symlink(outside, join(built.rootDir, 'extension.mjs'))
+    const h = harness(built)
+
+    expect(await h.row('extension')).toMatchObject({ fingerprint: null, problem: 'files-missing' })
+    await expect(h.decide('extension', 'approve', { modules: ['run-summary'] })).rejects.toThrow()
+    expect(h.stored()).toEqual({})
+  })
+
+  it('takes no module its manifest does not name, and no modules for an agent', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    await expect(h.decide('extension', 'approve', { modules: ['other'] })).rejects.toThrow(
+      'plugin_approval_unavailable'
+    )
+    await expect(h.decide('agent', 'approve', { modules: ['run-summary'] })).rejects.toThrow(
+      'plugin_approval_unavailable'
+    )
+    expect(h.stored()).toEqual({})
   })
 })

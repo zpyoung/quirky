@@ -1,5 +1,6 @@
 import { skipPaletteExitAnimation } from './worktree-jump-palette-exit-animation'
 import { useWorktreeJumpPaletteTaskSelection } from './use-worktree-jump-palette-task-selection'
+import { useWorktreeJumpPalettePluginSelection } from './use-worktree-jump-palette-plugin-selection'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -286,6 +287,13 @@ export function useWorktreeJumpPaletteSelectionActions({
     skipRestoreFocusRef,
     setSelectedItemId
   })
+  const handleSelectPluginResult = useWorktreeJumpPalettePluginSelection({
+    workspaces,
+    closeModal,
+    recordFeatureInteraction,
+    skipRestoreFocusRef,
+    setSelectedItemId
+  })
   const handleSelectItem = useCallback(
     (item: PaletteItem) => {
       if (item.type === 'worktree') {
@@ -300,6 +308,8 @@ export function useWorktreeJumpPaletteSelectionActions({
         handleSelectWorkspaceTab(item.result)
       } else if (item.type === 'task') {
         handleSelectTask(item.result)
+      } else if (item.type === 'plugin-search') {
+        handleSelectPluginResult(item.result)
       } else if (item.type === 'settings') {
         handleSelectSettings(item.result)
       } else {
@@ -308,6 +318,7 @@ export function useWorktreeJumpPaletteSelectionActions({
     },
     [
       handleSelectTask,
+      handleSelectPluginResult,
       handleSelectBrowserPage,
       handleSelectProjectTarget,
       handleSelectQuickAction,

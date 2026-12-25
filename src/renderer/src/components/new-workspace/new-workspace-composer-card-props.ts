@@ -1,3 +1,4 @@
+import type { TagParent } from '@/components/sidebar/worktree-tags/use-tag-targets'
 import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/new-workspace-project-options'
@@ -82,6 +83,8 @@ export type NewWorkspaceComposerCardProps = {
   onParentWorktreeIdChange?: (value: string | null) => void
   workspaceTags?: readonly string[]
   onWorkspaceTagsChange?: (tags: string[]) => void
+  /** The project or group the workspace will be created in, whose tags it inherits. */
+  workspaceTagParent?: TagParent | null
   selectedRepoExecutionHostId?: ExecutionHostId | null
   selectedRepoProjectId?: string | null
   activeFolderWorkspaceId?: string | null

@@ -1,13 +1,13 @@
 import type { Page } from '@stablyai/playwright-test'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { mobilePluginPanelFrameSchema } from '../../src/shared/plugins/mobile-plugin-panel-wire'
 import { withTracker } from './helpers/issue-plugin-host'
-import type { HeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { openMobilePanelView } from './helpers/mobile-panel-view'
+import { setDeviceProjects } from './helpers/paired-device-grants'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
 import { test, expect } from './helpers/quirky-app'
@@ -19,26 +19,6 @@ test.skip(
   !existsSync(resolve('plugins/issues/quirky-plugin.json')),
   'Optional tracker package is absent'
 )
-
-// The isolated runtime owns its device registry. Grant only the already-paired
-// subject in this disposable profile. No device credentials enter assertions.
-async function initialDeviceGrant(host: HeadlessPairedRuntimeHost, keys: string[]) {
-  const entries = z
-    .array(z.object({ deviceId: z.string() }))
-    .parse(JSON.parse(await readFile(join(host.userDataDir, 'quirky-devices.json'), 'utf8')))
-  expect(entries.length).toBe(1)
-  return { [entries[0].deviceId]: { [pluginKey]: keys } }
-}
-
-async function setDeviceProjects(host: HeadlessPairedRuntimeHost, keys: string[]) {
-  // A restarted server can also have an unclaimed pairing offer. Revoke all
-  // access without choosing a new device from that later registry.
-  const value = JSON.stringify(keys.length ? await initialDeviceGrant(host, keys) : {})
-  host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
-  await host.app.evaluate((_, grants) => {
-    process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants
-  }, value)
-}
 
 async function capture(page: Page, filename: string) {
   const cdp = await page.context().newCDPSession(page)
@@ -112,7 +92,7 @@ test('a paired phone reviews a rule proposed by an agent without granting profil
         ).value
       const denied = { outcome: { ok: false } }
       expect(await call('panel.projects', {})).toMatchObject(denied)
-      await setDeviceProjects(host, [projectKey])
+      await setDeviceProjects(host, pluginKey, [projectKey])
       expect(envelope.parse(await call('panel.projects', {})).outcome.value.result).toMatchObject({
         owner: false,
         reviewer: true,
@@ -183,7 +163,7 @@ steps:
         envelope.parse(await action('workflow.review', review)).outcome.value.result
       ).toMatchObject({ ok: false, code: 'conflict' })
       expect(await action('workflow.runs.dismiss', { runId: 'missing' })).toMatchObject(denied)
-      await setDeviceProjects(host, [projectKey, otherProject])
+      await setDeviceProjects(host, pluginKey, [projectKey, otherProject])
       const page = await openMobilePanelView(host.app, request, handle, ready, 'Issues')
       try {
         const panel = page.frameLocator('iframe[title="Issues"]')
@@ -236,7 +216,7 @@ steps:
         ).toBe(true)
         await capture(page, 'issues-mobile.png')
         await panel.getByLabel('Comment', { exact: true }).fill('Unsent before revocation')
-        await setDeviceProjects(host, [otherProject])
+        await setDeviceProjects(host, pluginKey, [otherProject])
         await click('Refresh')
         await expect(choose).toBeVisible()
         await expect(panel.getByText(/previous selection is no longer available/)).toBeVisible()
@@ -245,13 +225,13 @@ steps:
         await expect(panel.getByText(body)).toHaveCount(0)
         await expect(scope.locator('option')).toHaveCount(2)
         await expect(scope.locator('option').last()).toHaveAttribute('value', otherProject)
-        await setDeviceProjects(host, [projectKey])
+        await setDeviceProjects(host, pluginKey, [projectKey])
         await click('Refresh')
         await expect(scope.locator('option').last()).toHaveAttribute('value', projectKey)
         await scope.selectOption(projectKey)
         await click(/ARC-1.*Keep selected file/)
         await expect(panel.getByLabel('Comment', { exact: true })).toHaveValue('')
-        await setDeviceProjects(host, [])
+        await setDeviceProjects(host, pluginKey, [])
         await click('Refresh')
         await expect(panel.getByRole('alert')).toBeVisible()
         await expect(panel.getByText(body)).toHaveCount(0)
@@ -300,7 +280,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
           )
         )
         .toBe(true)
-      await setDeviceProjects(host, [projectKey])
+      await setDeviceProjects(host, pluginKey, [projectKey])
       await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
       await page.getByRole('menuitem', { name: 'Host plugin: Issues' }).click()
       const panel = page.frameLocator('iframe[title="Issues"]')
@@ -327,7 +307,7 @@ test('a paired desktop uses the owning host after a disconnect and loses access 
         timeout: 20000
       })
       await capture(page, 'issues-remote.png')
-      await setDeviceProjects(host, [])
+      await setDeviceProjects(host, pluginKey, [])
       await click('Refresh')
       await expect(panel.getByRole('alert')).toBeVisible()
       await expect(panel.getByText(/Remember the remote workspace/)).toHaveCount(0)

@@ -1,0 +1,42 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "id": "live-resource-probe",
+  "publisher": "lab",
+  "version": "1.0.0",
+  "name": "Live resource probe",
+  "main": "worker.mjs",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "requires": {
+    "commands": 1,
+    "projects": 1,
+    "invocation": 1,
+    "liveResources": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "liveResources:provide" },
+    { "kind": "liveResources:read" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "builds.record", "title": "Record a build step", "internal": true },
+      { "id": "board.show", "title": "Show a shared build", "internal": true },
+      { "id": "board.follow", "title": "Follow a shared build", "internal": true },
+      { "id": "board.stop", "title": "Stop following a shared build", "internal": true }
+    ],
+    "liveResources": [
+      {
+        "type": "build",
+        "keyspace": 1,
+        "handler": "live.build",
+        "versions": [
+          { "schema": 1, "fields": ["title", "status"] },
+          { "schema": 2, "fields": ["title", "status", "cost.micros", "cost.currency"] }
+        ],
+        "consumers": ["lab.build-board"]
+      }
+    ],
+    "liveResourceReads": [{ "pluginKey": "lab.build-source", "type": "build", "schemas": [1, 2] }]
+  }
+}

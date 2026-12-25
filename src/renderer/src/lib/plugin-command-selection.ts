@@ -3,9 +3,23 @@ import type { PluginHostListEntry } from '../../../preload/api-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../shared/workspace-scope'
 import { assertEditorFileOperationCurrent } from './editor-file-operation-owner'
+import { selectedEditorLines } from './editor-line-selection'
 import { localProjectKey } from './plugin-project-menu'
 
-export type PanelSelection = { projectKey: string; editor?: { path: string; line?: number } }
+export type PanelSelection = {
+  projectKey: string
+  editor?: { path: string; line?: number } & Partial<EditorRange>
+}
+
+/** Only for a command that asked for `editorRange`. */
+type EditorRange = {
+  /** The exact worktree or folder the file is open from. */
+  workspaceId: string
+  /** The lines the user selected. Absent when only the cursor is there. */
+  lines?: { start: number; end: number }
+  /** The buffer differs from the file on disk, so the lines can too. */
+  unsaved: boolean
+}
 
 export function relativeEditorLocation(
   root: string,
@@ -32,7 +46,7 @@ export function relativeEditorLocation(
 export function pluginCommandSelection(
   state: AppState,
   plugin: PluginHostListEntry,
-  selection: 'project' | 'editor' | undefined
+  selection: 'project' | 'editor' | 'editorRange' | undefined
 ): PanelSelection | undefined {
   const id = state.activeWorktreeId
   if (
@@ -60,7 +74,7 @@ export function pluginCommandSelection(
   const result: PanelSelection = { projectKey }
   const root = folder?.folderPath ?? tree?.path
   if (
-    selection !== 'editor' ||
+    selection === 'project' ||
     !root ||
     !plugin.capabilities.some((c) => c.kind === 'editorLocation:read') ||
     state.activeTabType !== 'editor'
@@ -89,6 +103,14 @@ export function pluginCommandSelection(
         file.relativePath,
         state.editorCursorLine[file.id]
       )
+      if (result.editor && selection === 'editorRange') {
+        const lines = selectedEditorLines(file.id)
+        Object.assign(result.editor, {
+          workspaceId: folder ? id : `worktree:${id}`,
+          unsaved: file.isDirty,
+          ...(lines ? { lines } : {})
+        } satisfies EditorRange)
+      }
     }
   } catch {
     // Ignore stale editor context while still opening the panel.

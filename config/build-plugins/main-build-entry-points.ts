@@ -21,6 +21,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/sqlite/keyed-json-row-cache-worker-entry.ts'
   ),
   'session-scanner-service-entry': resolve('src/main/ai-vault/session-scanner-service-entry.ts'),
+  'language-server-entry': resolve('src/main/language-navigation/language-server-entry.ts'),
   // Why: libuv spawns processes inline on the calling loop, so the port
   // scan's probe commands run on a worker thread instead of the UI one.
   'port-scan-command-worker-entry': resolve('src/main/ports/port-scan-command-worker-entry.ts'),

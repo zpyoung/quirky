@@ -21,8 +21,10 @@ function method(name: string): RpcMethod {
   return found
 }
 
+const extensionRow = { pluginKey: 'lab.pibolt', subject: { kind: 'extension', id: 'pi-bolt' } }
+
 function setup({ terminalAgent = false } = {}) {
-  const approvals = { rows: vi.fn(async () => [row]), decide: vi.fn(async () => row) }
+  const approvals = { rows: vi.fn(async () => [row, extensionRow]), decide: vi.fn(async () => row) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the approval methods read only whenReady and approvals.
   setPluginServiceForRpc({ whenReady: async () => {}, approvals } as unknown as PluginService)
   const openPluginApproval = vi.fn(() => false)
@@ -119,6 +121,18 @@ it('lists and decides agents on a headless host with no window, but never views'
   )
   expect(serve.approvals.decide).toHaveBeenCalledOnce()
   expect(serve.runtime.takePendingPluginApproval()).toBeNull()
+})
+
+it('lists extensions only for a command line that knows them', async () => {
+  const { context } = setup()
+  const list = method('plugins.approvals')
+  await expect(list.handler(undefined, context())).resolves.toEqual([row])
+  await expect(list.handler({ extensions: true }, context())).resolves.toEqual([row, extensionRow])
+})
+
+it('decides an agent’s extension on a headless host with no window', async () => {
+  const serve = host({ headless: true })
+  await expect(serve.decide(extensionRow.subject)).resolves.toMatchObject({ kind: 'decided' })
 })
 
 it('decides nothing on a headless host while a window is open on it', async () => {

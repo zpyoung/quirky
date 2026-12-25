@@ -1,0 +1,304 @@
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
+import {
+  agentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '../../shared/agent-session-failure'
+import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
+import {
+  AgentSessionAcquisitionExitProvenError,
+  AgentSessionAcquisitionExitUnprovenError,
+  AgentSessionAcquisitionRootExitObservedError,
+  AgentSessionPreSpawnError,
+  isAgentSessionPreSpawnError,
+  type AgentSessionAcquisition,
+  type StructuredAgentSessionAcquireInput,
+  type StructuredAgentSessionAdapter
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { AgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/structured-agent-session-option-error'
+import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
+import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
+import type { StructuredAgentLaunchResolver } from '../runtime/structured-agent-launch-composition'
+import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
+import { PiDurableSession, type PiDurableSessionDeps } from './durable-session'
+import {
+  createPiDurableSessionFolder,
+  isPiDurableSessionSaved,
+  piDurableSessionStorage
+} from './durable-session-storage'
+import {
+  piDurableSavedConversation,
+  readPiDurableReceipts,
+  type PiDurableResolvedLaunch
+} from './durable-worker-launch'
+
+export type PiDurableSessionAdapterDeps = PiDurableSessionDeps & {
+  resolveLaunch: StructuredAgentLaunchResolver<PiDurableResolvedLaunch>
+  /** The conversation the chat is on; null until its first worker opens. */
+  readConversation: (sessionId: string) => AgentSessionProviderHandleLink | null
+  readProcessStartTime?: (pid: number) => Promise<number | null>
+}
+
+/**
+ * Drives the plugin's worker beside Pi's own adapter and the ACP one, sharing neither's protocol.
+ * It has no `rewind` and no `copyConversation`, so for either the host starts a new conversation
+ * from the visible messages, which the chat then says.
+ */
+export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
+  private readonly sessions = new Map<string, PiDurableSession>()
+  private readonly acquiring = new Set<string>()
+  private readonly starts = new ProviderAcquisitionStarts<PiDurableSession['connection']>()
+  private readonly retiring = new Set<Promise<void>>()
+
+  constructor(private readonly deps: PiDurableSessionAdapterDeps) {}
+
+  supportsLocation = supportsSupervisedProviderChildLocation
+  supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
+    location,
+    agent
+  ) => agent === this.deps.profile.agent && this.supportsLocation(location)
+
+  async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
+    const id = input.identity.sessionId
+    if (this.acquiring.has(id)) {
+      throw new AgentSessionPreSpawnError(new Error(`${this.name} session is already starting`))
+    }
+    this.acquiring.add(id)
+    const attempt = this.starts.begin(input.signal)
+    try {
+      await this.releasePrevious(id)
+      const session = await this.spawn(input, attempt)
+      try {
+        const { connection } = session
+        const spawned = providerSpawnedProcessIdentity(
+          input,
+          this.name,
+          this.deps.readProcessStartTime
+        )
+        if (connection.pid !== undefined) {
+          await spawned.onSpawned(connection.pid)
+        }
+        const process = await spawned.read(connection.pid)
+        if (connection.closed || attempt.signal.aborted) {
+          throw new Error(`${this.name} exited while starting`)
+        }
+        return { process, acquisitionGeneration: session.generation }
+      } catch (error) {
+        throw await this.abandonStart(id, session, error)
+      }
+    } finally {
+      this.starts.end(attempt)
+      this.acquiring.delete(id)
+    }
+  }
+
+  open: StructuredAgentSessionAdapter['open'] = async (input) => {
+    const session = this.sessions.get(input.sessionId)
+    if (
+      session?.input.fence !== input.fence ||
+      session.generation !== input.acquisitionGeneration ||
+      session.connection.rootVerdict === 'exited'
+    ) {
+      throw new Error(`${this.name} child changed before it opened`)
+    }
+    return session.open(input.signal)
+  }
+
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    const { blocks } = input.body
+    if (blocks.some(({ type }) => type === 'image-ref')) {
+      return this.rejected(
+        agentSessionFailureFact('attachmentInvalid', { attachment: { reason: 'unsupportedType' } })
+      )
+    }
+    const text = blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+    if (!text.trim()) {
+      return this.rejected(agentSessionFailureFact('emptyMessage'))
+    }
+    input.signal?.throwIfAborted()
+    input.onInputPreparation?.()
+    return session.submit({
+      clientMessageId: input.clientMessageId,
+      text,
+      requestedAt: input.requestedAt ?? Date.now(),
+      ...(input.beforeDispatch ? { beforeWrite: input.beforeDispatch } : {})
+    })
+  }
+
+  cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    const turnId = input.resolveLiveTurnId ? input.resolveLiveTurnId() : session.lane.openTurnId
+    const isOther = input.turnId !== undefined && input.turnId !== turnId
+    if (isOther || (!turnId && session.heldSends.size === 0)) {
+      return { cancelled: false }
+    }
+    await session.stop()
+    return { cancelled: true, ...(turnId ? { turnId } : {}) }
+  }
+
+  routePromptCancel(): { kind: 'dismiss' } {
+    return { kind: 'dismiss' }
+  }
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) =>
+    this.live(input.sessionId, input.fence).cards.respond(input.itemId, null, input.commit)
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>
+    this.live(input.sessionId, input.fence).cards.respond(
+      input.itemId,
+      input.response,
+      input.commit
+    )
+
+  setOption: StructuredAgentSessionAdapter['setOption'] = async ({ key }) => {
+    throw new AgentSessionOptionRejectedError(new Error(`${this.name} has no ${key} to choose`))
+  }
+  readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async () => ({
+    models: [],
+    acceptsImages: false,
+    current: { model: '' }
+  })
+
+  /** Read before a new worker starts, so a message it does not hold was never saved. */
+  providerHistoryWindow: NonNullable<StructuredAgentSessionAdapter['providerHistoryWindow']> =
+    async ({ identity, accountHome }) => {
+      const saved = piDurableSavedConversation(this.deps.readConversation(identity.sessionId))
+      const home = requireLegacyAgentSessionAccountHome(accountHome)
+      const storage = piDurableSessionStorage(home.path, identity.sessionId, saved)
+      const receipts = isPiDurableSessionSaved(storage)
+        ? await readPiDurableReceipts(this.deps.profile, storage)
+        : []
+      return {
+        items: receipts.map(({ requestId, submission }) => ({
+          providerItemId: submission,
+          clientMessageId: requestId,
+          payloadFingerprint: null
+        })),
+        // A database that is gone may have held anything.
+        boundaryConsistent: saved === null || isPiDurableSessionSaved(storage),
+        turnInFlight: false
+      }
+    }
+
+  holdsDispatch(id: string): boolean {
+    return (this.sessions.get(id)?.heldSends.size ?? 0) > 0
+  }
+  heldSends(id: string): ReadonlySet<string> | undefined {
+    return this.sessions.get(id)?.heldSends
+  }
+  holdsLiveProviderProcess(id: string, generation: string): boolean {
+    const session = this.sessions.get(id)
+    return session?.generation === generation && !session.connection.closed
+  }
+
+  async closeSession(id: string, requested = true): Promise<boolean> {
+    const result = await this.sessions.get(id)?.close(requested)
+    if (result && result.root === 'exited' && result.tree !== 'exited') {
+      throw new AgentSessionAcquisitionRootExitObservedError(
+        new Error(`${this.name} root exit observed`)
+      )
+    }
+    return !result || result.root === 'exited'
+  }
+  releaseAcquisition({ sessionId }: { sessionId: string }): Promise<boolean> {
+    return this.closeSession(sessionId)
+  }
+  hasOwnedAcquisition(id: string): boolean {
+    return this.sessions.has(id)
+  }
+  forceCloseSession(id: string): Promise<boolean> {
+    this.sessions.get(id)?.fail(new Error(`${this.name} event sink failed`))
+    return this.closeSession(id, false)
+  }
+  disposeSession(id: string): Promise<boolean> {
+    return this.closeSession(id)
+  }
+  acknowledgeSessionRelease(id: string): void {
+    const session = this.sessions.get(id)
+    if (session?.connection.rootVerdict !== 'exited') {
+      return
+    }
+    this.sessions.delete(id)
+    const retirement = session.retire()
+    this.retiring.add(retirement)
+    void retirement.finally(() => this.retiring.delete(retirement))
+  }
+  async closeAll(): Promise<void> {
+    await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
+  }
+  async drainObservedExits(): Promise<void> {
+    const exited = [...this.sessions.values()].filter(
+      ({ connection }) => connection.rootVerdict === 'exited'
+    )
+    await Promise.all([...this.retiring, ...exited.map((session) => session.whenExited())])
+  }
+
+  private async releasePrevious(id: string): Promise<void> {
+    if (!(await this.starts.stopFailed(id))) {
+      throw new AgentSessionAcquisitionExitUnprovenError(
+        new Error(`Previous ${this.name} start has not exited`)
+      )
+    }
+    this.acknowledgeSessionRelease(id)
+    if (this.sessions.has(id)) {
+      throw new AgentSessionPreSpawnError(new Error(`${this.name} session already owns a child`))
+    }
+  }
+
+  private async spawn(
+    input: StructuredAgentSessionAcquireInput,
+    attempt: ReturnType<ProviderAcquisitionStarts<PiDurableSession['connection']>['begin']>
+  ): Promise<PiDurableSession> {
+    try {
+      const { identity, spawnToken } = input
+      const launch = await waitForPromiseWithSignal(
+        this.deps.resolveLaunch({ identity, spawnToken }),
+        attempt.signal
+      )
+      createPiDurableSessionFolder(launch.storage)
+      return await launch.program.start(launch.program.path, () => {
+        attempt.signal.throwIfAborted()
+        const session = new PiDurableSession(input, launch, this.deps)
+        this.sessions.set(identity.sessionId, session)
+        this.starts.track(attempt, session.connection)
+        return session
+      })
+    } catch (error) {
+      throw isAgentSessionPreSpawnError(error) ? error : new AgentSessionPreSpawnError(error)
+    }
+  }
+
+  /** What a start that failed after its spawn can still say about the process it made. */
+  private async abandonStart(id: string, session: PiDurableSession, error: unknown) {
+    const result = await session.close(false).catch(() => null)
+    if (result?.root !== 'exited') {
+      this.starts.retainFailed(id, session.connection)
+      return new AgentSessionAcquisitionExitUnprovenError(error)
+    }
+    return session.connection.processless
+      ? new AgentSessionAcquisitionExitProvenError(error)
+      : new AgentSessionAcquisitionRootExitObservedError(error)
+  }
+
+  private rejected(
+    fact: SubmissionRejectionFact
+  ): Awaited<ReturnType<StructuredAgentSessionAdapter['dispatch']>> {
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(fact, { agentName: this.name, surface: 'rejection' })
+    }
+  }
+
+  private get name(): string {
+    return this.deps.profile.displayName
+  }
+
+  private live(id: string, fence: number): PiDurableSession {
+    const session = this.sessions.get(id)
+    if (session?.input.fence !== fence || session.connection.closed || !session.openedLink) {
+      throw new Error(`${this.name} session is not live under this fence`)
+    }
+    return session
+  }
+}

@@ -20,7 +20,7 @@ import { findProseUrlEnd } from '../../../../shared/prose-url-boundary'
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
 
-function expandColumns(text: string, startColumn = 0): number {
+export function expandColumns(text: string, startColumn = 0): number {
   let column = startColumn
   for (const char of text) {
     column = char === '\t' ? column + 4 - (column % 4) : column + 1

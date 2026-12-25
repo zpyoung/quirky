@@ -51,6 +51,7 @@ import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-ses
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
+import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
 import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
 import {
@@ -80,13 +81,7 @@ import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
 } from '../../../shared/structured-agent-session-mutation'
-import {
-  createHostVisuals,
-  type VisualOpenInput,
-  type VisualPatchInput,
-  type VisualUpdateInput,
-  type VisualViewInput
-} from './structured-agent-session-visuals'
+import { createHostViews } from './structured-agent-session-view-publishing'
 export type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
 export class StructuredAgentSessionHost {
@@ -100,9 +95,13 @@ export class StructuredAgentSessionHost {
     (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId),
     {
       openJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
-      forgetNotes: (sessionId) => this.fileChangeNotes.forget(sessionId)
+      forgetNotes: (sessionId) => {
+        this.fileChangeNotes.forget(sessionId)
+        this.harnessRecords.forget(sessionId)
+      }
     }
   )
+  private readonly harnessRecords = new HarnessBridgeRecords(() => this.deps.journalDatabase)
   private readonly fileChangeNotes = new FileChangeNotes(() => this.deps.journalDatabase)
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
@@ -113,7 +112,8 @@ export class StructuredAgentSessionHost {
   })
   private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
-  private readonly visuals = createHostVisuals(() => this.deps)
+  /** The visuals an agent shows with `quirky view`; a closed chat is opened to write them. */
+  readonly views = createHostViews(() => this.mutationContext())
   readonly workflows = createHostWorkflows({
     deps: () => this.deps,
     turnHost: this,
@@ -449,6 +449,7 @@ export class StructuredAgentSessionHost {
     })
 
   send = this.conversationCommands.send
+  replyToView = this.conversationCommands.replyToView
 
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessageDelete = this.queued.queuedMessageDelete
@@ -532,18 +533,6 @@ export class StructuredAgentSessionHost {
     await this.lifetime.conversation(sessionId)
     return this.currentWork(sessionId)?.working() ?? false
   }
-
-  /** The `visual` items an agent shows with `quirky view`; a closed chat is opened to write them. */
-  openView = async (sessionId: string, input: VisualOpenInput) =>
-    this.visuals.open(sessionId, (await this.lifetime.conversation(sessionId)).journal, input)
-  updateView = async (sessionId: string, input: VisualUpdateInput) =>
-    this.visuals.update(sessionId, (await this.lifetime.conversation(sessionId)).journal, input)
-  patchView = async (sessionId: string, input: VisualPatchInput) =>
-    this.visuals.patch(sessionId, (await this.lifetime.conversation(sessionId)).journal, input)
-  closeView = async (sessionId: string, input: VisualViewInput) =>
-    this.visuals.close(sessionId, (await this.lifetime.conversation(sessionId)).journal, input)
-  readView = async (sessionId: string, input: VisualViewInput) =>
-    this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
 
   /** A chat's journal, opened at rest when closed: where consults and pings write their items. */
   conversationJournal = async (sessionId: string) =>
