@@ -650,6 +650,72 @@ describe('plugin sessions', () => {
   })
 
   it.each([
+    { became: 'failed', outcome: { status: 'failed' as const }, sessions: [] },
+    {
+      became: 'started',
+      outcome: {
+        status: 'started' as const,
+        recordedAt: 1,
+        launch: {
+          outcome: { kind: 'terminal' as const, handle: 'term-1' },
+          worktreeId: WORKTREE_A,
+          receipt: {
+            mode: 'terminal' as const,
+            preferred: 'terminal' as const,
+            reason: 'requested' as const,
+            detail: '.'
+          }
+        }
+      },
+      sessions: [{ sessionId: 'term-1', state: 'active', unavailable: null }]
+    }
+  ])(
+    'lists sessions as usual once a lost folder launch is known to have $became',
+    async ({ outcome, sessions }) => {
+      const directory = profile()
+      const { host, call } = fakeHost()
+      host.launchOutcome = async () => outcome
+      call.mockImplementation(async (method, params) => {
+        if (method === 'agent.launchReplay') {
+          return { ok: false, code: 'agent_session_operation_unknown', message: 'Not confirmed.' }
+        }
+        if (method === 'terminal.agentStatus') {
+          return {
+            ok: true,
+            result: { agentStatus: { isRunningAgent: true, status: 'working' } }
+          }
+        }
+        return z.object({ requireFreshPtyLiveness: z.boolean().optional() }).parse(params)
+          .requireFreshPtyLiveness
+          ? { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+          : {
+              ok: true,
+              result: {
+                terminals: sessions.map(({ sessionId }) => ({
+                  handle: sessionId,
+                  quirkySessionId: sessionId,
+                  worktreeId: 'floating',
+                  worktreePath: '/',
+                  title: 'Claude',
+                  writable: true
+                }))
+              }
+            }
+      })
+      const owner = sessionsOwner(store, runtime, directory, host)
+      const workspaceId = `${PLUGIN_KEY}:folder:home`
+      mkdirSync(join(directory, 'plugin-workspaces', PLUGIN_KEY, 'home'), { recursive: true })
+      await expect(
+        dispatch(plugin(), owner, 'sessions.launch', { ...launch, workspaceId })
+      ).rejects.toThrow('Launch outcome unknown')
+
+      await expect(
+        dispatch(plugin(), owner, 'sessions.list', { projectKey: 'project:a' })
+      ).resolves.toMatchObject({ sessions })
+    }
+  )
+
+  it.each([
     { left: 'still runs', survives: true },
     { left: 'has gone', survives: false }
   ])(

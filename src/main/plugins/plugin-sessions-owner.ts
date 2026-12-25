@@ -326,7 +326,13 @@ export function sessionsOwner(
   }
 
   const open = async (pluginKey: string, projectKey: string, scope: ProjectWorkspaces) =>
-    openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
+    openSessions(
+      host,
+      store,
+      scope,
+      await receipts.found(await launchedBy(pluginKey, projectKey)),
+      profileDirectory
+    )
 
   return {
     receipts,

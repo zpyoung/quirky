@@ -4,7 +4,7 @@ import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
 import type { SessionReceiptResult } from '../../shared/plugins/session-operations'
 import { operationFile, operationKey } from './plugin-operation-file'
 import { launchedTerminal, readTerminals } from './plugin-session-inventory'
-import type { LaunchRow, SessionAddress } from './plugin-session-launches'
+import type { FoundLaunch, LaunchRow, SessionAddress } from './plugin-session-launches'
 import type { PluginLaunchOutcome, PluginSessionRuntime } from './plugin-session-runtime'
 import type { PluginOperation, SessionReceipts } from './plugin-sessions'
 
@@ -84,38 +84,35 @@ export class PluginSessionReceipts implements SessionReceipts {
   async find(
     rows: LaunchRow[],
     sessionId: string
-  ): Promise<{ row: LaunchRow; session: SessionAddress } | null> {
-    for (const row of rows) {
-      if (row.session?.sessionId === sessionId) {
-        return { row, session: row.session }
-      }
+  ): Promise<{ row: FoundLaunch; session: SessionAddress } | null> {
+    const behind = (found: FoundLaunch[]) => {
+      const row = found.find(({ session }) => session?.sessionId === sessionId)
+      return row?.session ? { row, session: row.session } : null
     }
-    const recovered = await Promise.all(
-      rows
-        .filter(({ session }) => !session)
-        .map(async (row) => ({ row, session: await this.recover(row) }))
-    )
-    for (const { row, session } of recovered) {
-      if (session?.sessionId === sessionId) {
-        return { row, session }
-      }
-    }
-    return null
+    return behind(rows) ?? behind(await this.found(rows.filter(({ session }) => !session)))
   }
 
-  private async recover({ launchId }: LaunchRow): Promise<SessionAddress | null> {
-    const outcome = await this.outcomeOf(launchId)
+  /** Looks up what became of lost launches. One without a session may still have an agent. */
+  async found(rows: LaunchRow[]): Promise<FoundLaunch[]> {
+    const looked = await Promise.all(rows.map((row) => (row.session ? row : this.recover(row))))
+    return looked.filter((row) => row !== null)
+  }
+
+  /** Null for a launch that failed, so it left no agent. */
+  private async recover(row: LaunchRow): Promise<FoundLaunch | null> {
+    const outcome = await this.outcomeOf(row.launchId)
     if (outcome.status !== 'started') {
-      return null
+      return outcome.status === 'failed' ? null : row
     }
-    const { sessionId, surface } = await this.sessionOf(outcome.launch)
     const { outcome: placed } = outcome.launch
     return {
-      sessionId,
-      surface,
-      startedAt: new Date(outcome.recordedAt).toISOString(),
-      handle: placed.handle,
-      paneKey: placed.kind === 'terminal' ? (placed.paneKey ?? null) : null
+      ...row,
+      session: {
+        ...(await this.sessionOf(outcome.launch)),
+        startedAt: new Date(outcome.recordedAt).toISOString(),
+        handle: placed.handle,
+        paneKey: placed.kind === 'terminal' ? (placed.paneKey ?? null) : null
+      }
     }
   }
 

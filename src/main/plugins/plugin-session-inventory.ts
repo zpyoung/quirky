@@ -4,7 +4,7 @@ import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { basename } from 'node:path'
 import type { Store } from '../persistence'
-import type { LaunchRow } from './plugin-session-launches'
+import type { FoundLaunch } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 import {
   pluginFolderPath,
@@ -132,11 +132,11 @@ export async function openSessions(
   host: PluginSessionRuntime,
   store: Store,
   scope: ProjectWorkspaces,
-  launched: LaunchRow[],
+  launched: FoundLaunch[],
   profileDirectory?: string
 ): Promise<OpenSession[]> {
   const granted = new Set([...scope.worktreeIds, ...scope.folderIds])
-  const uncertainFolders = new Map<string, LaunchRow>()
+  const uncertainFolders = new Map<string, FoundLaunch>()
   for (const row of launched) {
     if (!row.session && profileDirectory) {
       const workspace = sessionWorkspace(row.pluginKey, row.workspaceId, scope)
@@ -150,7 +150,7 @@ export async function openSessions(
   const listed = await readTerminals(host)
   const known = new Set(listed.map((t) => t.handle))
   const terminals = [...listed, ...fresh.filter((t) => !known.has(t.handle))]
-  const own = new Map<string, LaunchRow>()
+  const own = new Map<string, FoundLaunch>()
   for (const row of launched) {
     const match =
       row.session?.surface === 'terminal'
