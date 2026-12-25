@@ -3,6 +3,7 @@
  * leave it, then a view that throws and one that never returns from drawing.
  */
 
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
@@ -306,7 +307,7 @@ test.describe('plugin chat views', () => {
     quirkyPage: page
   }, testInfo) => {
     test.setTimeout(300_000)
-    await packView(standIn)
+    await packPlugin(standIn)
     await configure(page, claudeStub.command)
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
