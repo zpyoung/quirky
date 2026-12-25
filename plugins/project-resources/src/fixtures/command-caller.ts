@@ -107,9 +107,10 @@ export function prepareResourceCommands() {
     rmSync(host.directory, { recursive: true, force: true })
   })
 
-  function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
-    const { approved, worktrees, directory } = host
-    const catalog: ProjectCatalog = {
+  /** Read anew each time, so a grant can end while a command waits. */
+  function catalog(): ProjectCatalog {
+    const { approved, worktrees } = host
+    return {
       approved,
       projects: [
         { id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] },
@@ -126,6 +127,9 @@ export function prepareResourceCommands() {
       worktrees,
       detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key))
     }
+  }
+
+  function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
     return {
       invocation,
       fileReferences: { ...host.files, cite: vi.fn(), openCited: vi.fn() },
@@ -134,8 +138,8 @@ export function prepareResourceCommands() {
       liveResources: host.liveResources,
       resourceViews: host.resourceViews,
       projectActivity: host.projectActivity,
-      projects: { catalog: async () => catalog },
-      profile: { directory: async () => ({ path: directory, generation: 'one' }) }
+      projects: { catalog: async () => catalog() },
+      profile: { directory: async () => ({ path: host.directory, generation: 'one' }) }
     }
   }
 

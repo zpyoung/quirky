@@ -265,9 +265,8 @@ export function createResourceSearch(panel, main) {
     workstream.replaceChildren(
       ...state.workstreams.map(({ id, name }) => element('option', { value: id }, name))
     )
-    if (state.workstreams.some(({ id }) => id === picked)) {
-      workstream.value = picked
-    }
+    const isListed = state.workstreams.some(({ id }) => id === picked)
+    workstream.value = isListed ? picked : (state.workstreams[0]?.id ?? '')
     const kept = new Set(chosen())
     picks.replaceChildren(
       ...panel.scopes().map(({ key, text: name }) => {
