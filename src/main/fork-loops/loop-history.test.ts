@@ -625,6 +625,13 @@ describe('the text of a loop', () => {
     expect(record.restores).toMatchObject([{ trigger: null, state: null }])
   })
 
+  it('cannot be tested with a guess at what a revision was made from', () => {
+    const h = createHarness({ loop: { launchOverrides: { agentArgs: '--profile work' } } })
+    h.store.insertLoop({ ...h.row(), id: 'loop-2' })
+    const [first, twin] = pageOf(h.database).items
+    expect(twin?.revision).not.toBe(first?.revision)
+  })
+
   it('names no model when extra arguments could name another', () => {
     const h = createHarness({
       loop: { launchOverrides: { model: 'opus', agentArgs: '--model sonnet' } }

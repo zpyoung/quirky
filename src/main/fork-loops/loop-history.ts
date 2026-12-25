@@ -169,16 +169,17 @@ function readFacts(db: Database.Database, loopId: string) {
   }
 }
 
-function revisionOf(facts: ReturnType<typeof readFacts> | 'unreadable'): string {
-  return operationDigest([RECORD_VERSION, facts])
+/** The loop's own random ID keeps a plugin from testing guesses at the text among the facts. */
+function revisionOf(loopId: string, facts: ReturnType<typeof readFacts> | 'unreadable'): string {
+  return operationDigest([RECORD_VERSION, loopId, facts])
 }
 
 /** A damaged row must not hide the project's other loops; reading its loop says what is wrong. */
 function listedRevision(db: Database.Database, loopId: string): string {
   try {
-    return revisionOf(readFacts(db, loopId))
+    return revisionOf(loopId, readFacts(db, loopId))
   } catch {
-    return revisionOf('unreadable')
+    return revisionOf(loopId, 'unreadable')
   }
 }
 
@@ -228,7 +229,7 @@ export class LoopHistory {
     return record.parse(
       loopRecordOf({
         id,
-        revision: revisionOf(facts),
+        revision: revisionOf(loopId, facts),
         loop,
         facts: FactsSchema.parse(facts),
         ledger: hasLedger ? this.ledgers.read(loop) : null,
