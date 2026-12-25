@@ -401,6 +401,11 @@ describe('Workstream progress reads', () => {
         }
       },
       setTitle: vi.fn(),
+      startChat: vi.fn(),
+      readChat: vi.fn(),
+      readReply: vi.fn(),
+      continueChat: vi.fn(),
+      accessSupport: vi.fn(),
       receipt: vi.fn(),
       draftLoop: vi.fn(),
       loopStart: vi.fn(),

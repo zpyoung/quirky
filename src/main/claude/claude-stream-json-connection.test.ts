@@ -19,6 +19,7 @@ import { claudeAuthDiagnostic } from './claude-structured-init-proof'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 import { readClaudeStructuredSessionOptions } from './claude-structured-session-options'
 import type { ClaudeSession } from './claude-structured-session-state'
+import { claudeSpendLimitedOptions } from './claude-structured-spend-limit'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from './claude-structured-launch-resolution'
 import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { testEventSinkLogging } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
@@ -221,6 +222,15 @@ describe('Claude stream-json connection', () => {
     expect(report.argv).toContain(`--session-id=${SESSION_ID}`)
   })
 
+  it("hands a chat's budget and the tools it may not use to the CLI", async () => {
+    const scenario = scriptScenario([HOLD_OPEN])
+    const launch = launchFor(scenario)
+    await open({ ...launch, options: claudeSpendLimitedOptions(launch.options, 0.3) })
+    const { argv } = await until(() => readReportSafely(scenario), 'the scripted CLI report')
+    expect(argv[argv.indexOf('--max-budget-usd') + 1]).toBe('0.3')
+    expect(argv[argv.indexOf('--disallowedTools') + 1]?.split(',')).toContain('Agent')
+  })
+
   it("strips the launch's inherited keys after Quirky's own env is merged in", async () => {
     vi.stubEnv('QUIRKY_PANE_KEY', 'tab-1:pane-1')
     vi.stubEnv('QUIRKY_AGENT_HOOK_PORT', '4242')
@@ -238,6 +248,16 @@ describe('Claude stream-json connection', () => {
     // Only the listed keys go: the rest of the inherited env and the launch's own still arrive.
     expect(env.QUIRKY_CONNECTION_MARKER).toBe('inherited')
     expect(env.QUIRKY_AGENT_SESSION_ID).toBe('f7a1c0de-1111-4222-8333-444455556666')
+  })
+
+  it("gives an isolated chat's child nothing of Quirky's own environment", async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'secret')
+    const scenario = scriptScenario([HOLD_OPEN])
+    await open({ ...launchFor(scenario, { LANG: 'C' }), inheritsNoEnv: true })
+
+    await until(() => readReportSafely(scenario), 'the scripted CLI report')
+    expect(childEnv().LANG).toBe('C')
+    expect(childEnv().GITHUB_TOKEN).toBeUndefined()
   })
 
   it('leaves the default CLI home unpinned so macOS Keychain OAuth keeps working', async () => {

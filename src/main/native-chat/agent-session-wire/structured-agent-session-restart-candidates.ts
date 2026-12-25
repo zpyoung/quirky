@@ -4,6 +4,7 @@
 // this decides which of those a resume may act on. The offer, the click and the pre-send check all
 // ask it, and the start asks the same `hostCanStartRecord`, so none offers what the start refuses.
 
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
 import type { AgentSessionResumeMarker } from '../../../shared/agent-session-resume-marker'
@@ -40,7 +41,8 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
     structuredAgentSessionResumableSet({
       markers,
       getRecord: deps.getRecord,
-      supportsRecord: (record) => hostCanStartRecord(deps, record),
+      supportsRecord: (record) =>
+        hostCanStartRecord(deps, record) && !isLimitedAgentSession(record),
       movedOn: deps.movedOn,
       savedByNewerQuirky: deps.savedByNewerQuirky,
       latestPrompt: (sessionId) =>

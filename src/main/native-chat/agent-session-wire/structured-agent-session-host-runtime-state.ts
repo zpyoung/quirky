@@ -111,6 +111,8 @@ export class StructuredAgentSessionHostRuntimeState {
         sessionId,
         wantsPromptSuggestions,
         logger: this.deps.logger,
+        // Not awaited: the stop drains the very queue that tells of it.
+        onBudgetSpent: () => void this.deps.chatLimits?.end(sessionId, 'cost'),
         ...(this.toolCallObserver ? { toolCalls: this.toolCallObserver(sessionId) } : {}),
         onFailed: (error) => {
           // Only the session's own sink may force its provider down; an attempt's never is.

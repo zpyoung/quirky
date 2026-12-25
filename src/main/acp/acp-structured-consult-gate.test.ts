@@ -5,8 +5,10 @@ import {
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import {
   CONSULT_PEER_QUESTION_REPLY,
-  installConsultPeerSource
-} from '../native-chat/consult-peer-session-gate'
+  installReadOnlySessionSource
+} from '../native-chat/read-only-session-gate'
+import { installHostWithLimitedChat } from '../native-chat/limited-chat-session-test-support'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 import type { AgentJournalMessageItem } from '../../shared/agent-session-journal-types'
 import {
@@ -43,11 +45,14 @@ function livePeer(retiredAt: number | null = null): AgentSessionPeerOf {
 
 beforeEach(() => {
   peerOf = livePeer()
-  installConsultPeerSource((sessionId) => (sessionId === SESSION ? peerOf : undefined))
+  installReadOnlySessionSource((sessionId) =>
+    sessionId === SESSION && peerOf ? { peerOf } : undefined
+  )
 })
 
 afterEach(async () => {
-  installConsultPeerSource(null)
+  installReadOnlySessionSource(null)
+  setStructuredAgentSessionHost(null)
   await closeProviderTimelineRigs()
 })
 
@@ -186,6 +191,17 @@ describe("a lead's quirky consult on ACP", () => {
 
     expect(reply).toMatchObject(ALLOWED)
     expect(await hasPromptRow(rig)).toBe(false)
+  })
+
+  it('leaves a consult from a chat with a limit to the owner', async () => {
+    installHostWithLimitedChat(SESSION)
+    const rig = await runningTurn(false)
+    void permission(rig, 3, {
+      kind: 'execute',
+      rawInput: { command: 'quirky consult neon "x"' }
+    })
+
+    await waitFor(async () => expect(await hasPromptRow(rig)).toBe(true))
   })
 
   it('leaves a compound command to the owner', async () => {

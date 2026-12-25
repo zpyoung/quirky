@@ -32,7 +32,11 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
-import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { createLimitedChatEndings } from './limited-chat-ending'
 import {
   installAgentSessionAttachments,
   stopAgentSessionAttachments
@@ -439,6 +443,7 @@ async function installOnJournal(
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(deps.chatAccounts ? { chatAccounts: deps.chatAccounts } : {}),
+    chatLimits: createLimitedChatEndings(getStructuredAgentSessionHost),
     ...(deps.resolveAgentAccountHome
       ? {
           queuedHarnessSwitch: {

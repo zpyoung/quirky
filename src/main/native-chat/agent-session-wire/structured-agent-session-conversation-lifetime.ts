@@ -10,6 +10,7 @@ import {
   agentSessionRefusalError,
   type AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire-refusals'
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import { agentSessionLeaseIsReleased } from '../../../shared/agent-session-lease-adjudication'
 import { createJournalOpenReadRefusals } from '../agent-session-journal/journal-open-failure'
 import type { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
@@ -380,6 +381,12 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         }
         readRefusals.forget(sessionId)
         host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
+        const record = deps().store.getRecord(sessionId)
+        if (record && isLimitedAgentSession(record) && !sessions.get(sessionId)?.child) {
+          // An agent left over from a crash still spends: find the recorded process and stop it.
+          await host.reconcileLeases(sessionId)
+          await host.context().runtimeState.resolveRecovery(sessionId)
+        }
         await holdStopClose(sessionId, () => stopAgent(sessionId, { cause }))
       })
     },
