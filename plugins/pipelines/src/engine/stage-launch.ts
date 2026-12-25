@@ -1,5 +1,5 @@
 import type { HandoffManifest } from '@quirky/plugin-sdk/handoff'
-import type { ScopeMember } from '../contracts/workstreams-scope-v1'
+import type { ScopeMember, ScopeStartWorkerRequest } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageSide, stageUsesHandoffs } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
@@ -18,6 +18,7 @@ import type {
   StageDecisionKind,
   StageDecisionRecord,
   StageRunState,
+  StageSessionBinding,
   StageSessionRole,
   StageStartRequest
 } from './run-state'
@@ -31,6 +32,7 @@ import {
   type StageHandoffSources
 } from './stage-handoff'
 import { undeliveredAnswers } from './stage-handoff-items'
+import { sessionWithoutAnswer, START_ASK_LIMIT, unconfirmedStartBody } from './unconfirmed-start'
 
 type StageLaunchDeps = {
   runs: PipelineRunStore
@@ -97,12 +99,13 @@ export async function launchStageWorkerForRun(
   const startId = startKey(run.runId, input.operationId)
   const { startingHandoff } = stageState
   // It may already have reached the agent, so it is repeated as it was saved.
-  const interrupted =
-    startingHandoff?.id === startId && startingHandoff.unanswered ? startingHandoff : null
+  const asked =
+    startingHandoff?.id === startId && startingHandoff.unanswered
+      ? deps.runs.getStartRequest(projectKey, startId)
+      : null
+  const interrupted = asked && startingHandoff ? startingHandoff : null
   const steering = undeliveredAnswers(stageState, member.memberKey, input.role)
-  const request =
-    interrupted?.unanswered ??
-    (await prepareStart(deps, run, stage, member, input, startId, steering))
+  const request = asked ?? (await prepareStart(deps, run, stage, member, input, startId, steering))
   if ('status' in request) {
     return request
   }
@@ -132,28 +135,42 @@ export async function launchStageWorkerForRun(
     resources: [...(manifest ? approvedResources(manifest) : []), ...(input.resources ?? [])],
     ...(manifest ? { handoff: manifest } : {})
   }
-  const start = usesHandoffs
-    ? (interrupted ?? {
-        id: startId,
-        role: input.role,
-        relaunchOf: input.relaunchOf ?? null,
-        attempt,
-        round,
-        steering: steering.map(({ decisionId }) => decisionId),
-        ...reporting,
-        unanswered: request
-      })
-    : null
+  const start = !usesHandoffs
+    ? null
+    : interrupted
+      ? { ...interrupted, asks: interrupted.asks + 1 }
+      : {
+          id: startId,
+          role: input.role,
+          relaunchOf: input.relaunchOf ?? null,
+          attempt,
+          round,
+          steering: steering.map(({ decisionId }) => decisionId),
+          ...reporting,
+          unanswered: true as const,
+          asks: 1,
+          askedAt: deps.nowIso()
+        }
+  // an earlier agent chose this test, so it must not decide what this one makes.
+  const dropsDeclaredTest = run.oneOff !== null && input.role !== 'check'
   if (start) {
     // Saved before the start: from here on, the session this replaces can't report a result.
     run = updateStage(deps, run, stage, (state) => {
       state.startingHandoff = start
-      state.round = interrupted ? state.round : round
+      if (!interrupted) {
+        state.round = round
+        if (dropsDeclaredTest) {
+          dropDeclaredTest(state)
+        }
+      }
     })
+    if (!interrupted) {
+      deps.runs.saveStartRequest(projectKey, start.id, request)
+    }
   }
   const expectedRevision = run.revision
   const attemptKey = replay.recordAttempt(run, stage, worker, deps.nowIso())
-  const started = await deps.scope.startWorker(projectKey, {
+  const answer = await askForWorker(deps, projectKey, {
     operationId: input.operationId,
     leaseId: lease.leaseId,
     token: lease.token,
@@ -170,15 +187,28 @@ export async function launchStageWorkerForRun(
     prompt: reportId ? prompt.replaceAll(HIDDEN_REPORT_ID, reportId) : prompt,
     interactive: stage.interactive
   })
-  if (started.status !== 'started') {
+  if (answer.status === 'refused' && !interrupted) {
     // an earlier ask may still have started one, so only a first refusal frees what was saved
-    if (!interrupted) {
-      if (start) {
-        releaseRefusedStart(deps, run, stage, start.id, stageState.round)
-      }
-      replay.recordRefusedLaunch(run, stage, worker, attemptKey, started.code, deps.nowIso())
+    if (start) {
+      releaseRefusedStart(deps, run, stage, start.id, stageState)
     }
-    throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
+    replay.recordRefusedLaunch(run, stage, worker, attemptKey, answer.code, deps.nowIso())
+  }
+  let started: Pick<
+    StageSessionBinding,
+    'sessionId' | 'surface' | 'agent' | 'model' | 'startedAt'
+  > | null = null
+  if (answer.status === 'started') {
+    started = answer
+  } else {
+    if (!start || start.asks < START_ASK_LIMIT) {
+      throw answer.error
+    }
+    started = sessionWithoutAnswer(stage, run.stages[stage.id]!, start, request)
+    if (!started) {
+      const body = unconfirmedStartBody(stage, answer.reason)
+      return fileLaunchDecision(deps, run, stage, 'handoff-paused', body, ['start_not_confirmed'])
+    }
   }
 
   const fresh = deps.runs.getRun(projectKey, run.runId)
@@ -191,11 +221,13 @@ export async function launchStageWorkerForRun(
     throw new Error('stale_run_revision')
   }
   const freshStage = fresh.stages[stage.id]!
-  const ended = freshStage.startingHandoff?.unmatchedEnds?.find(
-    ({ sessionId }) => sessionId === started.sessionId
-  )
+  const { ended = [] } = freshStage.startingHandoff ?? {}
+  const end =
+    answer.status === 'started'
+      ? ended.find(({ sessionId }) => sessionId === started.sessionId)
+      : ended.at(-1)
   delete freshStage.startingHandoff?.unanswered
-  delete freshStage.startingHandoff?.unmatchedEnds
+  delete freshStage.startingHandoff?.ended
   freshStage.sessions.push({
     sessionId: started.sessionId,
     role: input.role,
@@ -211,8 +243,8 @@ export async function launchStageWorkerForRun(
     relaunchOf: input.relaunchOf ?? null,
     taintedAsAuthor: false,
     startedAt: started.startedAt,
-    endedAt: ended?.endedAt ?? null,
-    outcome: ended?.outcome ?? 'running',
+    endedAt: end?.at ?? null,
+    outcome: end?.outcome ?? 'running',
     attemptKey,
     ...reporting,
     ...(start?.awaitsReview ? { awaitsReview: true } : {}),
@@ -223,11 +255,9 @@ export async function launchStageWorkerForRun(
   }
   if (!start) {
     freshStage.round = round
-  }
-  if (fresh.oneOff && input.role !== 'check' && freshStage.declaredTest) {
-    // an earlier agent chose this test, so it must not decide what this one makes.
-    freshStage.declaredTest = null
-    freshStage.lockedTest = null
+    if (dropsDeclaredTest) {
+      dropDeclaredTest(freshStage)
+    }
   }
   if (input.role === 'work' || input.role === 'fix') {
     if (!fresh.authorSessionIds.includes(started.sessionId)) {
@@ -243,6 +273,33 @@ export async function launchStageWorkerForRun(
   fresh.updatedAt = deps.nowIso()
   deps.runs.commitRun(fresh, expectedRevision)
   return { status: 'started', sessionId: started.sessionId }
+}
+
+/** Without a reply, a session may have started, so that is an answer of its own. */
+async function askForWorker(
+  { scope }: StageLaunchDeps,
+  projectKey: string,
+  request: ScopeStartWorkerRequest
+) {
+  try {
+    const answer = await scope.startWorker(projectKey, request)
+    return answer.status === 'started'
+      ? answer
+      : {
+          ...answer,
+          error: new Error(`worker_start_refused:${answer.code}: ${answer.reason}`)
+        }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return { status: 'unknown' as const, reason, error }
+  }
+}
+
+function dropDeclaredTest(state: StageRunState): void {
+  if (state.declaredTest) {
+    state.declaredTest = null
+    state.lockedTest = null
+  }
 }
 
 /** Reads the run again to save on: a session's end is recorded without raising the revision. */
@@ -267,13 +324,13 @@ function wasRoundJudged({ verdicts, gateResults, round }: StageRunState): boolea
   return [...verdicts, ...gateResults].some((entry) => entry.round === round)
 }
 
-/** Takes the round back that a refused start opened, unless work was judged in it meanwhile. */
+/** Takes back what a refused start changed, unless work was judged or a test declared meanwhile. */
 function releaseRefusedStart(
   { runs }: StageLaunchDeps,
   { projectKey, runId }: PipelineRunRecord,
   stage: PipelineStage,
   startId: string,
-  roundBefore: number
+  before: StageRunState
 ): void {
   const run = runs.getRun(projectKey, runId)
   const state = run?.stages[stage.id]
@@ -281,9 +338,13 @@ function releaseRefusedStart(
     return
   }
   delete state.startingHandoff.unanswered
-  delete state.startingHandoff.unmatchedEnds
+  delete state.startingHandoff.ended
   if (state.round === state.startingHandoff.round && !wasRoundJudged(state)) {
-    state.round = roundBefore
+    state.round = before.round
+  }
+  if (before.declaredTest && !state.declaredTest) {
+    state.declaredTest = before.declaredTest
+    state.lockedTest = before.lockedTest
   }
   // The revision stays, because raising it would discard a check that is running.
   runs.commitRun(run, run.revision)

@@ -311,8 +311,15 @@ one-off runs only.
 - **After an exit.** The operation ID depends on the sessions already recorded, and the instructions, agent and
   model are saved with the start until it is answered. The next tick repeats the same request without reading its
   inputs or settings again, and Workstreams answers with the same receipt. One session starts.
+- **No answer.** The fifth ask is the last ([limit](../../plugins/pipelines/src/engine/unconfirmed-start.ts)). If the
+  agent has named its start in a report, its session is saved without the host's ID and the stage goes on. Otherwise
+  the owner is asked, and **Try again** starts another agent under a new operation ID. Workstreams ends the earlier
+  one then, and its late reports are refused.
+- **Saved text.** What a start asked for is kept apart from the run, so no tool answers with it. It is deleted once
+  the start is answered or given up, or the stage or run ends.
 - **After an update.** Versions without report IDs told a reviewer something else, so its unconfirmed start isn't
-  repeated. Another reviewer is started instead, which can leave one extra until the stage moves on.
+  repeated. Another reviewer is started instead, which can leave one extra until the stage moves on. The same goes
+  for a start from a version that saved it on the run itself, which was too little to repeat it.
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
@@ -320,7 +327,8 @@ one-off runs only.
   read it as ended ([check](../../plugins/workstreams/src/providers/scope-worker-endings.ts)). The first reading and
   the event are saved, so a restart in between neither loses the proof nor reports the session twice. Pipelines then
   starts one replacement, or asks the owner once `limits.relaunches` is used up. Stopped workers, released leases and
-  closed scopes are never reported, and a stage without a handoff ignores the event. **Fixture**:
+  closed scopes are never reported, and a stage without a handoff ignores the event. An end that comes before its
+  start is confirmed is kept with the start and applied to the session. **Fixture**:
   [lost-worker.unit.test.ts](../../tests/e2e/recovery/lost-worker.unit.test.ts).
 - **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
 - **Unresolved effects.** A replacement is told about them and told not to repeat them. No provider reports them

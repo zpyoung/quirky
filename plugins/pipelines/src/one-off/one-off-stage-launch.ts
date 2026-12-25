@@ -278,9 +278,10 @@ export async function launchOneOffStageAgent(
   const revision = isRevision(state, role) ? `:${state.sessions.length}` : ''
   // the host refuses the same start with other text, and older versions told reviewers no report ID.
   const reporting = startsReviewer(stage, role) ? ':report-id' : ''
-  // With handoffs, the same start has the same ID until its session is recorded.
+  // With handoffs, the same start has the same ID until its session is recorded or it is given up.
+  const again = state.abandonedStarts ? `:${state.abandonedStarts}` : ''
   const start = stageUsesHandoffs(stage)
-    ? `handoff:${state.sessions.length}:${role}`
+    ? `handoff:${state.sessions.length}:${role}${again}`
     : `${state.attempts}:${state.round}:${role}${revision}${reporting}`
   const operationId = `stage_${sha256Hex(`${run.runId}:${stage.id}:${start}`).slice(0, 24)}`
   const next = stageUsesHandoffs(stage) ? nextStageSession(run, stage) : null

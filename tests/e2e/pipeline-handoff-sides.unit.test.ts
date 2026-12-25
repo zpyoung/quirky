@@ -95,6 +95,25 @@ describe('a stage whose fixer alone has a handoff', () => {
   })
 })
 
+it('goes on to the reviewer after a fixer that followed a reviewer kept without a verdict', async () => {
+  const f = new OneOffPipelineRun()
+  await f.start({
+    gate: { kind: 'reviewer' },
+    handoff: { policy: 'continue' },
+    rounds: { mode: 'check-then-fix', max: 1, check: { prompt: 'Review it.' }, fix: {} }
+  })
+  await f.handOver(0)
+  await f.tick()
+  expect(f.stage.keptSession).toMatchObject({ attempts: 1 })
+  await f.reject(0, REJECTION)
+  await f.answer('more-rounds')
+  await f.handOver(1)
+  expect(f.stage.attempts).toBe(1)
+  await f.tick()
+  await f.tick()
+  expect(roles(f)).toEqual(['check', 'fix', 'check'])
+})
+
 describe('the rounds of a stage with a handoff', () => {
   it('uses up no round for a reviewer that was lost before its verdict', async () => {
     const f = new OneOffPipelineRun()

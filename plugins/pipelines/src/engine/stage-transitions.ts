@@ -15,6 +15,7 @@ import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
 import { applyAnsweredProof, type AnsweredInputs } from './stage-answer-proof'
 import type { StageProofBinding } from './stage-proof'
 import { consultStageReferee, stalledStageBody } from './stage-referee'
+import { abandonUnconfirmedStart } from './unconfirmed-start'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -160,6 +161,12 @@ export function applySettledDecisionToRun(
   dec.settledAt = nowIso
   dec.settledBy = event.settledBy
   dec.sessionsWhenSettled = stageState.sessions.length
+  if (stageState.startingHandoff?.unanswered) {
+    dec.startWhenSettled = stageState.startingHandoff.id
+  }
+  if (dec.kind === 'handoff-paused') {
+    abandonUnconfirmedStart(stageState)
+  }
   const reply = event.text?.trim()
   if (reply) {
     dec.reply = reply

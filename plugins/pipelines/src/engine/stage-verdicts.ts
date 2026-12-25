@@ -16,6 +16,7 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature } from './skip-evaluator'
 import { fileStageDecision } from './stage-decision-filing'
 import { storeProofs } from './stage-proof'
+import { noteReport } from './unconfirmed-start'
 
 export type StageVerdictDeps = {
   runs: PipelineRunStore
@@ -61,6 +62,7 @@ export async function commitStageVerdicts(
   const reported = input.findingKeys ?? []
   const keys = reported.map(findingName)
   const reporter = input.handoffId ? declaredReporter(run, stage.id, input.handoffId) : {}
+  noteReport(stageState, reporter.handoffId)
   for (const member of input.members) {
     stageState.verdicts.push({
       round: stageState.round,

@@ -17,6 +17,7 @@ import {
   type StageObservations
 } from './stage-proof'
 import { commitGateEvaluation } from './stage-transitions'
+import { noteReport } from './unconfirmed-start'
 
 export type StageAdvanceInput = {
   runId: string
@@ -152,6 +153,7 @@ export async function advanceCurrentStage(
     state.testCommands = testCommands
   }
   state.handoffNote = input.handoffNote ?? null
+  noteReport(state, input.handoffId)
   state.status = 'checking-gate'
   run.revision += 1
   run.updatedAt = deps.nowIso()
