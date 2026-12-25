@@ -102,6 +102,15 @@ function launchReceipt(host: PluginRecoveryHost, projectKey: string) {
   )
 }
 
+function launchEvidence(host: PluginRecoveryHost, projectKey: string) {
+  const { runId } = onlyRun(host, projectKey)
+  return withRuns(host, (runs) =>
+    runs.replay.ledger
+      .records(projectKey, runId)
+      .filter(({ record }) => record === 'attempt' || record === 'launch')
+  )
+}
+
 function sessionsOpen(host: PluginRecoveryHost): boolean[] {
   return [...host.agents.sessions.values()].map((session) => session.open)
 }
@@ -467,6 +476,15 @@ it('keeps an unanswered launch unknown when a later send is refused', async () =
     sessionsStarted: 1,
     sessionsBoundToRuns: 1
   })
+  // one launch is one attempt in the replay evidence, however often it was sent.
+  const [attempt, launch, ...rest] = launchEvidence(host, LOCAL_FOLDER.projectKey)
+  expect(attempt).toMatchObject({ record: 'attempt', parent: null })
+  expect(launch).toMatchObject({
+    record: 'launch',
+    outcome: 'started',
+    attemptKey: attempt!.key
+  })
+  expect(rest).toEqual([])
 })
 
 it('does not let the owner move a stage past an agent that may be running', async () => {
@@ -640,6 +658,26 @@ it('keeps the prompt out of a refused version 2 start and refuses it on version 
     'prompt'
   )
   expect(readRuns(host, LOCAL_WORKTREE.projectKey)).toEqual([])
+})
+
+it('refuses other requirements under one runs.start version 2 ID', async () => {
+  const host = await openHost()
+  const requests = host.plugin('issues').manifest.contributes.requests!
+  const first = requests.find(
+    ({ pluginKey, name }) => pluginKey === 'quirky.pipelines' && name === 'runs.start'
+  )!
+  requests.push({ ...first, version: 2 })
+  const approval = { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
+  const start = (change: object = {}) =>
+    fromIssues(host, 'runs.start', { ...ISSUE_START, approval, ...change }, 2)
+  const acceptanceCriteria = 'It works offline.'
+
+  expect(await start({ acceptanceCriteria })).toMatchObject({ status: 'committed' })
+  expect(await start({ acceptanceCriteria })).toMatchObject({ status: 'committed' })
+  expect(await start({ acceptanceCriteria: 'It works.' })).toMatchObject({
+    status: 'refused',
+    reason: 'operation_input_changed'
+  })
 })
 
 it('reports each launch state in operations.get version 2 only', async () => {

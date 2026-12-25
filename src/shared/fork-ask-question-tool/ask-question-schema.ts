@@ -65,8 +65,14 @@ export type AskQuestion =
  */
 export type AskAbout = { pullRequest: number; decision: 'merge' }
 
+/**
+ * The plugin record a host hold would change. Its question carries the whole change, so only a client
+ * that shows all of it may answer. Set only by the host's own holds; a spec from `ask.register` never keeps it.
+ */
+export type AskReviewedChange = { pluginKey: string; projectKey: string; recordId: string | null }
+
 /** Flat question set for one `quirky ask` invocation; no conditional branching (logic.md § Question schema). */
-export type AskSpec = { questions: AskQuestion[]; about?: AskAbout }
+export type AskSpec = { questions: AskQuestion[]; about?: AskAbout; review?: AskReviewedChange }
 
 export type AskValidationError = { path: string; message: string }
 export type AskSpecValidationResult =

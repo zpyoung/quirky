@@ -1,0 +1,83 @@
+import type { CommandSpec } from '../args'
+import { GLOBAL_FLAGS } from '../args'
+
+const SCOPE_FLAGS = ['project', 'agent']
+const PROJECT_NOTE =
+  '--project takes a project name or ID, or folder:<id> for a folder workspace. --agent defaults to pi.'
+const HOST_NOTE =
+  'Applies to one host: this computer, or a paired server with --environment or --pairing-code. That host must hold the project’s files; a project that is only on an SSH host is not supported.'
+
+export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['observe', 'enable'],
+    summary: 'Let one agent send redacted trace events for one project',
+    usage:
+      'quirky observe enable --project <project> [--agent <agent>] [--workspace <id>]... [--branch <name>]... [--hold-out <workspace-id>]... [--export-to <store>]... [--max-days <days>] [--max-mb <megabytes>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      ...SCOPE_FLAGS,
+      'workspace',
+      'branch',
+      'hold-out',
+      'export-to',
+      'max-days',
+      'max-mb'
+    ],
+    repeatableFlags: ['workspace', 'branch', 'hold-out', 'export-to'],
+    notes: [
+      PROJECT_NOTE,
+      HOST_NOTE,
+      'Observe is off until you run this. It keeps event types, counts, times, outcomes and known names. Every other value is replaced by a fingerprint that changes when you stop, erase or change the scope.',
+      'Sessions in a --hold-out workspace are never collected, for example the ones an evaluation is scored on.',
+      'Each run replaces the earlier settings. History is kept for 14 days and up to 32 MB unless you set --max-days (1-90) or --max-mb (1-512).'
+    ],
+    examples: [
+      'quirky observe enable --project my-app',
+      'quirky observe enable --project my-app --branch main --max-days 7'
+    ]
+  },
+  {
+    path: ['observe', 'status'],
+    summary: 'Show Observe grants, stored events and pending deletions',
+    usage: 'quirky observe status [--project <project>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'project'],
+    notes: [HOST_NOTE],
+    examples: ['quirky observe status']
+  },
+  {
+    path: ['observe', 'history'],
+    summary: 'Print the stored events of one project, one JSON event per line',
+    usage:
+      'quirky observe history --project <project> [--agent <agent>] [--collection <id>] [--run <id>] [--cursor <cursor>] [--limit <count>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'run', 'cursor', 'limit'],
+    notes: [
+      PROJECT_NOTE,
+      'Shows the newest collection. Name an older one from `quirky observe status` with --collection.'
+    ],
+    examples: ['quirky observe history --project my-app --limit 50']
+  },
+  {
+    path: ['observe', 'stop'],
+    summary: 'Stop collecting for one project and keep its history',
+    usage: 'quirky observe stop --project <project> [--agent <agent>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS],
+    notes: [
+      PROJECT_NOTE,
+      'Takes effect at once for sessions and exports. Use `quirky observe erase` to delete what was collected.'
+    ],
+    examples: ['quirky observe stop --project my-app']
+  },
+  {
+    path: ['observe', 'erase'],
+    destructive: true,
+    summary: 'Delete the history of one project here and in every store that got it',
+    usage: 'quirky observe erase --project <project> [--agent <agent>] [--yes] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'yes'],
+    notes: [
+      PROJECT_NOTE,
+      'Needs --yes. Collection stays on if it was on; stop it first to end both.',
+      'A store that is offline shows as pending and is asked again until it confirms. The chat itself is not changed.'
+    ],
+    examples: ['quirky observe erase --project my-app --yes']
+  }
+]

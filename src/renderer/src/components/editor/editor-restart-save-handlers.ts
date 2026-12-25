@@ -1,6 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace-session'
 import { canAutoSaveOpenFile } from './editor-autosave'
+import { listCombinedDiffDrafts } from './combined-diff/remember-view/combined-diff-view-cache'
 import { flushPendingEditorBuffer } from './editor-pending-flush'
 import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue'
@@ -95,6 +96,10 @@ export function createEditorRestartSaveHandlers({
       const unsupportedDirtyFiles = dirtyFiles.filter((file) => file.mode !== 'edit')
       if (unsupportedDirtyFiles.length > 0) {
         detail.reject('Some unsaved editor changes cannot be backed up before restart.')
+        return
+      }
+      if (listCombinedDiffDrafts().length > 0) {
+        detail.reject('Save or discard the unsaved edits in View all changes before restarting.')
         return
       }
 

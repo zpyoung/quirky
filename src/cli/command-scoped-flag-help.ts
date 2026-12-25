@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../shared/computer-wait-timeout'
+import { OBSERVE_FLAG_HELP } from './observe-flag-help'
 
 // Why: the shared --focus line describes terminal create's terminal session.
 const FILE_OPEN_FOCUS_HELP =
@@ -9,6 +10,7 @@ const REVIEW_HOST_HELP =
 
 /** Per-command flag help, kept out of the shared help chain it would crowd. */
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  ...OBSERVE_FLAG_HELP,
   'agent send': {
     id: '--id <session-id>       Quirky session ID from chat list or terminal list',
     text: '--text <message>        Message to send',
@@ -48,6 +50,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     repo: '--repo <selector>      Filter by workspace repository membership',
     'include-archived': '--include-archived     Include archived workspaces',
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
+  },
+  'view show': {
+    view: '--view <id|name>       Saved view from view list; same as the positional',
+    id: '--id <viewId>          Chat view to print instead, as view get does'
+  },
+  'worktree list': {
+    view: '--view <id|name>       Only workspaces this saved view matches; see view list'
   },
   'worktree create': {
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',

@@ -75,6 +75,10 @@ import {
 } from './objective-store-plan-reviews'
 import { detailObjective, projectObjective } from './objective-store-projection'
 import { ObjectiveStoreQueries } from './objective-store-queries'
+import {
+  ObjectiveStoreRequirements,
+  type IngestedRequirementCoverage
+} from './objective-store-requirements'
 import { reconcileObjectiveLedger } from './objective-store-reconciliation'
 
 export type {
@@ -120,6 +124,7 @@ export class ObjectiveStore {
   private readonly dispatchMutations: ObjectiveStoreDispatchMutations
   private readonly queries: ObjectiveStoreQueries
   private readonly conflictRecords: ObjectiveStoreConflictRecords
+  readonly requirements: ObjectiveStoreRequirements
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -129,6 +134,7 @@ export class ObjectiveStore {
     this.mutations = new ObjectiveStoreMutations(database)
     this.queries = new ObjectiveStoreQueries(database)
     this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
+    this.requirements = new ObjectiveStoreRequirements(database, this.queries, now)
   }
 
   getDispatch(attemptFingerprint: string): ObjectiveDispatchRecord | null {
@@ -217,8 +223,18 @@ export class ObjectiveStore {
     return this.database.databasePath()
   }
 
-  ingestPlan(args: IngestPlanArgs): IngestPlanResult {
-    return this.mutations.ingestPlan(args)
+  ingestPlan(args: IngestPlanArgs, coverage?: IngestedRequirementCoverage): IngestPlanResult {
+    return this.mutations.ingestPlan(
+      args,
+      coverage &&
+        ((db, revisionId) =>
+          this.requirements.recordIngested(db, {
+            watcherId: args.watcherId,
+            target: { kind: 'revision', id: revisionId },
+            coverage,
+            createdAtMs: args.createdAtMs
+          }))
+    )
   }
 
   activatePlan(args: ActivatePlanArgs): ActivatePlanResult {
@@ -256,8 +272,22 @@ export class ObjectiveStore {
     return this.queries.getTask(revisionId, taskKey)
   }
 
-  ingestPlanPatch(args: IngestPlanPatchArgs): ObjectivePlanPatchRecord {
-    return ingestPlanPatch(this.database, args)
+  ingestPlanPatch(
+    args: Omit<IngestPlanPatchArgs, 'requirementMappings'>,
+    coverage?: IngestedRequirementCoverage
+  ): ObjectivePlanPatchRecord {
+    return ingestPlanPatch(
+      this.database,
+      coverage ? { ...args, requirementMappings: coverage.mappings } : args,
+      coverage &&
+        ((db, patchId) =>
+          this.requirements.recordIngested(db, {
+            watcherId: args.watcherId,
+            target: { kind: 'patch', id: patchId },
+            coverage,
+            createdAtMs: args.createdAtMs
+          }))
+    )
   }
 
   applyPlanPatch(args: ApplyPlanPatchArgs): ApplyPlanPatchResult {
@@ -381,9 +411,11 @@ export class ObjectiveStore {
     contract: ObjectiveEnrollmentPayload,
     ledger?: WatcherLedger
   ): ObjectiveDetail {
+    const requirements = this.requirements.detail(watcherId, contract)
     return {
       ...detailObjective(this.database, this.now, watcherId, contract, ledger),
-      parallel: this.parallelProjection(watcherId, contract)
+      parallel: this.parallelProjection(watcherId, contract),
+      ...(requirements ? { requirements } : {})
     }
   }
 

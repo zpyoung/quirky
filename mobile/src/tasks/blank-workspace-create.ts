@@ -18,6 +18,7 @@ export async function createBlankWorkspace(args: {
   baseName: string
   createdWithAgentId: TuiAgent | undefined
   comment: string | undefined
+  tags?: readonly string[]
   setupDecision: WorkspaceCreateSetupDecision
   /** True when `baseName` is a generated creature name rather than one the user typed; only then
    *  may the host retire it. */
@@ -33,6 +34,7 @@ export async function createBlankWorkspace(args: {
     client: args.client,
     baseName: args.baseName,
     nameWasGenerated: args.nameWasGenerated,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (name) => {

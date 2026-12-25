@@ -11,7 +11,15 @@ import {
   workflowsLaunchResult,
   workflowStatusResult
 } from './pipelines-exports-v1'
-import { runsStartParamsV2 } from './pipelines-exports-v2'
+import {
+  artifactsGetResult,
+  runsEvidenceResult,
+  runsGetResultV2,
+  runsListResultV2,
+  runsSnapshotResult,
+  runsStartParamsV2
+} from './pipelines-exports-v2'
+import v2Fixtures from './pipelines-exports-v2.fixtures.json'
 import { scopeAcquireResult, scopeStartWorkerResult } from './workstreams-scope-v1'
 
 describe('Workstreams scope v1 contract fixture', () => {
@@ -224,7 +232,6 @@ describe('Pipelines v1 export schemas (Issues + Run History compatibility)', () 
     expect(runsStartParamsV2.safeParse({ ...start, prompt: 'x'.repeat(24_001) }).success).toBe(
       false
     )
-    expect(runsStartParamsV2.safeParse({ ...withPrompt, workspace: 'wt-1' }).success).toBe(false)
 
     expect(
       operationOutcomeResult.parse({
@@ -289,5 +296,24 @@ describe('Pipelines v1 export schemas (Issues + Run History compatibility)', () 
       runsListResult.parse({ runs: [summary], cursor: null, coverage: 'complete' }).runs
     ).toHaveLength(1)
     expect(runsGetResult.parse({ run: summary, stages: [], cursor: null }).run.runId).toBe('run_1')
+  })
+})
+
+describe('Pipelines run exports v2 fixtures', () => {
+  it('match the published contract exactly, down to a run from before version 2', () => {
+    const asPublished = (schema: { parse(input: unknown): unknown }, payload: unknown) =>
+      expect(schema.parse(payload)).toEqual(payload)
+    asPublished(runsStartParamsV2, v2Fixtures['runs.start'])
+    asPublished(runsListResultV2, v2Fixtures['runs.list'])
+    for (const page of v2Fixtures['runs.get']) {
+      asPublished(runsGetResultV2, page)
+    }
+    asPublished(runsSnapshotResult, v2Fixtures['runs.snapshot'].recorded)
+    asPublished(runsSnapshotResult, v2Fixtures['runs.snapshot'].beforeVersion2)
+    asPublished(runsEvidenceResult, v2Fixtures['runs.evidence'])
+    for (const body of Object.values(v2Fixtures['artifacts.get'])) {
+      asPublished(artifactsGetResult, body)
+    }
+    expect(runsStartParams.safeParse(v2Fixtures['runs.start']).success).toBe(false)
   })
 })

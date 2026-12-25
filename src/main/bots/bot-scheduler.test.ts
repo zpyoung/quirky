@@ -150,6 +150,30 @@ describe('bot scheduling', () => {
     expect(runs()).toEqual(ids.map(() => next))
   })
 
+  it('moves a next run saved on the host’s clock onto the schedule’s zone', async () => {
+    vi.stubEnv('TZ', 'UTC')
+    addBot({
+      ...definition,
+      schedule: {
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        timezone: 'America/New_York',
+        summary: 'Morning check',
+        confirmedAt: now,
+        nextRunAt: Date.parse('2026-03-08T09:00:00Z')
+      }
+    })
+    const nextRunAt = () => store.getBot(definition.id)?.schedule?.nextRunAt
+    now = Date.parse('2026-03-08T09:00:30Z')
+    await scheduler.tick()
+    expect(launches).toEqual([])
+    expect(nextRunAt()).toBe(Date.parse('2026-03-08T09:00:00-04:00'))
+
+    now = Date.parse('2026-03-08T09:00:30-04:00')
+    await scheduler.tick()
+    expect(launches).toEqual(['Shepherd · Morning check'])
+    expect(nextRunAt()).toBe(Date.parse('2026-03-09T09:00:00-04:00'))
+  })
+
   it('does not deliver a one-shot wait again on a later scheduler instance', async () => {
     addBot()
     const dueAt = now + 60_000

@@ -31,7 +31,7 @@ export const PluginReadExportParams = z.strictObject({
   input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
 })
 
-export const PluginRunActionParams = z.strictObject({
+export const PluginActionRequest = z.strictObject({
   pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
   generation: z.uuid(),
   projectKey: projectScope,
@@ -39,6 +39,11 @@ export const PluginRunActionParams = z.strictObject({
   name: toolName,
   readOnly: z.boolean().optional(),
   input: z.record(z.string(), z.json())
+})
+
+export const PluginRunActionParams = PluginActionRequest.extend({
+  /** Set by the avatar's gate once you approved the whole change; the avatar can't send it. */
+  reviewed: z.literal(true).optional()
 })
 
 export const PluginSetEnabledParams = z.object({

@@ -34,6 +34,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   linkedGitLabIssue?: number | null
   linkedWorkItem?: WorkspaceLinkedItem | null
   linkedItems?: WorkspaceAttachment[]
+  tags?: string[]
   linkedTaskSourceContext?: TaskSourceContext | null
   comment?: string
   displayName?: string

@@ -89,11 +89,13 @@ export const HOST_OPERATION_OWNERSHIP = {
   status: 'host',
   terminal: 'host',
   terminalDaemon: 'host',
+  traceObservation: 'host',
   ui: 'host',
   unsavedText: 'host',
   updater: 'host',
   workspaceCleanup: 'host',
   workspacePorts: 'host',
+  workspaceView: 'host',
   worktree: 'host',
   worktreeTag: 'host'
 } as const satisfies Record<string, HostOperationOwnership>

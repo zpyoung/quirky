@@ -28,6 +28,7 @@ import {
   beginWorkspaceCreateSession,
   type WorkspaceCreateSession
 } from '../../../workspace-create-session'
+import { assertWorkspaceCreateTags } from '../../../workspace-create-tags'
 
 export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): void {
   const { mainWindow, store, runtime, options } = context
@@ -43,6 +44,7 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
           throw new Error(`Repo not found: ${args.repoId}`)
         }
 
+        assertWorkspaceCreateTags(store, args.tags)
         const automationProvenance = resolveAutomationWorkspaceProvenance({
           authority: runtime,
           repoSelector: args.repoId,

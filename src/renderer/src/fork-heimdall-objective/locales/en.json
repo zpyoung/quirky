@@ -341,6 +341,20 @@
         "filterGit": "Git worktrees",
         "filterFolders": "Folders",
         "noMatches": "No eligible workspaces match."
+      },
+      "requirements": {
+        "title": "Requirements",
+        "unsupported": "This host can’t track requirements for this objective, so coverage isn’t checked.",
+        "pendingChange": "A proposed change is waiting for approval.",
+        "awaitingApproval": "Waiting for approval of the first requirements.",
+        "sourceChanged": "The brief or plan changed after approval. The approved requirements still apply.",
+        "incomplete": "No current task is planned for {{ids}}.",
+        "approvedOnly": "Approved revision {{approved}} · no plan yet",
+        "approvedAgainstPlan": "Approved revision {{approved}} · plan revision {{plan}}",
+        "optional": "Optional",
+        "planned": "Planned",
+        "outdated": "Needs remapping",
+        "uncovered": "No task"
       }
     }
   }

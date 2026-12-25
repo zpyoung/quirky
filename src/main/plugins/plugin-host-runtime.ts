@@ -141,6 +141,12 @@ export function createPluginWorkerRuntime(
             readState: method('executionSnapshots.readState'),
             run: method('executionSnapshots.run')
           },
+          sourceSnapshots: {
+            open: method('sourceSnapshots.open'),
+            list: method('sourceSnapshots.list'),
+            read: method('sourceSnapshots.read'),
+            close: method('sourceSnapshots.close')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

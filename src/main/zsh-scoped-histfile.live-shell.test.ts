@@ -18,7 +18,7 @@
  * Quirky would not wrap cannot pass here by construction.
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -218,6 +218,52 @@ describe('worktree-scoped HISTFILE survives zsh startup', () => {
 
       expect(wrapped.values.HISTFILE).toBe(unwrapped.values.HISTFILE)
     })
+  )
+
+  itWithZsh(
+    'recalls the commands of an earlier shell in the worktree and no global ones',
+    withHome(
+      {
+        ...USER_FILES,
+        '.zsh_history': 'true global-command\n',
+        '.zshrc': 'HISTFILE="$HOME/.zsh_history"\nHISTSIZE=2000\nSAVEHIST=1000\n'
+      },
+      async (home) => {
+        const { env } = launchPane(home, join(home, 'scoped_history'))
+
+        await runZshPty({ env, commands: ['true worktree-command'] })
+        await runZshPty({ env, commands: ['fc -l 1 > "$HOME/recalled"'] })
+
+        const recalled = readFileSync(join(home, 'recalled'), 'utf8')
+        expect(recalled).toContain('true worktree-command')
+        expect(recalled).not.toContain('true global-command')
+      }
+    )
+  )
+
+  itWithZsh.each(['.zsh_history', 'scoped_history'])(
+    'keeps old and new worktree commands under NO_APPEND_HISTORY when .zshrc sets HISTFILE to %s',
+    async (histfile) => {
+      const home = makeZshHome({
+        ...USER_FILES,
+        '.zsh_history': 'true global-command\n',
+        scoped_history: 'true old-command\n',
+        '.zshrc': `HISTFILE="$HOME/${histfile}"\nHISTSIZE=2000\nSAVEHIST=1000\nsetopt NO_APPEND_HISTORY\n`
+      })
+      try {
+        const scoped = join(home, 'scoped_history')
+        const { env } = launchPane(home, scoped)
+
+        await runZshPty({ env, commands: ['true new-command'] })
+
+        const saved = readFileSync(scoped, 'utf8')
+        expect(saved).toContain('true old-command')
+        expect(saved).toContain('true new-command')
+        expect(saved).not.toContain('true global-command')
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }
   )
 })
 

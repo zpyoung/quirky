@@ -6,6 +6,7 @@ import type {
   TreeSnapshot,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
+import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -14,15 +15,20 @@ import type {
   RuntimeTerminalWait
 } from '../../shared/runtime-terminal-contracts'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-selection'
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
 import type { LoopCheckTarget } from './loop-check'
+import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopStore } from './loop-store'
+
+export type LoopAgentStatusRow = TerminalInputStatusRow &
+  Partial<Pick<AgentStatusIpcPayload, 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'>>
 
 export type LoopTargets = {
   workspace: LoopWorkspaceTarget
@@ -76,7 +82,11 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
   resolveTerminalPane?(paneKey: string): RuntimeTerminalResolvePane
   getPtyLivenessVerdict?(ptyId: string): PtyLivenessVerdict | null
   readTerminal?(handle: string, options?: { limit?: number }): Promise<{ tail: string[] }>
-  getAgentStatusRowsForPane?(paneKey: string): readonly { state: string }[]
+  getAgentStatusRowsForPane?(paneKey: string): readonly LoopAgentStatusRow[]
+  releaseDismissedClaudeDialog?(
+    ptyId: string,
+    row: Pick<AgentStatusIpcPayload, 'agentType' | 'receivedAt'>
+  ): boolean
 }
 
 /**
@@ -103,6 +113,7 @@ export type LoopDriverDeps = {
   inputAttribution: Pick<InputAttribution, 'noteLoopWrite' | 'userIdleFor'> &
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
+  checkpoints?: LoopCheckpointRecording
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void

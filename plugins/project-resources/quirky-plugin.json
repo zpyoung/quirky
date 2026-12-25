@@ -1,0 +1,86 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "project-resources",
+  "name": "Project Resources",
+  "version": "1.0.0",
+  "description": "Keeps links, tracker items and other references with a project or folder after its workspaces are gone.",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "invocation": 1,
+    "projects": 1,
+    "profile": 1,
+    "panels.project": 1,
+    "panels.slots": 1,
+    "ui.slots": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "profile:own" },
+    { "kind": "panel:invoke" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "resources",
+        "title": "Project Resources",
+        "location": "main",
+        "entry": "resources.html"
+      }
+    ],
+    "slots": [
+      {
+        "id": "resources-workspace",
+        "location": "workspace",
+        "icon": "list",
+        "when": "workspace",
+        "title": "Project Resources",
+        "translations": {
+          "en": "Project Resources",
+          "es": "Recursos del proyecto",
+          "fr": "Ressources du projet",
+          "ja": "プロジェクトのリソース",
+          "ko": "프로젝트 리소스",
+          "zh": "项目资源"
+        },
+        "command": "slot.open",
+        "panel": "resources"
+      },
+      {
+        "id": "resources-settings",
+        "location": "settings",
+        "icon": "list",
+        "when": "always",
+        "title": "Project Resources",
+        "translations": {
+          "en": "Project Resources",
+          "es": "Recursos del proyecto",
+          "fr": "Ressources du projet",
+          "ja": "プロジェクトのリソース",
+          "ko": "프로젝트 리소스",
+          "zh": "项目资源"
+        },
+        "command": "slot.open",
+        "panel": "resources"
+      }
+    ],
+    "commands": [
+      { "id": "slot.open", "title": "Open Project Resources", "internal": true },
+      { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "resources.list", "title": "List saved resources", "internal": true },
+      { "id": "resources.save", "title": "Save a resource", "internal": true },
+      { "id": "resources.rename", "title": "Rename a saved resource", "internal": true },
+      { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "panel.projects", "access": "projects" },
+      { "id": "resources.list", "access": "project" },
+      { "id": "resources.save", "access": "project" },
+      { "id": "resources.rename", "access": "project" },
+      { "id": "resources.unlink", "access": "project" }
+    ]
+  }
+}

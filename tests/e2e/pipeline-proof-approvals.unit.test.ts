@@ -622,6 +622,28 @@ describe('an approval that was not applied', () => {
     expect(f.lastBody()).toContain('Fix was accepted at aaaaaaaa, but service is now at bbbbbbbb.')
     f.db.close()
   })
+
+  it('is not recorded as letting the check it was about past', async () => {
+    const f = setup(WORKTREE, {
+      inspectRepository: async () => {
+        throw new Error('offline')
+      }
+    })
+    const runId = await f.fixedOnA()
+    await f.review(runId)
+    await f.advance(runId, 'review')
+    expect((await f.advance(runId, 'draft-pr')).outcome).toBe('needs-approval')
+    f.moveTo(B)
+    await f.answer(runId, 'draft-pr', 'approve')
+    await f.answer(runId, 'draft-pr', 'approve')
+
+    expect(f.read(runId).status).toBe('completed')
+    const answers = f.runs.replay.ledger
+      .records(project, runId)
+      .flatMap((record) => (record.record === 'decision' ? [record.overrides.length] : []))
+    expect(answers).toEqual([0, 1])
+    f.db.close()
+  })
 })
 
 describe('what a stage says about its own proof', () => {

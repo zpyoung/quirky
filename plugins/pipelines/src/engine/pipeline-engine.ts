@@ -4,6 +4,8 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { ReportedFinding } from '../replay/reported-findings'
+import type { SuppliedResource } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
 import type { PipelineRunRecord, StageSessionRole } from './run-state'
@@ -221,6 +223,7 @@ export class PipelineEngine {
       skillAvailability?: SkillAvailabilityLookup | null
       promptOverride?: string
       relaunchOf?: string | null
+      resources?: readonly SuppliedResource[]
     }
   ): Promise<StageLaunchResult> {
     const run = this.requireRunning(projectKey, input.runId)
@@ -230,6 +233,7 @@ export class PipelineEngine {
         runs: this.deps.runs,
         library: this.deps.library,
         scope: this.deps.scope,
+        gates: this.deps.gates,
         nowIso: () => this.nowIso()
       },
       projectKey,
@@ -254,7 +258,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       reviewedHeadOid: string | null
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       summary?: string
       relayed?: boolean
       touchedFiles?: boolean
@@ -289,7 +293,7 @@ export class PipelineEngine {
       bySessionId: string
       status: 'pass' | 'fail'
       summary: string
-      findingKeys?: string[]
+      findingKeys?: readonly ReportedFinding[]
       memberKey?: string
       reviewedCommit?: string
     }

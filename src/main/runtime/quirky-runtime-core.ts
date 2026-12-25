@@ -2,6 +2,7 @@ import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import type { TerminalWorkspaceLaunchScope } from './runtime-legacy-worker-terminal-recovery-types'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { IMMEDIATE_KILL_REPLY_BUDGET_MS } from '../daemon/immediate-kill-reply-budget'
+import { WORKTREE_CREATE_TIMEOUT_MS } from '../../shared/worktree-create-timeout'
 import type {
   RuntimeTerminalDriverState,
   RuntimeTerminalPresentation
@@ -52,10 +53,9 @@ export type ResolvedTerminalWorkspaceLaunchTarget = {
 // was lost, short enough that an intentional later re-resume forks fresh.
 export const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
-// Why: same idempotency window for worktree.create — a phone whose create was
-// interrupted by a connection migration retries with the same clientMutationId
-// and reuses the just-created worktree instead of spawning a duplicate.
-export const WORKTREE_CREATE_RESULT_TTL_MS = 60_000
+// Why: outlives the longest a caller waits for a create, so one whose reply was lost
+// (connection migration, dropped link, timeout) still gets that worktree back on Retry.
+export const WORKTREE_CREATE_RESULT_TTL_MS = WORKTREE_CREATE_TIMEOUT_MS + 5 * 60_000
 
 export const MOBILE_TERMINAL_SURFACE_TIMEOUT_MS = 10_000
 

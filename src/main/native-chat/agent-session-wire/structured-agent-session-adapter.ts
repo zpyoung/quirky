@@ -372,6 +372,8 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   /** The adapter's own child for this exact acquisition has a pid and its root exit has not been
    *  seen: first-hand proof of life for lease renewal. Absent or false falls back to a PID probe. */
   holdsLiveProviderProcess?(sessionId: string, acquisitionGeneration: string): boolean
+  /** The live child can never take input or finish its turn again, so the next send needs a new one. */
+  providerChildSuperseded?(sessionId: string): boolean
   /** Whether `agent`'s recorded provider process is shared by its other sessions, so nothing that
    *  ends one session may signal it. */
   providerProcessShared?(agent: string): boolean

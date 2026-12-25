@@ -9,81 +9,25 @@ import {
   workflowsFindParams,
   workflowsStatusParams
 } from './contracts/pipelines-exports-v1'
-import { operationOutcomeResultV2, runsStartParamsV2 } from './contracts/pipelines-exports-v2'
+import { runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
 import { exportRunDetailV1, type RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
+import { startOutcome, withLaunch } from './one-off/one-off-start-outcome'
 import {
   isOneOffStartPending,
   OneOffCoordinator,
-  savedAgentRefusal,
   startInputChanged,
   startRequestDigest
 } from './one-off/one-off-coordinator'
 import { oneOffLaunchState, UNCONFIRMED_LAUNCH } from './one-off/one-off-launch-state'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
-import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
-
-function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
-  const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
-  const refusedReason = receipt?.result?.status === 'refused' ? receipt.result.reason : null
-  // a run whose stage agent was refused is saved and stopped; the refusal is the outcome.
-  const reason =
-    typeof refusedReason === 'string'
-      ? refusedReason
-      : savedAgentRefusal(runs, projectKey, operationId)
-  if (reason !== null) {
-    return { status: 'refused' as const, operationId, reason }
-  }
-  const applied = runs.getAppliedRun(projectKey, `apply_${sha256Hex(operationId).slice(0, 20)}`)
-  if (applied) {
-    return {
-      status: 'committed' as const,
-      operationId,
-      reference: { kind: 'pipeline-run' as const, runId: applied.runId, scopeId: applied.scopeId }
-    }
-  }
-  if (!receipt?.result) {
-    return { status: 'missing' as const, operationId }
-  }
-  if (receipt.result.status === 'started' && typeof receipt.result.runId === 'string') {
-    const run = runs.getRun(projectKey, receipt.result.runId)
-    return {
-      status: 'committed' as const,
-      operationId,
-      reference: {
-        kind: 'pipeline-run' as const,
-        runId: receipt.result.runId,
-        ...(run ? { scopeId: run.scopeId } : {})
-      }
-    }
-  }
-  return {
-    status: 'refused' as const,
-    operationId,
-    reason: typeof receipt.result.reason === 'string' ? receipt.result.reason : undefined
-  }
-}
-
-/** Adds what version 2 replies say about a committed run: whether its stage agent is confirmed. */
-function withLaunch(
-  runs: PipelineRunStore,
-  projectKey: string,
-  outcome: ReturnType<typeof startOutcome>
-) {
-  if (outcome.status !== 'committed') {
-    return outcome
-  }
-  const run = runs.getRun(projectKey, outcome.reference.runId)
-  return operationOutcomeResultV2.parse({
-    ...outcome,
-    launch: oneOffLaunchState(runs, run) ?? { state: 'saved' }
-  })
-}
+import type { PipelinesDb } from './store/pipelines-db'
+import { registerReplayProviders } from './worker-replay-providers'
 
 export type OpenedPluginContext = {
   db: PipelinesDb
@@ -148,6 +92,7 @@ export function registerProviderCommands(
   }
 
   registerDefinitionProviders(registry, deps.openContextDb, singleProject)
+  registerReplayProviders(registry, { ...deps, singleProject })
 
   registry.command('provide.workflows.catalog', async (context) => {
     const opened = await deps.openContextDb(context)
@@ -231,15 +176,21 @@ export function registerProviderCommands(
   )
 
   const startRun = async (context: Context, rawInput: unknown, version: 1 | 2) => {
-    const first = version === 1 ? runsStartParams.parse(rawInput) : null
-    const req = first ?? runsStartParamsV2.parse(rawInput)
-    // the reviewed brief can be long and private, so a version 2 refusal keeps only what names it.
-    const refusedRequest = first ?? {
-      operationId: req.operationId,
-      workspace: req.workspace,
-      tracker: req.tracker
-    }
-    const goal = 'prompt' in req ? req.prompt : req.brief
+    const second = version === 2 ? runsStartParamsV2.parse(rawInput) : null
+    const req = second ?? runsStartParams.parse(rawInput)
+    const launchContext = second
+      ? {
+          acceptanceCriteria: second.acceptanceCriteria,
+          lineage: second.lineage,
+          requirements: second.requirements,
+          mechanism: second.mechanism
+        }
+      : undefined
+    // reviewed instructions can be long and private, so a version 2 refusal keeps only what names it.
+    const refusedRequest = second
+      ? { operationId: req.operationId, workspace: req.workspace, tracker: req.tracker }
+      : req
+    const goal = second?.prompt ?? req.brief
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
@@ -249,7 +200,8 @@ export function registerProviderCommands(
         workspaceId: req.workspace,
         pipelineId,
         goal,
-        trackerRef: req.tracker
+        trackerRef: req.tracker,
+        launchContext
       }
       const changed = {
         status: 'refused' as const,
@@ -283,6 +235,7 @@ export function registerProviderCommands(
           goal,
           startedBy: 'plugin' as const,
           trackerRef: req.tracker,
+          launchContext,
           expiresAt: req.approval.expiresAt
         }
         const refuse = async (reason: string) => {
@@ -351,7 +304,7 @@ export function registerProviderCommands(
     }
   }
   registry.command('provide.runs.start', (context, input) => startRun(context, input, 1))
-  registry.command('provide.runs.start.v2', (context, input) => startRun(context, input, 2))
+  registry.command('provide.v2.runs.start', (context, input) => startRun(context, input, 2))
 
   registry.command('provide.runs.preflight', async (context, rawInput) => {
     const { workspaceId, hostId } = z

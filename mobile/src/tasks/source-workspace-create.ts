@@ -33,6 +33,7 @@ export type CreateWorkspaceFromComposerArgs = {
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
   note: string | undefined
+  tags?: readonly string[]
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   /** Whether the host can settle the surface itself; false keeps the agent-first create. */
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
@@ -119,7 +120,8 @@ async function createWorkItemWorkspace(
   const taskItem = toTaskItem(item, targetRepoId)
 
   // The composer resolves PR/MR base at select time; only re-resolve as a
-  // fallback when a linked PR/MR reached create without one.
+  // fallback when a linked PR/MR reached create without one. Let a failure stop
+  // the create: without a base the host would branch from the repo default.
   let baseBranch = selection.baseBranch
   let compareBaseRef = selection.compareBaseRef
   let pushTarget = selection.pushTarget
@@ -128,14 +130,12 @@ async function createWorkItemWorkspace(
     const repoId = item.repoId ?? targetRepoId
     const resolved =
       item.type === 'pr'
-        ? await resolveComposerPrBase({ client, repoId, prNumber: item.number }).catch(() => null)
-        : await resolveComposerMrBase({ client, repoId, mrIid: item.number }).catch(() => null)
-    if (resolved) {
-      baseBranch = resolved.baseBranch
-      compareBaseRef = resolved.compareBaseRef
-      pushTarget = resolved.pushTarget
-      branchNameOverride = resolved.branchNameOverride ?? branchNameOverride
-    }
+        ? await resolveComposerPrBase({ client, repoId, prNumber: item.number })
+        : await resolveComposerMrBase({ client, repoId, mrIid: item.number })
+    baseBranch = resolved.baseBranch
+    compareBaseRef = resolved.compareBaseRef
+    pushTarget = resolved.pushTarget
+    branchNameOverride = resolved.branchNameOverride ?? branchNameOverride
   }
 
   const params = buildTaskWorkspaceCreateParams({
@@ -160,6 +160,7 @@ async function createWorkItemWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     buildParams: (name) => ({ ...params, name })
   })
@@ -201,6 +202,7 @@ async function createBranchWorkspace(
     return createWorktreeWithNameRetry({
       client,
       baseName,
+      tags: args.tags,
       worktreeCreateIdempotency: args.worktreeCreateIdempotency,
       ...(agentLaunch ? { agentLaunch } : {}),
       maxAttempts: 1,
@@ -228,6 +230,7 @@ async function createBranchWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (candidate) => {
@@ -273,6 +276,7 @@ async function createNewBranchWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName: selection.branchName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (candidate) => {

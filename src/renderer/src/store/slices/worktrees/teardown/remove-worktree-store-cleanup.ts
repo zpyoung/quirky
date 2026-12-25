@@ -8,7 +8,10 @@ import { forgetAmbiguousOwnerWarnings } from '@/lib/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
-import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
+import {
+  noticeRemovedCombinedDiffDrafts,
+  noticeRemovedUnsavedFiles
+} from './removed-workspace-unsaved-files'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
 export function applyRemoveWorktreeSuccessState(
@@ -20,8 +23,9 @@ export function applyRemoveWorktreeSuccessState(
   // Why outside `set`: it is module-scope, not store state. Dropping it also
   // re-arms the once-per-workspace warning if this id is ever added back.
   forgetAmbiguousOwnerWarnings([worktreeId])
-  forgetCombinedDiffViewsForWorktrees([worktreeId])
+  const combinedDiffDrafts = forgetCombinedDiffViewsForWorktrees([worktreeId])
   set((s) => {
+    noticeRemovedCombinedDiffDrafts(s, combinedDiffDrafts)
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)

@@ -13,11 +13,13 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { dispatchPipelineTools } from './worker-tools'
+import { changeReplayContent, readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { resumeWaitingStages } from './engine/waiting-stage-resume'
 import { oneOffLaunchState, presentOneOffStart } from './one-off/one-off-launch-state'
+import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
 
@@ -138,6 +140,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         definitions: library.list(projectKey, { includeArchived: true }),
         runs: history.listRuns(projectKey, { limit: 25 }),
         tierOverrides: library.getTierOverrides(projectKey),
+        replayContent: readReplayPanel(opened, projectKey),
         workstreams
       }
     }
@@ -192,6 +195,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.validateImport',
         'settings.saveTiers',
         'settings.saveTestCommand',
+        'settings.changeReplayContent',
         'oneOff.preflight',
         'oneOff.start',
         'oneOff.stop',
@@ -263,6 +267,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
       case 'settings.saveTestCommand':
         return saveTestCommand(opened, projectKey, p)
+      case 'settings.changeReplayContent':
+        return changeReplayContent(opened, projectKey, p)
       case 'oneOff.preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return await oneOff.preflight(projectKey, {
@@ -419,7 +425,8 @@ export default definePlugin({
               library: new DefinitionLibrary(db),
               approved: new Set(catalog.approved)
             }
-            const { engine, scope, oneOff } = buildRuntimeCoordinators(syncContext, opened)
+            const { engine, scope, gates, oneOff } = buildRuntimeCoordinators(syncContext, opened)
+            runs.replay.artifacts.purgeExpired()
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
                 break
@@ -460,6 +467,10 @@ export default definePlugin({
                 break
               }
               await syncProjectUsage(usageContext, runs.history, projectKey, usageDeadline)
+            }
+            // Last, so slow repositories can't hold up any project's answers or costs.
+            for (const projectKey of catalog.approved) {
+              await readWaitingDiffs(projectKey, { runs, gates }, deadline)
             }
           } finally {
             db.close()

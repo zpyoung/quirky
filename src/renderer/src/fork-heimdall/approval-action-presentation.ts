@@ -24,6 +24,8 @@ function objectiveActionTitle(actionKind: string): string | null {
       return translate('fork.heimdall.approval.action.dispatchPlanner', 'Start planner')
     case 'ingest-plan':
       return translate('fork.heimdall.approval.action.ingestPlan', 'Read planner result')
+    case 'approve-requirements':
+      return translate('fork.heimdall.approval.action.approveRequirements', 'Approve requirements')
     case 'activate-plan':
       return translate('fork.heimdall.approval.action.activatePlan', 'Activate plan')
     case 'dispatch-node':
@@ -77,6 +79,11 @@ function genericExplanation(actionKind: string): string {
       return translate(
         'fork.heimdall.approval.explanation.ingestPlan',
         'Read the planner result into the objective plan.'
+      )
+    case 'approve-requirements':
+      return translate(
+        'fork.heimdall.approval.explanation.approveRequirements',
+        'Set exactly these requirements as the approved scope for this objective.'
       )
     case 'activate-plan':
       return translate(
@@ -230,6 +237,11 @@ function numberProperty(action: KernelAction, key: string): string | null {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : null
 }
 
+function idListProperty(action: KernelAction, key: string): string | null {
+  const value = action[key]
+  return Array.isArray(value) && value.length > 0 ? value.join(', ') : null
+}
+
 function actionDetails(action: KernelAction): readonly ApprovalActionDetail[] {
   const objectiveAction = ObjectiveActionSchema.safeParse(action)
   const hostedReviewTitle = hostedReviewSitterKernelActionLabel(action.kind)
@@ -244,6 +256,22 @@ function actionDetails(action: KernelAction): readonly ApprovalActionDetail[] {
     }
   }
 
+  if (action.kind === 'approve-requirements') {
+    add(
+      translate('fork.heimdall.approval.detail.requirements', 'Requirements'),
+      stringProperty(action, 'summary')
+    )
+    add(
+      translate('fork.heimdall.approval.detail.reducedRequirements', 'Reduces approved scope'),
+      idListProperty(action, 'reducedIds'),
+      true
+    )
+  }
+  add(
+    translate('fork.heimdall.approval.detail.uncoveredRequirements', 'No task planned for'),
+    idListProperty(action, 'uncoveredRequirementIds'),
+    true
+  )
   add(
     translate('fork.heimdall.approval.detail.task', 'Task'),
     stringProperty(action, 'taskKey'),

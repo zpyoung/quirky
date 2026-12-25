@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 3,
-  "sourceRevision": "0a9c7b9de7c777c23f0ce56a9ec3cb40eb7ce022",
+  "revision": 4,
+  "sourceRevision": "9efd43d0b4c873313363462294887949aa008f3a",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -66,12 +66,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "65a4749b8cd9d27fb0f8e035fd4a419180b62b6b5da92d89ae495caeb36e3c07"
+            "digest": "5ea63c45d0b199785d79c00f9cc710d48c183896f99fe52d72b8ef33914b1255"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "e6f9de53828e02f765ed4ae823de094966ea5e8e847d0de677bb2793db9953ee"
+            "digest": "e205fdfd9032e7d5e0896702cfda82515454845b68e06a4e5a7c6159e7289ab7"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -174,7 +174,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Record the answer to a Workstream decision exactly once",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -182,12 +182,17 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "ff5ec20ec4126170b9728480c339105ed3967a476497a09ae0d724f0e26d7ddc"
+            "digest": "b28133d48c5dee67c58f411044db2b0bb2449bd4dae768eab60a455692cb3522"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawLeaseDecisions"],
-            "digest": "af4fefa370d34cde98a24c2260c40851d6abaaec2558f317d27acc0419b0569a"
+            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
+            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+          },
+          {
+            "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
+            "declares": ["appendSettledEvent"],
+            "digest": "35da3d6a064e8a5c0cffdcd8038f5f1b33587eaafbfaee402a8a599d1e56ae79"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -202,6 +207,10 @@
         }
       },
       "readers": [
+        {
+          "domain": "ownership",
+          "paths": ["plugins/ownership/src/consultation/workstreams-consultations.ts"]
+        },
         {
           "domain": "pipelines",
           "paths": [
@@ -219,6 +228,7 @@
           "paths": [
             "plugins/workstreams/src/domain/workstream-approval-sync.ts",
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts"
           ]
@@ -226,11 +236,12 @@
       ],
       "constraints": [
         "A settled decision is never settled again unless its owner reopens it, which removes its unread settlement from the feed.",
-        "A liaison needs a standing rule and cannot answer a question kept for the owner."
+        "A liaison needs a standing rule and cannot answer a question kept for the owner.",
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
-        "text": "The reviewer confirms that consumers read the settled event and never infer an answer."
+        "text": "The reviewer confirms that consumers read the settled event or the consultation state and never infer an answer."
       },
       "exceptions": []
     },
@@ -249,7 +260,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "2f769acf56a987997e0c266a2e530cbd94d78dcac371c7c5622d7b4044f810e7"
+            "digest": "b3845c3866b2e9ddedf313598dcefc9633d2644a90aa515aa059b1c4cde16636"
           }
         ],
         "provider": {

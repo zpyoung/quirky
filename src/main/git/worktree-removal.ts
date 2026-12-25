@@ -103,11 +103,7 @@ async function performRemoveWorktree(
 
   if (!branchName) {
     return detachedHead
-      ? runKeyedSerializedOperation(branchCleanupQueueByRepo, repoPath, () =>
-          withSpan('worktree.remove.detached_head_preserve', () =>
-            preserveDetachedHeadAfterWorktreeRemoval(repoPath, worktreePath, detachedHead, options)
-          )
-        )
+      ? preserveHeadOfRemovedWorktree(repoPath, worktreePath, detachedHead, options)
       : { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   if (options.deleteBranch === false) {
@@ -115,6 +111,19 @@ async function performRemoveWorktree(
   }
 
   return deleteBranchOfRemovedWorktree(repoPath, branchName, branchHead, options)
+}
+
+function preserveHeadOfRemovedWorktree(
+  repoPath: string,
+  worktreePath: string,
+  head: string,
+  options: RemoveWorktreeOptions
+): Promise<RemoveWorktreeResult> {
+  return runKeyedSerializedOperation(branchCleanupQueueByRepo, repoPath, () =>
+    withSpan('worktree.remove.detached_head_preserve', () =>
+      preserveDetachedHeadAfterWorktreeRemoval(repoPath, worktreePath, head, options)
+    )
+  )
 }
 
 function deleteBranchOfRemovedWorktree(
@@ -141,7 +150,7 @@ function deleteBranchOfRemovedWorktree(
 export async function finishUnregisteredWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
-  branch: { name: string; head: string } | null,
+  branch: { name: string; head: string },
   assertCheckoutGone: () => Promise<void>,
   options: RemoveWorktreeOptions = {}
 ): Promise<RemoveWorktreeResult> {
@@ -154,17 +163,22 @@ export async function finishUnregisteredWorktreeRemoval(
 
 /**
  * The branch step of a removal once Git no longer registers the checkout, whatever is left on disk:
- * proven-merged only, as `removeWorktree` does. Unregisters nothing and deletes no files.
+ * proven-merged only, as `removeWorktree` does. An empty branch name means a detached checkout,
+ * whose commits are kept on a new branch. Unregisters nothing and deletes no files.
  */
 export async function deleteBranchOfUnregisteredWorktree(
   repoPath: string,
   worktreePath: string,
-  branch: { name: string; head: string } | null,
+  branch: { name: string; head: string },
   options: RemoveWorktreeOptions = {}
 ): Promise<RemoveWorktreeResult> {
   try {
-    if (!branch?.name) {
-      return { branchDeleted: false, branchDeleteOutcome: 'detached' }
+    if (!branch.name) {
+      return branch.head && !options.forceBranchDelete
+        ? await withRepoRefMaintenancePaused('worktree-remove', () =>
+            preserveHeadOfRemovedWorktree(repoPath, worktreePath, branch.head, options)
+          )
+        : { branchDeleted: false, branchDeleteOutcome: 'detached' }
     }
     if (options.deleteBranch === false) {
       return { branchDeleted: false, branchDeleteOutcome: 'skipped' }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
-import { project, ran } from './pipeline-gate-fixtures'
+import { saveReplaySettings } from '../../plugins/pipelines/src/replay/replay-settings'
+import { cleanState, project, ran } from './pipeline-gate-fixtures'
 import { A, B, REMOTE, setup, WORKTREE } from './pipeline-proof-fixtures'
 
 describe.each([
@@ -98,6 +99,47 @@ describe('what a change invalidates', () => {
     expect(f.read(runId).currentStageId).toBe('implement')
     f.db.close()
   })
+
+  it.each([false, true])(
+    'voids a review of a workspace that turned dirty, with run content kept: %s',
+    async (keepContent) => {
+      let onRead = (_workspaceId: string) => {}
+      const dirty = new Set<string>()
+      const f = setup(
+        [
+          ['service', 'git'],
+          ['web', 'git']
+        ],
+        {
+          readWorkspaceState: async ({ workspaceId }) => {
+            const state = { ...cleanState(A), dirty: dirty.has(workspaceId) }
+            onRead(workspaceId)
+            return state
+          }
+        }
+      )
+      saveReplaySettings(f.db, project, { keepContent, retentionDays: 30 }, Date.now())
+      const runId = await f.apply('feature', 'review')
+      await f.review(runId)
+      let serviceReads = 0
+      // the review gate's own read of service is the second one when run content is kept.
+      onRead = (workspaceId) => {
+        serviceReads += workspaceId === 'worktree:service' ? 1 : 0
+        if (serviceReads === (keepContent ? 2 : 1)) {
+          dirty.add('worktree:service')
+        }
+      }
+
+      expect((await f.advance(runId, 'review')).outcome).toBe('check-error')
+      expect(
+        f.read(runId).stages.review!.gateResults.map((r) => [r.memberKey, r.outcome, r.reason])
+      ).toEqual([
+        ['service', 'check-error', 'member_changed'],
+        ['web', 'verified', 'reviewer_independence_unavailable']
+      ])
+      f.db.close()
+    }
+  )
 
   it('names only the workspace whose own commit moved', async () => {
     const f = setup([

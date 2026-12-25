@@ -303,6 +303,51 @@ describe('run-bound multi-project pipeline startup', () => {
 })
 
 describe('pipeline start outcome recovery', () => {
+  it('pins what a version 2 start supplied, and leaves it out of a version 1 start', async () => {
+    const { close, invoke, input } = setup()
+    const requirements = {
+      source: 'lab.objectives',
+      id: 'search',
+      revision: 'r1',
+      digest: 'c'.repeat(64),
+      snapshot: { id: 'search@r1', digest: null },
+      criteria: [{ id: 'finds-words', stages: ['discovery'] }]
+    }
+    const start = async (version: string, startInput: object) =>
+      z
+        .object({ reference: z.object({ runId: z.string() }) })
+        .parse(await invoke(`${version}runs.start`, startInput)).reference.runId
+    try {
+      const second = {
+        ...input,
+        acceptanceCriteria: 'Search finds whole words.',
+        lineage: { purpose: 'replay', parentRunId: 'run_original' },
+        requirements
+      }
+      const runId = await start('v2.', second)
+      expect(await start('v2.', second)).toBe(runId)
+      expect(await invoke('v2.runs.snapshot', { runId })).toMatchObject({
+        snapshot: {
+          lineage: { purpose: 'replay', parentRunId: 'run_original', parentAttempt: null },
+          brief: { audience: 'worker', redacted: false },
+          acceptanceCriteria: { audience: 'worker' },
+          tracker: { namespace: 'quirky.issues', id: 'QRK-1' },
+          members: [{ baseCommit: 'b'.repeat(40) }],
+          requirements,
+          mechanism: null
+        }
+      })
+
+      await expect(start('', { ...second, operationId: 'op-old' })).rejects.toThrow()
+      const old = await start('', { ...input, operationId: 'op-old', workspace: 'worktree:t2' })
+      expect(await invoke('v2.runs.snapshot', { runId: old })).toMatchObject({
+        snapshot: { lineage: { purpose: null }, acceptanceCriteria: null, requirements: null }
+      })
+    } finally {
+      close()
+    }
+  })
+
   it('replays a lost acquisition reply under the same operation and finds its run', async () => {
     const { close, ws, send, invoke, input } = setup()
     try {

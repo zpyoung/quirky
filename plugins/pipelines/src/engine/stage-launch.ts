@@ -1,7 +1,10 @@
 import { z } from 'zod'
-import { scopeStartWorkerParams, type ScopeSnapshot } from '../contracts/workstreams-scope-v1'
+import { scopeStartWorkerParams, type ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
+import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
+import type { SuppliedResource, WorkerAttempt } from '../replay/run-evidence'
 import {
   resolveStageCast,
   type EnabledAgentDescriptor,
@@ -23,6 +26,7 @@ type LaunchDeps = {
   runs: PipelineRunStore
   library: DefinitionLibrary
   scope: WorkstreamsScopePort
+  gates: GateExecutionPorts
   nowIso: () => string
 }
 
@@ -34,6 +38,8 @@ type StageLaunchInput = {
   skillAvailability?: SkillAvailabilityLookup | null
   promptOverride?: string
   relaunchOf?: string | null
+  /** Inputs already in the prompt; recorded with the revision the worker was given. */
+  resources?: readonly SuppliedResource[]
 }
 
 export type StageLaunchResult =
@@ -70,6 +76,15 @@ export async function launchStageWorkerForRun(
   if (!fetched.found || fetched.snapshot.lifecycleEpoch !== run.scopeEpoch) {
     throw new Error('stale_scope_epoch')
   }
+  const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
+  const checkpoint =
+    member && deps.runs.replay.keepsContent(projectKey)
+      ? await scopeGateExecution(run, deps.gates).readWorkspaceState({
+          projectKey,
+          workspaceId: member.workspaceId,
+          hostId: member.hostId
+        })
+      : null
   // starting an agent ends the run's earlier one, so never start one for a run that has moved.
   const latest = deps.runs.getRun(projectKey, run.runId)
   if (
@@ -86,23 +101,21 @@ export async function launchStageWorkerForRun(
   }
   const unresolved = open?.intent
   // a check never reuses the author's unanswered launch, or the reverse.
-  let intent =
+  let intent: StageLaunchIntent | undefined =
     unresolved?.request.role === input.role && unresolved.request.memberKey === input.memberKey
       ? unresolved
       : undefined
+  let attempt: WorkerAttempt | undefined
   if (!intent) {
-    const prepared = await prepareStageLaunch(
-      deps,
-      projectKey,
-      run,
-      stage,
-      input,
-      fetched.snapshot.members
-    )
+    if (!member) {
+      throw new Error('member_not_in_scope')
+    }
+    const prepared = await prepareStageLaunch(deps, projectKey, run, stage, input, member)
     if ('decisionId' in prepared) {
       return { status: 'decision-filed', decisionId: prepared.decisionId }
     }
-    intent = prepared
+    intent = prepared.intent
+    attempt = { ...prepared.attempt, checkpoint }
   }
 
   const { operationId } = intent.request
@@ -115,6 +128,11 @@ export async function launchStageWorkerForRun(
   const decision = decideStageLaunch(stored, intent.identity)
   if (decision !== 'execute') {
     throw new Error(`stage_launch_held:${decision}`)
+  }
+  if (attempt) {
+    // saved with the launch, so sending it again is still the same attempt.
+    const attemptKey = deps.runs.replay.recordAttempt(run, stage, attempt, deps.nowIso())
+    intent = { ...intent, attemptKey }
   }
   const mayHaveStarted = stored?.status === 'executing' || stored?.status === 'unknown'
   deps.runs.beginEffect(projectKey, operationId, STAGE_LAUNCH, intent)
@@ -150,6 +168,16 @@ export async function launchStageWorkerForRun(
     if (answered) {
       return answered
     }
+    if (!mayHaveStarted && intent.attemptKey) {
+      deps.runs.replay.recordRefusedLaunch(
+        run,
+        stage,
+        intent.request,
+        intent.attemptKey,
+        started.code,
+        deps.nowIso()
+      )
+    }
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
   return bindStageSession(deps, projectKey, run.runId, stage, intent, started)
@@ -180,30 +208,20 @@ async function prepareStageLaunch(
   run: PipelineRunRecord,
   stage: PipelineStage,
   input: StageLaunchInput,
-  members: ScopeSnapshot['members']
-): Promise<StageLaunchIntent | { decisionId: string }> {
+  member: ScopeMember
+): Promise<
+  { intent: StageLaunchIntent; attempt: Omit<WorkerAttempt, 'checkpoint'> } | { decisionId: string }
+> {
   const stageState = run.stages[stage.id]!
-  const member = members.find((m) => m.memberKey === input.memberKey)
-  if (!member) {
-    throw new Error('member_not_in_scope')
-  }
-
-  const roundCast =
-    stage.rounds?.mode === 'check-then-fix'
-      ? input.role === 'fix'
-        ? stage.rounds.fix.cast
-        : stage.rounds.check.cast
-      : stage.rounds?.mode === 'single-agent'
-        ? stage.rounds.agent.cast
-        : stage.cast
-  const stageSkill =
-    stage.rounds?.mode === 'check-then-fix'
-      ? input.role === 'fix'
-        ? stage.rounds.fix.skill
-        : stage.rounds.check.skill
-      : stage.rounds?.mode === 'single-agent'
-        ? stage.rounds.agent.skill
-        : stage.skill
+  const {
+    cast: roundCast,
+    skill: stageSkill,
+    continueSession
+  } = stage.rounds?.mode === 'check-then-fix'
+    ? stage.rounds[input.role === 'fix' ? 'fix' : 'check']
+    : stage.rounds?.mode === 'single-agent'
+      ? stage.rounds.agent
+      : stage
 
   const cast = resolveStageCast({
     cast: roundCast,
@@ -275,7 +293,7 @@ async function prepareStageLaunch(
     throw new Error(`worker_start_refused:invalid_request: ${reason}`)
   }
   const request = parsed.data
-  return {
+  const intent: StageLaunchIntent = {
     v: 1,
     identity: stageLaunchIdentity(request, {
       workspaceId: member.workspaceId,
@@ -291,6 +309,20 @@ async function prepareStageLaunch(
     castReason: cast.reason,
     relaunchOf: input.relaunchOf ?? null,
     request
+  }
+  return {
+    intent,
+    attempt: {
+      operationId: request.operationId,
+      member,
+      role: input.role,
+      cast,
+      skill: request.skill ?? null,
+      prompt: request.prompt,
+      continueRequested: continueSession ?? stage.continueSession,
+      relaunchOf: intent.relaunchOf,
+      resources: input.resources ?? []
+    }
   }
 }
 
@@ -347,7 +379,8 @@ function bindStageSession(
       startedAt: started.startedAt,
       endedAt: null,
       outcome: 'running',
-      launchOperationId: operationId
+      launchOperationId: operationId,
+      attemptKey: intent.attemptKey
     })
     if (role === 'work' || role === 'fix') {
       if (!fresh.authorSessionIds.includes(sessionId)) {
@@ -363,7 +396,7 @@ function bindStageSession(
     fresh.revision += 1
     fresh.updatedAt = deps.nowIso()
     try {
-      deps.runs.commitRun(fresh, expectedRevision, settlement('bound'))
+      deps.runs.commitRun(fresh, expectedRevision, { settle: settlement('bound') })
       return { status: 'started', sessionId }
     } catch (error) {
       if (tries >= 3 || !(error instanceof Error) || error.message !== 'stale_run_revision') {

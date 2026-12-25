@@ -22,10 +22,11 @@ vi.mock('../git/worktree-shared-directories', () => ({
 
 import { materializeRuntimeLocalWorktree } from './runtime-local-worktree-materialization'
 import { createWorktreeCreateTimingRecorder } from '../worktree-create-timing'
+import type { Worktree } from '../../shared/worktree/types'
 import type { HostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 
 describe('materializeRuntimeLocalWorktree', () => {
-  it('records lineage immediately after metadata and before filesystem setup', async () => {
+  it('records tags with the metadata, then lineage, before filesystem setup', async () => {
     const order: string[] = []
     mocks.createWorktreeLinkedPaths.mockImplementationOnce(async () => {
       order.push('filesystem')
@@ -33,6 +34,7 @@ describe('materializeRuntimeLocalWorktree', () => {
     })
     const store = {
       getProjectHostSetups: () => [],
+      assignWorktreeTags: vi.fn(() => ['Urgent']),
       setWorktreeMeta: vi.fn((_target: HostWorktreeTarget, updates) => ({
         ...updates,
         hostId: 'local'
@@ -41,7 +43,7 @@ describe('materializeRuntimeLocalWorktree', () => {
 
     await expect(
       materializeRuntimeLocalWorktree({
-        request: {},
+        request: { tags: ['urgent'] },
         repo: {
           id: 'repo-1',
           path: '/repo',
@@ -66,7 +68,8 @@ describe('materializeRuntimeLocalWorktree', () => {
         branchName: 'feature/app',
         effectiveRequestedName: 'app',
         effectiveSanitizedName: 'app',
-        onMetadataPersisted: () => {
+        onMetadataPersisted: (worktree: Worktree) => {
+          expect(worktree.tags).toEqual(['Urgent'])
           order.push('metadata')
           return null
         },
@@ -75,5 +78,9 @@ describe('materializeRuntimeLocalWorktree', () => {
     ).rejects.toThrow('link failed')
 
     expect(order).toEqual(['metadata', 'filesystem'])
+    expect(store.setWorktreeMeta).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ tags: ['Urgent'] })
+    )
   })
 })

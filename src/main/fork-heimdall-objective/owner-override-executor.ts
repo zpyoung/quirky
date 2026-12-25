@@ -24,6 +24,8 @@ import {
   type IntegratorReport,
   type ReviewerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
+import { applyRevisionAmendmentPatch } from '../../shared/fork-heimdall-objective/revision-amendment'
 import {
   findObjectiveDispatchAttempt,
   findObjectiveWorkerEvidence,
@@ -38,6 +40,7 @@ import {
 import { validateObjectiveWorkspaceChanges } from './observed-workspace-changes'
 import { readObjectiveRoleReport } from './report-ingestion'
 import type { ObjectiveStore } from './objective-store'
+import { readDeclaredRequirementMappings, trackedRequirements } from './requirement-mapping-report'
 
 function invalid(reason: string): ActionOutcome {
   return { effect: 'not-landed', reason }
@@ -280,16 +283,48 @@ export async function amendOwnerPlan(args: {
   context: ExecuteContext<ObjectiveWorld>
   objectiveStore: ObjectiveStore
 }): Promise<ActionOutcome> {
+  const { watcherId } = args.binding.enrollment
+  const { contract } = args.binding
+  const approved = trackedRequirements(args.objectiveStore, watcherId, contract)
+  if (args.action.requirements !== undefined && !approved) {
+    return invalid('amend-plan-requirements-not-tracked')
+  }
+  let requirementMappings: RequirementMapping[] | undefined
+  if (args.action.requirements !== undefined) {
+    const amended = applyRevisionAmendmentPatch(
+      args.objectiveStore.getPlan(args.action.revisionId) ?? [],
+      args.action.patch
+    )
+    if (!amended.ok) {
+      return invalid(`amend-plan-${amended.reason}`)
+    }
+    try {
+      requirementMappings = readDeclaredRequirementMappings({
+        objectiveStore: args.objectiveStore,
+        watcherId,
+        mapping: args.action.requirements,
+        plan: amended.plan
+      })
+    } catch (error) {
+      return invalid(error instanceof Error ? error.message : 'amend-plan-requirements-invalid')
+    }
+  }
   await args.context.lease.assertHeld()
   const result = args.objectiveStore.amendRevision({
-    watcherId: args.binding.enrollment.watcherId,
+    watcherId,
     revisionId: args.action.revisionId,
     patch: args.action.patch,
     amendedAtMs: Date.now(),
-    inFlightTaskKeys: [...objectiveInFlightTaskKeys(args.context.ledger, args.action.revisionId)]
+    inFlightTaskKeys: [...objectiveInFlightTaskKeys(args.context.ledger, args.action.revisionId)],
+    keepRequirementCoverage: contract.requirements?.mode === 'enforced',
+    ...(requirementMappings === undefined ? {} : { requirementMappings })
   })
   if (!result.ok) {
-    return invalid(`amend-plan-${result.reason}`)
+    return invalid(
+      result.reason === 'drops-requirement-coverage'
+        ? `amend-plan-drops-requirement-coverage: ${result.detail}`
+        : `amend-plan-${result.reason}`
+    )
   }
   return {
     effect: 'landed',

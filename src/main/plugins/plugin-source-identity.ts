@@ -107,6 +107,7 @@ export function authorizeSource(
                 avatarRead: plugin.manifest.contributes.avatarReadActions,
                 avatarCreate: plugin.manifest.contributes.avatarCreateActions,
                 avatarStatus: plugin.manifest.contributes.avatarStatusActions,
+                avatarPreview: plugin.manifest.contributes.avatarPreviewActions,
                 bot: plugin.manifest.contributes.botActions
               }
             ]

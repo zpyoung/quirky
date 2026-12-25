@@ -105,7 +105,9 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
     if (!registered) {
       return false
     }
-    if (agentBrowserBridgeRef && previousWcId !== null && previousWcId !== args.webContentsId) {
+    if (previousWcId === null) {
+      agentBrowserBridgeRef?.onGuestRebuilt(args.browserPageId, args.webContentsId)
+    } else if (agentBrowserBridgeRef && previousWcId !== args.webContentsId) {
       agentBrowserBridgeRef.onProcessSwap(args.browserPageId, args.webContentsId, previousWcId)
     }
     resolveTabRegistrationWaiters(args.browserPageId, args.worktreeId)

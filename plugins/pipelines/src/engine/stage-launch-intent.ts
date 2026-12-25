@@ -42,6 +42,8 @@ const stageLaunchIntent = z.object({
   family: modelFamilySchema,
   castReason: z.string(),
   relaunchOf: z.string().nullable(),
+  /** Its replay record; the sent request doesn't carry it. */
+  attemptKey: z.string().optional(),
   request: scopeStartWorkerParams.omit({ leaseId: true, token: true })
 })
 
