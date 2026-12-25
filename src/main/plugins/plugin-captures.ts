@@ -23,7 +23,11 @@ import {
   type ChatPart
 } from '../../shared/plugins/capture-draft'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import {
+  holdsProjectGrant,
+  type ProjectGrantsSource,
+  type ProjectIdentities
+} from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
 import type { SealedHandles } from './sealed-handle'
 
@@ -166,7 +170,10 @@ export class PluginCaptures {
   ): Promise<{ captureId: string }> {
     this.requirePort()
     const { projectKey, title, record } = panelCaptureOffer.parse(input)
-    if (!reviewsRecordsOf(plugin, provider) || !provider.projectScopes?.includes(projectKey)) {
+    if (
+      !reviewsRecordsOf(plugin, provider) ||
+      !holdsProjectGrant(provider, projectKey, this.deps.projectGrants)
+    ) {
       throw new Error('scope_denied')
     }
     await this.access.workspaceIds(plugin, projectKey, unchecked)

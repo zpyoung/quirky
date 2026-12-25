@@ -334,6 +334,12 @@ it('takes a record only when both plugins declare the route and may use the proj
       source: { kind: 'record', pluginKey: 'lab.tracker', type: 'issue', id: 'QRK-1' }
     }
   })
+  // The running provider still holds the grant that its owner has withdrawn.
+  grants['lab.tracker'] = [FOLDER]
+  await expect(captures.offerRecord(library, tracker(['lab.library']), offer)).rejects.toThrow(
+    'scope_denied'
+  )
+  grants['lab.tracker'] = [PROJECT]
   grants['lab.library'] = [FOLDER]
   await expect(captures.offerRecord(library, tracker(['lab.library']), offer)).rejects.toThrow(
     'scope_denied'
