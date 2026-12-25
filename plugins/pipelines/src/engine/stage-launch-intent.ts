@@ -39,6 +39,8 @@ const stageLaunchIntent = z.object({
   stageId: z.string(),
   attempts: z.number(),
   round: z.number(),
+  /** Set when this agent changes work already judged in `round`, so binding it starts the next one. */
+  opensRound: z.boolean().optional(),
   family: modelFamilySchema,
   castReason: z.string(),
   relaunchOf: z.string().nullable(),
@@ -48,6 +50,11 @@ const stageLaunchIntent = z.object({
 })
 
 export type StageLaunchIntent = z.infer<typeof stageLaunchIntent>
+
+/** The round this launch's agent works in. */
+export function launchRound(intent: Pick<StageLaunchIntent, 'round' | 'opensRound'>): number {
+  return intent.round + (intent.opensRound ? 1 : 0)
+}
 
 const launchPosition = z.object({
   attempts: z.number(),

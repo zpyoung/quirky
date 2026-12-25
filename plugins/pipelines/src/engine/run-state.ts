@@ -177,6 +177,10 @@ export type StageDecisionRecord = {
   /** The answer was refused because the work had changed; it covers nothing. */
   notApplied?: boolean
   settledAt?: string
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -240,8 +244,6 @@ export type StageRunState = {
   handoffNote: string | null
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
-  /** Set when an answer sends a one-off stage back: sessions before `from` no longer work it. */
-  rework?: { from: number; note: string }
   applicability?: Record<string, StageApplicability>
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
@@ -288,10 +290,6 @@ export type PipelineRunRecord = {
   updatedAt: string
   finishedAt: string | null
   archivedAt: string | null
-}
-
-export function currentStageSessions(state: StageRunState): StageSessionBinding[] {
-  return state.sessions.slice(state.rework?.from ?? 0)
 }
 
 /** Why the stages before the one a run started at were skipped. */

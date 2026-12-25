@@ -209,6 +209,40 @@ describe('createGitHubSlice.fetchPRComments', () => {
     await expect(Promise.all([first, forced])).resolves.toEqual([comments, comments])
   })
 
+  it('rejects a failed read, hands over the expired entry, and reads again next time', async () => {
+    const store = createTestStore()
+    const cacheKey = 'repo-1::pr-comments::acme/widgets::12'
+    const comment = (body: string): PRComment => ({
+      id: 1,
+      author: 'octocat',
+      authorAvatarUrl: '',
+      body,
+      createdAt: '2026-08-23T00:00:00Z',
+      url: ''
+    })
+    const expired = { data: [comment('loaded earlier')], fetchedAt: 1 }
+    store.setState({ commentsCache: { [cacheKey]: expired } })
+    const onStaleCache = vi.fn()
+    const options = {
+      repoId: 'repo-1',
+      prRepo: { owner: 'Acme', repo: 'Widgets' },
+      onStaleCache
+    }
+    mockApi.gh.prComments
+      .mockRejectedValueOnce(new Error('error connecting to api.github.com'))
+      .mockResolvedValueOnce([comment('after reconnect')])
+
+    await expect(store.getState().fetchPRComments('/repo', 12, options)).rejects.toThrow(
+      'error connecting to api.github.com'
+    )
+    expect(onStaleCache).toHaveBeenCalledExactlyOnceWith(expired.data)
+    expect(store.getState().commentsCache[cacheKey]).toBe(expired)
+
+    await expect(store.getState().fetchPRComments('/repo', 12, options)).resolves.toEqual([
+      comment('after reconnect')
+    ])
+  })
+
   it('bounds PR comment cache entries across many repos', async () => {
     vi.useFakeTimers()
 

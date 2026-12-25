@@ -202,7 +202,7 @@ it('keeps the workspace held while a first stop is unanswered on a host that ans
   expect(held(host)).toEqual({ status: 'active', agentsUnstopped: 1 })
 })
 
-it('keeps the workspace held for an agent recorded while another was being stopped', async () => {
+it('also stops an agent recorded while another was being stopped', async () => {
   const host = await startedOneOff()
   const stop = host.boundaries.hold(`${STOP} requested`)
   const stopping = stopRun(host)
@@ -222,7 +222,7 @@ it('keeps the workspace held for an agent recorded while another was being stopp
   stop.release()
   await stopping
 
-  expect(held(host)).toEqual({ status: 'active', agentsUnstopped: 1 })
+  expect(held(host)).toEqual({ status: 'archived', agentsUnstopped: 0 })
 })
 
 it.each([

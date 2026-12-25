@@ -3,8 +3,13 @@ import { z } from 'zod'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
+  advanceStage,
+  answerOnlyDecision,
+  boundLaunch,
   createPipeline,
+  gatedOneOff,
   LOCAL_FOLDER,
+  LOCAL_WORKTREE,
   onlyRun,
   runBackgroundWork,
   startOneOff,
@@ -267,4 +272,45 @@ it('binds the running session when its evidence arrives after the lease hour', a
     outcome: 'lease renewed, late evidence binds the same session',
     counters
   })
+})
+
+it('gives rejected work to one new agent in the next round after losing its launch answer', async () => {
+  const host = await openHost()
+  const { projectKey, caller } = LOCAL_WORKTREE
+  const { runId } = await gatedOneOff(host, LOCAL_WORKTREE, 'feature')
+  const stage = () => onlyRun(host, projectKey).stages['tech-spec']!
+  const handOver = () => advanceStage(host, LOCAL_WORKTREE, runId, 'tech-spec')
+  await answerOnlyDecision(host, projectKey, 'approve')
+  await runBackgroundWork(host)
+  await handOver()
+  await runBackgroundWork(host)
+  const judgedRound = stage().round
+  await host.invoke(
+    'pipelines',
+    'tools.dispatch',
+    {
+      method: 'call',
+      projectKey,
+      name: 'stage_verdict',
+      input: {
+        runId,
+        stageId: 'tech-spec',
+        launch: boundLaunch(host, projectKey, runId, 'tech-spec'),
+        status: 'fail',
+        summary: 'tech.md names no file.'
+      }
+    },
+    caller
+  )
+  await handOver()
+  const lost = host.boundaries.arm('quirky.workstreams sessions.launch answered', 'reply')
+  await runBackgroundWork(host)
+  await lost
+  await runBackgroundWork(host)
+
+  expect(stage()).toMatchObject({
+    round: judgedRound + 1,
+    sessions: [{ role: 'work' }, { role: 'check' }, { role: 'work' }]
+  })
+  expect(countWork(host, projectKey)).toMatchObject({ sessionsStarted: 4, launchRequests: 4 })
 })

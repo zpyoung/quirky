@@ -1,13 +1,25 @@
-import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelShown,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { changeResults, changeSection } from './change-view.js'
 import { consultationSection, domainSection, proposalSections, ruleSection } from './domain-view.js'
 import { el } from './element.js'
-import { panelMessages } from './locales.js'
 import { pilotSection } from './pilot-view.js'
+import catalogs from './translations.json'
 
 const FOLLOW_MS = 30_000
 
-const { t, label, language } = panelMessages(navigator.language)
+const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
+/** The words for a code, or the code itself when a newer worker sends one this panel lacks. */
+const label = (group, name) => {
+  const key = `${group}.${name}`
+  const text = t(key)
+  return text === key ? name : text
+}
 const main = document.querySelector('main')
 const scope = document.getElementById('project-scope')
 const refresh = document.getElementById('refresh-btn')

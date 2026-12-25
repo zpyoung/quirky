@@ -249,10 +249,12 @@ it.each(['approve', 'send-back'])(
     await approve()
     await handOver(host, target)
     const card = newestCard(host, projectKey)
+    // a Send back without a comment leaves the stage to its own agent, so it would start nobody.
+    const comment = option === 'send-back' ? 'Also fix the title.' : undefined
 
     const both = await Promise.allSettled([
-      host.answer(card, option, 'phone'),
-      host.answer(card, option, 'desktop')
+      host.answer(card, option, 'phone', comment),
+      host.answer(card, option, 'desktop', comment)
     ])
     expect(both.map((answer) => answer.status).sort()).toEqual(['fulfilled', 'rejected'])
     host.restart()
@@ -286,7 +288,9 @@ it.each(['desktop', 'phone'] as const)(
     await runBackgroundWork(host)
 
     expect(rolesOf(host, target)).toEqual(['work', 'work'])
-    expect(lastPrompt(host)).toContain('The owner wrote: Also fix the title.')
+    expect(lastPrompt(host)).toContain(
+      "The owner's latest answer about this stage:\nAlso fix the title."
+    )
     expect(openSessions(host)).toHaveLength(1)
     await handOver(host, target)
     await answerCard(host, target)
@@ -323,7 +327,7 @@ it.each([
   { rounds: false, roles: ['work', 'check', 'work', 'check'] },
   { rounds: true, roles: ['check', 'fix', 'check'] }
 ])(
-  'asks the owner when a review fails, then fixes and reviews again (rounds: $rounds)',
+  'fixes and reviews again without asking the owner when a review fails (rounds: $rounds)',
   async ({ rounds, roles }) => {
     const target = LOCAL_WORKTREE
     const { projectKey } = target
@@ -335,13 +339,8 @@ it.each([
     }
     await recordVerdict(host, target, 'fail', FINDING)
     await handOver(host, target)
-    expect(host.ledger.snapshot()).toHaveLength(1)
-    expect(onlyWorkstream(host, projectKey).decisions.at(-1)!.question).toContain(
-      `The reviewer failed this stage: ${FINDING}`
-    )
-
-    await host.answer(newestCard(host, projectKey), 'keep-trying')
     await runBackgroundWork(host)
+    expect(host.ledger.snapshot()).toHaveLength(0)
     expect(lastPrompt(host)).toContain(FINDING)
     await handOver(host, target)
     await runBackgroundWork(host)

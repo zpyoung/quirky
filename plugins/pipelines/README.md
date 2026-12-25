@@ -81,9 +81,10 @@ A one-off agent passes the `launch` ID from its brief to `stage_advance` and `st
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
 
-A one-off has no coordinator, so an answer that reopens a stage an agent already worked (**Send back**, **Keep trying**,
-**Retry check** or another round) starts a new agent with your words and the last failure. A failed review asks you at
-once: **Keep trying** starts the author, or the fixer in a `check-then-fix` stage, then a new reviewer.
+A one-off has no coordinator, so Quirky starts the next agent itself. A failed review starts the author, or the fixer
+in a `check-then-fix` stage, with the findings, then a new reviewer; you are asked once the stage runs out of attempts.
+**Send back** with a comment, **Keep trying**, **Retry check** and another round also start a new agent. **Send back**
+without a comment leaves the stage with its own agent, unless a reviewer has already replaced it.
 
 ## Who Answers Next
 

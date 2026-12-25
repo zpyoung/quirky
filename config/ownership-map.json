@@ -134,7 +134,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "250c65e6953f0baf8664d4ca45eed4de4289d14253a37a751fe107fd460d1c20"
+            "digest": "3e8e5887b3782266a28e950eb4d77b2ebee6ee7112bece9ea047ed01754dbe0a"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -204,7 +204,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "4cec56df5f481330df732f9cacb818a3285bd89993c904a3a99e66f4b0acf866"
+            "digest": "4e66b06252885e60aa803d862cd976bef14c73f8312ec57b55e3141f3a051d37"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -288,7 +288,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "27860823b6621e4a0caff68c79ca889b75afe8aa993553a949194fe97c490a44"
+            "digest": "527f8a1ba6be669ac9f081df89a70e214c11a1fd238884f376e9d1babc705c35"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",

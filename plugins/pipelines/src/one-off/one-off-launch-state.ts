@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { LaunchState } from '../contracts/pipelines-exports-v2'
-import { currentStageSessions, type PipelineRunRecord } from '../engine/run-state'
+import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import { STAGE_LAUNCH, unresolvedStageLaunch } from '../engine/stage-launch-intent'
 import { oneOffStageAgentRole } from './one-off-stage-launch'
@@ -88,11 +88,12 @@ export function checkStageLaunch(
     return 'unconfirmed'
   }
   const state = run.stages[stageId]
-  const sessions = state ? currentStageSessions(state) : []
+  const sessions = state?.sessions ?? []
   const reviewed = run.definition.stages.find((s) => s.id === stageId)?.gate.kind === 'reviewer'
   // a review stage has two agents that hand it over: the author and then the reviewer.
-  const current = reviewed
-    ? [sessions.findLast((s) => s.role !== 'check'), sessions.findLast((s) => s.role === 'check')]
-    : [sessions.at(-1)]
+  const author = sessions.findLastIndex((s) => s.role !== 'check')
+  // a review from before the author's latest launch was about work that has since been replaced.
+  const reviewer = sessions.slice(author + 1).findLast((s) => s.role === 'check')
+  const current = reviewed ? [sessions[author], reviewer] : [sessions.at(-1)]
   return launch && current.some((s) => s?.launchOperationId === launch) ? 'accepted' : 'stale'
 }

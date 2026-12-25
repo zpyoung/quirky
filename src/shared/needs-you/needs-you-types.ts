@@ -54,6 +54,9 @@ export type NeedsYouStreamFrame =
 export const CHAT_PROMPT_APPROVAL_SOURCE_KIND = 'chat-approval'
 export const CHAT_PROMPT_QUESTION_SOURCE_KIND = 'chat-question'
 
+/** A chat agent's finished turn that ends on a question in prose, answered by your next message. */
+export const CHAT_PROSE_QUESTION_SOURCE_KIND = 'chat-prose-question'
+
 /** A terminal question with host-stamped choices and a guarded answer channel. */
 export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
 

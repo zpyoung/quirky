@@ -6,6 +6,7 @@ import {
   scopeReleaseParams,
   scopeReleaseResult,
   type ScopeAcquireResult,
+  type ScopeReleaseRequest,
   type ScopeReleaseResult
 } from '../contracts/scope-v1'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
@@ -75,15 +76,14 @@ export async function renewHostLease(
     maxConcurrentWorkers: ws.workerCap,
     ttlMs: LEASE_TTL_MS
   })
-  if (updated.status === 'updated') {
-    return { ok: true }
-  }
-  if (updated.code !== 'not_found') {
-    return { ok: false, reason: updated.reason }
-  }
-  const acquired = await acquireHostLease(executionLeases, ws, lease)
-  if (acquired.status !== 'acquired') {
-    return { ok: false, reason: acquired.reason }
+  if (updated.status === 'refused') {
+    if (updated.code !== 'not_found') {
+      return { ok: false, reason: updated.reason }
+    }
+    const acquired = await acquireHostLease(executionLeases, ws, lease)
+    if (acquired.status !== 'acquired') {
+      return { ok: false, reason: acquired.reason }
+    }
   }
   // a run stopped meanwhile already released the host lease, so this one would outlive it.
   if (db.getLease(lease.leaseId)?.releasedAt !== null) {
@@ -263,6 +263,53 @@ export async function acquireScopeLease(
   return result
 }
 
+/** The one-off scope a lease still owns, or null once it closed or a newer run took it over. */
+function heldRestrictedScope(db: WorkstreamsDb, lease: ScopeLeaseRecord): WorkstreamRecord | null {
+  const ws = lease.restricted ? db.getWorkstream(lease.projectKey, lease.scopeId) : null
+  return ws &&
+    ws.status !== 'archived' &&
+    ws.lifecycleEpoch === lease.lifecycleEpoch &&
+    !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
+    ? ws
+    : null
+}
+
+/** Saves the release and archives the one-off scope it held. Runs inside the caller's transaction. */
+function closeReleasedLease(
+  db: WorkstreamsDb,
+  lease: ScopeLeaseRecord,
+  outcome: ScopeReleaseRequest['outcome'],
+  now: number
+): void {
+  const ws = heldRestrictedScope(db, lease)
+  lease.releasedAt = now
+  db.saveLease(lease)
+  if (!ws) {
+    return
+  }
+  const prevRev = ws.revision
+  db.releaseAllClaimsForWorkstream(ws.id)
+  ws.status = 'archived'
+  ws.archivedAt = now
+  ws.revision += 1
+  ws.updatedAt = now
+  db.updateWorkstreamCas(ws, prevRev)
+  db.appendScopeEvent(
+    lease.projectKey,
+    ws.id,
+    {
+      eventId: `ev_${randomUUID().slice(0, 10)}`,
+      scopeId: ws.id,
+      lifecycleEpoch: ws.lifecycleEpoch,
+      membershipRevision: ws.membershipRevision,
+      at: new Date(now).toISOString(),
+      kind: 'scope.closed',
+      reason: `restricted_scope_${outcome}`
+    },
+    now
+  )
+}
+
 export async function releaseScopeLease(
   db: WorkstreamsDb,
   { sessions, executionLeases }: ScopeProviderPorts,
@@ -292,37 +339,26 @@ export async function releaseScopeLease(
     })
   }
   if (lease.releasedAt !== null) {
+    await executionLeases?.release({ projectKey, leaseId: lease.leaseId })
     return answer('already_released')
   }
-  /** The one-off this release ends, unless it was reopened or a newer lease has it. */
-  const endedScope = () => {
-    const ws = lease.restricted ? db.getWorkstream(projectKey, lease.scopeId) : null
-    return ws &&
-      ws.status !== 'archived' &&
-      ws.lifecycleEpoch === lease.lifecycleEpoch &&
-      !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
-      ? ws
-      : null
-  }
-  const stopsAgents = params.outcome === 'stopped' || params.outcome === 'worktree-removed'
+  // a finished run's last agent may be the caller handing its stage over, so it is left running.
+  const stopsAgents = params.outcome !== 'finished'
   // a removed workspace leaves its claim nothing to protect, so a failed stop is owed instead.
-  const waitsForStop = params.outcome === 'stopped'
+  const waitsForStop = params.outcome !== 'worktree-removed'
   const stillRunning = () => {
-    const ws = stopsAgents && sessions ? endedScope() : null
+    const ws = stopsAgents && sessions ? heldRestrictedScope(db, lease) : null
     return ws ? liveWorkerIds(ws) : []
   }
-  const unconfirmed = () =>
-    scopeReleaseResult.parse({
-      status: 'refused',
-      operationId: params.operationId,
-      code: 'peer_unreachable',
-      reason: 'Quirky could not confirm the agent stopped, so the workspace is still held.'
-    })
-  const live = stillRunning()
-  if (sessions && live.length > 0) {
+  const asked = new Set<string>()
+  const notAsked = () => stillRunning().filter((sessionId) => !asked.has(sessionId))
+  // repeated because a start already under way can add an agent while another is being stopped.
+  for (let live = notAsked(); sessions && live.length > 0; live = notAsked()) {
+    renewScopeLease(db, lease.leaseId, nowMs())
     const stopped = new Set<string>()
     await Promise.all(
       live.map(async (sessionId) => {
+        asked.add(sessionId)
         const operationId = `scope-release-stop:${sessionId}`.slice(0, 128)
         if (await stopWorkerSession(sessions, projectKey, sessionId, operationId)) {
           stopped.add(sessionId)
@@ -332,50 +368,29 @@ export async function releaseScopeLease(
     if (stopped.size > 0) {
       markWorkersStopped(db, projectKey, lease.scopeId, stopped, nowMs())
     }
-    if (waitsForStop && stopped.size < live.length) {
-      return unconfirmed()
-    }
-  }
-  if (executionLeases) {
-    await executionLeases.release({ projectKey, leaseId: lease.leaseId })
   }
   const now = nowMs()
   const closed = db.transaction(() => {
     // read again: an agent may have been recorded while the others were stopping.
-    const late = stillRunning()
-    if (waitsForStop && late.length > 0) {
+    const left = stillRunning()
+    if (waitsForStop && left.length > 0) {
       return false
     }
-    for (const sessionId of late) {
+    for (const sessionId of left) {
       oweWorkerStop(db, projectKey, sessionId, now)
     }
-    const ws = endedScope()
-    lease.releasedAt = now
-    db.saveLease(lease)
-    if (ws) {
-      const prevRev = ws.revision
-      db.releaseAllClaimsForWorkstream(ws.id)
-      ws.status = 'archived'
-      ws.archivedAt = now
-      ws.revision += 1
-      ws.updatedAt = now
-      db.updateWorkstreamCas(ws, prevRev)
-      db.appendScopeEvent(
-        projectKey,
-        ws.id,
-        {
-          eventId: `ev_${randomUUID().slice(0, 10)}`,
-          scopeId: ws.id,
-          lifecycleEpoch: ws.lifecycleEpoch,
-          membershipRevision: ws.membershipRevision,
-          at: new Date(now).toISOString(),
-          kind: 'scope.closed',
-          reason: `restricted_scope_${params.outcome}`
-        },
-        now
-      )
-    }
+    closeReleasedLease(db, lease, params.outcome, now)
     return true
   })
-  return closed ? answer('released') : unconfirmed()
+  if (!closed) {
+    return scopeReleaseResult.parse({
+      status: 'refused',
+      operationId: params.operationId,
+      code: 'peer_unreachable',
+      reason: 'Quirky could not confirm the agent stopped, so the workspace is still held.'
+    })
+  }
+  // after the release is saved, so a renewal cannot take the host lease again unnoticed.
+  await executionLeases?.release({ projectKey, leaseId: lease.leaseId })
+  return answer('released')
 }

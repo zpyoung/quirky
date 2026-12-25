@@ -36,6 +36,7 @@ export type SuppliedResource = Omit<ResourceInput, 'content'> & {
 export type WorkerAttempt = {
   operationId: string
   member: ScopeMember
+  round: number
   role: StageSessionRole
   cast: { agent: string; model: string | null; effort: string | null; family: string }
   skill: string | null
@@ -135,7 +136,7 @@ export class RunEvidence {
   recordRefusedLaunch(
     run: PipelineRunRecord,
     stage: PipelineStage,
-    member: Pick<ScopeMember, 'memberKey' | 'hostId'>,
+    member: Pick<ScopeMember, 'memberKey' | 'hostId'> & Pick<WorkerAttempt, 'round'>,
     key: string,
     reason: string,
     at: string
@@ -149,7 +150,7 @@ export class RunEvidence {
         stageId: stage.id,
         member: { key: member.memberKey, host: member.hostId },
         attempt: state.attempts + 1,
-        round: state.round,
+        round: member.round,
         attemptKey: key,
         outcome: 'refused',
         reason,
@@ -261,7 +262,7 @@ export class RunEvidence {
       stageId: stage.id,
       member: { key: member.memberKey, host: member.hostId },
       attempt: state.attempts + 1,
-      round: state.round,
+      round: worker.round,
       role: worker.role,
       parent: previous.at(-1)?.key ?? null,
       resetReason: resetReason(state, worker, previous),

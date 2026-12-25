@@ -5,6 +5,7 @@ import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
+import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 
 import type { ChecksPanelContextState } from './use-checks-panel-context-state'
@@ -92,7 +93,6 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           return
         }
         console.warn('Failed to fetch PR comments:', err)
-        setComments([])
         setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
       } finally {
         if (
@@ -169,10 +169,14 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.headSha
     )
     setCommentsLoading(true)
+    let staleComments: PRComment[] = []
     void fetchPRComments(repo.path, prNumber, {
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
-      prRepo: pr?.prRepo
+      prRepo: pr?.prRepo,
+      onStaleCache: (cached) => {
+        staleComments = cached
+      }
     }).then(
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
@@ -180,9 +184,11 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           setCommentsLoading(false)
         }
       },
-      () => {
+      (err) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
-          setComments([])
+          console.warn('Failed to fetch PR comments:', err)
+          setComments((loaded) => (loaded.length > 0 ? loaded : staleComments))
+          setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           setCommentsLoading(false)
         }
       }
@@ -202,6 +208,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     fetchPRComments,
     isCurrentAsyncResult,
     setComments,
+    setCommentsError,
     setCommentsLoading
   ])
 
