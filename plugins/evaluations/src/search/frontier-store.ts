@@ -54,7 +54,7 @@ const refuse = (code: string, subject: string): Refusal => ({
   reasons: [decisionReason(code, subject)]
 })
 
-/** Null when missing. A record that no longer matches its digest is never shown. */
+/** Null when missing. One that no longer matches its digest, or lacks a result, is never shown. */
 export function readFrontier(
   records: EvaluationRecords,
   projectKey: string,
@@ -64,14 +64,15 @@ export function readFrontier(
   if (document === null) {
     return null
   }
-  const stored = storedFrontierSchema.parse(document)
-  const record: FrontierRecord = {
-    ...stored,
-    entries: stored.entries.map((entry) =>
-      frontierEntrySchema.parse(records.document(projectKey, ENTRY_DOCUMENT, entry))
+  const stored = storedFrontierSchema.safeParse(document)
+  const entries = z
+    .array(frontierEntrySchema)
+    .safeParse(
+      stored.data?.entries.map((entry) => records.document(projectKey, ENTRY_DOCUMENT, entry))
     )
-  }
-  if (frontierDigest(record) !== digest) {
+  const record: FrontierRecord | null =
+    stored.success && entries.success ? { ...stored.data, entries: entries.data } : null
+  if (record === null || frontierDigest(record) !== digest) {
     throw new Error('frontier_changed_in_store')
   }
   return record

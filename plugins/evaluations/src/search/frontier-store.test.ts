@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
-import type { FrontierEntry, FrontierRecord } from './frontier-records'
+import { frontierEntryDigest, type FrontierEntry, type FrontierRecord } from './frontier-records'
 import {
   A,
   B,
@@ -145,19 +145,25 @@ it('changes no frontier when one of them can not be replaced', () => {
   expect(current(first.key).digest).toBe(first.digest)
 })
 
-it('lets a damaged frontier hold up neither a withdrawal nor other results', () => {
-  const damaged = publish()
-  const other = publish(specExample, 21, { id: 'frontier-2' })
-  db.db.prepare('DELETE FROM evaluation_documents WHERE digest = ?').run(damaged.digest)
-  expect(invalidateFrontiers(records, PROJECT, withdrawal)).toEqual([other.key])
-  expect(standingOf(current(other.key).record, B)).toBe('withdrawn')
-  const again = { rules, entries: specExample, baselineDigest: BASELINE }
-  expect(publishFrontier(records, PROJECT, again, 30)).toMatchObject({
-    ok: false,
-    reasons: [{ code: 'frontier_changed_in_store' }]
-  })
-  expect(() => loadFrontier(records, damaged.key)).toThrow('frontier_missing')
-})
+it.each([
+  ['its record', (record: string) => record, 'frontier_missing'],
+  ['one of its results', () => frontierEntryDigest(specExample[0]), 'frontier_changed_in_store']
+])(
+  'lets a frontier that lost %s hold up neither a withdrawal nor other results',
+  (_part, lost, code) => {
+    const damaged = publish()
+    const other = publish(specExample.slice(1), 21, { id: 'frontier-2' })
+    db.db.prepare('DELETE FROM evaluation_documents WHERE digest = ?').run(lost(damaged.digest))
+    expect(invalidateFrontiers(records, PROJECT, withdrawal)).toEqual([other.key])
+    expect(standingOf(current(other.key).record, B)).toBe('withdrawn')
+    const again = { rules, entries: specExample, baselineDigest: BASELINE }
+    expect(publishFrontier(records, PROJECT, again, 30)).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'frontier_changed_in_store' }]
+    })
+    expect(() => loadFrontier(records, damaged.key)).toThrow(code)
+  }
+)
 
 it('names one candidate for the record that was seen, and none for a replaced one', () => {
   const { key, digest: seen } = publish()
