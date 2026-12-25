@@ -248,6 +248,63 @@ it('pins, agrees to a suggestion, and unpins the revision on screen', async () =
   ])
 })
 
+it('offers no change to a goal that was replaced', async () => {
+  host(
+    inspection({
+      entries: [
+        entry('old', {
+          section: 'history',
+          scope: 'objective',
+          included: false,
+          reason: 'superseded'
+        })
+      ]
+    })
+  )
+  const sheet = await open()
+  const old = (await within(sheet).findByText('text of old')).closest('li')!
+  expect(old).toHaveTextContent('The goal changed')
+  expect(within(old).queryAllByRole('button')).toEqual([])
+})
+
+it('says which parts of a request it couldn’t tell apart, and that a resource is too large', async () => {
+  host(
+    inspection({
+      entries: [
+        entry('huge', {
+          author: 'resource',
+          scope: 'resource',
+          policy: 'required',
+          required: true,
+          included: false,
+          reason: 'too-large'
+        })
+      ],
+      budget: { ...inspection().budget, overflow: 'too-large' },
+      lastRequest: {
+        at: 1,
+        digest: null,
+        copies: 0,
+        stale: false,
+        windowTokens: null,
+        conversationTokens: null,
+        entries: [],
+        parts: { system: null, tools: null, conversation: 12, pinned: 0 },
+        tools: null,
+        projectFiles: []
+      }
+    })
+  )
+  const sheet = await open()
+  await waitFor(() =>
+    expect(sheet).toHaveTextContent('Instructions to the agentNot found in the request')
+  )
+  expect(sheet).toHaveTextContent('ToolsNot found in the request')
+  expect(sheet).toHaveTextContent('Conversationabout 12 tokens')
+  expect(sheet).toHaveTextContent('Too large to send, even though it’s required')
+  expect(sheet).toHaveTextContent('Your required pins are still sent.')
+})
+
 it('keeps the typed words when the host refuses them, and says why', async () => {
   const { answer } = host(inspection())
   answer.changed = { ok: false, reason: 'looks-like-credential' }

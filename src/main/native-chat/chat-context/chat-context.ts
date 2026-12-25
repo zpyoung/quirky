@@ -14,8 +14,12 @@ import {
 import { looksSecret } from '../../../shared/bots/bot-memory-lines'
 import { holdsSecretPattern } from '../../../shared/crash-report-redaction'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
-import { ChatContextRecords, type ChatContextScopeKeys } from './chat-context-records'
-import { effectiveContext, type EffectiveContext } from './effective-context'
+import {
+  ChatContextRecords,
+  type ChatContextPin,
+  type ChatContextScopeKeys
+} from './chat-context-records'
+import { effectiveContext, sentBytes, type EffectiveContext } from './effective-context'
 
 /** The resources that apply to a chat's work, decided elsewhere; Quirky ships no source yet. */
 export type ChatContextResources = (keys: ChatContextScopeKeys) => readonly ContextResource[]
@@ -24,6 +28,12 @@ type Room = { windowTokens: number | null; conversationTokens: number | null }
 
 const looksLikeCredential = (text: string): boolean =>
   holdsSecretPattern(text) || text.split('\n').some(looksSecret)
+
+/** A link needs no user name, and a token often stands there. */
+function namesAnAccount(link: string): boolean {
+  const { username, password } = new URL(link)
+  return username !== '' || password !== ''
+}
 
 export class ChatContext {
   private readonly records: ChatContextRecords
@@ -87,7 +97,7 @@ export class ChatContext {
     const text = change.kind === 'unpin' ? null : change.text
     const source = change.kind === 'pin' ? change.source : undefined
     const said = [text, source?.label, source?.url].filter((part) => typeof part === 'string')
-    if (said.some(looksLikeCredential)) {
+    if (said.some(looksLikeCredential) || (source?.url && namesAnAccount(source.url))) {
       return 'looks-like-credential'
     }
     if (text !== null && Buffer.byteLength(text) > CHAT_CONTEXT_LIMITS.textBytes) {
@@ -95,41 +105,44 @@ export class ChatContext {
     }
     const outcome = this.records.change((rows): ChatContextRefusal | 'done' => {
       if (change.kind === 'goal') {
-        rows.setGoal(keys.session, change.text === null ? null : { ...change, text: change.text })
+        rows.setGoal(keys.session, change)
         return 'done'
       }
       const pins = rows.pins(keys)
-      const known = pins.find(({ id }) => id === change.id)
       // Suggestions fill their own room, so an agent can't use up a person's.
-      const hasRoom = (scopeKey: string, added: string): boolean =>
+      const hasRoom = (added: ChatContextPin): boolean =>
         pins
           .filter(
-            (pin) => pin.scopeKey === scopeKey && pin.suggested === suggest && pin.id !== change.id
+            ({ scope, suggested, id }) =>
+              scope === added.scope && suggested === suggest && id !== added.id
           )
-          .reduce((bytes, pin) => bytes + Buffer.byteLength(pin.text), Buffer.byteLength(added)) <=
+          .reduce((bytes, pin) => bytes + sentBytes(pin), sentBytes(added)) <=
         CHAT_CONTEXT_LIMITS.scopeBytes
       if (change.kind === 'pin') {
-        const scopeKey = rows.keyOf(change.scope, keys)
-        if (known) {
+        if (rows.hasUsed(keys, change.id)) {
           return 'done'
         }
-        if (scopeKey === undefined) {
+        const goalId = change.scope === 'objective' ? rows.goal(keys.session)?.id : undefined
+        if (change.scope === 'objective' && goalId === undefined) {
           return 'no-goal'
         }
-        if (!hasRoom(scopeKey, change.text)) {
-          return 'scope-full'
-        }
-        const { kind: _kind, ...pin } = change
-        rows.addPin({
-          ...pin,
-          scopeKey,
+        const { kind: _kind, ...asked } = change
+        const pin: ChatContextPin = {
+          ...asked,
+          scopeKey: change.scope === 'workspace' ? keys.workspace : keys.session,
+          goalId,
           author: suggest ? 'agent' : 'user',
-          required: pin.required && !suggest,
+          required: change.required && !suggest,
           suggested: suggest,
           revision: 1
-        })
+        }
+        if (!hasRoom(pin)) {
+          return 'scope-full'
+        }
+        rows.addPin(pin)
         return 'done'
       }
+      const known = pins.find(({ id }) => id === change.id)
       if (!known) {
         return change.kind === 'unpin' ? 'done' : 'changed'
       }
@@ -138,7 +151,7 @@ export class ChatContext {
       }
       if (change.kind === 'unpin') {
         rows.removePin(known)
-      } else if (hasRoom(known.scopeKey, change.text)) {
+      } else if (hasRoom({ ...known, text: change.text, required: change.required })) {
         rows.revisePin(known, change.text, change.required)
       } else {
         return 'scope-full'

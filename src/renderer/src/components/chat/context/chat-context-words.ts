@@ -78,6 +78,11 @@ export function reasonWords(reason: ChatContextEntry['reason']): string {
         'components.chat.context.reasonOverBudget',
         'No room: unpin something, or make this required'
       )
+    case 'too-large':
+      return translate(
+        'components.chat.context.reasonTooLarge',
+        'Too large to send, even though it’s required'
+      )
     case 'duplicate':
       return translate(
         'components.chat.context.reasonDuplicate',
@@ -165,6 +170,13 @@ export function problemWords(problem: ChatContextProblem): string {
         'Quirky couldn’t reach this chat’s computer. Try again.'
       )
   }
+}
+
+/** A part of a request, or that it couldn't be told apart in this provider's format. */
+export function partWords(count: number | null): string {
+  return count === null
+    ? translate('components.chat.context.partNotFound', 'Not found in the request')
+    : tokenWords(count)
 }
 
 export function tokenWords(count: number): string {

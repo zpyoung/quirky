@@ -1,5 +1,5 @@
-// Pins and goals on the chat journal database. A goal stays as a superseded row when another takes
-// its place, so nothing can bring it back unnoticed.
+// Pins and goals on the chat journal database. A replaced goal and a removed pin each leave a row, so
+// a change that is repeated late can't bring one back.
 
 import type Database from '../../sqlite/sync-database'
 import {
@@ -23,12 +23,14 @@ CREATE TABLE IF NOT EXISTS journal_context_pins (
   required INTEGER NOT NULL,
   suggested INTEGER NOT NULL,
   revision INTEGER NOT NULL,
+  goal_id TEXT,
+  removed INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (scope, scope_key, pin_id)
 );
 CREATE TABLE IF NOT EXISTS journal_context_goals (
   session_id TEXT NOT NULL,
   goal_id TEXT NOT NULL,
-  text TEXT NOT NULL,
+  text TEXT,
   revision INTEGER NOT NULL,
   superseded INTEGER NOT NULL,
   PRIMARY KEY (session_id, goal_id)
@@ -37,7 +39,10 @@ CREATE TABLE IF NOT EXISTS journal_context_goals (
 
 export type ChatContextPin = {
   scope: ChatContextScope
+  /** The workspace, or the one chat that holds this copy. */
   scopeKey: string
+  /** The goal an objective pin lasts as long as. */
+  goalId?: string
   id: string
   section: ChatContextSection
   text: string
@@ -50,23 +55,8 @@ export type ChatContextPin = {
 }
 export type ChatContextGoal = { id: string; text: string; revision: number; superseded: boolean }
 
-/** The chat and workspace whose pins apply; `goalId` adds those of the chat's objective. */
+/** The chat and workspace whose pins apply. */
 export type ChatContextScopeKeys = { session: string; workspace: string }
-
-function scopeKey(
-  scope: ChatContextScope,
-  keys: ChatContextScopeKeys,
-  goalId: string | undefined
-): string | undefined {
-  switch (scope) {
-    case 'workspace':
-      return keys.workspace
-    case 'objective':
-      return goalId
-    case 'chat':
-      return keys.session
-  }
-}
 
 export class ChatContextRecords {
   private prepared: Database.Database | null = null
@@ -102,7 +92,7 @@ export class ChatContextRecords {
     this.change((rows) => rows.carry(from, to))
   }
 
-  /** Drops a purged chat's rows, and the objective pins no chat can reach any more. */
+  /** Drops a purged chat's rows. */
   forget(sessionId: string): void {
     this.change((rows) => rows.forget(sessionId))
   }
@@ -116,7 +106,8 @@ class ChatContextRows {
   goals(sessionId: string): ChatContextGoal[] {
     return this.db
       .prepare(
-        'SELECT goal_id, text, revision, superseded FROM journal_context_goals WHERE session_id=? ORDER BY revision'
+        `SELECT goal_id, text, revision, superseded FROM journal_context_goals
+         WHERE session_id=? AND text IS NOT NULL ORDER BY revision`
       )
       .all(sessionId)
       .map((row) => ({
@@ -137,11 +128,12 @@ class ChatContextRows {
     return this.db
       .prepare(
         `SELECT * FROM journal_context_pins
-         WHERE (scope='workspace' AND scope_key=?) OR (scope='chat' AND scope_key=?)
-            OR (scope='objective' AND scope_key=?)
+         WHERE removed=0
+           AND ((scope='workspace' AND scope_key=?) OR (scope='chat' AND scope_key=?)
+             OR (scope='objective' AND scope_key=? AND goal_id=?))
          ORDER BY rowid`
       )
-      .all(keys.workspace, keys.session, goalId ?? '')
+      .all(keys.workspace, keys.session, keys.session, goalId ?? '')
       .flatMap((row) => {
         const scope = CHAT_CONTEXT_SCOPES.find((known) => known === row.scope)
         const section = CHAT_CONTEXT_SECTIONS.find((known) => known === row.section)
@@ -151,6 +143,7 @@ class ChatContextRows {
                 scope,
                 section,
                 scopeKey: String(row.scope_key),
+                ...(row.goal_id ? { goalId: String(row.goal_id) } : {}),
                 id: String(row.pin_id),
                 text: String(row.text),
                 author: row.author === 'agent' ? ('agent' as const) : ('user' as const),
@@ -164,16 +157,24 @@ class ChatContextRows {
       })
   }
 
-  keyOf(scope: ChatContextScope, keys: ChatContextScopeKeys): string | undefined {
-    return scopeKey(scope, keys, this.goal(keys.session)?.id)
+  /** Whether a pin of this id was ever made here, even one since removed or left behind by its goal. */
+  hasUsed({ session, workspace }: ChatContextScopeKeys, id: string): boolean {
+    return (
+      this.db
+        .prepare(
+          `SELECT 1 FROM journal_context_pins
+           WHERE pin_id=? AND scope_key=(CASE scope WHEN 'workspace' THEN ? ELSE ? END)`
+        )
+        .get(id, workspace, session) !== undefined
+    )
   }
 
   addPin(pin: ChatContextPin): void {
     this.db
       .prepare(
         `INSERT OR IGNORE INTO journal_context_pins
-         (scope, scope_key, pin_id, section, text, author, source, required, suggested, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (scope, scope_key, pin_id, section, text, author, source, required, suggested, revision, goal_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         pin.scope,
@@ -185,7 +186,8 @@ class ChatContextRows {
         pin.source ? JSON.stringify(pin.source) : null,
         pin.required ? 1 : 0,
         pin.suggested ? 1 : 0,
-        pin.revision
+        pin.revision,
+        pin.goalId ?? null
       )
   }
 
@@ -200,30 +202,39 @@ class ChatContextRows {
       .run(text, required ? 1 : 0, scope, key, id)
   }
 
+  /** Its id stays and its words don't. */
   removePin({ scope, scopeKey: key, id }: ChatContextPin): void {
     this.db
-      .prepare('DELETE FROM journal_context_pins WHERE scope=? AND scope_key=? AND pin_id=?')
+      .prepare(
+        `UPDATE journal_context_pins SET removed=1, text='', source=NULL
+         WHERE scope=? AND scope_key=? AND pin_id=?`
+      )
       .run(scope, key, id)
   }
 
-  setGoal(sessionId: string, goal: { id: string; text: string } | null): void {
-    const known = this.goals(sessionId)
-    if (goal && known.some(({ id }) => id === goal.id)) {
+  /** A null text leaves the chat with no goal. */
+  setGoal(sessionId: string, { id, text }: { id: string; text: string | null }): void {
+    const known = this.db
+      .prepare('SELECT goal_id, revision FROM journal_context_goals WHERE session_id=?')
+      .all(sessionId)
+    if (known.some((row) => row.goal_id === id)) {
       return
     }
     this.db
       .prepare('UPDATE journal_context_goals SET superseded=1 WHERE session_id=?')
       .run(sessionId)
-    if (goal) {
-      this.addGoal(sessionId, {
-        ...goal,
-        revision: (known.at(-1)?.revision ?? 0) + 1,
-        superseded: false
-      })
-    }
+    this.addGoal(sessionId, {
+      id,
+      text,
+      revision: Math.max(0, ...known.map(({ revision }) => Number(revision))) + 1,
+      superseded: text === null
+    })
   }
 
-  private addGoal(sessionId: string, goal: ChatContextGoal): void {
+  private addGoal(
+    sessionId: string,
+    goal: Omit<ChatContextGoal, 'text'> & { text: string | null }
+  ): void {
     this.db
       .prepare(
         'INSERT OR IGNORE INTO journal_context_goals (session_id, goal_id, text, revision, superseded) VALUES (?, ?, ?, ?, ?)'
@@ -238,7 +249,7 @@ class ChatContextRows {
     }
     const own = this.pins({ session: from, workspace: '' })
     for (const pin of own) {
-      if (pin.scope === 'chat' && !pin.suggested) {
+      if (pin.scope !== 'workspace' && !pin.suggested) {
         this.addPin({ ...pin, scopeKey: to })
       }
     }
@@ -247,13 +258,7 @@ class ChatContextRows {
   forget(sessionId: string): void {
     this.db.prepare('DELETE FROM journal_context_goals WHERE session_id=?').run(sessionId)
     this.db
-      .prepare("DELETE FROM journal_context_pins WHERE scope='chat' AND scope_key=?")
+      .prepare("DELETE FROM journal_context_pins WHERE scope<>'workspace' AND scope_key=?")
       .run(sessionId)
-    this.db
-      .prepare(
-        `DELETE FROM journal_context_pins
-         WHERE scope='objective' AND scope_key NOT IN (SELECT goal_id FROM journal_context_goals)`
-      )
-      .run()
   }
 }

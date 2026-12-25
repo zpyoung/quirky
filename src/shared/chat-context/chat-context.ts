@@ -7,14 +7,20 @@ import { z } from 'zod'
 export const CHAT_CONTEXT_SECTIONS = ['project', 'goal', 'working', 'evidence', 'history'] as const
 export type ChatContextSection = (typeof CHAT_CONTEXT_SECTIONS)[number]
 
-/** `objective` lasts as long as the chat's goal and follows it into a fork. */
+/** What a pin may be; a goal and history aren't pins. */
+export const CHAT_CONTEXT_PIN_SECTIONS = ['project', 'working', 'evidence'] as const
+
+/** `objective` lasts as long as the chat's goal; a fork gets a copy of its own. */
 export const CHAT_CONTEXT_SCOPES = ['workspace', 'objective', 'chat'] as const
 export type ChatContextScope = (typeof CHAT_CONTEXT_SCOPES)[number]
 
 export const CHAT_CONTEXT_LIMITS = {
   textBytes: 4_000,
-  /** All pins of one scope together. */
-  scopeBytes: 8_000,
+  /** All pins of one scope together, as they are sent. With a goal, all three scopes still fit in
+   *  one message to the agent. */
+  scopeBytes: 10_000,
+  /** In one request. */
+  entries: 400,
   sourceLabel: 200,
   sourceUrl: 2_000
 } as const
@@ -35,15 +41,15 @@ export type ChatContextSource = z.infer<typeof chatContextSourceSchema>
 const id = z.string().regex(/^[\w.:@/-]{1,128}$/)
 const text = z.string().trim().min(1).max(CHAT_CONTEXT_LIMITS.textBytes)
 
-/** `id` is the client's, so a change sent twice is made once. `revision` is the one the person saw:
- *  a pin that changed since is left alone. */
+/** `id` is the client's and is used once, so a change sent twice is made once, however late the
+ *  second comes. `revision` is the one the person saw: a pin that changed since is left alone. */
 export const chatContextChangeSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('pin'),
       id,
       scope: z.enum(CHAT_CONTEXT_SCOPES),
-      section: z.enum(['project', 'working', 'evidence']),
+      section: z.enum(CHAT_CONTEXT_PIN_SECTIONS),
       text,
       required: z.boolean(),
       source: chatContextSourceSchema.optional()
@@ -93,6 +99,8 @@ export type ChatContextReason =
   | 'fits'
   | 'handle-only'
   | 'over-budget'
+  /** A required resource that would keep everything else from the agent. */
+  | 'too-large'
   | 'duplicate'
   | 'suggested'
   | 'superseded'
@@ -127,8 +135,9 @@ export type ChatContextBudget = {
   conversationTokens: number | null
   requiredTokens: number
   usedTokens: number
-  /** `required`: the required entries alone are over the limit, and are sent all the same. */
-  overflow: 'none' | 'optional' | 'required'
+  /** `required`: the required entries alone are over the limit, and are sent all the same.
+   *  `too-large`: a required resource can't be sent at all. */
+  overflow: 'none' | 'optional' | 'required' | 'too-large'
 }
 
 const tokens = z.number().int().nonnegative()
@@ -144,9 +153,17 @@ export const contextRequestReportSchema = z.object({
   stale: z.boolean(),
   windowTokens: tokens.nullable(),
   conversationTokens: tokens.nullable(),
-  entries: z.array(z.object({ id, revision: z.string().max(64), count: tokens })).max(400),
-  parts: z.object({ system: tokens, tools: tokens, conversation: tokens, pinned: tokens }),
-  tools: tokens,
+  entries: z
+    .array(z.object({ id, revision: z.string().max(64), count: tokens }))
+    .max(CHAT_CONTEXT_LIMITS.entries),
+  /** Null for a part that couldn't be told apart in this provider's format. */
+  parts: z.object({
+    system: tokens.nullable(),
+    tools: tokens.nullable(),
+    conversation: tokens.nullable(),
+    pinned: tokens
+  }),
+  tools: tokens.nullable(),
   projectFiles: z.array(z.object({ name: z.string().max(400), tokens, sent: z.boolean() })).max(64)
 })
 export type ContextRequestReport = z.infer<typeof contextRequestReportSchema>

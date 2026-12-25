@@ -4,7 +4,7 @@ import type {
   ChatContextBudget,
   ChatContextInspection
 } from '../../../../../shared/chat-context/chat-context'
-import { tokenWords } from './chat-context-words'
+import { partWords, tokenWords } from './chat-context-words'
 
 function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -33,6 +33,11 @@ function overflowWords({
         'components.chat.context.overflowRequired',
         'Required entries alone take about {{required}} of {{limit}} tokens. They’re all sent anyway, optional entries are left out, and less room is left for the work.',
         { required: requiredTokens.toLocaleString(), limit: limitTokens.toLocaleString() }
+      )
+    case 'too-large':
+      return translate(
+        'components.chat.context.overflowTooLarge',
+        'A required resource is too large to send, so it’s left out. Your required pins are still sent.'
       )
   }
 }
@@ -104,17 +109,21 @@ export function ChatContextRequests({
               <Row
                 label={translate('components.chat.context.partSystem', 'Instructions to the agent')}
               >
-                {tokenWords(lastRequest.parts.system)}
+                {partWords(lastRequest.parts.system)}
               </Row>
               <Row
-                label={translate('components.chat.context.partTools', 'Tools ({{number}})', {
-                  number: lastRequest.tools
-                })}
+                label={
+                  lastRequest.tools === null
+                    ? translate('components.chat.context.partToolsNone', 'Tools')
+                    : translate('components.chat.context.partTools', 'Tools ({{number}})', {
+                        number: lastRequest.tools
+                      })
+                }
               >
-                {tokenWords(lastRequest.parts.tools)}
+                {partWords(lastRequest.parts.tools)}
               </Row>
               <Row label={translate('components.chat.context.partConversation', 'Conversation')}>
-                {tokenWords(lastRequest.parts.conversation)}
+                {partWords(lastRequest.parts.conversation)}
               </Row>
             </dl>
             {lastRequest.stale ? (

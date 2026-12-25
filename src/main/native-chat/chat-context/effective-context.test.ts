@@ -107,6 +107,37 @@ describe('room', () => {
   })
 })
 
+describe('one message to the agent', () => {
+  const pins = [pin('must', 'mine', { required: true }), pin('may', 'optional')]
+
+  it('leaves out a required resource it can’t hold, and nothing else for it', () => {
+    const planned = context({
+      pins,
+      resources: [
+        resource('huge', 'required', { text: 'h'.repeat(200_000) }),
+        resource('spec', 'required')
+      ]
+    })
+    expect(reasons(planned)).toEqual({
+      must: 'required',
+      may: 'fits',
+      huge: 'too-large',
+      spec: 'required'
+    })
+    expect(planned.budget.overflow).toBe('too-large')
+  })
+
+  it('measures text as it is sent, so resources that each fit can’t add up to too much', () => {
+    const text = (letter: string) => `${letter}${'"\n'.repeat(5_000)}`
+    const planned = context({
+      pins,
+      resources: ['a', 'b', 'c', 'd'].map((id) => resource(id, 'required', { text: text(id) }))
+    })
+    expect(reasons(planned)).toMatchObject({ must: 'required', a: 'required', d: 'too-large' })
+    expect(Buffer.byteLength(JSON.stringify(planned.text))).toBeLessThan(64 * 1024)
+  })
+})
+
 describe('text', () => {
   it('holds the same words once, keeping the copy that is required', () => {
     const planned = context({

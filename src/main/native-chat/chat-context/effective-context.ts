@@ -3,12 +3,14 @@
 
 import { createHash } from 'node:crypto'
 import {
+  CHAT_CONTEXT_LIMITS,
   CHAT_CONTEXT_SCOPES,
   CHAT_CONTEXT_SECTIONS,
   type ChatContextBudget,
   type ChatContextEntry,
   type ContextResource
 } from '../../../shared/chat-context/chat-context'
+import { HARNESS_BRIDGE_LIMITS } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { ChatContextGoal, ChatContextPin } from './chat-context-records'
 
 const PINNED_TOKENS = 8_000
@@ -17,6 +19,9 @@ const IMPLEMENTATION_SHARE = 0.4
 const VERIFICATION_SHARE = 0.1
 /** For a model that doesn't say how large its window is. */
 const UNKNOWN_WINDOW_TOKENS = 4_000
+/** The agent gets it all in one message, and one too long would lose every entry. The rest of the
+ *  message needs a little room too. */
+const HANDED_OVER_BYTES = HARNESS_BRIDGE_LIMITS.frameBytes - 4_096
 
 type Planned = Omit<ChatContextEntry, 'sent'>
 type Candidate = Omit<Planned, 'included' | 'reason'>
@@ -42,6 +47,16 @@ export function estimatedTokens(text: string): number {
   return Math.ceil(text.length / 4)
 }
 
+function pinCandidate({
+  scopeKey: _key,
+  goalId: _goal,
+  suggested: _suggested,
+  revision,
+  ...pin
+}: ChatContextPin): Candidate {
+  return { ...pin, revision: String(revision), estimatedTokens: estimatedTokens(pin.text) }
+}
+
 function candidates({ goals, pins, resources }: EffectiveContextInput): {
   usable: Candidate[]
   leftOut: Planned[]
@@ -65,13 +80,9 @@ function candidates({ goals, pins, resources }: EffectiveContextInput): {
       usable.push(entry)
     }
   }
-  for (const { scopeKey: _key, suggested, revision, ...pin } of pins) {
-    const entry = {
-      ...pin,
-      revision: String(revision),
-      estimatedTokens: estimatedTokens(pin.text)
-    }
-    if (suggested) {
+  for (const pin of pins) {
+    const entry = pinCandidate(pin)
+    if (pin.suggested) {
       leftOut.push({ ...entry, included: false, reason: 'suggested' })
     } else {
       usable.push(entry)
@@ -157,6 +168,19 @@ function contextText(entries: readonly Candidate[]): string {
   ].join('\n')
 }
 
+const handedOverBytes = (entries: readonly Candidate[]): number =>
+  Buffer.byteLength(
+    JSON.stringify([contextText(entries), entries.map(({ id, revision }) => ({ id, revision }))])
+  )
+
+const canHandOver = (entries: readonly Candidate[]): boolean =>
+  entries.length <= CHAT_CONTEXT_LIMITS.entries && handedOverBytes(entries) <= HANDED_OVER_BYTES
+
+/** What one pin takes of that message, so that a person's required pins always fit in it. */
+export function sentBytes(pin: ChatContextPin): number {
+  return handedOverBytes([pinCandidate(pin)]) - handedOverBytes([])
+}
+
 export function contextDigest(text: string): string {
   return createHash('sha256').update(text).digest('hex')
 }
@@ -182,15 +206,25 @@ export function effectiveContext(input: EffectiveContextInput): EffectiveContext
   const size = (entries: readonly Candidate[]): number =>
     entries.length === 0 ? 0 : estimatedTokens(contextText(entries))
   const reserve = budgetFor(windowTokens, conversationTokens)
-  let chosen = distinct.filter((entry) => entry.required)
-  const requiredTokens = size(chosen)
-  for (const entry of distinct.filter(({ required }) => !required)) {
+  let chosen = distinct.filter(({ required, scope }) => required && scope !== 'resource')
+  const chooseIf = (
+    entry: Candidate,
+    reason: 'too-large' | 'over-budget',
+    fits: (entries: readonly Candidate[]) => boolean
+  ): void => {
     const wider = distinct.filter((other) => other === entry || chosen.includes(other))
-    if (size(wider) <= reserve.limitTokens) {
+    if (canHandOver(wider) && fits(wider)) {
       chosen = wider
     } else {
-      leftOut.push({ ...entry, included: false, reason: 'over-budget' })
+      leftOut.push({ ...entry, included: false, reason })
     }
+  }
+  for (const entry of distinct.filter(({ required, scope }) => required && scope === 'resource')) {
+    chooseIf(entry, 'too-large', () => true)
+  }
+  const requiredTokens = size(chosen)
+  for (const entry of distinct.filter(({ required }) => !required)) {
+    chooseIf(entry, 'over-budget', (entries) => size(entries) <= reserve.limitTokens)
   }
   const text = chosen.length === 0 ? null : contextText(chosen)
   const included = chosen.map((entry): Planned => ({
@@ -206,8 +240,9 @@ export function effectiveContext(input: EffectiveContextInput): EffectiveContext
       ...reserve,
       requiredTokens,
       usedTokens: size(chosen),
-      overflow:
-        requiredTokens > reserve.limitTokens
+      overflow: leftOut.some(({ reason }) => reason === 'too-large')
+        ? 'too-large'
+        : requiredTokens > reserve.limitTokens
           ? 'required'
           : leftOut.some(({ reason }) => reason === 'over-budget')
             ? 'optional'

@@ -526,7 +526,8 @@ over one block of text for each request; the module adds it through `context` an
 finds in `before_provider_request`: entry ids, counts, a SHA-256 of the block and estimated sizes, never
 the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A host can give it
 [resources](../../src/shared/chat-context/chat-context.ts) through `contextResources`; Quirky doesn't
-yet, and a `human-only` one is shown to people and never reaches an agent.
+yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
+one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
 
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,

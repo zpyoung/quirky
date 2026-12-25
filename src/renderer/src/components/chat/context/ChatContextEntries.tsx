@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { translate } from '@/i18n/i18n'
 import {
+  CHAT_CONTEXT_PIN_SECTIONS,
   CHAT_CONTEXT_SECTIONS,
   type ChatContextEntry,
   type ChatContextInspection,
@@ -55,7 +56,8 @@ function EntryRow({
   'changing' | 'change'
 >): React.JSX.Element {
   const { id, revision, text, author, required } = entry
-  const isPin = author !== 'resource' && entry.section !== 'goal'
+  const isPin =
+    author !== 'resource' && CHAT_CONTEXT_PIN_SECTIONS.some((section) => section === entry.section)
   return (
     <li
       data-chat-context-entry={id}

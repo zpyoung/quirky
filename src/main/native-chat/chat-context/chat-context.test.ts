@@ -69,6 +69,21 @@ it('makes a change that is sent twice once', () => {
   expect(effective().text).toBeNull()
 })
 
+it('ignores a repeat that comes after the pin or the goal has moved on', () => {
+  chats.change(CHAT, goal('goal-1', 'the first plan'))
+  chats.change(CHAT, pin('for-first', 'only for the first plan', { scope: 'objective' }))
+  chats.change(CHAT, pin('one', 'words'))
+  chats.change(CHAT, { kind: 'unpin', id: 'one', revision: '1' })
+  chats.change(CHAT, goal('goal-none', null))
+  chats.change(CHAT, goal('goal-2', 'the second plan'))
+
+  expect(chats.change(CHAT, pin('one', 'words'))).toBeNull()
+  expect(chats.change(CHAT, pin('for-first', 'words', { scope: 'objective' }))).toBeNull()
+  expect(chats.change(CHAT, goal('goal-none', null))).toBeNull()
+  expect(included()).toEqual(['goal-2'])
+  expect(effective().entries.map(({ id }) => id)).not.toContain('goal-none')
+})
+
 it('leaves a pin alone that changed since the person saw it', () => {
   chats.change(CHAT, pin('one', 'old words'))
   const revise = { kind: 'revise', id: 'one', revision: '1', required: true } as const
@@ -95,16 +110,28 @@ it('gives a fork its own copies, without what was replaced or only suggested', (
   chats.change(CHAT, goal('goal-1', 'the old plan'))
   chats.change(CHAT, goal('goal-2', 'the plan'))
   chats.change(CHAT, pin('here', 'words'))
+  chats.change(CHAT, pin('for-goal', 'old words', { scope: 'objective', required: true }))
+  chats.change(CHAT, pin('also', 'more words', { scope: 'objective' }))
   chats.change(CHAT, pin('idea', 'an idea'), { suggest: true })
   chats.carry(CHAT.session, FORK.session)
   chats.carry(CHAT.session, FORK.session)
-  expect(effective(FORK).entries.map(({ id }) => id)).toEqual(['goal-2', 'here'])
+  const everything = ['goal-2', 'for-goal', 'also', 'here']
+  expect(effective(FORK).entries.map(({ id }) => id)).toEqual(everything)
 
+  const original = effective().text
   chats.change(FORK, { kind: 'unpin', id: 'here', revision: '1' })
-  expect(included()).toEqual(['goal-2', 'here'])
+  chats.change(FORK, { kind: 'unpin', id: 'also', revision: '1' })
+  const revise = { kind: 'revise', id: 'for-goal', revision: '1', required: false } as const
+  chats.change(FORK, { ...revise, text: 'new words' })
+  expect(included(FORK)).toEqual(['goal-2', 'for-goal'])
+  expect(effective(FORK).text).toContain('new words')
+  expect(effective().text).toBe(original)
+
+  chats.change(CHAT, { kind: 'unpin', id: 'for-goal', revision: '1' })
+  expect(included(FORK)).toEqual(['goal-2', 'for-goal'])
   chats.forget(FORK.session)
   expect(included(FORK)).toEqual([])
-  expect(included()).toEqual(['goal-2', 'here'])
+  expect(included()).toEqual(['goal-2', 'also', 'here'])
 })
 
 it('lets an agent only suggest, and counts its suggestions apart from the person’s pins', () => {
@@ -126,7 +153,31 @@ it('refuses what looks like a credential, wherever it stands', () => {
   expect(chats.change(CHAT, pin('two', 'fine', { source: { label: `see ${secret}` } }))).toBe(
     'looks-like-credential'
   )
+  for (const text of [
+    'connect to postgres://admin:hunter2secret@db.internal/prod',
+    'redis://:p!ss/word@cache.internal',
+    'log in as admin:hunter2secret@db.internal',
+    'https://example.com/file?X-Amz-Signature=0123456789abcdef'
+  ]) {
+    expect(chats.change(CHAT, pin('three', text)), text).toBe('looks-like-credential')
+  }
+  for (const url of [
+    'https://me:hunter2secret@example.com/a',
+    'https://hunter2secret@example.com'
+  ]) {
+    const linked = pin('four', 'fine', { source: { label: 'page', url } })
+    expect(chats.change(CHAT, linked), url).toBe('looks-like-credential')
+  }
   expect(effective().entries).toEqual([])
+})
+
+it.each([
+  'mailto:me@example.com',
+  'use node:22@sha256:0123456789abcdef',
+  'http://localhost:4873/lodash@4.17.21',
+  'clone ssh://git@example.com/team/app'
+])('takes “%s”, which holds no password', (text) => {
+  expect(chats.change(CHAT, pin('one', text))).toBeNull()
 })
 
 it('refuses to answer rather than show nothing when the rows can’t be read', () => {

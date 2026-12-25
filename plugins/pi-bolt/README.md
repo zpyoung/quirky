@@ -67,15 +67,16 @@ doesn't run on a Mac yet.
 **Context** in a chat's header holds the chat's goal, your pins and what the last request held:
 
 - A pin applies to this chat, to every chat in the workspace, or until the goal changes. A new goal
-  replaces the old one, along with the pins that belonged to it. A fork starts with copies.
+  replaces the old one, along with the pins that belonged to it. A fork starts with copies,
+  and changing one copy leaves the other alone.
 - Pins come after Pi-Bolt's own instructions and your project's `AGENTS.md`. Required ones are sent even
   when they're over the limit; optional ones wait for room, and the sheet says which.
 - What an agent pins, with `quirky rpc agentSession.contextChange`, is a suggestion until you choose
   **Pin it**.
 - **Last request** is read from the request Pi-Bolt was about to send. Token counts are estimates. Your own
   extensions run after the check and can still change the request.
-- Text that looks like a password or key is refused. Pins are stored on the computer that runs the chat,
-  not in Pi's session files.
+- Text that looks like a password or key is refused, and so is a link with a user name in it. Pins are
+  stored on the computer that runs the chat, not in Pi's session files.
 
 On a phone, a line in the chat says how many pins the last request held.
 
