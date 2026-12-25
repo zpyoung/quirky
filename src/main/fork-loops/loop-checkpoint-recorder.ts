@@ -32,7 +32,7 @@ export type LoopCheckpointRecording = {
 }
 
 export type IterationEnd = {
-  /** False when the agent may still be at work: an unconfirmed send, or an interrupt that failed. */
+  /** False when the agent may still be at work: an unconfirmed send, or a turn that did not stop. */
   agentDone: boolean
   treeAfter: string | null
 }

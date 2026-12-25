@@ -215,6 +215,11 @@ export class LoopDriverPayment {
     return { kind: 'aborted' }
   }
 
+  /** Whether the last turn used up its time and nobody saw its agent stop. */
+  mayStillRun(): boolean {
+    return this.overrun === 'still-running'
+  }
+
   /** Reads what filing the attempt needs, before anything about its ending is stored. */
   async beforeEnding(
     ctx: IterationContext,

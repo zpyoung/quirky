@@ -8,6 +8,7 @@ import {
   closeHarnessDatabases,
   createHarness,
   FAIL,
+  PASS,
   type Harness
 } from './loop-driver.test-support'
 import { ATTEMPT_CLAIMS_REQUEST } from './loop-paid-iteration'
@@ -103,12 +104,35 @@ describe('a handoff in a loop with a budget', () => {
   })
 })
 
+describe('an iteration cap lowered while an iteration runs', () => {
+  it.each([true, false])('still lets that iteration be tried again (budget: %s)', async (paid) => {
+    const config = { handoff: clean, caps: { maxIterations: 9 } }
+    const h = createHarness({
+      paid,
+      checks: Array(4).fill(FAIL),
+      tree: () => 'same',
+      config: paid ? adaptiveLoop(config) : config
+    })
+    h.steps.push({ kind: 'settled', settledAt: 1 }, { kind: 'settled', settledAt: 2 }, () => {
+      h.store.updateLoop('loop-1', { config: { ...h.row().config, caps: { maxIterations: 1 } } })
+      return { kind: 'crashed', exitCode: 1 }
+    })
+    await h.run()
+    expect(h.prompts).toHaveLength(4)
+    expect(h.deps.handoffs.records.list('loop-1').at(-1)?.manifest.allowance.attempts).toEqual({
+      limit: 3,
+      spent: 2
+    })
+    expect(h.row()).toMatchObject({ pauseReason: 'cap-iterations', iterationsCompleted: 3 })
+  })
+})
+
 describe('fresh starts that progress advice asks for', () => {
-  const advised = (maxResets?: number) =>
+  const advised = (maxResets: number, maxIterations = 4) =>
     payingLoop({
       handoff: { version: 1, policy: 'adaptive' },
       referee: { version: 1, mode: 'act' },
-      caps: { maxIterations: 4 },
+      caps: { maxIterations },
       budget: { maxResets }
     })
   const advice = (h: Harness) => h.deps.referee?.records.list('loop-1') ?? []
@@ -120,15 +144,57 @@ describe('fresh starts that progress advice asks for', () => {
     expect(budgetOf(h).resets).toEqual({ used: 1, limit: 1 })
   })
 
-  it('starts none once the limit is used', async () => {
-    const h = advised(0)
+  it('asks for help instead when the limit allows none', async () => {
+    const h = advised(0, 8)
     await h.run()
     expect(advice(h).at(-1)?.record).toMatchObject({
       recommendation: { action: 'reset' },
-      veto: { reason: 'unsupported_action', subject: 'reset' },
+      veto: { reason: 'hard_cap' },
       effective: null
     })
     expect(budgetOf(h).resets).toEqual({ used: 0, limit: 0 })
+    expect(h.row()).toMatchObject({
+      state: 'paused',
+      pauseReason: 'no-progress',
+      pauseDetail: expect.stringContaining('no fresh starts are left'),
+      iterationsCompleted: 3
+    })
+  })
+
+  it('asks for help at a second stall when an earlier one used the limit', async () => {
+    const improve = { command: 'bench', timeoutSeconds: 60, unit: 'ms', confirmReadings: 1 }
+    const readings = [100, 100, 100, 100, 50]
+    const h = createHarness({
+      paid: true,
+      tree: () => `tree-${h.prompts.length}`,
+      checks: Array.from({ length: 13 }, (_, index) => ({
+        ...PASS,
+        stdoutTail: String(readings[index] ?? 50)
+      })),
+      config: adaptiveLoop({
+        adaptive: {
+          version: 1,
+          evidenceScope: 'loop',
+          objective: {
+            kind: 'improve',
+            metric: improve,
+            direction: 'decrease',
+            minimumChange: 5
+          }
+        },
+        handoff: { version: 1, policy: 'adaptive' },
+        referee: { version: 1, mode: 'act' },
+        caps: { maxIterations: 12 },
+        budget: { maxResets: 1 }
+      })
+    })
+    await h.run()
+    expect(budgetOf(h).resets).toEqual({ used: 1, limit: 1 })
+    expect(h.row()).toMatchObject({
+      pauseReason: 'no-progress',
+      pauseDetail: expect.stringContaining('no fresh starts are left')
+    })
+    expect(h.row().iterationsCompleted).toBeLessThan(12)
   })
 })
 

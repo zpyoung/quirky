@@ -5,6 +5,7 @@ import {
   REFEREE_ATTEMPT_LIMIT,
   settleRefereeOutcome,
   type RefereeAction,
+  type RefereeHold,
   type RefereeRecord
 } from '../../packages/plugin-sdk/referee'
 import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-observation'
@@ -33,13 +34,11 @@ const PROCEED: RefereeOutcome = { kind: 'proceed' }
 /** What this loop can really do. The rest is reported as unsupported, never approximated. */
 function supportedActions(loop: StoredLoop, deps: LoopDriverDeps): RefereeAction[] {
   const { config } = loop
-  const canReset =
-    config.handoff?.policy === 'adaptive' && (deps.ledger?.allowsFreshStart(loop) ?? true)
   return [
     'continue',
     'wait',
     'escalate',
-    ...(canReset ? (['reset'] as const) : []),
+    ...(config.handoff?.policy === 'adaptive' ? (['reset'] as const) : []),
     ...(deps.checkpoints && config.checkpoints?.recovery === 'automatic'
       ? (['backtrack'] as const)
       : [])
@@ -126,23 +125,32 @@ export class LoopReferee {
       now: this.now
     })
     const overtaken = !stands()
-    const record = decideReferee({
-      consultation,
-      input: progress,
-      policy: loopRefereePolicy(config),
-      host: {
-        now: this.now(),
-        owned: true,
-        supported: supportedActions(loop, this.deps),
-        holds: overtaken ? ['decision_overtaken'] : []
-      }
-    })
+    const decide = (holds: RefereeHold[]): RefereeRecord =>
+      decideReferee({
+        consultation,
+        input: progress,
+        policy: loopRefereePolicy(config),
+        host: {
+          now: this.now(),
+          owned: true,
+          supported: supportedActions(loop, this.deps),
+          holds
+        }
+      })
+    const advised = decide(overtaken ? ['decision_overtaken'] : [])
+    const resetRefused =
+      advised.effective?.action === 'reset' && this.deps.ledger?.allowsFreshStart(loop) === false
+    const record = resetRefused ? decide(['hard_cap']) : advised
     records.add(this.loopId, settled, record)
     if (record.effective?.action === 'reset') {
       const { n, attempt } = settled
       this.deps.ledger?.recordFreshStart(this.loopId, { n, attempt }, describeAdvice(record))
     }
     this.deps.changed(this.loopId)
+    if (resetRefused && action.kind === 'start-iteration') {
+      // the rules only ask for help after a reset, which this loop can no longer make
+      return { kind: 'escalate', detail: `${describeAdvice(record)}; no fresh starts are left` }
+    }
     return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action)
   }
 

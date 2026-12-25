@@ -358,7 +358,7 @@ export class LoopIterationHandoff {
         approvals: loop.objective ? [`objective:${loop.objective.revision}`] : [],
         authors: previousAttempts
       },
-      allowance: loopAllowance(loop),
+      allowance: loopAllowance(loop, ctx.n),
       effects: this.effects()
     })
   }

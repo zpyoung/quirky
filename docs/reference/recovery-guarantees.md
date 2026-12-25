@@ -382,8 +382,9 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
   attempt. A stall card that can't be filed is recorded as `resource_unavailable`, and the stage goes on.
 - **One reset per decision.** A reset goes only through the adaptive handoff, and only to the first session after
   the advised attempt. If that session is lost, the engine's own rule picks the next one. Advice about one queue
-  item never decides what the next item's session inherits. A loop files each reset in its budget ledger and offers
-  none once `budget.maxResets` is used. New sessions that `sessionPolicy` or another handoff policy starts don't count.
+  item never decides what the next item's session inherits. A loop files each reset in its budget ledger. Once
+  `budget.maxResets` is used, an advised reset pauses the loop as `no-progress` instead. New sessions that
+  `sessionPolicy` or another handoff policy starts don't count.
 - **Approaches.** With `advise`, a loop compares its attempts by what their agents said and which files they changed.
   Saying it differently never makes a repeat look new. With `act` it leaves them out, because the rules would then
   name courses a loop can't take (`pivot`, `rotate`, `explore`) instead of a reset or a question.
