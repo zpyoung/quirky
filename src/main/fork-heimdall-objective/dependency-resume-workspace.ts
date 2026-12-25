@@ -48,21 +48,7 @@ export function continuedDependencyWait(args: {
   return latest
 }
 
-/**
- * A conflict some worker's report ran into. One without a worker comes from restoring suspended
- * edits, and a restart before the launch means they are restored again.
- */
-export function reportedDispatchConflict({
-  state,
-  dispatchId
-}: Pick<ObjectiveDispatchRecord, 'state' | 'dispatchId'>): boolean {
-  return state === 'resolving-conflict' && dispatchId !== null
-}
-
-/**
- * Uses up the wake for this attempt. A retry of the resumed attempt has nothing left to claim, but
- * takes over from one that a restart cut off before its worker started.
- */
+/** Uses up the wake for this attempt. A retry of the resumed attempt has nothing left to claim. */
 export async function claimDependencyWait(args: {
   objectiveStore: ObjectiveStore
   wait: StoredDependencyWait
@@ -80,22 +66,6 @@ export async function claimDependencyWait(args: {
     )
   ) {
     throw new Error('The suspended task may no longer resume from this wait')
-  }
-  const records = args.objectiveStore
-    .listDispatches(args.wait.watcherId)
-    .filter(
-      ({ revisionId, taskKey }) =>
-        revisionId === args.wait.revisionId && taskKey === args.wait.taskKey
-    )
-  const reportedConflict = records.some(reportedDispatchConflict)
-  for (const record of records) {
-    if (
-      record.attemptFingerprint !== args.attemptFingerprint &&
-      record.dispatchId === null &&
-      (record.state === 'running' || (record.state === 'resolving-conflict' && !reportedConflict))
-    ) {
-      args.objectiveStore.saveDispatch({ ...record, state: 'failed', setupState: 'retained' })
-    }
   }
 }
 

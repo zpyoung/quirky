@@ -1,9 +1,14 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import {
+  amendedTaskDispatch,
+  objectiveTaskAmendments,
+  type AmendedTaskDispatch
+} from './amended-task-dispatch'
 import { explainHeldTasks, type ObjectiveConflictSchedule } from './conflict-scheduling'
 import {
   decideSuspendedTask,
-  resumeNeverStarted,
+  dispatchNeverStarted,
   scheduleSuspendedTasks
 } from './decide-dependency-waits'
 import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
@@ -33,6 +38,8 @@ import {
   projectedObjectiveReportRejection,
   rejectedObjectiveReportResult
 } from './node-failure-context'
+import type { ObjectiveAction } from './objective-actions'
+import { retriedNodeDispatch } from './node-dispatch-retry'
 import { objectivePausedDispatchRetry, objectiveRemainingChainLengths } from './parallel-scheduling'
 
 export function decideObjectiveNodes(
@@ -57,6 +64,8 @@ export function decideObjectiveNodes(
   for (const taskKey of objectiveActiveDispatchTaskKeys(projectedDispatches, revision.id)) {
     activeTaskKeys.add(taskKey)
   }
+  const amendments = objectiveTaskAmendments(revision, attempts, ledger)
+  const amendedDispatches = new Map<string, AmendedTaskDispatch>()
   const failureContext = { snapshot, ledger, attempts, reports, revision, ownerConfigured }
 
   for (const report of reports) {
@@ -76,7 +85,8 @@ export function decideObjectiveNodes(
       continue
     }
     const node = byKey.get(report.taskKey)
-    if (!node) {
+    // a report on what the task said before an amendment decides nothing about it now
+    if (!node || amendments(node.taskKey, dispatch.attempt.attemptId) !== null) {
       continue
     }
     unavailableTaskKeys.add(node.taskKey)
@@ -238,7 +248,11 @@ export function decideObjectiveNodes(
         candidate.action.kind === 'dispatch-node'
     )
     const node = byKey.get(trainHead.taskKey)
-    if (original?.action.kind === 'dispatch-node' && node) {
+    if (
+      original?.action.kind === 'dispatch-node' &&
+      node &&
+      amendments(node.taskKey, original.attempt.attemptId) === null
+    ) {
       const latest = latestObjectiveAttempt(
         attempts,
         (action) =>
@@ -271,17 +285,7 @@ export function decideObjectiveNodes(
         failedTaskKeys.add(node.taskKey)
       } else if (!inFlightTaskKeys.has(node.taskKey) && !conflictAlreadyRedispatched) {
         conflictRetry = {
-          action: {
-            kind: 'dispatch-node',
-            capability: 'implement',
-            visibility: 'local',
-            contentIdentity: snapshot.contentIdentity,
-            evidenceKey: `${revision.id}:${node.taskKey}:r${retryOrdinal}`,
-            revisionId: revision.id,
-            taskKey: node.taskKey,
-            depsOrchestrationIds: original.action.depsOrchestrationIds,
-            retryOf: original.action.retryOf ?? original.action.evidenceKey
-          }
+          action: retriedNodeDispatch(original.action, snapshot.contentIdentity, retryOrdinal)
         }
       }
     }
@@ -289,6 +293,23 @@ export function decideObjectiveNodes(
 
   for (const node of nodes) {
     if (node.state === 'succeeded' || node.state === 'replanned') {
+      continue
+    }
+    const amended = amendedTaskDispatch({
+      world: snapshot.world,
+      attempts,
+      ledger,
+      revisionId: revision.id,
+      taskKey: node.taskKey,
+      amendments
+    })
+    if (amended === 'waiting') {
+      unavailableTaskKeys.add(node.taskKey)
+      activeTaskKeys.add(node.taskKey)
+      continue
+    }
+    if (amended) {
+      amendedDispatches.set(node.taskKey, amended)
       continue
     }
     const dispatch = latestObjectiveAttempt(
@@ -355,18 +376,22 @@ export function decideObjectiveNodes(
       }
       continue
     }
+    const retryAs = (action: ObjectiveAction): void => {
+      // a conflict still holds the slot that its own redispatch needs
+      if (trainHead?.state === 'resolving-conflict' && trainHead.taskKey === node.taskKey) {
+        conflictRetry = { action }
+      } else {
+        retryByTaskKey.set(node.taskKey, { action })
+      }
+    }
     const pausedDispatch = objectivePausedDispatchRetry(dispatch, snapshot.contentIdentity)
     if (pausedDispatch) {
-      if (trainHead?.state === 'resolving-conflict' && trainHead.taskKey === node.taskKey) {
-        conflictRetry = { action: pausedDispatch }
-      } else {
-        retryByTaskKey.set(node.taskKey, { action: pausedDispatch })
-      }
+      retryAs(pausedDispatch)
       continue
     }
     const retryable =
       objectiveRetryableFailure(dispatch.attempt, ledger) ??
-      (resumeNeverStarted(dispatch, ledger) ? 'infra' : null)
+      (dispatchNeverStarted(dispatch, ledger) ? 'infra' : null)
     if (retryable === null) {
       unavailableTaskKeys.add(node.taskKey)
       failureOutcomes.push(decideObjectiveNodeFailure({ ...failureContext, node, dispatch }))
@@ -391,22 +416,7 @@ export function decideObjectiveNodes(
       failedTaskKeys.add(node.taskKey)
       continue
     }
-    retryByTaskKey.set(node.taskKey, {
-      action: {
-        kind: 'dispatch-node',
-        capability: 'implement',
-        visibility: 'local',
-        contentIdentity: snapshot.contentIdentity,
-        evidenceKey: `${revision.id}:${node.taskKey}:r${retryOrdinal}`,
-        revisionId: revision.id,
-        taskKey: node.taskKey,
-        depsOrchestrationIds: dispatch.action.depsOrchestrationIds,
-        retryOf: dispatch.action.retryOf ?? dispatch.action.evidenceKey,
-        ...(dispatch.action.approvedContentIdentity === undefined
-          ? {}
-          : { approvedContentIdentity: dispatch.action.approvedContentIdentity })
-      }
-    })
+    retryAs(retriedNodeDispatch(dispatch.action, snapshot.contentIdentity, retryOrdinal))
   }
   failureOutcomes.push(
     ...scheduleSuspendedTasks(failureContext, {
@@ -429,7 +439,8 @@ export function decideObjectiveNodes(
     nodes,
     unavailableTaskKeys,
     failedTaskKeys,
-    retryByTaskKey
+    retryByTaskKey,
+    amendedDispatches
   })
   if (conflictSchedule) {
     observeConflicts?.(conflictSchedule)

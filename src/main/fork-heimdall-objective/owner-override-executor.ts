@@ -6,7 +6,10 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { getLatestAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
-import { objectiveInFlightTaskKeys } from '../../shared/fork-heimdall-objective/decision-context'
+import {
+  objectiveAttempts,
+  objectiveInFlightTaskKeys
+} from '../../shared/fork-heimdall-objective/decision-context'
 import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
 import {
   ObjectiveActionSchema,
@@ -328,6 +331,9 @@ export async function amendOwnerPlan(args: {
       return invalid(error instanceof Error ? error.message : 'amend-plan-requirements-invalid')
     }
   }
+  const activated = objectiveAttempts(args.context.ledger).find(
+    ({ action }) => action.kind === 'activate-plan' && action.revisionId === args.action.revisionId
+  )?.action
   await args.context.lease.assertHeld()
   const result = args.objectiveStore.amendRevision({
     watcherId,
@@ -336,12 +342,13 @@ export async function amendOwnerPlan(args: {
     amendedAtMs: Date.now(),
     inFlightTaskKeys: [...objectiveInFlightTaskKeys(args.context.ledger, args.action.revisionId)],
     keepRequirementCoverage: contract.requirements?.mode === 'enforced',
+    ...(activated?.kind === 'activate-plan' ? { activatedDigest: activated.digest } : {}),
     ...(requirementMappings === undefined ? {} : { requirementMappings })
   })
   if (!result.ok) {
     return invalid(
-      result.reason === 'drops-requirement-coverage'
-        ? `amend-plan-drops-requirement-coverage: ${result.detail}`
+      result.reason === 'drops-requirement-coverage' || result.reason === 'digest-in-use'
+        ? `amend-plan-${result.reason}: ${result.detail}`
         : `amend-plan-${result.reason}`
     )
   }

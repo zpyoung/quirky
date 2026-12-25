@@ -811,18 +811,27 @@ with one commit at landing.
   own session resumes (or a fresh one takes over) with the conflicting paths plus the other nodes'
   specs and reports. The kernel then re-validates the report and runs the shell-checkable criteria
   of the resolver and every node it conflicted with before the commit rejoins the train. Each
-  attempt spends the node's normal retry budget. Exhaustion becomes a node-failure deviation that
-  names the paths and dispatches.
+  attempt spends the node's normal retry budget. If the host stops before that session starts, the
+  redispatch counts as an infrastructure failure and the next one takes over the same worktree.
+  Exhaustion becomes a node-failure deviation that names the paths and dispatches.
 - **Lanes.** A lane is a one-to-one dependency chain. One session runs up to 5 of its nodes in
   order, and each node is validated and applied before the next starts. When a lane session dies, a
   fresh one resumes at the next unfinished node. Turn lanes off with the enrollment switch.
+- **Retries.** An automatic retry keeps the spec and agent of the owner's last `retry-node`, until an
+  amendment replaces the task (`node-dispatch-retry.ts`).
 - **Failure isolation.** A question, stall or failure affects only its own dispatch. Only nodes
   that depend on a failed node wait.
 - **Budgets.** Wall-clock counts elapsed active time, so it does not burn faster in parallel; turns
   count across every dispatch. On exhaustion nothing new starts, and in-flight dispatches finish and
   apply first.
 - **Amendments.** Dispatches whose nodes survive unchanged keep running. The rest are stopped and
-  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`).
+  their unapplied work is discarded (`amendment-dispatch-reconciliation.ts`). A task whose text an
+  owner amendment or a planner repair changed is dispatched again by itself, also after it succeeded or
+  failed, but only once its earlier worker has ended (`amended-task-dispatch.ts`). Edits that already
+  landed are the new start; unfinished ones are still the task's to report. A task that the patch
+  repeats unchanged does not run again. Each patch needs a `digest` the revision never had, because
+  reviews are keyed by it; one already used is refused as `digest-in-use`. Replaying the same amendment
+  changes nothing.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.

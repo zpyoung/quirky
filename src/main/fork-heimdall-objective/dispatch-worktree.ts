@@ -16,7 +16,6 @@ import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './c
 import {
   claimDependencyWait,
   holdsSuspendedEdits,
-  reportedDispatchConflict,
   restoreSuspendedEdits,
   untouchedSuspendedWorkspace
 } from './dependency-resume-workspace'
@@ -29,6 +28,7 @@ import {
 import type { ObjectiveDispatchWorkspaceState } from './dispatch-worktree-lifecycle'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import { reportedDispatchConflict, retireUnlaunchedDispatches } from './unlaunched-dispatch-records'
 
 const DISPATCH_WORKTREE_MARKER_PREFIX = 'heimdall-objective-dispatch:'
 const PENDING_WORKSPACE_PREFIX = 'pending:'
@@ -236,13 +236,11 @@ function originalConflictRecord(args: {
       continue
     }
     const record = args.objectiveStore.getDispatch(attempt.fingerprint)
-    if (record?.state === 'resolving-conflict') {
+    if (record && reportedDispatchConflict(record)) {
       candidates.push(record)
     }
   }
-  return candidates.some(reportedDispatchConflict)
-    ? candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0]
-    : null
+  return candidates.sort((left, right) => right.createdAtMs - left.createdAtMs)[0] ?? null
 }
 
 /**
@@ -303,6 +301,15 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   if (continued) {
     await claimDependencyWait({ ...args, wait: continued, lease: args.context.lease })
   }
+  await retireUnlaunchedDispatches({
+    objectiveStore: args.objectiveStore,
+    ledger: args.context.ledger,
+    watcherId: args.binding.enrollment.watcherId,
+    revisionId: args.action.revisionId,
+    taskKey: args.action.taskKey,
+    attemptFingerprint: args.attemptFingerprint,
+    lease: args.context.lease
+  })
   const tasks = laneTaskKeys(args)
   const baseCommit = await enrolledHead(args.binding.target)
   const precedingLane = restores
