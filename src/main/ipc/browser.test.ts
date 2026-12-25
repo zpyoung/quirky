@@ -38,6 +38,7 @@ const {
 }))
 
 vi.mock('electron', () => ({
+  app: { getPath: () => '/app', getAppPath: () => '/project' },
   BrowserWindow: {
     fromWebContents: browserWindowFromWebContentsMock
   },
@@ -73,6 +74,12 @@ vi.mock('../browser/browser-manager', () => ({
 }))
 
 import { registerBrowserHandlers, setAgentBrowserBridgeRef, type BrowserGuestArgs } from './browser'
+import { AgentBrowserBridge } from '../browser/agent-browser-bridge'
+import {
+  mockBrowserManager,
+  mockWebContents,
+  overrideBridgeWebContentsLookup
+} from '../browser/agent-browser-bridge-test-harness'
 import { resetGrabModeState } from '../browser/browser-grab-mode-sequencer'
 import {
   waitForAnyTabRegistration,
@@ -393,6 +400,73 @@ describe('registerBrowserHandlers', () => {
 
     expect(result).toBe(true)
     expect(onTabChangedMock).toHaveBeenCalledWith(4242, 'wt-browser')
+  })
+
+  describe('when a profile switch rebuilds the guest of the current tab', () => {
+    beforeEach(() => vi.stubEnv('AGENT_BROWSER_SOCKET_DIR', '/unused-agent-browser-sockets'))
+
+    const rebuildCurrentTab = (
+      whileRebuilding: (bridge: AgentBrowserBridge) => void = () => {}
+    ): AgentBrowserBridge => {
+      const tabs = new Map([
+        ['page-user', 1],
+        ['page-agent', 2]
+      ])
+      const worktrees = new Map([
+        ['page-user', 'wt-1'],
+        ['page-agent', 'wt-1']
+      ])
+      webContentsFromIdMock.mockImplementation((id: number) => mockWebContents(id))
+      getGuestWebContentsIdMock.mockImplementation((pageId: string) => tabs.get(pageId) ?? null)
+      unregisterGuestMock.mockImplementation((pageId: string) => tabs.delete(pageId))
+      registerGuestMock.mockImplementation((args: BrowserGuestArgs) => {
+        tabs.set(args.browserPageId, args.webContentsId)
+        return true
+      })
+      overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+      const bridge = new AgentBrowserBridge(mockBrowserManager(tabs, worktrees))
+      setAgentBrowserBridgeRef(bridge)
+      registerBrowserHandlers()
+      const invoke = (channel: string, args: Partial<BrowserGuestArgs>): unknown =>
+        handleMock.mock.calls.find(([name]) => name === channel)?.[1](
+          {
+            sender: {
+              isDestroyed: () => false,
+              getType: () => 'window',
+              getURL: () => 'file:///renderer/index.html'
+            }
+          },
+          args
+        )
+      bridge.setActiveTab(2, 'wt-1')
+
+      expect(invoke('browser:unregisterGuest', { browserPageId: 'page-agent' })).toBe(true)
+      expect(bridge.getActivePageId('wt-1')).toBe('page-user')
+      whileRebuilding(bridge)
+      expect(
+        invoke('browser:registerGuest', {
+          browserPageId: 'page-agent',
+          workspaceId: 'workspace-agent',
+          worktreeId: 'wt-1',
+          webContentsId: 3
+        })
+      ).toBe(true)
+      return bridge
+    }
+
+    it('keeps routing page-less commands to that tab', () => {
+      const bridge = rebuildCurrentTab()
+
+      expect(bridge.getActivePageId('wt-1')).toBe('page-agent')
+      expect(bridge.getActivePageId()).toBe('page-agent')
+    })
+
+    it('leaves a tab picked during the rebuild current', () => {
+      const bridge = rebuildCurrentTab((b) => b.onTabChanged(1, 'wt-1'))
+
+      expect(bridge.getActivePageId('wt-1')).toBe('page-user')
+      expect(bridge.getActivePageId()).toBe('page-user')
+    })
   })
 
   it('resolves concurrent tab registration waiters for the same page', async () => {

@@ -6,6 +6,7 @@ import { createAgentBrowserProcessEnvironment } from './agent-browser-process-en
 import { resolveAgentBrowserBinary } from './agent-browser-bridge-process'
 import type {
   AgentBrowserBridgeOptions,
+  DisplacedRoute,
   QueuedCommand,
   SessionState
 } from './agent-browser-bridge-types'
@@ -16,6 +17,8 @@ export abstract class AgentBrowserBridgeState {
   protected activeWebContentsId: number | null = null
   // A person's tab pick waiting for the agent's tab to go idle; the undefined key is the global target.
   protected readonly heldPersonSelections = new Map<string | undefined, number>()
+  // Oldest first, since a fallback page can lose its guest too; a deliberate pick clears the key.
+  protected readonly displacedRoutes = new Map<string | undefined, DisplacedRoute[]>()
   // Each page has its own ref map; a worktree's unpinned refs belong to the page that last minted refs.
   protected readonly refPageByWorktree = new Map<string | undefined, string>()
   protected readonly watchedPopupWebContentsIds = new Set<number>()
