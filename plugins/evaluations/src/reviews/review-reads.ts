@@ -8,7 +8,7 @@ import { judgeBehavior, nextClaim } from './claim-judgement'
 import type { ReportedFinding } from './finding-groups'
 import { judgeExperiment, nextUndecided } from './review-judgement'
 import type { ReviewPlan } from './review-plan'
-import { reviewResults, type ReviewResults } from './review-results'
+import { reviewResults, unknownTimes, type ReviewResults } from './review-results'
 import { scoreArm, type ArmMetrics } from './review-scoring'
 import type { ReviewExperiment, ReviewStore } from './review-store'
 
@@ -126,6 +126,7 @@ export function readExperiment(
     : frozenMembers(datasets.partitions, plan.purpose).map(
         ({ caseKey, revision }) => datasets.cases.get(caseKey, revision).participantDigest
       )
+  const eligible = new Set(judged.cases.filter((item) => item.eligible).map(({ taskId }) => taskId))
   const byTitle = [...judged.cases].sort(
     (a, b) => a.title.localeCompare(b.title) || b.label.localeCompare(a.label)
   )
@@ -140,6 +141,16 @@ export function readExperiment(
     results: experiment.experimentId
       ? shownResults(reviewResults(experiment, judged, behavior))
       : null,
+    // Totals of time leave these out.
+    unknownTimes: unknownTimes(judged.reviews),
+    addedTimes: plan.arms.map(({ id }) => {
+      const own = judged.reviews.filter(({ taskId, armId }) => armId === id && eligible.has(taskId))
+      return {
+        armId: id,
+        measured: own.filter(({ durationMs }) => durationMs !== null).length,
+        missing: unknownTimes(own)
+      }
+    }),
     offset: from,
     pageSize: CASE_PAGE,
     caseCount: judged.cases.length,

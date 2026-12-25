@@ -3,7 +3,13 @@ import { undecidedClaims, type JudgedBehavior } from './claim-judgement'
 import { hasEnded, type JudgedExperiment } from './review-judgement'
 import { caseCounts, comparePanels, isExploratory, type PanelComparison } from './panel-comparison'
 import type { ReviewExperiment } from './review-store'
-import { combineArms, scoreArm, type ArmMetrics, type Combination } from './review-scoring'
+import {
+  combineArms,
+  scoreArm,
+  type ArmMetrics,
+  type Combination,
+  type ScoredReview
+} from './review-scoring'
 
 export type ReviewResults = {
   arms: { armId: string; name: string; all: ArmMetrics; eligible: ArmMetrics | null }[]
@@ -24,6 +30,10 @@ export type ReviewResults = {
   /** Null while anything is undecided. */
   behavior?: BehaviorReport | null
 }
+
+/** Reviews whose time nobody knows. Totals of time leave them out. */
+export const unknownTimes = (reviews: readonly ScoredReview[]) =>
+  reviews.filter(({ ran, durationMs }) => ran && durationMs === null).length
 
 /** The same scoring for every partition, so results can be compared. */
 export function reviewResults(

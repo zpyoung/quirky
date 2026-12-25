@@ -209,6 +209,7 @@ it('compares a plain change with behaviour records, and reports once each findin
   await click('Back to the comparison')
 
   await vi.waitFor(() => expect(region('Side by side')).toContain('0 added, 1 avoided'))
+  expect(region('Side by side')).toMatch(/\+\$0\.\d+ \(\+[\d.]+%\)/)
   expect(region('All cases')).toContain('Clean controls with a false alarm1/2 (50%)0/2 (0%)')
   const claims = region('Claims and expected changes')
   expect(claims).toContain('Correct claims, seen in the code11')

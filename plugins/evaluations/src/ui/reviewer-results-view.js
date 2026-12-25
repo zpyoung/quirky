@@ -13,6 +13,13 @@ import {
 } from './review-values.js'
 import { partitionName } from './reviewers-view.js'
 
+/** Never zero for a reviewer that ran for a time that nobody knows. */
+function addedTime(context, { measured, missing }, ms) {
+  return measured === 0
+    ? context.values.duration(missing === 0 ? 0 : null)
+    : detectorValues(context).time({ ms, measured, missing })
+}
+
 export function findingFacts(finding, { t }) {
   const { severity, expected, observed, reproduction, evidence, located } = finding
   return [
@@ -151,7 +158,8 @@ function progressSection({ experiment, results }, context) {
         'ul',
         {},
         refusals.map((reason) => el('li', {}, reasonText(context, 'refusal', reason)))
-      )
+      ),
+      el('p', { class: 'muted' }, t('refusedLater'))
     )
   }
   if (state === 'planned') {
@@ -160,6 +168,13 @@ function progressSection({ experiment, results }, context) {
       name,
       heading,
       el('p', {}, t('approveNote', { count: planned })),
+      experiment.runner === 'sessions'
+        ? el(
+            'ul',
+            {},
+            ['live.account', 'live.limits', 'live.reach'].map((key) => el('li', {}, t(key)))
+          )
+        : null,
       el('div', { class: 'actions' }, button('approve', t('approve'), approve))
     )
   }
@@ -169,7 +184,8 @@ function progressSection({ experiment, results }, context) {
     heading,
     el('p', {}, t('progressText', { done, count: planned })),
     stopReason ? el('p', {}, reasonText(context, 'stopped', stopReason)) : null,
-    state === 'approved'
+    state === 'approved' && stopReason ? el('p', {}, t('stoppingNote')) : null,
+    state === 'approved' && !stopReason
       ? el('div', { class: 'actions' }, button('stop', t('stopReviews'), stop, 'destructive'))
       : null,
     ended && undecided > 0 ? el('p', {}, t('undecidedNote', { count: undecided })) : null,
@@ -187,7 +203,7 @@ function progressSection({ experiment, results }, context) {
 }
 
 /** An average for each round, with its range and how many issue families nobody measured. */
-function perRoundText({ t }, amount, show) {
+function perRoundText({ t }, amount, show, showLimit = show) {
   if (!amount || amount.estimate === null) {
     return t('unknown')
   }
@@ -200,15 +216,18 @@ function perRoundText({ t }, amount, show) {
     ? t('panel.withoutRange', { value: show(estimate) })
     : t('panel.withRange', {
         value: show(estimate),
-        low: show(Math.max(0, low)),
-        high: show(high)
+        low: showLimit(Math.max(0, low)),
+        high: showLimit(high)
       })
 }
 
-const costPerRound = (context, { cost }) =>
-  perRoundText(context, cost, (micros) =>
-    context.values.total({ totals: [{ currency: cost.currency, micros }] })
-  )
+function costPerRound(context, { cost }) {
+  const { total, totalWithQuality } = context.values
+  const plain = (micros) => total({ totals: [{ currency: cost.currency, micros }] })
+  const estimated = (micros) =>
+    totalWithQuality({ totals: [{ currency: cost.currency, micros }], quality: 'estimated' })
+  return perRoundText(context, cost, cost?.quality === 'estimated' ? estimated : plain, plain)
+}
 const timePerRound = (context, { timeMs }) => perRoundText(context, timeMs, context.values.duration)
 
 const doubtsText = ({ t }, { doubts, counts }) =>
@@ -251,7 +270,7 @@ function panelGroups(groups, title, context) {
 /** Whether one more reviewer was worth it, or why this comparison can't say. */
 export function panelSection(
   { smaller, larger, added, counts, doubts, groups },
-  addedName,
+  { name: addedName, timed },
   context
 ) {
   const { t, values } = context
@@ -288,7 +307,7 @@ export function panelSection(
       [t('comparedRounds'), shareText(context, added.pairs)],
       [t('panel.onlyAdded'), show.share(added.onlyAdded)],
       [t('addedFalseAlarms'), String(added.addedFalseAlarms)],
-      [t('addedTime'), values.duration(added.addedTimeMs)],
+      [t('addedTime'), addedTime(context, timed, added.addedTimeMs)],
       [t('addedCost'), values.totalWithQuality(added.addedSpend)],
       [t('panel.costPerCatch'), show.perCatch(added.perCatch)],
       [t('panel.costPerRound'), costPerRound(context, added.perRound)],
@@ -299,7 +318,8 @@ export function panelSection(
   )
 }
 
-function resultsSection({ experiment, plan, results }, context) {
+function resultsSection({ experiment, plan, results, unknownTimes, addedTimes }, context) {
+  const timedOf = (id) => addedTimes.find(({ armId }) => armId === id)
   const { t, values } = context
   const { arms, combinations, panels, counts, exploratory } = results
   const nameOf = (armId) => arms.find((arm) => arm.armId === armId)?.name ?? armId
@@ -314,6 +334,7 @@ function resultsSection({ experiment, plan, results }, context) {
       ? el('p', {}, el('strong', {}, t('exploratory')), ` ${t('exploratoryNote', counts)}`)
       : null,
     experiment.runner === 'recorded' ? el('p', {}, t('recordedNote')) : null,
+    unknownTimes > 0 ? el('p', {}, t('unknownTimes', { count: unknownTimes })) : null,
     el('p', { class: 'muted' }, t('resultsNote')),
     metricsTable(t('allCases'), arms, ({ all }) => all, context),
     plan.eligible
@@ -328,11 +349,14 @@ function resultsSection({ experiment, plan, results }, context) {
         [t('addedCatches'), String(item.addedCatches)],
         [t('sharedCatches'), String(item.sharedCatches)],
         [t('addedFalseAlarms'), String(item.addedFalseAlarms)],
-        [t('addedTime'), values.duration(item.addedTimeMs)],
+        [t('addedTime'), addedTime(context, timedOf(item.addedId), item.addedTimeMs)],
         [t('addedCost'), values.totalWithQuality(item.addedSpend)]
       ])
     ]),
-    panels.map((panel) => panelSection(panel, nameOf(panel.addedId), context)),
+    panels.map((panel) => {
+      const { addedId } = panel
+      return panelSection(panel, { name: nameOf(addedId), timed: timedOf(addedId) }, context)
+    }),
     plan.behavior ? behaviorResults(results, context) : null
   )
 }
@@ -408,6 +432,16 @@ export function comparisonResults(data, context) {
   ].filter(Boolean)
 }
 
+function reviewCost({ spend }, { t, values }) {
+  if (!spend) {
+    return t('unavailable')
+  }
+  const totals = [spend]
+  return spend.quality
+    ? values.totalWithQuality({ totals, quality: spend.quality })
+    : values.total({ totals })
+}
+
 export function reviewedCaseResults(data, context) {
   const { t, values, openCase, back } = context
   const { inputs, armNames, defects, reviews, findings, findingCount, offset, pageSize } = data
@@ -448,10 +482,12 @@ export function reviewedCaseResults(data, context) {
         armNames[review.armId],
         review.outcome === 'completed'
           ? t('ending.completed')
-          : reasonText(context, 'ending', review.reason ?? 'not_run'),
+          : review.outcome === 'not-run' && !context.has(`ending.${review.reason ?? 'not_run'}`)
+            ? t('ending.code_unavailable')
+            : reasonText(context, 'ending', review.reason ?? 'not_run'),
         review.findings === null ? t('hiddenUntilDecided') : String(review.findings),
         values.duration(review.durationMs),
-        review.spend ? values.total({ totals: [review.spend] }) : t('unavailable')
+        reviewCost(review, context)
       ]),
       t('reviews')
     ),

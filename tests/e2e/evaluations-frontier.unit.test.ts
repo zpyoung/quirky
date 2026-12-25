@@ -395,7 +395,13 @@ it('compares reviewers for each kind of work, and calls a group of four cases in
   )
   const compared = comparePanels(cases, ['a', 'b'], 'c', reviews, { ended: true, undecided: 0 })
   const values = runValues({ t, language: 'en' })
-  document.body.replaceChildren(panelSection(compared, 'Third', { t, has, values, language: 'en' }))
+  document.body.replaceChildren(
+    panelSection(
+      compared,
+      { name: 'Third', timed: { measured: 12, missing: 0 } },
+      { t, has, values, language: 'en' }
+    )
+  )
   const rows = [...document.querySelectorAll('table:has(caption) tbody tr')].map(
     ({ textContent }) => textContent ?? ''
   )

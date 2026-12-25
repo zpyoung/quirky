@@ -38,7 +38,9 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'pullRequests:read',
     'requests:send',
     'secrets',
-    'toolSource:read'
+    'sessions:manage',
+    'toolSource:read',
+    'workspaces:manage'
   ])
 
   // Tests go on by themselves only when the job and its command are both in the packed manifest.
@@ -81,6 +83,8 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   }
   let enabled = true
   const context = {
+    // No contract for read-only chats, and any call to `sessions` would throw.
+    contracts: { ...manifest.requires },
     projects: {
       catalog: async () => ({
         approved: [projectKey],
@@ -168,6 +172,48 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
       }
     )
   }
+
+  const plan = {
+    format: 'quirky.reviewer-experiment',
+    version: 1,
+    name: 'Real reviewer',
+    purpose: 'search',
+    arms: [
+      {
+        id: 'general',
+        name: 'General',
+        prompt: 'Review the change.',
+        skills: [],
+        agent: 'claude',
+        model: 'a-model',
+        effort: 'high',
+        tools: ['Read', 'Grep', 'Glob']
+      }
+    ],
+    change: null,
+    repeats: 1,
+    eligible: null,
+    rubric: { version: 1, lineWindow: 3, sharedWords: 2 },
+    budget: {
+      maxReviews: 6,
+      minutesPerReview: 10,
+      maxSpend: { currency: 'USD', micros: '6000000' }
+    },
+    runner: { kind: 'sessions' }
+  }
+  const upload = { projectKey, uploadId: 'plan', index: 0, text: JSON.stringify(plan) }
+  await invoke('datasets.upload', context, upload)
+  const live = await invoke('reviews.act', context, {
+    projectKey,
+    action: 'add',
+    uploadId: 'plan'
+  })
+  const refused = await invoke('reviews.read', context, {
+    projectKey,
+    view: 'experiment',
+    reviewId: live.reviewId
+  })
+  assert.equal(refused.experiment.state, 'refused')
 
   // So does the simulated experiment.
   const added = await invoke('experiments.act', context, { projectKey, action: 'add-sample' })
