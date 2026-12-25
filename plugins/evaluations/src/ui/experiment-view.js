@@ -14,7 +14,7 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       : t(`experiments.state.${state}`)
 
 export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open, openTradeoffs } = context
+  const { t, values, addPlan, addSample, open, links } = context
   return [
     el(
       'section',
@@ -26,7 +26,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
         { class: 'actions' },
         fileButton('add-experiment', t('experiments.new'), addPlan),
         button('add-experiment-sample', t('experiments.sample'), addSample),
-        button('tradeoffs', t('tradeoffs'), openTradeoffs)
+        links
       ),
       reasons.length > 0
         ? [
@@ -68,7 +68,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
-export function experimentCounts({ counts }, { t, openTradeoffs }) {
+export function experimentCounts({ counts }, { t, links }) {
   return [
     el(
       'section',
@@ -81,20 +81,20 @@ export function experimentCounts({ counts }, { t, openTradeoffs }) {
         ])
       ),
       muted(t('experiments.onDesktop')),
-      el('div', { class: 'actions' }, button('tradeoffs', t('tradeoffs'), openTradeoffs))
+      el('div', { class: 'actions' }, links)
     )
   ]
 }
 
 /** Some texts hold their subject. The others say only what happened, not to what. */
-function reasonLine({ code, subject }, context) {
+export function reasonLine({ code, subject }, context) {
   const { t, has, reasonText } = context
   const text = reasonText({ code, subject })
   const isNamed = has(`reason.${code}`) && t(`reason.${code}`, { subject: '' }) !== text
   return !subject || isNamed ? text : `${text} (${subjectText(context, subject)})`
 }
 
-function subjectText(context, subject) {
+export function subjectText(context, subject) {
   const { t, has, plan } = context
   if (has(`experiments.metric.${subject}`)) {
     return t(`experiments.metric.${subject}`)
@@ -108,7 +108,7 @@ const armsOf = ({ baseline, candidates }) => [baseline, ...candidates]
 const armName = (plan, armId) =>
   (plan && armsOf(plan).find(({ id }) => id === armId)?.name) ?? armId
 
-const reasonList = (key, reasons, context) =>
+export const reasonList = (key, reasons, context) =>
   el(
     'ul',
     { 'aria-label': context.t(key) },
@@ -236,7 +236,7 @@ function progressSection({ experiment, foldersElsewhere }, context) {
   )
 }
 
-function amountText({ t, language, values }, unit, value) {
+export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
@@ -248,7 +248,7 @@ function amountText({ t, language, values }, unit, value) {
     : values.total({ totals: [{ currency: 'USD', micros: Math.round(value) }] })
 }
 
-function measured(context, unit, { value, uncertainty }) {
+export function measured(context, unit, { value, uncertainty }) {
   const { t } = context
   const text = amountText(context, unit, value)
   if (value === null || !uncertainty) {
@@ -393,7 +393,7 @@ function planSection({ approval }, context) {
     facts([
       [t('experiments.question'), plan.intendedChange],
       [t('partition'), t(`partition.${plan.purpose === 'search' ? 'development' : 'validation'}`)],
-      [t('experiments.taskClass'), t(`task.${plan.taskClass}`)],
+      [t('taskClass'), t(`task.${plan.taskClass}`)],
       [t('risk'), t(`level.${plan.risk}`)],
       [t('repeats'), String(plan.repetitions)],
       [

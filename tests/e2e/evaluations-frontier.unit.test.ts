@@ -184,7 +184,7 @@ it('shows three trade-offs without a winner, and what beats the other candidates
     cost: '$1.20',
     time: '5m 0s',
     'Human effort': 'Unknown',
-    'Independent cases': '40'
+    'Independent issues': '40'
   })
   expect(cells('Early try').Result).not.toContain('Choose as the candidate')
   expect(text()).toContain('you can’t change it until new results arrive')

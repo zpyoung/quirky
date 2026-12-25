@@ -20,7 +20,7 @@ export const CLEAN_CONTROLS_PASS = 'clean-controls-pass'
 const CHECK_PREFIX = 'check:'
 
 /** All that Quirky can learn about an attempt that someone else ran. */
-const MEASURABLE = {
+export const MEASURABLE = {
   'hidden-tests-passed': {
     unit: 'share',
     direction: 'maximize',
@@ -31,11 +31,18 @@ const MEASURABLE = {
   time: { unit: 'ms', direction: 'minimize', category: 'latency', range: null }
 } as const satisfies Record<string, Omit<EvaluationMetric, 'id' | 'tolerance' | 'limit'>>
 
+export const HIDDEN_TEST_SCORING: RevisionRef = {
+  id: 'hidden-tests',
+  revision: 1,
+  digest: canonicalDigest('scoring', ['hidden-tests', 1])
+}
+
 /** The agents have already run, so ending early for a limit would only throw results away. */
 const NO_LIMIT = 1_000_000_000_000_000
 const NEVER_STOP = 1_000_000
 
-const text = (max: number) => z.string().trim().min(1).max(max)
+export const planText = (max: number) => z.string().trim().min(1).max(max)
+const text = planText
 const { taskClass, risk } = caseFactsSchema.shape
 const caseKind = z.enum(['defect', 'clean-control'])
 
@@ -121,6 +128,15 @@ const askedFor = z.object({
   risk: z.unknown()
 })
 
+export function malformedFields({ issues }: Pick<z.ZodError, 'issues'>): string[] {
+  const fields = issues.flatMap((issue) =>
+    issue.code === 'unrecognized_keys'
+      ? issue.keys.map((key) => [...issue.path, key].join('.'))
+      : [issue.path.join('.')]
+  )
+  return [...new Set(fields)]
+}
+
 export function parseRecordedPlan(value: unknown): ParsedPlan {
   const asked = askedFor.safeParse(value)
   const isMixed = asked.success && [asked.data.taskClass, asked.data.risk].includes('mixed')
@@ -139,17 +155,14 @@ export function parseRecordedPlan(value: unknown): ParsedPlan {
   if (parsed.success && refused.length === 0) {
     return { ok: true, plan: parsed.data }
   }
-  const fields = (parsed.error?.issues ?? []).flatMap((issue) =>
-    issue.code === 'unrecognized_keys'
-      ? issue.keys.map((key) => [...issue.path, key].join('.'))
-      : [issue.path.join('.')]
-  )
   return {
     ok: false,
     reasons:
       refused.length > 0
         ? refused
-        : [...new Set(fields)].map((field) => decisionReason('plan_malformed', field))
+        : malformedFields(parsed.error ?? { issues: [] }).map((field) =>
+            decisionReason('plan_malformed', field)
+          )
   }
 }
 
@@ -178,13 +191,16 @@ export const recordedArms = ({ baseline, candidates }: RecordedPlan): RecordedAr
 ]
 
 /** Another kind of work would make the group mixed, and nothing could be compared with it. */
-export function casesOf(plan: RecordedPlan, cases: readonly RecordedCase[]): RecordedCase[] {
+export function casesOf(
+  plan: Pick<RecordedPlan, 'taskClass' | 'risk'>,
+  cases: readonly RecordedCase[]
+): RecordedCase[] {
   return cases.filter((item) => item.taskClass === plan.taskClass && item.risk === plan.risk)
 }
 
 /** A condition that no case can show would only ever pass. */
 export function unjudgeable(
-  { constraints }: RecordedPlan,
+  { constraints }: Pick<RecordedPlan, 'constraints'>,
   cases: readonly RecordedCase[]
 ): DecisionReason[] {
   return constraints
@@ -214,7 +230,9 @@ export function experimentDraft(
   plan: RecordedPlan,
   projectKey: string,
   dataset: RevisionRef,
-  cases: readonly RecordedCase[]
+  cases: readonly RecordedCase[],
+  /** Of the frozen shortlist that it compares, when a search made one. */
+  shortlistDigest: string | null = null
 ): ExperimentPlan {
   const cohort = { projectKey, taskClass: plan.taskClass, risk: plan.risk }
   const parentDigest = configurationDigest(armConfiguration(plan.baseline))
@@ -245,16 +263,12 @@ export function experimentDraft(
       cohort,
       dataset,
       partition: plan.purpose === 'search' ? 'development' : 'validation',
-      scoring: {
-        id: 'hidden-tests',
-        revision: 1,
-        digest: canonicalDigest('scoring', ['hidden-tests', 1])
-      },
+      scoring: HIDDEN_TEST_SCORING,
       environment: statedCondition('environment', plan.environment),
       providers: statedCondition('providers', plan.providers),
       resourceLimits: null
     },
-    shortlistDigest: null,
+    shortlistDigest,
     baseline: arm(plan.baseline),
     candidates: plan.candidates.map(arm),
     cases: cases.map(({ taskId, family, inputDigest, label }) => ({
