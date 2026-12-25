@@ -200,6 +200,19 @@ export function soleRepoIds(catalog: ProjectIdentities, projectKey: string): str
   )
 }
 
+/** The workspace's place in a project the plugin was granted, or null when it is not in it. */
+export function projectWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): { kind: 'folder' } | { kind: 'worktree'; repoId: string } | null {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
+    return null
+  }
+  const tree = approved.worktrees.find(({ id }) => `worktree:${id}` === workspaceId)
+  return tree ? { kind: 'worktree', repoId: tree.repoId } : { kind: 'folder' }
+}
+
 /** The one project a worktree or folder workspace belongs to, or null when that isn't certain. */
 export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities): string | null {
   const key = parseWorkspaceKey(workspace)

@@ -4,19 +4,17 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/plugin-kit.yml'
-      - 'config/scripts/build-plugin-sdk.mjs'
-      - 'config/scripts/probe-plugin-publication.cjs'
       - 'src/packages/plugin-sdk/**'
       - 'src/cli/plugin-build.ts'
       - 'examples/plugins/**'
       - 'plugins/**'
       - 'src/**'
+      - 'mobile/app/**'
       - 'mobile/src/**'
       - 'resources/**'
       - 'tests/**'
       - 'config/plugin-projects.json'
-      - 'config/scripts/check-workflow-extraction.mjs'
-      - 'config/scripts/build-bundled-plugins.mjs'
+      - 'config/scripts/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,9 +34,12 @@ jobs:
       - name: Build CLI and pack the SDK
         run: |
           pnpm run build:cli
-          node config/scripts/check-workflow-extraction.mjs
           mkdir "$RUNNER_TEMP/plugin-kit"
           npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+      - name: Check what plugins and the host import, and which private stores they name
+        run: |
+          trap 'echo "- Plugin imports and private stores: ${SECONDS}s, exit $?" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          node config/scripts/check-workflow-extraction.mjs
       - name: Verify the workflow panel contract and owner boundary
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts
@@ -154,17 +155,22 @@ jobs:
               # A plugin with no worker still packs when it has a chat view to build.
               if [ -f quirky-plugin.json ] && node -e "const m=require('./quirky-plugin.json');process.exit(m.main||m.contributes.chatViews ? 0 : 1)"; then
                 node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"
+                cp release.json "$RUNNER_TEMP/plugin-kit/$name.json"
                 # Profile setup must be exercised from the release even after catalog inclusion.
                 setup=$(node -p "Boolean(require('./quirky-plugin.json').profileSetup)")
                 if [ "$bundled" = false ] || [ "$setup" = true ] || [ -f release.test.mjs ]; then
                   node --test release.test.mjs
                 fi
-                if [ "$bundled" = true ]; then
-                  cp release.json "$RUNNER_TEMP/plugin-kit/$name.json"
-                fi
               fi
             )
           done
+      - name: Run the packed plugins against each other
+        env:
+          QUIRKY_PACKED_PLUGINS: ${{ runner.temp }}/plugin-kit
+        run: |
+          trap 'echo "- Packed plugin contracts: ${SECONDS}s, exit $?" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          pnpm exec vitest run --config config/vitest.config.ts tests/e2e/packed-contracts \
+            --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/plugin-kit/packed-contracts.json"
       - name: Measure independent profile imports and retain redacted counts
         run: |
           for manifest in plugins/*/package.json; do
@@ -218,6 +224,7 @@ jobs:
             node --require tsx/cjs config/scripts/probe-plugin-publication.cjs "$dir" "$phase" verify
           done
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: standalone-plugin-kit
           path: ${{ runner.temp }}/plugin-kit

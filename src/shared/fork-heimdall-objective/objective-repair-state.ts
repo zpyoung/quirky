@@ -7,6 +7,7 @@ import {
   projectObjectiveReports,
   type ObjectiveAttempt
 } from './decision-context'
+import { dependencyWaitIsOpen } from './dependency-wait-types'
 import type { ObjectiveWorld } from './detail-types'
 
 export const RUNNING_DISPATCH_STATES = new Set([
@@ -41,6 +42,11 @@ export function objectiveFrozenTaskKeys(
   for (const dispatch of world.parallel?.dispatches ?? []) {
     if (dispatch.revisionId === revisionId && RUNNING_DISPATCH_STATES.has(dispatch.state)) {
       frozen.add(dispatch.taskKey)
+    }
+  }
+  for (const wait of world.dependencyWaits ?? []) {
+    if (wait.revisionId === revisionId && dependencyWaitIsOpen(wait)) {
+      frozen.add(wait.taskKey)
     }
   }
   return frozen
@@ -86,6 +92,58 @@ function latestAppliedPatchOrdinal(world: ObjectiveWorld, revisionId: string): n
   return highest
 }
 
+/** The highest refused or unreadable repair asked for before the owner last changed the plan, or 0. */
+function ordinalRefusedBeforeOwnerAmendment(
+  world: ObjectiveWorld,
+  attempts: readonly ObjectiveAttempt[],
+  revisionId: string
+): number {
+  let highest = 0
+  const amendments = world.plan.revisions.find(({ id }) => id === revisionId)?.amendments ?? []
+  for (const { digest, touchedTaskKeys } of amendments) {
+    // a replay changes nothing, so only the first landing counts
+    const amendedAt = attempts.findIndex(
+      ({ action, attempt }) =>
+        action.kind === 'amend-plan' &&
+        action.patch.digest === digest &&
+        attempt.effect !== 'not-landed'
+    )
+    if (amendedAt === -1 || touchedTaskKeys.length === 0) {
+      continue
+    }
+    for (const { action, attempt } of attempts.slice(0, amendedAt)) {
+      if (
+        action.kind === 'dispatch-planner' &&
+        action.repairRevisionId === revisionId &&
+        action.repairOrdinal !== undefined &&
+        repairWasRefused(world, attempts, attempt.dispatchId)
+      ) {
+        highest = Math.max(highest, action.repairOrdinal)
+      }
+    }
+  }
+  return highest
+}
+
+/** A report nobody could read leaves no patch, only an ingestion that did not land. */
+function repairWasRefused(
+  world: ObjectiveWorld,
+  attempts: readonly ObjectiveAttempt[],
+  dispatchId: string | undefined
+): boolean {
+  const patch = (world.plan.patches ?? []).find(
+    ({ createdByDispatchId }) => createdByDispatchId === dispatchId
+  )
+  return patch
+    ? patch.status === 'rejected'
+    : attempts.some(
+        ({ action, attempt }) =>
+          action.kind === 'ingest-plan' &&
+          action.dispatchId === dispatchId &&
+          attempt.effect === 'not-landed'
+      )
+}
+
 export type ObjectiveRepairEpisodeAttempts = {
   /** Repair ordinal boundary: attempts/patches at or below this ordinal belong to a closed episode. */
   sinceOrdinal: number
@@ -97,14 +155,17 @@ export type ObjectiveRepairEpisodeAttempts = {
  * The current repair episode for revision R: its most recent repair `dispatch-planner` attempt and
  * how many of its patches were rejected, scoped to what happened since R's last applied patch (or
  * since activation when none has applied). An applied patch always starts a fresh episode with a
- * reset retry budget.
+ * reset retry budget, and so does an owner's amendment, which answers the repairs refused before it.
  */
 export function objectiveRepairEpisodeAttempts(
   world: ObjectiveWorld,
   attempts: readonly ObjectiveAttempt[],
   revisionId: string
 ): ObjectiveRepairEpisodeAttempts {
-  const sinceOrdinal = latestAppliedPatchOrdinal(world, revisionId)
+  const sinceOrdinal = Math.max(
+    latestAppliedPatchOrdinal(world, revisionId),
+    ordinalRefusedBeforeOwnerAmendment(world, attempts, revisionId)
+  )
   const latestAttempt = latestObjectiveAttempt(
     attempts,
     (action) =>

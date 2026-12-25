@@ -59,6 +59,20 @@ export function saveRequirementMappings(
   ).run(target.kind, target.id, watcherId, JSON.stringify(mappings))
 }
 
+/** True when the revision already has every one of these mappings. */
+export function revisionHasMappings(
+  db: Database.Database,
+  revisionId: string,
+  declared: readonly RequirementMapping[]
+): boolean {
+  const text = (mappings: readonly RequirementMapping[]) =>
+    RequirementMappingsSchema.parse(mappings).map((mapping) => JSON.stringify(mapping))
+  const stored = new Set(
+    text(readRequirementMappings(db, { kind: 'revision', id: revisionId }) ?? [])
+  )
+  return text(declared).every((mapping) => stored.has(mapping))
+}
+
 /**
  * Moves a revision's mappings along with an amendment, in the amendment's own transaction. Returns a
  * refusal before writing anything when `keepCoverage` is set and a planned requirement would lose its

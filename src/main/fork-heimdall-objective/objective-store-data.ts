@@ -235,6 +235,10 @@ export type AmendRevisionArgs = {
   /** Succeeded-or-in-flight task keys a repair must not touch; absent keeps owner amend-revision
    *  behavior unchanged. */
   frozenTaskKeys?: readonly string[]
+  /** The digest the revision was activated with, which an amendment may not bring back. */
+  activatedDigest?: string
+  /** Whether the caller knows that exactly this patch was applied before; absent compares it. */
+  replayOfAppliedPatch?: boolean
 }
 
 export type RevisionAmendmentRefusal =
@@ -243,6 +247,8 @@ export type RevisionAmendmentRefusal =
   | { ok: false; reason: 'invalid-dependency-graph'; detail: string }
   | { ok: false; reason: 'changes-frozen-node'; taskKey: string }
   | { ok: false; reason: 'drops-requirement-coverage'; detail: string }
+  | { ok: false; reason: 'digest-in-use'; detail: string }
+  | { ok: false; reason: 'changes-nothing'; detail: string }
 
 export type RevisionAmendmentApplied = {
   ok: true

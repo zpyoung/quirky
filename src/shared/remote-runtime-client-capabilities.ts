@@ -10,7 +10,6 @@ import {
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
   SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY,
-  WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
   type RuntimeCapability
@@ -36,7 +35,7 @@ import {
   compressedFramesDisabled
 } from './paired-e2ee-compressed-frame'
 
-/** A host ignores a longer list altogether, and released hosts keep this limit. */
+/** A host ignores a longer list altogether, and released hosts keep this limit. List only what hosts read. */
 export const REMOTE_RUNTIME_CLIENT_CAPABILITIES_MAX = 64
 
 // Keep every remote request transport on the same mixed-version capability contract.
@@ -61,7 +60,6 @@ export function remoteRuntimeClientCapabilities(
       AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
       CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
       SKILL_INSTALL_RESULT_V2_CAPABILITY,
-      WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
       WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
       WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
       AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,

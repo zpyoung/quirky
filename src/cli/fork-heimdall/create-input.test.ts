@@ -9,6 +9,7 @@ import {
   HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_ROLE_LAUNCH_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
 import { OBJECTIVE_GATE_DEFAULT_TIMEOUT_SECONDS } from '../../shared/fork-heimdall-objective/contract-types'
@@ -267,6 +268,41 @@ describe('Heimdall create input builder', () => {
       'requirements'
     )
     expect(() => build([['requirements', 'strict']])).toThrow(/--requirements/)
+  })
+
+  it('offers runtime dependencies only when asked, and only on a runtime that accepts them', () => {
+    const workspace = {
+      repoId: 'repo-1',
+      worktreeId: 'repo-1::/repo',
+      workspaceKind: 'git' as const
+    }
+    const build = (value?: string | boolean) =>
+      buildHeimdallCreateCandidate(
+        new Map<string, string | boolean>([
+          ['objective', 'Ship it'],
+          ...(value === undefined ? [] : [['runtime-dependencies', value] as const])
+        ]),
+        '/repo',
+        'objective'
+      )
+    const older = [
+      HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
+      HEIMDALL_OBJECTIVE_ROLE_LAUNCH_RUNTIME_CAPABILITY
+    ]
+
+    expect(
+      buildHeimdallEnrollInput(build(true), workspace, [
+        ...older,
+        HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
+      ]).kindPayload
+    ).toMatchObject({ runtimeDependencies: { version: 1 } })
+    expect(() => buildHeimdallEnrollInput(build(true), workspace, older)).toThrow(
+      /does not support runtime dependencies/
+    )
+    expect(buildHeimdallEnrollInput(build(), workspace, older).kindPayload).not.toHaveProperty(
+      'runtimeDependencies'
+    )
+    expect(() => build('yes')).toThrow(/bare switch/)
   })
 
   it('reads objective and plan text files relative to cwd', async () => {

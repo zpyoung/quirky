@@ -31,6 +31,7 @@ import {
   sessionStopParams,
   sessionStopResult
 } from '../../shared/plugins/session-operations'
+import type { ChildSessionsPort } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -86,6 +87,7 @@ export type SessionsPort = {
     params: SessionSendParams,
     scope: ProjectWorkspaces
   ): Promise<SessionSendResult>
+  children?: ChildSessionsPort
 }
 
 export type SessionOperationMethod =
@@ -154,13 +156,15 @@ type LaunchScope = {
   check: () => void
   authorizeSessionLaunch: RequestScope['authorizeSessionLaunch']
   grants: ProjectGrantsSource | undefined
+  /** Why a child attempt may not start, or null. */
+  childLaunchProblem: ((params: SessionLaunchParams) => Promise<string | null>) | undefined
 }
 
 /** Launches one session, and stops it again when the plugin lost access while it started. */
 async function launchInScope(
   plugin: ValidDiscoveredPlugin,
   params: SessionLaunchParams,
-  { catalog, port, leases, check, authorizeSessionLaunch, grants }: LaunchScope
+  { catalog, port, leases, check, authorizeSessionLaunch, grants, childLaunchProblem }: LaunchScope
 ): Promise<SessionLaunchResult> {
   const authorize = async () => {
     check()
@@ -181,6 +185,14 @@ async function launchInScope(
   const resolved = await authorize()
   if (resolved.workspaceId !== params.workspaceId) {
     throw new Error('scope_denied')
+  }
+  const childProblem = await childLaunchProblem?.(params)
+  if (childProblem) {
+    return sessionLaunchResult.parse({
+      status: 'refused',
+      code: 'scope_denied',
+      reason: childProblem
+    })
   }
   if (params.leaseId) {
     const recorded = await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
@@ -214,7 +226,11 @@ async function launchInScope(
   const parsed = sessionLaunchResult.parse(res)
   try {
     const confirmed = await authorize()
-    if (confirmed.projectKey !== resolved.projectKey || confirmed.hostId !== resolved.hostId) {
+    if (
+      confirmed.projectKey !== resolved.projectKey ||
+      confirmed.hostId !== resolved.hostId ||
+      (await childLaunchProblem?.(params))
+    ) {
       throw new Error('scope_denied')
     }
   } catch (error) {
@@ -252,7 +268,8 @@ export async function dispatchScopedSessionOperation(
   leases: PluginExecutionLeaseRegistry,
   check: () => void,
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch'],
-  grants?: ProjectGrantsSource
+  grants?: ProjectGrantsSource,
+  childLaunchProblem?: LaunchScope['childLaunchProblem']
 ): Promise<unknown> {
   if (!port) {
     throw new Error('unsupported_contract')
@@ -268,7 +285,8 @@ export async function dispatchScopedSessionOperation(
           leases,
           check,
           authorizeSessionLaunch,
-          grants
+          grants,
+          childLaunchProblem
         })
       return port.receipts
         ? port.receipts.track({ pluginKey: plugin.pluginKey, projectKey, operationId }, launch)

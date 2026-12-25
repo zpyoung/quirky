@@ -1,24 +1,15 @@
 import { deriveBudgetState } from '../../shared/fork-heimdall/budget'
 import type { GateVerdict } from '../../shared/fork-heimdall/gate'
-import {
-  judgmentHandoffHold,
-  judgmentPreflightHold
-} from '../../shared/fork-heimdall/judgment/objective-judgment-policy'
+import { judgmentPreflightHold } from '../../shared/fork-heimdall/judgment/objective-judgment-policy'
 import { collectObjectiveJudgmentQuestions } from '../../shared/fork-heimdall/judgment/objective-question-collection'
 import { getActingJudgment } from '../../shared/fork-heimdall/judgment/registry'
-import type { HandoffAdapter, WatcherKind } from '../../shared/fork-heimdall/kind-contract'
+import type { WatcherKind } from '../../shared/fork-heimdall/kind-contract'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { PacingTier } from '../../shared/fork-heimdall/pacing'
 import type { Snapshot } from '../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import { ObjectiveEnrollmentRequestSchema } from '../../shared/fork-heimdall-objective/contract-types'
-import {
-  highestReachedRung,
-  reachedRungs,
-  stopRungForBar
-} from '../../shared/fork-heimdall-objective/landing-ladder'
-import { deriveHandoffInput } from '../../shared/fork-heimdall-objective/objective-handoff-policy'
 import {
   decideObjective,
   type ObjectiveDecisionOutcome
@@ -35,6 +26,9 @@ import {
   ObjectiveWorldSchema,
   type ObjectiveWorld
 } from '../../shared/fork-heimdall-objective/detail-types'
+import { summarizeDependencyWaits } from '../../shared/fork-heimdall-objective/dependency-wait-types'
+import { ownershipHolds } from '../../shared/fork-heimdall-objective/decide-ownership'
+import { summarizeOwnershipReview } from '../../shared/fork-heimdall-objective/ownership-decisions'
 import { paceObjective } from '../../shared/fork-heimdall-objective/pacing'
 import { OBJECTIVE_STOP_PREDICATES } from '../../shared/fork-heimdall-objective/stop-policy'
 import type { Store } from '../persistence'
@@ -44,6 +38,7 @@ import { readObjectiveJudgmentReports } from '../fork-heimdall/judgment/report-p
 import { createObjectiveActionExecutor } from './action-executor'
 import { reconcileAmendedObjectiveDispatches } from './amendment-dispatch-reconciliation'
 import { createObjectiveConcurrencyPolicy } from './objective-concurrency'
+import { settleDependencyWaits } from './dependency-wait-settlement'
 import { objectiveDispatchSessionExited, shouldRetainObjectiveWorker } from './dispatch-session'
 import {
   cleanupAppliedObjectiveDispatches,
@@ -64,12 +59,17 @@ import {
   type ObjectiveSnapshotBinding
 } from './execution-context'
 import { readObjectiveLandingContext } from './landing-snapshot'
-import { HostedReviewLandingPayloadSchema } from './objective-store-data'
+import { objectiveHandoffAdapter } from './objective-handoff-adapter'
+import { ObjectiveOwnershipReviewer } from './ownership-review'
+import { askOwnershipProvider, type OwnershipProvider } from './ownership-lookup'
+import { objectivePhase } from './objective-phase'
 import { createObjectiveOwnerAdapter } from './owner-adapter'
 import type { ObjectiveStore } from './objective-store'
 import { createObjectiveSubmissionAdapter } from './report-submission-preflight'
+import { readRequirementState } from './requirement-verification-assessment'
+import { retireUnlaunchedDispatches } from './unlaunched-dispatch-records'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
-import { owedRequirementIds } from '../../shared/fork-heimdall-objective/decide-requirements'
+import { requirementLandingHoldReason } from '../../shared/fork-heimdall-objective/decide-requirement-verification'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 
 export type ObjectiveKind = WatcherKind<ObjectiveWorld, ObjectiveAction, ObjectiveEnrollmentPayload>
@@ -150,10 +150,14 @@ function objectivePreflight(args: {
   if (args.action.kind === 'run-check' && !checkTargetAvailable(args.target)) {
     return { verdict: 'hold', reason: 'check-target-unavailable' }
   }
+  const requirementHold = requirementLandingHoldReason(args.snapshot.world, action)
+  if (requirementHold) {
+    return { verdict: 'hold', reason: requirementHold }
+  }
   if (args.action.kind === 'record-landing') {
     const revisionId = args.action.revisionId
-    if (owedRequirementIds(args.snapshot.world, 'revision', revisionId).length > 0) {
-      return { verdict: 'hold', reason: 'requirements-uncovered' }
+    if (ownershipHolds(args.snapshot.world, args.action, args.snapshot.contentIdentity)) {
+      return { verdict: 'hold', reason: 'ownership-unresolved' }
     }
     const verified = args.snapshot.world.plan.nodes
       .filter((node) => node.revisionId === revisionId)
@@ -173,70 +177,6 @@ function objectivePreflight(args: {
   return judgmentHold ? { verdict: 'hold', reason: judgmentHold } : { verdict: 'allow' }
 }
 
-function objectivePhase(snapshot: Snapshot<ObjectiveWorld>): string {
-  const reached = reachedRungs(snapshot.world.plan.landing, snapshot.contentIdentity)
-  const currentLanding = highestReachedRung(snapshot.world.plan.landing, snapshot.contentIdentity)
-  if (reached.has(stopRungForBar(snapshot.world.contract.landingBar))) {
-    return 'landed'
-  }
-  if (currentLanding !== null) {
-    return 'landing'
-  }
-  const revision = snapshot.world.plan.revisions.find((entry) => entry.status === 'approved')
-  if (!revision) {
-    return 'planning'
-  }
-  const nodes = snapshot.world.plan.nodes.filter((node) => node.revisionId === revision.id)
-  if (nodes.some((node) => node.state !== 'succeeded' && node.state !== 'replanned')) {
-    return 'implementation'
-  }
-  const checksCurrent = nodes
-    .flatMap((node) => node.criteria)
-    .filter((criterion) => criterion.shellCheckable)
-    .every((criterion) => criterion.lastCheck?.contentIdentity === snapshot.contentIdentity)
-  return checksCurrent ? 'review' : 'checks'
-}
-
-function objectiveHandoffAdapter(
-  objectiveStore: ObjectiveStore,
-  latestWorlds: Map<string, ObjectiveWorld>
-): HandoffAdapter<ObjectiveWorld> {
-  return {
-    derive(enrollment, fired, ledger) {
-      const contract = objectiveContractFromEnrollment(enrollment)
-      if (stopRungForBar(contract.landingBar) !== 'hosted-review') {
-        return { kind: 'none', reason: 'bar-below-hosted-review' }
-      }
-      if (!fired.detail) {
-        return { kind: 'none', reason: 'hosted-review-row-missing' }
-      }
-      const landing = HostedReviewLandingPayloadSchema.safeParse(
-        objectiveStore.landingRow(enrollment.watcherId, 'hosted-review', fired.detail)
-      )
-      if (!landing.success) {
-        return { kind: 'none', reason: 'hosted-review-row-missing' }
-      }
-      const judgmentHold = latestWorlds.get(enrollment.watcherId)
-      if (judgmentHold) {
-        const reason = judgmentHandoffHold(judgmentHold)
-        if (reason) {
-          return { kind: 'none', reason }
-        }
-      }
-      return {
-        kind: 'enroll',
-        input: deriveHandoffInput({
-          enrollment,
-          contract,
-          landing: landing.data,
-          budgetState: deriveBudgetState(ledger, enrollment.budget)
-        }),
-        reason: 'bar-reached'
-      }
-    }
-  }
-}
-
 export function createObjectiveKind(args: {
   runtime: QuirkyRuntimeService
   store: Store
@@ -244,11 +184,16 @@ export function createObjectiveKind(args: {
   storageAuthority?: 'desktop' | 'runtime'
   judgmentService?: JudgmentService
   forge?: ObjectiveForgeAccess
+  ownershipProvider?: OwnershipProvider
 }): ObjectiveKind {
   const snapshotBindings = new WeakMap<Snapshot<ObjectiveWorld>, ObjectiveSnapshotBinding>()
   const snapshotDecisions = new WeakMap<Snapshot<ObjectiveWorld>, ObjectiveDecisionOutcome>()
   const latestWorlds = new Map<string, ObjectiveWorld>()
   const latestEnrollments = new Map<string, WatcherEnrollment>()
+  const ownershipReviewer = new ObjectiveOwnershipReviewer(
+    args.objectiveStore,
+    args.ownershipProvider ?? askOwnershipProvider
+  )
   const storageAuthority = args.storageAuthority ?? 'desktop'
   const forge = args.forge ?? defaultObjectiveForgeAccess
   const executor = createObjectiveActionExecutor({
@@ -268,8 +213,14 @@ export function createObjectiveKind(args: {
         ledger,
         latestEnrollments.get(attempt.watcherId)
       ),
-    cleanupWorkspaces: (_ledger, context) =>
-      cleanupAppliedObjectiveDispatches({
+    async cleanupWorkspaces(ledger, context) {
+      const settled = await settleDependencyWaits({
+        ...context,
+        runtime: args.runtime,
+        objectiveStore: args.objectiveStore,
+        ledger
+      })
+      const cleaned = await cleanupAppliedObjectiveDispatches({
         runtime: args.runtime,
         objectiveStore: args.objectiveStore,
         watcherId: context.enrollment.watcherId,
@@ -278,7 +229,9 @@ export function createObjectiveKind(args: {
         workerSessionExited: (owner) => objectiveDispatchSessionExited(args.runtime, owner),
         inspectWorkspace: (record) =>
           inspectObjectiveDispatchWorkspace(args.runtime, context.enrollment, record)
-      }),
+      })
+      return settled || cleaned
+    },
     async reconcile(snapshot, ledger, context) {
       await reconcileAmendedObjectiveDispatches({
         ledger,
@@ -287,6 +240,11 @@ export function createObjectiveKind(args: {
         stopWorker: context.stopWorker
       })
       if (args.objectiveStore.listDispatches(context.enrollment.watcherId).length > 0) {
+        await retireUnlaunchedDispatches({
+          ...context,
+          objectiveStore: args.objectiveStore,
+          ledger
+        })
         await context.lease.assertHeld()
         await reconcileObjectiveDispatchWorktrees({
           runtime: args.runtime,
@@ -322,6 +280,7 @@ export function createObjectiveKind(args: {
       })
       latestWorlds.delete(watcherId)
       latestEnrollments.delete(watcherId)
+      ownershipReviewer.forget(watcherId)
       args.objectiveStore.purge(watcherId)
     },
     describeEnrollment(enrollment) {
@@ -354,7 +313,23 @@ export function createObjectiveKind(args: {
         activeObjectiveRevision({ plan: projection })?.id ?? null,
         parallel.effectiveMaxConcurrency
       )
-      const requirements = args.objectiveStore.requirements.state(enrollment.watcherId, contract)
+      const requirements = await readRequirementState({
+        objectiveStore: args.objectiveStore,
+        enrollment,
+        contract,
+        target,
+        planRevisionId: activeObjectiveRevision({ plan: projection })?.id ?? null,
+        atMs: Date.now()
+      })
+      const ownership = await ownershipReviewer.review({
+        enrollment,
+        contract,
+        target,
+        projection,
+        contentIdentity,
+        requirements
+      })
+      const dependencyWaits = args.objectiveStore.dependencyWaits.project(enrollment.watcherId)
       let world = ObjectiveWorldSchema.parse({
         contract,
         workspaceKind: target.kind,
@@ -365,7 +340,9 @@ export function createObjectiveKind(args: {
         landingContext,
         parallel,
         ...(conflictScheduling ? { conflictScheduling } : {}),
-        ...(requirements ? { requirements } : {})
+        ...(requirements ? { requirements } : {}),
+        ...(ownership ? { ownership } : {}),
+        ...(dependencyWaits.length > 0 ? { dependencyWaits } : {})
       })
       if (args.judgmentService) {
         const authority = judgmentAuthority(storageAuthority, target)
@@ -423,6 +400,8 @@ export function createObjectiveKind(args: {
         effectiveMaxConcurrency: snapshot.world.parallel?.effectiveMaxConcurrency ?? 1,
         parallelNote: snapshot.world.parallel?.note ?? null,
         ...summarizeConflictScheduling(snapshot.world.conflictScheduling),
+        ...summarizeOwnershipReview(snapshot.world.ownership),
+        ...summarizeDependencyWaits(snapshot.world.dependencyWaits),
         branch: snapshot.world.landingContext.branch,
         judgmentStatus: judgment?.status ?? null,
         judgmentAnswerCount: judgmentAnswers.length,

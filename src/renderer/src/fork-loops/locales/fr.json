@@ -162,7 +162,8 @@
           "queueExhausted": "La file d’attente est vide",
           "unverifiable": "Contact perdu avec l’hôte de l’agent",
           "usageLimit": "Limite d’utilisation de l’agent atteinte",
-          "user": "Mis en pause par vous"
+          "user": "Mis en pause par vous",
+          "handoff": "Une nouvelle session n’a pas pu prendre le relais"
         },
         "phase": {
           "checking": "Exécution de la vérification de fin",
@@ -248,6 +249,86 @@
           "failed": "Impossible de mettre à jour la boucle, l'onglet reste donc ouvert."
         }
       },
+      "handoff": {
+        "label": "Ce dont chaque nouvelle itération hérite",
+        "hint": "Remplace le réglage de session. La tâche, vos notes d’orientation et les limites sont toujours conservées.",
+        "useSession": "Suivre le réglage de session",
+        "policy": {
+          "continue": "La même conversation",
+          "handoff": "Les résultats vérifiés et les notes",
+          "evidenceOnly": "Les résultats vérifiés seulement",
+          "clean": "La tâche seulement",
+          "adaptive": "Ce qui convient à sa progression"
+        },
+        "files": "Fichiers à signaler aux nouvelles sessions",
+        "filesHint": "Un chemin de l’espace de travail par ligne.",
+        "errorFiles": "Saisissez au plus 20 chemins situés dans l’espace de travail.",
+        "unsupportedHost": "Cet hôte est trop ancien pour choisir ce dont les nouvelles itérations héritent. Mettez Quirky à jour sur cet hôte ou suivez le réglage de session.",
+        "inherited": "Hérité",
+        "appliedInstead": "{{applied}} (réglage : {{requested}})",
+        "unresolved": "Elle a été avertie qu’une tentative précédente a été interrompue et a pu agir hors de l’espace de travail.",
+        "gap": {
+          "workspaceShared": "La nouvelle session a travaillé dans le même dossier et pouvait donc voir les fichiers qui s’y trouvaient.",
+          "memoryNotVerified": "Quirky n’a pas pu vérifier ce dont l’agent se souvient des sessions précédentes."
+        }
+      },
+      "referee": {
+        "label": "Quand l’approche ne donne plus rien",
+        "actHint": "Elle peut attendre, vous demander, revenir à un point de contrôle qu’elle a le droit de restaurer, ou ouvrir une nouvelle session si les nouvelles itérations héritent de ce qui convient à leur progression.",
+        "off": "N’utiliser que les limites de la boucle",
+        "advise": "Afficher les conseils, ne rien changer",
+        "act": "Suivre les conseils",
+        "unsupportedHost": "Cet hôte est trop ancien pour donner des conseils sur la progression. Mettez Quirky à jour sur cet hôte ou n’utilisez que les limites de la boucle.",
+        "heading": "Conseil sur la progression",
+        "because": "{{action}} : {{reason}}.",
+        "vetoed": "Rien n’a changé : {{reason}}.",
+        "followed": "La boucle a suivi ce conseil.",
+        "costUnknown": "Coût du conseil : inconnu",
+        "cost": "Coût du conseil : {{amount}}",
+        "action": {
+          "continue": "Continuer",
+          "reset": "Recommencer dans une nouvelle session",
+          "pivot": "Essayer une autre approche",
+          "rotate": "Confier la tâche à un autre agent",
+          "backtrack": "Revenir au meilleur résultat",
+          "explore": "Essayer plusieurs solutions en parallèle",
+          "wait": "Attendre",
+          "escalate": "Vous demander",
+          "terminate": "S’arrêter"
+        },
+        "reason": {
+          "externalWait": "elle attend autre chose",
+          "allowanceSpent": "une limite est épuisée",
+          "acceptanceUndecided": "toutes les vérifications passent, mais la boucle n’a pas confirmé le résultat",
+          "insufficientData": "le dernier résultat n’a pas été mesuré",
+          "makingGains": "la dernière itération était un vrai gain",
+          "stillExploring": "il est trop tôt pour juger",
+          "repeatedOnce": "le même résultat n’est revenu qu’une fois",
+          "novelWork": "elle essaie quelque chose de nouveau",
+          "resultsChanging": "les résultats changent encore",
+          "worseThanCheckpoint": "les résultats restent moins bons que le meilleur point de contrôle",
+          "alternatingApproaches": "elle alterne entre des approches qui ont échoué",
+          "gainsTooSmall": "la même approche apporte des gains trop faibles pour compter",
+          "approachRepeated": "la même approche aboutit toujours au même échec",
+          "noGainAfterReset": "une nouvelle session n’a pas aidé non plus"
+        },
+        "veto": {
+          "advisoryOnly": "cette boucle ne fait qu’afficher les conseils",
+          "unsupported": "cette boucle n’est pas réglée pour le faire",
+          "lowConfidence": "les preuves ne sont pas assez solides",
+          "coolingDown": "elle a changé de cap trop récemment",
+          "overtaken": "la boucle a été arrêtée, mise en pause ou modifiée entre-temps",
+          "freshStartsUsed": "sa limite de redémarrages à neuf est atteinte",
+          "unusable": "le conseil n’a pas pu être utilisé ({{code}})"
+        },
+        "outcome": {
+          "gain": "Itération suivante : un vrai gain",
+          "smallGain": "Itération suivante : un gain trop faible pour compter",
+          "none": "Itération suivante : aucun gain",
+          "worse": "Itération suivante : moins bien",
+          "unknown": "Itération suivante : non mesurée"
+        }
+      },
       "host": {
         "lost": "Quirky ne peut pas joindre cet hôte. Les actions reviennent quand il se reconnecte.",
         "unconfirmed": "En attente que cet hôte confirme l’état actuel de la boucle. Les actions reviennent quand il répond.",
@@ -324,7 +405,7 @@
           "adaptive": "Adaptatif",
           "adaptiveHint": "Suit un objectif et mesure chaque itération par rapport à lui.",
           "standardHint": "Répète votre prompt jusqu’à ce que la vérification de fin réussisse ou qu’une limite soit atteinte.",
-          "removesGoal": "Ceci retire l’objectif et ses contraintes. Les limites d’itérations, de temps et de coût restent.",
+          "removesGoal": "Ceci retire l’objectif et ses contraintes, ainsi que les réglages de budget, la reprise à un point de contrôle et les conseils sur la progression de la boucle. Les limites d’itérations, de temps et de coût restent.",
           "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge les boucles adaptatives. Mettez Quirky à jour sur l’hôte ou utilisez Standard."
         },
         "budget": {
@@ -718,8 +799,8 @@
           "explorationReason": "Pas encore disponible. Chaque itération part du travail actuel, une approche à la fois.",
           "agentPool": "Groupe d’agents",
           "agentPoolReason": "Pas encore disponible. La boucle utilise toujours l’agent que vous avez choisi.",
-          "recovery": "Restaurer des fichiers ou recommencer",
-          "recoveryReason": "Pas encore disponible. Une boucle configurée ici ne revient pas à un résultat précédent."
+          "recovery": "Revenir à un résultat précédent",
+          "recoveryReason": "Pas encore disponible. Vous ne pouvez pas l’activer ici pour une boucle."
         },
         "suggest": {
           "setting": {

@@ -10,6 +10,8 @@ import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 import { LoopResultQuestionSchema } from './loop-checkpoint'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
+import { LoopHandoffConfigSchema } from './loop-handoff'
+import { LoopRefereeConfigSchema, REFEREE_NEEDS_OBJECTIVE } from './loop-referee'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -86,6 +88,10 @@ export const LoopConfigSchema = z
     checkpoints: LoopCheckpointPolicySchema.optional(),
     /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
     budget: LoopBudgetConfigSchema.optional(),
+    /** Chooses what each new worker inherits; absent, `sessionPolicy` decides as before. */
+    handoff: LoopHandoffConfigSchema.optional(),
+    /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
+    referee: LoopRefereeConfigSchema.optional(),
     /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
     flowQueries: z.boolean().optional()
   })
@@ -119,7 +125,8 @@ export const PauseReasonSchema = z.enum([
   'ask-before-next',
   'queue-exhausted',
   'measurement-unavailable',
-  'checkpoint-recovery'
+  'checkpoint-recovery',
+  'handoff'
 ])
 export type PauseReason = z.infer<typeof PauseReasonSchema>
 
@@ -275,6 +282,10 @@ export const LoopCreateInputSchema = z
     message: CHECKPOINTS_NEED_OBJECTIVE,
     path: ['config', 'checkpoints']
   })
+  .refine(({ config }) => !config.referee || config.adaptive !== undefined, {
+    message: REFEREE_NEEDS_OBJECTIVE,
+    path: ['config', 'referee']
+  })
   .refine(({ config }) => !config.budget || config.adaptive !== undefined, {
     message: BUDGET_NEEDS_ADAPTIVE,
     path: ['config', 'budget']
@@ -373,7 +384,10 @@ export const IterationRecordSchema = z
     queueClaim: z.string().nullable().optional()
   })
   .strict()
-export type IterationRecord = z.infer<typeof IterationRecordSchema>
+export type IterationRecord = z.infer<typeof IterationRecordSchema> & {
+  /** The agent was given nothing. For the host's own decisions; no client is sent this. */
+  unsent?: boolean
+}
 
 /** The observer's `IterationSettlement` kinds, plus `unconfirmed` for a send with no known outcome. */
 export type IterationSettlementKind =
@@ -437,7 +451,11 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null stops taking checkpoints; the ones already kept stay restorable. */
     checkpoints: LoopCheckpointPolicySchema.nullable().optional(),
     /** Null removes the budget. */
-    budget: LoopBudgetConfigSchema.nullable().optional()
+    budget: LoopBudgetConfigSchema.nullable().optional(),
+    /** Null returns the loop to `sessionPolicy`. */
+    handoff: LoopHandoffConfigSchema.nullable().optional(),
+    /** Null stops asking for advice. */
+    referee: LoopRefereeConfigSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

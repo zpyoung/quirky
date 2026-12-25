@@ -1,0 +1,66 @@
+import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
+import { hasEnded, type JudgedExperiment } from './review-judgement'
+import { comparePanels, type PanelComparison } from './panel-comparison'
+import type { ReviewExperiment } from './review-store'
+import { combineArms, scoreArm, type ArmMetrics, type Combination } from './review-scoring'
+
+export type ReviewResults = {
+  arms: { armId: string; name: string; all: ArmMetrics; eligible: ArmMetrics | null }[]
+  /** On the eligible cases, where every reviewer had the same chance. */
+  combinations: Combination[]
+  /** With three reviewers or more: what each later one adds to all of those before it. */
+  panels: PanelComparison[]
+  counts: { families: number; defects: number; controls: number }
+  /** Too few cases for a claim. Good for trying things out. */
+  exploratory: boolean
+  ended: boolean
+  /** Findings that wait for a person. Until there are none, precision can still change. */
+  undecided: number
+}
+
+/** The same scoring for every partition, so results can be compared. */
+export function reviewResults(
+  experiment: ReviewExperiment,
+  { cases, reviews, groups }: JudgedExperiment
+): ReviewResults {
+  const { arms, eligible } = experiment.plan
+  const chosen = cases.filter((item) => item.eligible)
+  const chosenIds = new Set(chosen.map(({ taskId }) => taskId))
+  const eligibleReviews = reviews.filter(({ taskId }) => chosenIds.has(taskId))
+  const of = (armId: string, list: typeof reviews) => list.filter((item) => item.armId === armId)
+  const [baseline, ...others] = arms
+  const counts = {
+    families: new Set(cases.map(({ family }) => family)).size,
+    defects: cases.filter(({ label }) => label === 'defect').length,
+    controls: cases.filter(({ label }) => label === 'clean-control').length
+  }
+  const ended = hasEnded(experiment)
+  const undecided = groups.filter(({ verdict }) => verdict === 'unresolved').length
+  return {
+    arms: arms.map(({ id, name }) => ({
+      armId: id,
+      name,
+      all: scoreArm(cases, of(id, reviews)),
+      eligible: eligible ? scoreArm(chosen, of(id, eligibleReviews)) : null
+    })),
+    combinations: baseline
+      ? others.map(({ id }) => combineArms(baseline.id, id, eligibleReviews))
+      : [],
+    panels: arms.slice(2).map(({ id }, index) =>
+      comparePanels(
+        chosen,
+        arms.slice(0, index + 2).map((arm) => arm.id),
+        id,
+        eligibleReviews,
+        { ended, undecided }
+      )
+    ),
+    counts,
+    exploratory:
+      counts.families < HOLDOUT_FLOOR.families ||
+      counts.defects < HOLDOUT_FLOOR.defects ||
+      counts.controls < HOLDOUT_FLOOR.controls,
+    ended,
+    undecided
+  }
+}

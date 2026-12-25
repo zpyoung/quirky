@@ -1,7 +1,9 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
 import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
+import type { HandoffPolicy } from '@quirky/plugin-sdk/handoff'
+import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
-import type { ScopeLease } from '../contracts/workstreams-scope-v1'
+import type { ScopeEvent, ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
   CastSelector,
   ModelFamily,
@@ -49,6 +51,12 @@ export type StageSessionBinding = {
   launchOperationId?: string
   /** Its attempt record; absent on sessions started before Pipelines kept one. */
   attemptKey?: string
+  /** Set on a stage that uses handoffs: its start, and the answers it was started with. */
+  handoff?: { id: string; steering: string[] }
+  /** Digest of the ID this reviewer was told to report with. */
+  reportKey?: string
+  /** Its work was handed over and only lacks a review, which uses up no attempt. */
+  awaitsReview?: true
 }
 
 export type VerdictFinding = {
@@ -74,6 +82,10 @@ export type StageVerdict = {
   /** Absent on verdicts recorded before Pipelines kept them. */
   attempt?: number
   findings?: VerdictFinding[]
+  /** The handoff whose session recorded it, when that session said so. */
+  handoffId?: string
+  /** The launch the reviewer named, or why what it named is none. A gate only refuses an author's. */
+  reporter?: { sessionId: string } | { unresolved: string }
 }
 
 /** Where a member's tests run and who chose them, or why no command could be chosen. */
@@ -152,6 +164,8 @@ export type StageDecisionKind =
   | 'missing-skill'
   | 'stuck-hard-limit'
   | 'unanswered-question'
+  | 'handoff-paused'
+  | 'progress-stalled'
 
 export type StageDecisionRecord = {
   decisionId: string
@@ -163,7 +177,6 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
-  settledBy?: string
   /** The commit of each Git workspace the card was asked about. */
   inputs?: Record<string, string>
   /** Earlier stages whose changed proof the card named, so approving it answers for them. */
@@ -179,8 +192,11 @@ export type StageDecisionRecord = {
   settledAt?: string
   /** What was written with the answer; absent when nothing was, and on older records. */
   reply?: string
+  settledBy?: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>['settledBy']
   /** How many sessions the stage had when this was answered; absent on older records. */
   sessionsWhenSettled?: number
+  /** The start that wasn't confirmed yet when this was answered, so it is about that agent's work. */
+  startWhenSettled?: string
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -250,6 +266,43 @@ export type StageRunState = {
   skipReason: string | null
   openedAt: string | null
   finishedAt: string | null
+  /** The newest start asked for, saved first, so a session it replaces can't report a late result. */
+  startingHandoff?: {
+    id: string
+    /** The saved launch it waits on. That intent alone says what was asked and whether it was answered. */
+    launch?: string
+    role: StageSessionRole
+    relaunchOf: string | null
+    attempt: number
+    round: number
+    steering: string[]
+    /** Set for a reviewer, which reports with this ID in place of `id`. */
+    reportKey?: string
+    /** Read from that launch's receipt with the run, and never saved with it. */
+    unanswered?: true
+    asks: number
+    askedAt: string
+    /** Its agent named this launch in a report, so one is at work and no refusal proves otherwise. */
+    reported?: true
+    /** Sessions that ended while this was unanswered; one of them can be its own. */
+    ended?: { sessionId: string; at: string; outcome: string }[]
+  }
+  /** Starts given up without an answer. */
+  abandonedStarts?: number
+  /** The last of those, to be asked for once more before another agent starts beside it. */
+  givenUpStart?: GivenUpStart
+  /** The failed attempt after which the running session was left to go on. */
+  keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
+  /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
+  referee?: RefereeRecord[]
+}
+
+export type GivenUpStart = {
+  launch: string
+  /** The owner's card said that its agent may have to be closed by hand. */
+  ownerTold?: true
+  /** The commit that sets this drops the start, so it is never saved. */
+  settled?: true
 }
 
 export type OneOffMetadata = {
@@ -284,6 +337,8 @@ export type PipelineRunRecord = {
   stages: Record<string, StageRunState>
   authorSessionIds: string[]
   authorFamiliesByMember: Record<string, ModelFamily[]>
+  /** What every handoff repeats. Kept only when the definition uses handoffs. */
+  handoffTask?: { goal: string | null; acceptanceCriteria: string | null }
   orchestratorUnresponsiveSince: string | null
   rewakeSentAt: string | null
   startedAt: string

@@ -162,7 +162,8 @@
           "queueExhausted": "대기열이 비어 있습니다",
           "unverifiable": "에이전트 호스트와의 연결이 끊어졌습니다",
           "usageLimit": "에이전트 사용 한도에 도달했습니다",
-          "user": "사용자가 일시 중지함"
+          "user": "사용자가 일시 중지함",
+          "handoff": "새 세션이 이어받을 수 없었습니다"
         },
         "phase": {
           "checking": "완료 검사 실행 중",
@@ -248,6 +249,86 @@
           "failed": "루프를 업데이트할 수 없어 탭을 열어 둡니다."
         }
       },
+      "handoff": {
+        "label": "새 반복이 이어받는 내용",
+        "hint": "세션 설정 대신 사용됩니다. 작업, 방향 지정 메모, 한도는 항상 이어집니다.",
+        "useSession": "세션 설정 따르기",
+        "policy": {
+          "continue": "같은 대화",
+          "handoff": "검증된 결과와 메모",
+          "evidenceOnly": "검증된 결과만",
+          "clean": "작업만",
+          "adaptive": "진행 상황에 맞게"
+        },
+        "files": "새 세션에 알려 줄 파일",
+        "filesHint": "작업 공간 안의 경로를 한 줄에 하나씩 입력하세요.",
+        "errorFiles": "작업 공간 안의 경로를 20개까지 입력하세요.",
+        "unsupportedHost": "이 호스트는 오래되어 새 반복이 이어받을 내용을 선택할 수 없습니다. 호스트의 Quirky를 업데이트하거나 세션 설정을 따르세요.",
+        "inherited": "이어받은 내용",
+        "appliedInstead": "{{applied}} (설정: {{requested}})",
+        "unresolved": "이전 시도가 중단되었으며 작업 공간 밖에서 무언가를 했을 수 있다고 안내받았습니다.",
+        "gap": {
+          "workspaceShared": "새 세션이 같은 폴더에서 작업했으므로 그곳에 남아 있던 파일을 볼 수 있었습니다.",
+          "memoryNotVerified": "에이전트가 이전 세션에서 무엇을 기억하는지 확인할 수 없었습니다."
+        }
+      },
+      "referee": {
+        "label": "지금 방식으로 더 나아지지 않을 때",
+        "actHint": "기다리거나, 사용자에게 묻거나, 복원이 허용된 체크포인트로 돌아갈 수 있습니다. 새 반복이 진행 상황에 맞게 이어받는 설정이면 새 세션도 시작할 수 있습니다.",
+        "off": "루프의 한도만 사용",
+        "advise": "조언만 표시하고 바꾸지 않음",
+        "act": "조언 따르기",
+        "unsupportedHost": "이 호스트는 오래되어 진행 상황에 대한 조언을 할 수 없습니다. 호스트의 Quirky를 업데이트하거나 루프의 한도만 사용하세요.",
+        "heading": "진행 상황 조언",
+        "because": "{{action}}: {{reason}}.",
+        "vetoed": "바뀐 것 없음: {{reason}}.",
+        "followed": "루프가 이 조언을 따랐습니다.",
+        "costUnknown": "조언 비용: 알 수 없음",
+        "cost": "조언 비용: {{amount}}",
+        "action": {
+          "continue": "계속하기",
+          "reset": "새 세션에서 다시 시작",
+          "pivot": "다른 방식 시도",
+          "rotate": "다른 에이전트에게 맡기기",
+          "backtrack": "가장 좋은 결과로 돌아가기",
+          "explore": "여러 방안을 나란히 시도",
+          "wait": "기다리기",
+          "escalate": "사용자에게 묻기",
+          "terminate": "그만두기"
+        },
+        "reason": {
+          "externalWait": "다른 작업을 기다리고 있습니다",
+          "allowanceSpent": "한도를 모두 썼습니다",
+          "acceptanceUndecided": "모든 검사를 통과했지만 루프가 아직 결과를 확정하지 않았습니다",
+          "insufficientData": "마지막 결과를 측정하지 못했습니다",
+          "makingGains": "마지막 반복에서 분명한 개선이 있었습니다",
+          "stillExploring": "판단하기에는 아직 이릅니다",
+          "repeatedOnce": "같은 결과가 아직 한 번만 반복되었습니다",
+          "novelWork": "새로운 것을 시도하고 있습니다",
+          "resultsChanging": "결과가 아직 바뀌고 있습니다",
+          "worseThanCheckpoint": "가장 좋은 체크포인트보다 나쁜 결과가 이어지고 있습니다",
+          "alternatingApproaches": "실패한 방식 사이를 오가고 있습니다",
+          "gainsTooSmall": "같은 방식으로는 의미 있는 개선이 나오지 않습니다",
+          "approachRepeated": "같은 방식이 계속 같은 실패로 끝납니다",
+          "noGainAfterReset": "새 세션도 도움이 되지 않았습니다"
+        },
+        "veto": {
+          "advisoryOnly": "이 루프는 조언만 표시합니다",
+          "unsupported": "이 루프는 그렇게 하도록 설정되지 않았습니다",
+          "lowConfidence": "근거가 충분하지 않습니다",
+          "coolingDown": "방향을 바꾼 지 얼마 되지 않았습니다",
+          "overtaken": "그사이 루프가 중지되거나 일시 중지되거나 변경되었습니다",
+          "freshStartsUsed": "새로 시작 한도를 모두 사용했습니다",
+          "unusable": "조언을 사용할 수 없었습니다 ({{code}})"
+        },
+        "outcome": {
+          "gain": "다음 반복: 분명한 개선",
+          "smallGain": "다음 반복: 의미 없는 작은 개선",
+          "none": "다음 반복: 개선 없음",
+          "worse": "다음 반복: 나빠짐",
+          "unknown": "다음 반복: 측정하지 못함"
+        }
+      },
       "host": {
         "lost": "Quirky가 이 호스트에 연결할 수 없습니다. 다시 연결되면 작업을 사용할 수 있습니다.",
         "unconfirmed": "이 호스트가 루프의 현재 상태를 확인할 때까지 기다리는 중입니다. 응답하면 작업을 사용할 수 있습니다.",
@@ -324,7 +405,7 @@
           "adaptive": "적응형",
           "adaptiveHint": "목표를 추적하고 매 반복을 목표에 비추어 측정합니다.",
           "standardHint": "완료 검사를 통과하거나 한도에 도달할 때까지 프롬프트를 반복합니다.",
-          "removesGoal": "목표와 제약이 제거됩니다. 반복, 시간, 비용 한도는 유지됩니다.",
+          "removesGoal": "목표와 제약뿐 아니라 루프의 예산 설정, 체크포인트 복구, 진행 상황 조언도 제거됩니다. 반복, 시간, 비용 한도는 유지됩니다.",
           "hostTooOld": "이 호스트의 Quirky 버전은 적응형 루프를 지원하지 않습니다. 호스트의 Quirky를 업데이트하거나 '표준'을 사용하세요."
         },
         "budget": {
@@ -718,8 +799,8 @@
           "explorationReason": "아직 사용할 수 없습니다. 각 반복은 현재 작업에서 이어지며 한 번에 한 가지 방식을 시도합니다.",
           "agentPool": "에이전트 풀",
           "agentPoolReason": "아직 사용할 수 없습니다. 루프는 항상 선택한 에이전트를 사용합니다.",
-          "recovery": "파일 복원 또는 다시 시작",
-          "recoveryReason": "아직 사용할 수 없습니다. 여기서 설정한 루프는 이전 결과로 돌아가지 않습니다."
+          "recovery": "이전 결과로 돌아가기",
+          "recoveryReason": "아직 사용할 수 없습니다. 여기서는 루프에 이 기능을 켤 수 없습니다."
         },
         "suggest": {
           "setting": {

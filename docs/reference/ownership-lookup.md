@@ -9,6 +9,9 @@ saved plans and decisions, standing rules, questions to owners and a gate you ca
 
 A mapping isn't a task assignment, a merge permission or an approval.
 
+[Quirky's own plugins](../../plugins/README.md) lists every plugin's responsibility, private store and
+prohibited imports, and the CI checks for them.
+
 ## What is mapped
 
 [`config/ownership-map.json`](../../config/ownership-map.json) holds the map. The plugin SDK has the
@@ -64,6 +67,9 @@ Two neighbors aren't mapped as behaviors of their own, so their names answer `un
 The command reads the map and the owners' files from the merge base, so a branch can't approve its own
 exception. It reads commits only, not uncommitted files. It always exits 0 after a report, and nothing
 in CI, a hook or a plugin calls it. To turn the pilot off, don't run it. A consumer passes `map: null`.
+
+Heimdall objectives can use the same map to check a plan and its finished diff. That is off by default;
+see [Ownership review](./heimdall-watcher.md#ownership-review).
 
 ## Keep the map honest
 

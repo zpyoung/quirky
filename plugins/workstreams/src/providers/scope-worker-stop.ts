@@ -1,14 +1,34 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { withinSyncDeadline } from '../domain/workstream-sync-deadline'
-import type { WorkstreamRecord } from '../domain/workstream-types'
+import type { WorkstreamRecord, WorkstreamSessionRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 
 const OWED_STOP = 'scope.stopWorker.owed'
 const owedStop = z.object({ sessionId: z.string() })
 
-export function liveWorkerIds(ws: WorkstreamRecord): string[] {
-  return ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).map((s) => s.sessionId)
+export function liveWorkers(ws: WorkstreamRecord): WorkstreamSessionRecord[] {
+  return ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+}
+
+const stopAskedId = (sessionId: string) => `scope.stopWorker.asked:${sessionId}`
+
+/** Saved before the first ask, so an agent whose stop was never confirmed can't read as lost. */
+export function noteWorkerStopAsked(
+  db: WorkstreamsDb,
+  projectKey: string,
+  sessionId: string,
+  now: number
+): void {
+  db.saveReceipt(projectKey, stopAskedId(sessionId), 'scope.stopWorker.asked', {}, now)
+}
+
+export function wasWorkerStopAsked(
+  db: WorkstreamsDb,
+  projectKey: string,
+  sessionId: string
+): boolean {
+  return db.getReceipt(projectKey, stopAskedId(sessionId)) !== null
 }
 
 const unanswered = new Map<string, ReturnType<Context['sessions']['stop']>>()

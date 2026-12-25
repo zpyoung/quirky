@@ -76,6 +76,8 @@ import {
   workspaceWriteFileParams,
   workspaceWriteFileResult
 } from './workspace-operations'
+import * as checks from './plugin-check-contract'
+import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import {
@@ -313,6 +315,9 @@ export const workflowMethods = [
     sessionLoopStartParams,
     sessionLoopStartResult
   ),
+  ...sessionChildMethods.map(({ name, mutation, params, result }) =>
+    method(name, 'sessions:manage', mutation, params, result)
+  ),
   method(
     'executionLeases.acquire',
     'executionLeases:own',
@@ -423,6 +428,9 @@ export const workflowMethods = [
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
   method('jobs.wait', 'jobs:own', true, jobWaitParams, jobWaitResult),
   method('jobs.signal', 'jobs:own', true, jobSignalParams, jobSignalResult),
+  method('checks.wait', 'pullRequests:read', true, checks.checkWaitParams, checks.checkWaitResult),
+  method('checks.control', 'jobs:own', true, checks.checkControlParams, checks.checkControlResult),
+  method('checks.status', 'jobs:own', false, checks.checkStatusParams, checks.checkStatusResult),
   method(
     'agents.completed',
     'agents:read',

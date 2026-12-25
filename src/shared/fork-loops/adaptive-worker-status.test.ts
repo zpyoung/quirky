@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdaptiveLoopConfig } from './adaptive-objective'
 import type { LoopObservation, ObjectiveExplanation } from './adaptive-observation'
 import { makeExplanation } from './adaptive-loop.test-fixture'
-import { describeObjectiveForWorker } from './adaptive-worker-status'
+import { describeObjectiveFailures, describeObjectiveGoal } from './adaptive-worker-status'
 
 const ADAPTIVE: AdaptiveLoopConfig = {
   version: 1,
@@ -54,7 +54,7 @@ function status(kind: 'failed' | 'unavailable'): string {
     best: null,
     evidence: [1]
   }
-  return describeObjectiveForWorker(ADAPTIVE, explanation, [observation]).join('\n')
+  return describeObjectiveFailures(ADAPTIVE, explanation, [observation]).join('\n')
 }
 
 describe('rubric feedback in the next prompt', () => {
@@ -106,10 +106,7 @@ it('tells the worker what else is measured and how far it may go, never what was
       }
     }
   }
-  const lines = describeObjectiveForWorker(config, makeExplanation(), [
-    reading(1, 14),
-    reading(2, 16)
-  ])
+  const lines = describeObjectiveGoal(config, makeExplanation(), [reading(1, 14), reading(2, 16)])
   expect(lines).toContain('Also measured: Duration 15 s (lower is better, at most 20 s).')
   expect(lines).toContain('Also measured: Cost unknown (lower is better).')
 })

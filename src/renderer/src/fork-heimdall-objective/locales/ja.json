@@ -13,7 +13,14 @@
         "optional": "任意",
         "planned": "計画済み",
         "outdated": "再割り当てが必要",
-        "uncovered": "タスクなし"
+        "uncovered": "タスクなし",
+        "progress": "計画済み {{planned}}/{{required}} · 検証済み {{verified}}/{{required}}",
+        "progressUnverifiable": "計画済み {{planned}}/{{required}} · 検証は利用できません",
+        "verdictMet": "検証済み",
+        "verdictPartial": "一部のみ達成",
+        "verdictMissing": "未達成",
+        "verdictUnverified": "未検証",
+        "reviewLapsed": "レビュー結果は「{{verdict}}」でしたが、現在のファイルには当てはまりません。"
       }
     }
   }

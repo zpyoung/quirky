@@ -64,6 +64,7 @@ export function bindWorkflows(
       projectWithdrawals: options.projectWithdrawals,
       publishResourceViewCard: options.publishResourceViewCard,
       audit
-    }
+    },
+    options.checkRuns
   )
 }

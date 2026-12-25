@@ -20,6 +20,15 @@ export const TEST_LEASE = {
   renewLoop: () => ({ dispose: () => undefined })
 } satisfies LeaseGuard
 
+/** The wait store of an objective that never suspended a task, for partial store doubles. */
+export const NO_DEPENDENCY_WAITS = {
+  open: () => [],
+  latest: () => null,
+  forDispatch: () => null,
+  suspendedDispatchIds: () => new Set<string>(),
+  needsCleanBranch: () => false
+}
+
 export const contract = {
   objectiveText: 'Implement the objective.',
   tier: 'standard' as const,

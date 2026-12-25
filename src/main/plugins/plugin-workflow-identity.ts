@@ -23,6 +23,7 @@ export function workflowIdentity(
     range: manifest.dataSchema,
     schema: manifest.dataSchema?.write ?? 1,
     handlers: manifest.contributes.jobs ?? [],
+    checks: manifest.requires?.checks === 1,
     // Without the grant list, so a grant change cannot lose a signal.
     ...(projectScopes
       ? { waits: { owner: operationDigest([installation, pluginKey]), projects: projectScopes } }

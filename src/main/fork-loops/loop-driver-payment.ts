@@ -218,6 +218,11 @@ export class LoopDriverPayment {
     return isCutShort ? { kind: 'aborted' } : settlement
   }
 
+  /** Whether the last turn used up its time and nobody saw its agent stop. */
+  mayStillRun(): boolean {
+    return this.overrun === 'still-running'
+  }
+
   /** Reads what filing the attempt needs, before anything about its ending is stored. */
   async beforeEnding(
     ctx: IterationContext,
@@ -270,16 +275,20 @@ export class LoopDriverPayment {
     }
   }
 
-  /** Closes a paid iteration that can't go on; the next start runs the same iteration again. */
-  abandonIteration(): void {
+  /**
+   * Closes a paid iteration that can't go on; the next start runs the same iteration again. False
+   * when nothing was held for it, which leaves its row to the caller.
+   */
+  abandonIteration(): boolean {
     if (!this.spending?.isPaying()) {
-      return
+      return false
     }
     this.driver.accrue()
     this.spending.abandon((time) =>
       interruptOpenIterations(this.deps, this.driver.row(), this.now(), time)
     )
     this.driver.forgetIteration()
+    return true
   }
 
   crashed(): void {

@@ -2,12 +2,14 @@ import type { ActionOutcome } from '../../shared/fork-heimdall/effect-certainty'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { requireObjectiveOriginalDispatchFingerprint } from '../../shared/fork-heimdall-objective/decision-context'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import {
   parseAndValidateImplementerReport,
   type ImplementerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import { parkedReportOutcome, parkObjectiveTask } from './dependency-wait-parking'
 import {
   findObjectiveDispatchAttempt,
   findObjectiveWorkerEvidence,
@@ -54,10 +56,12 @@ export async function ingestObjectiveNodeReport(args: {
       detail: 'Ingest action does not match its implementer dispatch'
     })
   }
-  const dispatchRecord = args.objectiveStore.dispatchForId(
-    args.binding.enrollment.watcherId,
-    args.action.dispatchId
-  )
+  const { watcherId } = args.binding.enrollment
+  const alreadyParked = parkedReportOutcome(args.objectiveStore, watcherId, args.action)
+  if (alreadyParked) {
+    return alreadyParked
+  }
+  const dispatchRecord = args.objectiveStore.dispatchForId(watcherId, args.action.dispatchId)
   if (
     dispatchRecord &&
     (dispatchRecord.revisionId !== args.action.revisionId ||
@@ -160,7 +164,8 @@ export async function ingestObjectiveNodeReport(args: {
     attemptFingerprint: origin.attempt.fingerprint,
     mailboxReportPath: args.action.reportPath,
     role: 'implementer',
-    taskKey: args.action.taskKey
+    taskKey: args.action.taskKey,
+    acceptsDependencyRequest: acceptsDependencyRequests(args.binding.contract)
   })
   if (!read.ok) {
     return invalidObjectiveReport({
@@ -244,6 +249,21 @@ export async function ingestObjectiveNodeReport(args: {
     })
   }
   await args.context.lease.assertHeld()
+  if (read.dependencyRequest !== undefined) {
+    return await parkObjectiveTask({
+      action: args.action,
+      watcherId,
+      origin,
+      record: dispatchRecord,
+      target,
+      task,
+      report,
+      reportDigest: read.reportDigest,
+      request: read.dependencyRequest,
+      objectiveStore: args.objectiveStore,
+      lease: args.context.lease
+    })
+  }
   if (dispatchRecord) {
     let queued: QueueObjectiveDispatchReportResult
     try {

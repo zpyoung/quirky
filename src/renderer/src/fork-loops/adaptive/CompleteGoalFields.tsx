@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { CheckboxField, TextField } from '../LoopSetupAdvancedFields'
+import { CheckboxField, TextField } from '../LoopLabeledFields'
 import type { RubricGoalFieldsProps } from './MetricGoalFields'
 import { RubricCriteriaFields } from './RubricCriteriaFields'
 

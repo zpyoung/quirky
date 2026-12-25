@@ -6,9 +6,9 @@ import {
 } from '../../shared/fork-heimdall/effect-certainty'
 import {
   objectiveActionNaturalKey,
-  type ObjectiveAction,
   type ObjectiveActionNaturalKey
-} from '../../shared/fork-heimdall-objective/objective-actions'
+} from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorkerEvidence } from './execution-context'
 
 export function reportActionNaturalKey(

@@ -595,7 +595,7 @@ it.each(BOTH)('refuses a plan while Workstreams is off: $name', async (target) =
   const host = await openHost()
   await createPipeline(host, target.projectKey)
   const filed = await fileIssue(host, target)
-  host.remove('workstreams')
+  host.disable('workstreams')
 
   expect(await plan(host, target, filed)).toMatchObject({
     ok: false,

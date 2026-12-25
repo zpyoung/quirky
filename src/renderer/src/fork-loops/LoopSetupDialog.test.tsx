@@ -290,6 +290,52 @@ describe('LoopSetupDialog', () => {
       expect(mocks.create).not.toHaveBeenCalled()
     })
 
+    it('does not start a loop with a setting the host is too old for', async () => {
+      ownedBy(['loops.v1'])
+      renderDialog()
+      fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+      openAdvanced()
+      const select = screen
+        .getAllByRole('combobox')
+        .find((element) => element.querySelector('option[value="evidence-only"]'))
+      fireEvent.change(select ?? document.body, { target: { value: 'evidence-only' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenLastCalledWith('Could not start the loop.', {
+          description: expect.stringContaining('too old to choose what new iterations inherit')
+        })
+      )
+      expect(mocks.rpc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'loops:create',
+        expect.objectContaining({ config: expect.objectContaining({ handoff: expect.anything() }) })
+      )
+    })
+
+    it('offers progress advice only with a goal, and starts the loop with the choice', async () => {
+      ownedBy(['loops.v1', 'loops.adaptive.v1', 'loops.referee.v1'])
+      const { onOpenChange } = renderDialog()
+      openAdvanced()
+      expect(screen.queryByText('When the approach stops paying off')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('radio', { name: 'Adaptive' }))
+      fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'fix the tests' } })
+      fireEvent.change(screen.getByLabelText('Required checks'), { target: { value: 'pnpm test' } })
+      fireEvent.change(selectWithOption('act'), { target: { value: 'act' } })
+      mocks.rpc.mockResolvedValueOnce({ id: 'loop-1' })
+      fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+      expect(mocks.rpc).toHaveBeenLastCalledWith(
+        { kind: 'environment', environmentId: 'env-a' },
+        'loops:create',
+        expect.objectContaining({
+          config: expect.objectContaining({
+            adaptive: expect.objectContaining({ version: 1 }),
+            referee: { version: 1, mode: 'act' }
+          })
+        })
+      )
+    })
+
     it('says before Start that the host is too old', () => {
       ownedBy([])
       renderDialog()
@@ -361,6 +407,29 @@ describe('LoopSetupDialog', () => {
       operationId: 'draft-1',
       name: 'Fix tests',
       config: { promptSource: { kind: 'repeat', body: 'Fix them all' } }
+    })
+  })
+
+  it('sends what new iterations inherit only once it is chosen', async () => {
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'fix the tests' } })
+    openAdvanced()
+    expect(screen.queryByLabelText('Files to point new sessions to')).not.toBeInTheDocument()
+    const select = screen
+      .getAllByRole('combobox')
+      .find((element) => element.querySelector('option[value="evidence-only"]'))
+    fireEvent.change(select ?? document.body, { target: { value: 'evidence-only' } })
+    fireEvent.change(screen.getByLabelText('Files to point new sessions to'), {
+      target: { value: ' docs/plan.md \n' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1))
+    const input = LoopCreateInputSchema.parse(mocks.create.mock.calls[0][0])
+    expect(input.config.handoff).toEqual({
+      version: 1,
+      policy: 'evidence-only',
+      artifacts: [{ path: 'docs/plan.md' }]
     })
   })
 

@@ -26,9 +26,13 @@ export async function prepareWorkstream(directory: string, _running = false) {
   await mkdir(profile, { recursive: true })
 }
 
-export async function buildPilot(base: string, id = 'run-history') {
+export async function buildPilot(
+  base: string,
+  id = 'run-history',
+  source = resolve('examples', 'plugins', id)
+) {
   const root = await createPlugin(base, id, 'lab')
-  await cp(resolve('examples', 'plugins', id), root, { recursive: true })
+  await cp(source, root, { recursive: true })
   const modules = join(root, 'node_modules')
   await mkdir(join(modules, '@quirky'), { recursive: true })
   await symlink(join(root, 'sdk'), join(modules, '@quirky', 'plugin-sdk'), 'dir')

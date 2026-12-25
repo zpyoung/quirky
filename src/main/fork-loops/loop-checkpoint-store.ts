@@ -12,7 +12,8 @@ import {
   type LoopExternalEffect
 } from '../../shared/fork-loops/loop-checkpoint'
 import type Database from '../sqlite/sync-database'
-import { nullableJson, patchAssignments, type LoopDatabase } from './loop-database'
+import { patchAssignments, type LoopDatabase } from './loop-database'
+import { nullableJson } from './loop-json-columns'
 import { writeLoopRecords } from './loop-database-write'
 import { OutputManifestSchema } from './loop-output-files'
 import { supersedePendingDecision } from './loop-owner-decision-store'

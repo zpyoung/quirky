@@ -43,10 +43,12 @@ export async function resumeWaitingStages(
       return null
     })
     const memberKey = fetched?.found ? fetched.snapshot.members[0]?.memberKey : undefined
-    if (!memberKey) {
+    // the stage may have moved meanwhile, and a launch now would discard a check that has started.
+    const latest = deps.runs.getRun(projectKey, runId)
+    if (!memberKey || !latest) {
       continue
     }
-    const launch = await launchOneOffStageAgent(deps.engine, run, memberKey)
+    const launch = await launchOneOffStageAgent(deps.engine, latest, memberKey)
     if (launch.status === 'refused') {
       console.error(
         'Could not start the next one-off stage agent',

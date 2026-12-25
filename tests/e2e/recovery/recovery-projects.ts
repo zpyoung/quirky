@@ -1,8 +1,9 @@
 import { applyPluginProjectGrants } from '../../../src/main/plugins/plugin-enablement'
 import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
-import type {
-  ProjectIdentities,
-  ProjectWithdrawals
+import {
+  projectGrantUpdate,
+  type ProjectIdentities,
+  type ProjectWithdrawals
 } from '../../../src/main/plugins/plugin-project-scopes'
 
 export const FOLDER_PROJECT = 'folder:notes'
@@ -50,15 +51,20 @@ export class RecoveryProjectGrants {
     return this.settings.pluginProjectGrants[pluginKey] ?? []
   }
 
-  /** Saves them the way the owner's dialog does, then hands the plugin over with what it has now. */
+  /** Saves them the way the owner's dialog or a revoke does, then hands the plugin over with what it has now. */
   async save(
     plugin: ValidDiscoveredPlugin,
     projectKeys: string[],
-    publish: (plugin: ValidDiscoveredPlugin) => void
+    publish: (plugin: ValidDiscoveredPlugin) => Promise<void>
   ): Promise<void> {
     const { settings } = this
     const { pluginKey } = plugin
     let current = plugin
+    if (projectKeys.length === 0) {
+      Object.assign(settings, projectGrantUpdate(settings, pluginKey, []))
+      await publish({ ...plugin, projectScopes: [] })
+      return
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saving grants reads only these members of the store.
     const store = {
       getSettings: () => settings,
@@ -74,7 +80,7 @@ export class RecoveryProjectGrants {
       findValidPlugin: () => current,
       refresh: async () => {
         current = { ...current, projectScopes: this.of(pluginKey) }
-        publish(current)
+        await publish(current)
       }
     } as never
     await applyPluginProjectGrants({ store, pluginService, pluginKey, projectKeys })

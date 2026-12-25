@@ -20,6 +20,7 @@ const FOLDERS = [
 /** What Pipelines asks of Workstreams to launch a worker and to have a decision resolved. */
 const SCOPE_OPERATIONS = ['scope.startWorker', 'scope.changes', 'scope.requestDecision']
 const STAGE_LAUNCH = 'plugins/pipelines/src/engine/stage-launch.ts'
+const LAUNCH_REQUEST = 'plugins/pipelines/src/engine/stage-launch-repeat.ts'
 const scratch = mkdtempSync(join(tmpdir(), 'code-intelligence-trace-'))
 
 function summary({ status, limits, total, evidence, steps }) {
@@ -42,25 +43,31 @@ function summary({ status, limits, total, evidence, steps }) {
   }
 }
 
-/** What Pipelines does when Workstreams launched a worker and the answer never came. */
-async function lostLaunch(call, index) {
-  let request
+async function findCall(call, index, path, name) {
   let cursor = null
   do {
     const page = await call('read_module', {
       ...index,
-      path: STAGE_LAUNCH,
+      path,
       section: 'calls',
       ...(cursor ? { cursor } : {})
     })
-    request ??= page.items.find(({ label }) => label === 'deps.scope.startWorker')
+    const found = page.items.find(({ label }) => label === name)
+    if (found) {
+      return found
+    }
     cursor = page.cursor
-  } while (cursor && !request)
-  assert.ok(request, 'Pipelines no longer calls startWorker in stage-launch.ts')
+  } while (cursor)
+  assert.fail(`Pipelines no longer calls ${name} in ${path}`)
+}
+
+/** What Pipelines does when Workstreams launched a worker and the answer never came. */
+async function lostLaunch(call, index) {
+  const request = await findCall(call, index, LAUNCH_REQUEST, 'scope.startWorker')
   const question = {
     index,
-    start: { path: STAGE_LAUNCH, symbol: request.owner },
-    target: { path: STAGE_LAUNCH, range: request.range },
+    start: { path: STAGE_LAUNCH, symbol: 'launchStageWorkerForRun' },
+    target: { path: LAUNCH_REQUEST, range: request.range },
     fault: 'lost_acknowledgement'
   }
   const answer = await call('analyze_failure', question)

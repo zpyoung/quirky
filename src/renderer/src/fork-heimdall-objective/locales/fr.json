@@ -13,7 +13,14 @@
         "optional": "Facultatif",
         "planned": "Planifié",
         "outdated": "À réassocier",
-        "uncovered": "Aucune tâche"
+        "uncovered": "Aucune tâche",
+        "progress": "{{planned}} sur {{required}} planifiées · {{verified}} sur {{required}} vérifiées",
+        "progressUnverifiable": "{{planned}} sur {{required}} planifiées · vérification indisponible",
+        "verdictMet": "Vérifiée",
+        "verdictPartial": "Partiellement satisfaite",
+        "verdictMissing": "Non satisfaite",
+        "verdictUnverified": "Non vérifiée",
+        "reviewLapsed": "Une revue a conclu « {{verdict}} », mais elle ne couvre plus les fichiers actuels."
       }
     }
   }

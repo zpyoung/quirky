@@ -29,12 +29,13 @@ export const HEIMDALL_MANAGE_SPECS: CommandSpec[] = [
     path: ['heimdall', 'requirements'],
     summary: 'Show the approved requirements of an objective',
     usage:
-      'quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'watcher-id', 'revision', 'source'],
+      'quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'watcher-id', 'revision', 'source', 'evidence'],
     positionalArgs: ['watcher-id'],
     notes: [
       'Shows the latest approved revision unless --revision names an older one.',
-      'Planning coverage for each requirement is in quirky heimdall objective.'
+      'Planning coverage for each requirement is in quirky heimdall objective.',
+      'Each verdict is compared with the workspace now, and --evidence opens the record behind one.'
     ],
     examples: ['quirky heimdall requirements watcher_01J000000000000000000000 --revision 1']
   },

@@ -27,11 +27,11 @@ export function refusesCallerProject(
   if (!caller) {
     return false
   }
-  if (method === 'jobs.wait') {
+  if (method === 'jobs.wait' || method === 'checks.wait') {
     const request = waitProject.safeParse(params)
     return request.success && !caller.projectKeys.includes(request.data.wait.projectKey)
   }
-  if (method === 'jobs.signal') {
+  if (method === 'jobs.signal' || method === 'checks.control' || method === 'checks.status') {
     const request = signalProject.safeParse(params)
     return request.success && !caller.projectKeys.includes(request.data.projectKey)
   }

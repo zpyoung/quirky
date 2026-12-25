@@ -162,7 +162,8 @@
           "queueExhausted": "The queue is empty",
           "unverifiable": "Lost contact with the agent host",
           "usageLimit": "Agent usage limit reached",
-          "user": "Paused by you"
+          "user": "Paused by you",
+          "handoff": "A new session could not take over"
         },
         "phase": {
           "checking": "Running the done check",
@@ -248,6 +249,86 @@
           "failed": "Could not update the loop, so the tab stays open."
         }
       },
+      "handoff": {
+        "label": "What each new iteration inherits",
+        "hint": "Used instead of the session setting. The task, your steering notes and the limits always carry over.",
+        "useSession": "Follow the session setting",
+        "policy": {
+          "continue": "The same conversation",
+          "handoff": "Verified results and notes",
+          "evidenceOnly": "Verified results only",
+          "clean": "The task only",
+          "adaptive": "Whatever fits its progress"
+        },
+        "files": "Files to point new sessions to",
+        "filesHint": "One path in the workspace per line.",
+        "errorFiles": "Enter up to 20 paths inside the workspace.",
+        "unsupportedHost": "This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.",
+        "inherited": "Inherited",
+        "appliedInstead": "{{applied}} (set to: {{requested}})",
+        "unresolved": "It was told that an earlier attempt was cut off and may have acted outside the workspace.",
+        "gap": {
+          "workspaceShared": "The new session worked in the same folder, so files left there were visible to it.",
+          "memoryNotVerified": "Quirky could not check what the agent remembers from earlier sessions."
+        }
+      },
+      "referee": {
+        "label": "When the approach stops paying off",
+        "actHint": "It can wait, ask you, go back to a checkpoint it may restore, or start a new session if new iterations inherit whatever fits their progress.",
+        "off": "Use only the loop’s limits",
+        "advise": "Show advice, change nothing",
+        "act": "Follow the advice",
+        "unsupportedHost": "This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.",
+        "heading": "Progress advice",
+        "because": "{{action}}: {{reason}}.",
+        "vetoed": "Nothing changed: {{reason}}.",
+        "followed": "The loop followed this advice.",
+        "costUnknown": "Cost of the advice: unknown",
+        "cost": "Cost of the advice: {{amount}}",
+        "action": {
+          "continue": "Keep going",
+          "reset": "Start again in a new session",
+          "pivot": "Try a different approach",
+          "rotate": "Hand it to a different agent",
+          "backtrack": "Go back to the best result",
+          "explore": "Try alternatives side by side",
+          "wait": "Wait",
+          "escalate": "Ask you",
+          "terminate": "Stop"
+        },
+        "reason": {
+          "externalWait": "it is waiting for something else",
+          "allowanceSpent": "a limit is used up",
+          "acceptanceUndecided": "every check passes, but the loop has not confirmed the result",
+          "insufficientData": "the last result was not measured",
+          "makingGains": "the last iteration was a real gain",
+          "stillExploring": "it is too early to judge",
+          "repeatedOnce": "the same result came back only once",
+          "novelWork": "it is trying something new",
+          "resultsChanging": "the results still change",
+          "worseThanCheckpoint": "the results stay worse than the best checkpoint",
+          "alternatingApproaches": "it goes back and forth between approaches that failed",
+          "gainsTooSmall": "the same approach brings gains too small to count",
+          "approachRepeated": "the same approach keeps ending in the same failure",
+          "noGainAfterReset": "a new session did not help either"
+        },
+        "veto": {
+          "advisoryOnly": "this loop only shows advice",
+          "unsupported": "this loop is not set up to do it",
+          "lowConfidence": "the evidence is not strong enough",
+          "coolingDown": "it changed course too recently",
+          "overtaken": "the loop was stopped, paused or changed in the meantime",
+          "freshStartsUsed": "its limit on fresh starts is used up",
+          "unusable": "the advice could not be used ({{code}})"
+        },
+        "outcome": {
+          "gain": "Next iteration: a real gain",
+          "smallGain": "Next iteration: a gain too small to count",
+          "none": "Next iteration: no gain",
+          "worse": "Next iteration: worse",
+          "unknown": "Next iteration: not measured"
+        }
+      },
       "host": {
         "lost": "Quirky can't reach this host. Actions return when it reconnects.",
         "unconfirmed": "Waiting for this host to confirm the loop's current state. Actions return when it answers.",
@@ -324,7 +405,7 @@
           "adaptive": "Adaptive",
           "adaptiveHint": "Tracks a goal and measures each iteration against it.",
           "standardHint": "Repeats your prompt until the done check passes or a limit is reached.",
-          "removesGoal": "This removes the goal and its constraints. Iteration, time and cost limits stay.",
+          "removesGoal": "This removes the goal and its constraints, along with the loop's budget settings, checkpoint recovery and progress advice. Iteration, time and cost limits stay.",
           "hostTooOld": "This host's Quirky version doesn't support Adaptive loops. Update Quirky on the host, or use Standard."
         },
         "budget": {
@@ -718,8 +799,8 @@
           "explorationReason": "Not available yet. Each iteration continues from the current work, one approach at a time.",
           "agentPool": "Agent pool",
           "agentPoolReason": "Not available yet. The loop always uses the agent you chose.",
-          "recovery": "Restore files or start over",
-          "recoveryReason": "Not available yet. A loop you set up here won't go back to an earlier result."
+          "recovery": "Go back to an earlier result",
+          "recoveryReason": "Not available yet. You can't turn this on for a loop here."
         },
         "suggest": {
           "setting": {
