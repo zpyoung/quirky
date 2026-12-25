@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 9,
-  "sourceRevision": "cd49c48fbd57f58e3e44fc4947d794948c9c6cbb",
+  "revision": 10,
+  "sourceRevision": "b5e234bc8b522026174920f014adb55a74b32526",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -68,12 +68,17 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "b01cee631c8207fe1cee01da1de131dec0fe9543aa0716f29005eab18a2c54e4"
+            "digest": "a6fcfaee6b411e60c89189764c9cf3c1ba893dde23e37e904be17d3015899a97"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
-            "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "bb0c0769d628dbe99f0b6c8eee03a31a7e15496938cacaacc057453316d1948b"
+            "declares": ["provide.operations.get"],
+            "digest": "af0d55dea0726b458de700a63f5acbd9ab5a1c07b4417f8fc8da3013daaed924"
+          },
+          {
+            "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
+            "declares": ["startOutcome"],
+            "digest": "2a22f5edcdaefc8a24b2b07a117ebfbf43dedc1a8a5cabf387ad7210aad662e9"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -129,7 +134,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "45db558df4585d6307ba9c52cfb5444cc872c1fa1b1c8b5d81cea2c0cdfbe691"
+            "digest": "3e8e5887b3782266a28e950eb4d77b2ebee6ee7112bece9ea047ed01754dbe0a"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
@@ -139,7 +144,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "8cc49cecd231a7f90a6d77d26762f9b26b355b216c04c4233f70d814fcb4641d"
+            "digest": "8a1304c2f6945ec8578bc370b4e23d4bc61802ec4e79bee1fb6f0fd55939f160"
           }
         ],
         "provider": {
@@ -287,7 +292,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "7f5c5c46a4dbcc35f55bfb4a65da3ef7fa730864e04bcd9f90758c1efc5feda5"
+            "digest": "f85a90a83a517e3e980e2ef0e633517cd909c9a4b7d6ae065104ad350ad951c1"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -296,7 +301,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "936d855202f019c1c775337918c692773d25eb88de49967b965a9ea639ad637d"
+            "digest": "4814a1cc94a152f734d633e2cf6539c95f4745bd98f90b8acedb74c68c81a284"
           }
         ],
         "provider": {
@@ -324,7 +329,8 @@
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
         "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
-        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since.",
+        "An answer that reopens a one-off stage starts a new agent with that answer. Work and verdicts from before it no longer count."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",

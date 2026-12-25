@@ -95,6 +95,8 @@ type Processes = {
  * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
  * host memory; `restart()` then rebuilds the host from the same files.
  */
+const requestedRoute = z.object({ pluginKey: z.string(), name: z.string(), version: z.number() })
+
 export class PluginRecoveryHost {
   readonly boundaries = new ExitBoundaries((loss, worker) =>
     loss === 'host' ? this.exitHost() : this.killWorker(worker)
@@ -109,6 +111,8 @@ export class PluginRecoveryHost {
   headOid = 'a'.repeat(40)
   /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
   readonly intercepts = new Map<string, () => unknown>()
+  /** Every route one plugin called on another, as `<caller> <provider> <name>@<version>`. */
+  readonly requested: string[] = []
   private live: Processes | null = null
 
   private constructor(
@@ -381,6 +385,11 @@ export class PluginRecoveryHost {
         ? `${method} ${params.name}`
         : method
     const boundary = `${plugin.pluginKey} ${route}`
+    const called = requestedRoute.safeParse(params)
+    if (method === 'requests.send' && called.success) {
+      const { pluginKey, name, version } = called.data
+      this.requested.push(`${plugin.pluginKey} ${pluginKey} ${name}@${version}`)
+    }
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
     const intercept = this.intercepts.get(boundary)
@@ -474,6 +483,14 @@ export class PluginRecoveryHost {
     const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
     const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
     return result
+  }
+
+  /** What the host tells one plugin about another's route. */
+  available(
+    from: PluginName,
+    query: { pluginKey: string; name: string; version: number; projectKey: string }
+  ): Promise<unknown> {
+    return this.hostCall(this.running(), this.plugin(from), 'availability.check', query)
   }
 
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */

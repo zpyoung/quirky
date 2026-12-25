@@ -28,6 +28,8 @@ export const PIPELINES_LOCALES = {
       'Quirky could not confirm the agent started. Check Agent sessions, or stop this run.',
     launchPending: 'Waiting for the agent to be confirmed.',
     launchRefused: 'The agent did not start:',
+    launchStoppedUnconfirmed:
+      'This run is stopped, but its agent may still be open. Check Agent sessions.',
     startInputChanged:
       'This start was already sent with different input. Press Run pipeline again.',
     costReported: 'reported',
@@ -152,6 +154,8 @@ export const PIPELINES_LOCALES = {
       'Quirky no pudo confirmar que el agente se iniciara. Revisa las sesiones de agentes o detén esta ejecución.',
     launchPending: 'Esperando la confirmación del agente.',
     launchRefused: 'El agente no se inició:',
+    launchStoppedUnconfirmed:
+      'Esta ejecución está detenida, pero su agente puede seguir abierto. Revisa las sesiones de agentes.',
     startInputChanged: 'Este inicio ya se envió con otros datos. Vuelve a pulsar Run pipeline.',
     costReported: 'informado',
     costEstimated: 'estimado',
@@ -282,6 +286,8 @@ export const PIPELINES_LOCALES = {
       'Quirky n’a pas pu confirmer que l’agent a démarré. Consultez les sessions d’agent ou arrêtez cette exécution.',
     launchPending: 'En attente de la confirmation de l’agent.',
     launchRefused: 'L’agent n’a pas démarré :',
+    launchStoppedUnconfirmed:
+      'Cette exécution est arrêtée, mais son agent est peut-être encore ouvert. Vérifiez les sessions d’agents.',
     startInputChanged:
       'Ce démarrage a déjà été envoyé avec d’autres données. Appuyez de nouveau sur Run pipeline.',
     costReported: 'déclaré',
@@ -414,6 +420,8 @@ export const PIPELINES_LOCALES = {
       'エージェントが起動したことを確認できませんでした。エージェントのセッションを確認するか、この実行を停止してください。',
     launchPending: 'エージェントの確認を待っています。',
     launchRefused: 'エージェントは起動しませんでした:',
+    launchStoppedUnconfirmed:
+      'この実行は停止しましたが、エージェントがまだ開いている可能性があります。エージェントセッションを確認してください。',
     startInputChanged:
       'この開始は別の入力ですでに送信されています。もう一度 Run pipeline を押してください。',
     costReported: '報告値',
@@ -542,6 +550,8 @@ export const PIPELINES_LOCALES = {
       '에이전트가 시작되었는지 확인할 수 없습니다. 에이전트 세션을 확인하거나 이 실행을 중지하세요.',
     launchPending: '에이전트 확인을 기다리는 중입니다.',
     launchRefused: '에이전트가 시작되지 않았습니다:',
+    launchStoppedUnconfirmed:
+      '이 실행은 중지되었지만 에이전트가 아직 열려 있을 수 있습니다. 에이전트 세션을 확인하세요.',
     startInputChanged:
       '이 시작 요청은 이미 다른 입력으로 전송되었습니다. Run pipeline을 다시 누르세요.',
     costReported: '보고됨',
@@ -668,6 +678,7 @@ export const PIPELINES_LOCALES = {
     launchUnknown: 'Quirky 无法确认智能体已启动。请检查智能体会话，或停止此次运行。',
     launchPending: '正在等待确认智能体。',
     launchRefused: '智能体未启动：',
+    launchStoppedUnconfirmed: '此次运行已停止，但其智能体可能仍处于打开状态。请检查智能体会话。',
     startInputChanged: '此启动请求已使用其他输入发送过。请再次按 Run pipeline。',
     costReported: '已报告',
     costEstimated: '估算',

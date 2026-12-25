@@ -431,6 +431,16 @@ export class PipelineRunStore {
     return hydrateEffect(row)
   }
 
+  /** Effects of this kind still awaiting an answer. */
+  listExecutingEffects(projectKey: string, kind: string): StoredEffect[] {
+    const rows = this.store.db
+      .prepare(
+        "SELECT operation_id, status, payload_json, result_json FROM effect_receipts WHERE project_key = ? AND kind = ? AND status = 'executing'"
+      )
+      .all(projectKey, kind)
+    return rows.flatMap((row) => hydrateEffect(row) ?? [])
+  }
+
   /** The newest effect of this kind for one run's stage, among those in `statuses`. */
   findStageEffect(
     projectKey: string,
