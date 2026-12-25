@@ -19,6 +19,7 @@ import type {
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { readAgentActivity } from './loop-pane-activity'
+import { isNestedOperation } from './loop-nested-spending'
 import { raceIdOf } from './loop-race-requests'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
@@ -61,6 +62,10 @@ export function sessionReaderOf(
   deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents' | 'raceWorker'>
 ): LoopSessionReader {
   return async ({ opId, sourceKey, loop }) => {
+    if (isNestedOperation(opId)) {
+      // whoever follows the agents it started reads those
+      return null
+    }
     // a race worker ran elsewhere, so the loop's own agents and pane say nothing about it
     const worker = raceIdOf(opId) === null ? undefined : (deps.raceWorker?.(opId) ?? null)
     if (worker === null) {
@@ -154,6 +159,7 @@ export class LoopAttemptSpending {
 
   /** Reads usage that wasn't there when its turn ended, once after each change. */
   async readLateUsage(): Promise<void> {
+    await this.deps.nestedWork?.refresh(this.loopId)
     const loop = this.isUsageDue ? this.deps.store.getLoop(this.loopId) : null
     // a total read while the agent works can't settle its turn
     if (loop && readAgentActivity(this.deps, loop.paneKey) === 'idle') {

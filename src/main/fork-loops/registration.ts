@@ -15,14 +15,18 @@ import { inspectGitRepoAccessAsync } from '../git/repo-detection'
 import { createUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import { editorWorkspaceRootIn } from '../native-chat/turn-review/unsaved-text/editor-workspace-root'
 import type { Store } from '../persistence'
+import { operationKey } from '../plugins/plugin-operation-file'
+import { launchFinderOf } from '../plugins/plugin-session-launches'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import {
   bindAdaptiveLoopOperations,
   bindLoopHistory,
+  bindLoopNestedWork,
   bindLoopService,
   bindLoopStartDrafts,
-  unbindLoopHistory
+  unbindLoopHistory,
+  unbindLoopNestedWork
 } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { currentPluginService } from '../runtime/rpc/methods/plugins'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
@@ -57,6 +61,9 @@ import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { LoopHistory } from './loop-history'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
+import { createNestedAgents } from './loop-nested-agents'
+import { LoopNestedWork } from './loop-nested-work'
+import { LoopNestedWorkStore } from './loop-nested-work-store'
 import { createLoopItemResolver, notifyLoop } from './loop-notify'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { LoopAttemptRecorder } from './loop-attempt-recording'
@@ -193,7 +200,8 @@ export function startLoops(
     database,
     executors: { restore: restoreExecutor(() => service.checkpoints()), reset: RESET_EXECUTOR }
   })
-  const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database))
+  const budgetStore = new LoopBudgetStore(database)
+  const ledger = new LoopBudgetLedger(database, budgetStore)
   const tools = createEvidenceTools(store, rubricAssessor)
   const targets = (worktreeId: string): Promise<LoopTargets> =>
     resolveLoopTargets(runtime, store, worktreeId)
@@ -287,6 +295,27 @@ export function startLoops(
     changed,
     now: Date.now
   })
+  const nestedWork = new LoopNestedWork({
+    ensureStarted: () => service.start(),
+    loops: loopStore,
+    store: new LoopNestedWorkStore(database),
+    budget: budgetStore,
+    ledger,
+    agents: createNestedAgents({
+      runtime,
+      tools,
+      paneSession: (paneKey) =>
+        agentHookServer
+          .getProviderSessionIdentities()
+          .findLast((identity) => identity.paneKey === paneKey) ?? null,
+      findLaunch: ({ pluginKey, projectKey, operationId }) =>
+        launchFinderOf(runtime)?.(operationKey(pluginKey, projectKey, operationId))
+    }),
+    raceWorkers: (loopId) => races.panesOf(loopId),
+    runtime,
+    changed,
+    now: Date.now
+  })
   const service: LoopService = new LoopService({
     store: loopStore,
     runtime,
@@ -312,6 +341,7 @@ export function startLoops(
       meterFor,
       raceTurns: new LoopRaceTurns({ races, attempts }),
       raceWorker: (opId) => races.worker(opId),
+      nestedWork,
       verifies: (loopId) => races.verifies(loopId)
     },
     notify: (loop, event, detail) => {
@@ -333,11 +363,13 @@ export function startLoops(
     closeDatabase: () => {
       // a later read would open the file again
       unbindLoopHistory(runtime)
+      unbindLoopNestedWork(runtime)
       database.close()
     }
   })
   bindLoopService(runtime, service)
-  bindLoopHistory(runtime, new LoopHistory(database, new LoopBudgetStore(database)))
+  bindLoopNestedWork(runtime, nestedWork)
+  bindLoopHistory(runtime, new LoopHistory(database, budgetStore))
   bindLoopStartDrafts(
     runtime,
     new LoopStartDrafts({
@@ -370,7 +402,8 @@ export function startLoops(
         raceWorker: (opId) => races.worker(opId)
       }),
       raceWorkersOf: (loopId) => races.panesOf(loopId),
-      runtime
+      runtime,
+      nestedWork
     }),
     ...createLoopAgentOperations({ service, store: loopStore, agentServices, races, runtime }),
     ...createLoopRaceOperations({

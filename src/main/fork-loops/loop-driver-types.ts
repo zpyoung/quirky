@@ -41,6 +41,7 @@ import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopFlowQueries } from './loop-flow-queries'
 import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
+import type { LoopNestedWork } from './loop-nested-work'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopDecisionProposal } from './loop-owner-decisions'
 import type { LoopRaceTurns } from './loop-race-turn'
@@ -195,6 +196,11 @@ export type LoopDriverDeps = {
   agentServices?: LoopAgentServices
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
+  /** Adaptive loops: the agents that the loop's own agents start elsewhere. */
+  nestedWork?: Pick<
+    LoopNestedWork,
+    'start' | 'refresh' | 'mustWaitFor' | 'stopRequested' | 'loopEnded' | 'close'
+  >
   handoffs: LoopHandoffSources
   referee?: LoopRefereeSources
   /** What a race worker's operation really ran; null when unknown. Without it no loop may race. */

@@ -32,6 +32,8 @@ export type LoopBudgetRead = {
   /** False until the loop's first write; `state` is then what that write would open. */
   opened: boolean
   operations: readonly StoredLoopOperation[]
+  /** Agents that the loop's agents started and that still work, so their cost can't be known yet. */
+  atWork: ReadonlySet<string>
 }
 
 export function loopBudgetTotals(state: BudgetState): BudgetSummary {

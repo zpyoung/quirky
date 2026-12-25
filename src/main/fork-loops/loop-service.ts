@@ -138,6 +138,7 @@ export class LoopService {
       })
       this.publish(loop.id)
     }
+    driverDeps.nestedWork?.start()
     this.checkpointControls?.start()
     this.races.start(
       loops.map(({ id }) => id),
@@ -320,6 +321,9 @@ export class LoopService {
         return this.snapshot(loop)
       }
     }
+    if (mode === 'now') {
+      this.deps.driverDeps.nestedWork?.stopRequested(loopId)
+    }
     if (loop.state === 'paused') {
       this.races.stopPaused(loopId, this.deps)
     } else {
@@ -409,6 +413,7 @@ export class LoopService {
       ...[...this.drivers.values()].map((driver) => driver.shutdown()),
       this.races.close()
     ])
+    this.deps.driverDeps.nestedWork?.close()
     this.listeners.clear()
     this.deps.closeDatabase?.()
   }
@@ -519,6 +524,7 @@ export class LoopService {
         this.pruned.add(loopId)
         this.pruneEndedIterations()
         this.races.ended(loopId)
+        this.deps.driverDeps.nestedWork?.loopEnded(loopId)
       }
     }
     for (const listener of this.listeners) {

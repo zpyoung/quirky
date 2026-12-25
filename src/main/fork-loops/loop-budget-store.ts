@@ -33,6 +33,7 @@ import {
   type LoopOperationNote,
   type StoredLoopOperation
 } from './loop-budget-state'
+import { nestedAtWork } from './loop-nested-work-store'
 import { LOOP_READ_COLUMNS, LoopStoreError, toStoredLoop, type StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 
@@ -101,7 +102,9 @@ export type LoopBudgetTransaction = {
   refused(detail: string): void
 }
 
-function readUnderTerms(stored: StoredLedger, loop: StoredLoop): LoopBudgetRead {
+type LedgerRead = Omit<LoopBudgetRead, 'atWork'>
+
+function readUnderTerms(stored: StoredLedger, loop: StoredLoop): LedgerRead {
   const { limits } = loopBudgetTerms(loop.config)
   const { records, sources, grants, phase, operations } = stored
   const state = {
@@ -129,7 +132,10 @@ export class LoopBudgetStore {
 
   read(loop: StoredLoop): LoopBudgetRead {
     const db = this.database.connection()
-    const loaded = this.readStored(this.load(db, loop.id), loop)
+    const loaded = {
+      ...this.readStored(this.load(db, loop.id), loop),
+      atWork: nestedAtWork(db, loop.id)
+    }
     return loaded.opened
       ? loaded
       : { ...loaded, state: withEarlierSpending(db, loop, loaded, this.now()).state }
@@ -323,7 +329,7 @@ export class LoopBudgetStore {
     }
   }
 
-  private readStored(stored: StoredLedger | null, loop: StoredLoop): LoopBudgetRead {
+  private readStored(stored: StoredLedger | null, loop: StoredLoop): LedgerRead {
     return stored
       ? readUnderTerms(stored, loop)
       : { state: withLoopTerms(emptyBudget(), loop, 'open'), opened: false, operations: [] }
@@ -334,7 +340,7 @@ export class LoopBudgetStore {
     loop: StoredLoop,
     change: {
       stored: StoredLedger | null
-      before: LoopBudgetRead
+      before: LedgerRead
       state: BudgetState
       notes: ReadonlyMap<string, LoopOperationNote>
       limitsWhenLeft: LoopLimitSettings | undefined

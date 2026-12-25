@@ -49,7 +49,9 @@ export function readDecisionInput(args: {
     ...(args.budget ? { budget: args.budget } : {}),
     hold: {
       ...args.requested,
-      awaitingApproval: args.promptHold.read(deps, loop.paneKey) !== 'idle',
+      awaitingApproval:
+        args.promptHold.read(deps, loop.paneKey) !== 'idle' ||
+        deps.nestedWork?.mustWaitFor(loop) === true,
       connection: last ? loopConnection(deps.runtime, loop) : 'live',
       userTyping: isUserTyping(deps, loop.paneKey)
     },

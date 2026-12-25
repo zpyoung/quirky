@@ -1,8 +1,14 @@
 import type { AdaptiveLoopOperations } from '../../../../fork-loops/adaptive-loop-operations'
 import type { LoopHistory } from '../../../../fork-loops/loop-history'
+import {
+  nestedCallerOf,
+  type LoopNestedWork,
+  type LoopWorkCause
+} from '../../../../fork-loops/loop-nested-work'
 import type { LoopStartDrafts } from '../../../../fork-loops/loop-start-drafts'
 import type { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
+import type { RpcContext } from '../../core'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
@@ -33,6 +39,29 @@ export function unbindLoopHistory(runtime: RuntimeConstructionServices): void {
 /** Null before Loops starts and after it shut down. */
 export function findLoopHistory(runtime: RuntimeConstructionServices): LoopHistory | null {
   return loopHistories.get(runtime) ?? null
+}
+
+const loopNestedWorks = new WeakMap<RuntimeConstructionServices, LoopNestedWork>()
+
+export function bindLoopNestedWork(
+  runtime: RuntimeConstructionServices,
+  nestedWork: LoopNestedWork
+): void {
+  loopNestedWorks.set(runtime, nestedWork)
+}
+
+export function unbindLoopNestedWork(runtime: RuntimeConstructionServices): void {
+  loopNestedWorks.delete(runtime)
+}
+
+/** Null where Loops doesn't run, so nothing there is started for a loop. */
+export function findLoopNestedWork(runtime: RuntimeConstructionServices): LoopNestedWork | null {
+  return loopNestedWorks.get(runtime) ?? null
+}
+
+/** The loop that pays for what this caller starts. Ask as soon as its request arrives. */
+export function loopWorkCauseFor(context: RpcContext): LoopWorkCause | undefined {
+  return findLoopNestedWork(context.runtime)?.causeOf(nestedCallerOf(context))
 }
 
 const adaptiveLoopOperations = new WeakMap<
