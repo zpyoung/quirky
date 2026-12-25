@@ -13,6 +13,7 @@ import {
 import { StyleSheet, Text, View, Pressable } from 'react-native'
 import {
   isOpenVerificationItem,
+  type CompletionClaim,
   type VerificationChecklist,
   type VerificationItem
 } from '../../../src/shared/verification-checklist'
@@ -23,6 +24,12 @@ import { openExternalLink } from '../platform/external-link'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import {
+  MobileClaimStatements,
+  MobileClaimUpdates,
+  MobileClaimWarningLine,
+  MobileItemClaimNotes
+} from './MobileCompletionClaimNotes'
 import { scaledType } from './mobile-native-chat-message-styles'
 import {
   checkReasonWords,
@@ -54,9 +61,11 @@ function detailWords(item: VerificationItem, t: Translate): string | null {
 
 function ChecklistRow({
   item,
+  claim,
   fontScale
 }: {
   item: VerificationItem
+  claim: CompletionClaim | undefined
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -66,36 +75,39 @@ function ChecklistRow({
   const url = item.evidence.find((each) => each.url)?.url
   const meta = [styles.meta, scaledType(typography.metaSize, fontScale)]
   return (
-    <View style={styles.row} testID={`check-${item.id}`}>
-      <View
-        style={styles.words}
-        accessible
-        accessibilityLabel={[item.title, status, detail].filter(Boolean).join(', ')}
-      >
-        <Icon
-          size={14 * fontScale}
-          color={item.status === 'failed' ? colors.statusRed : colors.textSecondary}
-        />
-        <View style={styles.text}>
-          <Text
-            selectable={INLINE_TEXT_SELECTION}
-            style={[styles.title, scaledType(typography.bodySize, fontScale)]}
-          >
-            {item.title}
-          </Text>
-          <Text style={meta}>{detail ? `${status} · ${detail}` : status}</Text>
-        </View>
-      </View>
-      {url ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={`${t('session.checks.openLog', 'Open log')}: ${item.title}`}
-          hitSlop={12}
-          onPress={() => openExternalLink(url)}
+    <View testID={`check-${item.id}`}>
+      <View style={styles.row}>
+        <View
+          style={styles.words}
+          accessible
+          accessibilityLabel={[item.title, status, detail].filter(Boolean).join(', ')}
         >
-          <ExternalLink size={14 * fontScale} color={colors.textMuted} />
-        </Pressable>
-      ) : null}
+          <Icon
+            size={14 * fontScale}
+            color={item.status === 'failed' ? colors.statusRed : colors.textSecondary}
+          />
+          <View style={styles.text}>
+            <Text
+              selectable={INLINE_TEXT_SELECTION}
+              style={[styles.title, scaledType(typography.bodySize, fontScale)]}
+            >
+              {item.title}
+            </Text>
+            <Text style={meta}>{detail ? `${status} · ${detail}` : status}</Text>
+          </View>
+        </View>
+        {url ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${t('session.checks.openLog', 'Open log')}: ${item.title}`}
+            hitSlop={12}
+            onPress={() => openExternalLink(url)}
+          >
+            <ExternalLink size={14 * fontScale} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+      </View>
+      {claim ? <MobileItemClaimNotes item={item} claim={claim} fontScale={fontScale} /> : null}
     </View>
   )
 }
@@ -110,7 +122,8 @@ export function MobileVerificationChecklistCard({
 }): React.JSX.Element {
   useMobileColorScheme()
   const t = useMobileTranslation()
-  const { items, omitted, openCount, requirements, impact, superseded, correction } = checklist
+  const { items, omitted, openCount, requirements, impact, superseded, correction, claim } =
+    checklist
   const total = items.length + omitted
   const summary = superseded
     ? t('session.checks.superseded', 'Replaced by a later turn')
@@ -161,8 +174,9 @@ export function MobileVerificationChecklistCard({
       >
         {`${t('session.checks.label', 'Checks')} · ${summary}`}
       </Text>
+      {claim && !superseded ? <MobileClaimWarningLine claim={claim} fontScale={fontScale} /> : null}
       {ordered.map((item) => (
-        <ChecklistRow key={item.id} item={item} fontScale={fontScale} />
+        <ChecklistRow key={item.id} item={item} claim={claim} fontScale={fontScale} />
       ))}
       {notes.map((note) =>
         note === null ? null : (
@@ -170,6 +184,11 @@ export function MobileVerificationChecklistCard({
             {note}
           </Text>
         )
+      )}
+      {superseded ? (
+        <MobileClaimUpdates checklist={checklist} fontScale={fontScale} />
+      ) : (
+        <MobileClaimStatements checklist={checklist} fontScale={fontScale} />
       )}
     </View>
   )

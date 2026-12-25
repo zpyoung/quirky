@@ -2,7 +2,6 @@
 // writes, and what it gets back says whether the old contents may simply be put in place.
 
 import { realpath } from 'node:fs/promises'
-import type { UnsavedTextGateway } from '../../../shared/turn-changes-review'
 import { sourceRootIdentity } from '../../plugins/plugin-source-capture'
 import { sameContents, type FileContents } from './edit-explanation'
 import type { EditVersionReason, EditVersions, SavedEdit } from './edit-versions'
@@ -18,13 +17,7 @@ export type EditReplay =
     }
   | {
       state: 'prevented'
-      reason:
-        | 'not-captured'
-        | 'expired'
-        | 'uncertain-writer'
-        | 'workspace-changed'
-        | 'unsaved-text'
-        | 'unreadable'
+      reason: 'not-captured' | 'expired' | 'uncertain-writer' | 'workspace-changed' | 'unreadable'
       /** Why the change couldn't be proven, with `uncertain-writer`. */
       because?: EditVersionReason
     }
@@ -35,21 +28,16 @@ type ReplayRequest = {
   path: string
   /** The chat's workspace as this host finds it now. */
   workspace: { id: string; folder: string }
-  /** What the open editors answered about this path. */
-  unsaved: Pick<
-    Awaited<ReturnType<UnsavedTextGateway['collect']>>,
-    'texts' | 'silentPaths' | 'combinedDiffPaths'
-  >
 }
 
 export async function replayableEdits(
-  versions: EditVersions,
-  { session, turnId, path, workspace, unsaved }: ReplayRequest,
+  versions: Pick<EditVersions, 'ofTurn'>,
+  { session, turnId, path, workspace }: ReplayRequest,
   signal: AbortSignal
 ): Promise<EditReplay> {
   const root = await realpath(workspace.folder).catch(() => null)
   const identity = root && (await sourceRootIdentity(root).catch(() => null))
-  const found = versions.ofTurn(session, turnId).filter((file) => file.path === path)
+  const found = versions.ofTurn(session, turnId, path)
   const saved = found.find((file) => file.workspace.id === workspace.id)
   if (found.length === 0) {
     return { state: 'prevented', reason: 'not-captured' }
@@ -62,13 +50,6 @@ export async function replayableEdits(
   }
   if (saved.state === 'expired') {
     return { state: 'prevented', reason: 'expired' }
-  }
-  const isUnsaved =
-    unsaved.texts.some((text) => text.path === path) ||
-    unsaved.silentPaths.includes(path) ||
-    unsaved.combinedDiffPaths.includes(path)
-  if (isUnsaved) {
-    return { state: 'prevented', reason: 'unsaved-text' }
   }
   const read = await new EditedFileReads().read(root, path, signal)
   if (read.kind !== 'file' && read.kind !== 'absent') {

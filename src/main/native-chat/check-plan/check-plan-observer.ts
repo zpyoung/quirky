@@ -1,28 +1,29 @@
 // Keeps a chat's checklist row true. It reads journal commits for what may change it (a turn, a
 // check's run, a CI verdict) and writes one row, moved to the turn that changed what it says.
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody,
-  type AgentJournalItemIdentity,
-  type AgentJournalToolCallItem,
-  type AgentJournalTurnScope
+import type {
+  AgentJournalItemBody,
+  AgentJournalToolCallItem
 } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
-import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { readChatReviewNotice, type ChatReviewLink } from '../../../shared/native-chat-review'
 import {
   readVerificationChecklist,
   VERIFICATION_CHECKS_PRESENTATION,
-  verificationChecklistBody,
   type VerificationChecklist
 } from '../../../shared/verification-checklist'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { shellCommandOf } from '../agent-session-timeline/test-result-derivation'
 import { holdsBackgroundTask, runEnding } from './background-run-ending'
-import { listRevision, type CheckPlanJournal } from './check-corrections'
+import type { CheckPlanJournal } from './check-corrections'
 import type { CheckPlanService } from './check-plan-service'
+import { addsNothing } from './checklist-revision'
+import { appendChecklistRow, type ChecklistTurn } from './checklist-row'
+import type { JudgedMoment } from './completion-claims'
+import { callsAfterTurn } from './journal-at-turn-end'
+import { shownClaims, withLeft, type PublishedRow } from './followed-claims'
+import { callFolder, mayHaveMovedShell } from './shell-folder'
 
 export type CheckPlanObserverDeps = {
   service: CheckPlanService
@@ -30,21 +31,25 @@ export type CheckPlanObserverDeps = {
   logger: StructuredAgentSessionLogger
   /** False when this process may not write the journal. */
   canWrite?: () => boolean
-  /** Adds how a correction went, and holds back what it works on until the turn ends. */
-  withOutcome?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
+  /** Adds how a correction went and what the agent claimed, and holds back what a correction works
+   *  on until the turn ends. */
+  withOutcome?: (
+    sessionId: string,
+    checklist: VerificationChecklist,
+    moment: JudgedMoment
+  ) => VerificationChecklist | Promise<VerificationChecklist>
+  /** A row that a later turn replaces, as it is left. */
+  replaced?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
 }
-
-type Turn = { turnId: string; itemId: string }
-type PublishedRow = { turn: Turn; checklist: VerificationChecklist }
 
 // weak so an idle-released journal is not kept alive by the observer
 type SessionState = {
   journalRef: WeakRef<CheckPlanJournal>
   epoch: string
   sequence: number
-  turn: Turn | null
+  turn: ChecklistTurn | null
   running: boolean
   /** Told when the turn ends. */
   waiting: Set<() => void>
@@ -53,6 +58,8 @@ type SessionState = {
   /** The rows of what the agent left running in the background. */
   tasks: Set<string>
   row: PublishedRow | null
+  /** The replaced rows whose claims still gather what becomes of their checks, oldest first. */
+  left: PublishedRow[]
   review: ChatReviewLink | null
   /** What each review notice said when it was last read. */
   notices: Map<string, string>
@@ -73,19 +80,9 @@ const UNSEEN_ENDING: AgentJournalToolCallItem = {
   state: 'failed',
   endedAs: 'unverifiable'
 }
-const MOVES_SHELL = /(?:^|[;&|(\n])\s*(?:cd|pushd|popd)\b/
-
-function identityOf(turnId: string): AgentJournalItemIdentity {
-  return { provider: 'quirky', clientMessageId: `verification-checks:${turnId}` }
-}
 
 function saidBy({ presentation, text }: Extract<AgentJournalItemBody, { kind: 'status' }>): string {
   return `${presentation}\n${text}`
-}
-
-function callFolder(input: unknown): string | undefined {
-  const folder = isRecord(input) ? (input.cwd ?? input.workdir) : undefined
-  return typeof folder === 'string' ? folder : undefined
 }
 
 export class CheckPlanObserver {
@@ -193,6 +190,7 @@ export class CheckPlanObserver {
       calls: new Set(service.liveRuns(sessionId)),
       tasks: new Set(),
       row: null,
+      left: [],
       review: null,
       notices: new Map(),
       ciPoll: undefined,
@@ -224,8 +222,13 @@ export class CheckPlanObserver {
           body.presentation === VERIFICATION_CHECKS_PRESENTATION
             ? readVerificationChecklist(body.checklist)
             : null
-        if (checklist && !checklist.superseded && scope?.kind === 'turn' && turnId) {
-          state.row = { turn: { turnId, itemId: scope.turnItemId }, checklist }
+        if (checklist && scope?.kind === 'turn' && turnId) {
+          const row = { turn: { turnId, itemId: scope.turnItemId }, checklist }
+          if (!checklist.superseded) {
+            state.row = row
+          } else {
+            state.left = withLeft(state.left, row)
+          }
         }
       }
     })
@@ -311,7 +314,28 @@ export class CheckPlanObserver {
         told()
       }
       state.waiting.clear()
-      this.catchUp(sessionId, state)
+      this.judgeEndedTurn(sessionId, state, state.turn)
+    }
+  }
+
+  /** The next request may already wait, so the files are read at once and not when the work before
+   *  this is done. Nothing that request does counts for the turn that ended. */
+  private judgeEndedTurn(sessionId: string, state: SessionState, turn: ChecklistTurn): void {
+    const laterCalls = (): Set<string> => {
+      const journal = state.journalRef.deref()
+      return journal ? callsAfterTurn(journal, turn.itemId) : new Set()
+    }
+    const judge = () => this.deps.service.judge(sessionId, laterCalls)
+    // Once the whole commit is scanned, which can hold the end of the turn's last run.
+    const early = Promise.resolve()
+      .then(judge)
+      .catch(() => null)
+    this.enqueue(sessionId, state, async () => {
+      // The chat's start may not have been read yet.
+      await this.show(sessionId, state, turn, (await early) ?? (await judge()))
+    })
+    if (state.review) {
+      this.followCi(sessionId, state)
     }
   }
 
@@ -327,8 +351,10 @@ export class CheckPlanObserver {
       state.turn = { turnId: turn.turnId, itemId }
       state.running = turn.state === 'running'
       this.begin(sessionId, state)
-      // Someone may have edited the files since the last turn, so its checklist is judged again.
-      if (state.row || !state.running) {
+      if (!state.running) {
+        this.judgeEndedTurn(sessionId, state, state.turn)
+      } else if (state.row) {
+        // Someone may have edited the files since the last turn, so its checklist is judged again.
         this.catchUp(sessionId, state)
       }
       return
@@ -341,7 +367,7 @@ export class CheckPlanObserver {
           itemId,
           command,
           ...(cwd === undefined ? {} : { cwd }),
-          mayHaveMoved: () => this.shellMoved(state, itemId)
+          mayHaveMoved: () => mayHaveMovedShell(state.journalRef.deref(), itemId)
         })
         state.calls.add(itemId)
         const journal = state.journalRef.deref()
@@ -425,61 +451,75 @@ export class CheckPlanObserver {
     return readChatReviewNotice(row)?.review ?? null
   }
 
-  /** Some agents keep one shell, so an earlier `cd` decides where a bare command runs. */
-  private shellMoved(state: SessionState, runItemId: string): boolean {
-    let moved = false
-    state.journalRef.deref()?.visitItemsWithLinkage((itemId, _sequence, body) => {
-      const command =
-        body.kind === 'tool-call' && itemId !== runItemId ? shellCommandOf(body) : null
-      moved ||= command !== null && MOVES_SHELL.test(command)
-    })
-    return moved
-  }
-
   /** Judges the chat again and shows the answer, once for any number of asks before it starts. */
   private refresh(sessionId: string, state: SessionState): void {
     if (state.lastRefresh) {
       return
     }
     const own = Symbol('refresh')
+    const { turn, running } = state
+    const isOver = (): boolean => state.turn !== turn || state.running !== running
     this.enqueue(sessionId, state, async () => {
       if (state.lastRefresh === own) {
         state.lastRefresh = null
       }
-      const judged = await this.deps.service.judge(sessionId)
-      if (judged) {
-        const { checklist } = judged
-        await this.publish(
-          sessionId,
-          state,
-          this.deps.withOutcome?.(sessionId, checklist) ?? checklist
-        )
+      const judged = isOver() ? null : await this.deps.service.judge(sessionId)
+      if (!isOver()) {
+        await this.show(sessionId, state, turn, judged)
+      } else if (!state.row) {
+        // The end of a turn is judged by itself, and so is a new one where a row can change.
+        this.refresh(sessionId, state)
       }
     })
     state.lastRefresh = own
   }
 
+  private async show(
+    sessionId: string,
+    state: SessionState,
+    turn: ChecklistTurn | null,
+    judged: { checklist: VerificationChecklist } | null
+  ): Promise<void> {
+    if (!turn || !judged) {
+      return
+    }
+    const { checklist } = judged
+    const moment = { turnItemId: turn.itemId, shownClaims: shownClaims(state) }
+    const shown = (await this.deps.withOutcome?.(sessionId, checklist, moment)) ?? checklist
+    await this.updateLeft(sessionId, state)
+    await this.publish(sessionId, state, turn, shown)
+  }
+
+  private async updateLeft(sessionId: string, state: SessionState): Promise<void> {
+    for (const [at, { turn, checklist: known }] of state.left.entries()) {
+      const checklist = this.deps.replaced?.(sessionId, known) ?? known
+      if (
+        checklist.claim?.later.at(-1)?.at !== known.claim?.later.at(-1)?.at &&
+        (await this.append(sessionId, state, turn, checklist))
+      ) {
+        state.left[at] = { turn, checklist }
+      }
+    }
+  }
+
   private async publish(
     sessionId: string,
     state: SessionState,
+    turn: ChecklistTurn,
     checklist: VerificationChecklist
   ): Promise<void> {
-    const { row, turn } = state
-    // A list that says the same keeps what the earlier turn's correction came to.
-    if (
-      !turn ||
-      row?.checklist.revision === checklist.revision ||
-      (row?.checklist.correction &&
-        !checklist.correction &&
-        listRevision(row.checklist) === checklist.revision)
-    ) {
+    const { row } = state
+    if (row && addsNothing(row.checklist, checklist)) {
       return
     }
     if (!row && checklist.items.length === 0) {
       return
     }
     if (row && row.turn.itemId !== turn.itemId) {
-      await this.append(sessionId, state, row.turn, { ...row.checklist, superseded: true })
+      const replaced = this.deps.replaced?.(sessionId, row.checklist)
+      const left = { turn: row.turn, checklist: replaced ?? { ...row.checklist, superseded: true } }
+      await this.append(sessionId, state, left.turn, left.checklist)
+      state.left = withLeft(state.left, left)
     }
     if (await this.append(sessionId, state, turn, checklist)) {
       state.row = { turn, checklist }
@@ -489,7 +529,7 @@ export class CheckPlanObserver {
   private async append(
     sessionId: string,
     state: SessionState,
-    turn: Turn,
+    turn: ChecklistTurn,
     checklist: VerificationChecklist
   ): Promise<boolean> {
     // A rewind or restore replaced the rows this was derived from.
@@ -497,14 +537,7 @@ export class CheckPlanObserver {
     if (!journal || this.deps.canWrite?.() === false || journal.cursor().epoch !== state.epoch) {
       return false
     }
-    const turnScope: AgentJournalTurnScope =
-      journal.itemBody(turn.itemId) === null
-        ? AGENT_JOURNAL_THREAD_SCOPE
-        : { kind: 'turn', turnItemId: turn.itemId }
-    await journal.appendItem(identityOf(turn.turnId), verificationChecklistBody(checklist), {
-      fence: this.deps.fence(sessionId),
-      turnScope
-    })
+    await appendChecklistRow(journal, turn, checklist, this.deps.fence(sessionId))
     return true
   }
 

@@ -54,7 +54,7 @@ import {
   type LoopActionBlock
 } from './loop-host'
 import { runLoopAction } from './loop-host-api'
-import { selectLoopsForWorktree } from './loops-slice'
+import { selectLoopsForWorktree, type LoopSetupPrefill } from './loops-slice'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import { refereeFromChoice } from './LoopRefereeField'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
@@ -70,12 +70,14 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const NO_GOAL_ERRORS: ReadonlySet<AdaptiveFieldError> = new Set()
 
-function createInitialDraft(): LoopSetupDraft & { adaptive: AdaptiveDraft } {
+function createInitialDraft(
+  prefill: LoopSetupPrefill | undefined
+): LoopSetupDraft & { adaptive: AdaptiveDraft } {
   return {
-    name: '',
+    name: prefill?.name ?? '',
     agent: null,
     preset: 'until-done',
-    prompt: '',
+    prompt: prefill?.prompt ?? '',
     repeatQueue: false,
     queueItems: [],
     intervalMinutes: '30',
@@ -270,12 +272,14 @@ function useHasRunningLoop(
 
 function LoopSetupForm({
   worktreeId,
+  prefill,
   onOpenChange
 }: {
   worktreeId: string
+  prefill: LoopSetupPrefill | undefined
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState(createInitialDraft)
+  const [draft, setDraft] = useState(() => createInitialDraft(prefill))
   const [submitting, setSubmitting] = useState(false)
   const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
@@ -392,7 +396,8 @@ function LoopSetupForm({
     }
     setSubmitting(true)
     try {
-      const { input } = built
+      // Always sent, so a host that didn't issue the draft refuses it instead of losing track.
+      const input = prefill ? { ...built.input, operationId: prefill.operationId } : built.input
       await runLoopAction(host, (api) => api.create(input))
       onOpenChange(false)
     } catch (error) {
@@ -510,10 +515,12 @@ function LoopSetupForm({
 export function LoopSetupDialog({
   open,
   worktreeId,
+  prefill,
   onOpenChange
 }: {
   open: boolean
   worktreeId: string
+  prefill?: LoopSetupPrefill
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const dialogContentRef = useRef<HTMLDivElement>(null)
@@ -540,7 +547,7 @@ export function LoopSetupDialog({
           <div className="flex items-center border-b border-border/50 px-5 py-2.5 pr-12">
             <DialogTitle>{translate('fork.loops.setup.title', 'New loop')}</DialogTitle>
           </div>
-          <LoopSetupForm worktreeId={worktreeId} onOpenChange={onOpenChange} />
+          <LoopSetupForm worktreeId={worktreeId} prefill={prefill} onOpenChange={onOpenChange} />
         </div>
       </DialogContent>
     </Dialog>

@@ -312,23 +312,41 @@ it('lets a plugin review picked items only with the contract, the permission and
   }
 })
 
-it('lets a plugin read what a project is doing only with the contract and the permission', () => {
-  const activity = {
+it.each([
+  ['read what a project is doing', 'projectActivity', 'projectActivity:read'],
+  ['read approved requirements', 'approvedRequirements', 'approvedRequirements:read'],
+  ['open tabs in a workspace', 'workspaceTabs', 'workspaceTabs:open']
+])('lets a plugin %s only with the contract and the permission', (_name, contract, kind) => {
+  const reader = {
     pluginApi: 2,
     main: 'worker.mjs',
-    requires: { projects: 1, invocation: 1, projectActivity: 1 },
-    capabilities: [{ kind: 'projects:read' }, { kind: 'projectActivity:read' }]
+    requires: { projects: 1, invocation: 1, [contract]: 1 },
+    capabilities: [{ kind: 'projects:read' }, { kind }]
   }
-  expect(parsePluginManifest(manifest(activity))).toMatchObject({ ok: true })
+  expect(parsePluginManifest(manifest(reader))).toMatchObject({ ok: true })
   for (const overrides of [
     { requires: { projects: 1, invocation: 1 } },
     { capabilities: [{ kind: 'projects:read' }] },
-    { requires: { projectActivity: 1 }, capabilities: [{ kind: 'projectActivity:read' }] }
+    { requires: { [contract]: 1 }, capabilities: [{ kind }] }
   ]) {
-    expect(parsePluginManifest(manifest({ ...activity, ...overrides }))).toMatchObject({
+    expect(parsePluginManifest(manifest({ ...reader, ...overrides }))).toMatchObject({
       ok: false
     })
   }
+})
+
+it('tells a plugin about panel sessions only where it learns who is calling', () => {
+  const commands = [{ id: 'show', title: 'Show', internal: true }]
+  const withSession = (requires: Record<string, number>) =>
+    manifest({
+      pluginApi: 2,
+      main: 'worker.mjs',
+      requires: { commands: 1, 'panels.session': 1, ...requires },
+      capabilities: [],
+      contributes: { commands }
+    })
+  expect(parsePluginManifest(withSession({ invocation: 1 }))).toMatchObject({ ok: true })
+  expect(parsePluginManifest(withSession({}))).toMatchObject({ ok: false })
 })
 
 it('admits jobs.waits only beside jobs and a project grant', () => {
@@ -383,6 +401,24 @@ it('admits sessions.children only beside sessions', () => {
 
   expect(children({ sessions: 1 })).toMatchObject({ ok: true })
   expect(children({})).toMatchObject({ ok: false })
+})
+
+it('admits workspaces.discard only beside workspaces', () => {
+  const discard = (requires: Record<string, unknown>, capabilities: unknown[]) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { projects: 1, invocation: 1, 'workspaces.discard': 1, ...requires },
+        capabilities: [{ kind: 'projects:read' }, ...capabilities]
+      })
+    )
+
+  expect(discard({ workspaces: 1 }, [{ kind: 'workspaces:manage' }])).toMatchObject({ ok: true })
+  expect(discard({}, [])).toEqual({
+    ok: false,
+    error: expect.stringContaining('workspaces.discard@1 requires workspaces@1')
+  })
 })
 
 it('keeps a chat view built for another kit major readable, and no other contract', () => {

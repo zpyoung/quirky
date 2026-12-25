@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { eraseExperimentsOfCase } from '../experiments/experiment-erasure'
 import { eraseReviewsOfCase } from '../reviews/review-erasure'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import {
@@ -387,6 +388,7 @@ export class CaseStore {
       )
     )
     eraseReviewsOfCase(this.store, this.vault, this.projectKey, caseKey, new Set(inputs))
+    eraseExperimentsOfCase(this.store, this.vault, this.projectKey, caseKey)
   }
 
   private rows(caseKey?: string): z.infer<typeof caseRow>[] {

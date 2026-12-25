@@ -94,7 +94,10 @@ function createFakeHostPorts() {
       }
       files.set(`${input.toWorkspaceId}::${input.toRelativePath}`, content)
       return { status: 'copied', bytes: content.length, sha256: '3'.repeat(64) }
-    }
+    },
+    createBareWorktree: vi.fn(),
+    discardPreview: vi.fn(),
+    discardWorktree: vi.fn()
   }
   return { files, workspaces }
 }
@@ -105,6 +108,9 @@ function sessionPorts(launch: Context['sessions']['launch']): Context['sessions'
     stop: vi.fn(),
     inspect: vi.fn(),
     setTitle: vi.fn(),
+    receipt: vi.fn(),
+    draftLoop: vi.fn(),
+    loopStart: vi.fn(),
     agents: vi.fn(),
     list: vi.fn(),
     send: vi.fn()

@@ -32,6 +32,29 @@ const TURN_STATUS = {
   text: 'Turn started',
   turnLifecycle: { turnId: 't-1', state: 'running', startedAt: 5 }
 }
+const PEER_CARD = {
+  kind: 'peer-card',
+  consultId: 'consult-1',
+  peerSessionId: 'peer-1',
+  peer: {
+    name: 'neon',
+    agent: 'claude',
+    model: 'neon-2',
+    effort: null,
+    color: 'peer-1',
+    harnessVersion: null
+  },
+  askedBy: 'owner',
+  brief: 'Which lane?',
+  debate: null,
+  state: 'replied',
+  activity: null,
+  reply: 'The first',
+  failure: null,
+  modelChangedFrom: null,
+  startedAt: 1,
+  finishedAt: 2
+}
 const GOAL = {
   objective: 'Ship it',
   status: 'active',
@@ -66,6 +89,22 @@ describe('a body this build reads', () => {
       { kind: 'status', text: 'Goal', threadGoal: { state: 'paused' } }
     ],
     ['a turn state it does not know', { kind: 'turn', turnId: 't', state: 'handed-off' }],
+    [
+      'a word for how sure a cost is that it does not know',
+      {
+        kind: 'turn',
+        turnId: 't',
+        state: 'completed',
+        contextUsage: { sessionCost: { usd: 1, capturedAt: 1, quality: 'billed' } }
+      }
+    ],
+    [
+      "the same on a peer's card",
+      {
+        ...PEER_CARD,
+        usage: { inputTokens: 1, outputTokens: 1, costUsd: 1, costQuality: 'billed' }
+      }
+    ],
     ['a body kind it does not know', { kind: 'plan-card', steps: [{ text: 'by a newer build' }] }],
     [
       'a plan subject kind it does not know',

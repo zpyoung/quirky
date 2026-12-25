@@ -1,6 +1,9 @@
 import { appendFileSync } from 'node:fs'
 import type { QualificationCounters, WorkCounters } from './work-counters'
 
+/** Read from the tab layout and from the shell boundary. */
+export type TabCounters = { tabsOpened: number; shellsStarted: number }
+
 export type RecoveryObservation = {
   /** The request being followed, such as `one-off worker` or `owner answer`. */
   request: string
@@ -11,7 +14,7 @@ export type RecoveryObservation = {
   lost: 'host' | 'worker' | 'reply' | 'lease' | 'none'
   /** What a person finds afterwards, in a few words. */
   outcome: string
-  counters: Partial<WorkCounters>
+  counters: Partial<WorkCounters & TabCounters>
 }
 
 export type QualificationObservation = {

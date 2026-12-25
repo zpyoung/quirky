@@ -2,6 +2,12 @@
 // correction is started for it.
 
 import type { AgentJournalTurnLifecycle } from '../../../shared/agent-session-journal-types'
+import {
+  VERIFICATION_STATUS_WORDS,
+  type CompletionClaim,
+  type CompletionWarning,
+  type VerificationItem
+} from '../../../shared/verification-checklist'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import type { StoredCheck } from './check-plan-records'
 import { FILES_PLACEHOLDER } from './check-policy'
@@ -48,7 +54,13 @@ export function latestUserRequest(
   }
 }
 
+/** What else is open, for a correction to know and not to act on. */
+export type OpenEvidence = Pick<CompletionClaim, 'reported' | 'warnings'> & {
+  items: readonly VerificationItem[]
+}
+
 const FAILURES_SHOWN = 3
+const OPEN_SHOWN = 5
 const FILES_SHOWN = 5
 const COMMAND_CHARS = 500
 
@@ -88,11 +100,37 @@ function failureText(
   ].join('\n')
 }
 
+function openLine(
+  { item, kind, reported, observed, verified }: CompletionWarning,
+  { items, reported: reports }: OpenEvidence
+): string {
+  const about = items.find(({ id }) => id === item)
+  const said = reports.find((report) => report.item === item)?.said
+  const evidence = [...reported, ...observed, ...verified].join(', ')
+  return [
+    `- ${about?.title ?? item}: ${about ? VERIFICATION_STATUS_WORDS[about.status] : kind}`,
+    ...(said ? [`you reported it as ${said}`] : []),
+    ...(evidence ? [evidence] : [])
+  ].join('; ')
+}
+
+/** A failure is only worth repeating here when the agent reported something about it. */
+function openText(open: OpenEvidence): string[] {
+  const lines = open.warnings
+    .filter(({ verified, reported }) => verified.length === 0 || reported.length > 0)
+    .slice(0, OPEN_SHOWN)
+    .map((warning) => openLine(warning, open))
+  return lines.length > 0
+    ? [`For your information only, these have no current pass:\n${lines.join('\n')}`]
+    : []
+}
+
 /** What the agent is asked, from the recorded failures alone. */
 export function correctionRequestText(
   failures: readonly StandingFailure<StoredCheck>[],
   outputOf: (recordId: string) => string | undefined,
-  directory: string | null
+  directory: string | null,
+  open: OpenEvidence
 ): string {
   const rest = failures.length - FAILURES_SHOWN
   return [
@@ -101,6 +139,7 @@ export function correctionRequestText(
       .slice(0, FAILURES_SHOWN)
       .map((failure) => failureText(failure, outputOf, directory)),
     ...(rest > 0 ? [`${rest} more failed.`] : []),
+    ...openText(open),
     'Fix the cause, then run the failed checks once more on the final files. Don’t change what a check covers. If you can’t fix it, say what still fails.'
   ].join('\n\n')
 }

@@ -194,6 +194,15 @@ export function createPluginWorkerRuntime(
             add: method('reviewNotes.add'),
             status: method('reviewNotes.status')
           },
+          approvedRequirements: {
+            list: method('approvedRequirements.list'),
+            read: method('approvedRequirements.read')
+          },
+          workspaceTabs: {
+            find: method('workspaceTabs.find'),
+            open: method('workspaceTabs.open'),
+            startTerminal: method('workspaceTabs.startTerminal')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
@@ -201,6 +210,9 @@ export function createPluginWorkerRuntime(
           workspaces: {
             createWorktree: method('workspaces.createWorktree'),
             removeWorktree: method('workspaces.removeWorktree'),
+            createBareWorktree: method('workspaces.createBareWorktree'),
+            discardPreview: method('workspaces.discardPreview'),
+            discardWorktree: method('workspaces.discardWorktree'),
             createFolder: method('workspaces.createFolder'),
             deleteFolder: method('workspaces.deleteFolder'),
             inspect: method('workspaces.inspect'),
@@ -215,7 +227,10 @@ export function createPluginWorkerRuntime(
             setTitle: method('sessions.setTitle'),
             agents: method('sessions.agents'),
             list: method('sessions.list'),
-            send: method('sessions.send')
+            send: method('sessions.send'),
+            receipt: method('sessions.receipt'),
+            draftLoop: method('sessions.draftLoop'),
+            loopStart: method('sessions.loopStart')
           },
           sessionChildren: {
             record: method('sessions.recordChild'),

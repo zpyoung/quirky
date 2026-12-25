@@ -67,6 +67,13 @@ the selected host. Only the local desktop can delete project data. Providers own
   recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
+- `@quirky/plugin-sdk/scenario-text` exports `scenariosIn(text)`, the parser Heimdall uses for Given/When/Then
+  scenarios. A scenario starts at a list entry, heading or line that begins with an ID such as `SC-2` or with
+  `Scenario:`, and a `---` always ends it. Each has an `id`, `title`, `given`, `when`, `outcome` (the Then
+  step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
+  there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
+  position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
+  that belong together.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -115,6 +122,9 @@ These contracts also have major 1. The
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
   [Project activity](#project-activity).
+- `panels.session` adds `panel: true` to `ctx.invocation` when a `project`, `projects` or `search` panel
+  command came through a panel the host opened, on the desktop or a paired device. A command invoked any other
+  way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -524,6 +534,10 @@ Retrying with the same `operationId` never starts a second agent, also after a r
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
 and do not retry under a new id.
 
+`ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
+opening its terminal resumes it. Starting a new agent then leaves the user with two. `stop` closes
+that terminal. It rejects if the host can't find or close the terminal, and says that the user has to close it.
+
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
@@ -534,8 +548,96 @@ With `sessions.directory@1`:
 - `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
   same `operationId` sends once.
 
+With `sessions.reviewedStart@1`, a plugin can show a person how an agent will start, then start it
+that way or not at all:
+
+- `agents` adds `starts` to each agent. Each entry has the `surface` (`chat` or `terminal`) and the
+  `permissionMode`: `plan`, `ask`, `accept-edits`, `auto`, `full-access`, or `own-settings` when the
+  agent's own setup decides and the host can't tell.
+- `launch` takes one of those entries as `reviewed`. If the agent would now start with other
+  permissions, it answers `refused` with `agent_unavailable` and starts nothing. A chat that can't
+  open is refused, not started in a terminal. Any plugin with `sessions@1` may send `reviewed`.
+- `ctx.projects.catalog()` adds `withdrawals`, how often the owner took each approved project back from
+  your plugin. Keep the number with what a person reviewed. If it changed since, ask them again.
+- `ctx.sessions.receipt({ projectKey, operationId })` says what became of a launch whose reply you
+  lost, and never starts one.
+
+  | `state`   | Meaning                                                                         |
+  | --------- | ------------------------------------------------------------------------------- |
+  | `missing` | Nothing started. You can launch again with the same `operationId`.              |
+  | `pending` | The launch is still in progress.                                                |
+  | `started` | An agent started. `prompt` is `sent`, `missed` or `unconfirmed`.                |
+  | `stopped` | An agent started, then the host stopped it because your plugin lost access.     |
+  | `unknown` | The host can't tell. An agent may be running, so ask the person before a retry. |
+
+  `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
+
+  Once it answers `started`, `inspect`, `stop` and `setTitle` accept its `sessionId` like any other.
+
+- `ctx.sessions.draftLoop({ operationId, projectKey, workspaceId, name, prompt })` fills in New loop
+  in the app. `opened` means it was sent to a window, not that anyone saw it or started a loop. Only
+  a desktop command can call it, and the command must still be running.
+- `ctx.sessions.loopStart({ operationId, projectKey })` says what became of the draft: `draft`,
+  `pending`, `started` with the `loopId` and `name`, `missing` or `unknown`. Add `withdraw: true` to
+  end a draft that nobody started. A draft lasts 30 minutes and ends when the app quits.
+
+`draftLoop` needs a provider that lists `quirky.host` as a consumer. The host asks it again when the
+person presses Start loop, because what the draft was made from can change while New loop is open:
+
+```json
+{
+  "contributes": {
+    "provides": [
+      {
+        "name": "loops.verifyDraft",
+        "version": 1,
+        "handler": "loop-draft.verify",
+        "consumers": ["quirky.host"]
+      }
+    ]
+  }
+}
+```
+
+It gets `{ operationId }` and answers `{ ready: true }`, or `{ ready: false }` to end the draft. If
+it fails, nothing starts and the person can try again.
+
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
+
+With `workspaces.discard@1`, a plugin can make a worktree for a short trial and remove it again,
+changed or not:
+
+- `ctx.workspaces.createBareWorktree` takes the same input as `createWorktree`, but the worktree
+  holds only what Git checks out: no linked, shared or copied files, no setup script and no
+  first terminal.
+- `ctx.workspaces.discardPreview({ projectKey, workspaceId })` returns `headOid`, `changeDigest`,
+  `changedFiles` and `ignoredFiles`. The digest covers the commit, the index, and the contents of
+  changed and untracked files. Ignored files are only counted.
+- `ctx.workspaces.discardWorktree({ operationId, projectKey, workspaceId, expectedHeadOid,
+  expectedChangeDigest, deleteBranch })` removes the worktree for good. Quirky keeps no copy, so
+  save the patch before you call it. A merged branch goes with it. An unmerged branch stays, and
+  `branchKept` names it, unless `deleteBranch` is true and the branch is still at
+  `expectedHeadOid` and was never pushed.
+
+A refusal has a `code`:
+
+| Code              | Meaning                                                                |
+| ----------------- | ---------------------------------------------------------------------- |
+| `not_found`       | The worktree isn't on this host                                        |
+| `not_owned`       | This plugin didn't make it, or it is on another branch now             |
+| `active_sessions` | An agent, chat or terminal runs in it, or Quirky can't rule that out   |
+| `shared`          | It is locked or pinned, or its branch was pushed or has a pull request |
+| `changed`         | The commit or the digest differs from the ones you passed              |
+| `too_large`       | More than 2,000 files or 200 MB changed                                |
+| `unreadable`      | Quirky can't compare every change, see below                           |
+| `removal_failed`  | The removal failed, or the `operationId` was used for another discard  |
+
+`unreadable` covers a nested repository, a submodule that changed or has commits no remote has,
+and a file marked assume-unchanged or skip-worktree, because your patch would miss them too.
+
+After a crash, call `discardWorktree` again with the same input: it finishes the removal and
+returns `discarded`. Worktrees made before the host offered this contract are `not_owned`.
 
 ## Agent harnesses
 
@@ -1906,6 +2008,78 @@ The phone has no review for a folder, so there the note waits for the desktop. D
 
 One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
 
+### Approved requirements
+
+`approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
+objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
+`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+them. Nothing here approves, changes or starts anything.
+
+- `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
+  with its `workspaceId`, `status`, approved `revision` and `sourceDigest`. `workspaceId` is null when the
+  worktree was removed. `status` is `approved`, `awaiting-approval`, `not-tracked`, `unsupported` or
+  `unreadable`; only `approved` has requirements to read.
+- `ctx.approvedRequirements.read({ projectKey, objectiveId, revision, cursor })` returns the requirements of
+  the approved revision, or of an earlier one. An answer is at most 48 KiB. A longer text goes on in the next
+  page: `offset` says where a part starts, and `more` that another follows.
+
+A `cursor` belongs to one revision. If the owner approves a newer one between pages, the rest of the old one
+still arrives, with `current: false`. Start again without the cursor. A requirement ID that is no longer in
+the list is retired.
+
+`changePending` says that a newer proposal waits for the owner, never what it says. `sourceChanged` says that
+the brief or plan the objective was enrolled with differs from the approved one. A `sourceId` that is free
+text or a path arrives as null.
+
+`{ state: 'unavailable' }` means that Heimdall isn't running on this host, not that there are no objectives.
+An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
+projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
+answers for its own objectives.
+
+### Workspace tabs
+
+`workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a
+worktree or a folder of an approved project. Declare `workspaceTabs@1`, `projects@1` and `invocation@1` with
+`workspaceTabs:open` and `projects:read`. Nothing here closes a tab, runs a command, brings Quirky to the
+front, or changes which tab or workspace is shown.
+
+- `ctx.workspaceTabs.find({ projectKey, workspaceId, items })` looks for up to 20 items and opens nothing. A
+  read-only command and a paired device can call it, but not an agent or another plugin. An item is `{ kind: 'file', reference }` with a
+  [file reference](#file-references), `{ kind: 'page', url }`, or `{ kind: 'terminal' }`.
+- `ctx.workspaceTabs.open({ projectKey, workspaceId, operationId, item })` opens a file or a page unless the
+  workspace already shows it, in any split and any browser profile. A match answers `reused`.
+- `ctx.workspaceTabs.startTerminal({ projectKey, workspaceId, operationId, title })` starts a shell in the
+  workspace, without a command. It never takes over a terminal the user opened.
+
+Only the desktop app can call `open` and `startTerminal`. An `operationId` is your own name for one tab, 8 to
+100 letters, digits, `_`, `:` or `-`. Store it before you call. If you lose the answer, ask again with the same
+one: it always means the same tab, also after a restart, so you never get a second one. Give it to `find` to
+look for that tab too. `elsewhere` says that the tab shows something else now. `find` adds the reason
+`no_window` to an item that isn't open on a host without a window to open it in.
+
+| `find` state | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `open`       | The workspace has the item, or the tab of the operation.                                     |
+| `closed`     | Only for a terminal. It was closed, or the host has too many recent closes to rule that out. |
+| `absent`     | Neither. A file or a page that was closed is also `absent`.                                  |
+| `unknown`    | The same operation still runs, the host has no window, or its window didn't answer.          |
+
+| `unavailable` reason | Meaning                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `remote`             | The workspace is on another computer over SSH.                                     |
+| `offline`            | Its disk isn't connected, or didn't answer.                                        |
+| `missing`            | The file isn't in this workspace.                                                  |
+| `ambiguous`          | More than one place matches the reference.                                         |
+| `replaced`           | Something else took the file's place.                                              |
+| `outside`            | The reference leads out of the workspace.                                          |
+| `no_window`          | Quirky has no window on this host.                                                 |
+| `no_answer`          | The window didn't answer in time. The page may still open: ask again.              |
+| `never_opened`       | The user never opened this workspace. A first tab would make it skip its own tabs. |
+| `not_owned`          | Another Quirky keeps the tabs of this workspace.                                   |
+
+You never get a tab's ID, an absolute path or the address a page shows now. If your access ends while a tab
+opens, the call fails with `scope_denied` and the tab stays.
+
 ### Captures
 
 `captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
@@ -1980,6 +2154,11 @@ stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 `ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
 session with explicit `complete`, `partial` or `unavailable` coverage.
 
+A sample's `micros` is the session's running total, not what the turn added. A total below the one
+before it means that the agent started counting again. `quality` is `estimated` when the agent calls
+its amount an estimate, as Claude does. A chat whose agent gives no cost has no samples, and neither
+does a Claude chat that continues a conversation from before it, because its total counts that too.
+
 Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
 and in `session()`, `sessionId` is the lowercase hex SHA-256 of
 `JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
@@ -1993,10 +2172,14 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
 - `workspaces@1` (`workspaces:manage`): create/remove managed worktrees, create/delete
   plugin-owned folders with seed files, inspect workspace Git/session status, and
   read/write/copy relative files confined within approved workspaces.
+- `workspaces.discard@1` (`workspaces:manage`, needs `workspaces@1`): make a worktree with only
+  Git's files, and remove a worktree this plugin made, changed or not.
 - `sessions@1` (`sessions:manage`): idempotently launch, inspect, title, and stop agent
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.reviewedStart@1` (`sessions:manage`, needs `sessions@1`): see how each agent would
+  start, find out what became of a launch, and fill in New loop for a person to start.
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).
@@ -2167,7 +2350,35 @@ capability. Without it, a missing checklist says nothing about the chat's checks
   is missing when Quirky didn't decide about one, and on an older host.
 - It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
 
-An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
+- `claim` stands beside the items once the agent finished a request's work. It keeps three things
+  apart: `reported` (what the agent said about single checks in a structured report), `observed` and
+  `trace` (test commands that are a run of no listed check, and what Observe recorded), and the
+  items, which alone hold what was verified. Prose is never read as a claim. A check missing from
+  `reported` has no known claim.
+- `claim.warnings` names each item without a current independent pass as `contradicted`, `stale`,
+  `missing`, `pending` or `unsupported`, with the evidence IDs per kind of statement. A zero exit, an
+  unrelated passing command, a trace or the agent's own words never clear one. Only a pass that
+  applies does. The warnings are advice: they start nothing and block nothing. A check that had passed
+  when the claim was made and fails on other files since, such as those an undo brought back, is
+  `stale` and not `contradicted`.
+- `claim.id` and `claim.reported` are the statement, and stay as they were made. `claim.warnings`
+  isn't a record of that moment: until a later turn's list replaces this one, it follows the items,
+  so a late pass removes its warning under the same `id`. A replaced list keeps the warnings it last
+  had. `claim.later` links each change since, such as an edit after a pass, a required rerun or a late
+  CI result, oldest first and at most the newest ten. The `from` of an item's first change is how it
+  stood when the claim was made, unless older changes were left out. When the files are back as the chat
+  found them, after an undo for example, the check leaves the list and its result, a pass or a failure,
+  becomes `stale` here.
+- A turn that adds nothing gets no list of its own, so the list before it stays current and goes on
+  gathering changes. When the next request calls a tool before Quirky has read the files a turn left,
+  the items of that turn are `unavailable` with `files_moved_on`, because nothing can show any more
+  whether its results still held.
+- A build that can't read a claim drops only the claim.
+
+A chat in a folder without `checks:` gets no list and no claim, and so do turns from before the host
+judged checks. The client then only says that the changes weren't judged.
+
+An extension reads the list and its evidence through the `check-plan` module. `request('checklist', {})` returns the list,
 and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
 `results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
 can add a check the repository permits, never a command, a status or a permission.
@@ -2369,6 +2580,24 @@ When the stored and current policies differ, the stricter one wins, and an unkno
 `@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
 cases with their expected decisions. Run them in each consumer. The host applies the rule to
 job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
+
+## Recovery state
+
+`@quirky/plugin-sdk/recovery-state` is one answer to "why is this run waiting, and what is safe to
+do?". The engine that owns the run builds it, and every surface shows the same one. See the
+[types](../../src/packages/plugin-sdk/recovery-state.d.ts).
+
+- `describeRecoveryState(draft)` adds the English text and keeps the result within
+  `RECOVERY_LIMITS`. `omitted` counts the items it left out.
+- `judgeRecoveryAction(state, { itemId, version, action })` refuses an action read from an item that
+  has since changed or gone. Judge again right before the effect, with nothing awaited between.
+- `recoveryItemsFromChildren(view)` turns a [child tree](#child-work) into items.
+
+Task progress, files and the conversation are separate answers, because each can be lost alone. A
+value nobody could read is `unknown`, and one the engine doesn't keep is `not-tracked`. Neither is
+zero. Items carry references only: never put a prompt, an answer, a command or a diagnostic in one.
+
+`@quirky/plugin-sdk/recovery-state-fixtures` exports states and `RECOVERY_JUDGEMENT_FIXTURES`.
 
 ## Child work
 
@@ -2635,6 +2864,7 @@ Every event is flat, with a `type` (and a `phase` for `tool`, `child` and `task`
 | `provenance`         | The producer, its version, and whether it `observed`, `imported` or `inferred` the event                                            |
 | `snapshot`           | Reference to the workspace snapshot, or `null` when there is none. It can name a Git snapshot or a folder manifest.                 |
 | `coverage`           | `complete`, `partial` or `unknown`, with reason codes for what is missing                                                           |
+| `context`            | Optional, on `usage` and an ended `tool`. What stood in the request, or what a read gave. See [context](#context).                  |
 | `recovery`           | Optional. Operation identity, task owner, checkpoint, signal, interruption, reconciliation and replay, with a `version` of its own. |
 
 A value nobody reported is `{ unknown: '<reason>' }`. `null` means there is none. Never write zero
@@ -2660,16 +2890,35 @@ unknowns, the coverage shape and the receipt names of this contract, and no data
 
 - `read` has the event. A `recovery` block of a newer version is replaced with
   `{ unknown: 'unsupported_recovery_version' }` and the rest is kept.
+  A `context` block is treated the same, as `unsupported_context_version`.
 - `skipped` is an event of another version. Skip it, count it and go on. `id`, `source`, `scope.project`
   and `scope.host` keep their place in every version, so `position` can still name it.
 - `rejected` is a malformed event.
 
-A new field, type or enum value needs a new event version. Each event carries its own version, so a
+A new field, type or enum value needs a new event version, except in the two optional blocks, which have
+versions of their own. Readers from before `context` refuse an event that has one, so send it only to a
+peer that agrees to a `contextVersion`. Each event carries its own version, so a
 producer can keep sending version 1 for everything version 1 can say.
 
 `negotiateTrajectory(offer, need)` returns the highest shared versions and the event types both sides
 know. `unreported` lists the types you wanted that the other side never sends: their absence is
 unknown. A peer that sends no capabilities agrees to nothing.
+
+### Context
+
+`context` has a `version` and no text. On a `usage` event, `request` says what was sent:
+
+| Field      | Meaning                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `segments` | `tools`, `system`, `pins`, `compaction` and `conversation`, each at most once, with a `fingerprint` and its `characters`     |
+| `loose`    | On `tools` and `system`: a fingerprint that stays the same when only the order of the tools, or only a date or time, changed |
+| `messages` | How many messages the conversation has                                                                                       |
+| `shared`   | How many messages and characters from its start are the same as in the request whose conversation is `with`                  |
+| `evicted`  | Outputs that this request is the first to shorten or leave out                                                               |
+
+On an ended `tool` event, `result` says what a `read` or `recall` put into the context: its `output`,
+the `source` (file and lines), the `revision` of the content and its `characters`. `output` is the same
+name that `evicted` uses.
 
 ### Consumers and history
 
@@ -2725,7 +2974,8 @@ owner decides that.
 `@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
 for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
 tool's input, `trajectoryFileFingerprint` for a file and `trajectoryKeyDigest` to say which key was
-used. Each takes the project's secret key and needs Node.
+used. Each takes the project's secret key and needs Node. `textDigest` has no key: put its result
+through `trajectoryFingerprint` before you send it.
 
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
@@ -2772,6 +3022,7 @@ new key and starts a trace of its own under it.
 | An edit                      | One for each finished call of Pi's own `edit` or `write`. `write` doesn't say whether the file was new. What commands or other tools change isn't reported. |
 | A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if no other call ran beside or after it. Else unknown until one succeeds.      |
 | A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                                         |
+| What stood in a request      | The [context](#context) block, on the finished usage only and only if Quirky's host says it can take it. An older host gets the events without it.          |
 | What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                                  |
 
 `src/main/trajectory-capture/` knows no agent. An adapter for another one sends it the same facts.

@@ -8,7 +8,8 @@ import {
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextUsage,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionCost
 } from '../../../shared/agent-session-context-usage'
 import {
   agentJournalItemKey,
@@ -50,7 +51,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
   // A control character is the longest a JSON string can make one UTF-16 unit.
   const text = (length: number) => '\u0000'.repeat(length)
   const number = -Number.MAX_VALUE
-  const worst: Required<AgentSessionContextUsage> = {
+  const worst: Required<AgentSessionContextUsage> & { sessionCost: Required<AgentSessionCost> } = {
     window: { tokens: number, capturedAt: number },
     used: {
       kind: 'report',
@@ -67,7 +68,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       capturedAt: number
     },
     promptCache: { tokens: number, capturedAt: number },
-    sessionCost: { usd: number, capturedAt: number }
+    sessionCost: { usd: number, capturedAt: number, quality: 'estimated' }
   }
   return {
     window: jsonBytes(worst.window),

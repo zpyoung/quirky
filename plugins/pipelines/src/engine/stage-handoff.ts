@@ -10,9 +10,13 @@ import {
   type HandoffResourceRef
 } from '@quirky/plugin-sdk/handoff'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
-import type { PipelineStage, StageHandoff } from '../domain/pipeline-schema'
+import {
+  bindsMemberContent,
+  type PipelineStage,
+  type StageHandoff
+} from '../domain/pipeline-schema'
 import type { StageSide } from '../domain/stage-sides'
-import { bindsMemberContent, machineProof } from '../gates/accepted-proof'
+import { machineProof, recordedHeads } from '../gates/accepted-proof'
 import type { RunDetail } from '../history/run-history'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord, StageDecisionRecord, StageRunState } from './run-state'
@@ -91,12 +95,30 @@ function verifiedCheckpoint(
   workspace: ExecutionSnapshotStateResult
 ) {
   const index = run.definition.stages.findIndex(({ id }) => id === stage.id)
+  const current = workspace.state === 'git' ? workspace.headOid : null
+  const proofAt = (prior: PipelineStage, at: string) =>
+    machineProof(run, prior, member, cleanAt(at))
+  // a commit that one stage passed is not verified while a repeat of another says otherwise.
+  const isRefuted = (at: string) =>
+    run.definition.stages
+      .slice(0, index)
+      .some(
+        (prior) =>
+          prior.recheck &&
+          run.stages[prior.id]?.status === 'passed' &&
+          proofAt(prior, at).reasons[0]?.startsWith('status_')
+      )
   for (const prior of run.definition.stages.slice(0, index).toReversed()) {
-    if (run.stages[prior.id]?.passedBy !== 'gate' || !bindsMemberContent(prior)) {
+    const state = run.stages[prior.id]
+    if (state?.passedBy !== 'gate' || !bindsMemberContent(prior)) {
       continue
     }
-    const { head } = machineProof(run, prior, member, workspace)
-    if (head && machineProof(run, prior, member, cleanAt(head)).applicability === 'applies') {
+    const heads = recordedHeads(state.gateResults, member.memberKey).toReversed()
+    // a stage that rechecks its work can prove several commits, or an older one than it checked last.
+    const head = [...heads.filter((at) => at === current), ...heads].find(
+      (at) => proofAt(prior, at).applicability === 'applies' && !isRefuted(at)
+    )
+    if (head) {
       return {
         owner: 'quirky.pipelines',
         id: `commit:${head}`,

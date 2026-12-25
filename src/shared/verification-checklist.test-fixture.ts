@@ -1,4 +1,5 @@
 import {
+  type CompletionClaim,
   isOpenVerificationItem,
   type VerificationChecklist,
   type VerificationItem
@@ -45,3 +46,37 @@ export const STALE_PASS_CHECKLIST: VerificationChecklist = {
 export const STALE_PASS_OPEN_IDS: readonly string[] = STALE_PASS_CHECKLIST.items
   .filter(isOpenVerificationItem)
   .map(({ id }) => id)
+
+/** What the agent of that chat claimed by finishing: its tests passed, which they did earlier. */
+export const STALE_PASS_CLAIM: CompletionClaim = {
+  id: 'turn:1',
+  reported: [{ item: 'check:unit', said: 'passed', evidence: 'report:1' }],
+  observed: [{ evidence: 'run:9', outcome: 'succeeded' }],
+  trace: { state: 'recorded', evidence: ['fp:7'] },
+  warnings: [
+    {
+      item: 'requirement:REQ-2',
+      kind: 'unsupported',
+      reported: ['turn:1'],
+      observed: [],
+      verified: []
+    },
+    {
+      item: 'check:unit',
+      kind: 'stale',
+      reported: ['turn:1', 'report:1'],
+      observed: ['ci:1'],
+      verified: []
+    }
+  ],
+  later: [
+    {
+      item: 'check:lint',
+      from: 'unverified',
+      to: 'passed',
+      reason: null,
+      at: 1_798_000_000_001,
+      evidence: ['ci:2']
+    }
+  ]
+}

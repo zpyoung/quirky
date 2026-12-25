@@ -42,6 +42,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  observe enable            Let one agent send redacted trace events for a project',
   '  observe status            Show grants, stored events and pending deletions',
   '  observe history           Print the stored events of a project',
+  '  observe cost              Show token cost, prompt reuse and repeated reads of a project',
   '  observe stop              Stop collecting and keep the history',
   '  observe erase             Delete the history here and in every store that got it',
   '',

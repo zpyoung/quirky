@@ -78,7 +78,7 @@ function seededHistory(
     if (!identity) {
       continue
     }
-    let body = cardSettledForFork(identity, settledForFork(item.body))
+    let body = withoutSessionCost(cardSettledForFork(identity, settledForFork(item.body)))
     if (frozenFor) {
       const frozen = frozenBody(body)
       if (frozen === null) {
@@ -111,6 +111,15 @@ function seededHistory(
     })
   }
   return { rows, lastItemId }
+}
+
+/** The source chat spent it; kept on the copy it would count for the new chat as well. */
+function withoutSessionCost(body: AgentJournalRenderItem['body']): AgentJournalRenderItem['body'] {
+  if (body.kind !== 'turn' || !body.contextUsage?.sessionCost) {
+    return body
+  }
+  const { sessionCost: _sessionCost, ...contextUsage } = body.contextUsage
+  return { ...body, contextUsage }
 }
 
 function frozenBody(body: AgentJournalRenderItem['body']): AgentJournalRenderItem['body'] | null {

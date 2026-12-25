@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import {
   createStructuredAgentSessionOperationId,
@@ -56,6 +56,10 @@ test('exports a reviewed debate from a real chat to the selected project and hid
 }) => {
   test.setTimeout(150000)
   registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+  await writeFile(
+    join(dirname(claudeStub.launchLog), 'turn-cost.json'),
+    JSON.stringify({ inputTokens: 3000, outputTokens: 100, usd: 0.12 })
+  )
   const workspace = `${repoId}::${repo}`
   await page.evaluate(
     async ({ command, repoId }) => {
@@ -120,6 +124,20 @@ test('exports a reviewed debate from a real chat to the selected project and hid
   expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
   const round = page.locator('[data-debate-state="finished"]')
   await expect(round).toBeVisible({ timeout: 60000 })
+  const cards = page.locator('[data-chat-row="peer-card"]')
+  await expect(cards.first()).toBeVisible()
+  for (const card of await cards.all()) {
+    await expect(card).toContainText('3.1k tokens · $0.12 est.')
+  }
+  const dir = test.info().outputPath('appearance-screenshots')
+  await mkdir(dir, { recursive: true })
+  const cdp = await page.context().newCDPSession(page)
+  const saveScreenshot = async (name: string): Promise<void> => {
+    await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
+  }
+  await saveScreenshot('consult-estimated-cost')
   const action = round.getByRole('button', { name: 'Save as decision' })
   await expect(action).toHaveCount(0)
   await page.evaluate(async (pluginKey) => {
@@ -141,12 +159,7 @@ test('exports a reviewed debate from a real chat to the selected project and hid
   await sheet.getByLabel('Title').fill('Cache expiry')
   await sheet.getByLabel('Summary').fill('Expire entries after five minutes.')
   await sheet.getByLabel('Open points').fill('Measure the hit rate after rollout.')
-  const dir = test.info().outputPath('appearance-screenshots')
-  await mkdir(dir, { recursive: true })
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Page.captureScreenshot', { format: 'png' })
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-  await writeFile(join(dir, 'consult-export.png'), Buffer.from(data, 'base64'))
+  await saveScreenshot('consult-export')
   await sheet.getByRole('button', { name: 'Save as decision' }).click()
   const saved = round.locator('[data-decision-saved]')
   await expect(saved).toContainText(/Saved as .+-D1/)

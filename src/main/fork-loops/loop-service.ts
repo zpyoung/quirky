@@ -16,7 +16,7 @@ import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
 import { editedLoopConfig, withAddedIterations } from './loop-config-edit'
 import { assertLoopJudgeable, assertLoopSupported } from './loop-config-support'
-import { ensureLoopNotesFile } from './loop-notes-file'
+import { ensureLoopNotesFile, loopSlug } from './loop-notes-file'
 import { loopBudgetSummary } from './loop-budget-accounting'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
 import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
@@ -29,6 +29,7 @@ import { LoopServiceAgents } from './loop-service-agents'
 import { LoopServiceRaces } from './loop-service-races'
 import { LoopServiceTabs } from './loop-service-tabs'
 import { loopSnapshotOf } from './loop-snapshot'
+import type { LoopCreateStart } from './loop-start-drafts'
 import type { LoopStore } from './loop-store'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
@@ -61,15 +62,6 @@ function fail(code: LoopErrorCode, message: string): never {
 
 function isEnded(loop: StoredLoop): boolean {
   return loop.state === 'completed' || loop.state === 'stopped'
-}
-
-function slugFor(name: string, id: string): string {
-  const base = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-  return `${base || 'loop'}-${id.slice(0, 8)}`
 }
 
 function assertExpectedRevision(current: number, expected: number | undefined): void {
@@ -189,7 +181,7 @@ export class LoopService {
     })
   }
 
-  async create(input: LoopCreateInput): Promise<LoopSnapshot> {
+  async create(input: LoopCreateInput, start?: LoopCreateStart): Promise<LoopSnapshot> {
     this.start()
     const { store, runtime, driverDeps } = this.deps
     if (typeof runtime.launchAgentTerminal !== 'function') {
@@ -205,6 +197,7 @@ export class LoopService {
       .some((loop) => loop.state === 'running' || loop.state === 'needs-you')
       ? ['worktree-has-running-loop']
       : []
+    await start?.beforeLaunch()
     const launched = await requireLaunchedTabIdentity(
       runtime,
       await runtime.launchAgentTerminal(`id:${input.worktreeId}`, {
@@ -214,10 +207,10 @@ export class LoopService {
         ...(input.launchOverrides ? { launchOverrides: input.launchOverrides } : {})
       })
     )
-    const id = this.deps.newId?.() ?? randomUUID()
+    const id = start?.loopId ?? this.deps.newId?.() ?? randomUUID()
     let inserted = false
     try {
-      const slug = slugFor(input.name, id)
+      const slug = loopSlug(input.name, id)
       await ensureLoopNotesFile(targets.workspace, slug)
       // paused until the queue is seeded so a failure here never leaves a persisted running loop
       store.insertLoop({

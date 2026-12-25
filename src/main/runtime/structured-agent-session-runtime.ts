@@ -22,6 +22,8 @@ import {
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
+import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
+import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -69,6 +71,7 @@ import { migrateLegacyNativeChatVisualsFolders } from '../native-chat/native-cha
 import { scheduleNativeChatVisualsSweep } from '../native-chat/native-chat-visuals-sweep'
 import { startKeptOutputSweeps } from '../pi/harness-bridge/kept-output-sweep'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
+import { piDurableHome, sweepPiDurableChatFolders } from '../pi-durable/durable-session-storage'
 import { sweepSharedSkillBundles } from '../native-chat/shared-skills/shared-skill-bundle'
 import type { SharedSkillSessionRegistry } from '../native-chat/shared-skills/shared-skill-session-registry'
 import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-chat-visuals-skill-location'
@@ -95,6 +98,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** See `StructuredAgentSessionHostDeps`. */
   contextResources?: ChatContextResources
+  /** This host's Observe, once it started. Absent, chats read as not observed. */
+  traceObservation?: () => TraceObservationService | undefined
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -120,6 +125,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     onUnsharedSkillPathsChange: (listener: () => void) => () => void
     registry: SharedSkillSessionRegistry
   }
+  /** Starts an agent whose own saved work is due with no client and no message. Wired by the real
+   *  hosts only, so a test runtime starts nothing it did not ask for. */
+  goesOnWithSavedWork?: true
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
@@ -412,6 +420,14 @@ async function installOnJournal(
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
     ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
+    ...(deps.traceObservation
+      ? {
+          chatTurnTrace: chatTurnTraces({
+            service: deps.traceObservation,
+            record: (sessionId) => store.getRecord(sessionId) ?? null
+          })
+        }
+      : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
@@ -488,6 +504,8 @@ async function installOnJournal(
           stateDirectory: deps.stateDirectory,
           listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
           logger: deps.logger,
+          sweepSavedSessions: (listHeld) =>
+            sweepPiDurableChatFolders(piDurableHome(deps.stateDirectory), listHeld),
           ...(deps.nativeChatSharedSkills
             ? {
                 sweepSharedSkillBundles: (liveSessionIds: ReadonlySet<string>) =>

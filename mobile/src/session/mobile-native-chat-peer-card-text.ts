@@ -8,7 +8,11 @@ export function peerUsageText(usage: AgentJournalPeerCardItem['usage']): string 
   }
   const total = usage.inputTokens + usage.outputTokens
   const tokens = total >= 1000 ? `${Math.round(total / 100) / 10}k tokens` : `${total} tokens`
-  return usage.costUsd === null ? tokens : `${tokens} · $${usage.costUsd.toFixed(2)}`
+  if (usage.costUsd === null) {
+    return tokens
+  }
+  const cost = `$${usage.costUsd.toFixed(2)}`
+  return `${tokens} · ${usage.costQuality === 'estimated' ? `${cost} est.` : cost}`
 }
 
 /** Why a peer failed, in the card's words. */

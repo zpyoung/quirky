@@ -2,7 +2,7 @@ import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugi
 import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
 import type { HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
-import type { ArtifactRef } from '../contracts/replay-records-v2'
+import type { ArtifactRef, RequirementsRef } from '../contracts/replay-records-v2'
 import type { ScopeEvent, ScopeLease } from '../contracts/workstreams-scope-v1'
 import type {
   CastSelector,
@@ -166,6 +166,7 @@ export type StageDecisionKind =
   | 'unanswered-question'
   | 'handoff-paused'
   | 'progress-stalled'
+  | 'rechecks-exhausted'
 
 export type StageDecisionRecord = {
   decisionId: string
@@ -179,7 +180,7 @@ export type StageDecisionRecord = {
   degradedReasons?: string[]
   /** The commit of each Git workspace the card was asked about. */
   inputs?: Record<string, string>
-  /** Earlier stages whose changed proof the card named, so approving it answers for them. */
+  /** Earlier stages whose changed or broken proof the card named, so approving it answers for them. */
   covers?: string[]
   /** Workspaces the card said had left the workstream while holding required proof. */
   gone?: string[]
@@ -218,7 +219,48 @@ export type StageDecisionFiling = {
 }
 
 /** Whether a stage's accepted proof still holds, kept beside the evidence and never over it. */
-export type StageApplicability = CheckApplicability & { at: string }
+export type StageApplicability = CheckApplicability & {
+  at: string
+  /** The place in `gateResults` of the result it judged, once a later stage has asked. */
+  result?: number
+}
+
+/** One repeat of an accepted check, saved before it runs. Its result joins the stage's `gateResults`. */
+export type StageRecheck = {
+  id: string
+  memberKey: string
+  hostId: string
+  attempt: number
+  /** The stage that can't pass without this proof. */
+  neededBy: { stageId: string; attempt: number; round: number }
+  /** Why the proof it replaces didn't count any more. */
+  reasons: string[]
+  from: string | null
+  to: string
+  /** Attempts that started on the workspace since that proof. */
+  repairs: string[]
+  /** The agent was kept after a failed check, so its repair has no attempt of its own. */
+  keptSession?: true
+  requirements?: { revision: string; criteria: string[] }
+  startedAt: string
+  /** `reused` ran nothing: the workspace is back at a commit that was already checked. */
+  outcome: 'running' | 'passed' | 'failed' | 'unavailable' | 'discarded' | 'interrupted' | 'reused'
+  finishedAt: string | null
+  elapsedMs?: number
+  runnerMs?: number
+  /** Its place in `gateResults`. */
+  result?: number
+}
+
+/** Proof of an earlier stage that no longer holds, which is why this stage's attempt failed. */
+export type BrokenProof = Pick<
+  MemberGateCheckResult,
+  'memberKey' | 'hostId' | 'check' | 'reason' | 'diagnostic' | 'inputFingerprint' | 'at'
+> & {
+  attempt: number
+  stageId: string
+  requirements: string[]
+}
 
 export type DeclaredTest = {
   memberKey: string
@@ -293,6 +335,13 @@ export type StageRunState = {
   givenUpStart?: GivenUpStart
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
+  /** Repeats of this stage's check for later stages, oldest first; absent unless the stage asks for them. */
+  rechecks?: StageRecheck[]
+  extraRechecks?: number
+  /** Earlier proof that failed this stage's attempts. */
+  brokenProof?: BrokenProof[]
+  /** The newest check, when a person asked for it. The sessions there were then haven't heard its result. */
+  unreportedCheck?: { at: string; sessions: number; attempts: number }
   /** Progress advice after each failed attempt, oldest first; absent unless the stage asks for it. */
   referee?: RefereeRecord[]
 }
@@ -339,8 +388,12 @@ export type PipelineRunRecord = {
   authorFamiliesByMember: Record<string, ModelFamily[]>
   /** What every handoff repeats. Kept only when the definition uses handoffs. */
   handoffTask?: { goal: string | null; acceptanceCriteria: string | null }
+  /** The approved requirements every check answers for. Kept only when the definition uses rechecks. */
+  requirements?: RequirementsRef
   orchestratorUnresponsiveSince: string | null
   rewakeSentAt: string | null
+  /** Answers delivered again after they were applied; absent on runs older than the count. */
+  duplicateSignals?: number
   startedAt: string
   updatedAt: string
   finishedAt: string | null

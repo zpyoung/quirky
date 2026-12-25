@@ -6,6 +6,7 @@
         "presetQueue": "Queue",
         "presetUntilDone": "Until done",
         "errorWholeNumber": "Enter a whole number of at least 1.",
+        "alreadyOpen": "Finish or close the open loop first.",
         "createFailed": "Could not start the loop.",
         "runningLoopWarning": "This workspace already has a running loop. A second loop edits the same files at the same time.",
         "name": "Name",

@@ -21,7 +21,8 @@ afterEach(() => {
 function makeProbePlugin(
   pluginKey: string,
   projectScopes: string[],
-  generation = 'gen-1'
+  generation = 'gen-1',
+  contracts: Record<string, number> = {}
 ): ValidDiscoveredPlugin {
   const [publisher, id] = pluginKey.split('.')
   const parsed = parsePluginManifest({
@@ -40,7 +41,8 @@ function makeProbePlugin(
       workspaces: 1,
       sessions: 1,
       executionLeases: 1,
-      ownerApprovals: 1
+      ownerApprovals: 1,
+      ...contracts
     },
     capabilities: [
       { kind: 'projects:read' },
@@ -92,6 +94,21 @@ function fakeWorkspacesPort(): WorkspacesPort {
     },
     async removeWorktree() {
       return { status: 'removed' }
+    },
+    async createBareWorktree(_pk, params) {
+      return {
+        status: 'created',
+        workspaceId: `repo-1::/tmp/${params.branch}`,
+        hostId: 'local',
+        branch: params.branch,
+        path: `/tmp/${params.branch}`
+      }
+    },
+    async discardPreview() {
+      return { status: 'refused', code: 'not_owned', reason: 'missing' }
+    },
+    async discardWorktree() {
+      return { status: 'discarded', branchKept: null }
     },
     async createFolder(pk, params) {
       const wsId = `${pk}:folder:${params.name}`
@@ -166,8 +183,10 @@ function fakeSessions(profileDirectory: string) {
     chats: async () => [],
     unservedReason: async () => null,
     paneHandle: () => null,
+    isAsleep: () => false,
     renameChat: async () => {},
-    stopChat: async () => {}
+    stopChat: async () => {},
+    launchOutcome: async () => ({ status: 'unknown' })
   })
 }
 
@@ -372,6 +391,64 @@ describe('Generic workspaces@1, sessions@1, executionLeases@1 and ownerApprovals
       })
     ).toMatchObject({ items: [], cursor: page.cursor })
 
+    workflows.close()
+  })
+
+  it('serves discard only to a plugin that declared it, for the repositories of its project', async () => {
+    const profileDir = mkdtempSync(join(tmpdir(), 'quirky-wd-test-'))
+    tempDirs.push(profileDir)
+    const workflows = new PluginWorkflows(
+      profileDir,
+      undefined,
+      async () => null,
+      () => true,
+      async () => {},
+      async () => ({
+        projects: [{ id: 'p1', displayName: 'P1', sourceRepoIds: ['r1'] }],
+        repos: [
+          { id: 'r1', projectGroupId: null },
+          { id: 'r2', projectGroupId: null }
+        ],
+        groups: [],
+        folders: [],
+        worktrees: []
+      }),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        workspaces: fakeWorkspacesPort(),
+        sessions: fakeSessions(profileDir),
+        executionLeases: new PluginExecutionLeaseRegistry(),
+        ownerApprovals: new PluginOwnerApprovalBroker()
+      }
+    )
+    const without = makeProbePlugin('lab.probe-a', ['project:p1'])
+    const declared = makeProbePlugin('lab.probe-b', ['project:p1'], 'gen-1', {
+      'workspaces.discard': 1
+    })
+    workflows.reconcile([without, declared])
+    const discard = (plugin: ValidDiscoveredPlugin, workspaceId: string) =>
+      workflows.bind(plugin)('workspaces.discardWorktree', {
+        operationId: 'op-1',
+        projectKey: 'project:p1',
+        workspaceId,
+        expectedHeadOid: 'a'.repeat(40),
+        expectedChangeDigest: 'b'.repeat(64),
+        deleteBranch: false
+      })
+
+    await expect(discard(without, 'r1::/tmp/trial')).rejects.toThrow('unsupported_contract')
+    await expect(discard(declared, 'r2::/tmp/trial')).rejects.toThrow('scope_denied')
+    // The catalog no longer lists a worktree that a discard before a crash removed.
+    await expect(discard(declared, 'r1::/tmp/trial')).resolves.toEqual({
+      status: 'discarded',
+      branchKept: null
+    })
     workflows.close()
   })
 })

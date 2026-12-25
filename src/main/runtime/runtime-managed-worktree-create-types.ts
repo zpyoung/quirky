@@ -52,6 +52,10 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   setupOnly?: boolean
+  /** Main-internal: only Git's files. No links, copied files, setup script or first terminals. */
+  bare?: boolean
+  /** Main-internal: the new worktree's identity, for a caller that must know it before the create. */
+  instanceId?: string
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   /** Main-internal: whoever creates it works in it alone, so no default tab and no shell opens. */

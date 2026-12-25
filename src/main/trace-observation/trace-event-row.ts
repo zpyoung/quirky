@@ -13,6 +13,13 @@ export function eventOf(row: SqliteRow): TrajectoryEvent {
   return read.event
 }
 
+/** An unreadable block costs the event nothing else. */
+export function withStoredContext(event: TrajectoryEvent, row: SqliteRow): TrajectoryEvent {
+  const context: unknown = JSON.parse(z.string().parse(row.body))
+  const read = readTrajectoryEvent({ ...event, context })
+  return read.status === 'read' ? read.event : event
+}
+
 /** Reads `position`, `received_at` and `body`. */
 export function heldTraceEvent(row: SqliteRow): HeldTraceEvent {
   return {

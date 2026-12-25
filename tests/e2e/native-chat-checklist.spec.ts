@@ -86,20 +86,38 @@ test('a check is shown as it really is, and an edit reopens it on desktop and ph
           ['check:rendered', 'unverified']
         ])
     }
+    /** What stands between the finished turn and this check, on both. */
+    const warns = async (kind: string | null): Promise<void> => {
+      const warning = tests.locator('[data-claim-warning]')
+      await (kind === null
+        ? expect(warning).toHaveCount(0)
+        : expect(warning).toHaveAttribute('data-claim-warning', kind, { timeout: 30_000 }))
+      await expect
+        .poll(
+          async () =>
+            (await phoneChecklist(paired, sessionId))?.claim?.warnings.find(
+              ({ item }) => item === 'check:retry-tests'
+            )?.kind ?? null
+        )
+        .toBe(kind)
+    }
 
     await send(page, chat, 'Run the retry check in the background')
     await shows('pending', 'Running')
     await expectIdle(chat)
+    await warns('pending')
     await captureThemes(page, testInfo, 'checklist-running-in-background', card)
 
     await send(page, chat, 'Wait for the retry check')
     await shows('failed', 'Failed')
     await expectIdle(chat)
+    await warns('contradicted')
     await captureThemes(page, testInfo, 'checklist-failed', card)
 
     await send(page, chat, 'Run the retry check')
     await shows('passed', 'An earlier run failed before the change')
     await expectIdle(chat)
+    await warns(null)
     await captureThemes(page, testInfo, 'checklist-passed', card)
 
     writeFileSync(source, 'fixed, and edited by hand\n')
@@ -107,6 +125,7 @@ test('a check is shown as it really is, and an edit reopens it on desktop and ph
     await shows('stale', 'Files changed since it ran')
     await expectIdle(chat)
     await expect(chat.getByText('Replaced by a later turn')).not.toHaveCount(0)
+    await warns('stale')
     await captureThemes(page, testInfo, 'checklist-out-of-date', card)
   } finally {
     phone?.dispose()

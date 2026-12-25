@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto'
 import { z } from 'zod'
 import {
   mobilePanelCatalogSchema,
@@ -49,20 +50,69 @@ export async function callMobilePluginPanel(
   return action.interpret(await action.request(client, params, OPTIONS))
 }
 
-export function subscribeMobilePluginPanel(
+type PanelAddress = { pluginKey: string; panelId: string }
+export type OpenMobilePluginPanel = {
+  html: string
+  sessionToken: string
+  handle: string
+  opensLinks: boolean
+}
+type PanelHandlers = {
+  onReady: (value: OpenMobilePluginPanel) => void
+  onPush: (event: PluginPanelPush) => void
+  /** The host closed the panel, or this phone may no longer open it. */
+  onClosed: () => void
+}
+
+/**
+ * Opens a panel and opens it again after each disconnect. The host drops a panel's session with
+ * its connection, so every connection needs its own handle and token.
+ */
+export function keepMobilePluginPanelOpen(
   client: RpcClient,
-  params: {
-    pluginKey: string
-    panelId: string
-    handle: string
-  },
-  handlers: {
-    onReady: (value: { html: string; sessionToken: string; opensLinks: boolean }) => void
-    onPush: (event: PluginPanelPush) => void
-    onClosed: () => void
-  }
+  panel: PanelAddress,
+  handlers: PanelHandlers & { onLost: () => void }
 ): () => void {
-  let reading = false
+  let stopSession: (() => void) | null = null
+  let ended = false
+  const stop = () => {
+    ended = true
+    stopState()
+    stopSession?.()
+    stopSession = null
+  }
+  const end = () => {
+    if (!ended) {
+      stop()
+      handlers.onClosed()
+    }
+  }
+  const follow = (state: ReturnType<RpcClient['getState']>) => {
+    if (state === 'connected') {
+      stopSession ??= subscribeMobilePluginPanel(
+        client,
+        { ...panel, handle: randomUUID() },
+        { ...handlers, onClosed: end }
+      )
+    } else if (state === 'auth-failed') {
+      end()
+    } else {
+      stopSession?.()
+      stopSession = null
+      handlers.onLost()
+    }
+  }
+  const stopState = client.onStateChange(follow)
+  follow(client.getState())
+  return stop
+}
+
+function subscribeMobilePluginPanel(
+  client: RpcClient,
+  params: PanelAddress & { handle: string },
+  handlers: PanelHandlers
+): () => void {
+  let opening = 0
   let ready = false
   let closed = false
   const fail = () => {
@@ -85,15 +135,12 @@ export function subscribeMobilePluginPanel(
     const frame = parsed.data
     switch (frame.type) {
       case 'ready': {
-        if (reading) {
-          fail()
-          return
-        }
-        reading = true
+        // A replacement connection replays the request, and its host opens a new session.
+        const current = ++opening
         void (async () => {
           const sections: string[] = []
           let offset = 0
-          while (!closed && offset < frame.length) {
+          while (!closed && current === opening && offset < frame.length) {
             const chunk = read.interpret(
               await read.request(client, { handle: params.handle, offset }, OPTIONS)
             )
@@ -103,16 +150,22 @@ export function subscribeMobilePluginPanel(
             sections.push(chunk.text)
             offset += chunk.text.length
           }
-          if (!closed) {
+          if (!closed && current === opening) {
             ready = true
             clearTimeout(timeout)
             handlers.onReady({
               html: sections.join(''),
               sessionToken: frame.sessionToken,
+              handle: params.handle,
               opensLinks: frame.opensLinks === true
             })
           }
-        })().catch(fail)
+        })().catch(() => {
+          // A lost connection fails the read first, and the panel opens again after it.
+          if (current === opening && client.getState() === 'connected') {
+            fail()
+          }
+        })
         break
       }
       case 'push':
@@ -125,15 +178,9 @@ export function subscribeMobilePluginPanel(
         break
     }
   })
-  const stopState = client.onStateChange((state) => {
-    if (state !== 'connected') {
-      fail()
-    }
-  })
   return () => {
     closed = true
     clearTimeout(timeout)
-    stopState()
     unsubscribe()
     void close.request(client, { handle: params.handle }, OPTIONS).catch(() => undefined)
   }

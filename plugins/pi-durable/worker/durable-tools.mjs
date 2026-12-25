@@ -7,7 +7,7 @@ import {
   SubmissionSettled,
   ToolTask
 } from '@earendil-works/pi-durable'
-import { bool, obj, str } from '@earendil-works/pi-schema'
+import { bool, int, obj, str } from '@earendil-works/pi-schema'
 import { recordApplied, recordIntent } from './edit-intents.mjs'
 
 export const CiResult = defineSignal({
@@ -36,6 +36,7 @@ function createEditTool({ world, hold, recordsIntents, editPauses }) {
     parameters: obj({ operation: str() }),
     async execute({ operation }, api, context) {
       world.log('edit.begin', { receipt: String(api.taskId) })
+      hold('edit:before-intent')
       if (recordsIntents) {
         await recordIntent(api, operation, context)
       }
@@ -90,6 +91,26 @@ function createCiTool({ world, hold }) {
   })
 }
 
+const LONGEST_WAIT_SECONDS = 24 * 60 * 60
+
+function createWaitTool({ hold }) {
+  return defineTool({
+    name: 'wait',
+    description: 'Wait for a number of seconds without keeping a program running',
+    parameters: obj({ seconds: int({ minimum: 1, maximum: LONGEST_WAIT_SECONDS }) }),
+    replay: 'safe',
+    async execute({ seconds }, api, context) {
+      const until = await api.memo('wait.until', Date.now() + seconds * 1000, context)
+      if (Date.now() < until) {
+        hold('wait:before-sleep')
+        return { kind: 'sleep', until }
+      }
+      hold('wait:after-wake')
+      return text(`waited ${seconds} seconds`)
+    }
+  })
+}
+
 const SUBAGENT = 'subagent'
 
 function createSubagentTool({ hold }) {
@@ -136,6 +157,7 @@ export function createToolExtension(options) {
     tools: [
       createReadTool(options),
       createEditTool(options),
+      createWaitTool(options),
       // Nothing outside a drill answers a CI wait yet, so a chat would sleep on it for good.
       ...(options.ciWaits ? [createCiTool(options)] : []),
       createSubagentTool(options)

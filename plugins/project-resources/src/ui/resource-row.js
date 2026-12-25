@@ -1,4 +1,4 @@
-import { affectedWork } from './affected-work.js'
+import { affectedWork, startedFrom } from './affected-work.js'
 import { isOrigin, recordKind } from './capture-description.js'
 import { fileKind, isFile } from './file-description.js'
 import {
@@ -111,7 +111,7 @@ function linkedPlaces({ associations }, { t, language }) {
 }
 
 /** The text of a snippet, or what the user kept of a source. */
-const textOf = ({ source, excerpt }) => source.text ?? excerpt ?? null
+export const textOf = ({ source, excerpt }) => source.text ?? excerpt ?? null
 
 function contentOf(row, actions) {
   const { t } = actions
@@ -141,12 +141,14 @@ function contentOf(row, actions) {
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),
-    ...(affected ? [] : [otherCollections(row, actions), linkedPlaces(row, actions)])
+    ...(affected
+      ? []
+      : [otherCollections(row, actions), linkedPlaces(row, actions), startedFrom(row, actions)])
   )
 }
 
 function rowButtons(row, actions) {
-  const { t, canEdit, canReorder, begin, copy, pin, keepToPeople, linksOpen, toggleLinks } = actions
+  const { t, canEdit, canReorder, begin, copy, pin, share, linksOpen, toggleLinks } = actions
   const { entry, membership } = row
   const name = titleOf(row)
   const quiet = (label, control, click, describe, more = {}) =>
@@ -198,8 +200,8 @@ function rowButtons(row, actions) {
       'aria-pressed': String(entry.pinnedAt !== null)
     }),
     entry.visibility === 'agents'
-      ? quiet('Keep to people', 'share', () => keepToPeople(row), 'Stop letting agents use {name}')
-      : null,
+      ? quiet('Keep to people', 'share', () => share(row), 'Stop letting agents use {name}')
+      : quiet('Let agents use this', 'share', () => share(row), 'Let agents use {name}'),
     membership
       ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),

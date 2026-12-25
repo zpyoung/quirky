@@ -50,7 +50,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-const approve = (more: { dailyLimitMicros?: number } = {}) =>
+const approve = (more: { dailyLimitMicros?: number; unattended?: boolean } = {}) =>
   access.approve(AGENT, 'Pi Durable', {
     pluginKey: 'quirky.pi-durable',
     provider: 'custom',
@@ -130,6 +130,18 @@ it('sends an attempt only with the effort and the kind it was asked for', async 
   await expect(post(await ask(), {}, 'high')).resolves.toBe(403)
   await expect(post(await ask(), { [MERCURY_SPEND_HEADERS.kind]: 'compaction' })).resolves.toBe(403)
   expect(provider.requests).toHaveLength(0)
+})
+
+it('lets work nobody waits for call a model billed by use only under a limit', () => {
+  const allowsUnattended = (model = 'custom/stand-in-model') =>
+    access.allowsUnattended(AGENT, model)
+  approve()
+  expect(allowsUnattended()).toBe(false)
+  approve({ unattended: true })
+  expect(allowsUnattended()).toBe(false)
+  approve({ dailyLimitMicros: 1_000 })
+  expect(allowsUnattended()).toBe(true)
+  expect(allowsUnattended('custom/another')).toBe(false)
 })
 
 it('approves nothing when the limit it was approved under cannot be saved', async () => {

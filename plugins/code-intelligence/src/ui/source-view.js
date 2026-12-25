@@ -13,6 +13,8 @@ const STATES = {
 export function createSourceView(root, { t, ask, askPlain, say, back }) {
   let reads = 0
   let shown = null
+  /** Puts the keyboard back where a source was opened from, or says that it can't. */
+  let returnFocus = null
 
   const button = (text, click) => element('button', { type: 'button', click }, text)
   /** A reason such as `lines` only says more than its state when it has words of its own. */
@@ -21,6 +23,7 @@ export function createSourceView(root, { t, ask, askPlain, say, back }) {
   function close() {
     reads += 1
     shown = null
+    returnFocus = null
     root.hidden = true
     root.replaceChildren()
   }
@@ -72,16 +75,20 @@ export function createSourceView(root, { t, ask, askPlain, say, back }) {
             )
           : null,
         button(t('Close source'), () => {
+          const returned = returnFocus
           close()
-          back()
+          if (!returned?.()) {
+            back()
+          }
         })
       )
     )
   }
 
-  async function show(citation) {
+  async function show(citation, returnTo = null) {
     const turn = ++reads
     shown = citation
+    returnFocus = returnTo
     const { path, contentDigest, range, generationId } = citation
     const answer = await ask('explorer.source', {
       path,

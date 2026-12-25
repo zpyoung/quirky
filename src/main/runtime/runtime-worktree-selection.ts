@@ -34,6 +34,8 @@ export type RemoveManagedWorktreeOptions = {
   hostId?: string
   /** Reply with the finished delete's result; otherwise a background delete replies on acceptance. */
   waitForBackgroundRemoval?: boolean
+  /** Throws to refuse. Runs once no new terminal can open there, before anything is stopped or deleted. */
+  confirmBeforeTeardown?: () => Promise<void>
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -47,6 +49,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'approvedFolderArchiveHash'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
+    | 'confirmBeforeTeardown'
   >
 ): string {
   // Why: a forced retry must not coalesce onto the in-flight attempt that just
@@ -59,7 +62,9 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const mobileReview = options.mobileRemovalReview
     ? `${options.mobileRemovalReview.approvedFingerprint ?? 'review-required'}:${options.mobileRemovalReview.archiveHookRan === true}`
     : 'not-mobile'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}`
+  // A removal without this check must not join one that may refuse, nor the reverse.
+  const confirmKey = options.confirmBeforeTeardown ? 'confirmed' : 'unconfirmed'
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${confirmKey}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../../../../shared/fork-loops/adaptive-loop-api'
 import { completeObjective } from '../../../../../shared/fork-loops/adaptive-loop.test-fixture'
@@ -20,6 +23,7 @@ import { RUNTIME_CAPABILITIES } from '../../../../../shared/protocol-version'
 import { LoopDatabase } from '../../../../fork-loops/loop-database'
 import { LoopHandoffRecords } from '../../../../fork-loops/loop-handoff-records'
 import { LoopService } from '../../../../fork-loops/loop-service'
+import { LoopStartDrafts } from '../../../../fork-loops/loop-start-drafts'
 import { LoopStore } from '../../../../fork-loops/loop-store'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
@@ -28,7 +32,7 @@ import { ALL_RPC_METHODS } from '../index'
 import { ADAPTIVE_LOOPS_METHODS } from './adaptive-loops'
 import { LOOP_CHECKPOINT_METHODS } from './loop-checkpoints'
 import { LOOPS_METHODS } from './loops'
-import { bindLoopService } from './service-binding'
+import { bindLoopService, bindLoopStartDrafts } from './service-binding'
 
 const CONFIG: LoopConfig = {
   promptSource: { kind: 'repeat', body: 'fix the failing tests' },
@@ -211,6 +215,45 @@ describe('loops RPC registration', () => {
     expect(LOOPS_REFEREE_RUNTIME_CAPABILITY).toBe('loops.referee.v1')
     expect(RUNTIME_CAPABILITIES).toContain(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY)
     expect(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY).toBe('loops.tradeoffs.v1')
+  })
+})
+
+describe('loops.create with a draft', () => {
+  it('starts it once for this computer, and never for a paired one or as an ordinary loop', async () => {
+    const { service, ctx } = createHarness()
+    const ordinary = vi.spyOn(service, 'create')
+    const params = { ...CREATE_PARAMS, operationId: 'draft-1' }
+    await expect(call(LOOPS_CHANNELS.create, params, ctx)).rejects.toMatchObject({
+      code: 'loop_runtime_unavailable'
+    })
+
+    const directory = mkdtempSync(join(tmpdir(), 'loops-rpc-'))
+    try {
+      const create = vi.fn(async () => snapshotOf())
+      const drafts = new LoopStartDrafts({
+        profileDirectory: () => directory,
+        create,
+        findLoop: () => null,
+        isAllowed: async () => true,
+        isUnchanged: async () => true,
+        newId: () => 'draft-1'
+      })
+      bindLoopStartDrafts(ctx.runtime, drafts)
+      const { worktreeId, name } = CREATE_PARAMS
+      const operation = { pluginKey: 'quirky.probe', projectKey: 'project:a', operationId: 'op-1' }
+      await drafts.open({ ...operation, worktreeId, name, prompt: 'go' }, () => true)
+
+      await expect(
+        call(LOOPS_CHANNELS.create, params, { ...ctx, pairedDeviceId: 'phone' })
+      ).rejects.toMatchObject({ code: 'loop_changed' })
+      expect(create).not.toHaveBeenCalled()
+
+      expect(await call(LOOPS_CHANNELS.create, params, ctx)).toEqual(snapshotOf())
+      expect(create).toHaveBeenCalledExactlyOnceWith(CREATE_PARAMS, expect.anything())
+      expect(ordinary).not.toHaveBeenCalled()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })
 

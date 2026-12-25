@@ -160,9 +160,13 @@ function outputDiff(
     : unknown('not_captured')
 }
 
-function coveredCriteria({ requirements, stage }: StageContext): string[] {
+/** The requirement IDs a stage's checks and reviews answer for. */
+export function coveredCriteria(
+  requirements: RequirementsRef | null | undefined,
+  stageId: string
+): string[] {
   return (requirements?.criteria ?? [])
-    .filter(({ stages }) => stages.length === 0 || stages.includes(stage.id))
+    .filter(({ stages }) => stages.length === 0 || stages.includes(stageId))
     .map(({ id }) => id)
 }
 
@@ -180,7 +184,7 @@ function repairsBetween(state: StageRunState, memberKey: string, after: string, 
     .slice(-64)
 }
 
-function checkKey(runId: string, stageId: string, index: number): string {
+export function checkKey(runId: string, stageId: string, index: number): string {
   return recordKey('chk', runId, stageId, index)
 }
 
@@ -209,13 +213,15 @@ function checkRecords(context: StageContext): WrittenRecord[] {
           id: portable.checkId,
           revision: stage.gate.kind === 'reviewer' ? reviewerRevision(stage) : portable.configDigest
         },
-        criteria: coveredCriteria(context),
+        criteria: coveredCriteria(requirements, stage.id),
         elapsedMs: result.elapsedMs ?? unknown('not_timed'),
         retryOf: earlier === -1 ? null : checkKey(run.runId, stage.id, earlier),
         repairs:
-          earlier === -1
+          state.rechecks?.find(({ outcome, result: at }) => outcome !== 'reused' && at === index)
+            ?.repairs ??
+          (earlier === -1
             ? []
-            : repairsBetween(state, result.memberKey, state.gateResults[earlier]!.at, result.at),
+            : repairsBetween(state, result.memberKey, state.gateResults[earlier]!.at, result.at)),
         // The gate itself runs no agent; a reviewer's cost is on its review.
         chargeIds: [],
         outcome: result.reason === 'timeout' ? 'timed-out' : portable.status,
@@ -293,7 +299,7 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
         key,
         ...position,
         detector: { id: `${stage.id}:reviewer`, revision: reviewerRevision(stage) },
-        criteria: coveredCriteria(context),
+        criteria: coveredCriteria(context.requirements, stage.id),
         elapsedMs: session ? reviewTime(session, verdict) : unknown(reviewer.problem),
         retryOf: earlier === -1 ? null : reviewKey(run.runId, stage.id, earlier),
         repairs:

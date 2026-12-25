@@ -241,6 +241,7 @@ function decideArm(
     shortlistDigest: plan.shortlistDigest,
     basis: plan.basis,
     nature: plan.nature,
+    origin: plan.origin,
     outcome: 'inconclusive',
     candidate: armResult(plan, arm, report, 'candidate', constraints),
     baseline: armResult(plan, plan.baseline, report, 'baseline', baselineConstraints),

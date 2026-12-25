@@ -69,6 +69,8 @@ export type AgentSessionPromptCache = {
 export type AgentSessionCost = {
   usd: number
   capturedAt: number
+  /** Absent when the provider doesn't call its amount an estimate. */
+  quality?: 'estimated'
 }
 
 /** Context facts on a turn row. An absent part says nothing. */

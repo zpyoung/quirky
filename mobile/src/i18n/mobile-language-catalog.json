@@ -909,6 +909,363 @@
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   },
+  "session.turnUndo.tooSlow": {
+    "es": "Quirky tardó demasiado en calcularlo, así que no tocó ningún archivo. Deshaz los archivos de uno en uno en tu Mac.",
+    "fr": "Quirky a mis trop de temps à le calculer et n’a donc touché à aucun fichier. Annulez plutôt les fichiers un par un sur votre Mac.",
+    "ja": "計算に時間がかかりすぎたため、Quirkyはどのファイルにも触れていません。Macでファイルを1つずつ元に戻してください。",
+    "ko": "계산하는 데 너무 오래 걸려 Quirky가 어떤 파일도 건드리지 않았습니다. Mac에서 파일을 하나씩 실행 취소하세요.",
+    "zh": "计算所需时间过长，因此 Quirky 没有动任何文件。请改为在 Mac 上逐个撤销文件。"
+  },
+  "session.turnUndo.notSaved": {
+    "es": "Quirky no guardó las versiones anteriores.",
+    "fr": "Quirky n’a pas enregistré les versions précédentes.",
+    "ja": "Quirkyは以前の版を保存していません。",
+    "ko": "Quirky가 이전 버전을 저장하지 않았습니다.",
+    "zh": "Quirky 没有保存之前的版本。"
+  },
+  "session.turnUndo.expired": {
+    "es": "Las versiones guardadas ya no están. Quirky las conserva por un tiempo limitado.",
+    "fr": "Les versions enregistrées ne sont plus là. Quirky les garde pendant une durée limitée.",
+    "ja": "保存された版はもうありません。Quirkyが保管する期間には限りがあります。",
+    "ko": "저장된 버전이 더 이상 없습니다. Quirky는 제한된 기간만 보관합니다.",
+    "zh": "已保存的版本已不存在。Quirky 只会保留一段时间。"
+  },
+  "session.turnUndo.otherWriter": {
+    "es": "Otra cosa cambió el archivo mientras Pi lo editaba.",
+    "fr": "Autre chose a modifié le fichier pendant que Pi l’éditait.",
+    "ja": "Piの編集中に、ほかの何かがこのファイルを変更しました。",
+    "ko": "Pi가 편집하는 동안 다른 무언가가 이 파일을 변경했습니다.",
+    "zh": "Pi 编辑期间，其他程序更改了此文件。"
+  },
+  "session.turnUndo.outsideWorkspace": {
+    "es": "El archivo está fuera de este espacio de trabajo.",
+    "fr": "Le fichier est en dehors de cet espace de travail.",
+    "ja": "ファイルはこのワークスペースの外にあります。",
+    "ko": "파일이 이 작업 공간 밖에 있습니다.",
+    "zh": "文件在此工作区之外。"
+  },
+  "session.turnUndo.notText": {
+    "es": "El archivo es demasiado grande o no es texto, así que Quirky no guardó versiones.",
+    "fr": "Le fichier est trop volumineux ou n’est pas du texte, Quirky n’en a donc enregistré aucune version.",
+    "ja": "ファイルが大きすぎるかテキストではないため、Quirkyは版を保存していません。",
+    "ko": "파일이 너무 크거나 텍스트가 아니어서 Quirky가 버전을 저장하지 않았습니다.",
+    "zh": "文件过大或不是文本，因此 Quirky 没有保存它的版本。"
+  },
+  "session.turnUndo.mayHoldSecrets": {
+    "es": "El archivo puede contener secretos, así que Quirky no guardó versiones.",
+    "fr": "Le fichier peut contenir des secrets, Quirky n’en a donc enregistré aucune version.",
+    "ja": "機密情報を含む可能性があるため、Quirkyはこのファイルの版を保存していません。",
+    "ko": "비밀 정보가 있을 수 있어 Quirky가 이 파일의 버전을 저장하지 않았습니다.",
+    "zh": "此文件可能包含机密，因此 Quirky 没有保存它的版本。"
+  },
+  "session.turnUndo.workspaceChanged": {
+    "es": "La carpeta del espacio de trabajo ya no es la que editó Pi.",
+    "fr": "Le dossier de l’espace de travail n’est plus celui que Pi a modifié.",
+    "ja": "ワークスペースのフォルダーは、Piが編集したものではなくなっています。",
+    "ko": "작업 공간 폴더가 더 이상 Pi가 편집한 폴더가 아닙니다.",
+    "zh": "工作区文件夹已不是 Pi 编辑过的那个。"
+  },
+  "session.turnUndo.overlap": {
+    "es": "Las mismas líneas o las contiguas volvieron a cambiar después de que Pi las editara.",
+    "fr": "Les mêmes lignes ou des lignes voisines ont encore changé après les modifications de Pi.",
+    "ja": "Piの編集後に、同じ行または隣の行がもう一度変更されています。",
+    "ko": "Pi가 편집한 뒤 같은 줄이나 바로 옆 줄이 다시 변경되었습니다.",
+    "zh": "Pi 编辑之后，相同或相邻的行又有改动。"
+  },
+  "session.turnUndo.createdChanged": {
+    "es": "Pi creó el archivo y después cambió.",
+    "fr": "Pi a créé le fichier, qui a changé ensuite.",
+    "ja": "Piが作成したファイルですが、そのあとに変更されています。",
+    "ko": "Pi가 만든 파일이며 그 뒤에 변경되었습니다.",
+    "zh": "此文件由 Pi 创建，之后又有改动。"
+  },
+  "session.turnUndo.missing": {
+    "es": "El archivo se movió o se eliminó después.",
+    "fr": "Le fichier a été déplacé ou supprimé depuis.",
+    "ja": "ファイルはそのあと移動または削除されています。",
+    "ko": "파일이 그 뒤에 이동되거나 삭제되었습니다.",
+    "zh": "文件之后被移动或删除。"
+  },
+  "session.turnUndo.alreadyGone": {
+    "es": "Los cambios de Pi ya no están en el archivo.",
+    "fr": "Les modifications de Pi ne sont plus dans le fichier.",
+    "ja": "Piの編集はもうファイルに残っていません。",
+    "ko": "Pi의 편집이 더 이상 파일에 없습니다.",
+    "zh": "文件中已没有 Pi 的编辑。"
+  },
+  "session.turnUndo.unsaved": {
+    "es": "El archivo tiene cambios sin guardar en tu Mac. Guárdalos o descártalos allí para deshacer también este archivo.",
+    "fr": "Le fichier a des modifications non enregistrées sur votre Mac. Enregistrez-les ou abandonnez-les là-bas pour l’inclure aussi.",
+    "ja": "このファイルにはMac上に未保存の変更があります。Macで保存または破棄すると、このファイルも元に戻せます。",
+    "ko": "이 파일에는 Mac에 저장하지 않은 변경이 있습니다. Mac에서 저장하거나 버리면 이 파일도 취소할 수 있습니다.",
+    "zh": "此文件在你的 Mac 上有未保存的更改。在 Mac 上保存或放弃后，也可撤销此文件。"
+  },
+  "session.turnUndo.windowSilent": {
+    "es": "No respondió una ventana de Quirky que puede tener cambios sin guardar del archivo.",
+    "fr": "Une fenêtre Quirky qui a peut-être des modifications non enregistrées du fichier n’a pas répondu.",
+    "ja": "このファイルの未保存の変更があるかもしれないQuirkyのウィンドウが応答しませんでした。",
+    "ko": "이 파일의 저장하지 않은 변경이 있을 수 있는 Quirky 창이 응답하지 않았습니다.",
+    "zh": "可能有此文件未保存更改的 Quirky 窗口没有响应。"
+  },
+  "session.turnUndo.unsupported": {
+    "es": "Quirky no puede cambiar este archivo.",
+    "fr": "Quirky ne peut pas modifier ce fichier.",
+    "ja": "Quirkyはこのファイルを変更できません。",
+    "ko": "Quirky가 이 파일을 변경할 수 없습니다.",
+    "zh": "Quirky 无法更改此文件。"
+  },
+  "session.turnUndo.notProven": {
+    "es": "Quirky no puede demostrar exactamente qué cambió Pi en el archivo.",
+    "fr": "Quirky ne peut pas prouver exactement ce que Pi a modifié dans le fichier.",
+    "ja": "Piがこのファイルの何を変更したのか、Quirkyには正確に証明できません。",
+    "ko": "Pi가 이 파일에서 무엇을 변경했는지 Quirky가 정확히 증명할 수 없습니다.",
+    "zh": "Quirky 无法准确证明 Pi 在此文件中改了什么。"
+  },
+  "session.turnUndo.doneSome": {
+    "es": "Los cambios de Pi se deshicieron en {{undone}} de {{total}} archivos.",
+    "fr": "Les modifications de Pi sont annulées dans {{undone}} fichiers sur {{total}}.",
+    "ja": "{{total}}件中{{undone}}件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 {{total}}개 중 {{undone}}개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已在 {{total}} 个文件中的 {{undone}} 个撤销 Pi 的编辑。"
+  },
+  "session.turnUndo.doneOne": {
+    "es": "Los cambios de Pi en 1 archivo se deshicieron.",
+    "fr": "Les modifications de Pi dans 1 fichier sont annulées.",
+    "ja": "1件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 1개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已撤销 Pi 对 1 个文件的编辑。"
+  },
+  "session.turnUndo.doneMany": {
+    "es": "Los cambios de Pi en {{count}} archivos se deshicieron.",
+    "fr": "Les modifications de Pi dans {{count}} fichiers sont annulées.",
+    "ja": "{{count}}件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 {{count}}개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已撤销 Pi 对 {{count}} 个文件的编辑。"
+  },
+  "session.turnUndo.nothingTitle": {
+    "es": "Quirky no puede deshacer estos cambios",
+    "fr": "Quirky ne peut pas annuler ces modifications",
+    "ja": "これらの編集は元に戻せません",
+    "ko": "이 편집은 취소할 수 없습니다",
+    "zh": "Quirky 无法撤销这些编辑"
+  },
+  "session.turnUndo.titleSome": {
+    "es": "¿Deshacer los cambios de Pi en {{undoing}} de {{total}} archivos?",
+    "fr": "Annuler les modifications de Pi dans {{undoing}} fichiers sur {{total}} ?",
+    "ja": "{{total}}件中{{undoing}}件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 {{total}}개 중 {{undoing}}개에서 Pi의 편집을 취소할까요?",
+    "zh": "要在 {{total}} 个文件中的 {{undoing}} 个撤销 Pi 的编辑吗？"
+  },
+  "session.turnUndo.titleOne": {
+    "es": "¿Deshacer los cambios de Pi en 1 archivo?",
+    "fr": "Annuler les modifications de Pi dans 1 fichier ?",
+    "ja": "1件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 1개에서 Pi의 편집을 취소할까요?",
+    "zh": "要撤销 Pi 对 1 个文件的编辑吗？"
+  },
+  "session.turnUndo.titleMany": {
+    "es": "¿Deshacer los cambios de Pi en {{count}} archivos?",
+    "fr": "Annuler les modifications de Pi dans {{count}} fichiers ?",
+    "ja": "{{count}}件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 {{count}}개에서 Pi의 편집을 취소할까요?",
+    "zh": "要撤销 Pi 对 {{count}} 个文件的编辑吗？"
+  },
+  "session.turnUndo.leftAlone": {
+    "es": "No se tocará.",
+    "fr": "Ne sera pas modifié.",
+    "ja": "そのまま残します。",
+    "ko": "그대로 둡니다.",
+    "zh": "将保持不变。"
+  },
+  "session.turnUndo.willRemove": {
+    "es": "Pi creó este archivo. Se eliminará.",
+    "fr": "Pi a créé ce fichier. Il sera supprimé.",
+    "ja": "Piが作成したファイルです。削除されます。",
+    "ko": "Pi가 만든 파일입니다. 삭제됩니다.",
+    "zh": "此文件由 Pi 创建，将被删除。"
+  },
+  "session.turnUndo.keepsLater": {
+    "es": "Los cambios posteriores se conservarán.",
+    "fr": "Les modifications ultérieures seront conservées.",
+    "ja": "あとから加えた変更は残ります。",
+    "ko": "이후의 변경은 유지됩니다.",
+    "zh": "之后的更改会保留。"
+  },
+  "session.turnUndo.otherWorking": {
+    "es": "{{names}} está trabajando en este espacio de trabajo y puede cambiar estos archivos.",
+    "fr": "{{names}} travaille dans cet espace de travail et peut modifier ces fichiers.",
+    "ja": "{{names}}がこのワークスペースで作業中で、これらのファイルを変更する可能性があります。",
+    "ko": "{{names}}이(가) 이 작업 공간에서 작업 중이며 이 파일들을 변경할 수 있습니다.",
+    "zh": "{{names}} 正在此工作区中工作，可能会更改这些文件。"
+  },
+  "session.turnUndo.othersWorking": {
+    "es": "{{names}} están trabajando en este espacio de trabajo y pueden cambiar estos archivos.",
+    "fr": "{{names}} travaillent dans cet espace de travail et peuvent modifier ces fichiers.",
+    "ja": "{{names}}がこのワークスペースで作業中で、これらのファイルを変更する可能性があります。",
+    "ko": "{{names}}이(가) 이 작업 공간에서 작업 중이며 이 파일들을 변경할 수 있습니다.",
+    "zh": "{{names}} 正在此工作区中工作，可能会更改这些文件。"
+  },
+  "session.turnUndo.moreFiles": {
+    "es": "Y {{count}} más.",
+    "fr": "Et {{count}} de plus.",
+    "ja": "ほか{{count}}件。",
+    "ko": "외 {{count}}개.",
+    "zh": "另有 {{count}} 个。"
+  },
+  "session.turnUndo.filesOnly": {
+    "es": "Esto solo cambia archivos. El chat se queda como está.",
+    "fr": "Seuls les fichiers changent. Le chat reste tel quel.",
+    "ja": "変更されるのはファイルだけです。チャットはそのままです。",
+    "ko": "파일만 변경됩니다. 채팅은 그대로 유지됩니다.",
+    "zh": "这只会更改文件。聊天保持不变。"
+  },
+  "session.turnUndo.busy": {
+    "es": "Pi sigue trabajando. Podrás deshacer cuando termine.",
+    "fr": "Pi travaille encore. L’annulation sera disponible quand il aura terminé.",
+    "ja": "Piはまだ作業中です。終わると元に戻せます。",
+    "ko": "Pi가 아직 작업 중입니다. 끝나면 실행 취소할 수 있습니다.",
+    "zh": "Pi 仍在工作。完成后即可撤销。"
+  },
+  "session.turnUndo.changed": {
+    "es": "Algo cambió desde que Quirky te mostró esto, así que no tocó ningún archivo. Comprueba de nuevo para ver qué se desharía ahora.",
+    "fr": "Quelque chose a changé depuis cet aperçu, Quirky n’a donc touché à aucun fichier. Vérifiez à nouveau pour voir ce qui serait annulé maintenant.",
+    "ja": "この表示のあとに変更があったため、Quirkyはどのファイルにも触れていません。もう一度確認すると、今元に戻せる内容がわかります。",
+    "ko": "이 내용을 표시한 뒤 변경된 것이 있어 Quirky가 어떤 파일도 건드리지 않았습니다. 다시 확인하면 지금 무엇이 취소되는지 볼 수 있습니다.",
+    "zh": "显示此内容后有改动，因此 Quirky 没有动任何文件。再次检查可查看现在会撤销什么。"
+  },
+  "session.turnUndo.gone": {
+    "es": "No queda nada por deshacer en este turno. Quirky conserva las versiones guardadas por un tiempo limitado.",
+    "fr": "Il ne reste rien à annuler dans ce tour. Quirky garde les versions enregistrées pendant une durée limitée.",
+    "ja": "このターンに元に戻せるものは残っていません。Quirkyが版を保管する期間には限りがあります。",
+    "ko": "이 턴에 취소할 것이 남아 있지 않습니다. Quirky는 저장된 버전을 제한된 기간만 보관합니다.",
+    "zh": "此轮已没有可撤销的内容。Quirky 只会将已保存的版本保留一段时间。"
+  },
+  "session.turnUndo.unavailable": {
+    "es": "Quirky no puede deshacer archivos en este chat ahora mismo. No se cambió ningún archivo.",
+    "fr": "Quirky ne peut pas annuler de fichiers dans ce chat pour l’instant. Aucun fichier n’a été modifié.",
+    "ja": "現在、このチャットではファイルを元に戻せません。ファイルは変更されていません。",
+    "ko": "지금은 이 채팅에서 파일을 취소할 수 없습니다. 변경된 파일이 없습니다.",
+    "zh": "Quirky 目前无法在此聊天中撤销文件。没有文件被更改。"
+  },
+  "session.turnUndo.interrupted": {
+    "es": "Quirky se detuvo antes de terminar, así que devolvió los archivos a como estaban.",
+    "fr": "Quirky s’est arrêté avant la fin et a donc remis les fichiers en place.",
+    "ja": "Quirkyが途中で停止したため、ファイルを元の状態に戻しました。",
+    "ko": "Quirky가 끝나기 전에 멈춰서 파일을 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 在完成前停止，因此已将文件放回原状。"
+  },
+  "session.turnUndo.writeFailed": {
+    "es": "Quirky no pudo escribir un archivo, así que devolvió los demás a como estaban.",
+    "fr": "Quirky n’a pas pu écrire un fichier et a donc remis les autres en place.",
+    "ja": "書き込めないファイルがあったため、Quirkyはほかのファイルを元の状態に戻しました。",
+    "ko": "쓸 수 없는 파일이 있어 Quirky가 나머지를 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 无法写入某个文件，因此已将其他文件放回原状。"
+  },
+  "session.turnUndo.writeFailedFile": {
+    "es": "Quirky no pudo escribir {{file}}, así que devolvió los demás a como estaban.",
+    "fr": "Quirky n’a pas pu écrire {{file}} et a donc remis les autres en place.",
+    "ja": "{{file}}に書き込めなかったため、Quirkyはほかのファイルを元の状態に戻しました。",
+    "ko": "{{file}}에 쓸 수 없어 Quirky가 나머지를 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 无法写入 {{file}}，因此已将其他文件放回原状。"
+  },
+  "session.turnUndo.failed": {
+    "es": "Tu Mac no aceptó la solicitud. No se cambió ningún archivo.",
+    "fr": "Votre Mac n’a pas accepté la demande. Aucun fichier n’a été modifié.",
+    "ja": "Macが要求を受け付けませんでした。ファイルは変更されていません。",
+    "ko": "Mac이 요청을 받지 않았습니다. 변경된 파일이 없습니다.",
+    "zh": "你的 Mac 未接受请求。没有文件被更改。"
+  },
+  "session.turnUndo.unconfirmed": {
+    "es": "Tu Mac no dijo cómo terminó. Comprueba de nuevo: Quirky nunca deshace los mismos cambios dos veces.",
+    "fr": "Votre Mac n’a pas indiqué le résultat. Vérifiez à nouveau : Quirky n’annule jamais deux fois les mêmes modifications.",
+    "ja": "Macから結果が届いていません。もう一度確認してください。Quirkyが同じ編集を二度元に戻すことはありません。",
+    "ko": "Mac이 결과를 알려 주지 않았습니다. 다시 확인하세요. Quirky는 같은 편집을 두 번 취소하지 않습니다.",
+    "zh": "你的 Mac 没有告知结果。请再次检查：Quirky 绝不会将相同的编辑撤销两次。"
+  },
+  "session.turnUndo.unconfirmedTitle": {
+    "es": "Quirky no sabe qué se deshizo",
+    "fr": "Quirky ne sait pas ce qui a été annulé",
+    "ja": "何が元に戻されたか確認できません",
+    "ko": "무엇이 취소되었는지 알 수 없습니다",
+    "zh": "Quirky 无法确定撤销了什么"
+  },
+  "session.turnUndo.stoppedTitle": {
+    "es": "No se deshizo nada",
+    "fr": "Rien n’a été annulé",
+    "ja": "何も元に戻していません",
+    "ko": "취소된 것이 없습니다",
+    "zh": "未撤销任何内容"
+  },
+  "session.turnUndo.differs": {
+    "es": "Estos archivos cambiaron mientras tanto, así que Quirky los dejó como están: {{files}}",
+    "fr": "Ces fichiers ont changé entre-temps, Quirky les a donc laissés tels quels : {{files}}",
+    "ja": "次のファイルはその間に変更されたため、Quirkyはそのままにしました: {{files}}",
+    "ko": "그 사이에 변경된 파일이라 Quirky가 그대로 두었습니다: {{files}}",
+    "zh": "这些文件在此期间有改动，因此 Quirky 保持原样：{{files}}"
+  },
+  "session.turnUndo.close": {
+    "es": "Cerrar",
+    "fr": "Fermer",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "zh": "关闭"
+  },
+  "session.turnUndo.undo": {
+    "es": "Deshacer",
+    "fr": "Annuler les modifications",
+    "ja": "元に戻す",
+    "ko": "실행 취소",
+    "zh": "撤销"
+  },
+  "session.turnUndo.cancel": {
+    "es": "Cancelar",
+    "fr": "Annuler",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "zh": "取消"
+  },
+  "session.turnUndo.checkAgain": {
+    "es": "Comprobar de nuevo",
+    "fr": "Vérifier à nouveau",
+    "ja": "もう一度確認",
+    "ko": "다시 확인",
+    "zh": "再次检查"
+  },
+  "session.turnUndo.byPi": {
+    "es": "Editado por Pi",
+    "fr": "Modifié par Pi",
+    "ja": "Piが編集",
+    "ko": "Pi가 편집함",
+    "zh": "由 Pi 编辑"
+  },
+  "session.turnUndo.fileUndone": {
+    "es": "deshecho",
+    "fr": "annulé",
+    "ja": "元に戻しました",
+    "ko": "취소됨",
+    "zh": "已撤销"
+  },
+  "session.turnUndo.notUndone": {
+    "es": "Sin deshacer.",
+    "fr": "Non annulé.",
+    "ja": "元に戻していません。",
+    "ko": "취소하지 않았습니다.",
+    "zh": "未撤销。"
+  },
+  "session.turnUndo.offline": {
+    "es": "Tu Mac está sin conexión. Podrás deshacer cuando se reconecte.",
+    "fr": "Votre Mac est hors ligne. L’annulation sera disponible à sa reconnexion.",
+    "ja": "Macがオフラインです。再接続すると元に戻せます。",
+    "ko": "Mac이 오프라인입니다. 다시 연결되면 실행 취소할 수 있습니다.",
+    "zh": "你的 Mac 处于离线状态。重新连接后即可撤销。"
+  },
+  "session.turnUndo.notAvailable": {
+    "es": "No se puede deshacer en este turno.",
+    "fr": "L’annulation n’est pas disponible pour ce tour.",
+    "ja": "このターンは元に戻せません。",
+    "ko": "이 턴에서는 실행 취소를 사용할 수 없습니다.",
+    "zh": "此轮无法撤销。"
+  },
   "session.checks.statusPassed": {
     "es": "Superada",
     "fr": "Réussie",
@@ -1090,6 +1447,13 @@
     "ja": "Quirky が対象ファイルを読み取る前に終了しました",
     "ko": "Quirky가 대상 파일을 읽기 전에 끝났습니다",
     "zh": "在 Quirky 读取所用文件之前已结束"
+  },
+  "session.checks.reasonFilesMovedOn": {
+    "es": "La siguiente petición empezó antes de que Quirky pudiera leer los archivos",
+    "fr": "La demande suivante a commencé avant que Quirky puisse lire les fichiers",
+    "ja": "Quirky がファイルを読み取る前に次の依頼が始まりました",
+    "ko": "Quirky가 파일을 읽기 전에 다음 요청이 시작되었습니다",
+    "zh": "在 Quirky 读取文件之前，下一个请求已开始"
   },
   "session.checks.reasonFolderUnknown": {
     "es": "Quirky no puede saber en qué carpeta se ejecutó",
@@ -1342,6 +1706,160 @@
     "ja": "自動修正は開始されませんでした。",
     "ko": "자동 수정을 시작하지 않았습니다.",
     "zh": "Quirky 未启动自动修正。"
+  },
+  "session.checks.warnContradicted": {
+    "es": "Contradicha: el último resultado con estos archivos es un fallo",
+    "fr": "Contredite : le dernier résultat sur ces fichiers est un échec",
+    "ja": "矛盾: このファイルでの最新の結果は失敗です",
+    "ko": "모순: 이 파일의 마지막 결과는 실패입니다",
+    "zh": "相互矛盾：这些文件的最近结果是失败"
+  },
+  "session.checks.warnStale": {
+    "es": "Obsoleta: el resultado que tenía ya no es válido",
+    "fr": "Périmée : le résultat qu’elle avait ne s’applique plus",
+    "ja": "古い結果: 以前の結果はもう当てはまりません",
+    "ko": "오래됨: 이전 결과가 더 이상 적용되지 않습니다",
+    "zh": "已过期：之前的结果不再适用"
+  },
+  "session.checks.warnMissing": {
+    "es": "Falta: no hay ningún resultado para estos archivos",
+    "fr": "Manquante : aucun résultat pour ces fichiers",
+    "ja": "結果なし: このファイルの結果がありません",
+    "ko": "누락: 이 파일의 결과가 없습니다",
+    "zh": "缺失：没有这些文件的结果"
+  },
+  "session.checks.warnPending": {
+    "es": "Pendiente: aún no ha terminado",
+    "fr": "En attente : elle n’est pas encore terminée",
+    "ja": "保留中: まだ終わっていません",
+    "ko": "대기 중: 아직 끝나지 않았습니다",
+    "zh": "待定：尚未结束"
+  },
+  "session.checks.warnUnsupported": {
+    "es": "Sin respaldo: nada de lo verificado aquí confirma el trabajo",
+    "fr": "Non étayée : rien de vérifié ici ne confirme le travail",
+    "ja": "裏付けなし: ここで確認された結果に作業を裏付けるものはありません",
+    "ko": "근거 없음: 여기서 확인된 결과 중 작업을 뒷받침하는 것이 없습니다",
+    "zh": "缺乏依据：此处没有经验证的结果能确认这项工作"
+  },
+  "session.checks.claimWarning": {
+    "es": "El agente terminó, pero no todo tiene una verificación independiente vigente.",
+    "fr": "L’agent a terminé, mais tout n’a pas de vérification indépendante à jour.",
+    "ja": "エージェントは完了しましたが、独立した確認が最新でないものがあります。",
+    "ko": "에이전트가 작업을 끝냈지만 최신 독립 검증이 없는 항목이 있습니다.",
+    "zh": "智能体已完成，但并非所有项目都有当前有效的独立验证。"
+  },
+  "session.checks.claimReported": {
+    "es": "El agente informó",
+    "fr": "Déclaré par l’agent",
+    "ja": "エージェントの報告",
+    "ko": "에이전트 보고",
+    "zh": "智能体报告"
+  },
+  "session.checks.claimObserved": {
+    "es": "Quirky observó",
+    "fr": "Observé par Quirky",
+    "ja": "Quirky の観測",
+    "ko": "Quirky 관찰",
+    "zh": "Quirky 观察到"
+  },
+  "session.checks.claimVerified": {
+    "es": "Verificado",
+    "fr": "Vérifié",
+    "ja": "確認済み",
+    "ko": "검증됨",
+    "zh": "已验证"
+  },
+  "session.checks.claimLater": {
+    "es": "Desde entonces",
+    "fr": "Depuis",
+    "ja": "その後",
+    "ko": "그 이후",
+    "zh": "此后"
+  },
+  "session.checks.claimFinished": {
+    "es": "Terminó la petición e informó de resultados de comprobaciones.",
+    "fr": "Demande terminée, avec des résultats de vérifications déclarés.",
+    "ja": "依頼を完了し、チェックの結果を報告しました。",
+    "ko": "요청을 끝내고 검사 결과를 보고했습니다.",
+    "zh": "已完成请求并报告了检查结果。"
+  },
+  "session.checks.claimUnknown": {
+    "es": "Terminó la petición. No envió un informe estructurado, así que no se sabe qué afirma de cada comprobación.",
+    "fr": "Demande terminée. Sans rapport structuré, ce qu’il affirme de chaque vérification reste inconnu.",
+    "ja": "依頼を完了しました。構造化された報告がないため、各チェックについての主張は不明です。",
+    "ko": "요청을 끝냈습니다. 구조화된 보고가 없어 각 검사에 대한 주장은 알 수 없습니다.",
+    "zh": "已完成请求。没有结构化报告，因此无法得知它对各项检查的说法。"
+  },
+  "session.checks.claimSaid": {
+    "es": "El agente informó: {{result}}",
+    "fr": "Déclaré par l’agent : {{result}}",
+    "ja": "エージェントの報告: {{result}}",
+    "ko": "에이전트 보고: {{result}}",
+    "zh": "智能体报告：{{result}}"
+  },
+  "session.checks.claimNotRun": {
+    "es": "No ejecutada",
+    "fr": "Non exécutée",
+    "ja": "未実行",
+    "ko": "실행 안 함",
+    "zh": "未运行"
+  },
+  "session.checks.claimOtherTests": {
+    "es": "Otros comandos de prueba: {{count}}. No verifican ninguna de estas comprobaciones.",
+    "fr": "Autres commandes de test : {{count}}. Elles ne valident aucune de ces vérifications.",
+    "ja": "その他のテストコマンド: {{count}} 件。どのチェックの確認にもなりません。",
+    "ko": "다른 테스트 명령: {{count}}개. 이 검사들을 검증하지 않습니다.",
+    "zh": "其他测试命令：{{count}} 个。它们不能验证其中任何检查。"
+  },
+  "session.checks.claimTraceRecorded": {
+    "es": "Observe registró este turno. Eso por sí solo no verifica nada.",
+    "fr": "Observe a enregistré ce tour. Cela ne vérifie rien à lui seul.",
+    "ja": "Observe はこのターンを記録しました。それだけでは何の確認にもなりません。",
+    "ko": "Observe가 이 턴을 기록했습니다. 그것만으로는 아무것도 검증되지 않습니다.",
+    "zh": "Observe 已记录此轮次，但这本身不能验证任何内容。"
+  },
+  "session.checks.claimTraceIncomplete": {
+    "es": "Observe no ha registrado todo este turno.",
+    "fr": "Observe n’a pas enregistré tout ce tour.",
+    "ja": "Observe はこのターンのすべてを記録していません。",
+    "ko": "Observe가 이 턴을 모두 기록하지 못했습니다.",
+    "zh": "Observe 尚未完整记录此轮次。"
+  },
+  "session.checks.claimTraceOff": {
+    "es": "Observe está desactivado, así que Quirky solo sabe lo que registró el chat.",
+    "fr": "Observe est désactivé : Quirky ne connaît que ce que le chat a enregistré.",
+    "ja": "Observe がオフのため、Quirky に分かるのはチャットの記録だけです。",
+    "ko": "Observe가 꺼져 있어 Quirky는 채팅 기록만 알 수 있습니다.",
+    "zh": "Observe 已关闭，因此 Quirky 只知道聊天记录的内容。"
+  },
+  "session.checks.claimTraceUnavailable": {
+    "es": "No se puede leer el registro de Observe de este turno.",
+    "fr": "L’enregistrement de ce tour par Observe est illisible.",
+    "ja": "このターンの Observe の記録を読み取れません。",
+    "ko": "이 턴의 Observe 기록을 읽을 수 없습니다.",
+    "zh": "无法读取 Observe 对此轮次的记录。"
+  },
+  "session.checks.claimVerifiedCount": {
+    "es": "{{passed}} de {{total}} tienen una verificación independiente vigente.",
+    "fr": "{{passed}} sur {{total}} ont une vérification indépendante à jour.",
+    "ja": "{{total}} 件中 {{passed}} 件に最新の独立した確認があります。",
+    "ko": "{{total}}개 중 {{passed}}개에 최신 독립 검증이 있습니다.",
+    "zh": "共 {{total}} 项，其中 {{passed}} 项有当前有效的独立验证。"
+  },
+  "session.checks.claimEvidence": {
+    "es": "Evidencia: {{ids}}",
+    "fr": "Preuves : {{ids}}",
+    "ja": "証拠: {{ids}}",
+    "ko": "증거: {{ids}}",
+    "zh": "证据：{{ids}}"
+  },
+  "session.checks.noChecks": {
+    "es": "Sin veredicto: Quirky no ha evaluado estos cambios. Evalúa un turno cuando la carpeta indica comprobaciones en checks: de quirky.yaml.",
+    "fr": "Aucun verdict : Quirky n’a pas évalué ces modifications. Il évalue un tour quand le dossier liste des vérifications sous checks: dans quirky.yaml.",
+    "ja": "判定なし: Quirky はこれらの変更を判定していません。フォルダーの quirky.yaml の checks: にチェックが記載されていれば、ターンごとに判定します。",
+    "ko": "판정 없음: Quirky가 이 변경 사항을 판정하지 않았습니다. 폴더의 quirky.yaml에 있는 checks:에 검사가 있으면 턴을 판정합니다.",
+    "zh": "无结论：Quirky 尚未评判这些更改。文件夹在 quirky.yaml 的 checks: 下列出检查时，Quirky 才会评判每轮更改。"
   },
   "session.chat.avatarNote.report": {
     "es": "Enviado al avatar: {{report}}",
@@ -1930,6 +2448,223 @@
     "ja": "何も送信されていません。印の付いた回答を確認してください。",
     "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
     "zh": "尚未发送任何内容。请检查标出的回答。"
+  },
+  "session.chat.cost.changeUnknown": {
+    "es": "Desconocido: no había cambiado nada de lo que Quirky registró",
+    "fr": "Inconnu : rien de ce que Quirky a enregistré n’avait changé",
+    "ja": "不明: Quirky が記録した内容に変更はありませんでした",
+    "ko": "알 수 없음: Quirky가 기록한 내용은 바뀌지 않았습니다",
+    "zh": "未知：Quirky 记录的内容没有变化"
+  },
+  "session.chat.cost.changeNotRecorded": {
+    "es": "Desconocido: Quirky no registró qué cambió",
+    "fr": "Inconnu : Quirky n’a pas enregistré ce qui a changé",
+    "ja": "不明: 何が変わったかを Quirky は記録していません",
+    "ko": "알 수 없음: 무엇이 바뀌었는지 Quirky가 기록하지 않았습니다",
+    "zh": "未知：Quirky 没有记录发生了什么变化"
+  },
+  "session.chat.cost.changeModel": {
+    "es": "Cambió el modelo",
+    "fr": "Le modèle a changé",
+    "ja": "モデルが変わりました",
+    "ko": "모델이 바뀌었습니다",
+    "zh": "模型已更改"
+  },
+  "session.chat.cost.changeToolOrder": {
+    "es": "Las mismas herramientas estaban en otro orden",
+    "fr": "Les mêmes outils étaient dans un autre ordre",
+    "ja": "同じツールの順序が変わりました",
+    "ko": "같은 도구의 순서가 바뀌었습니다",
+    "zh": "相同的工具顺序不同"
+  },
+  "session.chat.cost.changeTools": {
+    "es": "Cambiaron las herramientas",
+    "fr": "Les outils ont changé",
+    "ja": "ツールが変わりました",
+    "ko": "도구가 바뀌었습니다",
+    "zh": "工具已更改"
+  },
+  "session.chat.cost.changeSystemTime": {
+    "es": "Solo cambió una fecha u hora en las instrucciones",
+    "fr": "Seule une date ou une heure a changé dans les instructions",
+    "ja": "指示の中の日付か時刻だけが変わりました",
+    "ko": "지침의 날짜나 시간만 바뀌었습니다",
+    "zh": "指令中只有日期或时间发生了变化"
+  },
+  "session.chat.cost.changeSystem": {
+    "es": "Cambiaron las instrucciones",
+    "fr": "Les instructions ont changé",
+    "ja": "指示が変わりました",
+    "ko": "지침이 바뀌었습니다",
+    "zh": "指令已更改"
+  },
+  "session.chat.cost.changePins": {
+    "es": "Cambió el contexto fijado",
+    "fr": "Le contexte épinglé a changé",
+    "ja": "固定したコンテキストが変わりました",
+    "ko": "고정된 컨텍스트가 바뀌었습니다",
+    "zh": "固定的上下文已更改"
+  },
+  "session.chat.cost.changeCompaction": {
+    "es": "Se compactó el chat",
+    "fr": "Le chat a été compacté",
+    "ja": "チャットが圧縮されました",
+    "ko": "채팅이 압축되었습니다",
+    "zh": "聊天已压缩"
+  },
+  "session.chat.cost.changeConversation": {
+    "es": "Cambiaron mensajes anteriores",
+    "fr": "Des messages précédents ont changé",
+    "ja": "以前のメッセージが変わりました",
+    "ko": "이전 메시지가 바뀌었습니다",
+    "zh": "较早的消息已更改"
+  },
+  "session.chat.cost.lossInTurn": {
+    "es": "Turno {{turn}}: {{tokens}} tokens. {{change}}",
+    "fr": "Tour {{turn}} : {{tokens}} jetons. {{change}}",
+    "ja": "ターン {{turn}}: {{tokens}} トークン。{{change}}",
+    "ko": "{{turn}}번째 턴: {{tokens}}토큰. {{change}}",
+    "zh": "第 {{turn}} 轮：{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.loss": {
+    "es": "{{tokens}} tokens. {{change}}",
+    "fr": "{{tokens}} jetons. {{change}}",
+    "ja": "{{tokens}} トークン。{{change}}",
+    "ko": "{{tokens}}토큰. {{change}}",
+    "zh": "{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.unknown": {
+    "es": "desconocido",
+    "fr": "inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "session.chat.cost.input": {
+    "es": "Entrada: {{tokens}} tokens",
+    "fr": "Entrée : {{tokens}} jetons",
+    "ja": "入力: {{tokens}} トークン",
+    "ko": "입력: {{tokens}}토큰",
+    "zh": "输入：{{tokens}} 个 token"
+  },
+  "session.chat.cost.cacheReadShare": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens, {{share}} % de la entrada",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons, {{share}} % de l’entrée",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン、入力の {{share}}%",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰, 입력의 {{share}}%",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token，占输入的 {{share}}%"
+  },
+  "session.chat.cost.cacheRead": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token"
+  },
+  "session.chat.cost.output": {
+    "es": "Salida: {{tokens}} tokens",
+    "fr": "Sortie : {{tokens}} jetons",
+    "ja": "出力: {{tokens}} トークン",
+    "ko": "출력: {{tokens}}토큰",
+    "zh": "输出：{{tokens}} 个 token"
+  },
+  "session.chat.cost.charged": {
+    "es": "Cobrado por el proveedor: {{amount}}",
+    "fr": "Facturé par le fournisseur : {{amount}}",
+    "ja": "プロバイダーによる請求額: {{amount}}",
+    "ko": "공급자 청구액: {{amount}}",
+    "zh": "提供商收取的费用：{{amount}}"
+  },
+  "session.chat.cost.estimated": {
+    "es": "Estimación según {{table}}: {{amount}}",
+    "fr": "Estimation d’après {{table}} : {{amount}}",
+    "ja": "{{table}} による推定: {{amount}}",
+    "ko": "{{table}} 기준 추정: {{amount}}",
+    "zh": "按 {{table}} 估算：{{amount}}"
+  },
+  "session.chat.cost.unpriced": {
+    "es": "Solicitudes sin precio: {{requests}} (tokens: {{tokens}})",
+    "fr": "Requêtes sans prix : {{requests}} (jetons : {{tokens}})",
+    "ja": "価格不明のリクエスト: {{requests}} (トークン: {{tokens}})",
+    "ko": "가격을 모르는 요청: {{requests}} (토큰: {{tokens}})",
+    "zh": "没有价格的请求：{{requests}}（token：{{tokens}}）"
+  },
+  "session.chat.cost.loading": {
+    "es": "Cargando los costes…",
+    "fr": "Chargement des coûts…",
+    "ja": "コストを読み込み中…",
+    "ko": "비용을 불러오는 중…",
+    "zh": "正在加载费用…"
+  },
+  "session.chat.cost.olderHost": {
+    "es": "Actualiza Quirky en el equipo de este chat para ver los costes.",
+    "fr": "Mettez Quirky à jour sur l’ordinateur de ce chat pour voir les coûts.",
+    "ja": "コストを表示するには、このチャットのコンピューターの Quirky を更新してください。",
+    "ko": "비용을 보려면 이 채팅이 실행되는 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新此聊天所在电脑上的 Quirky，才能查看费用。"
+  },
+  "session.chat.cost.failed": {
+    "es": "Quirky no pudo cargar los costes. Cierra esto y ábrelo de nuevo para reintentarlo.",
+    "fr": "Quirky n’a pas pu charger les coûts. Fermez puis rouvrez cette vue pour réessayer.",
+    "ja": "Quirky はコストを読み込めませんでした。閉じて開き直すと再試行します。",
+    "ko": "Quirky가 비용을 불러오지 못했습니다. 닫았다가 다시 열면 재시도합니다.",
+    "zh": "Quirky 无法加载费用。请关闭后重新打开以重试。"
+  },
+  "session.chat.cost.notObserved": {
+    "es": "Observe no recopila este chat, así que no se conocen sus costes.",
+    "fr": "Observe ne collecte pas ce chat ; ses coûts ne sont donc pas connus.",
+    "ja": "Observe はこのチャットを収集していないため、コストはわかりません。",
+    "ko": "Observe가 이 채팅을 수집하지 않아 비용을 알 수 없습니다.",
+    "zh": "Observe 未收集此聊天，因此费用未知。"
+  },
+  "session.chat.cost.none": {
+    "es": "Observe todavía no ha recopilado ninguna solicitud al modelo de este chat.",
+    "fr": "Observe n’a encore collecté aucune requête au modèle de ce chat.",
+    "ja": "Observe はこのチャットのモデルリクエストをまだ収集していません。",
+    "ko": "Observe가 아직 이 채팅의 모델 요청을 수집하지 않았습니다.",
+    "zh": "Observe 尚未收集此聊天的模型请求。"
+  },
+  "session.chat.cost.requests": {
+    "es": "Solicitudes al modelo: {{number}}",
+    "fr": "Requêtes au modèle : {{number}}",
+    "ja": "モデルリクエスト: {{number}}",
+    "ko": "모델 요청: {{number}}",
+    "zh": "模型请求：{{number}}"
+  },
+  "session.chat.cost.tooLow": {
+    "es": "Parte del uso no se informó o no se recopiló, así que estas sumas pueden quedarse cortas.",
+    "fr": "Une partie de la consommation n’a pas été indiquée ou collectée ; ces totaux peuvent donc être trop bas.",
+    "ja": "報告または収集されなかった使用量があるため、これらの合計は実際より少ない場合があります。",
+    "ko": "보고되거나 수집되지 않은 사용량이 있어 이 합계는 실제보다 적을 수 있습니다.",
+    "zh": "部分用量未报告或未收集，因此这些合计可能偏低。"
+  },
+  "session.chat.cost.losses": {
+    "es": "Entrada que no se volvió a leer de la caché:",
+    "fr": "Entrée qui n’a pas été relue dans le cache :",
+    "ja": "キャッシュから再び読み取られなかった入力:",
+    "ko": "캐시에서 다시 읽지 못한 입력:",
+    "zh": "未能再次从缓存读取的输入："
+  },
+  "session.chat.cost.note": {
+    "es": "Un cambio que aparece junto a una pérdida ocurrió al mismo tiempo, lo que no demuestra que fuera la causa. Las estimaciones no son lo que se te cobra.",
+    "fr": "Un changement affiché avec une perte s’est produit au même moment, ce qui ne prouve pas que c’en était la cause. Les estimations ne correspondent pas à ce qui vous est facturé.",
+    "ja": "損失と一緒に表示される変更は同じ時に起きたことであり、原因だとは限りません。推定額は請求額ではありません。",
+    "ko": "손실과 함께 표시된 변경은 같은 때에 일어난 일이며, 원인이라는 증거는 아닙니다. 추정치는 실제 청구액이 아닙니다.",
+    "zh": "与损失一同列出的变化只是同时发生，不能证明就是原因。估算值并非实际账单金额。"
+  },
+  "session.chat.cost.title": {
+    "es": "Coste y reutilización del prompt",
+    "fr": "Coût et réutilisation du prompt",
+    "ja": "コストとプロンプトの再利用",
+    "ko": "비용과 프롬프트 재사용",
+    "zh": "费用与提示词复用"
+  },
+  "host.plugins.reconnecting": {
+    "es": "Reconectando con este host. El panel puede no estar al día.",
+    "fr": "Reconnexion à cet hôte. Le panneau n’est peut-être pas à jour.",
+    "ja": "このホストに再接続しています。パネルは最新でない可能性があります。",
+    "ko": "이 호스트에 다시 연결하는 중입니다. 패널이 최신 상태가 아닐 수 있습니다.",
+    "zh": "正在重新连接此主机。面板内容可能已过时。"
   },
   "host.plugins.reopen": {
     "es": "Abrir de nuevo",

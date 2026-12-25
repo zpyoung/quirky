@@ -250,6 +250,7 @@ cases['spending record not writable'] = async (check) => {
   await host.ask('hello', MODEL)
   check('it answers once approved', provider.requests.length, 1)
   record.exec('BEGIN IMMEDIATE')
+  const killedAt = Date.now()
   host.killWorker()
   await eventually(
     () => host.lifecycle,
@@ -257,6 +258,7 @@ cases['spending record not writable'] = async (check) => {
     'the end of the worker'
   )
   check('the end of a killed worker is still told', host.lifecycle, ['ended: unexpected-exit'])
+  check('without holding up the app for long', Date.now() - killedAt < 5_000, true)
   await host.adapter.drainObservedExits()
   record.exec('ROLLBACK')
   record.close()
@@ -349,13 +351,25 @@ cases['rate limit'] = async (check) => {
   check('it goes on afterwards', (await host.ask('again', MODEL)).outcome, 'success')
 }
 
+const HALF = 'Half of an answer'
 cases['network interruption'] = async (check) => {
   const provider = await openProvider((_request, count) =>
-    count === 1 ? { cut: true } : { text: 'Done.' }
+    count === 1 ? { text: HALF, cut: true } : { text: 'Done.' }
   )
   const host = await openHost()
   host.approve(custom(provider, 'interrupted'))
   check('a cut answer is asked for again', (await host.ask('hello', MODEL)).outcome, 'success')
+  const bodies = (await host.rows()).map(({ body }) => body)
+  check(
+    'only the whole answer is shown',
+    bodies.filter((body) => body?.role === 'assistant').map(({ blocks }) => blocks[0].text),
+    ['Done.']
+  )
+  check(
+    'the chat says where the first one was cut off',
+    bodies.filter((body) => body?.text?.includes('The whole answer follows')).length,
+    1
+  )
   const [cut, whole] = await ended(host)
   check('the cut one is recorded', [cut.end, cut.outcome], ['cut', 'interrupted'])
   check('the whole one is charged once', whole.spend.settledMicros, ANSWER_MICROS)
