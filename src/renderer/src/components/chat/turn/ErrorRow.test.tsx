@@ -45,4 +45,14 @@ describe('ErrorRow', () => {
     expect(screen.getByRole('button', { name: 'Restart' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Open in terminal' })).toBeNull()
   })
+  it('offers no Restart for a chat that Quirky never starts again', () => {
+    const failure = { kind: 'chatLimitReached' } as const
+    render(
+      <ChatErrorActionsProvider actions={{ onRestart: vi.fn(), onOpenInTerminal: vi.fn() }}>
+        <ErrorRow item={{ ...item, body: { kind: 'status', text: 'limit reached', failure } }} />
+      </ChatErrorActionsProvider>
+    )
+    expect(screen.queryByRole('button', { name: 'Restart' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open in terminal' })).toBeTruthy()
+  })
 })

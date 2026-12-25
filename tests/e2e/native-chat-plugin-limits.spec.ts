@@ -142,12 +142,17 @@ test('shows a read-only chat with a fixed mode, and why its spent limit ends it'
     .toMatchObject({ state: 'ended', agentEnded: true, limits: { endedBy: 'cost' } })
   const chat = await openChat(page, sessionId)
 
-  await chat.getByRole('button', { name: 'Permission mode: Read only', exact: true }).click()
+  const modeButton = chat.getByRole('button', { name: 'Permission mode: Read only', exact: true })
+  await modeButton.hover()
+  await expect(
+    page.getByRole('tooltip').filter({ hasText: 'Anything else is refused without asking.' })
+  ).toBeVisible()
+  await modeButton.click()
   const picker = page.getByRole('dialog', { name: 'Permission mode', exact: true })
   const mode = picker.getByRole('radio')
   await expect(mode).toHaveCount(1)
   await expect(mode).toBeDisabled()
-  await expect(picker).toContainText('Anything else is refused without asking.')
+  await expect(picker).toContainText('Set when the session starts')
   await captureThemes(page, testInfo, 'read-only-chat-mode', picker)
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
@@ -157,6 +162,7 @@ test('shows a read-only chat with a fixed mode, and why its spent limit ends it'
     .getByText("This chat was started with a time or cost limit and can't continue.")
     .first()
   await expect(spent).toBeVisible({ timeout: 30_000 })
+  await expect(chat.getByRole('button', { name: 'Restart', exact: true })).toHaveCount(0)
   await captureThemes(page, testInfo, 'chat-limit-reached', spent)
 
   await composerText(chat).click()
