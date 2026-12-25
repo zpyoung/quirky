@@ -18,10 +18,7 @@ import type {
   WatcherStatus,
   WatcherTerminalSummary
 } from '../../shared/fork-heimdall/watcher-types'
-import {
-  WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND,
-  workerEscalationConsumedMessageId
-} from '../../shared/fork-heimdall/worker-escalation-consumption'
+import { workerEscalationMessageId } from './runner-worker-state'
 
 export const HEIMDALL_DEBUG_REPORT_SCHEMA_VERSION = 3
 export const DEBUG_REPORT_LEDGER_ENTRY_LIMIT = 200
@@ -180,8 +177,13 @@ function persistedParkReason(
   }
   if (park.escalationKind === 'park-worker-escalation') {
     const escalationId = parkedWorkerEscalationId(enrollment.watcherId, park.escalationId)
-    const messageId = lastWorkerEscalationConsumedMessageId(ledger)
-    return escalationId && messageId ? { kind: 'worker-escalation', escalationId, messageId } : null
+    return escalationId
+      ? {
+          kind: 'worker-escalation',
+          escalationId,
+          messageId: workerEscalationMessageId(escalationId)
+        }
+      : null
   }
   if (park.escalationKind === 'park-configuration-error') {
     return { kind: 'configuration-error', reason: park.reason ?? 'configuration-error' }
@@ -199,22 +201,6 @@ function persistedParkReason(
   return park.escalationKind === 'park-coordinator-seat-lost'
     ? { kind: 'coordinator-seat-lost' }
     : null
-}
-
-function lastWorkerEscalationConsumedMessageId(ledger: WatcherLedger): string | null {
-  for (let index = ledger.entries.length - 1; index >= 0; index -= 1) {
-    const entry = ledger.entries[index]!
-    if (
-      entry.kind === 'evidence' &&
-      entry.evidenceKind === WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND
-    ) {
-      const messageId = workerEscalationConsumedMessageId(entry.payload)
-      if (messageId) {
-        return messageId
-      }
-    }
-  }
-  return null
 }
 
 function decodeParkDetail(

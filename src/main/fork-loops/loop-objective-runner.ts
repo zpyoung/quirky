@@ -55,8 +55,10 @@ export class LoopObjectiveRunner {
     private readonly now: () => number
   ) {}
 
-  /** Call on start and resume: earlier failed measurements stop counting against the loop. */
-  /** `reviewed` is the attempt whose workspace a person just approved by resuming. */
+  /**
+   * Call on start and resume: earlier failed measurements stop counting against the loop.
+   * `reviewed` is the attempt whose workspace a person just approved by resuming.
+   */
   begin(reviewed: Attempt | null): void {
     this.attemptsSince = this.now()
     this.lastAssistantMessage = undefined

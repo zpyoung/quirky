@@ -1,18 +1,25 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import {
   claimCombinedDiffView,
   clearCombinedDiffViewMemory,
+  listCombinedDiffDrafts,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
   rememberCombinedDiffView,
   type CombinedDiffViewLease
 } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { rememberCombinedDiffDraft } from '@/components/editor/combined-diff/remember-view/combined-diff-draft.test-fixture'
+import { showClosedUnsavedFilesToast } from '@/components/editor/closed-unsaved-files-toast'
 import { createTestStore, makeWorktree } from './store-test-helpers'
 import { buildWorktreePurgeState } from './worktrees/teardown/worktree-purge-state'
 import { applyRemoveWorktreeSuccessState } from './worktrees/teardown/remove-worktree-store-cleanup'
 import { buildWorktreeRenameState } from './worktrees/session/worktree-identity-rename-state'
+
+vi.mock('@/components/editor/closed-unsaved-files-toast', () => ({
+  showClosedUnsavedFilesToast: vi.fn()
+}))
 
 const removed = 'repo::/workspace/deleted'
 const kept = 'repo::/workspace/kept'
@@ -55,6 +62,7 @@ function seedDiff(worktreeId: string): string {
 
 afterEach(() => {
   clearCombinedDiffViewMemory()
+  vi.mocked(showClosedUnsavedFilesToast).mockReset()
 })
 
 describe('removed workspace diff memory', () => {
@@ -93,6 +101,34 @@ describe('removed workspace diff memory', () => {
       expect(readCombinedDiffViewMemory(removedKey)).toBeUndefined()
       expect(readCombinedDiffViewMemory(keptKey)).toBeDefined()
       expect(readCombinedDiffViewMemory(overlappingKey)).toBeDefined()
+    }
+  )
+
+  it.each(['listing', 'explicit', 'folder'] as const)(
+    'offers unsaved View all changes edits back on %s removal',
+    async (path) => {
+      const workspaceId = path === 'folder' ? folderWorkspaceKey('folder-1') : removed
+      const store = createTestStore()
+      rememberCombinedDiffDraft('view-1', '/workspace/deleted', 'src/a.ts', workspaceId)
+      rememberCombinedDiffDraft('view-2', '/workspace/deleted', 'src/a.ts', workspaceId)
+      rememberCombinedDiffDraft('view-3', '/workspace/kept', 'src/b.ts', kept)
+
+      if (path === 'listing') {
+        store.setState((s) =>
+          buildWorktreePurgeState(s, [hostWorktreeTarget({ id: workspaceId, hostId: 'local' })])
+        )
+      } else if (path === 'explicit') {
+        applyRemoveWorktreeSuccessState(store.setState, workspaceId, new Set())
+      } else {
+        store.getState().purgeWorktreeTerminalState([workspaceId])
+      }
+
+      await vi.dynamicImportSettled()
+      expect(showClosedUnsavedFilesToast).toHaveBeenCalledExactlyOnceWith(
+        [{ filePath: '/workspace/deleted/src/a.ts', dirtyDraftContent: 'draft' }],
+        expect.any(Function)
+      )
+      expect(listCombinedDiffDrafts().map((draft) => draft.worktreeId)).toEqual([kept])
     }
   )
 

@@ -213,6 +213,7 @@ function createHarness(options: Options = {}) {
 
   return {
     service,
+    deps,
     store,
     runtime,
     tools,
@@ -983,4 +984,109 @@ describe('LoopService.shutdown', () => {
     h.gate.resolve({ kind: 'settled', settledAt: 1 })
     expect(created.state).toBe('running')
   })
+
+  it('repeats the same queue item after quitting during its check', async () => {
+    const h = createHarness()
+    const check = deferred<CheckOutcome>()
+    h.tools.runCheck.mockImplementationOnce(() => check.promise)
+    // the in-memory database stands in for the file that outlives the process
+    h.closeDatabase.mockImplementationOnce(() => undefined)
+    const { id } = await h.service.create({
+      ...INPUT,
+      preset: 'queue',
+      config: { ...CONFIG, promptSource: { kind: 'queue', repeatQueue: false } },
+      queueItems: ['write the parser', 'add tests']
+    })
+    await vi.waitFor(() => expect(h.tools.runCheck).toHaveBeenCalledTimes(1))
+
+    const quitting = h.service.shutdown()
+    check.resolve({ ...PASS, ran: false, pass: false, error: 'aborted' })
+    await quitting
+
+    expect(h.store.listIterations(id).map((it) => it.endedAt)).toEqual([null])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['in-flight', 'pending'])
+
+    const relaunched = new LoopService(h.deps)
+    await relaunched.resume(id)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[1]?.prompt).toContain('write the parser')
+    expect(h.store.listIterations(id).map((it) => [it.n, it.attempt, it.endReason])).toEqual([
+      [1, 0, 'interrupted'],
+      [1, 1, 'settled']
+    ])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['done', 'pending'])
+  })
+
+  it.each([
+    ['the prompt is held back', 'quit'],
+    ['the prompt is held back', 'stop now'],
+    ['the agent works', 'quit'],
+    ['the agent works', 'stop now']
+  ] as const)(
+    'keeps the queue item in flight when a dialog is open while %s, on %s',
+    async (moment, how) => {
+      const h = createHarness()
+      h.closeDatabase.mockImplementationOnce(() => undefined)
+      let quitting: Promise<void> | undefined
+      const stateAtEnd: (string | undefined)[] = []
+      const end = (): void => {
+        stateAtEnd.push(h.store.listLoops()[0]?.state)
+        if (how === 'quit') {
+          quitting = h.service.shutdown()
+        } else {
+          void h.service.stop(h.store.listLoops()[0]?.id ?? '', 'now')
+        }
+      }
+      if (moment === 'the agent works') {
+        h.observeIteration.mockImplementationOnce(async (args) => {
+          args.onNeedsYou('interactive-prompt')
+          end()
+          return { kind: 'aborted' }
+        })
+      } else {
+        const refuse = new Error('agent_prompt_blocked')
+        h.runtime.sendTerminalAgentPrompt
+          .mockRejectedValueOnce(refuse)
+          .mockImplementationOnce(async () => {
+            end()
+            throw refuse
+          })
+      }
+      const { id } = await h.service.create({
+        ...INPUT,
+        preset: 'queue',
+        config: { ...CONFIG, promptSource: { kind: 'queue', repeatQueue: false }, done: {} },
+        queueItems: ['write the parser', 'add tests']
+      })
+      const queueStates = () => h.store.listQueue(id).map((item) => item.state)
+      await vi.waitFor(() => expect(stateAtEnd).toEqual(['needs-you']))
+
+      if (how === 'stop now') {
+        await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('stopped'))
+        expect(h.store.listIterations(id).map((it) => it.endReason)).toEqual(['stopped'])
+        expect(queueStates()).toEqual(['in-flight', 'pending'])
+        return
+      }
+      await quitting
+      expect(h.store.listIterations(id).map((it) => it.endedAt)).toEqual([null])
+      expect(queueStates()).toEqual(['in-flight', 'pending'])
+
+      h.prompts.length = 0
+      const relaunched = new LoopService(h.deps)
+      expect(relaunched.get(id)).toMatchObject({
+        state: 'paused',
+        pauseReason: 'interrupted-by-restart'
+      })
+      await relaunched.resume(id)
+      await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+      expect(h.prompts.map(({ prompt }) => prompt.includes('write the parser'))).toEqual([
+        true,
+        false
+      ])
+      expect(queueStates()).toEqual(['done', 'done'])
+    }
+  )
 })

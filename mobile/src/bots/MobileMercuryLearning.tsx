@@ -209,12 +209,14 @@ export function MobileMercuryLearning({
       if (client === null) {
         return
       }
-      await mobileMercurySkillDecide.request(client, {
-        target,
-        proposalId: review.id,
-        expectedRevision: review.revision,
-        approve
-      })
+      mobileMercurySkillDecide.interpret(
+        await mobileMercurySkillDecide.request(client, {
+          target,
+          proposalId: review.id,
+          expectedRevision: review.revision,
+          approve
+        })
+      )
     })
 
   return (

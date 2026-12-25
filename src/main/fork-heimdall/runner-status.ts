@@ -4,7 +4,10 @@ import { deriveBudgetState } from '../../shared/fork-heimdall/budget'
 import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { FiredStopPredicate } from '../../shared/fork-heimdall/stop-policy'
 import type { WatcherParkReason } from '../../shared/fork-heimdall/watcher-types'
-import { WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND } from '../../shared/fork-heimdall/worker-escalation-consumption'
+import {
+  WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND,
+  workerEscalationConsumedMessageId
+} from '../../shared/fork-heimdall/worker-escalation-consumption'
 import { getErrorCode } from '../git/worktree-operation-options'
 import { durableWatcherBudget } from './debug-report'
 import type { RunnerLedgerStore, WatcherRunner } from './runner-state'
@@ -35,6 +38,9 @@ export class WatcherRunnerStatusLifecycle {
     if (runner.enrollment.enabled) {
       this.recordPark(runner, reason)
     }
+    if (reason.kind === 'stop-predicate' && reason.messageId !== undefined) {
+      this.markWorkerEscalationConsumed(runner, reason.messageId)
+    }
     this.publishParked(runner, reason)
   }
 
@@ -61,9 +67,6 @@ export class WatcherRunnerStatusLifecycle {
       foldCount: 1,
       reason: describeParkReason(reason)
     })
-    if (reason.kind === 'stop-predicate' && reason.messageId !== undefined) {
-      this.appendWorkerEscalationConsumedMarker(runner, reason.messageId)
-    }
   }
 
   private publishParked(runner: WatcherRunner, reason: WatcherParkReason): void {
@@ -105,8 +108,8 @@ export class WatcherRunnerStatusLifecycle {
         foldCount: 1,
         reason
       })
-      this.appendWorkerEscalationConsumedMarker(runner, messageId)
     }
+    this.markWorkerEscalationConsumed(runner, messageId)
     runner.status = {
       ...runner.status,
       enabled: false,
@@ -268,7 +271,19 @@ export class WatcherRunnerStatusLifecycle {
     this.dependencies.publish(runner)
   }
 
-  private appendWorkerEscalationConsumedMarker(runner: WatcherRunner, messageId: string): void {
+  /** Runs even when already parked: an unmarked escalation keeps its stop predicate firing. */
+  private markWorkerEscalationConsumed(runner: WatcherRunner, messageId: string): void {
+    const consumed = this.dependencies.ledgerStore
+      .read(runner.enrollment.watcherId)
+      .entries.some(
+        (entry) =>
+          entry.kind === 'evidence' &&
+          entry.evidenceKind === WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND &&
+          workerEscalationConsumedMessageId(entry.payload) === messageId
+      )
+    if (consumed) {
+      return
+    }
     this.append(runner, {
       eventId: this.dependencies.createId(),
       watcherId: runner.enrollment.watcherId,

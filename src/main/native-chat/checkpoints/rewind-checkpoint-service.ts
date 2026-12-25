@@ -281,6 +281,7 @@ export class RewindCheckpointService {
         const outcome = await executeRewindCheckpointRestore({
           ...input,
           row,
+          undoRef: turnCheckpointRef(input.sessionId, undoItemId),
           logger: this.logger,
           captureUndo: async () => {
             captured = await this.captureRewindUndo(input.sessionId, undoItemId, row)

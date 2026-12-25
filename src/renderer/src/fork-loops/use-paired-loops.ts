@@ -1,69 +1,88 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { runtimeHostContactForEntry } from '../../../shared/runtime-host-contact'
-import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
+import { loopHostContact, type LoopHostContact } from './loop-host'
+import {
+  forgetPairedLoops,
+  markPairedLoopsUnconfirmed,
+  pairedLoopsStore
+} from './paired-loops-store'
+import { watchPairedLoops } from './paired-loops-poller'
 
-const INTERVAL_MS = 5000
-const EMPTY_LISTS: ReadonlyMap<string, readonly LoopSnapshot[] | null> = new Map()
+const NO_HOSTS: readonly string[] = []
 
-export function usePairedLoops(visible: boolean) {
-  const hostIds = useAppStore(
+function useLoopHostContacts(environmentIds: readonly string[]): readonly LoopHostContact[] {
+  return useAppStore(
     useShallow((state) =>
-      state.runtimeEnvironments.flatMap(({ id }) => {
-        const contact = runtimeHostContactForEntry(state.runtimeStatusByEnvironmentId.get(id))
-        return contact.verdict === 'live' &&
-          contact.status.capabilities?.includes(LOOPS_RUNTIME_CAPABILITY)
-          ? [id]
-          : []
-      })
+      environmentIds.map((id) => loopHostContact(state.runtimeStatusByEnvironmentId.get(id)))
     )
   )
-  const [lists, setLists] = useState(EMPTY_LISTS)
+}
 
+/** Polls each reachable host in `environmentIds`, which must keep its identity between renders. */
+export function useWatchPairedLoops(environmentIds: readonly string[]): void {
+  const contacts = useLoopHostContacts(environmentIds)
   useEffect(() => {
-    if (!visible || hostIds.length === 0) {
-      return
-    }
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refresh = async (): Promise<void> => {
-      const results = await Promise.allSettled(
-        hostIds.map((environmentId) =>
-          callRuntimeRpc<LoopSnapshot[]>(
-            { kind: 'environment', environmentId },
-            LOOPS_CHANNELS.list,
-            {},
-            {
-              signal: controller.signal,
-              timeoutMs: INTERVAL_MS,
-              reuseRecentCompatibilityFailure: true
-            }
-          )
-        )
-      )
-      if (controller.signal.aborted) {
-        return
+    const releases: (() => void)[] = []
+    for (const [index, environmentId] of environmentIds.entries()) {
+      switch (contacts[index]) {
+        case 'live':
+          releases.push(watchPairedLoops(environmentId))
+          break
+        case 'revoked':
+          forgetPairedLoops(environmentId)
+          break
+        case 'lost':
+        case 'too-old':
+          markPairedLoopsUnconfirmed(environmentId)
+          break
+        case undefined:
+          break
       }
-      const next = new Map<string, readonly LoopSnapshot[] | null>()
-      for (const [index, result] of results.entries()) {
-        const hostId = hostIds[index]
-        if (hostId) {
-          next.set(hostId, result.status === 'fulfilled' ? result.value : null)
-        }
-      }
-      setLists(next)
-      timer = setTimeout(() => void refresh(), INTERVAL_MS)
     }
-    void refresh()
     return () => {
-      controller.abort()
-      clearTimeout(timer)
+      for (const release of releases) {
+        release()
+      }
     }
-  }, [hostIds, visible])
+  }, [environmentIds, contacts])
+}
 
-  return { hostIds, lists }
+/**
+ * Loops on every paired host. `hostIds` can answer now; `lists` also keeps the last list of a host
+ * in `lostHostIds`, which may be out of date. A null list means the host never sent one.
+ */
+export function usePairedLoops(visible: boolean): {
+  hostIds: readonly string[]
+  lists: ReadonlyMap<string, readonly LoopSnapshot[] | null>
+  lostHostIds: readonly string[]
+} {
+  const environmentIds = useAppStore(
+    useShallow((state) => state.runtimeEnvironments.map(({ id }) => id))
+  )
+  useWatchPairedLoops(visible ? environmentIds : NO_HOSTS)
+  const contacts = useLoopHostContacts(environmentIds)
+  const reads = useStore(pairedLoopsStore, (state) => state.reads)
+  return useMemo(() => {
+    const lists = new Map<string, readonly LoopSnapshot[] | null>()
+    const lostHostIds: string[] = []
+    for (const [index, environmentId] of environmentIds.entries()) {
+      const read = reads.get(environmentId)
+      const contact = contacts[index]
+      if (!read || contact === 'revoked' || (contact !== 'live' && !read.loops)) {
+        continue
+      }
+      lists.set(environmentId, read.loops)
+      if (read.loops && (contact !== 'live' || !read.confirmed)) {
+        lostHostIds.push(environmentId)
+      }
+    }
+    return {
+      hostIds: environmentIds.filter((_, index) => contacts[index] === 'live'),
+      lists,
+      lostHostIds
+    }
+  }, [environmentIds, contacts, reads])
 }

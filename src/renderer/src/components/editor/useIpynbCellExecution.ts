@@ -64,7 +64,9 @@ export function useIpynbCellExecution({
   // Why: runs can finish while this notebook is not the visible tab, so outputs wait in the kernel
   // session until the open document takes them in.
   useEffect(() => {
-    if (uncommittedRunKeys.length === 0) {
+    // Why: another split's effect in this flush may already have committed and emptied these runs.
+    const keys = uncommittedRunKeys.filter((key) => getCellRun(filePath, key)?.committed === false)
+    if (keys.length === 0) {
       return
     }
     const latestContent = flushSourceDrafts()
@@ -76,7 +78,7 @@ export function useIpynbCellExecution({
         outputs: Record<string, unknown>[]
         executionCount: number | null
       }[] = []
-      for (const key of uncommittedRunKeys) {
+      for (const key of keys) {
         const run = getCellRun(filePath, key)
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
         if (run && index !== -1) {
@@ -91,7 +93,7 @@ export function useIpynbCellExecution({
     } catch {
       // An unparseable document has no cells to take outputs; drop them.
     }
-    for (const key of uncommittedRunKeys) {
+    for (const key of keys) {
       markRunCommitted(filePath, key)
     }
     if (nextContent !== latestContent) {

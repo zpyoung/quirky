@@ -1148,6 +1148,13 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "paired-loop-controls",
+      "sourceSha": "ddafaa3822af77c26852c643c22127da2f81182f",
+      "runId": 51684025100,
+      "specs": ["tests/e2e/paired-loop-controls.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

@@ -1,7 +1,17 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type React from 'react'
+import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  ConfirmationDialogContext,
+  type ConfirmationDialogContextValue
+} from '@/components/confirmation-dialog-context'
+import {
+  compareDiskWritePrecondition,
+  type FileWriteDiskPrecondition,
+  type FileWriteResult
+} from '../../../../../../shared/file-write-disk-precondition'
 import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline-signature'
 import type { DiffSection } from '../../diff-section-types'
 import type { OpenFile } from '@/store/slices/editor'
@@ -11,6 +21,7 @@ import { getStoredTextDiffResult } from '../../large-diff-section-content'
 
 const mocks = vi.hoisted(() => ({ writeRuntimeFile: vi.fn() }))
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/runtime/runtime-file-mutation-client', () => ({
   writeRuntimeFile: mocks.writeRuntimeFile
 }))
@@ -29,6 +40,7 @@ vi.mock('@/store', () => {
 afterEach(() => {
   cleanup()
   mocks.writeRuntimeFile.mockReset()
+  vi.mocked(toast.error).mockClear()
 })
 
 const file: OpenFile = {
@@ -84,7 +96,11 @@ it('guards section saves, marks a refusal as a section conflict, and overwrites 
 
   mocks.writeRuntimeFile.mockResolvedValueOnce({ ok: false, diskConflict: 'changed' })
   await act(() => result.current.handleSectionSaveRef.current(0))
-  const guarded = { expectedSignature: getDiskBaselineSignature('loaded'), allowMissing: false }
+  const guarded = {
+    expectedSignature: getDiskBaselineSignature('loaded'),
+    allowMissing: false,
+    requireLosslessUtf8: true
+  }
   expect(mocks.writeRuntimeFile.mock.calls[0]?.[4]).toEqual(guarded)
   const [[markConflict]] = setSections.mock.calls
   expect(markConflict(sections)).toEqual([{ ...sections[0], saveConflict: true }])
@@ -144,7 +160,8 @@ it('treats an empty loaded file as a known version, even after a huge paste', as
   await act(() => result.current.handleSectionSaveRef.current(0))
   expect(mocks.writeRuntimeFile.mock.calls[0]?.[4]).toEqual({
     expectedSignature: getDiskBaselineSignature(''),
-    allowMissing: false
+    allowMissing: false,
+    requireLosslessUtf8: true
   })
 })
 
@@ -220,7 +237,8 @@ it('serializes overlapping saves of one section and never clobbers newer edits',
   expect(mocks.writeRuntimeFile.mock.calls[1]?.[2]).toBe('second')
   expect(mocks.writeRuntimeFile.mock.calls[1]?.[4]).toEqual({
     expectedSignature: getDiskBaselineSignature('first'),
-    allowMissing: false
+    allowMissing: false,
+    requireLosslessUtf8: true
   })
   expect(sectionsRef.current[0]).toMatchObject({ modifiedContent: 'second', dirty: false })
 })
@@ -272,4 +290,113 @@ it('applies a queued save to the section clicked even after rows are rebuilt', a
   const paths = mocks.writeRuntimeFile.mock.calls.map(([, path]) => path)
   expect(paths).toEqual(['/repo/b.ts', '/repo/b.ts'])
   expect(mocks.writeRuntimeFile.mock.calls[1]?.[4]).toBeUndefined()
+})
+
+// "café" saved as Latin-1, decoded as UTF-8.
+const LATIN1 = 'caf\uFFFD'
+
+function openLatin1Section(confirm: ConfirmationDialogContextValue | null) {
+  const disk = { text: LATIN1 }
+  mocks.writeRuntimeFile.mockImplementation(
+    async (
+      _context: unknown,
+      _path: string,
+      content: string,
+      _access: unknown,
+      precondition?: FileWriteDiskPrecondition
+    ): Promise<FileWriteResult> => {
+      const conflict = precondition
+        ? compareDiskWritePrecondition(precondition, disk.text, content)
+        : null
+      if (conflict && conflict !== 'identical') {
+        return { ok: false, diskConflict: conflict }
+      }
+      disk.text = content
+      return { ok: true }
+    }
+  )
+  const sectionsRef: { current: DiffSection[] } = {
+    current: [
+      {
+        ...section(),
+        modifiedContent: `${LATIN1}!`,
+        diffResult: {
+          kind: 'text',
+          originalContent: 'old',
+          modifiedContent: LATIN1,
+          originalIsBinary: false,
+          modifiedIsBinary: false
+        }
+      }
+    ]
+  }
+  const { result } = renderHook(
+    () =>
+      useCombinedDiffSectionActions({
+        activeGroupId: undefined,
+        branchCompare: null,
+        canOpenWorkspaceFileBrowserForPath: () => false,
+        commitCompare: null,
+        file,
+        isAllMode: false,
+        isBranchMode: false,
+        isCommitMode: false,
+        sections: sectionsRef.current,
+        sectionsRef,
+        setSectionHeights: vi.fn(),
+        setSections: (update) => {
+          sectionsRef.current = typeof update === 'function' ? update(sectionsRef.current) : update
+        }
+      }),
+    {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <ConfirmationDialogContext.Provider value={confirm}>
+          {children}
+        </ConfirmationDialogContext.Provider>
+      )
+    }
+  )
+  return {
+    disk,
+    sectionsRef,
+    save: () => act(() => result.current.handleSectionSaveRef.current(0))
+  }
+}
+
+it('leaves a non-UTF-8 file and the unsaved edit alone when the conversion is declined', async () => {
+  const confirm = vi.fn(async () => false)
+  const { disk, sectionsRef, save } = openLatin1Section(confirm)
+  const unsaved = sectionsRef.current
+  await save()
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(disk.text).toBe(LATIN1)
+  // Unchanged, so still dirty and without the conflict bar, whose Reload would drop the edit.
+  expect(sectionsRef.current).toBe(unsaved)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('rewrites a non-UTF-8 file as UTF-8 once the conversion is confirmed', async () => {
+  const { disk, sectionsRef, save } = openLatin1Section(vi.fn(async () => true))
+  await save()
+  expect(disk.text).toBe(`${LATIN1}!`)
+  expect(sectionsRef.current[0]).toMatchObject({ modifiedContent: `${LATIN1}!`, dirty: false })
+})
+
+it('still refuses a confirmed conversion when the file changed behind the dialog', async () => {
+  const opened = openLatin1Section(async () => {
+    opened.disk.text = 'external edit'
+    return true
+  })
+  await opened.save()
+  expect(opened.disk.text).toBe('external edit')
+  expect(opened.sectionsRef.current[0]).toMatchObject({ dirty: true, saveConflict: true })
+})
+
+it('refuses to save a non-UTF-8 file when no one can be asked', async () => {
+  const { disk, sectionsRef, save } = openLatin1Section(null)
+  const unsaved = sectionsRef.current
+  await save()
+  expect(disk.text).toBe(LATIN1)
+  expect(sectionsRef.current).toBe(unsaved)
+  expect(toast.error).toHaveBeenCalledWith("This file isn't UTF-8 text, so it wasn't saved.")
 })

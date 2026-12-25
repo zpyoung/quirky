@@ -1,4 +1,7 @@
-import { agentTurnEndedUncleanly } from './agent-main-agent-verdict'
+import {
+  agentTurnEndedUncleanly,
+  type AgentMainAgentVerdictSource
+} from './agent-main-agent-verdict'
 import type { ParsedAgentStatusPayload } from './agent-status-types'
 import { findClaimMarkers } from './avatar/avatar-envelopes'
 import { INBOX_ITEM_TITLE_MAX } from './avatar/avatar-types'
@@ -358,8 +361,14 @@ export function looksLikeProseQuestion(message: string | null | undefined): bool
   return finalProseQuestion(message) !== null
 }
 
+export type ProseQuestionRow = AgentMainAgentVerdictSource &
+  Pick<
+    ParsedAgentStatusPayload,
+    'sessionBoundary' | 'lastAssistantMessage' | 'lastAssistantMessageIsToolOutput'
+  >
+
 /** A finished reply that still needs an answer in its terminal, not a tool response. */
-export function terminalProseQuestion(payload: ParsedAgentStatusPayload): string | null {
+export function terminalProseQuestion(payload: ProseQuestionRow): string | null {
   if (
     (payload.state !== 'done' &&
       !(payload.state === 'waiting' && payload.mainAgent?.state === 'done')) ||

@@ -10,6 +10,8 @@ import type {
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 import type { ShutdownCheckpointStageArgs } from '../app-shell/shutdown-checkpoint-persist'
 import { releaseBrowserPageMount } from '../components/browser-pane/host-guest/browser-page-mount-admission'
+import { rememberCombinedDiffDraft } from '../components/editor/combined-diff/remember-view/combined-diff-draft.test-fixture'
+import { clearCombinedDiffViewMemory } from '../components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { registerWindowCloseGuard } from '../components/window-close-request-coordinator'
 import { useAppStore } from '../store'
 import { makeFolderWorkspace } from '../store/slices/worktrees-slice-test-fixtures'
@@ -109,6 +111,7 @@ afterEach(() => {
   cleanup?.()
   cleanup = undefined
   saveSessionCommitDrafts({})
+  clearCombinedDiffViewMemory()
   useAppStore.setState(initialStore, true)
   vi.clearAllTimers()
   vi.useRealTimers()
@@ -128,6 +131,16 @@ describe('local renderer transition', () => {
     expect(reply.blockers.join(' ')).toMatch(/unsaved editor changes/i)
     expect(window.staged).toHaveLength(0)
     expect(useAppStore.getState().editorDrafts[fileId]).toBe('')
+  })
+
+  it('refuses while View all changes holds unsaved edits', async () => {
+    const window = connectWindow()
+    rememberCombinedDiffDraft('view', folder.folderPath, 'README.md')
+
+    const reply = await window.request('checkpoint')
+
+    expect(reply.blockers.join(' ')).toMatch(/unsaved editor changes/i)
+    expect(window.staged).toHaveLength(0)
   })
 
   it('rechecks unsaved work created while native confirmation is open without invoking discard', async () => {
