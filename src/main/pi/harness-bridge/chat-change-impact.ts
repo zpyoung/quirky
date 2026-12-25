@@ -366,7 +366,7 @@ export class ChatChangeImpact {
     const covered = new Set([...changed, ...pathsOf(found)])
     const [owners, listed] = await Promise.all([
       ownersOf(root, changed, signal),
-      checks?.covering([...covered]) ?? []
+      checks?.covering([...covered].map((path) => join(root, path))) ?? []
     ])
     // The plugin could have lost its grant while the answer was put together.
     const still = await this.source.standing(this.chat)
