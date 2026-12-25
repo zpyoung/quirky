@@ -120,7 +120,7 @@ async function expectPresetPreview(page: Page, frame: FrameLocator, place: strin
   await presets.locator('[data-control="preset-where"]').selectOption({ label: place })
   await expectPreview(frame, [
     [savedLink.label, NO_WINDOW],
-    ['Release shell', NO_WINDOW]
+    ['Release shell', 'Needs your permission']
   ])
   await expect(presets).toContainText(openOnOwner)
   await expect(openButton(frame)).toHaveCount(0)
