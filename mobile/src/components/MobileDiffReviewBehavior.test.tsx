@@ -1,0 +1,156 @@
+import { createElement } from 'react'
+import { act } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
+import type { GitReviewBehaviorParams } from '../../../src/shared/rpc-contract/review-behavior-params'
+import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
+import { hostNodes, press, textIn } from '../session/mobile-native-chat-message-row.test-fixture'
+import type { ReviewScreenState } from '../session/mobile-diff-review-screen-model'
+import { mountTree } from '../test-support/mounted-react'
+import type { RpcClient } from '../transport/rpc-client'
+import { MobileDiffReviewBehavior } from './MobileDiffReviewBehavior'
+
+const BASE = 'a'.repeat(40)
+const HEAD = 'b'.repeat(40)
+const PUSHED = 'c'.repeat(40)
+const version = { generation: 'g', complete: true, capturedAt: 0 }
+const READY = {
+  state: 'ready',
+  summary: '1 behavioral change.\n1. Retry limit changed: load in src/client.ts.',
+  review: {
+    basis: 'pinned-trees',
+    before: version,
+    after: version,
+    partial: false,
+    changes: [],
+    omitted: 1,
+    notCompared: 0
+  }
+}
+const IDLE = { state: 'idle' }
+
+const branchAt = (headOid: string): ReviewScreenState => ({
+  kind: 'ready',
+  status: {
+    entries: [],
+    conflictOperation: undefined,
+    branch: undefined,
+    head: undefined,
+    upstreamStatus: undefined
+  },
+  branchCompare: {
+    summary: {
+      baseRef: 'origin/main',
+      baseOid: BASE,
+      compareRef: 'feature',
+      headOid,
+      mergeBase: BASE,
+      changedFiles: 1,
+      commitsAhead: 1,
+      status: 'ready',
+      errorMessage: undefined
+    },
+    entries: []
+  },
+  comments: [],
+  reviewState: { version: 1, files: {} }
+})
+
+type Answer = (params: GitReviewBehaviorParams) => {
+  behavior: Record<string, unknown>
+  head?: string
+  moved?: boolean
+}
+
+async function draw(answer: Answer, screen = branchAt(HEAD), capable = true) {
+  const sendRequest = vi.fn(async (_method: string, params: GitReviewBehaviorParams) => {
+    const { behavior, moved = false, head = HEAD } = answer(params)
+    return {
+      id: '1',
+      ok: true,
+      result: {
+        version: 1,
+        pinned: {
+          provider: 'git',
+          repoId: 'repo',
+          workspaceId: 'wt',
+          mode: params.comparison.mode,
+          base: { commit: BASE, tree: BASE },
+          head: { commit: head, tree: head }
+        },
+        moved,
+        behavior
+      }
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest; the rest of RpcClient is connection lifecycle it never touches.
+  const client = { sendRequest } as unknown as RpcClient
+  const element = (screenState: ReviewScreenState) =>
+    createElement(MobileDiffReviewBehavior, {
+      client,
+      hostCapabilities: capable ? [REVIEW_BEHAVIOR_RUNTIME_CAPABILITY] : [],
+      worktreeId: 'wt',
+      screenState
+    })
+  const renderer = mountTree(element(screen))
+  await act(async () => {})
+  return {
+    asked: () => sendRequest.mock.calls,
+    words: () => textIn(renderer.root).filter((text) => text !== ''),
+    press: async () => {
+      press(hostNodes(renderer.root, 'Pressable')[0]!)
+      await act(async () => {})
+    },
+    show: async (next: ReviewScreenState) => {
+      act(() => renderer.update(element(next)))
+      await act(async () => {})
+    }
+  }
+}
+
+it('compares the branch under review once the reader asks', async () => {
+  const phone = await draw(({ start }) => ({ behavior: start ? READY : IDLE }))
+  expect(phone.words()).toEqual(['Check behavior'])
+
+  await phone.press()
+
+  expect(phone.asked().map(([method, params]) => [method, params])).toEqual(
+    [false, true].map((start) => [
+      'git.reviewBehavior',
+      {
+        member: { workspaceId: 'wt' },
+        provider: 'git',
+        comparison: { mode: 'merge-base', base: BASE, head: HEAD },
+        refs: { base: 'origin/main', head: 'feature' },
+        start,
+        retry: false
+      }
+    ])
+  )
+  expect(phone.words()).toEqual(['1 behavioral change', READY.summary])
+})
+
+it('warns when the branch moved, and never shows the last answer for a new head', async () => {
+  // It keeps answering about the first head, whatever it is asked.
+  const phone = await draw(() => ({ behavior: READY, head: HEAD, moved: true }))
+  expect(phone.words()).toEqual([
+    '1 behavioral change',
+    'The branch has changed since. This is about the versions in this diff.'
+  ])
+
+  await phone.show(branchAt(PUSHED))
+
+  expect(phone.asked()).toHaveLength(2)
+  expect(phone.words()).toEqual([])
+})
+
+it('asks nothing of an older host, or about uncommitted files alone', async () => {
+  const older = await draw(() => ({ behavior: READY }), branchAt(HEAD), false)
+  expect(older.asked()).toHaveLength(0)
+  const uncommitted = branchAt(HEAD)
+  const phone = await draw(() => ({ behavior: READY }), {
+    ...uncommitted,
+    ...(uncommitted.kind === 'ready' ? { branchCompare: null } : {})
+  })
+  expect(phone.asked()).toHaveLength(0)
+  expect(phone.words()).toEqual([])
+})

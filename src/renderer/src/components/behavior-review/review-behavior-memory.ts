@@ -1,7 +1,8 @@
 // What a viewer had open and what it had compared, kept while the reader looks at something else.
 
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ReviewBehaviorState, ShownReview } from '@/runtime/review-behavior-client'
+import type { ShownReview } from '@/runtime/review-behavior-client'
+import type { ReviewBehaviorState } from '../../../../shared/behavior-review/review-behavior-answer'
 
 const MAX_REVIEWS = 50
 /** The comparison on screen and the one before it. */

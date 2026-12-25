@@ -1,15 +1,12 @@
 import { useCallback, useEffect } from 'react'
-import {
-  readReviewBehavior,
-  type ReviewBehaviorState,
-  type ShownReview
-} from '@/runtime/review-behavior-client'
+import { readReviewBehavior, type ShownReview } from '@/runtime/review-behavior-client'
 import {
   structuredAgentSessionHostKey,
   useStructuredAgentSessionHostCapabilityState
 } from '@/runtime/structured-agent-session-host-capability'
 import { useRuntimeHostContact } from '@/runtime/use-runtime-host-contact'
 import type { BehaviorReviewAsk } from '../../../../shared/behavior-review/follow-behavior-review'
+import type { ReviewBehaviorState } from '../../../../shared/behavior-review/review-behavior-answer'
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../../shared/source-control-runtime-capabilities'
 import {
   haveSameTrees,

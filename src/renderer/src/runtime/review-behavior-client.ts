@@ -1,8 +1,9 @@
-import type {
-  BehaviorPassage,
-  BehaviorReviewState
-} from '../../../shared/behavior-review/behavior-review'
+import type { BehaviorPassage } from '../../../shared/behavior-review/behavior-review'
 import type { BehaviorReviewAsk } from '../../../shared/behavior-review/follow-behavior-review'
+import {
+  reviewBehaviorAnswer,
+  type ReviewBehaviorState
+} from '../../../shared/behavior-review/review-behavior-answer'
 import {
   SOURCE_EXCERPT_MAX_LINES,
   SourceExcerptSchema
@@ -12,7 +13,6 @@ import {
   GIT_REVIEW_SOURCE_METHOD,
   GitReviewBehaviorResultSchema,
   type GitReviewBehaviorParams,
-  type GitReviewBehaviorResult,
   type ReviewedVersions
 } from '../../../shared/rpc-contract/review-behavior-params'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
@@ -28,9 +28,6 @@ export type ShownReview = {
   versions: ReviewedVersions
   refs?: GitReviewBehaviorParams['refs']
 }
-
-export type ReviewBehaviorState = BehaviorReviewState &
-  Pick<GitReviewBehaviorResult, 'pinned' | 'moved'>
 
 /**
  * How the two versions on screen behave differently, or null when the answer is about another head.
@@ -49,13 +46,9 @@ export async function readReviewBehavior(
       { timeoutMs: READ_TIMEOUT_MS }
     )
   )
-  if (!reply.success) {
-    return { state: 'unavailable', reason: 'failed', pinned: null, moved: false }
-  }
-  const { pinned, moved, behavior } = reply.data
-  const { comparison } = versions
-  const head = comparison.mode === 'snapshots' ? null : comparison.head.toLowerCase()
-  return pinned && pinned.head.commit !== head ? null : { ...behavior, pinned, moved }
+  return reply.success
+    ? reviewBehaviorAnswer(versions, reply.data)
+    : { state: 'unavailable', reason: 'failed', pinned: null, moved: false }
 }
 
 /** Lines of a file in one of the two versions; null when the host can't show them. */
