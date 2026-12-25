@@ -329,6 +329,51 @@ describe('loops RPC handlers', () => {
     expect(create).toHaveBeenCalledWith(CREATE_PARAMS)
   })
 
+  it.each<[string, Partial<RpcContext>, string, string | null]>([
+    [
+      'refuses full access from a paired device',
+      { caller: { kind: 'paired-device', deviceId: 'd-1' } },
+      'full-access',
+      'Paired clients cannot launch an agent with Full access.'
+    ],
+    [
+      'refuses full access from a remote client that names no caller',
+      { clientKind: 'mobile' },
+      'full-access',
+      'Paired clients cannot launch an agent with Full access.'
+    ],
+    [
+      'lets a paired device choose less',
+      { caller: { kind: 'paired-device', deviceId: 'd-1' } },
+      'plan',
+      null
+    ],
+    ['lets this Mac choose full access', { caller: { kind: 'desktop' } }, 'full-access', null],
+    [
+      'refuses an unknown permission mode',
+      { caller: { kind: 'desktop' } },
+      'root',
+      'Unknown launch permission mode.'
+    ]
+  ])('%s on create', async (_rule, caller, mode, refusal) => {
+    const { service, ctx } = createHarness()
+    const create = vi.spyOn(service, 'create').mockResolvedValue(snapshotOf())
+    const params = {
+      ...CREATE_PARAMS,
+      launchOverrides: { model: 'opus', optionValues: { permissionMode: mode } }
+    }
+    const created = call(LOOPS_CHANNELS.create, params, { ...ctx, ...caller })
+    await (refusal ? expect(created).rejects.toThrow(refusal) : created)
+    expect(create).toHaveBeenCalledTimes(refusal ? 0 : 1)
+  })
+
+  it('offers no way to change the agent or its launch settings on edit', () => {
+    const edit = findMethod(LOOPS_CHANNELS.edit).params
+    const launchOverrides = { optionValues: { permissionMode: 'full-access' } }
+    expect(edit.safeParse({ loopId: 'a', patch: { launchOverrides } }).success).toBe(false)
+    expect(edit.safeParse({ loopId: 'a', patch: { agent: 'codex' } }).success).toBe(false)
+  })
+
   it('lists and gets snapshots', async () => {
     const { ctx } = createHarness()
 
