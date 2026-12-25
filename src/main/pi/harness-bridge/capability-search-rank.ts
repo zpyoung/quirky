@@ -8,11 +8,18 @@ const wordsOf = (text: string): string[] => [
   )
 ]
 
-/** The entries that share a word with `query`, best first. A match in the name counts double. */
+/**
+ * The entries that share a word with `query`, best first. A match in the name counts double, and a
+ * query that is just a name finds only that one.
+ */
 export function rankByWords<Entry extends { name: string; description: string }>(
   query: string,
   entries: readonly Entry[]
 ): Entry[] {
+  const exact = entries.filter(({ name }) => name === query.trim())
+  if (exact.length > 0) {
+    return exact
+  }
   const asked = wordsOf(query)
   // "issues" finds "issue", and the other way around.
   const hits = (text: string): number => {

@@ -2,12 +2,14 @@ import {
   defineHarnessModule,
   HarnessBridgeError,
   type HarnessModule,
+  type HarnessModuleMessages,
   type OfferedCapability,
   type ToolChoice,
   type ToolSelectionTask
 } from '@quirky/plugin-sdk/harness-bridge'
 
 type Bridge = Parameters<HarnessModule<'tool-selection'>['start']>[0]
+type Plan = HarnessModuleMessages['tool-selection']['requests']['plan']['result']
 
 const FINDER = 'quirky_find_tools'
 const COMMAND = 'quirky-tools'
@@ -29,6 +31,14 @@ const REFUSED = {
   failed: 'it could not answer'
 }
 
+const OFF = 'Tool selection is off, so every tool this chat started with is on.'
+const NOT_ALL_LISTED = 'Some tools couldn’t be listed right now.'
+
+const withoutPin = (choice: ToolChoice, name: string): ToolChoice => ({
+  ...choice,
+  pins: choice.pins.filter((pin) => pin !== name)
+})
+
 const failureCode = (error: unknown): string =>
   error instanceof HarnessBridgeError ? error.code : 'failed'
 
@@ -38,56 +48,95 @@ const textResult = (text: string, details?: unknown) => ({
 })
 
 class Selection {
-  /** Null until Quirky answers, and whenever it doesn't: then Pi's own tools are all there is. */
+  /** The newest choice, whether or not Quirky has planned for it. Null until Quirky answers, and
+   *  whenever it doesn't: then Pi's own tools are all there is. */
   private choice: ToolChoice | null = null
   private heldBack: string[] = []
   /** What this task needed after all. */
   private readonly broughtBack = new Set<string>()
   /** Every tool registered here, so another extension's is never taken for one of them. */
   private readonly own = new Map<string, OfferedCapability | null>()
+  /** What the model found, newest last. */
   private loaded: string[] = []
-  /** Whether Quirky has anything of its own to find. */
+  /** The capabilities Quirky last said the chat may use. */
+  private readonly usable = new Set<string>()
+  /** Whether Quirky has anything of its own to find, and whether everything it has was listed. */
   private findable = false
-  private asked = 0
+  private complete = true
+  /** Counts what a plan depends on, so one made for older facts is made again. */
+  private revision = 0
+  private planning: { stop: AbortController; done: Promise<void> } | null = null
 
   constructor(private readonly bridge: Bridge) {}
 
-  /** Asks Quirky what fits now, and applies the last answer only. */
-  async refresh(choice = this.choice): Promise<void> {
-    this.asked += 1
-    const { asked } = this
-    try {
-      const plan = await this.bridge.request(
-        'plan',
-        { choice, loaded: this.loaded, tools: this.activeTools() },
-        { timeoutMs: PLUGIN_TIMEOUT_MS }
-      )
-      if (asked !== this.asked) {
-        return
-      }
-      if (this.isForeign(FINDER)) {
-        this.release(`Tool selection is off: another extension has a tool called ${FINDER}`)
-        return
-      }
-      this.choice = plan.choice
-      this.heldBack = plan.holdBack.filter((name) => !this.broughtBack.has(name))
-      this.loaded = this.register(plan.capabilities).added
-      this.findable = plan.findable
-      this.apply()
-      this.showTask()
-    } catch (error) {
-      if (asked === this.asked) {
-        this.release(`Tool selection is off: Quirky didn’t answer (${failureCode(error)})`)
-      }
+  /** Asks Quirky what fits now. Everyone who asks while it plans waits for the newest answer. */
+  refresh(): Promise<void> {
+    this.revision += 1
+    return this.planned()
+  }
+
+  /** Resolves once the plan being made is in place, or a new one when none is. */
+  planned(): Promise<void> {
+    if (!this.planning) {
+      const stop = new AbortController()
+      this.planning = { stop, done: Promise.resolve().then(() => this.plan(stop.signal)) }
     }
+    return this.planning.done
+  }
+
+  private async plan(signal: AbortSignal): Promise<void> {
+    let revision
+    do {
+      revision = this.revision
+      const { choice, loaded } = this
+      try {
+        const answer = await this.bridge.request(
+          'plan',
+          { choice, loaded, tools: this.activeTools() },
+          { timeoutMs: PLUGIN_TIMEOUT_MS, signal }
+        )
+        if (revision === this.revision) {
+          this.accept(answer)
+        }
+      } catch (error) {
+        if (revision === this.revision) {
+          this.release(`Tool selection is off: Quirky didn’t answer (${failureCode(error)})`)
+        }
+      }
+    } while (!signal.aborted && revision !== this.revision)
+    if (!signal.aborted) {
+      this.planning = null
+    }
+  }
+
+  private accept(plan: Plan): void {
+    if (this.isForeign(FINDER)) {
+      this.release(`Tool selection is off: another extension has a tool called ${FINDER}`)
+      return
+    }
+    const { added } = this.register(plan.capabilities)
+    // A plugin that didn't answer hasn't taken anything back, and every call is checked again.
+    const stillUsable = plan.complete ? added : [...added, ...this.usable]
+    this.usable.clear()
+    stillUsable.forEach((name) => this.usable.add(name))
+    this.choice = plan.choice
+    this.heldBack = plan.holdBack.filter((name) => !this.broughtBack.has(name))
+    this.loaded = this.loaded.filter((name) => this.usable.has(name))
+    this.findable = plan.findable
+    this.complete = plan.complete
+    this.apply()
+    this.showTask()
   }
 
   /** Back to the tools Pi has without this module. */
   release(status: string | null): void {
-    this.asked += 1
+    this.revision += 1
+    this.planning?.stop.abort()
+    this.planning = null
     this.choice = null
     this.heldBack = []
     this.loaded = []
+    this.usable.clear()
     this.findable = false
     this.broughtBack.clear()
     if (this.own.has(FINDER)) {
@@ -96,20 +145,16 @@ class Selection {
     this.bridge.showStatus(status)
   }
 
-  refreshLoaded(): Promise<void> | undefined {
-    return this.loaded.length > 0 ? this.refresh() : undefined
-  }
-
   /** What `/quirky-tools` answers. */
   async command(args: string): Promise<string> {
-    if (!this.choice) {
+    const [action = '', name = ''] = args.trim().split(/\s+/)
+    if (!this.choice || !action) {
       await this.refresh()
     }
     const { choice } = this
     if (!choice) {
-      return 'Tool selection is off, so every tool this chat started with is on.'
+      return this.describe()
     }
-    const [action = '', name = ''] = args.trim().split(/\s+/)
     const task = TASKS.find((known) => known === action)
     if (task || action === 'all') {
       await this.choose({ ...choice, task: task ?? null })
@@ -120,7 +165,7 @@ class Selection {
       }
     } else if (action === 'unpin' && choice.pins.includes(name)) {
       this.loaded = this.loaded.filter((entry) => entry !== name)
-      await this.choose({ ...choice, pins: choice.pins.filter((pin) => pin !== name) })
+      await this.choose(withoutPin(choice, name))
     } else if (action) {
       return `Usage: ${USAGE}`
     }
@@ -132,8 +177,9 @@ class Selection {
       this.broughtBack.clear()
       this.loaded = []
     }
+    this.choice = choice
     this.bridge.report('chosen', choice)
-    await this.refresh(choice)
+    await this.refresh()
   }
 
   private async pin(choice: ToolChoice, name: string): Promise<string | null> {
@@ -147,29 +193,38 @@ class Selection {
       return `Only ${PIN_LIMIT} tools can be pinned.`
     }
     await this.choose({ ...choice, pins: [...choice.pins, name] })
-    if (this.choice && !this.bridge.tools.getActiveTools().includes(name)) {
-      await this.choose(choice)
-      return `${name} isn’t a tool this chat can use, so it wasn’t pinned.`
+    if (!this.choice || this.isActive(name)) {
+      return null
     }
-    return null
+    const { complete } = this
+    await this.choose(withoutPin(this.choice, name))
+    return complete
+      ? `${name} isn’t a tool this chat can use, so it wasn’t pinned.`
+      : `${name} wasn’t pinned. ${NOT_ALL_LISTED}`
   }
 
   private describe(): string {
     const { choice, heldBack, loaded } = this
     if (!choice) {
-      return 'Tool selection is off, so every tool this chat started with is on.'
+      return OFF
     }
     const lists = [
       ['Held back', heldBack],
       ['Added', loaded],
-      ['Pinned', choice.pins]
+      ['Pinned', choice.pins.filter((name) => this.isActive(name))],
+      ['Pinned, but this chat can’t use it now', choice.pins.filter((name) => !this.isActive(name))]
     ] as const
     return [
       `Tools for: ${choice.task ?? 'all'}.`,
       ...lists.flatMap(([label, names]) =>
         names.length > 0 ? [`${label}: ${names.join(', ')}.`] : []
-      )
+      ),
+      ...(this.complete ? [] : [NOT_ALL_LISTED])
     ].join(' ')
+  }
+
+  private isActive(name: string): boolean {
+    return this.bridge.tools.getActiveTools().includes(name)
   }
 
   private showTask(): void {
@@ -268,7 +323,9 @@ class Selection {
     const wanted = [
       ...active.filter((name) => !this.own.has(name)),
       ...(finderOn ? [FINDER] : []),
-      ...this.loaded
+      ...new Set(
+        [...(this.choice?.pins ?? []), ...this.loaded].filter((name) => this.usable.has(name))
+      )
     ]
     if (active.length !== wanted.length || wanted.some((name) => !active.includes(name))) {
       tools.setActiveTools(wanted)
@@ -278,7 +335,7 @@ class Selection {
   private async find(query: string, signal?: AbortSignal) {
     const { choice } = this
     if (!choice) {
-      throw new Error('Tool selection is off. Every tool this chat started with is listed.')
+      throw new Error(OFF)
     }
     let found
     try {
@@ -296,11 +353,17 @@ class Selection {
         { cause: error }
       )
     }
-    const { restore, capabilities, withheld, complete } = found
+    if (!this.choice) {
+      throw new Error(OFF)
+    }
+    const { restore, capabilities, withheld, others, complete } = found
     const { added, taken } = this.register(capabilities)
     restore.forEach((name) => this.broughtBack.add(name))
     this.heldBack = this.heldBack.filter((name) => !restore.includes(name))
+    added.forEach((name) => this.usable.add(name))
     this.loaded = [...new Set([...this.loaded, ...added])].slice(-LOADED_LIMIT)
+    // A plan being made now doesn't know of these yet.
+    this.revision += 1
     this.apply()
     this.showTask()
     const ready = [...restore, ...added]
@@ -308,10 +371,16 @@ class Selection {
       [
         ready.length > 0
           ? `You can use these from your next step: ${ready.join(', ')}.`
-          : 'No tool you can add matches.',
+          : 'Nothing was added.',
         ...withheld.map(({ name, reason }) => `Not added: ${name}, because ${WITHHELD[reason]}.`),
         ...taken.map((name) => `Not added: ${name}, because another extension has that name.`),
-        ...(complete ? [] : ['Some tools could not be listed right now.'])
+        ...(others.length > 0
+          ? [
+              'To add one of these, look for its exact name:',
+              ...others.map(({ name, description }) => `- ${name}: ${description}`)
+            ]
+          : []),
+        ...(complete ? [] : [NOT_ALL_LISTED])
       ].join('\n'),
       { restored: restore, added, taken, withheld }
     )
@@ -339,6 +408,7 @@ class Selection {
       return textResult(answer.text)
     }
     if (answer.reason !== 'failed') {
+      this.usable.delete(name)
       this.loaded = this.loaded.filter((entry) => entry !== name)
       await this.refresh()
     }
@@ -367,6 +437,7 @@ export const toolSelection = defineHarnessModule({
     bridge.onTurnedOff(() => selection.release(null))
     // Another branch of the chat brings back the tools that were on there.
     bridge.on('session_tree', () => selection.refresh())
-    bridge.on('agent_settled', () => void selection.refreshLoaded())
+    // A grant given or taken back since the last message counts from this one.
+    bridge.on('before_agent_start', () => selection.planned())
   }
 })

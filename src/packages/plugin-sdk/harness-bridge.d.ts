@@ -33,6 +33,7 @@ export type HarnessModuleMessages = {
           choice: ToolChoice
           holdBack: string[]
           capabilities: OfferedCapability[]
+          complete: boolean
           findable: boolean
         }
       }
@@ -42,6 +43,7 @@ export type HarnessModuleMessages = {
           restore: string[]
           capabilities: OfferedCapability[]
           withheld: { name: string; reason: 'makes-changes' | 'too-large' }[]
+          others: { name: string; description: string }[]
           complete: boolean
         }
       }
@@ -59,6 +61,7 @@ export type HarnessModuleMessages = {
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
 export type PiHookEvents = {
+  before_agent_start: object
   agent_start: object
   agent_settled: object
   session_tree: object

@@ -12,17 +12,30 @@ import { defineHostModule, hostEvent, hostRequest, type HostHarnessModule } from
 
 const { requests, events } = TOOL_SELECTION_CONTRACT
 
-/** The tools Pi-Bolt starts with. Anything else that is on is somebody's choice and stays on. */
+/** The tools Pi-Bolt starts with. Anything else that is on is somebody's choice and stays on.
+ *  `words` are what people ask for them with, without the ones that fit them all, such as "file". */
 const PI_TOOLS = [
-  { name: 'read', description: 'open and show the content of a file' },
-  { name: 'bash', description: 'run a shell terminal command: test, build, lint, git, install' },
+  { name: 'read', does: 'shows what is in a file', words: 'open show view content' },
+  {
+    name: 'bash',
+    does: 'runs any shell command: tests, builds, git, scripts, moving and deleting files',
+    words:
+      'run execute start launch shell terminal command script program process server ' +
+      'test build make compile lint check verify format install download fetch curl git commit ' +
+      'push branch diff log delete remove move copy rename folder directory python node npm'
+  },
   {
     name: 'edit',
-    description: 'change, modify, replace, fix or refactor text in an existing file'
+    does: 'changes text in an existing file',
+    words: 'change modify replace update fix refactor rename insert patch rewrite correct implement'
   },
-  { name: 'write', description: 'create, add or save a new file' },
-  { name: 'grep', description: 'search for text or a pattern in file contents' },
-  { name: 'find', description: 'search for files by name or path' }
+  { name: 'write', does: 'creates or overwrites a file', words: 'create add save new generate' },
+  {
+    name: 'grep',
+    does: 'searches what files contain',
+    words: 'search pattern regex match occurrence'
+  },
+  { name: 'find', does: 'finds files by name', words: 'search path locate glob list directory' }
 ] as const
 
 type PiTool = (typeof PI_TOOLS)[number]['name']
@@ -77,7 +90,8 @@ export const toolSelection: HostHarnessModule = defineHostModule(TOOL_SELECTION_
       return {
         choice,
         holdBack: toolsToHoldBack(choice, tools, kind),
-        capabilities: stillOffered ?? [],
+        capabilities: stillOffered?.capabilities ?? [],
+        complete: stillOffered?.complete ?? true,
         findable: findable ?? false
       }
     }),
@@ -85,10 +99,25 @@ export const toolSelection: HostHarnessModule = defineHostModule(TOOL_SELECTION_
       requests.find,
       async ({ query, task, heldBack }, { capabilities, signal }) => {
         const held = PI_TOOLS.filter(({ name }) => heldBack.includes(name))
-        const found = await capabilities?.find(query, task, signal)
+        const restore = rankByWords(
+          query,
+          held.map(({ name, words }) => ({ name, description: words }))
+        ).map(({ name }) => name)
+        const found = (await capabilities?.find(query, task, signal)) ?? {
+          capabilities: [],
+          withheld: [],
+          others: [],
+          complete: true
+        }
         return {
-          restore: rankByWords(query, held).map(({ name }) => name),
-          ...(found ?? { capabilities: [], withheld: [], complete: true })
+          ...found,
+          restore,
+          others: [
+            ...held
+              .filter(({ name }) => !restore.includes(name))
+              .map(({ name, does }) => ({ name, description: does })),
+            ...(restore.length > 0 ? [] : found.others)
+          ]
         }
       }
     ),

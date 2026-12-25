@@ -12,6 +12,8 @@ export const TOOL_SELECTION_LIMITS = {
   activeTools: 256,
   /** Capabilities one answer may bring. */
   found: 5,
+  /** Tools one answer names when nothing matched. */
+  others: 10,
   /** Leaves an answer well inside one message of the bridge. */
   answerBytes: 40 * 1024
 } as const
@@ -36,6 +38,9 @@ const offeredCapabilitySchema = z.object({
   inputSchema: z.record(z.string(), z.unknown())
 })
 
+/** Not added, but there to be asked for by name. */
+const otherTool = z.object({ name: piToolName, description: z.string().max(200) })
+
 const withheldCapability = z.object({
   name: offeredName,
   reason: z.enum(['makes-changes', 'too-large'])
@@ -56,7 +61,7 @@ export const TOOL_SELECTION_CONTRACT = {
   name: 'Tool selection',
   // It reads for the agent, but it changes what the model is sent.
   access: 'write',
-  needs: ['tool-selection', 'turn-settlement'],
+  needs: ['tool-selection', 'turn-context'],
   requests: {
     plan: {
       params: z.object({
@@ -72,6 +77,8 @@ export const TOOL_SELECTION_CONTRACT = {
         holdBack: z.array(piToolName),
         /** The pinned and loaded capabilities this chat may still read. */
         capabilities: z.array(offeredCapabilitySchema),
+        /** False when a source did not answer, so one missing above may still be granted. */
+        complete: z.boolean(),
         /** Whether looking for more could find anything. */
         findable: z.boolean()
       })
@@ -86,6 +93,8 @@ export const TOOL_SELECTION_CONTRACT = {
         restore: z.array(piToolName),
         capabilities: z.array(offeredCapabilitySchema),
         withheld: z.array(withheldCapability),
+        /** What is still held back, and what else there is when nothing matched. */
+        others: z.array(otherTool),
         /** False when a source of capabilities did not answer, so an empty result proves nothing. */
         complete: z.boolean()
       })
@@ -107,5 +116,6 @@ export const TOOL_SELECTION_CONTRACT = {
 export type ToolSelectionTask = z.infer<typeof task>
 export type ToolChoice = z.infer<typeof toolChoiceSchema>
 export type OfferedCapability = z.infer<typeof offeredCapabilitySchema>
+export type OtherTool = z.infer<typeof otherTool>
 export type WithheldCapability = z.infer<typeof withheldCapability>
 export type InvokeAnswer = z.infer<typeof invokeAnswerSchema>

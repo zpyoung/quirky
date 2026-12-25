@@ -7,6 +7,7 @@ import {
   TOOL_SELECTION_LIMITS,
   type InvokeAnswer,
   type OfferedCapability,
+  type OtherTool,
   type ToolSelectionTask,
   type WithheldCapability
 } from '../../../shared/harness-bridge/tool-selection-contract'
@@ -15,6 +16,7 @@ import { rankByWords } from './capability-search-rank'
 
 const CAPABILITY_BYTES = 8 * 1024
 const NAME_LENGTH = 64
+const SHORT_DESCRIPTION = 160
 
 /** The chat that asks, as the host knows it; the extension has no say in it. */
 export type HarnessChat = {
@@ -66,6 +68,8 @@ type Named = OfferedCapability & Pick<GrantedCapability, 'access'>
 type Found = {
   capabilities: OfferedCapability[]
   withheld: WithheldCapability[]
+  /** Reads to ask for by name, when the words matched nothing. */
+  others: OtherTool[]
   complete: boolean
 }
 
@@ -99,7 +103,10 @@ function named(entries: readonly (GrantedCapability & { source: string })[]): Na
 }
 
 /** What fits into one answer; the rest is named rather than dropped silently. */
-function offered(entries: readonly Named[], limit: number): Omit<Found, 'complete'> {
+function offered(
+  entries: readonly Named[],
+  limit: number
+): Pick<Found, 'capabilities' | 'withheld'> {
   const capabilities: OfferedCapability[] = []
   const withheld: WithheldCapability[] = []
   let left: number = TOOL_SELECTION_LIMITS.answerBytes
@@ -140,20 +147,29 @@ export class ChatCapabilities {
 
   async find(query: string, task: ToolSelectionTask | null, signal: AbortSignal): Promise<Found> {
     const { entries, complete } = await this.list({ query, task }, signal)
-    return { ...offered(rankByWords(query, entries), TOOL_SELECTION_LIMITS.found), complete }
+    const matches = rankByWords(query, entries)
+    const others = matches.length > 0 ? [] : entries.filter(({ access }) => access === 'read')
+    return {
+      ...offered(matches, TOOL_SELECTION_LIMITS.found),
+      others: others.slice(0, TOOL_SELECTION_LIMITS.others).map(({ name, description }) => ({
+        name,
+        description: description.slice(0, SHORT_DESCRIPTION)
+      })),
+      complete
+    }
   }
 
-  /** The ones of `names` that may still be read. */
+  /** The ones of `names` that may still be read. One left out proves nothing unless `complete`. */
   async stillOffered(
     names: ReadonlySet<string>,
     signal: AbortSignal
-  ): Promise<OfferedCapability[]> {
+  ): Promise<Pick<Found, 'capabilities' | 'complete'>> {
     if (names.size === 0) {
-      return []
+      return { capabilities: [], complete: true }
     }
-    const { entries } = await this.list({ query: null, task: null }, signal)
+    const { entries, complete } = await this.list({ query: null, task: null }, signal)
     const wanted = entries.filter(({ name }) => names.has(name))
-    return offered(wanted, names.size).capabilities
+    return { capabilities: offered(wanted, names.size).capabilities, complete }
   }
 
   async read(

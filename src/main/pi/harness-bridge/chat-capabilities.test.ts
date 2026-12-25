@@ -89,6 +89,36 @@ describe('granted capabilities', () => {
   })
 })
 
+describe('a query that names a tool', () => {
+  const entries = [
+    capability({ id: 'show', name: 'show', description: 'Show one issue' }),
+    capability({ id: 'list', name: 'list', description: 'List every issue' }),
+    capability({ id: 'close', name: 'close', description: 'Close it', access: 'write' })
+  ]
+
+  it('finds only that one', async () => {
+    const { capabilities } = await open({ plugins: source(entries) }).find(
+      'quirky__issues__list',
+      null,
+      signal
+    )
+    expect(capabilities.map(({ id }) => id)).toEqual(['plugin:list'])
+  })
+
+  it('can follow one that matched nothing, which names the reads there are', async () => {
+    const found = await open({ plugins: source(entries) }).find('release', null, signal)
+    expect(found).toEqual({
+      capabilities: [],
+      withheld: [],
+      others: [
+        { name: 'quirky__issues__show', description: 'Show one issue' },
+        { name: 'quirky__issues__list', description: 'List every issue' }
+      ],
+      complete: true
+    })
+  })
+})
+
 describe('the optional resource catalog', () => {
   const guide = {
     id: 'guide-1',
@@ -158,6 +188,7 @@ describe('the optional resource catalog', () => {
     expect(await chat.find('release', null, signal)).toEqual({
       capabilities: [],
       withheld: [],
+      others: [],
       complete: true
     })
     await expect(chat.read('resource:guide-1', {}, signal)).resolves.toEqual({

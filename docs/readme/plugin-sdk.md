@@ -531,7 +531,8 @@ Otherwise it only asks what became of it.
 `tool-selection` offers a chat the tools of other plugins. A tool is offered when its plugin is on and
 granted to the chat's project or folder, and the plugin's manifest lists it in both `avatarActions`
 and `avatarReadActions`. Quirky takes the project from the chat, never from the extension, and
-checks all of it again on every call. A tool that isn't a declared read is named but never offered.
+checks all of it again on every call. The extension asks what is granted before each message, so a
+change counts from the next one. A tool that isn't a declared read is named but never offered.
 
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,

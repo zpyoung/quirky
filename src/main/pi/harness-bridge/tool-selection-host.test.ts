@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { toolsToHoldBack } from './tool-selection-host'
+import { ChatCapabilities, type HarnessCapabilitySource } from './chat-capabilities'
+import { toolSelection, toolsToHoldBack } from './tool-selection-host'
 
 const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 const tools = (names: readonly string[], owner: 'pi' | 'extension' = 'pi') =>
@@ -31,4 +32,76 @@ it('keeps the shell where it is the only way to search', () => {
     'edit',
     'write'
   ])
+})
+
+const PLUGIN_READ = {
+  id: 'show',
+  group: 'issues',
+  name: 'show',
+  description: 'Show one issue',
+  inputSchema: { type: 'object' },
+  access: 'read'
+} as const
+
+function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySource['list']) {
+  const plugins: HarnessCapabilitySource = {
+    findable: async () => true,
+    list,
+    read: async () => ({ kind: 'refused', reason: 'not-granted' })
+  }
+  const chat = { host: 'local', workspace: 'folder:notes', session: 'chat-1' }
+  return toolSelection.requests[name]?.(params, {
+    turnId: null,
+    signal: new AbortController().signal,
+    capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
+    reported: () => [],
+    command: () => {}
+  })
+}
+const find = (query: string) =>
+  ask('find', { query, task: 'explore', heldBack: ['bash', 'edit', 'write'] }, async () => ({
+    capabilities: [PLUGIN_READ],
+    complete: true
+  }))
+
+it.each([
+  ['delete a file', ['bash']],
+  ['compile the project', ['bash']],
+  ['rename a function', ['bash', 'edit']],
+  ['write', ['write']]
+])('brings back what fits %j and names the rest that is held back', async (query, restore) => {
+  const rest = ['bash', 'edit', 'write'].filter((name) => !restore.includes(name))
+  await expect(find(query)).resolves.toMatchObject({
+    restore,
+    others: rest.map((name) => ({ name }))
+  })
+})
+
+it('names everything there is when no word fits', async () => {
+  await expect(find('reproduce the crash')).resolves.toMatchObject({
+    restore: [],
+    capabilities: [],
+    others: [
+      { name: 'bash' },
+      { name: 'edit' },
+      { name: 'write' },
+      { name: 'quirky__issues__show', description: 'Show one issue' }
+    ]
+  })
+})
+
+it('says when a pinned tool is missing because its plugin did not answer', async () => {
+  const choice = { task: null, pins: ['quirky__issues__show'] }
+  const plan = (list: HarnessCapabilitySource['list']) =>
+    ask('plan', { choice, loaded: [], tools: [] }, list)
+
+  await expect(
+    plan(async () => {
+      throw new Error('the worker did not start')
+    })
+  ).resolves.toMatchObject({ capabilities: [], complete: false })
+  await expect(plan(async () => ({ capabilities: [], complete: true }))).resolves.toMatchObject({
+    capabilities: [],
+    complete: true
+  })
 })
