@@ -12,9 +12,12 @@ An agent gets the same steps, plus every component and what its host supports, f
 Start from a shipped example. `--example` prints a spec, needs no running Quirky, and works in any shell:
 
 ```sh
-quirky view guide --example choice > view.json
-quirky view open --spec @view.json --json
+quirky view guide --example choice > "$QUIRKY_CHAT_SCRATCH_DIR/view.json"
+quirky view open --spec "@$QUIRKY_CHAT_SCRATCH_DIR/view.json" --json
 ```
+
+`QUIRKY_CHAT_SCRATCH_DIR` is the chat's own folder, set while **Settings > Chat > Inline visuals** is on.
+Without it, use a temporary folder, so these files don't end up in the project.
 
 | Example                | What it shows                                                       |
 | ---------------------- | ------------------------------------------------------------------- |
@@ -99,14 +102,16 @@ quirky view patch --id <viewId> --expected-version 1 --patch @patch.json --json
 A patch applies whole or not at all, and the patched card must still be valid. `--expected-version`
 is required for a card with an `interaction`.
 
-| Result                            | What to do                                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `stale-version`                   | Nothing changed. Run `quirky view get`, look at the card again, then decide whether to retry.                 |
-| `answered` or `closed`            | The card is final. Open a new one for a new question.                                                         |
-| `agent_session_operation_unknown` | The reply was lost. Run the same command again with `--operation-id <id>` from the error. It can't run twice. |
-| `invalid_spec` or `invalid_patch` | Fix the paths the error names. Nothing changed.                                                               |
+| Result                                            | What to do                                                                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `stale-version`                                   | Nothing changed. Run `quirky view get`, look at the card again, then decide whether to retry.                 |
+| `answered` or `closed`                            | The card is final. Open a new one for a new question.                                                         |
+| `agent_session_operation_unknown`                 | The reply was lost. Run the same command again with `--operation-id <id>` from the error. It can't run twice. |
+| `version-required`                                | The card asks a question and you left out `--expected-version`. Nothing changed.                              |
+| `invalid_spec`, `invalid-spec` or `invalid_patch` | Fix what the error names. Nothing changed.                                                                    |
 
-`quirky view close` ends a card that no longer applies. A read-only card can't become a question later.
+`quirky view close --id <viewId> --expected-version 2` ends a card that no longer applies. A read-only
+card can't become a question later.
 
 ## Read the answer
 
@@ -186,8 +191,10 @@ It takes effect at once, needs no restart, and changes no history:
 - Cards still open, and answered cards still show their answer. New answers are refused, and nothing is
   sent to the agent.
 - `quirky view open` returns `nextSteps`, so agents ask in their message. People reply there.
-- A chat that was already open can keep its buttons until it's reopened. Using one says the host isn't
-  taking answers.
+- A chat that was already open can keep its buttons until it's reopened. Using one says the answer wasn't
+  sent.
+- Only this host's own chats are affected. A phone that reaches another host through this desktop can still
+  answer there.
 - HTML pages and read-only views aren't affected.
 
 Set it to `true` to turn answers back on. Cards nobody answered can then be answered again. A host
@@ -208,17 +215,17 @@ The checks behind this run in CI. A pass is recorded with its run in
 [`config/ui-scoreboard.json`](../../config/ui-scoreboard.json); a row here says what is tested, not that
 the current commit passed.
 
-| What                                                         | Test                                                                                   |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| These examples, in a folder, a worktree and on a paired host | `tests/e2e/chat-view-publishing-cli.unit.test.ts`                                      |
-| Claude and Codex, restart, HTML pages, turning answers off   | `tests/e2e/chat-view-producer-guide.spec.ts`                                           |
-| A headless host with phones, a folder and a worktree         | `tests/e2e/headless-phone-decision-card.spec.ts`                                       |
-| A paired desktop and a paired browser                        | `tests/e2e/paired-decision-card.spec.ts`, `tests/e2e/paired-web-decision-card.spec.ts` |
-| Revisions, two devices at once, an older phone               | `tests/e2e/native-chat-decision-card.spec.ts`                                          |
-| Keyboard, themes, a form across a restart                    | `tests/e2e/native-chat-decision-form.spec.ts`                                          |
-| A plugin's chat view and the built-in one                    | `tests/e2e/plugin-chat-view.spec.ts`                                                   |
-| A released build on either side                              | `tests/e2e/cross-version-wire/cross-version-agent-session-views.unit.test.ts`          |
-| A card from a saved address, and its fallback                | `src/main/plugins/live-resource-card.test.ts`                                          |
+| What                                                                       | Test                                                                                   |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| These examples, in a folder and a worktree, as a paired machine reads them | `tests/e2e/chat-view-publishing-cli.unit.test.ts`                                      |
+| Claude and Codex, restart, HTML pages, turning answers off                 | `tests/e2e/chat-view-producer-guide.spec.ts`                                           |
+| A headless host with phones, a folder and a worktree                       | `tests/e2e/headless-phone-decision-card.spec.ts`                                       |
+| A paired desktop and a paired browser                                      | `tests/e2e/paired-decision-card.spec.ts`, `tests/e2e/paired-web-decision-card.spec.ts` |
+| Revisions, two devices at once, an older phone                             | `tests/e2e/native-chat-decision-card.spec.ts`                                          |
+| Keyboard, themes, a form across a restart                                  | `tests/e2e/native-chat-decision-form.spec.ts`                                          |
+| A plugin's chat view and the built-in one                                  | `tests/e2e/plugin-chat-view.spec.ts`                                                   |
+| A released build on either side                                            | `tests/e2e/cross-version-wire/cross-version-agent-session-views.unit.test.ts`          |
+| A card from a saved address, and its fallback                              | `src/main/plugins/live-resource-card.test.ts`                                          |
 
 Other agents that run as chats use the same command and the same history, but no test here drives a card
 from them.

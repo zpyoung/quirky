@@ -270,6 +270,10 @@ describe('quirky view CLI handlers', () => {
       expect(printed.support).toBe(support)
       expect(printed.guide).toContain(words)
       expect(printed.guide).toContain('never approves a tool')
+      // a decision can't be closed without the version, and an older host refuses the flag
+      expect(printed.guide.includes('view close --id <viewId> --expected-version')).toBe(
+        support !== 'none'
+      )
     })
   })
 

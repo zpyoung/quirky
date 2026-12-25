@@ -371,14 +371,22 @@ describe('one answer from every surface', () => {
     ).toBeNull()
   })
 
-  it('says why the chat refused an answer and takes another', async () => {
+  it.each([
+    ['the queue is full', 'session-refused', 'The queue is full.', 'The queue is full.'],
+    [
+      'the host had stopped taking answers from cards',
+      'unsupported',
+      undefined,
+      "The host can't take an answer from this card, so yours wasn't sent. Reply in a message."
+    ]
+  ] as const)('says that %s and takes another answer', async (_why, reason, message, words) => {
     const user = userEvent.setup()
     const { asks, surface } = chat()
     render(<Surfaces item={decision(ACTION)} surface={surface} panel={false} />)
     await user.click(press('Keep it'))
-    await settle(asks[0], { ok: false, reason: 'session-refused', message: 'The queue is full.' })
+    await settle(asks[0], { ok: false, reason, ...(message ? { message } : {}) })
 
-    expect(screen.getByRole('status')).toHaveTextContent('The queue is full.')
+    expect(screen.getByRole('status')).toHaveTextContent(words)
     await user.click(press('Keep it'))
     expect(asks).toHaveLength(2)
   })

@@ -129,11 +129,13 @@ export function relayedAgentSessionHostSupport(
   desktopCapabilities: readonly string[] = []
 ): StructuredAgentSessionHostSupport {
   const desktop = structuredAgentSessionHostSupport(desktopCapabilities)
+  // Every build with views relays an answer; `view-replies` is only whether its own chats take one.
+  const relaysAnswers = viewInteractionSupport(desktopCapabilities) !== 'none'
   return {
     ...support,
     ...(phoneConversationControl && desktop.phoneConversationControl
       ? { phoneConversationControl }
       : {}),
-    ...(viewReplies && desktop.viewReplies ? { viewReplies } : {})
+    ...(viewReplies && relaysAnswers ? { viewReplies } : {})
   }
 }

@@ -125,8 +125,14 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(relayedAgentSessionHostSupport(server, [])).toEqual(
       structuredAgentSessionHostSupport([AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY])
     )
-    expect(relayedAgentSessionHostSupport(server, answers)).toEqual(
-      structuredAgentSessionHostSupport([...answers, AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY])
-    )
+    // the desktop stopped answers to its own chats, which says nothing of the server's
+    for (const desktop of [answers, [AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY]]) {
+      expect(relayedAgentSessionHostSupport(server, desktop)).toEqual(
+        structuredAgentSessionHostSupport([
+          ...answers,
+          AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+        ])
+      )
+    }
   })
 })

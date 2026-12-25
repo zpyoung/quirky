@@ -115,6 +115,9 @@ export const VIEW_COMMAND_SPECS: CommandSpec[] = [
       'quirky view close --id <viewId> [--expected-version <n>] [--operation-id <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, ...REVISION_FLAGS],
     notes: [SESSION_NOTE, VERSION_NOTE, RETRY_NOTE],
-    examples: ['quirky view close --id <viewId>']
+    examples: [
+      'quirky view close --id <viewId>',
+      'quirky view close --id <viewId> --expected-version 2'
+    ]
   }
 ]

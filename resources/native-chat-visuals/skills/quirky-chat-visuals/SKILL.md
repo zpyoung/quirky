@@ -43,13 +43,15 @@ After the file exists, put this on its own line in your reply, outside any code 
 command fails, use a page or plain text instead. Start from one of its examples:
 
 ```sh
-quirky view guide --example comparison > view.json   # also: choice, form, resource
-quirky view open --spec @view.json --json
+# also: choice, form, resource, resource-unavailable
+quirky view guide --example comparison > "$QUIRKY_CHAT_SCRATCH_DIR/view.json"
+quirky view open --spec "@$QUIRKY_CHAT_SCRATCH_DIR/view.json" --json
 ```
 
 - Keep `viewId` and `version` from the result. To change the view, pass the version you read:
   `quirky view patch --id <viewId> --expected-version <version> --patch @patch.json`. After a
-  `stale-version` error, run `quirky view get` and look again before you retry.
+  `stale-version` error, run `quirky view get` and look again before you retry. To end a
+  view that no longer applies: `quirky view close --id <viewId> --expected-version <version>`.
 - Always write the gist, and any question with its options, in your message too. A user on an older
   app sees a read-only card or none. If the result has `nextSteps`, the card can't be answered there.
 - After asking, end your turn. The answer arrives as an ordinary user message that starts with

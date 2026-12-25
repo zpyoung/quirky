@@ -32,9 +32,9 @@ export type ViewAnswerPhase =
       notSent: boolean
     }
 
-/** Refusals that no other answer to the same version could get past. */
+/** Refusals that no other answer to the same version could get past. A host can start taking
+ *  answers again, so `unsupported` is not one. */
 const FINAL_REFUSALS: ReadonlySet<ViewReplyRefusalReason> = new Set([
-  'unsupported',
   'not-found',
   'not-interactive',
   'spec-unavailable',
