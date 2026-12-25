@@ -1,6 +1,7 @@
 // `quirky mcp connect <id>`: what an agent's MCP config runs for a host server with saved values.
 // It asks this host's running Quirky for the server as this session gets it and bridges the
 // agent's stdio to it. Stdout carries only the MCP protocol; a failure is one line on stderr.
+import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
 import { readQuirkyCliVersion } from '../cli-version'
@@ -76,15 +77,65 @@ function isRequest(message: JSONRPCMessage): message is JSONRPCMessage & {
   return 'method' in message && 'id' in message
 }
 
+type HttpConnection = Extract<McpServerConnection, { url: string }>
+
+/**
+ * A fetch that asks the host for the server again when its sign-in is refused: the host renews an
+ * expired access token, while the agent keeps one bridge for its whole session.
+ */
+function fetchWithRenewedSignIn(
+  connection: HttpConnection,
+  reconnect: () => Promise<McpServerConnection>
+): FetchLike {
+  let authorization = new Headers(connection.headers).get('authorization')
+  let renewal: Promise<string | null> | null = null
+  const readAuthorization = async (): Promise<string | null> => {
+    try {
+      const next = await reconnect()
+      return next.on && 'url' in next && next.url === connection.url
+        ? new Headers(next.headers).get('authorization')
+        : null
+    } catch {
+      return null
+    }
+  }
+  const send = (url: string | URL, init?: RequestInit): Promise<Response> => {
+    const headers = new Headers(init?.headers)
+    if (authorization !== null) {
+      headers.set('authorization', authorization)
+    }
+    return fetch(url, { ...init, headers })
+  }
+  return async (url, init) => {
+    const sent = authorization
+    const response = await send(url, init)
+    if (response.status !== 401) {
+      return response
+    }
+    renewal ??= readAuthorization().finally(() => {
+      renewal = null
+    })
+    const renewed = await renewal
+    if (renewed === null || renewed === sent) {
+      return response
+    }
+    authorization = renewed
+    await response.body?.cancel()
+    return send(url, init)
+  }
+}
+
 async function bridgeHttp(
-  connection: Extract<McpServerConnection, { url: string }>
+  connection: HttpConnection,
+  reconnect: () => Promise<McpServerConnection>
 ): Promise<void> {
   const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
   const { StreamableHTTPClientTransport } =
     await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
   const stdio = new StdioServerTransport()
   const http = new StreamableHTTPClientTransport(new URL(connection.url), {
-    requestInit: { headers: connection.headers, redirect: 'error' }
+    requestInit: { headers: connection.headers, redirect: 'error' },
+    fetch: fetchWithRenewedSignIn(connection, reconnect)
   })
   const ended = stdinEnded()
   http.onmessage = (message) => {
@@ -142,7 +193,7 @@ export async function runMcpConnect(client: RuntimeClient, request: ConnectReque
       return
     }
     try {
-      await bridgeHttp(connection)
+      await bridgeHttp(connection, () => readConnection(client, request))
     } catch {
       throw new Error(HTTP_FAILURE)
     }
