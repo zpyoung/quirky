@@ -290,6 +290,19 @@ it('calls a requirement partly met while one workspace fails its check', async (
       { member: { key: 'web' }, result: 'passed', commit: A }
     ]
   })
+
+  // once it has left the workstream, its failure is history and the rest decides.
+  f.ws.removeMember('ws_1', 'service')
+  await f.review(runId)
+  expect((await f.advance(runId, 'review')).outcome).toBe('passed')
+  const { records } = recheckPage(f.read(runId), [], undefined)
+  expect(records.find(({ record }) => record === 'requirement')).toMatchObject({
+    state: 'met',
+    proofs: [{ member: { key: 'web' }, result: 'passed', commit: A }]
+  })
+  expect(records.filter(({ record }) => record === 'finding')).toMatchObject([
+    { event: 'opened', member: { key: 'service' }, commit: B }
+  ])
   f.db.close()
 })
 

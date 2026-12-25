@@ -6,6 +6,7 @@ import type {
 import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { NOT_READ } from '../engine/stage-progress-input'
+import { standingCheckResults } from '../history/stage-completion'
 import { checkKey, coveredCriteria } from './stage-records'
 
 const MAX_PROOFS = 64
@@ -23,38 +24,25 @@ function checkedMembers({ gateResults }: StageRunState): Checked[] {
   ]
 }
 
-/** The result that speaks for the workspace now: a reused one stands until its check runs again. */
-function currentResult(state: StageRunState, { memberKey, hostId }: Checked): number {
-  const judged = state.applicability?.[memberKey]?.result
-  if (judged !== undefined && state.gateResults[judged]?.hostId === hostId) {
-    return judged
-  }
-  const latest = state.gateResults.findLastIndex(
-    (result) => result.memberKey === memberKey && result.hostId === hostId
-  )
-  const last = state.rechecks?.findLast(
-    (recheck) => recheck.memberKey === memberKey && recheck.hostId === hostId
-  )
-  return last?.outcome === 'reused' &&
-    last.result !== undefined &&
-    state.gateResults[latest]!.at <= last.startedAt
-    ? last.result
-    : latest
+/** What delivery status counts as each workspace's result now, with its place in `gateResults`. */
+function standingResults(state: StageRunState) {
+  return standingCheckResults({
+    ...state,
+    gateResults: state.gateResults.map((result, place) => ({ ...result, place }))
+  })
 }
 
 function proofOf(
   run: PipelineRunRecord,
   stage: PipelineStage,
   state: StageRunState,
-  checked: Checked
+  result: ReturnType<typeof standingResults>[number]
 ): RequirementProof {
-  const index = currentResult(state, checked)
-  const result = state.gateResults[index]!
-  const { applicability = null, reasons = [] } = state.applicability?.[checked.memberKey] ?? {}
+  const { applicability = null, reasons = [] } = state.applicability?.[result.memberKey] ?? {}
   const isCurrent = applicability === null || applicability === 'not-certifying'
   return {
     stageId: stage.id,
-    member: { key: checked.memberKey, host: checked.hostId },
+    member: { key: result.memberKey, host: result.hostId },
     result:
       applicability === 'applies'
         ? 'passed'
@@ -64,7 +52,7 @@ function proofOf(
     applicability,
     reasons: reasons.slice(0, 32),
     commit: result.inputFingerprint,
-    checkKey: checkKey(run.runId, stage.id, index)
+    checkKey: checkKey(run.runId, stage.id, result.place)
   }
 }
 
@@ -90,9 +78,7 @@ export function requirementRecords(run: PipelineRunRecord): RequirementRecord[] 
     )
     const proofs = stages.flatMap((stage) => {
       const state = run.stages[stage.id]
-      return state
-        ? checkedMembers(state).map((checked) => proofOf(run, stage, state, checked))
-        : []
+      return state ? standingResults(state).map((result) => proofOf(run, stage, state, result)) : []
     })
     const isUnchecked = stages.some(({ id: stageId }) =>
       proofs.every((proof) => proof.stageId !== stageId)
