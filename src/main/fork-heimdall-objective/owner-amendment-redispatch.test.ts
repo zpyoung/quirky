@@ -5,6 +5,7 @@ import type { Intervention } from '../../shared/fork-heimdall/owner/intervention
 import type { PlannerRepairReport } from '../../shared/fork-heimdall-objective/plan-repair-schema'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
+import { workerReleaseConfirmed } from '../fork-heimdall/runner-worker-release'
 import { createDependencyWaitHost } from './dependency-wait-test-host'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
 import { createRequirementTrackingHost, planTask } from './requirement-tracking-test-host'
@@ -129,6 +130,23 @@ describe('tasks an owner amends', () => {
     expect(await host.finish('a', { filesModified: ['src/a.ts'] })).toBeNull()
     await host.run()
     expect(nodeStates(host)).toEqual(['succeeded', 'dispatched'])
+  })
+
+  it('lets go of the session that ran the old text once its lane continues from another', async () => {
+    const host = await startedHost('folder', {
+      plan: [planTask('a'), planTask('b', { deps: ['a'] })],
+      contract: { lanesEnabled: true }
+    })
+    await host.finish('a', { files: { 'src/a.ts': 'first\n' } })
+    await host.tick()
+    await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A]))
+    await host.run()
+    const [first, second] = host.dispatchesOf('a').map(({ dispatchId }) => dispatchId)
+    await host.finish('a', { files: { 'src/a.ts': 'second\n' } })
+    await host.tick()
+
+    expect(workerReleaseConfirmed(host.ledger(), first)).toBe(true)
+    expect(workerReleaseConfirmed(host.ledger(), second)).toBe(false)
   })
 
   it('refuses a patch that brings back a digest the plan already had', async () => {
