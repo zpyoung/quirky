@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ElectronApplication, FrameLocator, Locator, Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
 import {
   SYSTEM_EXPLORER,
   type SystemExplorerPlace
@@ -89,6 +90,15 @@ export async function build(frame: FrameLocator) {
   await settled(frame)
 }
 
+/** The ID of the workspace whose files are explored. */
+export async function chosenWorkspace(frame: FrameLocator): Promise<string> {
+  const [workspaceId] = z
+    .tuple([z.string()])
+    .rest(z.unknown())
+    .parse(JSON.parse(await frame.locator('#index').inputValue()))
+  return workspaceId
+}
+
 export async function capture(page: Page, frame: FrameLocator, name: string) {
   const cdp = await page.context().newCDPSession(page)
   try {
@@ -129,7 +139,7 @@ export const itemsOf = (frame: FrameLocator) =>
     }))
   )
 
-type PhoneRequest = (method: string, params: unknown) => Promise<unknown>
+export type PhoneRequest = (method: string, params: unknown) => Promise<unknown>
 
 /** A phone with one socket, as the app holds one. */
 export async function openPhone(

@@ -3,9 +3,7 @@
  * agent and a person link them to. The desktop part needs only a keyboard, and a phone does the same.
  */
 
-import { readFile } from 'node:fs/promises'
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
-import { z } from 'zod'
 import {
   NOTES_FILE,
   UNDO_FILE,
@@ -14,6 +12,14 @@ import {
 import type {} from '../../src/preload/api-types'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import { gitIn, openRepo } from './helpers/branch-review'
+import {
+  buttonOf,
+  NEXT_LOOK,
+  read,
+  requirements,
+  rowOf,
+  showOnly
+} from './helpers/explorer-requirements'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pluginToolCaller } from './helpers/plugin-tool-call'
@@ -22,6 +28,7 @@ import { createRestartSession } from './helpers/quirky-restart'
 import {
   build,
   capture,
+  chosenWorkspace,
   expectKeyboardOn,
   expectNoSidewaysScroll,
   explorerFrame,
@@ -38,85 +45,8 @@ import {
   settled
 } from './helpers/system-explorer-panel'
 import { createTurnChangesRepo } from './helpers/turn-changes-repo'
+import { approveUndoTurn, scenariosForAgent } from './helpers/undo-turn-objective'
 import { worktreeRow } from './worktree-row-locators'
-
-const SPEC = 'plugins/code-intelligence/src/fixtures/undo-turn/scenarios.md'
-/** The panel looks again every 15 seconds, or once a minute in a hidden window. */
-const NEXT_LOOK = { timeout: 90_000 }
-
-const traced = z.object({
-  approvalRevision: z.number(),
-  generation: z.object({ id: z.string() }),
-  obligations: z.array(z.object({ requirementId: z.string(), scenarioId: z.string().nullable() }))
-})
-
-const requirements = (frame: FrameLocator) =>
-  frame.getByRole('region', { name: 'Requirements', exact: true })
-const rowOf = (frame: FrameLocator, scenario: string) =>
-  requirements(frame).locator('.row').filter({ hasText: scenario })
-const showOnly = (frame: FrameLocator, filter: 'attention' | 'all' | 'step') =>
-  requirements(frame).locator('.filter').selectOption(filter)
-const buttonOf = (frame: FrameLocator, name: string | RegExp) =>
-  requirements(frame).getByRole('button', { name, exact: true })
-const read = (frame: FrameLocator) =>
-  expect(requirements(frame)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-
-/** Has Heimdall ask for the scenarios of Undo Turn, and approves them as their owner. */
-async function approveScenarios(page: Page, worktreeId: string): Promise<string> {
-  const objectiveId = await page.evaluate(
-    async ({ worktreeId, existingPlan }) => {
-      const store = window.__store!
-      const worktree = Object.values(store.getState().worktreesByRepo)
-        .flat()
-        .find((entry) => entry.id === worktreeId)
-      if (!worktree) {
-        throw new Error('Expected the attached worktree')
-      }
-      const { entry } = await window.api.heimdall.enroll({
-        kind: 'objective',
-        repoId: worktree.repoId,
-        worktreeId,
-        capabilities: {
-          plan: 'gated',
-          implement: 'gated',
-          review: 'gated',
-          check: 'gated',
-          land: 'gated'
-        },
-        budget: { wallClockActiveMs: 3_600_000, turns: 4 },
-        kindPayload: {
-          objectiveText: 'Let me undo what an agent changed in one turn.',
-          existingPlan,
-          tier: 'standard',
-          landingBar: 'files-on-disk',
-          maxConcurrency: 1,
-          workspaceKind: 'git',
-          writeTerritory: ['**'],
-          roleAgents: {},
-          sitterOverrides: {},
-          requirements: { version: 1, mode: 'enforced' }
-        }
-      })
-      const { watcherId } = entry.enrollment
-      store.getState().openHeimdallPage()
-      store
-        .getState()
-        .selectHeimdallWatcher({ watcherId, connectionId: null, pairingRevision: null })
-      return watcherId
-    },
-    { worktreeId, existingPlan: await readFile(SPEC, 'utf8') }
-  )
-  await page
-    .getByRole('region', { name: 'Open escalations' })
-    .getByRole('button', { name: 'Approve: Approve requirements' })
-    .click({ timeout: 30_000 })
-  await expect(page.getByRole('region', { name: 'Requirements', exact: true })).toContainText(
-    'Approved revision 1',
-    { timeout: 30_000 }
-  )
-  await page.evaluate(() => window.__store!.getState().closeHeimdallPage())
-  return objectiveId
-}
 
 /** Chooses between two places, follows the one that was chosen, and comes back. */
 async function chooseWithKeyboard(page: Page, frame: FrameLocator) {
@@ -253,30 +183,10 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expectKeyboardOn(toggle)
 
     const project = await frame.locator('#scope').inputValue()
-    const [workspaceId] = z
-      .tuple([z.string()])
-      .rest(z.unknown())
-      .parse(JSON.parse(await frame.locator('#index').inputValue()))
-    const objectiveId = await approveScenarios(page, worktreeId)
+    const workspaceId = await chosenWorkspace(frame)
+    const { watcherId } = await approveUndoTurn(page, worktreeId)
     const callTool = pluginToolCaller(session.userDataDir, BEHAVIOR_ANALYZER, project)
-    const { approvalRevision, generation, obligations } = traced.parse(
-      await callTool('trace_requirements', { workspaceId, of: { objectiveId } })
-    )
-    const suggest = async (scenarioId: string, path: string, symbol: string) => {
-      const requirementId = obligations.find((one) => one.scenarioId === scenarioId)?.requirementId
-      const answer = await callTool('propose_mapping', {
-        workspaceId,
-        generationId: generation.id,
-        objectiveId,
-        requirementId,
-        scenarioId,
-        approvalRevision,
-        targets: [{ kind: 'range', path, symbol }],
-        rationale: 'It brings the earlier contents back.',
-        confidence: 'medium'
-      })
-      expect(answer).toMatchObject({ status: 'ok', created: true })
-    }
+    const { suggest } = await scenariosForAgent(callTool, workspaceId, watcherId)
     await suggest('SC-2', NOTES_FILE, 'restoreDraft')
     await suggest('SC-3', UNDO_FILE, 'undoFile')
 
