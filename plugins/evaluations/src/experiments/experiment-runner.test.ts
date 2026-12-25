@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { evaluationVerdictSchema } from '../evidence/evaluation-verdict'
 import { decisionReason, type Actor } from '../evidence/evidence-records'
-import { EvaluationRecords } from '../records/evaluation-records'
-import { RECORDS_SCHEMA } from '../records/records-schema'
+import type { EvaluationRecords } from '../records/evaluation-records'
+import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { correctRepair, fixtureCases, fixturePlan, scored, trialCost } from './experiment-fixtures'
 import type { ExperimentPlan, PlannedMetric } from './experiment-plan'
@@ -31,8 +31,7 @@ let records: EvaluationRecords
 
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 
@@ -53,7 +52,7 @@ const open = (
 ) =>
   openExperiment(
     records,
-    { enforcesLimits },
+    { enforcesLimits, nature: 'simulated' },
     { projectKey, operationId, draft: fixturePlan(change) },
     1
   )
@@ -187,7 +186,7 @@ describe('a crash at any point', () => {
       for (let failing = 1; ; failing += 1) {
         const experiment = start()
         let count = 0
-        const broken = new EvaluationRecords({
+        const broken = readableRecords({
           db: db.db,
           transaction: (work) => {
             count += 1
@@ -1016,10 +1015,10 @@ describe('opening', () => {
     )
   })
 
-  it('refuses a measured plan, because only simulated trials can run', () => {
+  it('refuses a measured plan when the launcher only simulates', () => {
     expect(open({ nature: 'measured' })).toEqual({
       ok: false,
-      reasons: [decisionReason('measured_launch_unavailable', 'measured')]
+      reasons: [decisionReason('nature_mismatch', 'measured')]
     })
     expect(records.openStates(PROJECT, 'experiment')).toEqual([])
   })

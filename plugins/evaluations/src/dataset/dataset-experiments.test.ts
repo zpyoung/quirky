@@ -1,5 +1,10 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openDatasetFixture, smallCase } from '../contracts/dataset-fixture'
+import type { EvidenceBasis } from '../evidence/evidence-records'
+import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
+import { openRecords } from '../records/sealed-records'
+import { BASELINE, baseline, rules } from '../search/frontier-scenario.fixture'
+import { loadFrontier, publishFrontier } from '../search/frontier-store'
 import { SEED_CASES } from '../seeds/seed-cases'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
 import type { EvaluationCase } from './evaluation-case'
@@ -129,6 +134,154 @@ it('keeps validation and holdout results from a search, and retires cases whose 
   experiments.register(freezeId, 'search', ['candidate-c'])
   expect(claim()).toEqual(['holdout_exposed'])
   expect(() => partitions.freeze(PARTITIONS, 'owner')).toThrow('case_retired')
+})
+
+it('tests a named attempt once, however often it is asked for', async () => {
+  const datasets = await frozen()
+  const { db, experiments, freezeId, workspaces } = datasets
+  const testRuns = vi.spyOn(workspaces, 'withEvaluatorDirectory')
+  const { experimentId } = experiments.register(freezeId, 'search', ['candidate-a'])
+  const [{ taskId }] = experiments.tasks(experimentId)
+  const attempt = (submission: string | null, number: number) =>
+    experiments.score(
+      experimentId,
+      taskId,
+      'candidate-a',
+      submission === null
+        ? null
+        : { kind: 'files', files: [{ path: 'answer.js', text: submission }] },
+      number
+    )
+  await Promise.all([attempt(null, 1), attempt(null, 1)])
+  const stored = () =>
+    db.db.prepare('SELECT attempt, outcome FROM dataset_results ORDER BY attempt').all()
+  const first = stored()
+  expect(first).toHaveLength(1)
+
+  // A retry after a crash can't replace the result, whatever it hands in.
+  await attempt('not JavaScript', 1)
+  expect(stored()).toEqual(first)
+  expect(testRuns).toHaveBeenCalledOnce()
+  await attempt(null, 2)
+  expect(stored()).toMatchObject([{ attempt: 1 }, { attempt: 2 }])
+})
+
+it('stores no result of a case that was erased while its tests ran', async () => {
+  const { cases, db, experiments, freezeId } = await frozen()
+  const { experimentId } = experiments.register(freezeId, 'search', ['candidate-a'])
+  const [{ taskId, caseKey }] = experiments.evaluatorTasks(experimentId)
+  const testing = experiments.score(experimentId, taskId, 'candidate-a', null, 1)
+  cases.withdraw(caseKey, 'owner', 'It names a customer.')
+  await expect(testing).rejects.toThrow('case_withdrawn')
+  expect(db.db.prepare('SELECT 1 FROM dataset_results').all()).toEqual([])
+})
+
+it('measures a baseline on the holdout without counting it as a candidate', async () => {
+  const datasets = await frozen()
+  const { cases, experiments, partitions, freezeId } = datasets
+  await runAll(datasets, freezeId, 'shortlist')
+  const register = (subjects: string[], baselineSubject?: string) =>
+    experiments.register(freezeId, 'qualification', subjects, baselineSubject)
+  const { experimentId, subjects } = register(['candidate-a'], 'baseline')
+  expect(subjects).toEqual(['candidate-a', 'baseline'])
+  expect(() => register(['candidate-a', 'candidate-b'], 'baseline')).toThrow('one_candidate_only')
+  expect(() => register(['candidate-a'], 'another-baseline')).toThrow('holdout_already_used')
+  register(['candidate-a'], 'baseline')
+
+  const blockers = (subject: string) =>
+    releaseBlockers(cases, partitions, experiments, { freezeId, subject })
+  for (const { taskId } of experiments.tasks(experimentId)) {
+    await experiments.score(experimentId, taskId, 'baseline', null, 1)
+  }
+  expect(blockers('candidate-a')).toEqual(['results_missing'])
+  expect(blockers('baseline')).toEqual(['not_tested_on_holdout'])
+  for (const { taskId } of experiments.tasks(experimentId)) {
+    await experiments.score(experimentId, taskId, 'candidate-a', null, 1)
+  }
+  expect(blockers('candidate-a')).toEqual([])
+})
+
+it('names the freeze to evaluators and only the cases to a search', async () => {
+  const { experiments, freezeId } = await frozen()
+  const dataset = (purpose: 'search' | 'shortlist') =>
+    experiments.dataset(experiments.register(freezeId, purpose, ['candidate-a']).experimentId)
+  expect(dataset('shortlist')).toMatchObject({ id: freezeId, revision: 1 })
+  expect(dataset('shortlist')).toEqual(dataset('shortlist'))
+  expect(JSON.stringify(dataset('search'))).not.toContain(freezeId)
+})
+
+it('takes results, open attempts and answers of an erased case out of use', async () => {
+  const datasets = await frozen()
+  const { cases, db, experiments, freezeId, vault, workspaces } = datasets
+  const { projectKey } = cases
+  const { experimentId } = experiments.register(freezeId, 'shortlist', ['candidate-a'])
+  const records = openRecords(db, vault)
+  const basis = { ...rules.basis, dataset: experiments.dataset(experimentId) }
+  const publish = (id: string, changed: EvidenceBasis) => {
+    const published = publishFrontier(
+      records,
+      projectKey,
+      {
+        rules: { ...rules, id, basis: changed },
+        entries: [{ ...baseline, basis: changed }],
+        baselineDigest: BASELINE
+      },
+      20
+    )
+    if (!published.ok) {
+      throw new Error('not_published')
+    }
+    return published.key
+  }
+  const affected = publish('frontier-1', basis)
+  const unaffected = publish('frontier-2', rules.basis)
+
+  const folders = []
+  for (const { taskId } of experiments.tasks(experimentId)) {
+    const { id: workspaceId } = await workspaces.openForParticipant(
+      smallCase('list', 'defect').participant
+    )
+    const key = { projectKey, kind: ATTEMPT_FOLDER, stateId: workspaceId }
+    const state = {
+      experimentId: 'experiment_1',
+      operationId: `operation-${workspaceId}`,
+      taskId,
+      arm: 'candidate-a',
+      repeat: 1,
+      phase: 'open'
+    }
+    records.openState(key, { documentDigest: null, state, at: 1 })
+    folders.push(key)
+  }
+  const erased = cases.list().find(({ facts }) => facts.family === 'list')
+  db.db
+    .prepare(
+      'INSERT INTO reviewer_recordings (project_key, review_id, ordinal, recording) VALUES (?, ?, 0, ?)'
+    )
+    .run(
+      projectKey,
+      'experiment_1',
+      vault.seal(
+        JSON.stringify({ input: erased?.participantDigest }),
+        'experiment_1/recording',
+        false
+      )
+    )
+
+  cases.withdraw(erased?.caseKey ?? '', 'owner', 'It names a customer.')
+  const eventsOf = (key: typeof affected) => loadFrontier(records, key)?.record.events
+  expect(eventsOf(affected)).toMatchObject([
+    { kind: 'dataset-withdrawn', subject: basis.dataset.digest }
+  ])
+  expect(eventsOf(unaffected)).toEqual([])
+  const phases = folders.map((key) => records.state(key))
+  expect(phases.filter((stored) => stored?.isOpen)).toHaveLength(folders.length - 1)
+  expect(phases.find((stored) => !stored?.isOpen)?.state).toMatchObject({ phase: 'missing' })
+  expect(db.db.prepare('SELECT 1 FROM reviewer_recordings').all()).toEqual([])
+  await workspaces.closeEndedAttempts()
+  const kept = folders.filter(({ stateId }) => workspaces.directory(stateId))
+  expect(kept).toHaveLength(folders.length - 1)
+  await Promise.all(kept.map(({ stateId }) => workspaces.close(stateId)))
 })
 
 it('blocks a release claim on published or too few holdout cases', async () => {

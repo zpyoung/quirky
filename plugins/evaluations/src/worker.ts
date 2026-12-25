@@ -28,6 +28,7 @@ import {
   resetReviews
 } from './reviews/review-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
+import { BACKGROUND_STEPS, runBackgroundSteps, SECTION_COMMANDS } from './section-commands'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
 import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
@@ -238,11 +239,23 @@ async function followApprovedProjects(context: Context, deadline: number): Promi
   })
 }
 
+/** Saved before the work, so a crash can't end the schedule. */
+async function queueNextTick(context: Context, rawInput: unknown): Promise<void> {
+  const { lease } = jobInput.parse(rawInput)
+  await context.jobs.checkpoint({
+    lease,
+    checkpoint: {},
+    status: 'queued',
+    dueAt: Date.now() + JOB_INTERVAL_MS
+  })
+}
+
 export default definePlugin({
   prepare(registry) {
     disposed = false
     resetDatasets()
     resetReviews()
+    BACKGROUND_STEPS.forEach((step) => step.reset())
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
     registry.command('panel.read', readPanel)
@@ -294,15 +307,9 @@ export default definePlugin({
       savePullRequest(context, event, (work) => withDb(context, work))
     )
     registry.command('job.tick', async (context, rawInput) => {
-      const { lease } = jobInput.parse(rawInput)
       // Reviews may take longer when the panel started the pass, and the host stops a command at 30 s.
       const reviewDeadline = Date.now() + REVIEW_BUDGET_MS
-      await context.jobs.checkpoint({
-        lease,
-        checkpoint: {},
-        status: 'queued',
-        dueAt: Date.now() + JOB_INTERVAL_MS
-      })
+      await queueNextTick(context, rawInput)
       await continueReviews(
         context,
         await approvedProjects(context),
@@ -315,6 +322,24 @@ export default definePlugin({
       await followApprovedProjects(context, Math.min(Date.now(), reviewDeadline) + JOB_BUDGET_MS)
       return { ok: true }
     })
+    for (const [id, command] of Object.entries(SECTION_COMMANDS)) {
+      registry.command(id, (context, input) => command(context, input, projectDb(context)))
+    }
+    if (BACKGROUND_STEPS.length > 0) {
+      // A job of its own, so a long experiment can't hold up `job.tick`.
+      registry.command('work.tick', async (context, rawInput) => {
+        const deadline = Date.now() + JOB_BUDGET_MS
+        await queueNextTick(context, rawInput)
+        const projects = await approvedProjects(context)
+        await runBackgroundSteps(
+          BACKGROUND_STEPS,
+          (step, share) => step.run(context, projects, projectDb(context), share),
+          deadline,
+          checkFence
+        )
+        return { ok: true }
+      })
+    }
   },
   dispose() {
     disposed = true

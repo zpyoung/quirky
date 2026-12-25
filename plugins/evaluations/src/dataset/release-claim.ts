@@ -53,14 +53,13 @@ export function releaseBlockers(
     }
   }
   if (subject !== undefined) {
-    const qualification = experiments
-      .list()
-      .find(
-        (experiment) =>
-          experiment.freezeId === freeze.freezeId &&
-          experiment.purpose === 'qualification' &&
-          experiment.subjects.includes(subject)
-      )
+    const qualification = experiments.list().find(
+      (experiment) =>
+        experiment.freezeId === freeze.freezeId &&
+        experiment.purpose === 'qualification' &&
+        // The other one, if any, is the baseline.
+        experiment.subjects[0] === subject
+    )
     if (!qualification) {
       blockers.add('not_tested_on_holdout')
     } else {
@@ -70,7 +69,7 @@ export function releaseBlockers(
       const measured = new Set(
         experiments
           .evaluatorResults(qualification.experimentId)
-          .filter(({ outcome }) => outcome !== 'unavailable')
+          .filter((result) => result.subject === subject && result.outcome !== 'unavailable')
           .map(({ caseKey }) => caseKey)
       )
       if (holdout.some(({ caseKey }) => !measured.has(caseKey))) {
