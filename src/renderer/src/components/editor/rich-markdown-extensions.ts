@@ -42,6 +42,7 @@ import { createRichMarkdownOrderedList } from './rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from './rich-markdown-lowlight'
+import { restoreCodeSource } from './rich-markdown-code-source'
 import { RichMarkdownTaskList } from './rich-markdown-task-list'
 import { richMarkdownLowlight } from './rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/local-file-access'
@@ -88,6 +89,12 @@ export function createRichMarkdownExtensions({
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
+      parseMarkdown(token, helpers) {
+        const text = token.text && restoreCodeSource(token.text, codec.transport)
+        return (
+          RichMarkdownCodeBlockLowlight.config.parseMarkdown?.({ ...token, text }, helpers) ?? []
+        )
+      },
       addNodeView() {
         // Why: RichMarkdownCodeBlock never reads getPos, so it must not re-render
         // just because earlier edits shifted this block's document position.

@@ -289,4 +289,52 @@ describe('code blocks inside ordered list items', () => {
       editor.destroy()
     }
   })
+
+  it.each([
+    ['eight spaces', ['        git clone <url>'], [' git clone <url>']],
+    ['seven spaces', ['       List<String> a'], ['List<String> a']],
+    ['two tabs', ['\t\t<b>bold</b>'], ['<b>bold</b>']],
+    [
+      'a tag split over lines',
+      ['        <Button', '          size="sm">', '        <url> x'],
+      [' <Button', '   size="sm">', ' <url> x']
+    ],
+    [
+      'a shell test',
+      ['        if [[ -n $1 ]]; then open <url>; fi'],
+      [' if [[ -n $1 ]]; then open <url>; fi']
+    ]
+  ])('keeps markup in code indented by %s when the next step is edited', (_, lines, code) => {
+    const source = `1. Clone it:\n\n${lines.join('\n')}\n\n2. Build it`
+    const fence = ['```', ...code, '```'].map((line) => `   ${line}`).join('\n')
+    const saved = `1. Clone it:\n${fence}\n2. Build it`
+    const editor = openMarkdown(source)
+    const reopened = openMarkdown(saved)
+    try {
+      expect(codeBlockTexts(editor)).toEqual([code.join('\n')])
+      expect(editor.getMarkdown()).toBe(saved)
+      expect(reopened.getMarkdown()).toBe(saved)
+      expect(reopened.getJSON()).toEqual(editor.getJSON())
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: saved },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      insertAfterText(editor, 'Build it', '!')
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(`${source}!`)
+    } finally {
+      editor.destroy()
+      reopened.destroy()
+    }
+  })
+
+  it('keeps markup in code indented under a bullet', () => {
+    const editor = openMarkdown('- Clone it:\n\n      git clone <url>\n\n- Build it')
+    try {
+      expect(codeBlockTexts(editor)).toEqual(['git clone <url>'])
+      expect(editor.getMarkdown()).not.toContain('QUIRKY_RICH_MD:')
+    } finally {
+      editor.destroy()
+    }
+  })
 })
