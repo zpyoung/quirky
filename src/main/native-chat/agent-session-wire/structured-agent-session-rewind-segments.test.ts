@@ -9,7 +9,12 @@ import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
@@ -17,6 +22,7 @@ import { StructuredAgentSessionHost } from './structured-agent-session-host'
 import { buildPendingHarnessHandoff } from '../harness-switch/harness-switch-handoff-delivery'
 import { segmentOfItem } from '../harness-switch/segment-attribution'
 import type {
+  AgentSessionDispatchOutcome,
   StructuredAgentSessionAdapter,
   StructuredAgentSessionAcquireInput
 } from './structured-agent-session-adapter'
@@ -42,6 +48,7 @@ import {
   AGENT_SESSION_SWITCH_HARNESS_METHOD,
   type AgentSessionSwitchHarnessParams
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
+import { switchItemIdentity } from '../../../shared/agent-session-switch-item'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
 import { RewindCheckpointService } from '../checkpoints/rewind-checkpoint-service'
 import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
@@ -328,9 +335,9 @@ describe('host rewind across harness segments', () => {
     })
   })
 
-  /** Sends `text` as the person does, taken by the provider as `providerIdentity`. */
-  async function send(text: string, providerIdentity: AgentJournalItemIdentity) {
-    dispatch.mockResolvedValueOnce({ state: 'accepted', providerIdentity })
+  /** Sends `text` as the person does; answers its operation id once the host has it. */
+  async function submit(text: string, outcome: AgentSessionDispatchOutcome): Promise<string> {
+    dispatch.mockResolvedValueOnce(outcome)
     const body = hostTestMessage(text)
     const clientOperationId = hostTestOperationId()
     const sent = await host.send(caller, {
@@ -347,6 +354,12 @@ describe('host rewind across harness segments', () => {
       }
     })
     expect(sent).toMatchObject({ ok: true })
+    return clientOperationId
+  }
+
+  /** Sends `text`, taken by the provider as `providerIdentity`. */
+  async function send(text: string, providerIdentity: AgentJournalItemIdentity) {
+    const clientOperationId = await submit(text, { state: 'accepted', providerIdentity })
     await vi.waitFor(
       async () => {
         const { submissions } = await host.journalSnapshot(HOST_TEST_SESSION)
@@ -549,6 +562,172 @@ describe('host rewind across harness segments', () => {
     expect(forkForRewind).toHaveBeenCalledWith(
       expect.objectContaining({ beforeMessage: { sessionId: CLAUDE_SESSION, uuid: 'second' } })
     )
+  })
+
+  /** The agent refuses a send it had admitted, so what the send carried is owed again. */
+  async function refuseLate(clientMessageId: string) {
+    await host.settleLateDispatch({
+      sessionId: HOST_TEST_SESSION,
+      clientMessageId,
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), { surface: 'rejection' })
+    })
+    expect(store.getRecord(HOST_TEST_SESSION)?.pendingHandoff).toBeDefined()
+  }
+
+  /** The other agent's `first`, then `agent` runs `quick` without the handoff: the message sent
+   *  ahead of it carried that and was refused only afterwards. */
+  async function quickSendWithoutHandoff(agent: 'claude' | 'codex') {
+    const other = agent === 'claude' ? 'codex' : 'claude'
+    await openChat(other, true)
+    await send('first', identityOf(other, 'first'))
+    await switchTo(agent)
+    const refused = await submit('refused', { state: 'admitted' })
+    await handoffSent()
+    const turn = (state: 'running' | 'completed') => {
+      sink.appendItem(
+        { provider: 'quirky', clientMessageId: 'turn-1' },
+        {
+          kind: 'turn',
+          turnId: 'turn-1',
+          state,
+          startedAt: HOST_TEST_NOW,
+          userItemId: agentJournalSubmissionKey(refused)
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      return host.flushStreamedEvents(HOST_TEST_SESSION)
+    }
+    await turn('running')
+    await send('quick', identityOf(agent, 'quick', true))
+    await refuseLate(refused)
+    await turn('completed')
+  }
+
+  it.each([{ undone: false }, { undone: true }])(
+    'owes the history once after a rewind to a command its agent ran without it (undone: $undone)',
+    async ({ undone }) => {
+      await openChat('codex', true)
+      await send('first', identityOf('codex', 'first'))
+      await switchTo('claude')
+      const refused = await submit('refused', { state: 'admitted' })
+      await handoffSent()
+      await refuseLate(refused)
+      await send('/review', identityOf('claude', '/review'))
+      await switchTo('codex')
+
+      const request = await params(await messageId('/review'))
+      expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
+
+      expect(await texts()).toEqual(['first'])
+      expect(forkForRewind).not.toHaveBeenCalled()
+      expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+        provider: 'claude',
+        providerHandleChain: [],
+        pendingHandoff: { kind: 'full', untilItemId: await messageId('first') }
+      })
+      if (undone) {
+        await undo(request.envelope.clientOperationId)
+        expect(await texts()).toEqual(['first', '/review'])
+        expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+          provider: 'codex',
+          pendingHandoff: { kind: 'full', untilItemId: await messageId('/review') }
+        })
+      }
+
+      const agent = undone ? 'codex' : 'claude'
+      const dispatched = () => JSON.stringify(dispatch.mock.calls.at(-1)?.[0].body)
+      await send('next', identityOf(agent, 'next', true))
+      await handoffSent()
+      expect(dispatched()).toContain('first')
+      await send('after', identityOf(agent, 'after', true))
+      expect(dispatched()).not.toContain('first')
+    }
+  )
+
+  it.each(['claude', 'codex'] as const)(
+    'hands %s the history again when the later message that carried it is rewound',
+    async (agent) => {
+      await quickSendWithoutHandoff(agent)
+      await send('third', identityOf(agent, 'third', true))
+      await handoffSent()
+      await send('fourth', identityOf(agent, 'fourth', true))
+      const nativeRewind = agent === 'claude' ? forkForRewind : rewind
+
+      expect(await host.rewind(caller, await params(await messageId('fourth')))).toMatchObject({
+        ok: true
+      })
+      expect(await texts()).toEqual(['first', 'quick', 'third'])
+      expect(nativeRewind).toHaveBeenCalledOnce()
+
+      // That cut dropped the refused message and gave the rest the provider's keys.
+      expect(await host.rewind(caller, await params(await messageId('third')))).toMatchObject({
+        ok: true
+      })
+      expect(await texts()).toEqual(['first', 'quick'])
+      expect(nativeRewind).toHaveBeenCalledOnce()
+      expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+        provider: agent,
+        providerHandleChain: [],
+        pendingHandoff: { kind: 'full', untilItemId: await messageId('quick') }
+      })
+    }
+  )
+
+  it('takes the first message as the one that carried the history on a row an older host wrote', async () => {
+    await openChat('claude', true)
+    await send('first', identityOf('claude', 'first'))
+    await switchTo('codex')
+    await send('second', identityOf('codex', 'second', true))
+    await handoffSent()
+    await send('third', identityOf('codex', 'third', true))
+    const { items } = await host.journalSnapshot(HOST_TEST_SESSION)
+    const row = items.find(({ body }) => body.kind === 'switch')?.body
+    if (row?.kind !== 'switch' || row.handoff.state !== 'sent') {
+      throw new Error('the switch row does not say its handoff was sent')
+    }
+    const { carriedBy: _carriedBy, ...handoff } = row.handoff
+    sink.appendItem(
+      switchItemIdentity(1),
+      { ...row, handoff },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+
+    expect(await host.rewind(caller, await params(await messageId('third')))).toMatchObject({
+      ok: true
+    })
+    expect(rewind).toHaveBeenCalledOnce()
+    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
+      ok: true
+    })
+
+    expect(rewind).toHaveBeenCalledOnce()
+    expect(await texts()).toEqual(['first'])
+    expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+      providerHandleChain: [],
+      pendingHandoff: { kind: 'full', untilItemId: await messageId('first') }
+    })
+  })
+
+  it('hands over what a resumed conversation still lacked when it was left', async () => {
+    await quickSendWithoutHandoff('claude')
+    await switchTo('codex')
+    await switchTo('claude')
+    await send('second', identityOf('claude', 'second'))
+    await handoffSent()
+
+    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
+      ok: true
+    })
+
+    expect(await texts()).toEqual(['first', 'quick'])
+    expect(forkForRewind).not.toHaveBeenCalled()
+    expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+      provider: 'claude',
+      providerHandleChain: [],
+      pendingHandoff: { kind: 'full', untilItemId: await messageId('quick') }
+    })
   })
 
   it.each([

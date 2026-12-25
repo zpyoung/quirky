@@ -100,7 +100,8 @@ AgentJournalSwitchItem {
   handoff:
     | { state: 'pending' }
     | { state: 'sent'; kind: 'full' | 'catch-up'; text: AgentJournalBoundedPayload;
-        turnsIncluded: number; turnsTotal: number; tokens: number; transcriptPath: string | null }
+        turnsIncluded: number; turnsTotal: number; tokens: number; transcriptPath: string | null
+        carriedBy?: string }                         // the message it went ahead of; absent from older hosts
     | { state: 'fresh-fallback'; reason: 'not-resumable' | 'account-gone' | 'catch-up-too-large' }
   origin: 'switch' | 'rewind' | 'fork'
 }
@@ -262,7 +263,7 @@ Back-link: [The first message after a switch](logic.md#the-first-message-after-a
 Back-link: [Rewind and fork across a switch](logic.md#rewind-and-fork-across-a-switch), SC-19 to SC-22.
 
 - `src/main/native-chat/agent-session-wire/structured-agent-session-rewind.ts:44,113,117` and `src/main/runtime/agent-session-rewind-completion.ts`: when the rewind target item belongs to a dormant segment, the host first runs the switch operation to that segment, with `origin: 'rewind'` and no handoff. It discards every dormant segment that started after the target segment, and every live segment after it, from the record. Then it rewinds:
-  - **native:** when the target agent has `capabilities.rewind` and the segment resumes, run that agent's existing rewind (`structuredRewindCut`, `forkForRewind`).
+  - **native:** when the target agent has `capabilities.rewind` and the segment resumes, run that agent's existing rewind (`structuredRewindCut`, `forkForRewind`). When the cut would leave out earlier history the record no longer owes, use the fallback instead: the switch item's handoff was never sent, or its `carriedBy` message is not kept.
   - **fallback:** otherwise found a fresh segment with `pendingHandoff = {kind: 'full', untilItemId: <target>}`.
 
   The journal truncation reuses the existing epoch machinery (`journal-epoch-replacement.ts`, `journal-context-rewind.ts`), so `switch` items after the target are removed with the other items. Files are never reverted.

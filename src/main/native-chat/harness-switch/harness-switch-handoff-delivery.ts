@@ -294,7 +294,8 @@ export async function attachHarnessHandoff(
   }).catch(() => null)
   return {
     body: withHandoffText(delivered, handoff.text),
-    markSent: () => recordHandoffSent(ctx, harnessHandoff, pending, handoff, transcriptPath)
+    markSent: () =>
+      recordHandoffSent(ctx, harnessHandoff, pending, handoff, transcriptPath, submissionKey)
   }
 }
 
@@ -322,7 +323,8 @@ async function recordHandoffSent(
   harnessHandoff: HarnessHandoffDelivery,
   pending: AgentSessionPendingHandoff,
   handoff: HarnessHandoff,
-  transcriptPath: string | null
+  transcriptPath: string | null,
+  carriedBy: string
 ): Promise<OweCarriedContextAgain | void> {
   const identity = parseAgentJournalItemKey(pending.switchItemId)
   const journaled = ctx.journal.itemBody(pending.switchItemId)
@@ -342,7 +344,8 @@ async function recordHandoffSent(
         turnsIncluded: handoff.turnsIncluded,
         turnsTotal: handoff.turnsTotal,
         tokens: handoff.tokens,
-        transcriptPath
+        transcriptPath,
+        carriedBy
       }
     },
     { fence: ctx.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE },

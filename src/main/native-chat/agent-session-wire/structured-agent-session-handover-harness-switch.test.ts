@@ -342,7 +342,12 @@ describe('the handoff a harness switch owes the next send', () => {
     const row = journal.itemBody(SWITCH_ID)
     expect(row).toMatchObject({
       kind: 'switch',
-      handoff: { state: 'sent', kind: 'full', text: { head: handoffText } }
+      handoff: {
+        state: 'sent',
+        kind: 'full',
+        text: { head: handoffText },
+        carriedBy: agentJournalSubmissionKey(sent.clientMessageId)
+      }
     })
     const transcriptPath = handoffTranscriptPath({
       stateDirectory: root!,

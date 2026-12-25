@@ -47,7 +47,7 @@ export function carriedJournalItem(
   const { ownerFence, executionOwner } = provenance
   return {
     identity,
-    body: renameTurnOpener(item.body, providerKey),
+    body: renameNamedMessage(item.body, providerKey),
     observedAt: item.observedAt,
     ...(item.turnScope ? { turnScope: item.turnScope } : {}),
     // The old fold's provenance, so a rebuild never makes a dead generation's work current.
@@ -57,13 +57,21 @@ export function carriedJournalItem(
   }
 }
 
-/** A turn record names the message that opened it; it follows that message to its provider key. */
-function renameTurnOpener(
+/** A turn record names the message that opened it, and a switch the one that carried its handoff;
+ *  each follows that message to its provider key. */
+function renameNamedMessage(
   body: AgentJournalItemBody,
   rename: (itemId: string) => string
 ): AgentJournalItemBody {
   if (body.kind === 'turn' && body.userItemId !== undefined) {
     return { ...body, userItemId: rename(body.userItemId) }
+  }
+  if (
+    body.kind === 'switch' &&
+    body.handoff.state === 'sent' &&
+    body.handoff.carriedBy !== undefined
+  ) {
+    return { ...body, handoff: { ...body.handoff, carriedBy: rename(body.handoff.carriedBy) } }
   }
   const lifecycle = body.kind === 'status' ? body.turnLifecycle : undefined
   return body.kind === 'status' && lifecycle?.userItemId !== undefined
