@@ -19,7 +19,13 @@ export type NeedsYouHostRef = {
  */
 export type NeedsYouHostState = NeedsYouHostRef &
   (
-    | { mode: 'ledger'; items: readonly NeedsYouItem[]; waitingWorktreeIds: ReadonlySet<string> }
+    | {
+        mode: 'ledger'
+        items: readonly NeedsYouItem[]
+        waitingWorktreeIds: ReadonlySet<string>
+        /** Rises when an ended item may have changed, which `items` alone cannot show. */
+        endedRevision: number
+      }
     | {
         mode: 'older-version'
         version: string | null

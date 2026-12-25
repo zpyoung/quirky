@@ -2,6 +2,8 @@ import type { Context } from '@quirky/plugin-sdk'
 import { randomUUID } from 'node:crypto'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import { isCoordinatorStarting } from './coordinator-launch'
+import { carryOpenQuestions } from './workstream-decision-dispatch'
+import { retireClosedConsultations } from './workstream-decision-withdrawal'
 import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import { buildOrchestratorPreamble, type WorkstreamRecord } from './workstream-types'
 
@@ -304,6 +306,10 @@ export async function restartWorkstreamOrchestrator(
       })
     }
     current.status = reason ? 'stopped' : 'active'
+    if (!reason) {
+      retireClosedConsultations(current, nowMs())
+      carryOpenQuestions(current, true)
+    }
     current.orchestratorRestart = null
     current.stopReason = reason
     current.revision += 1

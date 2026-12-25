@@ -1,5 +1,11 @@
-import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import {
+  dropLaunch,
+  repeatLaunch,
+  saveLiaison,
+  sendLaunch,
+  type LiaisonPorts
+} from './liaison-launch'
 import { buildLiaisonPreamble, type WorkstreamRecord } from './workstream-types'
 
 type LiaisonToggle = {
@@ -23,22 +29,13 @@ function isClosed(ws: WorkstreamRecord): boolean {
   return ws.status === 'closing' || ws.status === 'archived'
 }
 
-function saveLiaison(db: WorkstreamsDb, nowMs: () => number, record: WorkstreamRecord): void {
-  const revision = record.revision
-  record.revision += 1
-  record.updatedAt = nowMs()
-  if (!db.updateWorkstreamCas(record, revision)) {
-    throw new Error('Workstream changed while saving its liaison.')
-  }
-}
-
 /**
  * Turns the liaison on or off. Starting or stopping its agent takes seconds, so the outcome is
  * merged into a fresh record, and an agent that can't be recorded there is stopped.
  */
 export async function setWorkstreamLiaison(
   db: WorkstreamsDb,
-  sessions: Context['sessions'] | undefined,
+  ports: LiaisonPorts,
   nowMs: () => number,
   input: LiaisonToggle
 ): Promise<LiaisonToggleResult> {
@@ -47,13 +44,13 @@ export async function setWorkstreamLiaison(
     return { ok: false, code: 'not_found', reason: 'Workstream not found.' }
   }
   return input.enabled
-    ? enableLiaison(db, sessions, nowMs, input, ws)
-    : disableLiaison(db, sessions, nowMs, input, ws)
+    ? enableLiaison(db, ports, nowMs, input, ws)
+    : disableLiaison(db, ports.sessions, nowMs, input, ws)
 }
 
 async function enableLiaison(
   db: WorkstreamsDb,
-  sessions: Context['sessions'] | undefined,
+  ports: LiaisonPorts,
   nowMs: () => number,
   input: LiaisonToggle,
   ws: WorkstreamRecord
@@ -61,23 +58,43 @@ async function enableLiaison(
   if (isClosed(ws)) {
     return NOT_ACTIVE
   }
+  const { sessions } = ports
   if (ws.liaisonSessionId || !sessions || !ws.homeWorkspaceId) {
-    ws.liaisonEnabled = true
-    saveLiaison(db, nowMs, ws)
+    if (!ws.liaisonEnabled) {
+      ws.liaisonEnabled = true
+      saveLiaison(db, nowMs, ws)
+    }
     return { ok: true, workstream: ws }
   }
-  const launched = await sessions.launch({
-    // Why the revision: overlapping requests share one launch, while a later one starts afresh.
+  // Why saved first: a later try repeats this exact launch, and turning it off meanwhile sticks.
+  const repeated = ws.liaisonLaunch !== undefined
+  const launch = ws.liaisonLaunch ?? {
     operationId: `liaison:${ws.id}:${ws.revision}`,
-    projectKey: ws.projectKey,
-    workspaceId: ws.homeWorkspaceId,
-    hostId: ws.ownerHostId,
-    agent: ws.liaisonAgent,
-    model: ws.liaisonModel,
-    title: `${ws.name} · Liaison`,
     systemPrompt: buildLiaisonPreamble(ws)
-  })
+  }
+  if (!ws.liaisonEnabled || !repeated) {
+    ws.liaisonEnabled = true
+    ws.liaisonLaunch = launch
+    saveLiaison(db, nowMs, ws)
+  }
+  const launched = repeated
+    ? await repeatLaunch(db, { ...ports, sessions }, ws, ws.homeWorkspaceId, launch)
+    : await sendLaunch(sessions, ws, ws.homeWorkspaceId, launch)
+  if (launched && 'ok' in launched) {
+    return launched
+  }
+  if (!launched) {
+    const record = dropLaunch(db, nowMs, ws, launch.operationId, { turnOff: false })
+    if (!record) {
+      return NOT_ACTIVE
+    }
+    // Turned off while checking stays off; otherwise the dropped launch is replaced once.
+    return record.liaisonEnabled
+      ? enableLiaison(db, ports, nowMs, input, record)
+      : { ok: true, workstream: record }
+  }
   if (launched.status === 'refused') {
+    dropLaunch(db, nowMs, ws, launch.operationId, { turnOff: true })
     return { ok: false, code: launched.code, reason: launched.reason }
   }
   const isRecorded = (record: WorkstreamRecord) =>
@@ -92,11 +109,11 @@ async function enableLiaison(
     ) {
       return null
     }
-    if (record.liaisonSessionId || isRecorded(record)) {
+    if (!record.liaisonEnabled || record.liaisonSessionId || isRecorded(record)) {
       return record
     }
-    record.liaisonEnabled = true
     record.liaisonSessionId = launched.sessionId
+    delete record.liaisonLaunch
     record.sessions.push({
       sessionId: launched.sessionId,
       role: 'liaison',
@@ -110,47 +127,56 @@ async function enableLiaison(
     saveLiaison(db, nowMs, record)
     return record
   })
-  if (!current || !isRecorded(current)) {
-    await sessions.stop({
-      operationId: `${input.operationId}:liaison-unrecorded`,
-      projectKey: ws.projectKey,
-      sessionId: launched.sessionId
-    })
+  if (current && isRecorded(current)) {
+    return { ok: true, workstream: current }
   }
-  return current ? { ok: true, workstream: current } : NOT_ACTIVE
+  await sessions.stop({
+    operationId: `${input.operationId}:liaison-unrecorded`,
+    projectKey: ws.projectKey,
+    sessionId: launched.sessionId
+  })
+  const dropped = dropLaunch(db, nowMs, ws, launch.operationId, { turnOff: false })
+  return current ? { ok: true, workstream: dropped ?? current } : NOT_ACTIVE
 }
 
 async function disableLiaison(
   db: WorkstreamsDb,
-  sessions: Context['sessions'] | undefined,
+  sessions: LiaisonPorts['sessions'],
   nowMs: () => number,
   input: LiaisonToggle,
   ws: WorkstreamRecord
 ): Promise<LiaisonToggleResult> {
-  const stopped = sessions ? ws.liaisonSessionId : null
-  if (sessions && stopped) {
-    await sessions.stop({
-      operationId: `${input.operationId}:liaison-stop`,
-      projectKey: ws.projectKey,
-      sessionId: stopped
-    })
+  if (ws.status === 'closing') {
+    return NOT_ACTIVE
   }
+  // saved before the agent stops, so a close that starts meanwhile keeps it off.
+  if (ws.liaisonEnabled) {
+    ws.liaisonEnabled = false
+    saveLiaison(db, nowMs, ws)
+  }
+  const stopped = ws.liaisonSessionId
+  if (!sessions || !stopped) {
+    return { ok: true, workstream: ws }
+  }
+  await sessions.stop({
+    operationId: `${input.operationId}:liaison-stop`,
+    projectKey: ws.projectKey,
+    sessionId: stopped
+  })
   return db.transaction(() => {
     const record = db.getWorkstream(ws.projectKey, ws.id)
-    // Why closing is left alone: close stops the liaison itself and needs its revision unchanged.
-    if (!record || record.status === 'closing') {
+    if (!record) {
       return NOT_ACTIVE
     }
-    if (stopped && record.liaisonSessionId && record.liaisonSessionId !== stopped) {
+    // Why closing is left alone: close stops the liaison itself and records that.
+    if (record.status === 'closing' || record.liaisonSessionId !== stopped) {
       return { ok: true, workstream: record }
     }
     record.liaisonEnabled = false
-    if (stopped) {
-      record.liaisonSessionId = null
-      for (const session of record.sessions) {
-        if (session.sessionId === stopped) {
-          session.stoppedAt ??= new Date(nowMs()).toISOString()
-        }
+    record.liaisonSessionId = null
+    for (const session of record.sessions) {
+      if (session.sessionId === stopped) {
+        session.stoppedAt ??= new Date(nowMs()).toISOString()
       }
     }
     saveLiaison(db, nowMs, record)

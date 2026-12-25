@@ -56,7 +56,8 @@ test('an approval without a workspace names the avatar rather than its ask id', 
           label: 'Evidence host',
           mode: 'ledger',
           items: [item],
-          waitingWorktreeIds: new Set<string>()
+          waitingWorktreeIds: new Set<string>(),
+          endedRevision: 0
         }
       }
     })
