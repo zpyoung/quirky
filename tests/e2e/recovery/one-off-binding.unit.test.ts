@@ -662,14 +662,7 @@ it('keeps the prompt out of a refused version 2 start and refuses it on version 
 
 it('refuses other requirements under one runs.start version 2 ID', async () => {
   const host = await openHost()
-  const requests = host.plugin('issues').manifest.contributes.requests!
-  const first = requests.find(
-    ({ pluginKey, name }) => pluginKey === 'quirky.pipelines' && name === 'runs.start'
-  )!
-  requests.push({ ...first, version: 2 })
-  const approval = { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
-  const start = (change: object = {}) =>
-    fromIssues(host, 'runs.start', { ...ISSUE_START, approval, ...change }, 2)
+  const start = (change: object) => startFromIssues(host, change, 2)
   const acceptanceCriteria = 'It works offline.'
 
   expect(await start({ acceptanceCriteria })).toMatchObject({ status: 'committed' })
