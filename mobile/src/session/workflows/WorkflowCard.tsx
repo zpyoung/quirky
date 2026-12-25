@@ -35,8 +35,8 @@ type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
   latestWorkflow: StructuredAgentLatestWorkflow | undefined,
-  /** Takes a failure's words while there is no card to show it. */
-  onErrorWithoutCard?: (message: string) => void
+  /** Takes a failed start's words: the card can be absent, scrolled away or cleared by a disconnect. */
+  onStartError?: (message: string) => void
 ) {
   const language = useMobileUiLocale()
   const client = source?.client
@@ -167,8 +167,17 @@ export function useMobileWorkflow(
   )
   useEffect(() => () => draftQueue?.clear(), [draftQueue])
 
-  async function send(fields: Record<string, unknown>, exit = false, quiet = false) {
-    if (!client || !sessionId || (!quiet && acting.current)) {
+  async function send(
+    fields: Record<string, unknown>,
+    exit = false,
+    quiet = false,
+    onError?: (message: string) => void
+  ) {
+    if (!client || !sessionId) {
+      return false
+    }
+    if (!quiet && acting.current) {
+      onError?.(agentSessionWriteFailureNotice('command'))
       return false
     }
     if (!quiet) {
@@ -180,6 +189,7 @@ export function useMobileWorkflow(
     try {
       const drafts = quiet || exit ? null : draftQueue?.flush()
       if (drafts && !(await drafts)) {
+        onError?.(agentSessionWriteFailureNotice('command'))
         return false
       }
       const history = await callAgentSession<AgentSessionHistoryResult>(
@@ -208,13 +218,14 @@ export function useMobileWorkflow(
       })
       return true
     } catch (e) {
-      report(String(e))
-      if (!snapshot) {
-        onErrorWithoutCard?.(
+      if (onError) {
+        onError(
           requested
             ? agentSessionThrownWriteNotice(e, 'command')
             : agentSessionWriteFailureNotice('command')
         )
+      } else {
+        report(String(e))
       }
       return false
     } finally {
@@ -245,7 +256,8 @@ export function useMobileWorkflow(
           : {})
       },
       false,
-      event.kind === 'draft'
+      event.kind === 'draft',
+      event.kind === 'start' ? onStartError : undefined
     )
   }
   function localValues() {

@@ -34,7 +34,10 @@ function storedFile(id: string, path: string): PendingNativeChatFile {
 }
 
 /** Sends the command with one file attached; the host answers the start when `reply` settles. */
-async function startWithFile() {
+async function startWithFile(
+  command = COMMAND,
+  startText = 'plan from this document\n@/store/1/spec.pdf'
+) {
   const start = deferredPromise<RpcResponse>()
   const client = rpcTestClient((method) => {
     switch (method) {
@@ -54,7 +57,7 @@ async function startWithFile() {
   let files = [storedFile('spec', '/store/1/spec.pdf')]
   const view = (): Overrides => ({
     itemSource,
-    composerText: COMMAND,
+    composerText: command,
     structuredComposer: {
       catalog: { reported: undefined, conversationCommands: [], sharedSkills: false },
       onSlashMenuOpen: () => {},
@@ -67,12 +70,12 @@ async function startWithFile() {
   await render(view())
   let sent!: Promise<boolean>
   await act(async () => {
-    sent = composer().props.onSend(COMMAND)
+    sent = composer().props.onSend(command)
     await vi.waitFor(() =>
       expect(client.sendRequest).toHaveBeenCalledWith(
         'agentSession.workflow.act',
         expect.objectContaining({
-          event: { kind: 'start', text: 'plan from this document\n@/store/1/spec.pdf' }
+          event: { kind: 'start', text: startText }
         }),
         expect.anything()
       )
@@ -113,5 +116,13 @@ describe('MobileNativeChatView: starting a workflow with a file attached', () =>
     expect(await chat.reply(rpcFail('stale_step', 'stale_step'))).toBe(false)
 
     expect(chat.attachedIds()).toEqual(['spec'])
+  })
+
+  it('starts from the file alone when nothing follows the command', async () => {
+    const chat = await startWithFile('/brainstorm ', '@/store/1/spec.pdf')
+
+    expect(await chat.reply(rpcOk({}))).toBe(true)
+
+    expect(chat.attachedIds()).toEqual([])
   })
 })
