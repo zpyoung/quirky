@@ -222,6 +222,13 @@ export default definePlugin({
           ...context.ownerApprovals,
           changes: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.changes(input)),
+          acknowledge: (input) =>
+            withinSyncDeadline(approvalDeadline, async () => {
+              if (!context.ownerApprovals.acknowledge) {
+                throw new Error('owner_approvals_unavailable')
+              }
+              return context.ownerApprovals.acknowledge(input)
+            }),
           submit: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.submit(input)),
           withdraw: (input) =>
@@ -248,6 +255,9 @@ export default definePlugin({
                   db: services.db,
                   decisions: services.decisions,
                   ownerApprovals: syncContext.ownerApprovals,
+                  ...(context.contracts?.['ownerApprovals.acknowledge'] === 1
+                    ? { acknowledge: syncContext.ownerApprovals.acknowledge }
+                    : {}),
                   projectKey,
                   cursor: approvalCursors[projectKey] ?? undefined,
                   shouldStop: () => activation !== generation || Date.now() >= approvalDeadline

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
-import { lockTest } from './stage-transitions'
+import { lockTest } from './locked-test'
 
 function member(memberKey: string, hostId: string): ScopeMember {
   return {

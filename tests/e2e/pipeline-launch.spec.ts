@@ -74,7 +74,11 @@ export default definePlugin({ prepare(registry) {
   ] }))
   registry.command('panel.read', async (_context, input) => {
     if (input.view === 'run-detail') {
-      return { run, stages: [] }
+      const stage = (name, completion, outcome, diagnostic) => ({ stageId: name, name, status: 'passed', attempts: 0, completion, checks: [{ memberKey: 'workday-digest-service', outcome, diagnostic }] })
+      return { run, stages: run && run.status === 'stopped' ? [
+        stage('Implement', { kind: 'approved' }, 'unavailable', 'vitest: command not found'),
+        stage('Simplify', { kind: 'verified' }, 'verified', 'all tests passed')
+      ] : [] }
     }
     return {
       definitions: ['bug-fix', 'feature'].map(id => ({ id, name: id === 'feature' ? 'Feature' : 'Bug fix', revision: 1, valid: true, archivedAt: null, definition: { stages: (id === 'feature' ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR'] : ['Reproduce', 'Fix', 'Review', 'Draft PR']).map(name => ({ name, gate: { kind: name === 'Discovery' ? 'approval' : 'evidence' } })) } })),
@@ -206,6 +210,11 @@ export default definePlugin({ prepare(registry) {
     await frame.getByRole('button', { name: 'Stop pipeline', exact: true }).click()
     await expect(frame.getByRole('button', { name: 'Stop pipeline', exact: true })).toHaveCount(0)
     await expect(frame.getByRole('button', { name: /Feature · stopped/ })).toBeVisible()
+    await expect(
+      frame.getByText(/^Implement · passed · approved by you, not verified · /)
+    ).toBeVisible()
+    await expect(frame.getByText(/^Simplify · passed · verified · /)).toBeVisible()
+    await capture('pipeline-history-approved-and-verified.png')
   } finally {
     await cdp.detach()
   }

@@ -6,7 +6,8 @@ type Question = { correlationId: string; projectKey: string; resolved: boolean }
 
 /**
  * Keeps the host broker's rules: one in-memory epoch, repeats dropped by operation id then by
- * correlation id even once resolved, and the newest 500 resolutions retained.
+ * correlation id even once resolved, and the newest 500 resolutions retained. Acknowledged
+ * answers leave the list.
  */
 export class OwnerApprovalBrokerFake {
   /** Every question put in front of the owner, across restarts. */
@@ -62,7 +63,12 @@ export class OwnerApprovalBrokerFake {
     return { withdrawn: true }
   }
 
-  changes = async (input: { projectKey: string; cursor?: string; limit?: number }) => {
+  changes = async (input: {
+    projectKey: string
+    cursor?: string
+    limit?: number
+    acknowledges?: true
+  }) => {
     this.admit()
     const [epoch, seq] = (input.cursor ?? '').split('.')
     const current = epoch === String(this.epoch)
@@ -72,11 +78,32 @@ export class OwnerApprovalBrokerFake {
           entry.item.projectKey === input.projectKey && entry.seq > (current ? Number(seq) || 0 : 0)
       )
       .slice(0, input.limit ?? 50)
-      .map((entry) => entry.item)
+      .map(({ item }) =>
+        input.acknowledges && item.state === 'answered'
+          ? { ...item, deliveryId: `oad_${item.cursor}` }
+          : item
+      )
     return {
       items,
       cursor: items.at(-1)?.cursor ?? (current ? (input.cursor ?? null) : null)
     }
+  }
+
+  /** Deliveries confirmed so far, in order. */
+  readonly acknowledged: string[] = []
+
+  acknowledge = async (input: { projectKey: string; deliveryIds: string[] }) => {
+    this.admit()
+    const before = this.resolutions.length
+    this.resolutions = this.resolutions.filter(({ item }) => {
+      const matches =
+        item.projectKey === input.projectKey && input.deliveryIds.includes(`oad_${item.cursor}`)
+      if (matches) {
+        this.acknowledged.push(`oad_${item.cursor}`)
+      }
+      return !matches
+    })
+    return { acknowledged: before - this.resolutions.length }
   }
 
   answer(projectKey: string, correlationId: string, optionId: string | null = null): void {

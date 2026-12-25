@@ -370,6 +370,24 @@ export type InboxItem = InboxItemInput & {
   resolution?: NeedsYouResolution | null
 }
 
+/** An owner's accepted answer, kept beside the stored item until the asking plugin has it. */
+export type OwnerAnswerDelivery =
+  | PendingOwnerAnswer
+  | { state: 'acknowledged' | 'read' | 'expired' | 'superseded'; deliveryId: string; at: number }
+
+export type PendingOwnerAnswer = {
+  state: 'pending'
+  /** 'oad_' + ulid, repeated on every replay. */
+  deliveryId: string
+  operationId: string
+  questionDigest: string
+  optionsDigest: string
+  optionId: string | null
+  text: string | null
+  actor: string
+  decidedAt: number
+}
+
 export type AvatarLogEntry = {
   seq: number
   id: string

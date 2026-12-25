@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
+import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import type { PluginLockfile } from '../../shared/plugins/plugin-install-lockfile'
 import type { PluginService } from '../plugins/plugin-service'
 import type { Store } from '../persistence'
@@ -14,6 +18,7 @@ import {
   parsePluginInstallArgs,
   registerPluginHandlers
 } from './plugins'
+import { piDurableModelAccess } from '../pi-durable/durable-model-access'
 
 beforeEach(() => {
   electronMocks.handle.mockReset()
@@ -204,6 +209,54 @@ describe('plugin approvals IPC', () => {
     expect(settings.pluginApprovals).toEqual({ 'lab.kept': { 'agent:a': {} } })
     expect(settings.chatViewByAgent).toEqual({ two: 'lab.kept/board', three: 'builtin' })
     expect(settings.pluginViewsOff).toEqual({ 'lab.kept/board': {} })
+  })
+
+  it('forgets the models approved for a removed plugin’s agents', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-plugin-models-'))
+    const models = piDurableModelAccess(userDataPath)
+    const approve = (pluginKey: string, more: { unattended?: boolean }) =>
+      models.approve(pluginAgentId(pluginKey, 'agent'), 'Agent', {
+        pluginKey,
+        provider: 'custom',
+        model: 'a-model',
+        protocol: 'messages',
+        endpoint: 'http://127.0.0.1:1',
+        billing: 'flat',
+        efforts: [],
+        contextWindow: 100_000,
+        maxOutputTokens: 4_096,
+        ...more
+      })
+    approve('lab.gone', { unattended: true })
+    approve('lab.kept', { unattended: true })
+    let removed = false
+    const service = {
+      options: {
+        userDataPath,
+        getPluginConsents: () => ({}),
+        getDisabledPlugins: () => []
+      },
+      whenReady: async () => {},
+      refresh: async () => {},
+      getDiscovered: () => (removed ? [] : [{ pluginKey: 'lab.gone', isDev: false }]),
+      removePlugin: async () => {
+        removed = true
+      },
+      onChanged: vi.fn(),
+      approvals: { onChanged: vi.fn() }
+    } as unknown as PluginService
+    const store = { onSettingsChanged: vi.fn(), getSettings: () => ({}), updateSettings: vi.fn() }
+    registerPluginHandlers(store as unknown as Store, service)
+
+    await handler('plugins:remove')({ sender: { id: 1 } }, { pluginKey: 'lab.gone' })
+
+    expect(models.summary(pluginAgentId('lab.gone', 'agent'), 'Agent')).toMatchObject({
+      models: [],
+      unattended: false
+    })
+    expect(approve('lab.gone', {})).toMatchObject({ models: { unattended: false } })
+    expect(approve('lab.kept', {})).toMatchObject({ models: { unattended: true } })
+    rmSync(userDataPath, { recursive: true, force: true })
   })
 
   it('lists and decides for the local desktop', async () => {

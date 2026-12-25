@@ -1164,6 +1164,17 @@
       "artifacts": ["issue-workflows-screenshots"]
     },
     {
+      "id": "project-resources-secret-lines-and-palette-results",
+      "sourceSha": "07e7572053030c2fe89fa36250a66a681ec161cd",
+      "runId": 51759230774,
+      "specs": [
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/paired-cmd-j-host-qualified-tabs.spec.ts",
+        "tests/e2e/agent-dashboard-chat-navigation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "evaluations-run-overview",
       "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
       "runId": 51684641599,
@@ -1276,6 +1287,13 @@
         "tests/e2e/loop-older-paired-host.spec.ts",
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-history-stage-proof",
+      "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
+      "runId": 51759143055,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]

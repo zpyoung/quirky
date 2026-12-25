@@ -1,12 +1,18 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import {
+  ownerAnswerOf,
+  withoutOwnerAnswer,
+  type StoredInboxItem
+} from '../../shared/avatar/avatar-owner-answer'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type AvatarDeliveryReceipt,
   type InboxItem,
-  type InboxItemState
+  type InboxItemState,
+  type OwnerAnswerDelivery
 } from '../../shared/avatar/avatar-types'
 import { writeDurableSecureJsonFile } from '../../shared/secure-file'
 import { parseStoredJson } from './avatar-database'
@@ -32,7 +38,11 @@ export function createInboxStoreHoldPersistence(inbox: AvatarInboxStore): Avatar
     get: (id) => inbox.get(id),
     findByHoldKey: (holdKey, states) => inbox.findByHoldKey(holdKey, states),
     listByState: (states) => inbox.listByState(states),
-    transition: (ids, from, change) => inbox.transition(ids, from, change),
+    transition: (ids, from, change, ownerAnswer) =>
+      inbox.transition(ids, from, change, ownerAnswer),
+    ownerAnswer: (id) => inbox.ownerAnswer(id),
+    ownerAnswers: () => inbox.ownerAnswers(),
+    changeOwnerAnswers: (ids, change) => inbox.changeOwnerAnswers(ids, change),
     deleteItems: (ids) => inbox.deleteItems(ids),
     lease: () => lease,
     saveLease: (next) => {
@@ -95,57 +105,105 @@ export class AvatarHeldItemsFile implements AvatarHoldPersistence, AvatarDeliver
 
   save(item: InboxItem): InboxItem {
     const state = this.state()
+    const saved = withoutOwnerAnswer(item)
+    const ownerAnswer = this.ownerAnswer(item.id)
     state.items.delete(item.id)
-    state.items.set(item.id, item)
+    state.items.set(item.id, { ...saved, ...(ownerAnswer ? { ownerAnswer } : {}) })
     this.flush()
-    return item
+    return saved
   }
 
   get(id: string): InboxItem | null {
-    return this.state().items.get(id) ?? null
+    const item = this.state().items.get(id)
+    return item === undefined ? null : withoutOwnerAnswer(item)
   }
 
   findByHoldKey(holdKey: string, states: readonly InboxItemState[]): InboxItem | null {
-    const matches = [...this.state().items.values()].filter(
+    const match = [...this.state().items.values()].findLast(
       (item) => item.holdKey === holdKey && states.includes(item.state)
     )
-    return matches.at(-1) ?? null
+    return match === undefined ? null : withoutOwnerAnswer(match)
   }
 
   listByState(states: readonly InboxItemState[]): InboxItem[] {
-    return [...this.state().items.values()].filter((item) => states.includes(item.state))
+    return [...this.state().items.values()]
+      .filter((item) => states.includes(item.state))
+      .map(withoutOwnerAnswer)
+  }
+
+  ownerAnswer(id: string): OwnerAnswerDelivery | undefined {
+    const item = this.state().items.get(id)
+    return item === undefined ? undefined : ownerAnswerOf(item)
+  }
+
+  ownerAnswers(): { item: InboxItem; ownerAnswer: OwnerAnswerDelivery }[] {
+    return [...this.state().items.values()].flatMap((item) => {
+      const ownerAnswer = ownerAnswerOf(item)
+      return ownerAnswer === undefined ? [] : [{ item: withoutOwnerAnswer(item), ownerAnswer }]
+    })
+  }
+
+  changeOwnerAnswers(
+    ids: readonly string[],
+    change: (current: OwnerAnswerDelivery) => OwnerAnswerDelivery
+  ): void {
+    this.write((items) => {
+      let changed = false
+      for (const id of ids) {
+        const item = items.get(id)
+        const current = item === undefined ? undefined : ownerAnswerOf(item)
+        if (item !== undefined && current !== undefined) {
+          const next: StoredInboxItem = { ...item, ownerAnswer: change(current) }
+          items.set(id, next)
+          changed = true
+        }
+      }
+      return changed
+    })
   }
 
   transition(
     ids: readonly string[],
     from: readonly InboxItemState[],
-    change: (item: InboxItem) => InboxItem
+    change: (item: InboxItem) => InboxItem,
+    ownerAnswer?: OwnerAnswerDelivery
   ): InboxItem[] {
-    const state = this.state()
     const changed: InboxItem[] = []
-    for (const id of ids) {
-      const current = state.items.get(id)
-      if (current === undefined || !from.includes(current.state)) {
-        continue
+    this.write((items) => {
+      for (const id of ids) {
+        const current = items.get(id)
+        if (current === undefined || !from.includes(current.state)) {
+          continue
+        }
+        const next = { ...change(withoutOwnerAnswer(current)), updatedAt: this.now() }
+        const answer = ownerAnswer ?? ownerAnswerOf(current)
+        items.set(id, { ...next, ...(answer ? { ownerAnswer: answer } : {}) })
+        changed.push(next)
       }
-      const next = { ...change(current), updatedAt: this.now() }
-      state.items.set(id, next)
-      changed.push(next)
-    }
-    if (changed.length > 0) {
-      this.flush()
-    }
+      return changed.length > 0
+    })
     return changed
   }
 
-  deleteItems(ids: readonly string[]): void {
+  /** Changes a copy and keeps it only once it is on disk, so a failed write changes nothing. */
+  private write(change: (items: Map<string, InboxItem>) => boolean): void {
     const current = this.state()
     const next = { ...current, items: new Map(current.items), receipts: new Map(current.receipts) }
-    for (const id of ids) {
-      next.items.delete(id)
+    if (!change(next.items)) {
+      return
     }
     this.flush(next)
     this.loaded = next
+  }
+
+  deleteItems(ids: readonly string[]): void {
+    this.write((items) => {
+      let deleted = false
+      for (const id of ids) {
+        deleted = items.delete(id) || deleted
+      }
+      return deleted
+    })
   }
 
   lease(): AvatarPresenceLease | null {
@@ -215,7 +273,11 @@ export class AvatarHeldItemsFile implements AvatarHoldPersistence, AvatarDeliver
   private flush(state = this.state()): void {
     const cutoff = this.now() - AVATAR_RESOLVED_ITEM_RETENTION_MS
     for (const [id, item] of state.items) {
-      if (PRUNABLE_STATES.includes(item.state) && item.updatedAt < cutoff) {
+      if (
+        PRUNABLE_STATES.includes(item.state) &&
+        item.updatedAt < cutoff &&
+        ownerAnswerOf(item)?.state !== 'pending'
+      ) {
         state.items.delete(id)
       }
     }

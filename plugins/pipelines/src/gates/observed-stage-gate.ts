@@ -72,6 +72,11 @@ const NAMES_THE_HEAD: Record<string, true> = {
   test_passed_unexpectedly: true,
   reviewer_passed: true,
   reviewer_pass_relayed: true,
+  reviewer_independence_unavailable: true,
+  reviewed_on_dirty_tree: true,
+  reviewed_commit_unknown: true,
+  dirty_unknown: true,
+  no_changes: true,
   workspace_dirty: true,
   head_changed_since_review: true,
   unverifiable_head: true
@@ -99,9 +104,15 @@ export async function evaluateObservedStageGate(
   stageState: StageRunState,
   members: readonly ScopeMember[],
   ports: GateExecutionPorts,
-  observe: boolean
-): Promise<{ evaluation: GateEvaluationSummary; outputs: StageOutputSnapshot[] }> {
-  const timed = timeSnapshotRuns(ports)
+  observe: boolean,
+  /** The gate's own ports, for a caller that tells its reads from the ones noted here. */
+  gatePorts: GateExecutionPorts = ports
+): Promise<{
+  evaluation: GateEvaluationSummary
+  outputs: StageOutputSnapshot[]
+  noted: ReadonlyMap<string, ExecutionSnapshotStateResult>[]
+}> {
+  const timed = timeSnapshotRuns(gatePorts)
   const before = observe ? await observeMembers(run, members, ports) : null
   const evaluation = await evaluateStageGate(run, stage, stageState, members, timed.ports)
   const after = observe ? await observeMembers(run, members, ports) : null
@@ -130,5 +141,9 @@ export async function evaluateObservedStageGate(
       at
     }
   })
-  return { evaluation: { ...evaluation, results }, outputs }
+  return {
+    evaluation: { ...evaluation, results },
+    outputs,
+    noted: before && after ? [before, after] : []
+  }
 }

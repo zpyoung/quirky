@@ -445,10 +445,15 @@ export class RuntimeHeimdallOrchestrationAdapter implements HeimdallOrchestratio
     )
   }
 
-  sendWorkerPrompt(enrollment: WatcherEnrollment, dispatchId: string, text: string) {
-    return sendEnrolledWorkerPrompt(this.runtime, enrollment, dispatchId, text, (runId) =>
-      this.resolvePersistedRun(enrollment, runId)
-    )
+  sendWorkerPrompt(
+    enrollment: WatcherEnrollment,
+    dispatchId: string,
+    text: string,
+    beforeWrite?: () => void
+  ) {
+    const resolveRun = (runId: string) => this.resolvePersistedRun(enrollment, runId)
+    const prompt = { dispatchId, text, beforeWrite }
+    return sendEnrolledWorkerPrompt(this.runtime, enrollment, prompt, resolveRun)
   }
 
   private resolvePersistedRun(enrollment: WatcherEnrollment, runId: string): RunRow {
