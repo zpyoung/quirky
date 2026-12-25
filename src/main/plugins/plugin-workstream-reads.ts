@@ -31,10 +31,10 @@ const snapshot = z.object({
   membershipRevision: z.number(),
   members: z.array(member).max(64)
 })
-const acquired = z.object({
+const heldLease = z.object({
   available: z.literal(true),
   result: z.object({
-    status: z.literal('acquired'),
+    status: z.enum(['acquired', 'renewed']),
     lease: executionSnapshotReadScope.omit({ runId: true }).extend({
       lifecycleEpoch: z.number(),
       membershipRevision: z.number(),
@@ -43,6 +43,14 @@ const acquired = z.object({
     }),
     snapshot
   })
+})
+const foundScope = z.object({
+  available: z.literal(true),
+  result: z.object({ found: z.literal(true), snapshot })
+})
+const refusedRenewal = z.object({
+  available: z.literal(true),
+  result: z.object({ status: z.literal('refused'), code: z.string() })
 })
 const request = z.object({
   pluginKey: z.literal('quirky.workstreams'),
@@ -63,15 +71,16 @@ function refuseScopedRead(
   return new Error('scope_denied')
 }
 
+type ScopeSnapshot = z.infer<typeof snapshot>
 type ReadLease = {
-  lease: z.infer<typeof acquired>['result']['lease']
+  lease: z.infer<typeof heldLease>['result']['lease']
   consumerPluginKey: string
   consumerGeneration: string | undefined
   providerGeneration: string | undefined
   runId?: string
 }
 
-/** Tracks only scope acquisitions witnessed on the host's authenticated Workstreams request route. */
+/** Tracks only leases that Workstreams confirmed on the host's authenticated request route. */
 export class PluginWorkstreamReads {
   private readonly leases = new Map<string, ReadLease>()
 
@@ -154,27 +163,73 @@ export class PluginWorkstreamReads {
     return { ...query, projectKey: resolved.projectKey }
   }
 
-  private getScope(
+  private askWorkstreams(
     consumer: ValidDiscoveredPlugin,
     projectKey: string,
-    scopeId: string,
+    name: 'scope.get' | 'scope.renew',
+    input: Record<string, string>,
     check: () => void
   ) {
     return sendPluginRequest(
       consumer,
-      {
-        pluginKey: 'quirky.workstreams',
-        name: 'scope.get',
-        version: 1,
-        projectKey,
-        input: { scopeId }
-      },
+      { pluginKey: 'quirky.workstreams', name, version: 1, projectKey, input },
       this.ports.find,
       this.ports.approved,
       this.ports.ensure,
       // membership verification is host-owned, not another worker-requested hop.
       { check }
     )
+  }
+
+  private async getScope(
+    consumer: ValidDiscoveredPlugin,
+    projectKey: string,
+    scopeId: string,
+    check: () => void
+  ): Promise<ScopeSnapshot> {
+    const response = await this.askWorkstreams(
+      consumer,
+      projectKey,
+      'scope.get',
+      { scopeId },
+      check
+    )
+    return foundScope.parse(response).result.snapshot
+  }
+
+  /** Workstreams decides whether the lease is still held. Null when either plugin predates scope.renew. */
+  private async renewLease(
+    consumer: ValidDiscoveredPlugin,
+    query: ExecutionSnapshotStateQuery,
+    check: () => void
+  ): Promise<ScopeSnapshot | null> {
+    const declared = consumer.manifest.contributes.requests?.some(
+      (r) => r.pluginKey === 'quirky.workstreams' && r.name === 'scope.renew'
+    )
+    if (!query.scope || !declared) {
+      return null
+    }
+    const { scopeId, leaseId, token } = query.scope
+    const witnessed = this.leases.has(this.key(query.projectKey, leaseId))
+    const response = await this.askWorkstreams(
+      consumer,
+      query.projectKey,
+      'scope.renew',
+      { scopeId, leaseId, token },
+      check
+    )
+    if (!response.available) {
+      return null
+    }
+    const refused = refusedRenewal.safeParse(response)
+    if (refused.success) {
+      throw refuseScopedRead(`lease_not_held:${refused.data.result.code}`, consumer, query)
+    }
+    // a restart or reload forgot this lease; one released during the renewal stays forgotten.
+    if (!witnessed) {
+      this.witness(consumer, this.ports.find('quirky.workstreams'), query.projectKey, response)
+    }
+    return heldLease.parse(response).result.snapshot
   }
 
   private async authorizeQuery(
@@ -189,12 +244,15 @@ export class PluginWorkstreamReads {
     if (!current || current.generation !== consumer.generation) {
       throw new Error('stale_generation')
     }
+    const catalog = await this.ports.catalog()
+    const renewed = await this.renewLease(current, query, check)
     return this.authorize(
       current,
       this.ports.find('quirky.workstreams'),
       query,
-      await this.ports.catalog(),
-      (scopeId) => this.getScope(current, query.projectKey, scopeId, check),
+      catalog,
+      async (scopeId) =>
+        renewed ?? (await this.getScope(current, query.projectKey, scopeId, check)),
       check
     )
   }
@@ -230,12 +288,7 @@ export class PluginWorkstreamReads {
     ) {
       throw new Error('scope_denied')
     }
-    const live = z
-      .object({
-        available: z.literal(true),
-        result: z.object({ found: z.literal(true), snapshot })
-      })
-      .parse(await this.getScope(consumer, projectKey, req.scopeId, check)).result.snapshot
+    const live = await this.getScope(consumer, projectKey, req.scopeId, check)
     const target = live.members.find((m) => m.memberKey === req.memberKey)
     // workstreams launches with the raw member id it saved, while its snapshot carries the prefixed key.
     if (
@@ -287,11 +340,20 @@ export class PluginWorkstreamReads {
       }
       return
     }
-    if (req.name !== 'scope.acquire') {
-      return
+    if (req.name === 'scope.acquire') {
+      this.witness(consumer, provider, req.projectKey, response)
     }
-    const result = acquired.safeParse(response)
-    if (!result.success || result.data.result.snapshot.projectKey !== req.projectKey) {
+  }
+
+  /** Remembers a lease that Workstreams granted, or confirmed again, to this consumer. */
+  private witness(
+    consumer: ValidDiscoveredPlugin,
+    provider: ValidDiscoveredPlugin | undefined,
+    projectKey: string,
+    response: unknown
+  ): void {
+    const result = heldLease.safeParse(response)
+    if (!provider || !result.success || result.data.result.snapshot.projectKey !== projectKey) {
       return
     }
     const value = result.data.result
@@ -302,26 +364,16 @@ export class PluginWorkstreamReads {
     ) {
       return
     }
-    const key = this.key(req.projectKey, value.lease.leaseId)
-    const prior = this.leases.get(key)
-    if (
-      prior &&
-      (prior.consumerPluginKey !== consumer.pluginKey ||
-        prior.consumerGeneration !== consumer.generation ||
-        prior.lease.token !== value.lease.token)
-    ) {
+    const key = this.key(projectKey, value.lease.leaseId)
+    // the first record stands, with the consumer, token and run it is bound to.
+    if (this.leases.has(key)) {
       return
     }
     this.leases.set(key, {
       lease: value.lease,
       consumerPluginKey: consumer.pluginKey,
       consumerGeneration: consumer.generation,
-      providerGeneration: provider.generation,
-      ...(prior &&
-      prior.consumerGeneration === consumer.generation &&
-      prior.lease.token === value.lease.token
-        ? { runId: prior.runId }
-        : {})
+      providerGeneration: provider.generation
     })
   }
 
@@ -331,7 +383,7 @@ export class PluginWorkstreamReads {
     provider: ValidDiscoveredPlugin | undefined,
     query: ExecutionSnapshotStateQuery,
     catalog: ProjectIdentities,
-    getScope: (scopeId: string) => Promise<unknown>,
+    getScope: (scopeId: string) => Promise<ScopeSnapshot>,
     check: () => void
   ): Promise<ExecutionSnapshotStateQuery> {
     const scope = query.scope
@@ -358,15 +410,7 @@ export class PluginWorkstreamReads {
       throw refuseScopedRead('lease_mismatch', consumer, query)
     }
     record.runId = scope.runId
-    const live = z
-      .object({
-        available: z.literal(true),
-        result: z.object({
-          found: z.literal(true),
-          snapshot
-        })
-      })
-      .parse(await getScope(scope.scopeId)).result.snapshot
+    const live = await getScope(scope.scopeId)
     check()
     const hostLease = this.executionLeases.status(provider.pluginKey, {
       projectKey: query.projectKey,
@@ -375,7 +419,7 @@ export class PluginWorkstreamReads {
     if (this.leases.get(key) !== record) {
       throw refuseScopedRead('lease_released_during_read', consumer, query)
     }
-    // Workstreams renews the host lease; the expiry seen at acquire is only its first hour.
+    // Workstreams restarted this hour just now, unless one of the plugins predates scope.renew.
     if (!hostLease?.active) {
       throw refuseScopedRead('host_lease_inactive', consumer, query)
     }

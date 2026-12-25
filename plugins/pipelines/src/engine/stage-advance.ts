@@ -136,7 +136,7 @@ export async function advanceCurrentStage(
       state.lockedTest = lockTest(
         input.declaredTest,
         input.lockedTestContents,
-        fetched.snapshot.members[0]?.hostId ?? 'local',
+        fetched.snapshot.members,
         state.startingCommitByMember
       )
     }
