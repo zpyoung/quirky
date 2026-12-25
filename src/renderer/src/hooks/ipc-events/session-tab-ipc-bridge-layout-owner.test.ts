@@ -1,6 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabMove } from '../../../../shared/runtime-types'
 import type { dropTabThroughLayoutOwner } from '@/components/tab-group/tab-group-layout-owner-commands'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/local-structured-session-owner'
+import {
+  clearHostSessionTabIdMappings,
+  setHostSessionTabIdMapping
+} from '@/runtime/web-session-tabs-sync/tracking-mappings'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
 
 type Move = { worktreeId: string } & RuntimeMobileSessionTabMove
@@ -45,6 +50,8 @@ beforeEach(() => {
 })
 
 const WT = 'repo1::/path/wt1'
+
+afterEach(() => clearHostSessionTabIdMappings(LOCAL_STRUCTURED_SESSION_OWNER, WT))
 
 describe('a paired client tab move', () => {
   it('goes to main first, as a tab-bar drop does', () => {
@@ -99,5 +106,46 @@ describe('a paired client tab move', () => {
     expect(mocks.store.reorderUnifiedTabs).toHaveBeenCalledWith('g1', ['t2', 't1'], {
       projectedMoveTabId: 't2'
     })
+  })
+
+  it.each([
+    { path: 'main', ownedByMain: true },
+    { path: 'the window’s own move', ownedByMain: false }
+  ])('names a chat by its window tab id through $path', ({ ownedByMain }) => {
+    const hostTabId = 'agent-session:s1'
+    const windowTabId = 'structured-agent-session-s1'
+    setHostSessionTabIdMapping(
+      { environmentId: LOCAL_STRUCTURED_SESSION_OWNER, worktreeId: WT, tabId: windowTabId },
+      hostTabId
+    )
+    mocks.drop.mockReturnValue(ownedByMain)
+
+    onMove({
+      worktreeId: WT,
+      kind: 'move-to-group',
+      tabId: hostTabId,
+      targetGroupId: 'g2',
+      index: 0
+    })
+    onMove({
+      worktreeId: WT,
+      kind: 'split',
+      tabId: hostTabId,
+      targetGroupId: 'g1',
+      splitDirection: 'right'
+    })
+
+    expect(mocks.drop.mock.calls).toEqual([
+      [WT, { kind: 'move', tabId: windowTabId, groupId: 'g2', index: 0 }],
+      [WT, { kind: 'split', tabId: windowTabId, groupId: 'g1', direction: 'right' }]
+    ])
+    expect(mocks.store.dropUnifiedTab.mock.calls).toEqual(
+      ownedByMain
+        ? []
+        : [
+            [windowTabId, { groupId: 'g2', index: 0 }],
+            [windowTabId, { groupId: 'g1', splitDirection: 'right' }]
+          ]
+    )
   })
 })
