@@ -9,7 +9,7 @@ export async function provideDrift(
   context: IndexContext,
   raw: unknown,
   open: () => Promise<OpenIndex>
-): Promise<object> {
+): Promise<unknown> {
   projectOf(context)
   const input = driftInput.safeParse(raw)
   if (!input.success) {

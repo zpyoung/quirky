@@ -8,7 +8,7 @@ export async function provideGaps(
   context: IndexContext,
   raw: unknown,
   open: () => Promise<OpenIndex>
-): Promise<object> {
+): Promise<unknown> {
   projectOf(context)
   const input = gapsInput.safeParse(raw)
   if (!input.success) {
