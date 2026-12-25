@@ -2,7 +2,7 @@ import { expect, vi } from 'vitest'
 import type { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { withStageCompletions } from '../../plugins/pipelines/src/history/stage-completion'
-import { cleanState, project, ran, setupGateRun } from './pipeline-gate-fixtures'
+import { cleanState, project, ran, setupGateRun, queriedHead } from './pipeline-gate-fixtures'
 
 export const A = 'a'.repeat(40)
 export const B = 'b'.repeat(40)
@@ -38,7 +38,7 @@ export function setup(members: Members = WORKTREE, gates: Partial<GateExecutionP
       inspectRepository: async (query) => ({
         state: 'draft',
         identity: { provider: 'github', repo: 'o/r', number: 1 },
-        headSha: query.headCommit
+        headSha: queriedHead(query)
       }),
       ...gates
     },

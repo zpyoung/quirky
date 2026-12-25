@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
-import { cleanState, project, ran } from './pipeline-gate-fixtures'
+import { cleanState, project, ran, queriedHead } from './pipeline-gate-fixtures'
 import { A, B, setup, WORKTREE } from './pipeline-proof-fixtures'
 
 const TWO = [
@@ -113,7 +113,7 @@ describe('an approval given on A, after Pipelines read B', () => {
         return {
           state: 'draft',
           identity: { provider: 'github', repo: 'o/r', number: 1 },
-          headSha: query.headCommit
+          headSha: queriedHead(query)
         }
       }
     })
@@ -486,7 +486,7 @@ describe('a read that fails', () => {
         return {
           state: 'draft',
           identity: { provider: 'github', repo: 'o/r', number: 1 },
-          headSha: query.headCommit
+          headSha: queriedHead(query)
         }
       }
     })

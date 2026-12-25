@@ -6,6 +6,7 @@ import { createFakeScopePort } from '../../plugins/pipelines/src/engine/scope-po
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
+import type { RepositoryQuery } from '../../src/shared/plugins/repository-reviews'
 
 export const project = 'project:p1'
 export const head = 'a'.repeat(40)
@@ -19,6 +20,10 @@ export const cleanState = (headOid: string | null = head): WorkspaceState => ({
   branch: 'feat/test',
   activeSessions: 0
 })
+
+/** The commit a pull request lookup asks about; branch and ancestry lookups name none. */
+export const queriedHead = (query: RepositoryQuery) =>
+  query.kind === 'review' ? query.headCommit : null
 
 export const ran = (exitCode: number | null, stderr = '') => ({
   status: 'completed' as const,

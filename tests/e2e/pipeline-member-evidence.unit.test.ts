@@ -3,7 +3,7 @@ import { runsGetResult } from '../../plugins/pipelines/src/contracts/pipelines-e
 import type { DeclaredTest } from '../../plugins/pipelines/src/engine/run-state'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { withStageCompletions } from '../../plugins/pipelines/src/history/stage-completion'
-import { cleanState, head, project, ran, setupGateRun } from './pipeline-gate-fixtures'
+import { cleanState, head, project, ran, setupGateRun, queriedHead } from './pipeline-gate-fixtures'
 
 const declaredTest = {
   memberKey: 'service',
@@ -188,7 +188,7 @@ async function draftPr(
           : {
               state,
               identity: { provider: 'github', repo: 'o/r', number: 1 },
-              headSha: query.headCommit
+              headSha: queriedHead(query)
             }
       }
     },
