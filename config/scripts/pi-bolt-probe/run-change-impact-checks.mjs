@@ -2,6 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { allModulesPluginCases } from './all-modules-request-cases.mjs'
 import { changeImpactCases } from './change-impact-cases.mjs'
 import { contractChangeCases } from './contract-change-cases.mjs'
 import { loadHost, openHost, shippedExtension } from './harness-bridge-host.mjs'
@@ -27,7 +28,8 @@ async function runChangeImpactChecks(command, only, print = console.log) {
     const host = await loadHost(folder)
     const extension = await shippedExtension(host)
     const release = await packCodeIntelligence(host, folder)
-    for (const { title, run } of [...changeImpactCases, ...contractChangeCases]) {
+    const cases = [...changeImpactCases, ...contractChangeCases, ...allModulesPluginCases]
+    for (const { title, run } of cases) {
       if (only && !title.includes(only)) {
         continue
       }
