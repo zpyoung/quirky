@@ -20035,7 +20035,9 @@
       "turn": {
         "peerWaiting": "{{agent}} attend 1 pair",
         "peersWaiting": "{{agent}} attend {{n}} pairs",
-        "continuedOnItsOwn": "{{agent}} a poursuivi de lui-même"
+        "continuedOnItsOwn": "{{agent}} a poursuivi de lui-même",
+        "startedFreshFrom": "Reparti de zéro depuis {{title}}",
+        "startedFreshFromAnother": "Reparti de zéro depuis une autre discussion"
       },
       "pluginAgent": {
         "approval": "{{agent}} doit être autorisé par vous sur {{host}} avant de pouvoir s’exécuter.",
@@ -20153,7 +20155,8 @@
         "withheldUnchanged": "Quirky n’a lancé aucune correction automatique, car les mêmes vérifications avaient déjà échoué sur les mêmes fichiers.",
         "withheldForTime": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de temps prévue.",
         "withheldForCost": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de coût prévue.",
-        "withheld": "Quirky n’a lancé aucune correction automatique."
+        "withheld": "Quirky n’a lancé aucune correction automatique.",
+        "withheldForUnknownCost": "Quirky n’a lancé aucune correction automatique, car il ne peut pas déterminer ce que la discussion précédente a dépensé pour cette demande."
       },
       "turnUndo": {
         "alreadyGone": "Les modifications de Pi ne sont plus dans le fichier.",
@@ -20208,6 +20211,58 @@
         "workspaceChanged": "Le dossier de l’espace de travail n’est plus celui que Pi a modifié.",
         "writeFailed": "Quirky n’a pas pu écrire un fichier et a donc remis les autres en place.",
         "writeFailedFile": "Quirky n’a pas pu écrire {{file}} et a donc remis les autres en place."
+      },
+      "freshStart": {
+        "description": "Une nouvelle discussion poursuit votre demande. Son agent reçoit ce qui figure ici et rien de ce que l’agent de cette discussion a écrit. Vos fichiers et cette discussion restent tels quels.",
+        "working": "L’agent travaille encore. Repartir de zéro l’arrête.",
+        "kept": "Repris",
+        "left": "Laissé dans cette discussion",
+        "costUnknown": "Quirky ne peut pas déterminer le coût de cette demande : la nouvelle discussion n’a donc aucune correction automatique.",
+        "corrections": "Corrections automatiques restantes pour cette demande : {{count}}. Une nouvelle discussion n’en ajoute aucune.",
+        "stoppedTitle": "Pas encore de nouvelle discussion",
+        "startedTitle": "Déjà reparti de zéro",
+        "title": "Repartir de zéro pour cette demande ?",
+        "started": "Cette demande se poursuit dans une autre discussion.",
+        "note": "Note pour le nouvel agent (facultatif)",
+        "close": "Fermer",
+        "cancel": "Annuler",
+        "again": "Vérifier à nouveau",
+        "openChat": "Ouvrir cette discussion",
+        "goesOn": "Cette demande se poursuit dans une nouvelle discussion, repartie de zéro. Rien n’a été modifié ici.",
+        "openNew": "Ouvrir",
+        "button": "Repartir de zéro",
+        "request": "Votre demande",
+        "message": "Vous avez dit plus tôt",
+        "steering": "Ajouté pendant son travail",
+        "goal": "Objectif",
+        "pin": "Épinglé par vous",
+        "workspace": "Espace de travail",
+        "check": "Vérification",
+        "changedFile": "Fichier modifié auparavant",
+        "namedFile": "Fichier que vous avez cité",
+        "attempt": "Tentative précédente",
+        "claim": "L’agent a dit que ceci réussissait",
+        "verified": "Réussie, vérifiée par Quirky",
+        "failed": "Échec",
+        "missing": "Absent",
+        "unverified": "Non vérifié",
+        "agentMessages": "Messages de l’agent : {{count}}",
+        "toolCalls": "Appels d’outils avec leur sortie : {{count}}",
+        "unsent": "Messages pas encore envoyés : {{count}}",
+        "older": "Vos messages plus anciens : {{count}}",
+        "suggested": "Épingles proposées par l’agent : {{count}}",
+        "unfinished": "Appels d’outils inachevés : {{count}}",
+        "stop": {
+          "changed": "La discussion ou un fichier que vous avez cité a changé depuis cet affichage. Vérifiez à nouveau.",
+          "nothingAsked": "Cette discussion n’a aucune demande à poursuivre.",
+          "unsupported": "Cette discussion ne peut pas repartir de zéro.",
+          "personOnly": "Seule une personne peut faire repartir une discussion de zéro.",
+          "agentRunning": "Quirky n’a pas pu confirmer l’arrêt de l’agent de cette discussion et n’en a donc pas lancé un second.",
+          "createFailed": "La nouvelle discussion n’a pas pu être créée. Vos fichiers et cette discussion sont inchangés.",
+          "unconfirmed": "Aucune réponse n’est arrivée : la nouvelle discussion existe peut-être déjà. Vérifier à nouveau n’en crée jamais une seconde.",
+          "failed": "Quirky n’a pas pu repartir de zéro. Rien n’a été modifié."
+        },
+        "hint": "Poursuit cette demande dans une nouvelle discussion, sans l’approche bloquée"
       }
     },
     "terminalPaneHeader": {

@@ -19901,7 +19901,9 @@
       "turn": {
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
         "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています",
-        "continuedOnItsOwn": "{{agent}}が自分で続行しました"
+        "continuedOnItsOwn": "{{agent}}が自分で続行しました",
+        "startedFreshFrom": "{{title}}からやり直したチャット",
+        "startedFreshFromAnother": "別のチャットからやり直したチャット"
       },
       "pluginAgent": {
         "approval": "{{agent}}を実行するには、{{host}}で承認する必要があります。",
@@ -20019,7 +20021,8 @@
         "withheldUnchanged": "同じファイルで同じチェックがすでに失敗していたため、自動修正は開始されませんでした。",
         "withheldForTime": "このリクエストが自動修正の時間制限に達したため、自動修正は開始されませんでした。",
         "withheldForCost": "このリクエストが自動修正の費用上限に達したため、自動修正は開始されませんでした。",
-        "withheld": "自動修正は開始されませんでした。"
+        "withheld": "自動修正は開始されませんでした。",
+        "withheldForUnknownCost": "以前のチャットがこの依頼に使った費用が分からないため、Quirky は自動修正を開始しませんでした。"
       },
       "turnUndo": {
         "alreadyGone": "Piの編集はもうファイルに残っていません。",
@@ -20074,6 +20077,58 @@
         "workspaceChanged": "ワークスペースのフォルダーは、Piが編集したものではなくなっています。",
         "writeFailed": "書き込めないファイルがあったため、Quirkyはほかのファイルを元の状態に戻しました。",
         "writeFailedFile": "{{file}}に書き込めなかったため、Quirkyはほかのファイルを元の状態に戻しました。"
+      },
+      "freshStart": {
+        "description": "新規チャットで依頼を続けます。その Agent に渡るのはここに示すものだけで、このチャットの Agent が書いたものは渡りません。ファイルとこのチャットはそのまま残ります。",
+        "working": "Agent はまだ作業中です。最初からやり直すと停止します。",
+        "kept": "引き継ぐもの",
+        "left": "このチャットに残るもの",
+        "costUnknown": "この依頼にかかった費用が分からないため、新規チャットに自動修正はありません。",
+        "corrections": "この依頼に残っている自動修正: {{count}}。新規チャットで増えることはありません。",
+        "stoppedTitle": "新規チャットはまだありません",
+        "startedTitle": "すでにやり直し済みです",
+        "title": "この依頼を最初からやり直しますか？",
+        "started": "この依頼は別のチャットで続いています。",
+        "note": "新規 Agent へのメモ（任意）",
+        "close": "閉じる",
+        "cancel": "キャンセル",
+        "again": "もう一度確認",
+        "openChat": "そのチャットを開く",
+        "goesOn": "この依頼は、最初からやり直した新規チャットで続いています。ここでは何も変更されていません。",
+        "openNew": "開く",
+        "button": "最初からやり直す",
+        "request": "あなたの依頼",
+        "message": "以前のあなたの発言",
+        "steering": "作業中にあなたが追加",
+        "goal": "目標",
+        "pin": "あなたがピン留め",
+        "workspace": "ワークスペース",
+        "check": "チェック",
+        "changedFile": "以前に変更されたファイル",
+        "namedFile": "あなたが挙げたファイル",
+        "attempt": "以前の試み",
+        "claim": "Agent が成功と述べたもの",
+        "verified": "成功、Quirky が確認済み",
+        "failed": "失敗",
+        "missing": "見つかりません",
+        "unverified": "未確認",
+        "agentMessages": "Agent のメッセージ: {{count}}",
+        "toolCalls": "出力付きのツール呼び出し: {{count}}",
+        "unsent": "未送信のメッセージ: {{count}}",
+        "older": "あなたの古いメッセージ: {{count}}",
+        "suggested": "Agent が提案したピン: {{count}}",
+        "unfinished": "完了していないツール呼び出し: {{count}}",
+        "stop": {
+          "changed": "この表示の後に、チャットまたはあなたが挙げたファイルが変わりました。もう一度確認してください。",
+          "nothingAsked": "このチャットには続ける依頼がありません。",
+          "unsupported": "このチャットは最初からやり直せません。",
+          "personOnly": "チャットを最初からやり直せるのは人だけです。",
+          "agentRunning": "このチャットの Agent の停止を確認できなかったため、Quirky は2つ目を開始しませんでした。",
+          "createFailed": "新規チャットを作成できませんでした。ファイルもこのチャットも元のままです。",
+          "unconfirmed": "応答がなかったため、新規チャットはすでにあるかもしれません。もう一度確認しても2つ目は作成されません。",
+          "failed": "Quirky は最初からやり直せませんでした。何も変更されていません。"
+        },
+        "hint": "行き詰まった方法を引き継がずに、新規チャットでこの依頼を続けます"
       }
     },
     "terminalPaneHeader": {
