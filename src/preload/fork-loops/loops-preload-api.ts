@@ -5,9 +5,13 @@ import {
   type AdaptiveLoopApi
 } from '../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANGED_CHANNEL, LOOPS_CHANNELS, type LoopsApi } from '../../shared/fork-loops/api'
+import {
+  LOOP_CHECKPOINT_CHANNELS,
+  type LoopCheckpointApi
+} from '../../shared/fork-loops/loop-checkpoint-api'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 
-export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi {
+export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi & LoopCheckpointApi {
   return {
     create: (input) => call(LOOPS_CHANNELS.create, input),
     list: (filter) => call(LOOPS_CHANNELS.list, filter ?? {}),
@@ -27,6 +31,13 @@ export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi {
     attempts: (loopId, opts) => call(ADAPTIVE_LOOP_CHANNELS.attempts, { loopId, ...opts }),
     decide: (params) => call(ADAPTIVE_LOOP_CHANNELS.decide, params),
     draftObjective: (params) => call(ADAPTIVE_LOOP_CHANNELS.draftObjective, params),
+    checkpoints: (loopId) => call(LOOP_CHECKPOINT_CHANNELS.list, { loopId }),
+    chooseCheckpoint: (loopId, checkpoint) =>
+      call(LOOP_CHECKPOINT_CHANNELS.choose, { loopId, checkpoint }),
+    previewRestore: (loopId, checkpoint) =>
+      call(LOOP_CHECKPOINT_CHANNELS.preview, { loopId, checkpoint }),
+    applyRestore: (loopId, selection) =>
+      call(LOOP_CHECKPOINT_CHANNELS.apply, { loopId, ...selection }),
     onChanged: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, snapshot: LoopSnapshot): void =>
         listener(snapshot)

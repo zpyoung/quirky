@@ -15,6 +15,7 @@ export type ForkUncataloguedMethod =
   | 'loops:applyRestore'
   | 'loops:bindTab'
   | 'loops:checkpoints'
+  | 'loops:chooseCheckpoint'
   | 'loops:detach'
   | 'loops:edit'
   | 'loops:exportCheckpoint'

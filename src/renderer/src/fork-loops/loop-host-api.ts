@@ -10,9 +10,15 @@ import {
 import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
-  LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY
+  LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
+  LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../shared/fork-loops/capability'
+import {
+  LOOP_CHECKPOINT_CHANNELS,
+  type LoopCheckpointApi
+} from '../../../shared/fork-loops/loop-checkpoint-api'
 import type { LoopRevisions } from '../../../shared/fork-loops/loop-owner-decision'
 import { missingLoopSettingCapability } from '../../../shared/fork-loops/loop-config-capabilities'
 import type { LoopEditPatch, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
@@ -43,7 +49,8 @@ export type LoopHostApi = Pick<
   | 'openTab'
   | 'iterations'
 > &
-  AdaptiveLoopApi
+  AdaptiveLoopApi &
+  LoopCheckpointApi
 
 // each iteration can carry a 16 KiB output tail
 const PAIRED_ITERATIONS_LIMIT = 50
@@ -121,12 +128,23 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
       refreshPairedLoops(environmentId)
     }
   }
+  const actOnCheckpoints = async <TResult>(
+    method: string,
+    params: Record<string, unknown>,
+    capability: string
+  ): Promise<TResult> => {
+    try {
+      return await callPairedHost<TResult>(environmentId, method, params, supports(capability))
+    } finally {
+      refreshPairedLoops(environmentId)
+    }
+  }
   const supports =
     (capability: string) =>
     (capabilities: readonly string[]): boolean =>
       capabilities.includes(capability)
   const acceptsSettings =
-    (settings: Pick<LoopEditPatch, 'adaptive' | 'budget'>) =>
+    (settings: Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>) =>
     (capabilities: readonly string[]): boolean =>
       missingLoopSettingCapability(settings, capabilities) === null
   return {
@@ -175,6 +193,32 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         params,
         supports(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
         DRAFT_TIMEOUT_MS
+      ),
+    checkpoints: (loopId) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.list,
+        { loopId },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    chooseCheckpoint: (loopId, checkpoint) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.choose,
+        { loopId, checkpoint },
+        LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+      ),
+    previewRestore: (loopId, checkpoint) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.preview,
+        { loopId, checkpoint },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    applyRestore: (loopId, selection) =>
+      actOnCheckpoints(
+        LOOP_CHECKPOINT_CHANNELS.apply,
+        { loopId, ...selection },
+        LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
       )
   }
 }

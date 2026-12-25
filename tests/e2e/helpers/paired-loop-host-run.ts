@@ -1,11 +1,11 @@
 import type { AdaptiveLoopConfig } from '../../../src/shared/fork-loops/adaptive-objective'
-import type { LoopSnapshot } from '../../../src/shared/fork-loops/loop-types'
+import type { LoopConfig, LoopSnapshot } from '../../../src/shared/fork-loops/loop-types'
 import { HOST_TERMINAL_SURFACE_SEPARATOR } from '../../../src/shared/terminal-surface-id'
 import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
 } from './headless-paired-runtime-host'
-import type { IdleLoopAgent } from './idle-loop-agent'
+import type { FakeLoopAgent } from './idle-loop-agent'
 import { waitForWorktree } from './paired-desktop-server-terminal-tab'
 
 export type PairedLoopRun = {
@@ -18,9 +18,14 @@ export type PairedLoopRun = {
 
 /** A server running one loop in a folder workspace. */
 export async function startPairedLoopRun(
-  agent: IdleLoopAgent,
+  agent: FakeLoopAgent,
   folder: string,
-  options: { name: string; adaptive?: AdaptiveLoopConfig; extraEnv?: Record<string, string> }
+  options: {
+    name: string
+    adaptive?: AdaptiveLoopConfig
+    config?: Partial<LoopConfig>
+    extraEnv?: Record<string, string>
+  }
 ): Promise<PairedLoopRun> {
   const host = await launchHeadlessPairedRuntimeHost({
     pinnedServePort: true,
@@ -50,7 +55,8 @@ export async function startPairedLoopRun(
           checkpointCommits: false,
           askBeforeNext: false,
           resumeAtLimitReset: false,
-          ...(options.adaptive ? { adaptive: options.adaptive } : {})
+          ...(options.adaptive ? { adaptive: options.adaptive } : {}),
+          ...options.config
         }
       },
       { timeoutMs: 60_000 }

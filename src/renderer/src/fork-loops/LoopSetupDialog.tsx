@@ -26,6 +26,7 @@ import {
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
+import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
 import {
   createAdaptiveDraft,
@@ -37,6 +38,7 @@ import {
   adaptiveHostSupport,
   budgetSetupProblemText,
   rubricSetupProblemText,
+  tradeoffSetupProblemText,
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
 import { LoopSetupGoal } from './adaptive/LoopSetupGoal'
@@ -312,11 +314,22 @@ function LoopSetupForm({
     goal && 'adaptive' in goal && agent && support.budget
       ? loopBudgetSetupProblem({ config: { ...goal, caps }, agent })
       : null
+  const tradeoffProblem =
+    goal && 'adaptive' in goal
+      ? tradeoffSetupProblem({
+          config: {
+            ...goal,
+            protectedPaths: draft.protectedPaths.trim() === '' ? undefined : [draft.protectedPaths]
+          },
+          workspaceKind: isFolderWorkspace ? 'folder' : 'git'
+        })
+      : null
   const goalBlocked =
     draft.adaptive.enabled &&
     (goalErrors.size > 0 ||
       rubricProblem !== null ||
       budgetProblem !== null ||
+      tradeoffProblem !== null ||
       support.blockedReason !== null)
   const built = agent
     ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace, goal)
@@ -399,6 +412,7 @@ function LoopSetupForm({
           goal={draft.adaptive}
           goalErrors={goalErrors}
           support={support}
+          tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
           onModeChange={(enabled) =>
             update({
               adaptive: enabled

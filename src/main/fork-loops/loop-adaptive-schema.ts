@@ -1,6 +1,6 @@
 /**
  * Holds what adaptive loops add on top of an objective: a budget ledger, attempts, rubric
- * calls and owner decisions. `budget_json` stays out of `config_json`, and
+ * calls, owner decisions, and the results a person compared and chose. `budget_json` stays out of `config_json`, and
  * `budget_gate_json` out of `basis_json`, because older builds parse both strictly. Nothing references `iterations`, because pruning deletes those rows.
  */
 export const LOOP_ADAPTIVE_SCHEMA_SQL = `
@@ -9,6 +9,7 @@ ALTER TABLE loops ADD COLUMN external_wait_ms INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE loops ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE loops ADD COLUMN action_revision INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE objective_decisions ADD COLUMN budget_gate_json TEXT;
+ALTER TABLE checkpoints ADD COLUMN measures_json TEXT;
 
 CREATE TABLE loop_budget_allowances (
   loop_id TEXT NOT NULL REFERENCES loops(id),
@@ -106,4 +107,11 @@ CREATE TABLE loop_owner_decisions (
 );
 CREATE UNIQUE INDEX loop_owner_decisions_open ON loop_owner_decisions (loop_id)
   WHERE state IN ('pending', 'approved');
+
+CREATE TABLE loop_checkpoint_choices (
+  loop_id TEXT NOT NULL PRIMARY KEY REFERENCES loops(id),
+  checkpoint_seq INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  by_kind TEXT NOT NULL
+);
 `

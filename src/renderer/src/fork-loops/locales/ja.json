@@ -625,7 +625,8 @@
           "nextIteration": "次のイテレーションが始まります。",
           "none": "ありません。このループは終了しました。",
           "checkChange": "承認された変更が完了したか、Quirky には確認できません。再開する前にファイルを確認してください。",
-          "acceptUsage": "計測できなかった使用量について計上する量を入力してから再開してください。"
+          "acceptUsage": "計測できなかった使用量について計上する量を入力してから再開してください。",
+          "chooseResult": "希望する結果を選んでください。"
         },
         "unknownGoal": "このループには、このバージョンの Quirky では表示できない設定があります。Quirky を更新してください。",
         "preview": {
@@ -659,7 +660,11 @@
           "iterations_one": "1 回のイテレーション",
           "iterations_other": "{{count}} 回のイテレーション",
           "minutes_one": "稼働時間 1 分",
-          "minutes_other": "稼働時間 {{count}} 分"
+          "minutes_other": "稼働時間 {{count}} 分",
+          "alsoMeasures_one": "{{name}} も測定します: イテレーションごとに {{command}} を 1 回実行します。{{better}}",
+          "alsoMeasures_other": "{{name}} も測定します: イテレーションごとに {{command}} を {{count}} 回実行します。{{better}}",
+          "picksResult": "この順で最も良い結果を優先します: {{names}}。それでも決まらない場合は確認します。",
+          "asksResult": "ある数値が良くなると別の数値が悪くなる場合、どの結果を優先するか確認します。"
         },
         "read": {
           "failed": "ホストから読み込めませんでした。",
@@ -766,6 +771,121 @@
           "notLowValue": "この作業の効果が低いことを示すものはまだありません。",
           "start": "次の試行を始めてください。",
           "hold": "次の試行を始めないでください。"
+        },
+        "results": {
+          "tooOld": "このホストの Quirky のバージョンでは結果を比較できません。ホストの Quirky を更新してください。",
+          "empty": "測定された結果はまだありません。",
+          "askExpires": "選ばなかった結果のファイルは、ループの終了後 30 日間保持されます。",
+          "excluded": "対象外",
+          "pauseFirst": "先にループを一時停止してください。",
+          "title": "結果",
+          "checkpoint": "チェックポイント {{checkpoint}}",
+          "notMeasured": "未測定",
+          "tooFew": "{{value}} {{unit}}、測定 {{taken}}/{{needed}} 回",
+          "range": "{{value}} {{unit}}({{low}}〜{{high}})、測定 {{taken}}/{{needed}} 回",
+          "spentUnknown": "ここまでのループの費用: 不明",
+          "spent": "ここまでのループの費用: {{amount}}",
+          "spentAtLeast": "ここまでのループの費用: {{amount}} 以上",
+          "why": {
+            "user_choice": "あなたが選びました。",
+            "only_candidate": "残っている唯一の結果です。",
+            "configured_order": "指定した順序で最上位です。",
+            "equivalent": "残っている結果は同等です。"
+          },
+          "none": "選べる結果がありません。理由は以下のとおりです。",
+          "askInvalidNone": "以前の選択は条件を満たさなくなり、ほかに満たす結果もありません。",
+          "askInvalid": "以前の選択は条件を満たさなくなりました。もう一度選んでください。",
+          "askOrder": "値が重なっているか未測定のため、指定した順序では決められません。",
+          "ask_one": "結果が 1 件残っていますが、一部が測定されていません。これを選ぶか、未回答のままにしてください。",
+          "ask_other": "{{count}} 件の結果には、それぞれ優れた点があります。希望するものを選んでください。",
+          "reason": {
+            "protected": "保護されたファイルを変更しました。",
+            "protectedUnknown": "保護されたファイルは確認されていません。",
+            "workspace": "ファイルを特定できませんでした。",
+            "unfinished": "最後の試行が完了していません。",
+            "objective": "現在の目標とは異なる方法で測定されました。",
+            "environment": "別のシステムで測定されました。",
+            "environmentUnknown": "測定に使ったシステムが記録されていません。",
+            "result_withdrawn": "復元しましたが、結果を再現できませんでした。",
+            "files_released": "ファイルはもう保持されていません。",
+            "files_missing": "保存したファイルが見つかりません。",
+            "files_incomplete": "一部のファイルを保存できませんでした。",
+            "tolerance_cycle": "ほかの結果と互いに上回り合うため、すべて残しています。",
+            "dominated_by": "{{checkpoint}} はすべての点で同等以上で、{{metrics}} では上回っています。",
+            "measured": "{{name}} の測定回数が足りません。",
+            "limit_failed": "{{name}} は制限を満たしていません。",
+            "limit_unknown": "{{name}} は制限を満たしていない可能性があります。",
+            "constraint_failed": "{{name}} は不合格でした。",
+            "constraint_unknown": "この結果では {{name}} が確認されていません。",
+            "metric_unknown": "{{name}} は測定されていません。",
+            "other": "Quirky はこの結果を比較できませんでした。"
+          },
+          "beforeStart": "最初のイテレーションの前",
+          "afterIteration": "イテレーション {{n}} の後",
+          "filesPartial": "一部のファイルは復元できません。",
+          "filesNone": "ファイルを復元できません。",
+          "chosenNote": "ファイルは保持されます。ワークスペースは変更されていません。",
+          "overlaps": "差が小さく、{{checkpoints}} と区別できません",
+          "replaces": "再測定しました。{{checkpoints}} を置き換えます。",
+          "preferred": "優先",
+          "baseline": "基準",
+          "current": "現在",
+          "clear": "選択を解除",
+          "choose": "選択",
+          "preview": "復元をプレビュー"
+        },
+        "restore": {
+          "change": {
+            "replace": "置き換え",
+            "create": "作成",
+            "remove": "削除"
+          },
+          "owner": {
+            "loop": "ループが変更",
+            "other": "ほかの人が変更",
+            "mixed": "ループとほかの人が変更",
+            "unknown": "変更した人は不明"
+          },
+          "diff": "変更内容",
+          "cannotUndo": "ファイルを復元しても元に戻らないもの",
+          "diffTruncated": "残りは表示されていません。",
+          "applied_one": "1 件のファイルを復元しました。",
+          "applied_other": "{{count}} 件のファイルを復元しました。",
+          "rolledBack": "何も復元せず、すべてのファイルを元に戻しました。",
+          "conflict": "何も復元していません。",
+          "unfinished": "復元が完了していません。",
+          "differs": "現在のまま残しました: {{files}}。",
+          "title": "チェックポイント {{checkpoint}} を復元",
+          "description": "復元するまで何も変わりません。ループが変更していないファイルは選択されていません。",
+          "nothing": "ファイルはすでに一致しています。",
+          "close": "閉じる",
+          "again": "もう一度プレビュー",
+          "apply_one": "1 件のファイルを復元",
+          "apply_other": "{{count}} 件のファイルを復元"
+        },
+        "tradeoffs": {
+          "problem": {
+            "needsCheckpoints": "複数の数値での比較にはチェックポイントを使うため、ループで保持する必要があります。",
+            "folderNeedsOutputs": "フォルダーのワークスペースには履歴がないため、結果ごとに保持するファイルを指定してください。",
+            "folderProtectedPaths": "フォルダーのワークスペースでは保護されたパスを確認できないため、複数の数値での比較と併用できません。"
+          },
+          "number": "数値 {{n}}",
+          "remove": "{{name}} を削除",
+          "name": "名前",
+          "limitHigher": "下限(任意)",
+          "limitLower": "上限(任意)",
+          "order": "重要な順",
+          "pick": "結果を自動で選ぶ",
+          "pickHint": "オフの場合、ある数値が良くなると別の数値が悪くなるときに Quirky が確認します。",
+          "moveUp": "{{name}} を上へ移動",
+          "title": "ほかに比較する数値",
+          "hint": "ほかに重視する数値です。Quirky は、いずれかの組み合わせで最も良い結果をすべて残します。",
+          "incomplete": "数値ごとに、コマンド、単位、0 より大きい最小の差が必要です。",
+          "add": "数値を追加",
+          "goalNumber": "目標そのものの数値",
+          "outputs": "保持するファイル",
+          "outputsHint": "1 行に 1 つのパス。フォルダーには履歴がないため、復元できるのはこれらだけです。",
+          "outputsError": "各ファイルをワークスペース内のパスで指定してください。"
         }
       }
     }

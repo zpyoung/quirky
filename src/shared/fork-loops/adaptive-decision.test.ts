@@ -479,6 +479,81 @@ describe('Improve objectives', () => {
   })
 })
 
+describe('Improve goals with trade-offs', () => {
+  const s = (value: number): ObservationValue => ({ kind: 'reading', value, unit: 's' })
+  const trading = (limit?: number): LoopObjective => ({
+    ...improve,
+    tradeoffs: {
+      metrics: [
+        {
+          id: 'build',
+          label: 'Build time',
+          command: 'time build',
+          timeoutSeconds: 60,
+          unit: 's',
+          direction: 'decrease',
+          minimumChange: 2,
+          ...(limit === undefined ? {} : { limit })
+        }
+      ]
+    }
+  })
+  const started = (limit?: number) =>
+    world(trading(limit))
+      .observe({ metric: ms(100), build: s(10) })
+      .observe({ metric: ms(100), build: s(10) })
+      .iterate('tree:1')
+
+  it('takes every reading a comparison needs, also of a result that only ties', () => {
+    const w = started().observe({ metric: ms(99), build: s(9) })
+    expect(w.decide().action).toMatchObject({ kind: 'observe', signals: ['metric', 'build'] })
+    w.observe({ metric: ms(99), build: s(9) })
+    expect(w.decide()).toMatchObject({
+      action: START_ITERATION,
+      explanation: { progress: 'no-material-change', unmet: [{ kind: 'target' }] }
+    })
+  })
+
+  it('lets a missed limit block the target and the best result, after one reading', () => {
+    const w = started(12)
+      .observe({ metric: ms(40), build: s(30) })
+      .observe({ metric: ms(40) })
+    expect(w.decide()).toMatchObject({
+      action: { kind: 'start-iteration' },
+      explanation: {
+        best: { value: 100 },
+        unmet: [{ kind: 'constraint', id: 'build', status: 'failed' }]
+      }
+    })
+    w.iterate('tree:2')
+      .observe({ metric: ms(40), build: s(11) })
+      .observe({ metric: ms(40), build: s(11) })
+    expect(w.decide().action).toEqual({ kind: 'complete' })
+  })
+
+  it('never passes a limit on fewer readings than it asks for', () => {
+    const w = started(12)
+      .observe({ metric: ms(40), build: s(11) })
+      .observe({ metric: ms(40), build: UNKNOWN })
+      .observe({ build: UNKNOWN })
+    expect(w.decide()).toMatchObject({
+      action: START_ITERATION,
+      explanation: {
+        unmet: [
+          { kind: 'constraint', id: 'build', status: 'unavailable', detail: '1 of 2 readings' }
+        ]
+      }
+    })
+  })
+
+  it('goes on without a trade-off that has no limit and could not be measured', () => {
+    const w = started()
+      .observe({ metric: ms(40), build: UNKNOWN })
+      .observe({ metric: ms(40), build: UNKNOWN })
+    expect(w.decide().action).toEqual({ kind: 'complete' })
+  })
+})
+
 describe('comparing versions the metric cannot tell apart', () => {
   const compared: LoopObjective = {
     kind: 'improve',

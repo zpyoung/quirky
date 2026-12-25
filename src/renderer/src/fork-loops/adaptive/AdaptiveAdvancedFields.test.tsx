@@ -14,6 +14,9 @@ function renderFields(hostHasBudget: boolean): void {
       update={vi.fn()}
       idPrefix="goal"
       hostHasBudget={hostHasBudget}
+      hostComparesResults={false}
+      isFolderWorkspace={false}
+      tradeoffProblem={null}
       showCost={false}
     />
   )

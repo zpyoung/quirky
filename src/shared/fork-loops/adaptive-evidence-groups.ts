@@ -1,5 +1,10 @@
-import type { AdaptiveLoopConfig, HardConstraint, MetricBounds } from './adaptive-objective'
-import { OBJECTIVE_METRIC_ID } from './adaptive-objective'
+import type {
+  AdaptiveLoopConfig,
+  HardConstraint,
+  MetricBounds,
+  TradeoffMetric
+} from './adaptive-objective'
+import { DEFAULT_CONFIRM_READINGS, OBJECTIVE_METRIC_ID } from './adaptive-objective'
 import type { LoopObservation, ObjectiveReading } from './adaptive-observation'
 import type { AdaptiveDecisionContext, LoopQueueItemView } from './loop-decision-rules'
 import type { IterationRecord } from './loop-types'
@@ -195,8 +200,43 @@ export function constraintsHold(
   )
 }
 
-export function metricReadings(group: EvidenceGroup): number[] {
-  return measured(group, OBJECTIVE_METRIC_ID).flatMap(({ value }) =>
+/** The readings a trade-off's limit allows; undefined when it has none. */
+export function limitBounds({
+  direction,
+  limit
+}: Pick<TradeoffMetric, 'direction' | 'limit'>): MetricBounds | undefined {
+  return limit === undefined
+    ? undefined
+    : direction === 'increase'
+      ? { min: limit }
+      : { max: limit }
+}
+
+/** A trade-off's limit counts every reading, so one lucky sample can't pass it. */
+export function limitEvidence(
+  group: EvidenceGroup,
+  metric: TradeoffMetric
+): { status: EvidenceStatus; detail?: string } {
+  const bounds = limitBounds(metric)
+  const readings = metricReadings(group, metric.id)
+  const needed = metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
+  if (!bounds) {
+    return { status: 'passed' }
+  }
+  if (readings.length === 0) {
+    return signalEvidence(group, metric.id, bounds)
+  }
+  const missed = readings.find((reading) => !withinBounds(reading, bounds))
+  if (missed !== undefined) {
+    return { status: 'failed', detail: `${missed} ${metric.unit}` }
+  }
+  return readings.length < needed
+    ? { status: 'unavailable', detail: `${readings.length} of ${needed} readings` }
+    : { status: 'passed' }
+}
+
+export function metricReadings(group: EvidenceGroup, signalId = OBJECTIVE_METRIC_ID): number[] {
+  return measured(group, signalId).flatMap(({ value }) =>
     value.kind === 'reading' ? [value.value] : []
   )
 }

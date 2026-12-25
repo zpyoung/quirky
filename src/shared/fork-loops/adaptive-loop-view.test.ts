@@ -16,6 +16,7 @@ import {
   pendingRestore,
   unlabelledObjective
 } from './adaptive-loop.test-fixture'
+import { tradeoffObjective } from './loop-result-comparison.test-fixture'
 import type { LoopSnapshot } from './loop-types'
 
 const NOW = 10_000
@@ -192,6 +193,31 @@ describe('adaptiveLoopView', () => {
   it('says that resuming keeps the files when an earlier result was better', () => {
     const paused = { state: 'paused' as const, pauseReason: 'checkpoint-recovery' as const }
     expect(adaptiveLoopView(complete(paused), NOW)?.next.code).toBe('keep-files')
+  })
+
+  it('asks for the preferred result only when a loop ended with some to choose from', () => {
+    const nextOf = (overrides: Partial<LoopSnapshot>, options = 3) =>
+      adaptiveLoopView(
+        complete({ resultQuestion: { reason: 'choice_no_longer_valid', options }, ...overrides }),
+        NOW
+      )?.next.code
+    expect(nextOf({ state: 'completed' })).toBe('choose-result')
+    expect(nextOf({ state: 'stopped' }, 0)).toBe('none')
+    expect(nextOf({ state: 'paused', pauseReason: 'cap-iterations' })).toBe('raise-limit')
+  })
+
+  it('checks the limit of a trade-off, and claims nothing about one without a limit', () => {
+    const metrics = (tradeoffObjective.tradeoffs?.metrics ?? []).flatMap((time) => [
+      time,
+      { ...time, id: 'size', label: 'Size', limit: 20 }
+    ])
+    const loop = makeAdaptiveLoop(
+      { ...tradeoffObjective, tradeoffs: { metrics } },
+      makeExplanation({ unmet: [{ kind: 'constraint', id: 'size', status: 'failed' }] })
+    )
+    expect(adaptiveLoopView(loop, NOW)?.checks).toEqual([
+      { id: 'size', label: 'Size', kind: 'constraint', required: true, result: 'fail' }
+    ])
   })
 
   it('shows the checks of a queue as passed once every item is proven', () => {

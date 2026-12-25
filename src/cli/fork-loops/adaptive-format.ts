@@ -33,6 +33,7 @@ import {
   loopActionAvailability
 } from '../../shared/fork-loops/loop-action-availability'
 import type { PendingLoopDecision } from '../../shared/fork-loops/loop-owner-decision'
+import { resultQuestionText } from '../../shared/fork-loops/loop-result-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatRubricJudgment } from './rubric-format'
 
@@ -137,6 +138,12 @@ export function formatAdaptiveLines(
     ...(why === '' ? [] : [`Why: ${why}`]),
     `Next: ${ADAPTIVE_NEXT_STEP_TEXT[next.code]}${next.at === undefined ? '' : ` (${new Date(next.at).toISOString()})`}`,
     ...(next.code === 'accept-usage' ? [formatAcceptUsage(loop)] : []),
+    ...(loop.resultQuestion
+      ? [
+          resultQuestionText(loop.resultQuestion),
+          `  See the results: quirky loop checkpoints ${loop.id}`
+        ]
+      : []),
     ...formatDecision(loop, capabilities)
   ]
 }
