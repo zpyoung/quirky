@@ -43,6 +43,15 @@ export function personOf(service, agent) {
     stop: () => service.stopCollecting(project, agent),
     erase: (waitMs) => service.erase(project, agent, waitMs),
     status: async () => (await service.status(project)).scopes[0] ?? null,
+    /** The first page of the history, as a person reads it. */
+    page: () => service.readAsPerson(project, agent, { limit: 256 }),
+    /** What the host reports of one chat, or of the whole project without one. */
+    async cost(host, chat) {
+      const { events, session, ...trace } = chat
+        ? await service.collectedOfChat(chat.record())
+        : await service.collectedAsPerson(project, agent)
+      return { ...trace, ...host.traceCostReport(events, session) }
+    },
     async events(collection) {
       const events = []
       let cursor

@@ -3,6 +3,7 @@ import type {
   Known,
   TrajectoryAttemptReference,
   TrajectoryBody,
+  TrajectoryContext,
   TrajectoryEvent,
   TrajectoryModel,
   TrajectoryOrigin,
@@ -111,6 +112,36 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
       }
     }),
     ...(value.replay && { replay: { of: id(value.replay.of) } })
+  })
+
+  const context = ({ version, request, result }: TrajectoryContext): TrajectoryContext => ({
+    version,
+    ...(request && {
+      request: {
+        segments: request.segments.map(({ part, loose, characters, ...segment }) => ({
+          part,
+          fingerprint: fingerprint(segment.fingerprint),
+          ...(loose === undefined ? {} : { loose: fingerprint(loose) }),
+          characters: count(characters)
+        })),
+        messages: count(request.messages),
+        shared: known(request.shared, (shared) => ({
+          with: fingerprint(shared.with),
+          messages: count(shared.messages),
+          characters: count(shared.characters)
+        })),
+        evicted: request.evicted.map(fingerprint)
+      }
+    }),
+    ...(result && {
+      result: {
+        kind: result.kind,
+        output: id(result.output),
+        source: id(result.source),
+        revision: id(result.revision),
+        characters: count(result.characters)
+      }
+    })
   })
 
   function body(event: TrajectoryEvent): TrajectoryBody {
@@ -234,6 +265,7 @@ export function createTraceSanitizer(key: Buffer, handles: TraceScopeHandles) {
       missing: event.coverage.missing.map(reason)
     },
     ...(event.recovery && { recovery: known(event.recovery, recovery) }),
+    ...(event.context && { context: known(event.context, context) }),
     ...body(event)
   })
 }

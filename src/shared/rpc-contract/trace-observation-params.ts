@@ -46,6 +46,14 @@ export const TraceObservationIngestParams = z.object({
   events: z.array(z.unknown()).max(PAGE_EVENTS)
 })
 
+/** One chat, or a project and agent. An agent's session gets only its own project. */
+export const TraceObservationCostParams = z.strictObject({
+  session: z.string().min(1).max(256).optional(),
+  project: projectScope.optional(),
+  agent: agent.optional(),
+  collection: collection.optional()
+})
+
 /** A session names no agent and at most its own project. A person names both. */
 export const TraceObservationReadParams = z.strictObject({
   project: projectScope.optional(),

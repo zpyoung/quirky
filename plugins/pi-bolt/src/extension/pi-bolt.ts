@@ -14,10 +14,11 @@ export default harnessExtension([
   runSummary,
   checkPlan,
   checkCorrection,
-  trajectory,
   // Before pinned context, which reports what each request holds.
   shorterOutput,
   pinnedContext,
+  // After those two, so it sees each request as they leave it.
+  trajectory,
   toolSelection,
   present,
   languageTools,

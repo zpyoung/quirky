@@ -59,6 +59,20 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky observe history --project my-app --limit 50']
   },
   {
+    path: ['observe', 'cost'],
+    summary:
+      'Show what one project’s requests cost, where prompt reuse was lost and what was read twice',
+    usage: 'quirky observe cost --project <project> [--agent <agent>] [--collection <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection'],
+    notes: [
+      PROJECT_NOTE,
+      'Works from the events this host stored, and asks no provider. A charge comes from the provider. An estimate names its price table and version. Tokens without a price and missing counts are listed as such, never as zero.',
+      'A change that is listed beside a lost cache read coincided with it. That doesn’t prove the cause.',
+      'Shows the newest collection. Name an older one from `quirky observe status` with --collection. --json also has each turn and request.'
+    ],
+    examples: ['quirky observe cost --project my-app']
+  },
+  {
     path: ['observe', 'stop'],
     summary: 'Stop collecting for one project and keep its history',
     usage: 'quirky observe stop --project <project> [--agent <agent>] [--json]',

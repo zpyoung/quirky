@@ -46,12 +46,23 @@ export function withRequestMessages(payload: unknown, messages: readonly unknown
     : { ...body, context: { ...fieldsOf(body.context), messages } }
 }
 
-/** Finds the parts in the formats Pi-Bolt speaks: Anthropic's, OpenAI's two, Google's, Bedrock's,
- *  Mistral's and its own. */
-export function requestParts(payload: unknown): RequestParts {
+/** What stands where in the formats Pi-Bolt speaks: Anthropic's, OpenAI's two, Google's, Bedrock's,
+ *  Mistral's and its own. With `onlyLeading`, instructions given later stay in the conversation,
+ *  since a provider reads them there. */
+export function requestPieces(
+  payload: unknown,
+  { onlyLeading = false } = {}
+): {
+  instructions: readonly unknown[]
+  tools: readonly unknown[]
+  conversation: readonly unknown[]
+} {
   const body = fieldsOf(payload)
   const config = fieldsOf(body.config)
   const messages = requestMessages(payload)
+  const start = messages.findIndex((message) => !isInstruction(message))
+  const stands = (message: unknown, at: number): boolean =>
+    isInstruction(message) && !(onlyLeading && start !== -1 && at > start)
   const instructions = [
     body.system,
     body.instructions,
@@ -59,17 +70,25 @@ export function requestParts(payload: unknown): RequestParts {
     config.systemInstruction
   ].filter((part) => part !== undefined && part !== null)
   const toolLists = [body.tools, config.tools, fieldsOf(body.toolConfig).tools]
-  for (const message of messages.filter(isInstruction)) {
+  for (const message of messages.filter(stands)) {
     // Pi-Bolt's own format has the tools stand in this message.
     const { toolsAdded, ...rest } = fieldsOf(message)
     instructions.push(rest)
     toolLists.push(toolsAdded)
   }
-  const tools = toolLists.flatMap(toolsIn)
+  return {
+    instructions,
+    tools: toolLists.flatMap(toolsIn),
+    conversation: messages.filter((message, at) => !stands(message, at))
+  }
+}
+
+export function requestParts(payload: unknown): RequestParts {
+  const { instructions, tools, conversation } = requestPieces(payload)
   return {
     system: totalOf(instructions),
     tools: totalOf(tools),
     toolCount: tools.length || null,
-    conversation: totalOf(messages.filter((message) => !isInstruction(message)))
+    conversation: totalOf(conversation)
   }
 }

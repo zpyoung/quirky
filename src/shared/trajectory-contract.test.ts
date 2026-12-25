@@ -115,6 +115,15 @@ describe('readTrajectoryEvent', () => {
   })
 })
 
+it('keeps an event whose context version is newer without what it could not read', () => {
+  const read = readTrajectoryEvent({ ...launch, context: { version: 2, prompt: 'secret' } })
+
+  expect(read).toEqual({
+    status: 'read',
+    event: { ...launch, context: { unknown: 'unsupported_context_version' } }
+  })
+})
+
 describe('projectTrajectory', () => {
   it('reports two different endings as a conflict instead of choosing one', () => {
     const readEnd = parallel.deliveries.find(({ id }) => id === 'read-end')
@@ -304,6 +313,7 @@ describe('negotiateTrajectory', () => {
     expect(agreement).toMatchObject({
       eventVersion: 1,
       recoveryVersion: null,
+      contextVersion: null,
       types: ['usage', 'tool'],
       history: false
     })
@@ -314,6 +324,7 @@ describe('negotiateTrajectory', () => {
     expect(negotiateTrajectory(undefined, TRAJECTORY_CAPABILITIES)).toEqual({
       eventVersion: null,
       recoveryVersion: null,
+      contextVersion: null,
       types: [],
       unreported: TRAJECTORY_CAPABILITIES.types,
       history: false

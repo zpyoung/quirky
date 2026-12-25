@@ -11,6 +11,9 @@ on:
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
       - 'src/cli/plugin-build.ts'
+      - 'src/main/claude-usage/claude-model-pricing.ts'
+      - 'src/main/codex-usage/codex-model-pricing.ts'
+      - 'src/main/codex-usage/codex-usage-cost-estimate.ts'
       - 'src/main/language-navigation/**'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-report-*.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing.ts'
@@ -46,6 +49,7 @@ on:
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/plugin-a*.ts'
       - 'src/shared/plugins/plugin-manifest*.ts'
+      - 'src/shared/trace-cost.ts'
       - 'src/shared/trace-observation.ts'
       - 'src/shared/trajectdb-release.json'
       - 'src/shared/verification-checklist.ts'
@@ -124,6 +128,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Compare tokens, prices, lost cache reads and repeated reads with ledgers written by hand
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trace-cost-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Export the traces of real chats to the pinned TrajectDB, through every way it can fail
         if: ${{ !cancelled() }}
