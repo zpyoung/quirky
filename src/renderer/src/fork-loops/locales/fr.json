@@ -317,6 +317,7 @@
           "lowConfidence": "les preuves ne sont pas assez solides",
           "coolingDown": "elle a changé de cap trop récemment",
           "overtaken": "la boucle a été arrêtée, mise en pause ou modifiée entre-temps",
+          "freshStartsUsed": "sa limite de redémarrages à neuf est atteinte",
           "unusable": "le conseil n’a pas pu être utilisé ({{code}})"
         },
         "outcome": {
@@ -403,7 +404,7 @@
           "adaptive": "Adaptatif",
           "adaptiveHint": "Suit un objectif et mesure chaque itération par rapport à lui.",
           "standardHint": "Répète votre prompt jusqu’à ce que la vérification de fin réussisse ou qu’une limite soit atteinte.",
-          "removesGoal": "Ceci retire l’objectif et ses contraintes. Les limites d’itérations, de temps et de coût restent.",
+          "removesGoal": "Ceci retire l’objectif et ses contraintes, ainsi que les réglages de budget, la reprise à un point de contrôle et les conseils sur la progression de la boucle. Les limites d’itérations, de temps et de coût restent.",
           "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge les boucles adaptatives. Mettez Quirky à jour sur l’hôte ou utilisez Standard."
         },
         "budget": {
@@ -789,8 +790,8 @@
           "explorationReason": "Pas encore disponible. Chaque itération part du travail actuel, une approche à la fois.",
           "agentPool": "Groupe d’agents",
           "agentPoolReason": "Pas encore disponible. La boucle utilise toujours l’agent que vous avez choisi.",
-          "recovery": "Restaurer des fichiers ou recommencer",
-          "recoveryReason": "Pas encore disponible. Une boucle configurée ici ne revient pas à un résultat précédent."
+          "recovery": "Revenir à un résultat précédent",
+          "recoveryReason": "Pas encore disponible. Vous ne pouvez pas l’activer ici pour une boucle."
         },
         "suggest": {
           "setting": {

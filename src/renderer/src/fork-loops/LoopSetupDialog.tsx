@@ -51,6 +51,7 @@ import {
 import { runLoopAction } from './loop-host-api'
 import { selectLoopsForWorktree } from './loops-slice'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import { refereeFromChoice } from './LoopRefereeField'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { pairedLoopsStore } from './paired-loops-store'
 import { useWatchPairedLoops } from './use-paired-loops'
@@ -88,6 +89,7 @@ function createInitialDraft(): LoopSetupDraft & { adaptive: AdaptiveDraft } {
     checkpointCommits: false,
     askBeforeNext: false,
     resumeAtLimitReset: false,
+    referee: 'off',
     adaptive: createAdaptiveDraft()
   }
 }
@@ -169,7 +171,9 @@ function buildLoopCreateInput(
     askBeforeNext: draft.askBeforeNext,
     resumeAtLimitReset: draft.resumeAtLimitReset,
     ...(handoff ? { handoff } : {}),
-    ...(goal && 'adaptive' in goal ? goal : {})
+    ...(goal && 'adaptive' in goal
+      ? { ...goal, referee: refereeFromChoice(draft.referee, undefined) }
+      : {})
   }
   const input: LoopCreateInput = {
     worktreeId,

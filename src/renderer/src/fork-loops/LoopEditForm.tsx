@@ -44,7 +44,7 @@ import {
   pathLines,
   type LoopHandoffDraft
 } from './LoopHandoffFields'
-import { LoopRefereeField, refereeFromChoice, type LoopRefereeChoice } from './LoopRefereeField'
+import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -59,7 +59,6 @@ type PacingKind = 'on-idle' | 'interval'
 type EditDraft = LoopSetupDraft & {
   pacingKind: PacingKind
   adaptive: AdaptiveDraft
-  referee: LoopRefereeChoice
 }
 
 const DEFAULT_INTERVAL_MINUTES = '30'

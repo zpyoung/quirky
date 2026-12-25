@@ -4,7 +4,7 @@ import { LOOP_BUDGET_COMMAND_SPECS } from './budget-commands'
 import { LOOP_BUDGET_FLAGS } from './budget-options'
 import { LOOP_DECISION_COMMAND_SPECS } from './decision-commands'
 import { LOOP_HANDOFF_EDIT_FLAGS, LOOP_HANDOFF_FLAGS } from './handoff-flags'
-import { LOOP_REFEREE_FLAGS } from './referee-flags'
+import { LOOP_REFEREE_EDIT_FLAGS, LOOP_REFEREE_FLAGS } from './referee-flags'
 import { LOOP_RUBRIC_FLAGS } from './rubric-options'
 
 const CREATE_FLAGS = [
@@ -19,6 +19,7 @@ const CREATE_FLAGS = [
   'anchor',
   'session',
   ...LOOP_HANDOFF_FLAGS,
+  ...LOOP_REFEREE_FLAGS,
   'check',
   'check-timeout',
   'check-when',
@@ -55,7 +56,7 @@ const EDIT_FLAGS = [
   ...CREATE_FLAGS.filter((flag) => !['worktree', 'agent', 'preset', 'queue-item'].includes(flag)),
   ...EDIT_CLEAR_FLAGS,
   ...LOOP_HANDOFF_EDIT_FLAGS,
-  ...LOOP_REFEREE_FLAGS
+  ...LOOP_REFEREE_EDIT_FLAGS
 ]
 
 export const LOOP_COMMAND_SPECS: CommandSpec[] = [
@@ -63,7 +64,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
     path: ['loop', 'create'],
     summary: 'Start an agent loop in a worktree',
     usage:
-      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
+      'quirky loop create --agent <agent> [--worktree <selector>] [--name <name>] [--preset until-done|interval|queue] (--prompt <text> | --queue-item <text>...) [--repeat-queue] [--every <minutes>] [--anchor from-end|wall-clock] [--session fresh|continue] [--handoff continue|handoff|evidence-only|clean|adaptive] [--handoff-file <path>]... [--referee advise|act] [--check <command>] [--check-timeout <seconds>] [--check-when every-iteration|on-claim] [--evaluator <condition>] [--max-iterations <n>] [--max-minutes <n>] [--max-cost <usd>] [--no-progress] [--protected-path <glob>]... [--checkpoint-commits] [--ask-before-next] [--resume-at-reset] ' +
       `${GOAL_USAGE} [--json]`,
     allowedFlags: [...GLOBAL_FLAGS, ...CREATE_FLAGS],
     repeatableFlags: [
@@ -81,6 +82,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       'Omit the --max-* flags and the loop has no cap on that measure.',
       'Boolean flags default to off; pass --flag=false to be explicit.',
       'With --objective the loop measures a goal: complete needs --check, --evaluator or --rubric-file; improve needs --metric, --unit, --better and --min-change; maintain needs --metric, --unit and --healthy-min or --healthy-max.',
+      '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs --objective or --objective-file.',
       '--constraint is a command that must also pass. A result that breaks one never counts.',
       '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
       '--objective-file takes the JSON at .result.config.adaptive of `quirky loop show --json`, or - for stdin.'

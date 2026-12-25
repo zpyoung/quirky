@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
@@ -130,7 +131,6 @@ describe('quirky loop capability gate', () => {
 describe('loop handoff flags', () => {
   it('refuses a policy the runtime would ignore or reject', async () => {
     primeCapabilities()
-    primeCapabilities()
 
     await expect(
       LOOP_HANDLERS['loop create'](
@@ -189,9 +189,8 @@ describe('loop handoff flags', () => {
     }
     const current = snapshot()
     current.config.handoff = { version: 1, policy: 'clean', artifacts: [{ path: 'docs/plan.md' }] }
-    primeCapabilities()
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_HANDOFF_RUNTIME_CAPABILITY])
     callMock.mockResolvedValueOnce(response(current))
-    primeCapabilities([LOOPS_HANDOFF_RUNTIME_CAPABILITY])
     callMock
       .mockResolvedValueOnce(response({ checkpoints: [{ reference, withdrawnReason: null }] }))
       .mockResolvedValueOnce(response(snapshot()))
@@ -226,9 +225,8 @@ describe('loop edit --handoff-file', () => {
       policy: 'clean',
       artifacts: [{ path: 'docs/plan.md', digest }, { path: 'docs/old.md' }]
     }
-    primeCapabilities()
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_HANDOFF_RUNTIME_CAPABILITY])
     callMock.mockResolvedValueOnce(response(current))
-    primeCapabilities([LOOPS_HANDOFF_RUNTIME_CAPABILITY])
     callMock.mockResolvedValueOnce(response(snapshot()))
     vi.spyOn(console, 'log').mockImplementation(() => {})
 
@@ -254,9 +252,8 @@ describe('loop edit --handoff-file', () => {
 
 describe('loop edit --referee', () => {
   const edit = async (current: LoopSnapshot, flags: [string, string | boolean][]) => {
-    primeCapabilities()
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_REFEREE_RUNTIME_CAPABILITY])
     callMock.mockResolvedValueOnce(response(current))
-    primeCapabilities([LOOPS_REFEREE_RUNTIME_CAPABILITY])
     callMock.mockResolvedValueOnce(response(snapshot()))
     vi.spyOn(console, 'log').mockImplementation(() => {})
     await LOOP_HANDLERS['loop edit'](context([['loop-id', 'loop-1'], ...flags]))
@@ -289,7 +286,6 @@ describe('loop edit --referee', () => {
     ).rejects.toMatchObject({ code: 'invalid_argument' })
     primeCapabilities()
     callMock.mockResolvedValueOnce(response(snapshot()))
-    primeCapabilities()
     await expect(
       LOOP_HANDLERS['loop edit'](
         context([
@@ -298,6 +294,49 @@ describe('loop edit --referee', () => {
         ])
       )
     ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+  })
+})
+
+describe('loop create --referee', () => {
+  const create = (...flags: [string, string][]) =>
+    LOOP_HANDLERS['loop create'](
+      context([
+        ['worktree', `id:${WORKTREE_ID}`],
+        ['agent', 'claude'],
+        ['prompt', 'fix the tests'],
+        ['referee', 'act'],
+        ...flags
+      ])
+    )
+  const capabilities = [
+    LOOPS_RUNTIME_CAPABILITY,
+    LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+    LOOPS_REFEREE_RUNTIME_CAPABILITY
+  ]
+
+  it('starts a loop with a goal and advice, after asking the host once what it supports', async () => {
+    primeCapabilities(capabilities)
+    callMock
+      .mockResolvedValueOnce(response({ worktree: { id: WORKTREE_ID } }))
+      .mockResolvedValueOnce(response(snapshot()))
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await create(['objective', 'complete'], ['check', 'pnpm test'])
+
+    const [[, input]] = rpcCalls()
+    expect(LoopCreateInputSchema.parse(input).config).toMatchObject({
+      adaptive: { objective: { kind: 'complete' } },
+      referee: { version: 1, mode: 'act' }
+    })
+    expect(callMock.mock.calls.filter(([method]) => method === 'status.get')).toHaveLength(1)
+  })
+
+  it('needs a goal', async () => {
+    primeCapabilities(capabilities)
+    await expect(create()).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('needs an adaptive objective')
+    })
+    expect(rpcCalls()).toEqual([])
   })
 })
 

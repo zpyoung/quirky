@@ -24,6 +24,7 @@ import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive/adaptive-draf
 import type { AdaptiveHostSupport } from './adaptive/adaptive-host-support'
 import { LoopModeField } from './adaptive/LoopModeField'
 import { IntervalFields } from './loop-config-fields'
+import { LoopRefereeField } from './LoopRefereeField'
 import {
   LoopSetupAdvancedFields,
   wholeNumberError,
@@ -214,14 +215,22 @@ export function LoopSetupSettingsSidebar({
             showDoneSignals={!goal.enabled}
           />
           {goal.enabled ? (
-            <AdaptiveAdvancedFields
-              draft={goal}
-              errors={goalErrors}
-              update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
-              idPrefix="loop-setup"
-              hostHasBudget={support.budget}
-              showCost={showCost}
-            />
+            <>
+              <AdaptiveAdvancedFields
+                draft={goal}
+                errors={goalErrors}
+                update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
+                idPrefix="loop-setup"
+                hostHasBudget={support.budget}
+                showCost={showCost}
+              />
+              <div className="pt-4">
+                <LoopRefereeField
+                  value={section.draft.referee}
+                  onChange={(referee) => section.update({ referee })}
+                />
+              </div>
+            </>
           ) : null}
         </CollapsibleContent>
       </Collapsible>

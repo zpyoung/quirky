@@ -151,6 +151,7 @@ describe('editing the goal of a loop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
     fireEvent.click(screen.getByRole('radio', { name: 'Standard' }))
     expect(screen.queryByText('When the approach stops paying off')).not.toBeInTheDocument()
+    expect(screen.getByText(/This removes the goal .* and progress advice/)).toBeInTheDocument()
     save()
     expect(onSave.mock.calls[0][0]).toEqual({ adaptive: null, referee: null })
   })

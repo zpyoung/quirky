@@ -11,6 +11,7 @@ import type { AdaptiveDraft } from './adaptive/adaptive-draft-state'
 
 import { LoopHandoffFields, type LoopHandoffDraft } from './LoopHandoffFields'
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
+import type { LoopRefereeChoice } from './LoopRefereeField'
 
 export type QueueDraftItem = { key: string; body: string }
 
@@ -38,6 +39,8 @@ export type LoopSetupDraft = LoopHandoffDraft & {
   askBeforeNext: boolean
   resumeAtLimitReset: boolean
   adaptive?: AdaptiveDraft
+  /** Used only while the loop has a goal. */
+  referee: LoopRefereeChoice
 }
 
 export type FieldError =

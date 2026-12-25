@@ -119,6 +119,11 @@ function vetoText(reason: string): string {
       return translate('fork.loops.referee.veto.lowConfidence', 'the evidence is not strong enough')
     case 'cooling_down':
       return translate('fork.loops.referee.veto.coolingDown', 'it changed course too recently')
+    case 'hard_cap':
+      return translate(
+        'fork.loops.referee.veto.freshStartsUsed',
+        'its limit on fresh starts is used up'
+      )
     case 'decision_overtaken':
       return translate(
         'fork.loops.referee.veto.overtaken',

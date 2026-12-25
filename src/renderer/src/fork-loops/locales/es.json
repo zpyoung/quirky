@@ -317,6 +317,7 @@
           "lowConfidence": "las pruebas no son lo bastante sólidas",
           "coolingDown": "cambió de rumbo hace muy poco",
           "overtaken": "el bucle se detuvo, se pausó o cambió entretanto",
+          "freshStartsUsed": "se agotó su límite de reinicios desde cero",
           "unusable": "no se pudo usar el consejo ({{code}})"
         },
         "outcome": {
@@ -403,7 +404,7 @@
           "adaptive": "Adaptativo",
           "adaptiveHint": "Sigue un objetivo y mide cada iteración respecto a él.",
           "standardHint": "Repite tu prompt hasta que pasa la comprobación de finalización o se alcanza un límite.",
-          "removesGoal": "Esto quita el objetivo y sus restricciones. Los límites de iteraciones, tiempo y coste se mantienen.",
+          "removesGoal": "Esto quita el objetivo y sus restricciones, además de los ajustes de presupuesto, la recuperación de puntos de control y los consejos sobre el progreso del bucle. Los límites de iteraciones, tiempo y coste se mantienen.",
           "hostTooOld": "La versión de Quirky de este host no admite bucles adaptativos. Actualiza Quirky en el host o usa Estándar."
         },
         "budget": {
@@ -789,8 +790,8 @@
           "explorationReason": "Aún no disponible. Cada iteración continúa a partir del trabajo actual, con un enfoque a la vez.",
           "agentPool": "Grupo de agentes",
           "agentPoolReason": "Aún no disponible. El bucle siempre usa el agente que elegiste.",
-          "recovery": "Restaurar archivos o empezar de nuevo",
-          "recoveryReason": "Aún no disponible. Un bucle configurado aquí no vuelve a un resultado anterior."
+          "recovery": "Volver a un resultado anterior",
+          "recoveryReason": "Aún no disponible. No puedes activarlo aquí para un bucle."
         },
         "suggest": {
           "setting": {

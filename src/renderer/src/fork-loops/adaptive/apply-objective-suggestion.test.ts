@@ -40,6 +40,7 @@ function setup(adaptive: Partial<AdaptiveDraft>): LoopSetupDraft {
     checkpointCommits: false,
     askBeforeNext: false,
     resumeAtLimitReset: false,
+    referee: 'off',
     adaptive: { ...createAdaptiveDraft(), enabled: true, ...adaptive }
   }
 }

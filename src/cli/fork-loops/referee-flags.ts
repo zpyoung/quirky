@@ -1,21 +1,21 @@
-import { LOOPS_REFEREE_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
 import {
   LOOP_REFEREE_VERSION,
   LoopRefereeModeSchema,
   type LoopRefereeConfig
 } from '../../shared/fork-loops/loop-referee'
-import type { RuntimeStatus } from '../../shared/runtime-types'
-import type { HandlerContext } from '../dispatch'
 import { getOptionalStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
+import { requireLoopSettingSupport } from './loop-setting-support'
 
-export const LOOP_REFEREE_FLAGS = ['referee', 'no-referee']
+export const LOOP_REFEREE_FLAGS = ['referee']
+export const LOOP_REFEREE_EDIT_FLAGS = ['no-referee']
 
 /** The progress advice the flags ask for: null turns it off, undefined leaves it alone. */
-export async function readRefereeFlags(
-  { flags, client }: HandlerContext,
-  current: LoopRefereeConfig | undefined
-): Promise<LoopRefereeConfig | null | undefined> {
+export function readRefereeFlags(
+  flags: Map<string, string | boolean>,
+  capabilities: readonly string[],
+  current?: LoopRefereeConfig
+): LoopRefereeConfig | null | undefined {
   const requested = getOptionalStringFlag(flags, 'referee')
   const off = flags.get('no-referee')
   const turnOff = off === true || off === 'true'
@@ -35,12 +35,6 @@ export async function readRefereeFlags(
       `--referee must be one of: ${LoopRefereeModeSchema.options.join(', ')}`
     )
   }
-  const status = await client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(LOOPS_REFEREE_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'The running Quirky runtime does not support progress advice for loops. Update or restart Quirky and try again.'
-    )
-  }
+  requireLoopSettingSupport({ referee: null }, capabilities)
   return mode.success ? { ...current, version: LOOP_REFEREE_VERSION, mode: mode.data } : null
 }

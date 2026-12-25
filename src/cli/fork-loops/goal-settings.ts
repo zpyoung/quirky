@@ -1,26 +1,9 @@
-import {
-  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
-  LOOPS_BUDGET_RUNTIME_CAPABILITY,
-  LOOPS_RUBRIC_RUNTIME_CAPABILITY
-} from '../../shared/fork-loops/capability'
 import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
-import {
-  missingLoopSettingCapability,
-  type LoopSettingCapability
-} from '../../shared/fork-loops/loop-config-capabilities'
 import type { LoopConfig, LoopEditPatch } from '../../shared/fork-loops/loop-types'
 import { RuntimeClientError } from '../runtime/types'
 import { readAdaptiveOptions, type LoopGoalSource } from './adaptive-options'
 import { readBudgetOptions } from './budget-options'
-
-const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
-  [LOOPS_ADAPTIVE_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
-  [LOOPS_BUDGET_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
-  [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file."
-}
+import { requireLoopSettingSupport } from './loop-setting-support'
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget'>
 
@@ -41,9 +24,6 @@ export async function readGoalSettings(
     ...(adaptive === undefined ? {} : { adaptive }),
     ...(budget === undefined ? {} : { budget })
   }
-  const missing = missingLoopSettingCapability(settings, capabilities)
-  if (missing) {
-    throw new RuntimeClientError('incompatible_runtime', MISSING_SETTING_TEXT[missing])
-  }
+  requireLoopSettingSupport(settings, capabilities)
   return settings
 }

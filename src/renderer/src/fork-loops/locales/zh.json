@@ -317,6 +317,7 @@
           "lowConfidence": "证据不够充分",
           "coolingDown": "它刚刚才改变过方向",
           "overtaken": "循环在此期间被停止、暂停或更改",
+          "freshStartsUsed": "其重新开始次数已达上限",
           "unusable": "无法使用该建议（{{code}}）"
         },
         "outcome": {
@@ -403,7 +404,7 @@
           "adaptive": "自适应",
           "adaptiveHint": "跟踪一个目标，并据此衡量每次迭代。",
           "standardHint": "重复您的提示词，直到完成检查通过或达到上限。",
-          "removesGoal": "这会移除目标及其约束。迭代、时间和费用上限会保留。",
+          "removesGoal": "这会移除目标及其约束，以及循环的预算设置、检查点恢复和进展建议。迭代、时间和费用上限会保留。",
           "hostTooOld": "此主机的 Quirky 版本不支持自适应循环。请更新主机上的 Quirky，或使用“标准”。"
         },
         "budget": {
@@ -789,8 +790,8 @@
           "explorationReason": "尚不可用。每次迭代都从当前工作继续，一次尝试一种方法。",
           "agentPool": "智能体池",
           "agentPoolReason": "尚不可用。循环始终使用您选择的智能体。",
-          "recovery": "恢复文件或重新开始",
-          "recoveryReason": "尚不可用。在此设置的循环不会回到之前的结果。"
+          "recovery": "回到之前的结果",
+          "recoveryReason": "尚不可用。无法在此处为循环开启。"
         },
         "suggest": {
           "setting": {

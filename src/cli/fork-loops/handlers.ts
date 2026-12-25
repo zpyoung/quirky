@@ -3,6 +3,7 @@ import {
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
+import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
 import {
   defaultSessionPolicyForPreset,
   type LoopConfig,
@@ -382,9 +383,16 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
       isQueue: context.flags.get('preset') === 'queue'
     })
     const draft = buildCreateDraft(goal.adaptive ? withoutDoneFlags(context.flags) : context.flags)
-    const handoff = await readHandoffFlags(context, null)
+    const handoff = await readHandoffFlags(context, capabilities, null)
     if (handoff) {
       draft.input.config.handoff = handoff
+    }
+    const referee = readRefereeFlags(context.flags, capabilities)
+    if (referee && !goal.adaptive) {
+      throw invalid(REFEREE_NEEDS_OBJECTIVE)
+    }
+    if (referee) {
+      draft.input.config.referee = referee
     }
     const worktreeId = await resolveLoopWorktreeId(
       context,
@@ -475,11 +483,14 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)
-    const handoff = await readHandoffFlags(context, { loopId, current: config.handoff })
+    const handoff = await readHandoffFlags(context, capabilities, {
+      loopId,
+      current: config.handoff
+    })
     if (handoff !== undefined) {
       patch.handoff = handoff
     }
-    const referee = await readRefereeFlags(context, config.referee)
+    const referee = readRefereeFlags(flags, capabilities, config.referee)
     if (referee !== undefined) {
       patch.referee = referee
     }

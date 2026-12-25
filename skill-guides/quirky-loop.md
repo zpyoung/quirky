@@ -154,13 +154,14 @@ A new session never renews a limit or an allowance.
 
 ### Ask whether the approach still pays off
 
-`QUIRKY loop edit <loopId> --referee advise` records, after each iteration of a loop that has an
-objective, whether to keep going, start over, go back or ask, with the iterations it is based on. The
-rail shows it on the iteration. Nothing else changes. `--referee act` also lets the loop follow it:
+`--referee advise`, on `create` with a goal or on `edit`, records after each iteration whether to keep
+going, start over, go back or ask, with the iterations it is based on. The rail shows it on the
+iteration. Nothing else changes. `--referee act` also lets the loop follow it:
 wait, pause as `no-progress`, start a new session (with `--handoff adaptive`), or restore a checkpoint
 (with automatic recovery). Limits, stops and `--no-progress` always come first, and advice never
 completes a loop. `--max-resets` limits how many new sessions advice may start; those that `--session`
-or another handoff policy starts don't count. `--no-referee` turns it off, and so does `--standard`.
+or another handoff policy starts don't count. Once they are used up, a stall pauses the loop as
+`no-progress` instead. `edit --no-referee` turns it off, and so does `--standard`.
 `advise` can also suggest another approach, from what the agent said it tried and which files it
 changed. A loop can't switch approaches by itself, so `act` never does.
 

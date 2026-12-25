@@ -317,6 +317,7 @@
           "lowConfidence": "the evidence is not strong enough",
           "coolingDown": "it changed course too recently",
           "overtaken": "the loop was stopped, paused or changed in the meantime",
+          "freshStartsUsed": "its limit on fresh starts is used up",
           "unusable": "the advice could not be used ({{code}})"
         },
         "outcome": {
@@ -403,7 +404,7 @@
           "adaptive": "Adaptive",
           "adaptiveHint": "Tracks a goal and measures each iteration against it.",
           "standardHint": "Repeats your prompt until the done check passes or a limit is reached.",
-          "removesGoal": "This removes the goal and its constraints. Iteration, time and cost limits stay.",
+          "removesGoal": "This removes the goal and its constraints, along with the loop's budget settings, checkpoint recovery and progress advice. Iteration, time and cost limits stay.",
           "hostTooOld": "This host's Quirky version doesn't support Adaptive loops. Update Quirky on the host, or use Standard."
         },
         "budget": {
@@ -789,8 +790,8 @@
           "explorationReason": "Not available yet. Each iteration continues from the current work, one approach at a time.",
           "agentPool": "Agent pool",
           "agentPoolReason": "Not available yet. The loop always uses the agent you chose.",
-          "recovery": "Restore files or start over",
-          "recoveryReason": "Not available yet. A loop you set up here won't go back to an earlier result."
+          "recovery": "Go back to an earlier result",
+          "recoveryReason": "Not available yet. You can't turn this on for a loop here."
         },
         "suggest": {
           "setting": {
