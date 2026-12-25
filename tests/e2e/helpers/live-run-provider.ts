@@ -24,9 +24,11 @@ import {readDerivationRequest, readResourceRequest} from '@quirky/plugin-sdk/liv
 ${isLive ? `import {deriveRunDelivery} from './history/run-delivery'` : ''}
 
 const SAVED_TYPES = ${JSON.stringify(SAVED_TYPES)}
-const runs = new Map(['alpha', 'beta'].map((name) => ['folder:' + name + '-history', {
-  runId: 'run_' + name, finished: false, micros: name === 'alpha' ? '1200000' : '7300000', revision: 1
-}]))
+const runs = new Map([
+  ['folder:alpha-history', 'alpha', '1200000'],
+  ['folder:beta-history', 'beta', '7300000'],
+  ['project:repo:demo-project', 'demo', '2300000']
+].map(([key, name, micros]) => [key, {runId: 'run_' + name, finished: false, micros, revision: 1}]))
 const STARTED = '2026-12-14T09:00:00.000Z'
 const FINISHED = '2026-12-14T10:00:00.000Z'
 const costOf = ({micros}) => ({currency: 'USD', micros, quality: 'reported'})
@@ -134,7 +136,8 @@ export default definePlugin({
       ${
         isLive
           ? `for (const type of SAVED_TYPES) {
-        await ctx.liveResources.changed({projectKey, type, key: run.runId})
+        const key = type === 'recent-runs' ? 'recent' : run.runId
+        await ctx.liveResources.changed({projectKey, type, key})
       }`
           : ''
       }

@@ -24,6 +24,7 @@ let acknowledged: unknown[]
 let releases: number
 let isHeld: boolean
 let isReachable: boolean
+let isAnswering: boolean
 let states: PairedResourceState[]
 let follower: PairedResourceFollower
 let onState: (state: PairedResourceState) => void
@@ -61,6 +62,7 @@ beforeEach(async () => {
   onState = (state) => states.push(state)
   isHeld = true
   isReachable = true
+  isAnswering = true
   const port: PairedResourcePort = {
     async capabilities() {
       if (!isReachable) {
@@ -70,6 +72,9 @@ beforeEach(async () => {
     },
     async acknowledge(params) {
       acknowledged.push(params)
+      if (!isAnswering) {
+        throw new Error('timeout')
+      }
       return { held: isHeld }
     },
     async release() {
@@ -101,6 +106,19 @@ it('acknowledges a repeated frame without showing it again', () => {
   expect(acknowledged).toMatchObject([{ sequence: 1 }, { sequence: 1 }])
   receive(frame(2, 2, 1))
   expect(live().at(-1)).toMatchObject({ view: { cursor: { revision: 2 } } })
+})
+
+it('stops calling a view live while the host answers nothing on a connection that looks open', async () => {
+  isAnswering = false
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(states.at(-1)).toMatchObject({
+    status: 'connecting',
+    view: { cursor: { revision: 1 } }
+  })
+  isAnswering = true
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(states.at(-1)).toMatchObject({ status: 'live', view: { cursor: { revision: 1 } } })
+  expect(subscribed).toHaveLength(1)
 })
 
 it('asks for what it missed when a frame arrives ahead of an earlier one', async () => {

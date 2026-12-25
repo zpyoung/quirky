@@ -90,6 +90,8 @@ export class PairedResourceFollower {
   private retryTimer?: ReturnType<typeof setTimeout>
   private renewTimer?: ReturnType<typeof setInterval>
   private expiryTimer?: ReturnType<typeof setTimeout>
+  /** Since the last acknowledgement failed. A transport that reconnects by itself reports nothing. */
+  private isHostSilent = false
   private isReleased = false
   private isPaused = false
 
@@ -207,6 +209,7 @@ export class PairedResourceFollower {
       return
     }
     this.stream = { id, projectKey, sequence: 0 }
+    this.isHostSilent = false
     if (!resumed) {
       this.drop()
     }
@@ -238,6 +241,7 @@ export class PairedResourceFollower {
     })
     if (next.status === 'updated') {
       stream.sequence = sequence
+      this.isHostSilent = false
       this.failures = 0
       this.held = { view: next.view, grant }
       this.clockOffset = sentAt - Date.now()
@@ -275,10 +279,19 @@ export class PairedResourceFollower {
         const isGone = pairedResourceAcknowledgement.safeParse(answer).data?.held === false
         if (isGone && this.stream === stream) {
           this.reconnect()
+        } else {
+          this.hear(stream, true)
         }
       })
-      // The next renewal says the same again, and the transport reports a lost connection.
-      .catch(() => undefined)
+      // The next renewal says the same again.
+      .catch(() => this.hear(stream, false))
+  }
+
+  private hear(stream: PairedResourceFollower['stream'], isAnswer: boolean): void {
+    if (this.stream === stream && this.isHostSilent === isAnswer) {
+      this.isHostSilent = !isAnswer
+      this.report()
+    }
   }
 
   private expireIn(delayMs: number): void {
@@ -367,7 +380,7 @@ export class PairedResourceFollower {
     }
     // After `ready` a resumed view is confirmed only by its first frame.
     this.onState(
-      held && stream && stream.sequence > 0
+      held && stream && stream.sequence > 0 && !this.isHostSilent
         ? { status: 'live', view: held.view, clockOffset }
         : { status: 'connecting', view: held?.view ?? null, clockOffset }
     )
