@@ -32,6 +32,28 @@ function orderedListCount(editor: Editor): number {
   return JSON.stringify(editor.getJSON()).match(/"type":"orderedList"/g)?.length ?? 0
 }
 
+function insertAfterText(editor: Editor, text: string, addition: string): void {
+  let end = -1
+  editor.state.doc.descendants((node, position) => {
+    const offset = node.isText ? (node.text ?? '').indexOf(text) : -1
+    if (offset !== -1) {
+      end = position + offset + text.length
+    }
+  })
+  expect(end).toBeGreaterThan(0)
+  editor.view.dispatch(editor.state.tr.insertText(addition, end))
+}
+
+function codeBlockTexts(editor: Editor): string[] {
+  const texts: string[] = []
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'codeBlock') {
+      texts.push(node.textContent)
+    }
+  })
+  return texts
+}
+
 describe('rich markdown ordered list markers', () => {
   it.each([
     'Mr. Smith came back.\n\nDr. Jones looked at him.\n\nSt. Louis was a long way off.',
@@ -55,7 +77,8 @@ describe('rich markdown ordered list markers', () => {
     ['1. [ ] task\n2. [x] done', 1],
     ['1. a\n   - b\n     1. c\n   - d\n2. e', 2],
     ['1. a\n   1. b\n   - c', 2],
-    ['1. run\n   ```md\n   1. first\n     detail\n   ```\n2. next', 1]
+    ['1. run\n   ```md\n   1. first\n     detail\n   ```\n2. next', 1],
+    ['1. a\n   - [ ] b\n   ```md\n   - [ ] c\n    d\n   ```', 1]
   ] as const)('round-trips numeric list %j unchanged', (source, lists) => {
     const editor = openMarkdown(source)
     try {
@@ -72,7 +95,8 @@ describe('rich markdown ordered list markers', () => {
     ['1. a\n\t- b\n\t\t1. c\n\t- d', '1. a\n   - b\n     1. c\n   - d'],
     ['1. a\n    - [ ] b\n    1. c', '1. a\n   - [ ] b\n   1. c'],
     ['1. a\n  1. b\n2. c', '1. a\n   1. b\n2. c'],
-    [' 9. nine\n10. ten', '9. nine\n10. ten']
+    [' 9. nine\n10. ten', '9. nine\n10. ten'],
+    ['1. a\n\n     b\n   - [ ] c\n\n     d', '1. a\n\n   b\n   - [ ] c\n   \n     d']
   ])('keeps every line of %j under its own parent', (source, canonical) => {
     expect(roundTrip(source)).toBe(canonical)
   })
@@ -143,6 +167,56 @@ describe('rich markdown ordered list markers', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe('2. x\n3. y')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('code blocks inside ordered list items', () => {
+  it.each([
+    ['1.', '2.', '   '],
+    ['10.', '11.', '    ']
+  ])('adds only the new line each time code under %s is edited', (marker, nextMarker, indent) => {
+    const fileWith = (code: string[]): string =>
+      [
+        `${marker} Create the script:`,
+        '',
+        ...['```python', ...code, '```'].map((line) => indent + line),
+        '',
+        `${nextMarker} Run it.`,
+        ''
+      ].join('\n')
+    const code = ['import os', 'if os.name:', '  print("hi")']
+    let source = fileWith(code)
+
+    for (const added of ['import sys', 'import re']) {
+      const editor = openMarkdown(source)
+      try {
+        const refs = {
+          originalSourceRef: { current: source },
+          baseCanonicalRef: { current: editor.getMarkdown() },
+          lastCommittedMarkdownRef: { current: source }
+        }
+        insertAfterText(editor, 'import os', `\n${added}`)
+        code.splice(1, 0, added)
+        source = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+        expect(source).toBe(fileWith(code))
+      } finally {
+        editor.destroy()
+      }
+    }
+  })
+
+  it.each([
+    ['indented less than the item text', '1. a\n  ```py\n  if x:\n    y\n  ```'],
+    ['indented past the item text', '1. a\n\n      ```py\n      if x:\n        y\n      ```'],
+    ['indented less than the block above it', '1. a\n     - b\n   ```py\n   if x:\n     y\n   ```'],
+    ['followed by an unindented line', '1. a\n   ```py\n   if x:\n     y\n   ```\nmore']
+  ])('reads the code of a fence %s', (_, source) => {
+    const editor = openMarkdown(source)
+    try {
+      expect(codeBlockTexts(editor)).toEqual(['if x:\n  y'])
     } finally {
       editor.destroy()
     }
