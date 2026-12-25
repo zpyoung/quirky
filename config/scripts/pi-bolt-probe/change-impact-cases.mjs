@@ -269,6 +269,39 @@ export const changeImpactCases = [
     }
   },
   {
+    title: 'turning one code module off leaves the other’s question to the shared server alone',
+    async run(rig) {
+      const both = ['language-tools', 'change-impact']
+      const chat = await open(rig, TWO_TARGETS, { modules: both })
+      const turnOffDuring = async (off, question) => {
+        const hold = rig.servers.hold()
+        const asking = told(chat, question)
+        await hold.reached
+        await chat.decide('extension', {
+          modules: both.filter((id) => id !== off),
+          allowUntested: true
+        })
+        hold.release()
+        const [answer] = await asking
+        await chat.decide('extension', { modules: both, allowUntested: true })
+        return answer
+      }
+      const definition = { path: 'src/save-button.ts', line: 4, symbol: 'save' }
+      assert.match(
+        await turnOffDuring('change-impact', call('quirky_definition', definition)),
+        /^1 definition .*src\/disk-store\.ts/s
+      )
+      const flow = await turnOffDuring(
+        'language-tools',
+        call(TRACE, { path: 'src/save-button.ts', symbol: 'pressSave' })
+      )
+      // One lookup for each possible target; a lost one would only be left out.
+      const found = flow.match(/; the language server finds src\/disk-store\.ts:1$/gm)
+      assert.equal(found?.length, 2, flow)
+      assert.equal(rig.servers.started.length, 1)
+    }
+  },
+  {
     title: 'without the plugin the tools go, and ordinary navigation answers with its limits named',
     async run(rig) {
       const { plugin, servers } = rig

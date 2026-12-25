@@ -115,6 +115,14 @@ const shown = ({
 /** The files the agent edited, newest first, and what each held before; null where nobody knows. */
 export type AgentEdits = { path: string; before: LanguageOverlay | null }[]
 
+/** One module's part in the chat's servers. Stopping it ends no other module's questions. */
+export type LanguageToolsShare = {
+  /** The signal to ask with, taken before anything else is awaited. */
+  until: (signal: AbortSignal) => AbortSignal
+  /** Ends this module's questions with `reason`. The next one starts anew. */
+  stop: (reason: Error) => void
+}
+
 export class ChatLanguageTools {
   private readonly held = new Map<string, Held>()
   /** What each file held before this chat first edited it; empty for one that didn't exist. */
@@ -124,7 +132,8 @@ export class ChatLanguageTools {
   private isBaselinePartial = false
   /** The files the agent edited, by their path in the workspace, latest last. */
   private readonly edited = new Map<string, string>()
-  private running = new AbortController()
+  /** The shares that asked since they were last stopped. */
+  private readonly using = new Set<LanguageToolsShare>()
   /** Whether the workspace is more than a server can take, going by its size and the last answer.
    *  Then only the agent asks, and nothing is checked by itself. Null until known. */
   private isTooMuch: boolean | null = null
@@ -135,13 +144,26 @@ export class ChatLanguageTools {
     private readonly reads = new EditedFileReads()
   ) {}
 
-  /** Ends every question with `reason` and gives the servers back. The next question starts anew. */
-  stop(reason: Error): void {
-    this.running.abort(reason)
-    this.running = new AbortController()
-    for (const configuration of this.held.keys()) {
-      this.release(configuration)
+  /** The servers go back once every share that used them is stopped. */
+  share(): LanguageToolsShare {
+    let running = new AbortController()
+    const share: LanguageToolsShare = {
+      until: (signal) => {
+        this.using.add(share)
+        return AbortSignal.any([signal, running.signal])
+      },
+      stop: (reason) => {
+        running.abort(reason)
+        running = new AbortController()
+        this.using.delete(share)
+        if (this.using.size === 0) {
+          for (const configuration of this.held.keys()) {
+            this.release(configuration)
+          }
+        }
+      }
     }
+    return share
   }
 
   /** Whether the chat has code to ask about. Anything short of a clear no counts, so that a tool
@@ -253,18 +275,16 @@ export class ChatLanguageTools {
       .map(([, given]) => given)
       .toReversed()
     const wanted = paths.length > 0 ? paths : edited.slice(0, LANGUAGE_TOOLS_LIMITS.files)
-    // Taken now: a stop that comes before the first file must end this check too.
-    const stop = AbortSignal.any([signal, this.running.signal])
-    if (automatic && (await this.isTooMuchToCheck(stop))) {
+    if (automatic && (await this.isTooMuchToCheck(signal))) {
       return { files: [], unchecked: edited.length }
     }
     const budget = AbortSignal.timeout(CHECK_MS)
     const files: LanguageToolsFile[] = []
     for (const given of wanted) {
       try {
-        files.push(await this.checkFile(given, missedEdits, AbortSignal.any([stop, budget])))
+        files.push(await this.checkFile(given, missedEdits, AbortSignal.any([signal, budget])))
       } catch (error) {
-        if (stop.aborted || !budget.aborted) {
+        if (signal.aborted || !budget.aborted) {
           throw error
         }
         files.push({ ...refused('timed_out'), path: given })
@@ -360,14 +380,13 @@ export class ChatLanguageTools {
   /** Works on the file as it is now, again if anything changed meanwhile. */
   private async onCurrent<Result extends { status: 'ok' }>(
     given: string,
-    signal: AbortSignal,
+    stop: AbortSignal,
     work: (
       held: Held,
       document: Document,
       stop: AbortSignal
     ) => Promise<Result | Refused | { status: 'again' | 'no_configuration' }>
   ): Promise<Result | Refused> {
-    const stop = AbortSignal.any([signal, this.running.signal])
     let mayUseNearest = true
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       const workspace = await this.workspace()

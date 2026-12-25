@@ -67,6 +67,7 @@ export function changeImpactModule(
   tools: ChatLanguageTools | null
 ): HostHarnessModule {
   const impact = source && tools && new ChatChangeImpact(source, chat, workspaceId, tools)
+  const share = tools?.share()
   const module = defineHostModule(CHANGE_IMPACT_CONTRACT, {
     requests: {
       available: hostRequest(
@@ -90,18 +91,19 @@ export function changeImpactModule(
         async ({ step }, { signal }) => (await impact?.expand(step, signal)) ?? NO_PROVIDER
       ),
       problems: hostRequest(requests.problems, async ({ paths, missedEdits }, { signal }) => {
+        const until = share?.until(signal)
         const root = await tools?.root()
-        return typeof root === 'string' && tools
+        return typeof root === 'string' && tools && until
           ? tools.check(
               { paths: paths.map((path) => join(root, path)), missedEdits, automatic: false },
-              signal
+              until
             )
           : { files: paths.map((path) => ({ ...NO_SERVER, path })), unchecked: 0 }
       }),
       navigate: hostRequest(
         requests.navigate,
         async (question, { signal }) =>
-          (tools && (await navigate(tools, question, signal))) ?? NO_SERVER
+          (tools && share && (await navigate(tools, question, share.until(signal)))) ?? NO_SERVER
       )
     },
     events: {}
@@ -110,8 +112,7 @@ export function changeImpactModule(
     ...module,
     stopped: () => {
       impact?.stop()
-      // The servers are shared with `language-tools`, whose next question gets them back.
-      tools?.stop(new HarnessBridgeError('module-off'))
+      share?.stop(new HarnessBridgeError('module-off'))
     }
   }
 }
