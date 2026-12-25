@@ -49,7 +49,11 @@ export const AgentSessionContextUsageSchema = z.object({
   used: Used.optional(),
   promptCache: z.object({ tokens: TokenCount, capturedAt: CapturedAt }).optional(),
   sessionCost: z
-    .object({ usd: z.number().finite().nonnegative(), capturedAt: CapturedAt })
+    .object({
+      usd: z.number().finite().nonnegative(),
+      capturedAt: CapturedAt,
+      quality: z.literal('estimated').optional().catch(undefined)
+    })
     .optional()
 })
 

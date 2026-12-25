@@ -47,7 +47,8 @@ function classifyInspection(
   return recognizeAgentProcess(processName) && paneAgentState === 'done' ? 'idle' : 'running'
 }
 
-async function listWorktreePtyIds(
+/** The terminals removal would stop; throws when that can't be known. */
+export async function listWorktreePtyIds(
   runtime: WorkspaceCleanupTerminalRuntime,
   provider: IPtyProvider,
   worktreeId: string

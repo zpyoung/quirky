@@ -19963,6 +19963,7 @@
         "cancel": "Annuler",
         "exportContextDraft": "{{lead}} et {{peer}} ont débattu : {{topic}}",
         "exportOpenPointsDraft": "Toujours ouvert :",
+        "usageEstimatedCost": "{{cost}} est.",
         "usageThousands": "{{n}}k tokens",
         "usageTokens": "{{n}} tokens",
         "failRateLimited": "Limite de débit atteinte",
