@@ -617,6 +617,10 @@ that no link leads to. Without `of`, the answer is about the only objective that
 answer already explains it, `changed` or `all`. The counts are always about the whole objective. Later pages
 come from the first reading, for one minute, after the grant, the approval and the indexes were checked again.
 `find_verification_gaps@1` gives the host the same answer, and it starts no review and no repair.
+The host asks it with `show: "changed"` for each comparison of a turn or a review, and says below the changes
+which approved requirements they touch and whether each one is verified. That verdict is about the workspace
+now, not about the two versions. The phone app gets it as the last lines of the summary. Without an approved
+objective, or with a version of this plugin from before this operation, the comparison stays as it was.
 
 ### Cited answers for a prompt
 

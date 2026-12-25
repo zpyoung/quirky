@@ -15,6 +15,7 @@ import {
   type BehaviorChangeActions
 } from './BehaviorChangeList'
 import { BehaviorSourceExcerpt } from './BehaviorSourceExcerpt'
+import { RequirementGapLines } from './RequirementGapLines'
 import { SystemExplorerButton } from './SystemExplorerButton'
 import {
   behaviorPlaceWords,
@@ -260,6 +261,11 @@ export function BehaviorReviewPanel({
         ) : (
           <Ready review={state.review} notes={notes} {...actions} />
         ))}
+      {state.state === 'ready' && state.requirements && (
+        <div className={inset}>
+          <RequirementGapLines results={state.requirements} />
+        </div>
+      )}
       {state.state === 'ready' && state.explorer && (
         <div className={inset}>
           <SystemExplorerButton target={target} place={state.explorer} />

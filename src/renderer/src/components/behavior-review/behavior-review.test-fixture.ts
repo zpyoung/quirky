@@ -46,3 +46,38 @@ export function readyBehavior(
     }
   }
 }
+
+/** The same from a host whose verifier found that a reviewed scenario's code changed since. */
+export function readyWithRequirements(): Record<string, unknown> {
+  const text = 'R4: Not verified.'
+  return {
+    ...readyBehavior(),
+    summary: `text\n${text}`,
+    requirements: {
+      state: 'ready',
+      text,
+      findings: {
+        checkedAtMs: 1_797_082_800_000,
+        verification: 'read',
+        complete: true,
+        comparedComplete: true,
+        changed: [
+          {
+            requirementId: 'R4',
+            scenarios: [{ id: 'SC-3', title: 'Keep a later edit' }],
+            hasMoreScenarios: false,
+            verdict: 'unverified',
+            recorded: 'met',
+            why: ['files_changed'],
+            changes: [{ kind: 'exit_removed', symbol: 'undoFile' }],
+            hasMoreChanges: false,
+            hasUnclearChange: false
+          }
+        ],
+        changedOmitted: 0,
+        others: { contradicted: 1, unverified: 2 },
+        unlinkedChanges: 0
+      }
+    }
+  }
+}

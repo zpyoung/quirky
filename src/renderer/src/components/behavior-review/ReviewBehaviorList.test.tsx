@@ -11,7 +11,13 @@ import type * as RuntimeRpc from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type { BehaviorPassage } from '../../../../shared/behavior-review/behavior-review'
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../../shared/source-control-runtime-capabilities'
-import { passage, readyBehavior, RETRY_FILE, retryChange } from './behavior-review.test-fixture'
+import {
+  passage,
+  readyBehavior,
+  readyWithRequirements,
+  RETRY_FILE,
+  retryChange
+} from './behavior-review.test-fixture'
 import { ReviewBehaviorColumn } from './ReviewBehaviorColumn'
 import { ReviewBehaviorToggle } from './ReviewBehaviorToggle'
 import { useBehaviorDisclosure } from './use-behavior-disclosure'
@@ -393,4 +399,49 @@ it('leaves out sides that say nothing and gives each reason once', async () => {
   expect(await screen.findByText('Some of this code wasn’t analyzed')).toBeVisible()
   expect(screen.queryByText('Before')).toBeNull()
   expect(screen.queryByText('After')).toBeNull()
+})
+
+const requirements = () =>
+  screen.findByRole('button', { name: 'Requirements near these changes: 1' })
+const NOT_VERIFIED =
+  /^R4 \(SC-3 “Keep a later edit”\): Linked code changed here \(Early exit removed in undoFile\)\. Not verified\. An independent review said “Verified”\. The files that the review looked at changed\.$/
+
+it('tells on request which requirements lost their pass, and only while the host can say so', async () => {
+  const connected = (hostContactEpoch: number) =>
+    act(() =>
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          ['server', { status: null, checkedAt: hostContactEpoch, hostContactEpoch }]
+        ])
+      })
+    )
+  connected(1)
+  host.answer = () => about(FIRST_HEAD, readyWithRequirements())
+  show()
+  await open()
+  const toggle = await requirements()
+  expect(screen.queryByText(NOT_VERIFIED)).toBeNull()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText(NOT_VERIFIED)).toBeInTheDocument()
+  expect(
+    screen.getByText('Other requirements: 1 not met or partly met, 2 not verified.')
+  ).toBeInTheDocument()
+
+  host.answer = () => Promise.reject(new Error('disconnected'))
+  connected(2)
+  await waitFor(() => expect(screen.queryByText(NOT_VERIFIED)).toBeNull())
+  expect(button(LIMIT)).toBeInTheDocument()
+})
+
+it('keeps no verdict with the comparison from before a push', async () => {
+  host.answer = (_method, params) => about(comparedHead(params), readyWithRequirements())
+  const { push } = show()
+  await open()
+  await requirements()
+  host.answer = (_method, params) => about(comparedHead(params), { state: 'idle' })
+  push()
+  const earlier = await screen.findByRole('region', { name: 'Earlier comparison' })
+  expect(within(earlier).getByRole('button', { name: LIMIT })).toBeInTheDocument()
+  expect(within(earlier).queryByText(/^Requirements/)).toBeNull()
 })
