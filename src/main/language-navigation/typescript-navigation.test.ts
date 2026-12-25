@@ -326,4 +326,28 @@ describe('project files', () => {
       ask('diagnostics', 'src/probe.ts', { sources: [...sources, 'src/late.ts'] })
     ).toMatchObject({ diagnostics: [], partial: [] })
   })
+
+  it('finds a deleted file again once it is back, though Git listed it throughout', () => {
+    const ask = navigationOver()
+    rmSync(join(root, 'src/lib.ts'))
+    expect(ask('diagnostics', 'src/app.ts', { sources: SOURCES })).toMatchObject({
+      diagnostics: [{ code: 2307 }],
+      partial: ['unresolved_imports']
+    })
+    write('src/lib.ts', LIB)
+    expect(ask('diagnostics', 'src/app.ts')).toMatchObject({
+      diagnostics: [{ code: 2322 }],
+      partial: []
+    })
+  })
+
+  it('says when a project file it should have read is not text', () => {
+    writeFileSync(join(root, 'src/blob.ts'), Buffer.from([0xff, 0xfe, 0xff]))
+    expect(
+      navigationOver()('references', 'src/lib.ts', {
+        sources: [...SOURCES, 'src/blob.ts'],
+        at: 'build()'
+      })
+    ).toMatchObject({ status: 'ok', partial: ['unreadable_source'] })
+  })
 })

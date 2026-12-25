@@ -51,6 +51,7 @@ export class TypescriptView {
   private readonly buffers: ReadonlyMap<string, FileVersion & { version: string }>
   private project: Project | null = null
   private epoch = -1
+  private hasUnusableSource = false
   private resolutionsInvalid = false
   private resolutionCache: ts.ModuleResolutionCache | null = null
   /** Settings and package manifests, whose edits change how imports resolve. */
@@ -131,6 +132,7 @@ export class TypescriptView {
       this.epoch = this.files.epoch
       this.inputs.clear()
       this.project = null
+      this.hasUnusableSource = false
       this.resolutionCache = null
       this.resolutionsInvalid = true
     }
@@ -180,6 +182,9 @@ export class TypescriptView {
     const gaps: LanguagePartialReason[] = []
     if (this.hasUnresolvedImport(program)) {
       gaps.push('unresolved_imports')
+    }
+    if (this.hasUnusableSource) {
+      gaps.push('unreadable_source')
     }
     if (errors || program.getOptionsDiagnostics().length > 0) {
       gaps.push('configuration_errors')
@@ -395,6 +400,14 @@ export class TypescriptView {
       (name: string) => this.entries(name),
       (name: string) => this.realpath(name)
     )
-    return Array.isArray(matched) ? matched.filter((name) => typeof name === 'string') : []
+    const names = Array.isArray(matched) ? matched.filter((name) => typeof name === 'string') : []
+    return names.filter((name) => {
+      const path = workspacePath(name)
+      if (path === null || this.read(path)) {
+        return path !== null
+      }
+      this.hasUnusableSource ||= this.files.isUnusable(path)
+      return false
+    })
   }
 }

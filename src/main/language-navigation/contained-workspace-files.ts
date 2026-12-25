@@ -115,6 +115,13 @@ export class ContainedWorkspaceFiles {
       this.dependencyPaths = new Map()
       this.epoch += 1
     }
+    // Git goes on listing a deleted file, so the listing alone misses one that went or came back.
+    const cameOrWent = [...this.known].some(
+      ([path, { file }]) => this.sources.has(path) && (file === null) !== (this.read(path) === null)
+    )
+    if (cameOrWent) {
+      this.epoch += 1
+    }
   }
 
   /** Whether every file read for this question still holds what was read. */
@@ -171,6 +178,11 @@ export class ContainedWorkspaceFiles {
       this.known.set(path, entry)
     }
     return entry.file
+  }
+
+  /** Whether a source is there but cannot be used: too large, not text, or a link. */
+  isUnusable(relativePath: string): boolean {
+    return this.read(relativePath) === null && !!this.checked.get(relativePath)?.signature
   }
 
   private compare(path: string): CheckedFile {

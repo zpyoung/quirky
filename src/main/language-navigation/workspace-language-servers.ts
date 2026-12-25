@@ -171,8 +171,9 @@ export class WorkspaceLanguageServers implements LanguageServersPort {
       }
       oldest.process?.stop()
     }
+    let channel: LanguageServerChannel | null = null
     try {
-      const channel = this.start({ root: workspace.root, configuration })
+      channel = this.start({ root: workspace.root, configuration })
       if (!channel) {
         return 'server_missing'
       }
@@ -180,6 +181,7 @@ export class WorkspaceLanguageServers implements LanguageServersPort {
         this.stopped(key, server, failed)
       )
     } catch {
+      channel?.kill()
       return 'server_failed'
     }
     return server.process

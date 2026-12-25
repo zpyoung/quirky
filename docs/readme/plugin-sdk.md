@@ -775,7 +775,7 @@ missing:
 - `configuration_errors`: the project file has mistakes.
 - `outside_configuration`: the project file doesn't include the document.
 - `overlay_omitted`: a buffer belongs to a file that is left out by design.
-- `unreadable_source` or `file_limit`: some source couldn't be listed.
+- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
 - `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
 
 A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
