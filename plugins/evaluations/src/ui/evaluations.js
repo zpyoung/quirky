@@ -177,7 +177,10 @@ const parts = {
     state.section = 'runs'
     navigate({ runId }, 'heading')
   },
-  openCase: (caseKey) => openSection('datasets', { caseKey })
+  openCase: (caseKey) => openSection('datasets', { caseKey }),
+  openExperiment: (experimentId) => openSection('experiments', { experimentId }),
+  openSearch: (searchId) => openSection('experiments', { searchId }),
+  openChange: (proposalId) => openSection('improvements', { proposalId })
 }
 const drift = driftCountsView(parts)
 /** These redraw only after their own work. Nothing else changes them while they are open. */

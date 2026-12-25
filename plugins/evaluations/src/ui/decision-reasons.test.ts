@@ -1,13 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { decisionReasons } from './decision-reasons.js'
-import datasetTexts from './translations.json'
-import experimentTexts from './translations-experiments.json'
+import { codesIn, codesWithoutText, sourceFiles, TEXT_FILES } from './reason-codes.fixture'
 import texts from './translations-reasons.json'
 
-const SOURCE = resolve(import.meta.dirname, '..')
 const COMPARISON = createRequire(import.meta.url).resolve('@quirky/plugin-sdk/objective-comparison')
 
 /** Codes of one word or put together while running, which the search below can't see. */
@@ -65,33 +61,16 @@ const INTERNAL = new Set([
   'unsupported_version'
 ])
 
-function writtenCodes(): string[] {
-  const files = ['evidence', 'experiments', 'search'].flatMap((folder) =>
-    readdirSync(join(SOURCE, folder))
-      .filter((name) => folder !== 'search' || name.includes('frontier'))
-      .filter((name) => !/\.test\.|fixture/.test(name))
-      .map((name) => join(SOURCE, folder, name))
-  )
-  return [...files, COMPARISON].flatMap((path) =>
-    [...readFileSync(path, 'utf8').matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)].map(([, code]) => code)
-  )
-}
-
-/** A refused command says why under its own key. */
-const isProblem = (code: string) =>
-  [datasetTexts.en, experimentTexts.en].some((messages) =>
-    Object.hasOwn(messages, `problem.${code}`)
-  )
-
 it('has a text in every language for each reason a person can see', () => {
-  const shown = [...writtenCodes(), ...UNSEARCHABLE].filter(
-    (code) => !INTERNAL.has(code) && !isProblem(code)
-  )
+  const files = [
+    ...sourceFiles('evidence'),
+    ...sourceFiles('experiments'),
+    ...sourceFiles('search').filter((path) => path.includes('frontier')),
+    COMPARISON
+  ]
+  const shown = [...codesIn(files), ...UNSEARCHABLE].filter((code) => !INTERNAL.has(code))
   expect(new Set(shown).size).toBeGreaterThan(100)
-  for (const [language, messages] of Object.entries(texts)) {
-    const missing = shown.filter((code) => !Object.hasOwn(messages, `reason.${code}`))
-    expect([language, [...new Set(missing)]]).toEqual([language, []])
-  }
+  expect(codesWithoutText(shown)).toEqual([])
 })
 
 it('shows the count of a reason, and a code that it does not know', () => {
@@ -102,25 +81,29 @@ it('shows the count of a reason, and a code that it does not know', () => {
       messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name])
   })
   expect(reasonText({ code: 'too_few_units', subject: '28/30' })).toBe(
-    'Too few independent cases: 28/30.'
+    'Too few independent issues: 28/30.'
   )
   expect(reasonText({ code: 'from_a_newer_worker', subject: null })).toBe(
     'Something Quirky doesn’t recognize (from_a_newer_worker)'
   )
 })
 
-it('says the same things about experiments in every language', () => {
-  const { en, ...others } = experimentTexts
-  const blanks = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(([blank]) => blank).toSorted()
-  for (const [language, messages] of Object.entries(others)) {
-    expect([language, Object.keys(messages)]).toEqual([language, Object.keys(en)])
-    const translated = new Map(Object.entries(messages))
-    for (const [key, text] of Object.entries(en)) {
-      expect([language, key, blanks(translated.get(key) ?? '')]).toEqual([
-        language,
-        key,
-        blanks(text)
-      ])
-    }
+const blanksOf = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(([blank]) => blank).toSorted()
+
+it.each(TEXT_FILES)('says the same things in every language in $name', ({ texts: catalog }) => {
+  const { en } = catalog
+  expect(Object.keys(catalog)).toEqual(['en', 'es', 'fr', 'ja', 'ko', 'zh'])
+  const blanks = Object.entries(en).map(([key, text]) => [key, blanksOf(text)])
+  for (const [language, messages] of Object.entries(catalog)) {
+    const translated = Object.entries(messages).map(([key, text]) => [key, blanksOf(text)])
+    expect([language, translated]).toEqual([language, blanks])
   }
+})
+
+it('keeps each text in one file, because the panel merges them and the last one would win', () => {
+  const homes = Map.groupBy(
+    TEXT_FILES.flatMap(({ name, texts: { en } }) => Object.keys(en).map((key) => ({ key, name }))),
+    ({ key }) => key
+  )
+  expect([...homes].filter(([, found]) => found.length > 1)).toEqual([])
 })

@@ -2,6 +2,7 @@
 // clients that show them.
 
 import { z } from 'zod'
+import { TurnUndoCardSchema, type TurnUndoCard } from './turn-undo-card'
 import { openEnum } from './zod-salvage'
 
 export const TURN_CHANGES_VIEW_ONLY_REASONS = [
@@ -28,6 +29,11 @@ export type TurnChangesReview = {
   otherWriters: TurnChangesWriter[]
   /** Hunk ids and created files already reverted. */
   reverted: string[]
+  /** The turn's own list is empty: only Undo knows these files, as with ones git ignores. No check
+   *  judges them. */
+  unlisted?: true
+  /** What Pi's own edit tools changed; absent from an older host, and when they changed nothing. */
+  undo?: TurnUndoCard
 }
 
 export const TurnChangesReviewSchema: z.ZodType<TurnChangesReview> = z.object({
@@ -40,13 +46,27 @@ export const TurnChangesReviewSchema: z.ZodType<TurnChangesReview> = z.object({
       name: z.string()
     })
   ),
-  reverted: z.array(z.string())
+  reverted: z.array(z.string()),
+  unlisted: z.literal(true).optional().catch(undefined),
+  // One this build can't read costs Undo, never the rest of the review.
+  undo: TurnUndoCardSchema.optional().catch(undefined)
 })
 
 /** The review of a `turn-changes` item's `review` member, or undefined when there is none to trust.
  *  Read through this: a journal body is checked for admission but handed on as it was written. */
 export function readTurnChangesReview(value: unknown): TurnChangesReview | undefined {
   return TurnChangesReviewSchema.safeParse(value).data
+}
+
+/** Whether a turn's own list names files. Ones only Undo knows are in no snapshot or check. */
+export function listsTurnFiles({
+  files,
+  review
+}: {
+  files: readonly unknown[]
+  review?: Pick<TurnChangesReview, 'unlisted'> | undefined
+}): boolean {
+  return files.length > 0 && !review?.unlisted
 }
 
 export const TURN_REVERT_MAX_TARGETS = 200

@@ -5,6 +5,7 @@ import {
   type TracePurgeRecord
 } from './trace-control-store'
 import type { TraceEventStore } from './trace-event-store'
+import { failureName } from './trace-failure-name'
 
 type HistoryPurgeDeps = {
   /** Null while Observe was never turned on here, and once it stopped. */
@@ -77,8 +78,6 @@ export class TraceHistoryPurge {
 }
 
 function noteProblem(control: TraceControlStore, id: string, error: unknown): void {
-  // A message can quote what was being deleted.
-  const name = error instanceof Error ? error.name : 'unknown'
-  console.warn('[trace-observation] a deletion is still pending:', name)
+  console.warn('[trace-observation] a deletion is still pending:', failureName(error))
   control.notePurgeFailure(id, HOST_TRACE_STORE, 'failed')
 }

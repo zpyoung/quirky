@@ -3,6 +3,7 @@ import { el, facts, table } from './element.js'
 import { confirmed, heading, identifier, muted, prose } from './experiment-view.js'
 
 const MINUTE_MS = 60_000
+export const DOLLAR_MICROS = 1_000_000
 const MOST_FAILED_CHECKS = 100
 
 /** What a person has typed about each folder. Redrawing the page must not lose it. */
@@ -21,7 +22,7 @@ export function emptyStatement() {
 }
 
 /** Undefined when it isn't an amount, and null when nothing was entered. */
-function amountOf(typed, scale) {
+export function amountOf(typed, scale) {
   // "1,250" is more than a thousand to some people and little more than one to others.
   const text = /^[1-9]\d{0,2},\d{3}$/.test(typed.trim()) ? typed : typed.trim().replace(',', '.')
   if (text === '') {
@@ -48,7 +49,7 @@ function repairOf({ failedChecks, resetSteps }) {
 /** Null with a problem to show, because a wrong amount must not be saved as an unknown one. */
 export function statementOf(workspaceId, draft, { environment, providers }) {
   const durationMs = amountOf(draft.minutes, MINUTE_MS)
-  const micros = amountOf(draft.cost, 1_000_000)
+  const micros = amountOf(draft.cost, DOLLAR_MICROS)
   const { repair, problem } = repairOf(draft)
   if (draft.isNewSession === '') {
     return { problem: 'experiments.sessionNeeded' }
@@ -134,8 +135,29 @@ function statementFields({ workspaceId }, draft, { data, t }) {
   ]
 }
 
+/** Work without a result can have cost money too, so nobody closes a folder without being asked. */
+function closing({ workspaceId, path, number }, context) {
+  const { t, draftOf, closeFolder } = context
+  const id = `closing-cost-${workspaceId}`
+  let cost = null
+  const ask = () => {
+    cost = el('input', { id, 'data-focus': id, inputmode: 'decimal' })
+    cost.value = draftOf(workspaceId).cost
+    return [
+      path === null ? null : el('span', {}, t('experiments.closeQuestion')),
+      el(
+        'div',
+        { class: 'fields wide' },
+        el('div', {}, el('label', { for: id }, t('experiments.closeCost')), cost)
+      )
+    ].filter(Boolean)
+  }
+  const close = () => closeFolder({ workspaceId, number, cost: cost.value })
+  return confirmed(`close:${workspaceId}`, t('experiments.closeFolder'), ask, close, context)
+}
+
 function folderSection(folder, context) {
-  const { t, data, draftOf, wholeTask, showTask, closeFolder } = context
+  const { t, data, draftOf, wholeTask, showTask } = context
   const { workspaceId, path, arm, number } = folder
   const setup = data.arms.find(({ id }) => id === arm)?.name ?? arm
   const name = t('experiments.attempt', { number, setup })
@@ -159,37 +181,23 @@ function folderSection(folder, context) {
             : button(`task:${workspaceId}`, t('experiments.showTask'), () => showTask(workspaceId)),
           ...statementFields(folder, draftOf(workspaceId), context)
         ],
-    path === null
-      ? el(
-          'div',
-          { class: 'actions' },
-          button(`close:${workspaceId}`, t('experiments.closeFolder'), () =>
-            closeFolder(workspaceId)
-          )
-        )
-      : confirmed(
-          `close:${workspaceId}`,
-          t('experiments.closeFolder'),
-          t('experiments.closeQuestion'),
-          () => closeFolder(workspaceId),
-          context
-        )
+    closing(folder, context)
   )
 }
 
 /** The folders someone works in now, and what they say about each when they are done. */
 export function foldersPage(data, shared) {
   const context = { ...shared, data }
-  const { t, back, openFolders, copyList, take } = context
+  const { t, back, backText, openFolders, copyList, take } = context
   const { experiment, folders, arms } = data
   const { attempts, done, isUnreplayable } = experiment
   const used = arms.filter(({ id }) => folders.some(({ arm }) => arm === id))
   const canOpen =
     experiment.state === 'attempts' && !isUnreplayable && done + folders.length < attempts
   return [
-    el('div', { class: 'actions' }, button('back', t('experiments.backToExperiment'), back)),
+    el('div', { class: 'actions' }, button('back', backText, back)),
     heading(t('experiments.foldersOf', { name: experiment.name })),
-    el('p', {}, t('experiments.progress', { done, total: attempts })),
+    attempts > 0 ? el('p', {}, t('experiments.progress', { done, total: attempts })) : null,
     folders.length === 0
       ? muted(t('experiments.noFolders'))
       : el(

@@ -10,6 +10,7 @@ import { ReviewRuns } from '../reviews/review-runs'
 import { ReviewStore } from '../reviews/review-store'
 import type { Reviewer } from '../reviews/reviewer'
 import { openDatasetFixture } from './dataset-fixture'
+import { EvaluationsDb } from '../store/evaluations-db'
 
 export const reviewerArm = (id: string, prompt: string) => ({
   id,
@@ -79,7 +80,7 @@ export async function openComparisonFixture(
     directory?: string
   } = {}
 ) {
-  const datasets = await openDatasetFixture(directory)
+  const datasets = await openDatasetFixture(new EvaluationsDb(directory ?? null))
   for (const [value] of cases) {
     datasets.admit(value)
   }

@@ -3,6 +3,7 @@ import { DIGEST, TOKEN, matches, nullable, record } from './wire-values.js'
 
 export const TRAJECTORY_VERSION = 1
 export const TRAJECTORY_RECOVERY_VERSION = 1
+export const TRAJECTORY_CONTEXT_VERSION = 1
 export const TRAJECTORY_BATCH_LIMIT = 256
 export const TRAJECTORY_REFERENCE_LIMIT = 16
 
@@ -181,9 +182,52 @@ const isRecovery = record(
   }
 )
 
+const isContext = record(
+  { version: oneOf([TRAJECTORY_CONTEXT_VERSION]) },
+  {
+    request: record({
+      segments: list(
+        record(
+          {
+            part: oneOf(['tools', 'system', 'pins', 'compaction', 'conversation']),
+            fingerprint: token,
+            characters: count
+          },
+          { loose: token }
+        )
+      ),
+      messages: count,
+      shared: known(record({ with: token, messages: count, characters: count })),
+      evicted: list(token)
+    }),
+    result: record({
+      kind: oneOf(['read', 'recall']),
+      output: known(token),
+      source: known(token),
+      revision: known(token),
+      characters: count
+    })
+  }
+)
+
+/** Optional blocks with a version of their own. A newer one is unknown, and the event stays. */
+const BLOCKS = {
+  recovery: {
+    version: TRAJECTORY_RECOVERY_VERSION,
+    valid: isRecovery,
+    unsupported: { unknown: 'unsupported_recovery_version' }
+  },
+  context: {
+    version: TRAJECTORY_CONTEXT_VERSION,
+    valid: isContext,
+    unsupported: { unknown: 'unsupported_context_version' }
+  }
+}
+
 export const TRAJECTORY_CAPABILITIES = {
   eventVersions: [TRAJECTORY_VERSION],
   recoveryVersions: [TRAJECTORY_RECOVERY_VERSION],
+  contextVersions: [TRAJECTORY_CONTEXT_VERSION],
   types: Object.keys(BODIES),
   history: true
 }
@@ -212,6 +256,12 @@ function isConsistent(event) {
     return false
   }
   if (event.type === 'usage' && event.recovery?.replay && event.charge === 'new') {
+    return false
+  }
+  if (
+    (event.context?.request && event.type !== 'usage') ||
+    (event.context?.result && !(event.type === 'tool' && event.phase === 'ended'))
+  ) {
     return false
   }
   return !(
@@ -246,22 +296,24 @@ export function readTrajectoryEvent(value) {
   if (typeof value?.type !== 'string' || !Object.hasOwn(BODIES, value.type)) {
     return malformed
   }
-  const { recovery, ...core } = value
-  if (!BODIES[value.type](core)) {
+  const event = { ...value }
+  const blocks = {}
+  for (const [name, { version, valid, unsupported }] of Object.entries(BLOCKS)) {
+    if (Object.hasOwn(value, name)) {
+      const block = value[name]
+      delete event[name]
+      blocks[name] =
+        typeof block?.version === 'number' && block.version !== version ? unsupported : block
+      if (!isTrajectoryUnknown(blocks[name]) && !valid(blocks[name])) {
+        return malformed
+      }
+    }
+  }
+  if (!BODIES[value.type](event)) {
     return malformed
   }
-  if (!Object.hasOwn(value, 'recovery')) {
-    return isConsistent(core) ? { status: 'read', event: core } : malformed
-  }
-  const unsupported =
-    typeof recovery?.version === 'number' && recovery.version !== TRAJECTORY_RECOVERY_VERSION
-  const event = {
-    ...core,
-    recovery: unsupported ? { unknown: 'unsupported_recovery_version' } : recovery
-  }
-  return (isTrajectoryUnknown(event.recovery) || isRecovery(event.recovery)) && isConsistent(event)
-    ? { status: 'read', event }
-    : malformed
+  Object.assign(event, blocks)
+  return isConsistent(event) ? { status: 'read', event } : malformed
 }
 
 function offered(value) {
@@ -269,6 +321,7 @@ function offered(value) {
   return {
     eventVersions: versions(value?.eventVersions),
     recoveryVersions: versions(value?.recoveryVersions),
+    contextVersions: versions(value?.contextVersions),
     types: Array.isArray(value?.types) ? value.types.slice(0, 64).filter(token) : [],
     history: value?.history === true
   }
@@ -287,12 +340,11 @@ export function negotiateTrajectory(offer, need) {
   const reader = offered(need)
   const eventVersion = highestShared(source.eventVersions, reader.eventVersions)
   const reported = eventVersion === null ? [] : source.types
+  const block = (name) => (eventVersion === null ? null : highestShared(source[name], reader[name]))
   return {
     eventVersion,
-    recoveryVersion:
-      eventVersion === null
-        ? null
-        : highestShared(source.recoveryVersions, reader.recoveryVersions),
+    recoveryVersion: block('recoveryVersions'),
+    contextVersion: block('contextVersions'),
     types: reader.types.filter((type) => reported.includes(type)),
     unreported: reader.types.filter((type) => !reported.includes(type)),
     history: eventVersion !== null && source.history && reader.history

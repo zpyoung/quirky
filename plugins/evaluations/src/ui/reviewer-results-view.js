@@ -116,7 +116,7 @@ function planSection({ experiment, plan }, { t, values }) {
       [t('planDigest'), identifier(experiment.planDigest)],
       experiment.approvedAt !== null && [
         t('approved'),
-        `${experiment.approvedBy} · ${values.time(experiment.approvedAt)}`
+        `${values.person(experiment.approvedBy)} · ${values.time(experiment.approvedAt)}`
       ]
     ]),
     table(

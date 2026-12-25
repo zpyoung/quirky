@@ -47,6 +47,7 @@ async function draw(
           turnId,
           files: [{ path: 'src/client.ts', status: 'modified' }],
           review: { commandRan: false, otherWriters: [], reverted: [] },
+          endedAt: 1,
           ...pair
         },
         disclosureKey: turnId,

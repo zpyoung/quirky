@@ -61,7 +61,11 @@ export function TurnChangesFileRow({
   expandable,
   commentKey,
   reverted = false,
+  undone = false,
+  detail,
+  action,
   cited = null,
+  restoresDraft = true,
   onPatchRead
 }: {
   file: TurnChangesFile
@@ -69,15 +73,22 @@ export function TurnChangesFileRow({
   expandable: boolean
   commentKey: string
   reverted?: boolean
+  undone?: boolean
+  /** One more line under the file. */
+  detail?: string
+  /** A control at the end of the row, beside what opens it. */
+  action?: React.ReactNode
   /** Lines of this file to open the diff at. */
   cited?: CitedPassages | null
+  /** Opens at a comment left half-written. Only one of a file's rows should. */
+  restoresDraft?: boolean
   /** Told each patch the row reads. */
   onPatchRead?: (path: string, patch: string, truncated: boolean) => void
 }): React.JSX.Element {
   const { sessionId, target } = useChatTurnEnv()
   const comments = useTurnComments(commentKey)
-  const [open, setOpen] = useState(() =>
-    readTurnDrafts(commentKey).some((draft) => draft.path === file.path)
+  const [open, setOpen] = useState(
+    () => restoresDraft && readTurnDrafts(commentKey).some((draft) => draft.path === file.path)
   )
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const load = useCallback(() => {
@@ -128,9 +139,11 @@ export function TurnChangesFileRow({
       {count > 0 && (
         <span className="shrink-0 text-xs text-muted-foreground">{commentCountLabel(count)}</span>
       )}
-      {reverted && (
+      {(undone || reverted) && (
         <span className="shrink-0 text-xs text-muted-foreground">
-          {translate('components.chat.cards.fileReverted', 'reverted')}
+          {undone
+            ? translate('components.chat.turnUndo.fileUndone', 'undone')
+            : translate('components.chat.cards.fileReverted', 'reverted')}
         </span>
       )}
       <Delta
@@ -141,28 +154,32 @@ export function TurnChangesFileRow({
   )
   return (
     <li>
-      {expandable ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((shown) => !shown)}
-          className="flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronRight
-            className={cn(
-              'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
-              open && 'rotate-90'
-            )}
-            aria-hidden="true"
-          />
-          {label}
-        </button>
-      ) : (
-        <div className="flex min-w-0 items-center gap-2 px-1 py-1">
-          <span className="size-3.5 shrink-0" aria-hidden="true" />
-          {label}
-        </div>
-      )}
+      <div className="flex min-w-0 items-center gap-1">
+        {expandable ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((shown) => !shown)}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronRight
+              className={cn(
+                'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
+              aria-hidden="true"
+            />
+            {label}
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1">
+            <span className="size-3.5 shrink-0" aria-hidden="true" />
+            {label}
+          </div>
+        )}
+        {action}
+      </div>
+      {detail && <p className="px-6 pb-1 text-xs text-muted-foreground">{detail}</p>}
       {shown && loaded?.state === 'loading' && (
         <p className="px-6 py-2 text-xs text-muted-foreground">
           {translate('components.chat.cards.loadingDiff', 'Loading diff')}

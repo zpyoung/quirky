@@ -22,7 +22,7 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
   ...uncalled(
     'quirky.pipelines',
     'Published when Pipelines left the host, for Run History, Workstreams and Avatar.',
-    ['definitions.get@1', 'definitions.revisions@1', 'definitions.proposeEdit@1', 'runs.stop@1']
+    ['definitions.revisions@1', 'definitions.proposeEdit@1', 'runs.stop@1']
   ),
   ...uncalled(
     'quirky.pipelines',

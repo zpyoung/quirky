@@ -2,6 +2,7 @@
 // while Quirky is slow, away or not allowed to collect. Only Pi and Quirky's answers are stand-ins.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   HarnessBridgeError,
   type HarnessModuleBridge,
@@ -306,6 +307,73 @@ describe('what leaves the extension', () => {
     pi.fire('tool_execution_update', call('call-1', 'Agent'))
     await pi.flush()
     expect(bodies(pi.facts(), 'child').map(({ phase }) => phase)).toEqual(['started'])
+  })
+})
+
+describe('what stood in a request', () => {
+  const REQUEST = z.object({
+    request: z.object({
+      segments: z.array(
+        z.object({ part: z.string(), fingerprint: z.string(), loose: z.string().optional() })
+      ),
+      shared: z.unknown()
+    })
+  })
+  const TOOLS = [{ name: 'read' }, { name: 'bash' }]
+  const said = (...texts: string[]) => texts.map((text) => ({ role: 'user', content: text }))
+  const payload = (time: string, tools: object[], messages: object[]) => ({
+    system: `${SECRET}. It is ${time}.`,
+    tools,
+    messages
+  })
+  /** Two requests, the second with a later time, turned tools and one more message. */
+  const requested = async (collection: Parameters<typeof moduleOver>[0]) => {
+    const pi = moduleOver(collection)
+    pi.entry('user-1')
+    await pi.connect()
+    pi.startRun()
+    const usage = { input: 3, output: 2, cacheRead: 4, cacheWrite: 1 }
+    for (const [id, sent] of [
+      ['reply-1', payload('2026-12-25 10:00', TOOLS, said(SECRET))],
+      ['reply-2', payload('2026-12-25 10:05', TOOLS.toReversed(), said(SECRET, 'more'))]
+    ] as const) {
+      pi.fire('context', { messages: sent.messages })
+      pi.fire('before_provider_request', { payload: sent })
+      pi.answer(id, 'stop', { usage })
+    }
+    await pi.flush()
+    return pi
+  }
+
+  it('is told in fingerprints that show what changed and what stayed, and in no text', async () => {
+    const pi = await requested(async () => ({ ...OPEN, contextVersion: 1 }))
+    const [first, second, ...more] = bodies(pi.facts(), 'usage').flatMap(({ context }) =>
+      context === undefined ? [] : [REQUEST.parse(context).request]
+    )
+    expect(more).toEqual([])
+    const parts = ['tools', 'system', 'conversation'].map((part) =>
+      [first, second].map((request) => request?.segments.find((segment) => segment.part === part))
+    )
+    for (const [before, now] of parts) {
+      expect(now?.fingerprint).not.toBe(before?.fingerprint)
+    }
+    // The same tools in another order, and the same instructions at another time.
+    for (const [before, now] of parts.slice(0, 2)) {
+      expect(now?.loose).toEqual(expect.any(String))
+      expect(now?.loose).toBe(before?.loose)
+    }
+    expect(first?.shared).toEqual({ unknown: 'first_request' })
+    expect(second?.shared).toMatchObject({ with: parts[2]?.[0]?.fingerprint, messages: 1 })
+    expect(JSON.stringify(pi.batches)).not.toContain(SECRET)
+    for (const fact of pi.facts()) {
+      expect(trajectoryFactSchema.safeParse(fact).error).toBeUndefined()
+    }
+  })
+
+  it('isn’t told to a Quirky that would refuse the whole event for it', async () => {
+    const pi = await requested(async () => OPEN)
+    expect(bodies(pi.facts(), 'usage').length).toBeGreaterThan(0)
+    expect(JSON.stringify(pi.batches)).not.toContain('"context"')
   })
 })
 

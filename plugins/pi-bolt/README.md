@@ -43,18 +43,18 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module             | What it does                                                                                                                                                                                 | Access        |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `run-summary`      | Counts each run's tool calls and shows the chat's totals.                                                                                                                                    | Reads         |
-| `check-plan`       | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                    | Reads         |
-| `check-correction` | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                             | Makes changes |
-| `trajectory`       | Observes tool calls, model requests and children for an activity trace. Until you turn on [Observe](../../docs/reference/trace-observation.md) for the project, it only asks whether it may. | Reads         |
-| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                    | Makes changes |
-| `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                 | Makes changes |
-| `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                     | Makes changes |
-| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.  | Makes changes |
-| `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                            | Makes changes |
-| `edit-versions`    | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                 | Reads         |
+| Module             | What it does                                                                                                                                                                                                                                                                       | Access        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `run-summary`      | Counts each run's tool calls and shows the chat's totals.                                                                                                                                                                                                                          | Reads         |
+| `check-plan`       | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                                                                                                          | Reads         |
+| `check-correction` | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                                                                                                                   | Makes changes |
+| `trajectory`       | Observes tool calls, model requests and children for an activity trace and [what they cost](../../docs/reference/trace-observation.md#cost-and-prompt-reuse). Until you turn on [Observe](../../docs/reference/trace-observation.md) for the project, it only asks whether it may. | Reads         |
+| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                                                                                                          | Makes changes |
+| `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                                                                                                       | Makes changes |
+| `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                                                                                                           | Makes changes |
+| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.                                                                                        | Makes changes |
+| `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                                                                                                  | Makes changes |
+| `edit-versions`    | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                                                                                                       | Reads         |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
@@ -118,7 +118,11 @@ passed only if the failed checks pass on the final files and no other check fail
 ### Versions of edited files
 
 With `edit-versions` on, Quirky saves what a file held before and after each call of the agent's `edit` and
-`write` tools. It is what undoing only the agent's own edits will use; nothing uses it yet.
+`write` tools. The card under a turn then lists those files under "Edited by Pi", with Undo on the desktop
+and on the phone. Undo takes back only these edits. Later changes on other lines stay, and a file changed again on
+the same or neighboring lines is left alone. Without the module, or once the versions are gone, the card says why
+Undo isn't available. While Pi works, Undo is off until it finishes. The chat stays as it is, and the agent hears
+of an undo with your next message.
 
 - Quirky reads the files itself, on the computer that runs the chat, with or without Git. It keeps the versions
   only when the call accounts for the whole change. If you or a program saved the file in the same moment,
