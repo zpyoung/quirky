@@ -92,14 +92,13 @@ export function useCreatePullRequestDialogFields({
   const [generateError, setGenerateError] = useState<string | null>(null)
   const hasExternalGeneration = Boolean(generation)
   const onFieldEdit = generation?.onFieldEdit
-  const currentEligibilityKey =
-    open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
   const sessionDraftKey = getPullRequestGenerationRecordKey({
     worktreeId,
     worktreePath,
     repoId,
     branch
   })
+  const currentEligibilityKey = open && eligibility ? sessionDraftKey : null
   const jiraIssueKey =
     eligibility?.provider === 'github' || eligibility?.provider === 'gitlab'
       ? getWorkspaceJiraIssueKey(workspace)
@@ -291,6 +290,8 @@ export function useCreatePullRequestDialogFields({
     aiGenerationEnabled: sourceControlAiActionsVisible && resolvedPullRequestAi?.ok === true,
     initializedFromEligibility:
       currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey,
+    /** The branch these fields were seeded for. They outlive a close, so it may not be the active one. */
+    fieldsOwnerKey: initializedEligibilityKey,
     base,
     setBase: setUserBase,
     title,

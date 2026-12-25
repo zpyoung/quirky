@@ -15,6 +15,7 @@ import type {
   ObjectiveRevisionProjection,
   ObjectiveWorld
 } from './detail-types'
+import type { ObjectiveDispatchRecord } from './parallel-types'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object'
@@ -89,6 +90,13 @@ export function objectiveNodeFailureSummary(
     ? reports.find((candidate) => candidate.dispatchId === attempt.dispatchId)
     : undefined
   return report?.body ?? attempt?.reason ?? null
+}
+
+/** The worker's own report says it succeeded, so the durable conflict has to explain the failure. */
+export function unattributedConflictSummary(dispatch: ObjectiveDispatchRecord): string | null {
+  return dispatch.conflictPaths.length > 0 && dispatch.conflictingDispatchIds.length === 0
+    ? `The node's commit conflicts with changes on the enrolled branch that no applied node made. Paths: ${dispatch.conflictPaths.join(', ')}.`
+    : null
 }
 
 type NodeFailureDecisionContext = {

@@ -86,6 +86,7 @@ describe('buildPluginList consent identity', () => {
       panel: 'notes',
       command: 'notes.open'
     }
+    const projectsRead = { id: 'panel.projects', access: 'projects' }
     const previous = pluginManifestSchema.parse({
       ...manifest,
       pluginApi: 2,
@@ -96,13 +97,9 @@ describe('buildPluginList consent identity', () => {
         panels: [{ id: 'notes', title: 'Notes', entry: 'notes.html', location: 'main' }],
         commands: [
           { id: slot.command, title: 'Open notes' },
-          { id: 'panel.projects', title: 'List project resources', internal: true },
-          { id: 'notes.search', title: 'Search notes', internal: true }
+          { id: 'panel.projects', title: 'List project resources', internal: true }
         ],
-        panelCommands: [
-          { id: 'panel.projects', access: 'projects' },
-          { id: 'notes.search', access: 'search' }
-        ],
+        panelCommands: [projectsRead],
         slots: [slot]
       }
     })
@@ -116,6 +113,11 @@ describe('buildPluginList consent identity', () => {
       ],
       contributes: {
         ...previous.contributes,
+        commands: [
+          ...previous.contributes.commands,
+          { id: 'notes.search', title: 'Search notes', internal: true }
+        ],
+        panelCommands: [projectsRead, { id: 'notes.search', access: 'search' }],
         slots: [
           {
             ...slot,
