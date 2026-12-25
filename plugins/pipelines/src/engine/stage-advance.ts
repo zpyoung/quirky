@@ -5,16 +5,16 @@ import { resolveMemberTestCommands } from '../gates/member-test-commands'
 import { evaluateObservedStageGate } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { TestCommandOverrides } from '../library/test-command-overrides'
-import type { PipelineRunRecord } from './run-state'
+import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { sendStageFiling } from './stage-decision-filing'
-import { commitGateEvaluation } from './stage-transitions'
+import { commitGateEvaluation, lockTest } from './stage-transitions'
 
 export type StageAdvanceInput = {
   runId: string
   stageId: string
-  declaredTest?: { memberKey: string; command: string; testFilePath: string }
+  declaredTest?: DeclaredTest
   lockedTestContents?: string
   handoffNote?: string
 }
@@ -116,6 +116,18 @@ export async function advanceCurrentStage(
   run.membershipRevision = fetched.snapshot.membershipRevision
   if (input.declaredTest) {
     state.declaredTest = input.declaredTest
+    if (
+      stage.gate.kind === 'evidence' &&
+      stage.gate.check === 'fails-at-base-passes-now' &&
+      input.lockedTestContents !== undefined
+    ) {
+      state.lockedTest = lockTest(
+        input.declaredTest,
+        input.lockedTestContents,
+        fetched.snapshot.members[0]?.hostId ?? 'local',
+        state.startingCommitByMember
+      )
+    }
   }
   if (testCommands) {
     state.testCommands = testCommands

@@ -32,9 +32,11 @@ import {
 } from '../domain/pipeline-handoff-delivery'
 import {
   acquireScopeLease,
+  liveWorkers,
   releaseScopeLease,
   renewHostLease,
-  renewScopeLease
+  renewScopeLease,
+  stopWorkerSessions
 } from './scope-lease-ops'
 
 export type ScopeProviderPorts = {
@@ -146,6 +148,7 @@ export class WorkstreamsScopeProvider {
     const params = scopeReleaseParams.parse(rawInput)
     const result = await releaseScopeLease(
       this.db,
+      this.ports.sessions,
       this.ports.executionLeases,
       this.nowMs,
       projectKey,
@@ -195,8 +198,7 @@ export class WorkstreamsScopeProvider {
     if (ws.restricted) {
       await this.endEarlierOneOffWorkers(projectKey, ws, params.operationId)
     }
-    const activeWorkers = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length
-    if (activeWorkers >= ws.workerCap) {
+    if (liveWorkers(ws).length >= ws.workerCap) {
       return scopeStartWorkerResult.parse({
         status: 'refused',
         operationId: params.operationId,
@@ -257,8 +259,23 @@ export class WorkstreamsScopeProvider {
       model = launched.model
     }
 
-    const prevRev = ws.revision
-    ws.sessions.push({
+    // read again: reports and a release can change the scope while the agent starts.
+    const current = this.db.getWorkstream(projectKey, ws.id)
+    if (!current || (current.restricted && current.status !== 'active')) {
+      await this.ports.sessions?.stop({
+        operationId: `scope-worker-late:${params.operationId}`,
+        projectKey,
+        sessionId
+      })
+      return scopeStartWorkerResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: 'scope_inactive',
+        reason: 'Scope was released while its agent was starting.'
+      })
+    }
+    const prevRev = current.revision
+    current.sessions.push({
       sessionId,
       role: 'worker',
       memberKey: member.memberKey,
@@ -268,9 +285,9 @@ export class WorkstreamsScopeProvider {
       startedAt,
       stoppedAt: null
     })
-    ws.revision += 1
-    ws.updatedAt = now
-    this.db.updateWorkstreamCas(ws, prevRev)
+    current.revision += 1
+    current.updatedAt = now
+    this.db.updateWorkstreamCas(current, prevRev)
 
     const result: ScopeStartWorkerResult = scopeStartWorkerResult.parse({
       status: 'started',
@@ -300,20 +317,19 @@ export class WorkstreamsScopeProvider {
     ws: WorkstreamRecord,
     operationId: string
   ): Promise<void> {
-    const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+    const live = liveWorkers(ws)
     const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
     if (toEnd.length === 0) {
       return
     }
     const prevRev = ws.revision
+    await stopWorkerSessions(
+      this.ports.sessions,
+      projectKey,
+      toEnd,
+      `scope-worker-handover:${operationId}`
+    )
     for (const session of toEnd) {
-      if (this.ports.sessions) {
-        await this.ports.sessions.stop({
-          operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
-          projectKey,
-          sessionId: session.sessionId
-        })
-      }
       session.stoppedAt = new Date(this.nowMs()).toISOString()
     }
     ws.revision += 1

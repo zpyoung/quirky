@@ -234,6 +234,7 @@ export class BotAssignmentCore {
         reviewOf,
         createdAt: at,
         headSha: null,
+        pastHeads: [],
         cancelReason: null,
         delegationStop: null,
         state: 'open',

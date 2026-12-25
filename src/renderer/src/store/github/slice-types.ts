@@ -96,10 +96,14 @@ export type GitHubSlice = {
     },
     options?: RepoScopedFetchOptions
   ) => Promise<PRCheckRunDetails | null>
+  /** Rejects when the read fails; `onStaleCache` hands over what an expired entry still holds. */
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null }
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      onStaleCache?: (comments: PRComment[]) => void
+    }
   ) => Promise<PRComment[]>
   addPRConversationComment: (
     repoPath: string,

@@ -7,6 +7,7 @@ import {
   opencodeMessages,
   OPENCODE_TRANSCRIPT_MAX_ROW_BYTES
 } from './transcript-opencode-part-blocks'
+import { OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR } from './transcript-opencode-row-budget'
 import {
   readOpenCode2SessionPartSignal,
   withOpenCode2SessionParts
@@ -221,14 +222,14 @@ export function readOpenCode2TranscriptPage(
         0
       )
       if (++scannedRows > MAX_SCAN_ROWS || bytes > MAX_PAGE_BYTES) {
-        throw new Error('OpenCode transcript page exceeds its read limit')
+        throw new Error(OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR)
       }
       const mapped = messageItems(value)
       cursor = row.cursor
       for (const item of mapped) {
         pageBytes += Buffer.byteLength(JSON.stringify(item))
         if (pageBytes > MAX_PAGE_BYTES) {
-          throw new Error('OpenCode transcript page exceeds its read limit')
+          throw new Error(OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR)
         }
         items.push(item)
       }
