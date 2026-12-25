@@ -11,7 +11,7 @@ import {
 import type { PipelineRunRecord, StageDecisionKind, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { fileStageDecision } from './stage-transitions'
+import { fileStageDecision } from './stage-decision-filing'
 
 export async function launchStageWorkerForRun(
   deps: {
@@ -47,6 +47,15 @@ export async function launchStageWorkerForRun(
   })
   if (!fetched.found || fetched.snapshot.lifecycleEpoch !== run.scopeEpoch) {
     throw new Error('stale_scope_epoch')
+  }
+  // starting an agent ends the run's earlier one, so never start one for a run that has moved.
+  const latest = deps.runs.getRun(projectKey, run.runId)
+  if (
+    latest?.status !== 'running' ||
+    latest.currentStageId !== stage.id ||
+    latest.revision !== run.revision
+  ) {
+    throw new Error('stale_run_revision')
   }
   const member = fetched.snapshot.members.find((m) => m.memberKey === input.memberKey)
   if (!member) {

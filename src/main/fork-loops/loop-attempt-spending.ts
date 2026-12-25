@@ -5,7 +5,7 @@ import type {
   PauseReason,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
-import { isAgentBusy, nextIterationSlot } from './loop-agent-session'
+import { nextIterationSlot } from './loop-agent-session'
 import type { AttemptSlot } from './loop-budget-requests'
 import type {
   LoopBudgetLedger,
@@ -15,6 +15,7 @@ import type {
 } from './loop-budget-ledger'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
+import { readAgentActivity } from './loop-pane-activity'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -37,6 +38,12 @@ type OpenAttempt = {
   sessionTimer: ReturnType<typeof setInterval> | null
 }
 
+/**
+ * How sure the host is that a turn ended. Only `over` can't spend any more. Nobody saw how long an
+ * `unconfirmed` or `still-running` one ran, and the second may be running now, so it keeps its hold.
+ */
+export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
+
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
 function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
@@ -45,7 +52,7 @@ function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution'>
 ): LoopSessionReader {
   return async ({ sourceKey, loop }) => {
     const prefix = sourceKeyOf(loop, '')
@@ -57,7 +64,9 @@ export function sessionReaderOf(
       loop.worktreeId,
       loop.agent
     )
-    return totals && { ...sessionCostOf(totals), isFinal: !isAgentBusy(deps.runtime, loop.paneKey) }
+    // a dialog in the pane holds a turn that is not over
+    const isFinal = readAgentActivity(deps, loop.paneKey) === 'idle'
+    return totals && { ...sessionCostOf(totals), isFinal }
   }
 }
 
@@ -123,12 +132,10 @@ export class LoopAttemptSpending {
 
   /** Reads usage that wasn't there when its turn ended, once after each change. */
   async readLateUsage(): Promise<void> {
-    if (!this.isUsageDue) {
-      return
-    }
-    this.isUsageDue = false
-    const loop = this.deps.store.getLoop(this.loopId)
-    if (loop) {
+    const loop = this.isUsageDue ? this.deps.store.getLoop(this.loopId) : null
+    // a total read while the agent works can't settle its turn
+    if (loop && readAgentActivity(this.deps, loop.paneKey) === 'idle') {
+      this.isUsageDue = false
       await this.ledger.readLateUsage(loop, sessionReaderOf(this.deps))
     }
   }
@@ -179,10 +186,10 @@ export class LoopAttemptSpending {
     return refused
   }
 
-  /** The user typed first, so the write provably never happened. */
+  /** The write provably never happened, so the next try holds the budget again. */
   notSent(): void {
     const attempt = this.open()
-    this.ledger.release(this.loopId, attempt.opId, 0)
+    this.ledger.retract(this.loopId, attempt.opId)
     attempt.state = 'released'
   }
 
@@ -242,24 +249,25 @@ export class LoopAttemptSpending {
     }
   }
 
-  /**
-   * Ends the attempt with what its session has used, in one transaction with `file`. `isTurnOver`
-   * false means the agent may still be spending. A turn that wouldn't end keeps its hold, and its
-   * time is unknown until a resume lets go of it.
-   */
+  /** Ends the attempt with what its session has used, in one transaction with `file`. */
   end<T>(
     loop: StoredLoop,
-    ended: { usage: UsageTotals | null; isTurnOver: boolean; isStillRunning: boolean },
+    { usage, turn }: { usage: UsageTotals | null; turn: TurnEnding },
     file: (time: AttemptTime) => T
   ): T {
-    const { usage, isTurnOver, isStillRunning } = ended
     const attempt = this.open()
     const isSent = attempt.state === 'sent'
     // tied before the transaction, so a rollback still knows which session to read later
     const total = isSent && usage ? this.riseOf(loop, attempt, usage) : null
     const filed = this.close(
       attempt,
-      isStillRunning ? 'held' : { total, isFinal: isTurnOver, activeMs: attempt.activeMs },
+      turn === 'still-running'
+        ? 'held'
+        : {
+            total,
+            isFinal: turn === 'over',
+            activeMs: turn === 'unconfirmed' ? null : attempt.activeMs
+          },
       file
     )
     this.isUsageDue = isSent
@@ -291,7 +299,7 @@ export class LoopAttemptSpending {
       } else {
         this.ledger.chargeSharedTime(this.loopId, activeMs)
       }
-      const isUnknown = state === 'sent' && ended === 'held'
+      const isUnknown = state === 'sent' && (ended === 'held' || ended.activeMs === null)
       return file({ activeMs: isUnknown ? null : activeMs, externalWaitMs })
     })
     this.forget()

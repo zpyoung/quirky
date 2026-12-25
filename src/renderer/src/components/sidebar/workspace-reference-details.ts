@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/workspace-attachment-normalization'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments'
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import type { HostedReviewProvider } from '../../../../shared/hosted-review'
 import { getEnvironmentRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'

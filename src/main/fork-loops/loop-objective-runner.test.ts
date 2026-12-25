@@ -43,6 +43,20 @@ function decisions(h: Harness) {
   return h.store.listDecisions('loop-1')
 }
 
+/** Claude asks for permission in the loop's pane until the returned time; each read takes `readMs`. */
+function askPermission(h: Harness, openMs: number, readMs = 0): number {
+  const answeredAt = h.state.clock + openMs
+  Object.assign(h.runtime, {
+    getAgentStatusRowsForPane: () => {
+      h.state.clock += readMs
+      return h.state.clock < answeredAt
+        ? [{ state: 'waiting', agentType: 'claude', interactivePrompt: 'Allow Bash?' }]
+        : []
+    }
+  })
+  return answeredAt
+}
+
 /** Decides every stored decision again from the database alone. */
 function replay(h: Harness) {
   const history = readHistory({ store: h.store }, 'loop-1')
@@ -248,6 +262,61 @@ describe('adaptive loops on the host', () => {
     expect((taken[1] ?? 0) - (taken[0] ?? 0)).toBe(15 * 60_000)
   })
 
+  it('checks and continues in the same session once the agent has its permission', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), { sessionPolicy: 'continue' }),
+      tree: () => 'same',
+      checks: [FAIL, PASS]
+    })
+    let answeredAt = 0
+    h.steps.push(() => {
+      answeredAt = askPermission(h, 50)
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+
+    expect(h.store.listObservations('loop-1')[0]?.at).toBe(answeredAt)
+    expect(h.store.listIterations('loop-1')[1]?.startedAt).toBe(answeredAt)
+    expect(h.prompts.map(({ handle }) => handle)).toEqual(['term-0', 'term-0'])
+    expect(h.notifications).toEqual([
+      { event: 'needs-you', detail: 'interactive-prompt' },
+      { event: 'completed' }
+    ])
+  })
+
+  it('asks for the user once while a watch keeps sampling beside an open dialog', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(
+        adaptive({
+          kind: 'maintain',
+          metric: latency,
+          healthy: { max: 100 },
+          sampleEveryMinutes: 15,
+          recovery: { consecutiveSamples: 2 }
+        }),
+        { sessionPolicy: 'continue' }
+      ),
+      tree: () => 'same'
+    })
+    const statesAtSample: string[] = []
+    h.tools.runCheck.mockImplementation(async () => {
+      statesAtSample.push(h.row().state)
+      if (statesAtSample.length === 2) {
+        askPermission(h, 40 * 60_000, 60_000)
+      }
+      return reading(150)
+    })
+    h.steps.push(() => {
+      h.driver.requestStop('after-iteration')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+
+    expect(statesAtSample).toEqual(['running', 'running', 'needs-you', 'needs-you'])
+    expect(h.prompts.map(({ handle }) => handle)).toEqual(['term-0'])
+    expect(h.notifications).toEqual([{ event: 'needs-you', detail: 'interactive-prompt' }])
+  })
+
   it('drops a measuring round that a stop cut short', async () => {
     const h = createHarness({ config: adaptiveConfig(adaptive(complete)), tree: () => 'same' })
     h.tools.runCheck.mockImplementation(async () => {
@@ -258,6 +327,72 @@ describe('adaptive loops on the host', () => {
     expect(h.row().state).toBe('stopped')
     expect(h.store.listObservations('loop-1')).toEqual([])
   })
+
+  it('pauses on a prompt that may have reached the agent, and can explain that after a restart', async () => {
+    const h = createHarness({ config: adaptiveConfig(adaptive(complete)), checks: [PASS] })
+    h.runtime.sendTerminalAgentPrompt.mockImplementationOnce(async (_handle, _prompt, options) => {
+      await options.beforeWrite?.('pty')
+      throw new Error('terminal_handle_stale')
+    })
+    await h.run()
+
+    expect(h.runtime.sendTerminalAgentPrompt).toHaveBeenCalledTimes(1)
+    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'unverifiable' })
+    expect(decisions(h).at(-1)).toMatchObject({
+      explanation: { outcome: 'paused', reason: 'unverifiable' },
+      basis: { latest: { settlement: 'unconfirmed' } }
+    })
+    expect(replay(h)).toEqual(decisions(h).map(({ explanation }) => explanation))
+  })
+
+  it.each([
+    ['queue-item', 'wrap-up', 'in-flight', ['first', 'first', 'second']],
+    ['queue-item', 'measurement', 'in-flight', ['first', 'second']],
+    ['loop', 'wrap-up', 'in-flight', ['first', 'second']],
+    ['loop', 'measurement', 'done', ['second']]
+  ] as const)(
+    'with %s evidence, quitting during the %s leaves the item %s for the resumed loop',
+    async (evidenceScope, moment, itemState, resumedWith) => {
+      const config = adaptiveConfig(adaptive(complete, { evidenceScope }), {
+        promptSource: { kind: 'queue', repeatQueue: false }
+      })
+      const before = createHarness({ config, queue: ['first', 'second'], tree: () => 'same' })
+      if (moment === 'wrap-up') {
+        before.runtime.readTerminal.mockImplementation(async () => {
+          void before.driver.shutdown()
+          return { tail: [] }
+        })
+      } else {
+        before.tools.runCheck.mockImplementation(async () => {
+          void before.driver.shutdown()
+          return PASS
+        })
+      }
+      await before.run()
+      const queueStates = () => before.store.listQueue('loop-1').map(({ state }) => state)
+      expect(queueStates()).toEqual([itemState, 'pending'])
+
+      for (const { n, attempt, endedAt } of before.store.listIterations('loop-1')) {
+        if (endedAt === null) {
+          // what the service does with an open row when the app starts again
+          before.store.updateIteration('loop-1', n, attempt, {
+            endedAt: before.state.clock,
+            endReason: 'interrupted'
+          })
+        }
+      }
+      const after = createHarness({
+        config,
+        database: before.database,
+        tree: () => 'same',
+        checks: [FAIL, PASS, PASS]
+      })
+      await after.run()
+      expect(after.row().state).toBe('completed')
+      expect(after.prompts.map(({ prompt }) => prompt.split('\n').at(-1))).toEqual(resumedWith)
+      expect(queueStates()).toEqual(['done', 'done'])
+    }
+  )
 
   it('reproduces every stored decision after a restart, and measures a changed workspace again', async () => {
     let tree = 'one'

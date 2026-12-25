@@ -39,6 +39,18 @@ describe('MobileFilePreviewScreen', () => {
     ).toBe(false)
   })
 
+  it('treats text with undecodable bytes as read-only', () => {
+    expect(
+      isEditableMobileTerminalArtifactPreview({
+        status: 'ready',
+        kind: 'text',
+        content: 'caf\uFFFD',
+        truncated: false,
+        byteLength: 4
+      })
+    ).toBe(false)
+  })
+
   it('treats native-chat artifact grants as read-only', () => {
     expect(
       isEditableMobileTerminalArtifactPreview(

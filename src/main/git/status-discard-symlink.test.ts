@@ -156,4 +156,29 @@ describe('discardChanges symlink safety', () => {
 
     await expect(access(nestedRepo)).rejects.toThrow()
   })
+
+  it('keeps nested worktrees and repos when discarding in bulk', async () => {
+    const { repo } = await createRepoWithOutsideDirectory()
+    const trackedFile = path.join(repo, '.gitkeep')
+    const untrackedFile = path.join(repo, 'new.txt')
+    const worktreeFile = path.join(repo, '.claude', 'worktrees', 'foo', 'wip.txt')
+    const nestedRepo = path.join(repo, 'lib')
+    const nestedRepoFile = path.join(nestedRepo, 'file.txt')
+    execFileSync('git', ['worktree', 'add', '-q', '--detach', path.dirname(worktreeFile)], {
+      cwd: repo
+    })
+    await mkdir(nestedRepo)
+    execFileSync('git', ['init', '-q'], { cwd: nestedRepo })
+    await writeFile(trackedFile, 'modified')
+    await writeFile(untrackedFile, 'untracked')
+    await writeFile(worktreeFile, 'uncommitted')
+    await writeFile(nestedRepoFile, 'nested')
+
+    await bulkDiscardChanges(repo, ['.gitkeep', '.claude/worktrees/foo/', 'lib', 'new.txt'])
+
+    await expect(readFile(trackedFile, 'utf8')).resolves.toBe('')
+    await expect(access(untrackedFile)).rejects.toThrow()
+    await expect(readFile(worktreeFile, 'utf8')).resolves.toBe('uncommitted')
+    await expect(readFile(nestedRepoFile, 'utf8')).resolves.toBe('nested')
+  })
 })

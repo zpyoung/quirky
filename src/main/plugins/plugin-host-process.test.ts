@@ -63,6 +63,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const acceptHostCalls = () =>
+  vi.fn<PluginWorkerHostCallExecutor>(async () => ({ ok: true, value: null }))
+
 describe('startPluginWorker', () => {
   it('does not inherit Quirky execArgv', async () => {
     const child = new FakeChild()
@@ -311,10 +314,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['record', 'inspect']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -371,10 +371,7 @@ describe('startPluginWorker', () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['scope.startWorker']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
       executeHostCall
@@ -771,14 +768,67 @@ describe('startPluginWorker', () => {
     }
   )
 
+  it('refuses a job wait or signal for a project outside the caller', async () => {
+    const child = new FakeChild()
+    const executeHostCall = acceptHostCalls()
+    const pending = start(child, { executeHostCall })
+    child.emit('message', { type: 'ready', commands: ['run'] })
+    const worker = await pending
+    const caller = { kind: 'plugin' as const, subject: 'lab.a', projectKeys: ['project:a'] }
+    void worker.invokeCommand('run', {}, caller).catch(() => {})
+    const key = { operationId: 'op', occurrence: 'done', attempt: 1 }
+    const call = (method: string, projectKey: string) => {
+      const signal = { name: 'result', version: 1 }
+      const params =
+        method === 'jobs.signal'
+          ? { ...key, projectKey, signal, payload: {} }
+          : {
+              lease: { jobId: crypto.randomUUID(), token: crypto.randomUUID() },
+              checkpoint: null,
+              wait: { ...key, projectKey, signal }
+            }
+      child.emit('message', { type: 'hostCall', callId: 1, invocationId: 0, method, params })
+    }
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      call(method, 'project:b')
+      expect(child.send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: false, error: 'scope_denied' })
+      )
+    }
+    expect(executeHostCall).not.toHaveBeenCalled()
+    call('jobs.signal', 'project:a')
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    child.emit('exit', 0)
+  })
+
+  it('lets a live event handler signal a job but not park one', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const events = ['agent.session.completed' as const]
+    const executeHostCall = acceptHostCalls()
+    const pending = start(child, {
+      prepare: { activationId, commands: [], events, contracts: {} },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands: [], events })
+    const worker = await pending
+    worker.deliverEvent('agent.session.completed', {})
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      child.emit('message', { type: 'hostCall', callId: 1, eventId: 0, method, params: {} })
+    }
+    expect(child.send).toHaveBeenCalledWith(
+      expect.objectContaining({ ok: false, error: 'no active command' })
+    )
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    expect(executeHostCall.mock.calls[0]?.[0]).toBe('jobs.signal')
+    child.emit('exit', 0)
+  })
+
   it('rejects provider host calls outside a live, writable, same-project command', async () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['provide.scope.acquire', 'inspect', 'workflow']
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, {
       prepare: {
         activationId,
@@ -827,7 +877,11 @@ describe('startPluginWorker', () => {
         invocationId: 0,
         method: 'executionSnapshots.readState',
         params: { projectKey: 'folder:other' }
-      }
+      },
+      { invocationId: 0, method: 'sourceSnapshots.unknown' },
+      { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
+      { invocationId: 3, method: 'sourceSnapshots.open' },
+      { eventId: 0, method: 'sourceSnapshots.open' }
     ]
     for (const attempt of attempts) {
       child.emit('message', {
@@ -869,10 +923,7 @@ describe('startPluginWorker', () => {
 
   it('kills a live worker and revokes admitted calls when its IPC channel disconnects', async () => {
     const child = new FakeChild()
-    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
-      ok: true,
-      value: null
-    }))
+    const executeHostCall = acceptHostCalls()
     const pending = start(child, { executeHostCall })
     child.emit('message', { type: 'ready', commands: ['run'] })
     const handle = await pending

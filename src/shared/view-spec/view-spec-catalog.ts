@@ -1,3 +1,4 @@
+import type { ViewInteractionSupport } from '../agent-session-view-reply-capabilities'
 import { BASIC_COMPONENTS } from './view-spec-catalog-basic-components'
 import {
   ID_HINT,
@@ -6,6 +7,7 @@ import {
   type Field,
   type PropFields
 } from './view-spec-catalog-schema'
+import { interactionGuide } from './view-spec-catalog-interaction'
 import { VISUAL_COMPONENTS } from './view-spec-catalog-visual-components'
 import {
   MAX_CHART_POINTS,
@@ -86,8 +88,11 @@ function describeFields(fields: PropFields): string {
     .join(', ')
 }
 
-/** The agent-facing guide: the spec envelope, the limits, and every component with its props and one example. */
-export function catalogGuide(): string {
+/**
+ * The agent-facing guide: the spec envelope, the limits, and every component with its props and one
+ * example. Replies are described only as far as the host negotiated them.
+ */
+export function catalogGuide(support: ViewInteractionSupport = 'none'): string {
   const lines = [
     'View spec',
     '  {"title": string, "root": node}; a node is {"type": <component>, "id"?: string, "props": {...}, "children": [node, ...]}.',
@@ -95,6 +100,7 @@ export function catalogGuide(): string {
     '  Props are strings, except numbers in charts, plots, sketches and fields and booleans in fields and html. There are no style, class, event or URL props.',
     `  Limits: at most ${MAX_NODES} nodes, ${MAX_DEPTH} levels deep, ${MAX_SPEC_BYTES / 1024} KiB encoded, ${MAX_TABLE_ROWS} table rows, ${MAX_CHART_POINTS} chart points.`,
     '  An invalid spec is refused whole: nothing renders and the errors print as `path: message; ...` with exit code 2.',
+    ...interactionGuide(support),
     '',
     'Components'
   ]

@@ -12,9 +12,7 @@ import {
   type ExpectedLedgerRevision,
   type LedgerCatalogRemoval
 } from './runtime-ledger-catalog-removal'
-import { teardownStops } from './owned-session-teardown-policy'
-
-const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
+import { PROJECT_TERMINAL_STOP_BUDGET_MS, teardownStops } from './owned-session-teardown-policy'
 
 type RuntimeRepositorySettingsDependencies = {
   getStore: () => RuntimeStore | null

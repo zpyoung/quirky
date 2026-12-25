@@ -14,6 +14,7 @@ on:
       - 'src/main/fork-loops/**'
       - 'src/main/plugins/**'
       - 'src/main/runtime/rpc/methods/agent-launch*.ts'
+      - 'src/packages/plugin-sdk/**'
       - 'src/shared/plugins/**'
       - 'tests/e2e/recovery/**'
   workflow_dispatch:

@@ -4,6 +4,7 @@ import { getRepoExecutionHostId, type ExecutionHostId } from '../../../src/share
 import type { ProjectGroup } from '../../../src/shared/project-group-types'
 import { folderWorkspaceKey } from '../../../src/shared/workspace-scope'
 import { folderWorkspaceCreate } from '../host-screen/workspace-row-operations'
+import { settleCreatedWorkspaceTags } from '../tasks/created-workspace-tags'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
@@ -13,7 +14,9 @@ import {
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc-client'
 import { hostProjectGroupsRead } from '../worktree/project-sections-operations'
+import { useHostTagNames } from '../worktree/use-host-tag-names'
 import { BottomDrawer } from './BottomDrawer'
+import { NewWorkspaceTagsField } from './NewWorkspaceTagsField'
 import { newWorktreeFormStyles as styles } from './new-worktree-form-styles'
 
 export function NewFolderWorkspaceForm({
@@ -26,18 +29,24 @@ export function NewFolderWorkspaceForm({
   client: RpcClient
   capabilities: readonly string[]
   onClose: () => void
-  onCreated: (id: string, name: string, executionHost?: ExecutionHostId) => void
+  onCreated: (id: string, name: string, executionHost?: ExecutionHostId, warning?: string) => void
   onBusyChange: (busy: boolean) => void
 }) {
   useMobileColorScheme()
   const [groups, setGroups] = useState<ProjectGroup[] | null>(null)
   const [groupId, setGroupId] = useState('')
   const [name, setName] = useState('')
+  const [tags, setTags] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [deliveryUnknown, setDeliveryUnknown] = useState(false)
   const submitting = useRef(false)
   const group = groups?.find((candidate) => candidate.id === groupId)
+  const executionHost = group
+    ? workspaceRouteExecutionHost(client, capabilities, getRepoExecutionHostId(group))
+    : null
+  const owner = executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+  const hostTagNames = useHostTagNames(executionHost === null ? null : owner)
   const mounted = useRef(false)
   useEffect(() => {
     mounted.current = true
@@ -73,16 +82,14 @@ export function NewFolderWorkspaceForm({
     if (!group || !name.trim() || submitting.current || deliveryUnknown) {
       return
     }
-    const executionHost = workspaceRouteExecutionHost(
-      client,
-      capabilities,
-      getRepoExecutionHostId(group)
-    )
     if (executionHost === null || client.getState() !== 'connected') {
       setError('Reconnect to the project group’s computer before creating a workspace.')
       return
     }
-    const owner = executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client
+    if (tags.length > 0 && hostTagNames === null) {
+      setError('This computer can’t assign tags yet. Remove them, or try again in a moment.')
+      return
+    }
     submitting.current = true
     setBusy(true)
     onBusyChange(true)
@@ -94,13 +101,25 @@ export function NewFolderWorkspaceForm({
           {
             projectGroupId: group.id,
             name: name.trim(),
-            ...(group.connectionId === undefined ? {} : { connectionId: group.connectionId })
+            ...(group.connectionId === undefined ? {} : { connectionId: group.connectionId }),
+            ...(tags.length > 0 ? { tags } : {})
           },
           { timeoutMs: 90_000, failWhenDisconnected: true }
         )
       )
+      const warning = await settleCreatedWorkspaceTags({
+        client: owner,
+        target: { folderWorkspaceId: folderWorkspace.id },
+        assigned: folderWorkspace.tags,
+        requested: tags
+      })
       if (mounted.current) {
-        onCreated(folderWorkspaceKey(folderWorkspace.id), folderWorkspace.name, executionHost)
+        onCreated(
+          folderWorkspaceKey(folderWorkspace.id),
+          folderWorkspace.name,
+          executionHost,
+          warning
+        )
       }
     } catch (failure) {
       if (isRpcDeliveryUnknown(failure)) {
@@ -173,6 +192,14 @@ export function NewFolderWorkspaceForm({
               placeholderTextColor={colors.textMuted}
             />
           </View>
+          {hostTagNames !== null || tags.length > 0 ? (
+            <NewWorkspaceTagsField
+              hostTagNames={hostTagNames ?? []}
+              value={tags}
+              onChange={setTags}
+              disabled={busy}
+            />
+          ) : null}
           <Text style={styles.emptyText}>
             The folder is shared. Quirky runs the project group’s configured setup, if any.
           </Text>

@@ -65,6 +65,11 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
   const { loop, latest, now } = input
   const capped = capPause(input, latest)
   if (capped?.kind === 'pause') {
+    // a turn that still runs can be measured once it ends, so nobody has to enter its usage yet
+    const running = capped.detail === 'usage-unmeasured' ? holdWait(input.hold) : null
+    if (running) {
+      return running
+    }
     return capped.detail === undefined ? pause(capped.reason, assessment.detail) : capped
   }
   if (!latest) {

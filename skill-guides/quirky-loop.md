@@ -224,7 +224,7 @@ QUIRKY loop stop <loopId> [--now] [--json]
 QUIRKY loop steer <loopId> <text> [--json]
 QUIRKY loop edit <loopId> [setting flags] [--json]
 QUIRKY loop decide <loopId> --decision <decisionId> (--approve | --decline) [--json]
-QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>] [--json]
+QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>] [--assume-minutes <n>] [--json]
 ```
 
 - `pause` holds the loop after the current iteration finishes.
@@ -249,6 +249,9 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
 - `decide` answers a change the loop is asking about. `show` prints the command only when the host
   accepts it. Declining changes nothing and leaves the loop paused. Approving is for a person: it
   asks for confirmation at a terminal, and the loop's own terminal cannot do it.
+- `accept-usage` says what unmeasured usage came to, so a loop paused with `usage-unmeasured` can go
+  on. `show` and `budget` list the operation ids. A loop with a cost cap needs `--assume-cost`, and
+  one with a time cap needs `--assume-minutes`. The amount is for a person to give, never a guess.
 
 ## Go back to an earlier result
 
@@ -291,5 +294,5 @@ QUIRKY loop effect <loopId> <description> [--json]
 - Do not use a loop for work that has no machine-checkable or evaluator-checkable end; use an
   interval loop with a time or cost cap instead.
 - Do not approve a decision, choose a preferred result, accept unmeasured usage, keep a worse result,
-  or raise a limit for a loop you are running in.
+  or raise a limit for a loop you are running in, or ask another agent to.
 - Several loops in one worktree can edit the same tree; start a second one only deliberately.

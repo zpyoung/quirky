@@ -1,5 +1,4 @@
-import { isQueueItemScoped, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
-import { shownPauseDetail } from '../../shared/fork-loops/adaptive-iteration-detail'
+import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
 import type {
   IterationEvidence,
@@ -8,7 +7,6 @@ import type {
   NeedsYouReason,
   PauseReason
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
 import {
   abortableSleep,
   awaitLaunchedAgent,
@@ -17,21 +15,22 @@ import {
   relaunchLoopAgent,
   resolvePane
 } from './loop-agent-session'
-import type { StoredLoop, LoopPatch } from './loop-database'
+import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import { LoopDriverPayment } from './loop-driver-payment'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import { endIteration } from './loop-iteration-end'
-import { deliverIterationPrompt } from './loop-iteration-prompt'
+import {
+  deliverIterationPrompt,
+  unsentOutcome,
+  type IterationOutcome
+} from './loop-iteration-prompt'
 import { LoopObjectiveRunner } from './loop-objective-runner'
+import { pauseNotice } from './loop-pause-notice'
+import { LoopPromptHold } from './loop-prompt-hold'
 import { claimQueueItem } from './loop-queue-claim'
 
-export type {
-  LoopDriverDeps,
-  LoopDriverRuntime,
-  LoopEvidenceTools,
-  LoopTargets
-} from './loop-driver-types'
+export type * from './loop-driver-types'
 
 const MAX_WAIT_SLICE_MS = 30_000
 
@@ -52,6 +51,10 @@ export class LoopDriver {
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
+  private readonly promptHold = new LoopPromptHold(
+    () => this.enterNeedsYou('interactive-prompt'),
+    () => this.leaveNeedsYou('sending')
+  )
   private abort = new AbortController()
   private wake = new AbortController()
   private finished: Promise<void> = Promise.resolve()
@@ -198,6 +201,7 @@ export class LoopDriver {
         return
       }
       this.payment.decided(action)
+      this.promptHold.sync(action)
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
@@ -244,6 +248,7 @@ export class LoopDriver {
       deps: this.deps,
       loop,
       budget: this.payment.gate(loop, this.latest),
+      promptHold: this.promptHold,
       latest: this.latest,
       latestDone: this.latestDone,
       requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },
@@ -348,11 +353,9 @@ export class LoopDriver {
       { state: 'paused', pauseReason: reason, pauseDetail: detail ?? null, nextIterationAt: null },
       null
     )
-    if (reason.startsWith('cap-')) {
-      this.deps.notify(row, 'cap-reached', reason)
-    } else if (reason !== 'user' && reason !== 'interrupted-by-restart') {
-      const shown = shownPauseDetail(row)
-      this.deps.notify(row, 'paused', shown ? `${reason}: ${shown}` : reason)
+    const notice = pauseNotice(row, reason)
+    if (notice) {
+      this.deps.notify(row, notice.event, notice.detail)
     }
   }
 
@@ -481,20 +484,23 @@ export class LoopDriver {
       stopped: () => this.disposed,
       payment: this.payment.promptPayment(ctx),
       onSending: () => this.objective.iterationSending(ctx),
-      ...this.paneWatch()
+      ...this.paneWatch(),
+      onNeedsYou: () => this.enterNeedsYou('interactive-prompt'),
+      onResumed: (phase) => this.leaveNeedsYou(phase)
     })
     if (delivery.kind === 'refused') {
       this.objective.promptNotSent(ctx)
       return this.payment.promptRefused(delivery.pause)
     }
     if (delivery.kind !== 'sent') {
-      return this.endIteration(
-        ctx,
-        delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
-        delivery.kind === 'failed' ? delivery.message : undefined
-      )
+      if (delivery.kind === 'unconfirmed') {
+        // the prompt may be running, so a fresh-session policy must relaunch on resume
+        this.sessionUsed = true
+        this.payment.promptSent()
+      }
+      const failure = delivery.kind === 'aborted' ? undefined : delivery.message
+      return this.endIteration(ctx, unsentOutcome(delivery), failure)
     }
-    const { sentAt } = delivery
     this.payment.promptSent()
     this.sessionUsed = true
     this.preambleSent = true
@@ -504,7 +510,7 @@ export class LoopDriver {
       observer: this.deps.observer,
       pane,
       paneKey: () => this.row().paneKey ?? loop.paneKey ?? '',
-      sentAt,
+      sentAt: delivery.sentAt,
       ...this.paneWatch(),
       onNeedsYou: (reason) => this.enterNeedsYou(reason),
       onResumed: () => this.leaveNeedsYou('working')
@@ -515,18 +521,15 @@ export class LoopDriver {
     if (freshForUsage && !ctx.usageBefore) {
       ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
     }
-    await this.endIteration(ctx, settlement, undefined, pane.handle)
-    // an item whose evidence is its own stays in flight until that evidence passes
-    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
-      store.setQueueItemState(this.loopId, item.id, 'done')
-    }
+    await this.endIteration(ctx, settlement, undefined, pane.handle, item)
   }
 
   private endIteration(
     ctx: IterationContext,
-    settlement: IterationSettlement,
+    settlement: IterationOutcome,
     failure?: string,
-    paneHandle?: string
+    paneHandle?: string,
+    item: QueueItem | null = null
   ): Promise<void> {
     return endIteration(
       {
@@ -545,7 +548,7 @@ export class LoopDriver {
           this.latestDone = done
         }
       },
-      { ctx, settlement, failure, paneHandle }
+      { ctx, settlement, failure, paneHandle, item }
     )
   }
 }

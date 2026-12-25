@@ -8,7 +8,13 @@ import { pilotVersion } from './run-history-pilot'
 
 export async function buildIssuePilot(
   base: string,
-  name: 'evaluations' | 'issues' | 'ownership' | 'pipelines' | 'workstreams' = 'issues'
+  name:
+    | 'evaluations'
+    | 'issues'
+    | 'ownership'
+    | 'pipelines'
+    | 'project-resources'
+    | 'workstreams' = 'issues'
 ) {
   const source = resolve('plugins', name)
   const root = await createPlugin(base, name, 'quirky')

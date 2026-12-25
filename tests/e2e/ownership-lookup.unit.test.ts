@@ -64,7 +64,11 @@ const change = (id: string, patch: Partial<OwnershipLookupQuery['changes'][numbe
 })
 const ask = async (
   changes: OwnershipLookupQuery['changes'],
-  { memberKey = REPO, projectKey = PROJECT, commit = null as string | null } = {}
+  {
+    memberKey = REPO,
+    projectKey = PROJECT,
+    commit = null
+  }: { memberKey?: string; projectKey?: string; commit?: string | null } = {}
 ) => {
   const plugin = consumer()
   host.plugins.set(plugin.pluginKey, plugin)

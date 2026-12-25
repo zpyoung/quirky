@@ -9,7 +9,11 @@ import {
   type ExecutionSnapshotStateResult
 } from '../../shared/plugins/execution-snapshots'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
+import {
+  approvedCatalog,
+  requireApprovedWorkspace,
+  type ProjectIdentities
+} from './plugin-project-scopes'
 
 export type ExecutionSnapshotsPort = {
   readState(query: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
@@ -43,27 +47,7 @@ async function verifyWorkspaceScope(
   }
   const approved = approvedCatalog(await catalog(), plugin.projectScopes!)
   check()
-  if (workspaceId.startsWith('folder:')) {
-    const folderId = workspaceId.slice('folder:'.length)
-    if (projectKey !== workspaceId || !approved.folders.some((f) => f.id === folderId)) {
-      throw new Error('scope_denied')
-    }
-    return
-  }
-  if (workspaceId.startsWith('worktree:')) {
-    const worktreeId = workspaceId.slice('worktree:'.length)
-    const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
-    const tree = approved.worktrees.find((w) => w.id === worktreeId)
-    if (
-      !owner ||
-      !tree ||
-      (tree.projectId ? tree.projectId !== owner.id : !owner.sourceRepoIds.includes(tree.repoId))
-    ) {
-      throw new Error('scope_denied')
-    }
-    return
-  }
-  throw new Error('scope_denied')
+  requireApprovedWorkspace(approved, projectKey, workspaceId)
 }
 
 export type AuthorizeWorkstreamRead = (

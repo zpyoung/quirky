@@ -1,3 +1,5 @@
+import type { ViewInteraction } from './view-interaction-types'
+
 /**
  * Shapes and limits of the JSON view spec that `quirky view` sends and chat renders. Specs are
  * data; nothing here renders or validates (see view-spec-validation.ts).
@@ -47,7 +49,8 @@ export type ViewNode = {
   children?: ViewNode[]
 }
 
-export type ViewSpec = { title: string; root: ViewNode }
+/** `interaction` opts the view into one reply; without it buttons and fields stay passive. */
+export type ViewSpec = { title: string; root: ViewNode; interaction?: ViewInteraction }
 
 export type ViewValidationError = { path: string; message: string }
 
@@ -122,7 +125,7 @@ export type SectionProps = { title: string }
 
 export type ViewFieldOption = { value: string; label: string; description?: string }
 
-/** One inline question; the answer reaches the agent as an action named after `id`. */
+/** One inline question; `id` keys its answer in a reply. */
 export type ViewFieldQuestion = {
   id: string
   type: 'select' | 'multiselect' | 'text' | 'number' | 'confirm'

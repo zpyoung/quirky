@@ -7,6 +7,8 @@ import { z } from 'zod'
 import { AGENT_CHAT_PERMISSION_MODES } from './agent-chat-permission-mode'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
 import type { AgentJournalBoundedPayload } from './agent-session-journal-types'
+import { StoredViewInteractionSchema } from './view-spec/view-interaction-record'
+import type { StoredViewInteraction } from './view-spec/view-interaction-types'
 import { TurnChangesReviewSchema, type TurnChangesReview } from './turn-changes-review'
 
 export const V1_CHAT_ITEM_KINDS = [
@@ -82,6 +84,9 @@ export type AgentJournalVisualItem = {
   placement: 'inline' | 'pane'
   spec: AgentJournalBoundedPayload
   closed?: boolean
+  /** Beside `spec`, never in it, so a reader without this field still draws the view. Read it
+   *  through `viewInteractionState`. */
+  interaction?: StoredViewInteraction
 }
 
 /** `tail` is at most 8 lines and 800 characters. */
@@ -157,7 +162,9 @@ export const V1_CHAT_ITEM_ARMS = [
     title: z.string().optional(),
     placement: z.enum(['inline', 'pane']),
     spec: BoundedPayload,
-    closed: z.boolean().optional()
+    closed: z.boolean().optional(),
+    // An interaction this build cannot read costs the controls, never the row.
+    interaction: StoredViewInteractionSchema.optional().catch(undefined)
   }),
   z.object({
     kind: z.literal('test-result'),

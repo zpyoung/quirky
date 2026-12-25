@@ -11,6 +11,7 @@ import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
+import { rubricOf } from './loop-rubric.test-support'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -464,6 +465,102 @@ describe('adaptive objectives', () => {
     expect(store.updateLoop('a', { pauseReason: 'cap-time' }).pauseReason).toBe('cap-time')
     expect(store.updateLoop('a', { pauseReason: null }).pauseReason).toBeNull()
   })
+
+  const signal = { required: true, runWhen: 'every-iteration' } as const
+  it.each<[string, AdaptiveLoopConfig['objective']]>([
+    [
+      'complete',
+      {
+        kind: 'complete',
+        signals: [
+          { ...signal, id: 'done', probe: { kind: 'evaluator', condition: 'Tests pass' } },
+          { ...signal, id: 'brief', probe: { kind: 'rubric', rubric: rubricOf() } }
+        ]
+      }
+    ],
+    [
+      'improve',
+      {
+        kind: 'improve',
+        metric: { command: 'bench', timeoutSeconds: 60, unit: 'ms' },
+        direction: 'decrease',
+        minimumChange: 1,
+        comparison: rubricOf(undefined, { pairwise: true }),
+        tradeoffs: {
+          metrics: [
+            {
+              id: 'time',
+              command: 'time-bench',
+              timeoutSeconds: 60,
+              unit: 's',
+              direction: 'decrease',
+              minimumChange: 1
+            }
+          ]
+        }
+      }
+    ]
+  ])(
+    'keeps the rubric or trade-offs of %s goals, and out of what an older build reads',
+    (_kind, objective) => {
+      const judged: LoopConfig = { ...config, adaptive: { ...adaptive, objective } }
+      store.insertLoop(loopInput('a', { config: judged }))
+      store.recordDecision('a', {
+        at: 5,
+        explanation: {
+          outcome: 'iterating',
+          reason: 'unmet',
+          detail: '',
+          objectiveRevision: 1,
+          scope: null,
+          progress: null,
+          unmet: [],
+          baseline: null,
+          current: null,
+          best: null,
+          evidence: []
+        },
+        basis: {
+          loop: judged,
+          state: {
+            state: 'running',
+            iterationsCompleted: 0,
+            activeMs: 0,
+            costUsd: 0,
+            consecutiveCrashesThisIteration: 0,
+            maxIterationsGranted: null,
+            lastIterationEndedAt: null,
+            nextWallClockTickAt: null
+          },
+          now: 5,
+          hold: {
+            userPaused: false,
+            stopRequested: null,
+            awaitingApproval: false,
+            connection: 'live',
+            userTyping: false
+          },
+          objective: { revision: 1, since: {} },
+          currentInput: null,
+          attemptsSince: 0,
+          reviewedHitsThrough: 0,
+          observationsThrough: 0,
+          iterationsThrough: null,
+          latest: null
+        }
+      })
+      expect(store.getLoop('a')?.config).toEqual(judged)
+      expect(store.listDecisions('a')[0]?.basis.loop).toEqual(judged)
+      const readByOlderBuilds = JSON.stringify(
+        database
+          .connection()
+          .prepare('SELECT adaptive_json, basis_json FROM objective_revisions, objective_decisions')
+          .all()
+      )
+      expect(readByOlderBuilds).toContain(objective.kind)
+      expect(readByOlderBuilds).not.toMatch(/criteria|comparison|tradeoffs/)
+    }
+  )
 
   it('keeps a budget and a checkpoint policy out of the config an older build reads', () => {
     const budget = { required: ['time' as const], maxResets: 2 }

@@ -27,6 +27,7 @@ import {
 } from '@/lib/worktree-creation-structured-session'
 import { completeWorktreeCreation } from '@/lib/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/worktree-creation-ready-toast'
+import { settleCreatedWorkspaceTags } from '@/components/sidebar/worktree-tags/created-workspace-tags'
 import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/worktree-creation-background-mount'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/lib/web-runtime-worktree-terminal-after-wake'
 
@@ -126,7 +127,8 @@ export async function executeWorktreeCreation(
           ...(provisionedRoot ? { provisionedRoot } : {}),
           ...(preparedRequest.parentWorktreeId
             ? { parentWorktreeId: preparedRequest.parentWorktreeId }
-            : {})
+            : {}),
+          ...(preparedRequest.tags?.length ? { tags: preparedRequest.tags } : {})
         }
       )
   } catch (error) {
@@ -163,6 +165,11 @@ export async function executeWorktreeCreation(
     return
   }
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
+  if (preparedRequest.tags?.length) {
+    // Why the store row: it names the owning host, which a server's reply calls 'local'.
+    const created = useAppStore.getState().getKnownWorktreeById(worktree.id, creationHostId)
+    void settleCreatedWorkspaceTags({ ...worktree, hostId: created?.hostId }, preparedRequest.tags)
+  }
 
   const backendSpawned = result.startupTerminal?.spawned === true
   const windowStartup = windowStartupAfterCreate(preparedRequest, result, backendSpawned)

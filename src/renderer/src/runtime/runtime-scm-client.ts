@@ -1,6 +1,7 @@
 import type { GitCommitCompareResult, GitDiffResult } from '../../../shared/git-diff-compare-types'
 import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
 import type { GitHistoryResult } from '../../../shared/git-history-types'
+import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../shared/git-write-rpc-timeout'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
@@ -30,13 +31,13 @@ export async function callScm(
   const { owner, scope } = client
   const target =
     'worktree' in scope ? { worktree: toRuntimeWorktreeSelector(scope.worktree) } : scope
-  const options = { timeoutMs: 30_000, signal }
   const mutates =
     command.kind === 'switch' ||
     command.kind === 'commit-action' ||
     command.kind === 'commit' ||
     command.kind === 'stage' ||
     command.kind === 'unstage'
+  const options = { timeoutMs: mutates ? GIT_WRITE_RPC_TIMEOUT_MS : 30_000, signal }
   try {
     return await callRuntimeRpc<GitScmReply>(
       owner,

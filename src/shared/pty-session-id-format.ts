@@ -12,9 +12,9 @@
  */
 
 import { parseWorkspaceKey } from './workspace-scope'
+import { WORKTREE_ID_SEPARATOR, worktreeIdsEqual } from './worktree/id'
 
 export const PTY_SESSION_ID_SEPARATOR = '@@'
-export const WORKTREE_ID_SEPARATOR = '::'
 
 /**
  * Recover the owning worktreeId from a minted session id.
@@ -62,8 +62,11 @@ export function isServeMintedPtySessionId(sessionId: string): boolean {
   return tag.startsWith(SERVE_PTY_SESSION_TAG)
 }
 
-/** False only for an id minted for another worktree; an id in no minted form names no owner. */
+/**
+ * False only for an id minted for another worktree; an id in no minted form names no owner.
+ * Path spellings fold because an id keeps the one it was minted with when its worktree is re-keyed.
+ */
 export function isPtySessionIdOwnedByWorktree(sessionId: string, worktreeId: string): boolean {
   const separatorIdx = sessionId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
-  return separatorIdx === -1 || sessionId.slice(0, separatorIdx) === worktreeId
+  return separatorIdx === -1 || worktreeIdsEqual(sessionId.slice(0, separatorIdx), worktreeId)
 }

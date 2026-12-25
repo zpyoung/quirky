@@ -119,7 +119,9 @@ type PausedLoop = Pick<LoopSnapshot, 'config' | 'pauseReason' | 'pauseDetail'>
 export function adaptivePauseDetailCode({
   config,
   pauseDetail
-}: PausedLoop): AdaptivePauseDetailCode | null {
+}: Pick<PausedLoop, 'config'> & {
+  pauseDetail?: string | null
+}): AdaptivePauseDetailCode | null {
   return config.adaptive && pauseDetail && isPauseDetailCode(pauseDetail) ? pauseDetail : null
 }
 

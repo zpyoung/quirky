@@ -1,20 +1,64 @@
+import { isQueueItemScoped } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   IterationEvidence,
   IterationPhase,
   LoopConfig
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
 import { interruptForStop } from './loop-agent-session'
-import type { LoopPatch, StoredLoop } from './loop-database'
+import type { LoopPatch, QueueItem, StoredLoop } from './loop-database'
 import type { LoopDriverPayment } from './loop-driver-payment'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
   gatherIterationEvidence,
+  iterationEndReason,
   iterationEvidenceOf,
   logIteration,
-  skippedWallClockTicks
+  skippedWallClockTicks,
+  type GatheredEvidence
 } from './loop-iteration-evidence'
+import type { IterationOutcome } from './loop-iteration-prompt'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
+import type { LoopStore } from './loop-store'
+
+/**
+ * Saves how an attempt ended and, when its turn settled, that its queue item is done. Synchronous,
+ * so a quit cannot leave one recorded without the other.
+ */
+function recordIterationEnd(args: {
+  store: LoopStore
+  payment: Pick<LoopDriverPayment, 'end'>
+  ctx: IterationContext
+  item: QueueItem | null
+  /** The loop as it is now, whose config an edit may have changed since the attempt started. */
+  loop: StoredLoop
+  settlement: Exclude<IterationOutcome, { kind: 'unverifiable' }>
+  measured: ReturnType<typeof iterationEvidenceOf>
+  gathered: GatheredEvidence | null
+  stopped: boolean
+  endedAt: number
+  errors: readonly (string | null | undefined)[]
+}) {
+  const { store, ctx, item, loop, settlement, measured, gathered, endedAt } = args
+  const endReason = iterationEndReason(settlement, args.stopped)
+  const skippedTicks = skippedWallClockTicks(loop, ctx.startedAt, endedAt)
+  const patch = {
+    endedAt,
+    endReason,
+    ...measured,
+    ...(gathered ? { outputTail: gathered.outputTail } : {}),
+    error: args.errors.filter(Boolean).join('; ') || null
+  }
+  const ended = { ctx, settlement, patch, skippedTicks }
+  const paid = args.payment.end(ended)
+  if (!paid) {
+    store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, patch)
+  }
+  // an item whose evidence is its own stays in flight until that evidence passes
+  if (item && settlement.kind === 'settled' && !isQueueItemScoped(loop.config)) {
+    store.setQueueItemState(ctx.loop.id, item.id, 'done')
+  }
+  return { evidence: { ...measured, ...paid }, endReason, skippedTicks, isPaid: !!paid, ended }
+}
 
 /** What ending an iteration needs from the driver that ran it. */
 export type IterationEndHost = {
@@ -41,12 +85,13 @@ export async function endIteration(
   host: IterationEndHost,
   attempt: {
     ctx: IterationContext
-    settlement: IterationSettlement
+    settlement: IterationOutcome
     failure: string | undefined
     paneHandle: string | undefined
+    item: QueueItem | null
   }
 ): Promise<void> {
-  const { ctx, settlement, failure, paneHandle } = attempt
+  const { ctx, settlement, failure, paneHandle, item } = attempt
   const { deps, signal } = host
   const { store, tools } = deps
   if (host.disposed() || settlement.kind === 'unverifiable') {
@@ -54,7 +99,7 @@ export async function endIteration(
   }
   const interruptError =
     settlement.kind === 'aborted' && host.stopsNow() && paneHandle
-      ? await interruptForStop(deps.runtime, deps.inputAttribution, paneHandle, host.now)
+      ? await interruptForStop(deps, paneHandle, host.now)
       : null
   if (host.disposed()) {
     return
@@ -81,23 +126,19 @@ export async function endIteration(
   }
   const stopped = settlement.kind === 'aborted' || (gathered !== null && signal.aborted)
   const endedAt = host.now()
-  const endReason = stopped ? 'stopped' : settlement.kind === 'crashed' ? 'crashed' : 'settled'
-  const error =
-    [failure ?? gathered?.error ?? ctx.error, interruptError].filter(Boolean).join('; ') || null
-  const patch = {
+  const { evidence, endReason, skippedTicks, isPaid, ended } = recordIterationEnd({
+    store,
+    payment: host.payment,
+    ctx,
+    item,
+    loop: host.row(),
+    settlement,
+    measured,
+    gathered,
+    stopped,
     endedAt,
-    endReason,
-    ...measured,
-    ...(gathered ? { outputTail: gathered.outputTail } : {}),
-    error
-  } as const
-  const skippedTicks = skippedWallClockTicks(host.row(), ctx.startedAt, endedAt)
-  const ended = { ctx, settlement, patch, skippedTicks }
-  const paid = host.payment.end(ended)
-  const evidence = paid ? { ...measured, ...paid } : measured
-  if (!paid) {
-    store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, patch)
-  }
+    errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
+  })
   const pending = host.objective.iterationEnded(
     ctx,
     evidence.treeAfter,
@@ -120,7 +161,7 @@ export async function endIteration(
   const row = host.row()
   host.accrue()
   host.commit(
-    paid
+    isPaid
       ? {}
       : {
           iterationsCompleted: endReason === 'settled' ? ctx.n : row.iterationsCompleted,
@@ -130,7 +171,7 @@ export async function endIteration(
         },
     null
   )
-  if (!paid) {
+  if (!isPaid) {
     host.payment.adopt(ended)
   }
   await pending

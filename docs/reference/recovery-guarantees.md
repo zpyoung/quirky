@@ -16,8 +16,8 @@ records it before the effect and refuses to repeat an effect whose answer it doe
 
 - **Launches and prompts sent through the plugin host or Bots are not sent twice automatically.** When
   the answer is lost, the owner either finds the original result or holds the request as unknown.
-- **Native Loops is an exception.** If a send writes the prompt and then fails, the driver opens a fresh
-  session and sends it again, once. **Fixture**:
+- **Native Loops pause when they can't tell whether a prompt arrived.** A send that fails once the prompt may
+  have reached the agent is not repeated until a person resumes. **Fixture**:
   [loop-send-exits.unit.test.ts](../../tests/e2e/recovery/loop-send-exits.unit.test.ts).
 - **Not sending twice is not the same as recovering.** A one-off Pipeline can report `started` with no bound
   worker, and after a host restart nothing can give it one. See [Known gaps](#known-gaps).
@@ -59,15 +59,15 @@ to the queue, and a person can resend an unknown message after a hold
 
 ### Plugin jobs
 
-|                     |                                                                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | The host's `plugins-data/workflows.sqlite` ([store](../../src/main/plugins/plugin-workflow-store.ts))                                                         |
-| Stable key          | `(scope, operation)` for a job, `(scope, kind, operation)` and an input digest for an effect                                                                  |
-| Write order         | Effect receipt `uncertain` → effect → receipt `applied` → job checkpoint                                                                                      |
-| Lease or generation | 60-second job lease and a worker generation                                                                                                                   |
-| Recovery entry      | `claim` in the store, driven by [plugin-workflows.ts](../../src/main/plugins/plugin-workflows.ts). It requeues expired jobs and jobs from an older generation |
-| Observations        | None. Nothing looks up an `uncertain` receipt later                                                                                                           |
-| Terminal states     | `done`, cancelled. `paused` after five attempts                                                                                                               |
+|                     |                                                                                                                                                                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The host's `plugins-data/workflows.sqlite` ([store](../../src/main/plugins/plugin-workflow-store.ts))                                                                                                                                                                                   |
+| Stable key          | `(scope, operation)` for a job, `(scope, kind, operation)` and an input digest for an effect, which also saves its [effect identity](../../src/packages/plugin-sdk/effect-receipts.d.ts). A wait and its signal use the plugin installation, project, operation, occurrence and attempt |
+| Write order         | Effect receipt `uncertain` → effect → receipt `applied` → job lease check → job checkpoint. An effect proven never sent is saved as `failed`. `jobs.wait` saves the checkpoint, the wait and the parked job in one transaction, and `jobs.signal` saves the signal and its wake in one  |
+| Lease or generation | 60-second job lease and a worker generation                                                                                                                                                                                                                                             |
+| Recovery entry      | `claim` in the store, driven by [plugin-workflows.ts](../../src/main/plugins/plugin-workflows.ts). It requeues expired jobs and jobs from an older generation, and wakes waits past their deadline                                                                                      |
+| Observations        | None for an effect: nothing looks up an `uncertain` receipt, so [the shared rule](../../src/main/plugins/plugin-effect-receipts.ts) holds it as unknown. A wait is settled by a signal or its deadline, and its wake repeats until the next checkpoint                                  |
+| Terminal states     | `done`, cancelled. `paused` after five attempts. A wait ends as `signal`, `timeout` or `cancelled`                                                                                                                                                                                      |
 
 ### Host sessions that plugins start
 
@@ -100,15 +100,15 @@ A manual start is sent again under the same id only when the provider answers `m
 
 ### Pipelines
 
-|                     |                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | The Pipelines plugin's runs and effect receipts ([run store](../../plugins/pipelines/src/engine/run-store.ts))                                                                                                                                                                                                                                                                |
-| Stable key          | `(project_key, operation_id, kind)`. A stage's agent launches under an id hashed from its run, stage, attempt, round and role                                                                                                                                                                                                                                                 |
-| Write order         | One-off receipt lookup → validation → Workstreams scope → run applied → stage agent launched → session saved on the run → receipt ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts), [stage launch](../../plugins/pipelines/src/one-off/one-off-stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved |
-| Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                 |
-| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, and reads new answers                                                                                                                                                                                                         |
-| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by asking again                                                                                                                                                                                         |
-| Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                            |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The Pipelines plugin's runs and effect receipts ([run store](../../plugins/pipelines/src/engine/run-store.ts))                                                                                                                                                                                                                                                                                                                                                |
+| Stable key          | `(project_key, operation_id, kind)`. A stage's agent launches under an id hashed from its run, stage, attempt, round and role                                                                                                                                                                                                                                                                                                                                 |
+| Write order         | One-off receipt lookup → validation → Workstreams scope → run applied → stage agent launched → session saved on the run → receipt ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts), [stage launch](../../plugins/pipelines/src/one-off/one-off-stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
+| Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends a one-off's saved decision request again, and reads new answers                                                                                                                                                                                                                                         |
+| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by asking again                                                                                                                                                                                                                                                                         |
+| Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Workstreams
 
@@ -174,8 +174,17 @@ it, and checks what every attempt since the last settled iteration touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
 [loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
 after a restart" in
-[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running, a crashed
-iteration is retried once, and a send that fails after writing counts as a crash.
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). A queue item
+stays in flight until its iteration's end is saved, so quitting during the check repeats the same item. An
+adaptive item with its own evidence also stays in flight while it is measured, and is measured again after a
+resume. **Test**: "repeats the same queue item after quitting during its check" in
+[loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "leaves the item %s for the
+resumed loop" in
+[loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running,
+a crashed iteration is retried once. So is a send that provably wrote nothing, unless a dialog in the agent held it
+back: then the loop asks for you and waits. Any other failed send pauses the
+loop as `unverifiable`, and resuming sends the prompt again. **Test**: "after %s, %s leaves the outcome unknown" in
+[loop-agent-session.test.ts](../../src/main/fork-loops/loop-agent-session.test.ts).
 
 An adaptive loop also keeps a [budget ledger](../../src/main/fork-loops/loop-budget-ledger.ts) and its
 [attempts](../../src/main/fork-loops/loop-attempt-recording.ts) in the same database. A Standard loop writes
@@ -207,8 +216,10 @@ neither.
 - **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
   decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
-  a usage limit or a failed measurement, because that only tries the same step again under the same limits. This is not a security boundary. A
-  process that hides which terminal it runs in, and calls between iterations, isn't detected.
+  a usage limit or a failed measurement, because that only tries the same step again under the same limits.
+  A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
+  This is not a security boundary. A process that hides which terminal it runs in, calls between
+  iterations, and an agent the loop's agent started in another terminal aren't detected.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
@@ -320,9 +331,31 @@ the same results. Nothing in this table has two sessions or two prompts, althoug
 held launch again by itself. Giving each request a new launch or send id, or skipping the host's receipt check,
 made these tests fail with a second session or prompt.
 
+A plugin job's effect keeps its result when the job lease expires during the effect, though the old lease
+can't move the job on. Changed input under the same operation id is refused. A receipt written by an older
+release, or one saved under a stricter policy, is never sent again. **Test**: in
+[plugin-workflow-store.test.ts](../../src/main/plugins/plugin-workflow-store.test.ts). A start the host proves
+it never made runs on the retry, and one that failed without that proof stays unknown. **Fixture**:
+[plugin-job-exits.unit.test.ts](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts). A revoked grant stops
+the result from being saved, so the effect stays unknown once the same set of grants is restored. The launch and
+send ports report a refused source as never sent, and a launch or send that fails afterwards stays unknown.
+**Test**: [plugin-workflow-ports.test.ts](../../src/main/plugins/plugin-workflow-ports.test.ts), with the session
+host and the launcher mocked.
+
+A [plugin job that waits](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts) for a signal was also
+interrupted by a host exit. The engine here is a counted fixture, because no bundled plugin waits yet. **Fixture**:
+
+| Host exit                                       | Wakes handed to the job     | Times the engine applied it |
+| ----------------------------------------------- | --------------------------- | --------------------------- |
+| Before or after the wait commits                | 1                           | 1                           |
+| Before or after the signal commits              | 1, the sender sending again | 1                           |
+| After the wake, before or after the engine acts | 2, identical                | 1                           |
+| After the checkpoint                            | 1                           | 1                           |
+
 Two results sit outside the table:
 
-- **Loops.** A send that fails after writing delivers two prompts. One that fails before writing delivers one.
+- **Loops.** A send that fails after writing delivers one prompt and pauses the loop. One that fails before writing
+  is retried and delivers one.
 - **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
 
@@ -333,6 +366,22 @@ Two results sit outside the table:
 | Host, after it accepts the answer and before Workstreams reads it                     | The answer is gone. The question comes back by itself, and the next answer is delivered once |
 | Host, while a Pipeline gate is waiting                                                | The next answer moves the run once                                                           |
 | Worker or host, after Pipelines saves the finished run and before it saves its cursor | The answer is read again and the run doesn't move twice                                      |
+
+### A Pipeline gate check or decision request
+
+All rows are **Test**:
+[pipeline-stale-completions.unit.test.ts](../../tests/e2e/pipeline-stale-completions.unit.test.ts). It runs
+the engine and the Workstreams provider in one process, so the exit is simulated by the state it leaves.
+
+| Lost                                                   | What happens                                                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Plugin worker, during a gate check                     | The stage stays in `checking-gate` until the next advance, which reopens it and checks again               |
+| The scope read after a check                           | The stage reopens and the caller gets the error                                                            |
+| Reply to a decision request, or the request itself     | The next advance, or a one-off run's `job.tick`, sends the saved request again under the same operation id |
+| Reply to a decision request the owner already answered | The answer is matched by correlation id and applied, with no second card                                   |
+
+For a one-off run, `job.tick` also sends a saved request again. It doesn't for other runs: if a request
+never reached Workstreams and nobody advances the stage, it waits without a card.
 
 ### The installed Issues to Pipeline to Workstreams path
 
@@ -374,6 +423,8 @@ by distinct id. `readAnswerCursor` returns how far Pipelines has read.
   simulated.
 - **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can
   run from source.
+- **An older host.** The store test writes with a copy of the previous release's tables and insert. No older
+  build runs.
 
 ## Running them
 
@@ -406,9 +457,16 @@ Observed by a fixture or test and left as they are:
   [work-start contract](../../plugins/workstreams/src/contracts/work-start-v1.ts) rejects. The Start work picker
   uses another request and isn't affected.
 - **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
-- **Native Loops can send a prompt twice** when a send fails after writing. The Loop sends no operation id, and
-  [the driver](../../src/main/fork-loops/loop-agent-session.ts) treats a send
-  error as a crash, unless the prompt only stalled or a person was typing.
+
+- **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
+  again from a job in the new scope. **Test**:
+  [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
+- **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
+  changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
+  starts over. **Read**.
+- **A woken job that fails five times stays paused** with its signal kept, and no surface shows it.
+- **After a host downgrade, a woken job can run without its wake.** The plugin has to read its own state again.
+  **Read**.
 
 ## Unknowns
 
@@ -423,8 +481,8 @@ Nobody has shown these either way. Don't build on them.
 - Heimdall: whether a dispatch that names a model or effort is refused on replay because the saved request omits them.
 - Heimdall: whether an owner brief, or a message to a worker, is sent twice when the host exits before recording it.
 - Heimdall: whether a worker's question can be lost when the host exits while saving it.
+- Native Loops: whether an agent acted on a prompt whose send failed. The loop only knows the bytes may have arrived.
 - Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
-- Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
 - Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.

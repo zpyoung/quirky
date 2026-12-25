@@ -10,6 +10,7 @@ import { createTimeOrderedId } from '../time-ordered-id'
 import { PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
 import { answersHeldByCap, resumedItemText } from './bot-item-limits'
+import { undoMemoryChange } from './bot-memory-undo'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 import type { BotWorkerLinks } from './bot-worker-launch'
@@ -273,34 +274,9 @@ export class BotRuntime extends BotWorkflowChats {
     return resumed
   }
 
-  /**
-   * Undoes one memory change, only while MEMORY.md is still exactly what that change left, so a
-   * newer edit is never lost. A tidy-up's filed and archived lines are taken back out too.
-   */
   async undoMemory(botId: string, rowId: string): Promise<boolean> {
     const bot = this.deps.store.getBot(botId)
-    const row = this.deps.store.listMemoryHistory(botId).find((entry) => entry.id === rowId)
-    if (bot === null || row === undefined || row.undone) {
-      return false
-    }
-    const files = await this.filesFor(bot)
-    const change = await files.changeMemory((current) =>
-      current === row.after ? row.before : null
-    )
-    if (change === null) {
-      return false
-    }
-    for (const [topic, lines] of Object.entries(row.filed ?? {})) {
-      await files.unfileLines(topic, lines)
-    }
-    this.deps.store.saveMemoryHistory({ ...row, undone: true })
-    this.deps.store.addMemoryHistory({
-      botId,
-      kind: 'undo',
-      ...change,
-      summary: `Undid: ${row.summary}`
-    })
-    return true
+    return bot !== null && undoMemoryChange(this.deps.store, () => this.filesFor(bot), botId, rowId)
   }
 
   reviewMemoryProposal(botId: string, proposalId: string, accept: boolean): Promise<boolean> {
