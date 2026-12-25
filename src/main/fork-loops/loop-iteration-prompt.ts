@@ -9,6 +9,7 @@ import {
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
+import { actingLoop } from './loop-agent-sessions'
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
@@ -112,7 +113,11 @@ export async function deliverIterationPrompt(args: {
     let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
     ctx.usageBefore = loop.paneKey
-      ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
+      ? await deps.tools.readUsage(
+          loop.paneKey,
+          loop.worktreeId,
+          actingLoop(loop, deps.agents?.working(loop.id) ?? null).agent
+        )
       : null
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {

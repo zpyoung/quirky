@@ -21,6 +21,7 @@ import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-s
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
+import type { LoopAgentChangeStore } from './loop-agent-change-store'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
@@ -142,6 +143,8 @@ export type LoopDriverDeps = {
   ledger?: LoopBudgetLedger
   /** Adaptive loops with a ledger: files what each attempt achieved. */
   attempts?: LoopAttemptRecorder
+  /** Loops with an agent plan: who works now, and who has worked. */
+  agents?: LoopAgentChangeStore
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
   targets(worktreeId: string): Promise<LoopTargets>

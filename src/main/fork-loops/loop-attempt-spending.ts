@@ -6,7 +6,9 @@ import type {
   PauseReason,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { nextIterationSlot } from './loop-agent-session'
+import { actingLoop } from './loop-agent-sessions'
 import type { AttemptSlot } from './loop-budget-requests'
 import type {
   LoopBudgetLedger,
@@ -47,26 +49,34 @@ export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
 
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
-function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
-  return `${loop.agent}:${sessionId}`
+function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
+  return `${agent}:${sessionId}`
+}
+
+function actingAgentOf(loop: StoredLoop, agents: LoopDriverDeps['agents']): TuiAgent {
+  return actingLoop(loop, agents?.working(loop.id) ?? null).agent
 }
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents'>
 ): LoopSessionReader {
   return async ({ sourceKey, loop }) => {
-    const prefix = sourceKeyOf(loop, '')
-    if (!sourceKey.startsWith(prefix) || !deps.tools.readSessionUsage) {
+    const acting = actingAgentOf(loop, deps.agents)
+    const agent = [
+      acting,
+      ...(deps.agents?.sessions(loop.id).map(({ binding }) => binding.agent) ?? [])
+    ].find((candidate) => sourceKey.startsWith(sourceKeyOf(candidate, '')))
+    if (agent === undefined || !deps.tools.readSessionUsage) {
       return null
     }
     const totals = await deps.tools.readSessionUsage(
-      sourceKey.slice(prefix.length),
+      sourceKey.slice(sourceKeyOf(agent, '').length),
       loop.worktreeId,
-      loop.agent
+      agent
     )
-    // a dialog in the pane holds a turn that is not over
-    const isFinal = readAgentActivity(deps, loop.paneKey) === 'idle'
+    // a replaced agent was seen to end, and a dialog in the pane holds a turn that is not over
+    const isFinal = agent !== acting || readAgentActivity(deps, loop.paneKey) === 'idle'
     return totals && { ...sessionCostOf(totals), isFinal }
   }
 }
@@ -129,6 +139,11 @@ export class LoopAttemptSpending {
     if (refused) {
       this.ledger.recordRefusal(this.loopId, refused)
     }
+  }
+
+  /** Call once a change of agent is done: what the old one used may only be complete now. */
+  agentReplaced(): void {
+    this.isUsageDue = true
   }
 
   /** Reads usage that wasn't there when its turn ended, once after each change. */
@@ -227,7 +242,9 @@ export class LoopAttemptSpending {
     }
     const bind = (): void => {
       const loop = this.deps.store.getLoop(this.loopId)
-      const sessionId = loop?.paneKey && readSession(loop.paneKey, loop.worktreeId, loop.agent)
+      const sessionId =
+        loop?.paneKey &&
+        readSession(loop.paneKey, loop.worktreeId, actingAgentOf(loop, this.deps.agents))
       if (loop && sessionId && this.current === attempt) {
         this.bindSession(loop, attempt, sessionId)
       }
@@ -349,7 +366,7 @@ export class LoopAttemptSpending {
   }
 
   private bindSession(loop: StoredLoop, attempt: OpenAttempt, sessionId: string): void {
-    const sourceKey = sourceKeyOf(loop, sessionId)
+    const sourceKey = sourceKeyOf(actingAgentOf(loop, this.deps.agents), sessionId)
     if (attempt.sessions.has(sourceKey)) {
       return
     }
@@ -371,7 +388,7 @@ export class LoopAttemptSpending {
     usage: UsageTotals
   ): LoopSessionTotal | null {
     this.bindSession(loop, attempt, usage.providerSessionId)
-    const sourceKey = sourceKeyOf(loop, usage.providerSessionId)
+    const sourceKey = sourceKeyOf(actingAgentOf(loop, this.deps.agents), usage.providerSessionId)
     const baseline = attempt.sessions.get(sourceKey)?.costUsd ?? null
     const { costUsd, isPartial } = sessionCostOf(usage)
     return costUsd === null || (baseline !== null && costUsd <= baseline)

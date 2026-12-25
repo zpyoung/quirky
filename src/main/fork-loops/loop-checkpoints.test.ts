@@ -7,6 +7,7 @@ import { sha256Of } from './loop-artifact-store'
 import { ENDED_LOOP_FILES_KEPT_MS } from './loop-checkpoints'
 import { snapshotWorkingTree } from './loop-diff'
 import { closeHarnessDatabases } from './loop-driver.test-support'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import {
   createCheckpointHarness,
   createWorkspace,
@@ -206,6 +207,33 @@ describe('loop checkpoints', () => {
     expect(busy.row().pauseReason).toBe('checkpoint-recovery')
     expect(busy.row().pauseDetail).toContain('also at work then: an agent (tab-9:leaf-9)')
     expect(workspace.read('score.txt')).toBe('90\n')
+  })
+
+  it('counts an agent it replaced itself as its own, also after a restart', async () => {
+    const workspace = dirtyRepository()
+    const h = createCheckpointHarness({
+      workspace,
+      config: { agents: TWO_AGENTS },
+      policy: { recovery: 'automatic' },
+      work: [
+        () => workspace.write('score.txt', '70\n'),
+        () => {
+          workspace.write('score.txt', '90\n')
+          h.agents.rows = [
+            {
+              paneKey: 'tab-0:leaf-0',
+              worktreeId: 'wt-1',
+              state: 'done',
+              receivedAt: h.state.clock
+            }
+          ]
+        },
+        () => undefined
+      ]
+    })
+    h.store.updateLoop('loop-1', { tabId: 'tab-7', paneKey: 'tab-7:leaf-7', ptyId: 'pty-7' })
+    await h.run()
+    expect(workspace.read('score.txt')).toBe('70\n')
   })
 
   it('never ranks a better score that breaks a constraint above the verified best', async () => {

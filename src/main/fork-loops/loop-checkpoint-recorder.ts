@@ -64,8 +64,10 @@ export class LoopCheckpointRecorder {
     }
     this.promptNotSent(ctx)
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
-    if (ctx.loop.paneKey) {
-      this.panes.add(ctx.loop.paneKey)
+    for (const { paneKey } of [ctx.loop, ...ctx.loop.agentPanes]) {
+      if (paneKey) {
+        this.panes.add(paneKey)
+      }
     }
     this.step = {
       seq: store.openStep(this.loopId, before),
