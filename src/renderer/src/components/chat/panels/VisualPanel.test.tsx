@@ -8,7 +8,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { storedVisual } from '../../../../../shared/view-spec/view-interaction.test-fixture'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../../shared/view-spec/view-spec-catalog-interaction'
 import { ChatTurnEnvContext, type ChatTurnEnv } from '../../native-chat/chat-turn-env-context'
-import { clearViewReplyProgressForTests } from './view-reply/view-reply-progress'
+import { clearViewReplyProgressForTests } from '../../../../../shared/view-spec/view-reply-progress'
 import { VisualPanel } from './VisualPanel'
 
 vi.mock('../markdown', () => ({ ChatMarkdown: () => null }))

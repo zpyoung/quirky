@@ -8,7 +8,7 @@ import {
 } from '../../../../../../shared/agent-session-view-reply-capabilities'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { viewReplyDelivery } from '../../../../../../shared/view-spec/view-reply-delivery'
-import type { ViewReplySurface } from './view-answer-phase'
+import type { ViewReplySurface } from '../../../../../../shared/view-spec/view-answer-phase'
 import { viewAnswererFor } from './view-reply-submission'
 
 const NO_CARDS: readonly AgentSessionQueuedMessage[] = []

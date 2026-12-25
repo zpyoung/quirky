@@ -15,7 +15,7 @@ import {
 import { AgentSessionViewReplyParams } from '../../../../shared/rpc-contract/agent-session-view-reply-params'
 import { storedVisual } from '../../../../shared/view-spec/view-interaction.test-fixture'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
-import { clearViewReplyProgressForTests } from '../chat/panels/view-reply/view-reply-progress'
+import { clearViewReplyProgressForTests } from '../../../../shared/view-spec/view-reply-progress'
 import { ChatSession } from '../chat/session/ChatSession'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
 import {

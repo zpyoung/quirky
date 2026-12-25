@@ -1,13 +1,9 @@
-import { translate } from '@/i18n/i18n'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
-import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
-import { checkStoredViewSpec } from '../../../../../shared/view-spec/stored-view-spec'
-import { hasViewControls } from '../../../../../shared/view-spec/view-reply-validation'
-import {
-  checkViewSpec,
-  formatViewErrors
-} from '../../../../../shared/view-spec/view-spec-validation'
-import type { ViewSpec } from '../../../../../shared/view-spec/view-spec-types'
+import type { AgentJournalRenderItem } from '../agent-session-journal-types'
+import type { AgentJournalVisualItem } from '../agent-session-journal-v1-items'
+import { checkStoredViewSpec } from './stored-view-spec'
+import { hasViewControls } from './view-reply-validation'
+import { checkViewSpec, formatViewErrors } from './view-spec-validation'
+import type { ViewSpec } from './view-spec-types'
 
 export type VisualRenderItem = AgentJournalRenderItem & { body: AgentJournalVisualItem }
 
@@ -20,7 +16,8 @@ export type VisualSpecState =
   /** `body` is the whole item the spec was read from, so the two are always one version. */
   | { kind: 'ready'; spec: ViewSpec; body: AgentJournalVisualItem }
   | { kind: 'invalid'; errors: string[]; source: string }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; reason: 'missing' | 'too-large' }
+  | { kind: 'failed'; reason: 'unreadable'; message: string }
 
 /** Reads one item whole from the host that keeps it; null when the host no longer has it. */
 export type FullItemReader = () => Promise<AgentJournalRenderItem | null>
@@ -97,25 +94,17 @@ export async function loadVisualSpec(
   try {
     full = await readFull()
   } catch (error) {
-    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+    return {
+      kind: 'failed',
+      reason: 'unreadable',
+      message: error instanceof Error ? error.message : String(error)
+    }
   }
   if (full === null || !isVisualItem(full)) {
-    return {
-      kind: 'failed',
-      message: translate(
-        'components.chat.panels.visualHostMissing',
-        'The host no longer has this visual.'
-      )
-    }
+    return { kind: 'failed', reason: 'missing' }
   }
   if (full.body.spec.truncated) {
-    return {
-      kind: 'failed',
-      message: translate(
-        'components.chat.panels.visualTooLarge',
-        'This visual is too large to show.'
-      )
-    }
+    return { kind: 'failed', reason: 'too-large' }
   }
   return specFrom(full.body)
 }

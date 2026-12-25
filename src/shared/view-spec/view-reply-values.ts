@@ -3,18 +3,14 @@ import type {
   ViewReplyField,
   ViewReplyValue,
   ViewReplyValues
-} from '../../../../../../shared/view-spec/view-interaction-types'
+} from './view-interaction-types'
 import {
   initialViewReplyDraft,
   readViewAnswers,
   replyValueError,
   viewControls
-} from '../../../../../../shared/view-spec/view-reply-validation'
-import type {
-  ViewFieldQuestion,
-  ViewSpec,
-  ViewValidationError
-} from '../../../../../../shared/view-spec/view-spec-types'
+} from './view-reply-validation'
+import type { ViewFieldQuestion, ViewSpec, ViewValidationError } from './view-spec-types'
 
 const FIELD_PATH_PREFIX = 'values.'
 

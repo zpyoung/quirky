@@ -9,7 +9,7 @@ import {
   readCompleteVisualSpec,
   type VisualRenderItem,
   type VisualSpecState
-} from './visual-spec-source'
+} from '../../../../../shared/view-spec/visual-item-spec'
 
 const LOADING: VisualSpecState = { kind: 'loading' }
 

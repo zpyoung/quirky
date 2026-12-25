@@ -1,16 +1,15 @@
-import type { StructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import type {
   AcceptedViewReply,
   ViewInteractionState,
   ViewReplyDelivery,
   ViewReplyRefusalReason
-} from '../../../../../../shared/view-spec/view-interaction-types'
+} from './view-interaction-types'
 import type { AnswerView, ViewReplyProgress } from './view-reply-progress'
 
 /** What the chat around a view offers it: whether its host takes answers, and how to give one. */
 export type ViewReplySurface = {
-  support: StructuredAgentSessionHostCapabilityState
-  /** Null until this window holds the chat's session. */
+  support: 'unknown' | 'supported' | 'unsupported'
+  /** Null until this client holds the chat's session. */
   answer: AnswerView | null
   /** Where an accepted answer's message stands; undefined when the chat no longer names it. */
   delivery: (messageId: string) => ViewReplyDelivery | undefined
@@ -58,7 +57,7 @@ function answeredPhase(
   }
 }
 
-/** Where answering a view stands. The journal wins over what this window holds. */
+/** Where answering a view stands. The journal wins over what this client holds. */
 export function viewAnswerPhase(
   standing: ViewInteractionState | null,
   progress: ViewReplyProgress,

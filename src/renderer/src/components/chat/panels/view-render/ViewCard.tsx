@@ -1,15 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import { useMemo } from 'react'
 import { Badge } from '@/components/ui/badge'
+import type {
+  ViewAnswering,
+  ViewAnswerSource
+} from '../../../../../../shared/view-spec/view-answering'
 import type { ViewNode, ViewSpec } from '../../../../../../shared/view-spec/view-spec-types'
 import { hasViewControls } from '../../../../../../shared/view-spec/view-reply-validation'
 import { openPanelLink, openPanelPreview, type PanelLinkOpener } from '../panel-link-opening'
 import { useViewAnswerFocus } from '../view-reply/use-view-answer-focus'
-import {
-  useViewAnswering,
-  type ViewAnswering,
-  type ViewAnswerSource
-} from '../view-reply/use-view-answering'
+import { useViewAnswering } from '../view-reply/use-view-answering'
 import { ViewAnswerStatus } from './ViewAnswerStatus'
 import { ViewNodeRenderer } from './ViewNodeRenderer'
 import {

@@ -9,7 +9,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import type { PanelLinkOpener } from './panel-link-opening'
 import type { WorkspaceImage } from './view-render/view-runtime'
 import { VisualItemCard } from './VisualItemCard'
-import { latestVisualsNewestFirst } from './visual-spec-source'
+import { latestVisualsNewestFirst } from '../../../../../shared/view-spec/visual-item-spec'
 import './panels.css'
 
 export type VisualPanelProps = {

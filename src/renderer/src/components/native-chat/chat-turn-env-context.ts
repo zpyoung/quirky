@@ -9,7 +9,7 @@ import type { AgentJournalDebateRoundItem } from '../../../../shared/consult/con
 import type { ConsultActions, DebateExportDraft } from '../chat/consult/use-consult'
 import type { ChatMarkdownAssets } from '../chat/markdown'
 import type { WorkspaceImage } from '../chat/panels/view-render/view-runtime'
-import type { ViewReplySurface } from '../chat/panels/view-reply/view-answer-phase'
+import type { ViewReplySurface } from '../../../../shared/view-spec/view-answer-phase'
 import type { AgentsCardWatch } from '../chat/turn/use-agents-cards-on-screen'
 import type { ChatForkActions } from '../chat/session/use-chat-fork'
 import type { ChatReplyTarget } from '../chat/turn/ChatReply'

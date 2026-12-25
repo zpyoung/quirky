@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { ViewAnswering } from '../view-reply/use-view-answering'
+import type { ViewAnswering } from '../../../../../../shared/view-spec/view-answering'
 
 export type WorkspaceImage = { dataUrl: string }
 

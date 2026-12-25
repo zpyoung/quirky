@@ -15,14 +15,15 @@ import {
 } from '../../../../../shared/view-spec/view-interaction.test-fixture'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../../shared/view-spec/view-spec-catalog-interaction'
 import type { ViewSpec } from '../../../../../shared/view-spec/view-spec-types'
-import type { ViewReplySurface } from './view-reply/view-answer-phase'
+import type { ViewReplySurface } from '../../../../../shared/view-spec/view-answer-phase'
 import {
   clearViewReplyProgressForTests,
   readViewReplyProgress,
   viewReplyKey
-} from './view-reply/view-reply-progress'
+} from '../../../../../shared/view-spec/view-reply-progress'
+import { structuredAgentSessionHostKey } from '@/runtime/structured-agent-session-host-capability'
 import { VisualItemCard } from './VisualItemCard'
-import type { VisualRenderItem } from './visual-spec-source'
+import type { VisualRenderItem } from '../../../../../shared/view-spec/visual-item-spec'
 
 vi.mock('../markdown', () => ({ ChatMarkdown: () => null }))
 vi.mock('./panel-link-opening', () => ({ openPanelLink: vi.fn(), openPanelPreview: vi.fn() }))
@@ -364,7 +365,10 @@ describe('one answer from every surface', () => {
     expect(
       inline().getByText("This answer was accepted first, so what you had here wasn't sent.")
     ).toBeInTheDocument()
-    expect(readViewReplyProgress(viewReplyKey(TARGET, 's1', 'view-1')).draft).toBeNull()
+    expect(
+      readViewReplyProgress(viewReplyKey(structuredAgentSessionHostKey(TARGET), 's1', 'view-1'))
+        .draft
+    ).toBeNull()
   })
 
   it('says why the chat refused an answer and takes another', async () => {

@@ -1,7 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
-import { createSubscribableScopeCache } from '@/components/native-chat/bounded-scope-cache'
-import { structuredAgentSessionHostKey } from '@/runtime/structured-agent-session-host-capability'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { createSubscribableScopeCache } from '../bounded-scope-cache'
 import type {
   AcceptedViewReply,
   ViewInteractionState,
@@ -11,10 +8,10 @@ import type {
   ViewReplyRefusalReason,
   ViewReplyResult,
   ViewReplyValue
-} from '../../../../../../shared/view-spec/view-interaction-types'
+} from './view-interaction-types'
 import { viewReplyErrorFieldIds } from './view-reply-values'
 
-// One view's unsent edits and pending answer, shared by every surface of this window that draws it.
+// One view's unsent edits and pending answer, shared by every surface of this client that draws it.
 // Held in memory only, so an unsent answer never reaches disk; the host keeps the accepted one.
 
 /** Null when nothing proves whether the host took the answer; asking again is then safe. */
@@ -35,7 +32,7 @@ export type ViewReplyProgress = {
   refusal: ViewReplyRefusal | null
   /** The host's answer, shown until the journal carries it. */
   accepted: { reply: AcceptedViewReply; delivery?: ViewReplyDelivery } | null
-  /** Another answer was accepted while this window held one of its own. */
+  /** Another answer was accepted while this client held one of its own. */
   notSent: boolean
 }
 
@@ -53,25 +50,15 @@ const cache = createSubscribableScopeCache<ViewReplyProgress>({
     !draft && !submission && !refusal && !accepted && !notSent
 })
 
-/** Hosts can hold chats with the same id, so the host is part of the key. */
-export function viewReplyKey(
-  target: RuntimeClientTarget,
-  sessionId: string,
-  viewId: string
-): string {
-  return JSON.stringify([structuredAgentSessionHostKey(target), sessionId, viewId])
+/** Hosts can hold chats with the same id, so `hostKey` must name the host. */
+export function viewReplyKey(hostKey: string, sessionId: string, viewId: string): string {
+  return JSON.stringify([hostKey, sessionId, viewId])
 }
 
 export const readViewReplyProgress = cache.read
+export const subscribeViewReplyProgress = cache.subscribe
 export const clearViewReplyProgressForTests = cache.clearForTests
-
-export function useViewReplyProgress(key: string | null): ViewReplyProgress {
-  const subscribe = useCallback(
-    (listener: () => void) => (key === null ? () => {} : cache.subscribe(key, listener)),
-    [key]
-  )
-  return useSyncExternalStore(subscribe, () => (key === null ? EMPTY : cache.read(key)))
-}
+export const NO_VIEW_REPLY_PROGRESS = EMPTY
 
 function change(key: string, next: Partial<ViewReplyProgress>): void {
   cache.write(key, { ...cache.read(key), ...next })
@@ -183,7 +170,7 @@ export function resendViewReply(key: string, answer: AnswerView): void {
   }
 }
 
-/** Drops what this window held once the journal shows how the view ended. */
+/** Drops what this client held once the journal shows how the view ended. */
 export function settleViewReply(key: string, standing: ViewInteractionState): void {
   const progress = cache.read(key)
   // an answer still on its way back says for itself how it ended

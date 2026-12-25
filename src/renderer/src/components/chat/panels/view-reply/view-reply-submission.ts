@@ -8,7 +8,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../../shared/structured-agent-session-mutation'
 import { ViewReplyResultSchema } from '../../../../../../shared/view-spec/view-interaction-record'
-import type { AnswerView } from './view-reply-progress'
+import type { AnswerView } from '../../../../../../shared/view-spec/view-reply-progress'
 
 const METHOD = 'agentSession.view.reply'
 

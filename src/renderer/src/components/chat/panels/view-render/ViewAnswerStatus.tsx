@@ -1,7 +1,7 @@
 import type { Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import type { ViewAnswering } from '../view-reply/use-view-answering'
+import type { ViewAnswering } from '../../../../../../shared/view-spec/view-answering'
 import { deliveryWords, phaseWords } from '../view-reply/view-answer-words'
 
 const NOTE_PHASES: ReadonlySet<string> = new Set(['review', 'unconfirmed'])

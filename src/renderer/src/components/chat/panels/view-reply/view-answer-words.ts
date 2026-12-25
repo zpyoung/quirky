@@ -5,8 +5,8 @@ import type {
 } from '../../../../../../shared/view-spec/view-interaction-types'
 import { viewAnswerText } from '../../../../../../shared/view-spec/read-only-view-summary'
 import type { ViewFieldQuestion } from '../../../../../../shared/view-spec/view-spec-types'
-import type { ViewAnswerPhase } from './view-answer-phase'
-import type { ViewReplyRefusal } from './view-reply-progress'
+import type { ViewAnswerPhase } from '../../../../../../shared/view-spec/view-answer-phase'
+import type { ViewReplyRefusal } from '../../../../../../shared/view-spec/view-reply-progress'
 
 /** A long text answer is cut to this in the summary, which then says how long the answer is. */
 const SUMMARY_TEXT_LENGTH = 160

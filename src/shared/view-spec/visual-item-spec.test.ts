@@ -1,19 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
-import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
-import { readOnlyViewSummary } from '../../../../../shared/view-spec/read-only-view-summary'
-import {
-  HISTORICAL_PASSIVE_SPEC_TEXT,
-  storedVisual
-} from '../../../../../shared/view-spec/view-interaction.test-fixture'
-import { viewControls } from '../../../../../shared/view-spec/view-reply-validation'
-import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../../shared/view-spec/view-spec-catalog-interaction'
+import type { AgentJournalRenderItem } from '../agent-session-journal-types'
+import type { AgentJournalVisualItem } from '../agent-session-journal-v1-items'
+import { readOnlyViewSummary } from './read-only-view-summary'
+import { HISTORICAL_PASSIVE_SPEC_TEXT, storedVisual } from './view-interaction.test-fixture'
+import { viewControls } from './view-reply-validation'
+import { INTERACTIVE_VIEW_EXAMPLES } from './view-spec-catalog-interaction'
 import {
   latestVisualsNewestFirst,
   loadVisualSpec,
   visualSpecNeedsFullItem,
   type VisualRenderItem
-} from './visual-spec-source'
+} from './visual-item-spec'
 
 const VALID_SPEC = JSON.stringify({
   title: 'Overview',
@@ -127,19 +124,19 @@ describe('loadVisualSpec', () => {
       spec: { head: '{"title"', byteLength: 999, digest: 'd', truncated: true }
     })
     const state = await loadVisualSpec(stillCut, vi.fn().mockResolvedValue(stillCut))
-    expect(state.kind).toBe('failed')
+    expect(state).toEqual({ kind: 'failed', reason: 'too-large' })
   })
 
   it('fails when the host no longer has the item', async () => {
     const shortened = visual('a', {}, { shortened: true })
     const state = await loadVisualSpec(shortened, vi.fn().mockResolvedValue(null))
-    expect(state.kind).toBe('failed')
+    expect(state).toEqual({ kind: 'failed', reason: 'missing' })
   })
 
   it('fails with the reason when the fetch rejects', async () => {
     const shortened = visual('a', {}, { shortened: true })
     const state = await loadVisualSpec(shortened, vi.fn().mockRejectedValue(new Error('offline')))
-    expect(state).toEqual({ kind: 'failed', message: 'offline' })
+    expect(state).toEqual({ kind: 'failed', reason: 'unreadable', message: 'offline' })
   })
 
   it('reports validation errors instead of a spec', async () => {
