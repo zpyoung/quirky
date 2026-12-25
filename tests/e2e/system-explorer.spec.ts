@@ -16,12 +16,17 @@ import {
   TWIN_WORKSPACE
 } from '../../plugins/code-intelligence/src/fixtures/explorer-workspace'
 import { APP_WORKSPACE } from '../../plugins/code-intelligence/src/fixtures/flow-workspace'
+import {
+  LOOP_RETRY,
+  LOOP_WORKSPACE
+} from '../../plugins/code-intelligence/src/fixtures/interrupted-loop-workspace'
 import { profileDataDirectory } from '../../src/main/plugins/plugin-project-scopes'
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type {} from '../../src/preload/api-types'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
+import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { setDeviceProjects } from './helpers/paired-device-grants'
@@ -280,6 +285,17 @@ async function returnToExplorer(page: Page) {
   })
 }
 
+async function closeExplorer(page: Page) {
+  await page.evaluate(() => {
+    const state = window.__store!.getState()
+    const tab = Object.values(state.unifiedTabsByWorktree)
+      .flat()
+      .find(({ contentType }) => contentType === 'plugin')
+    state.closeUnifiedTab(tab!.id)
+  })
+  await expect(page.locator('iframe[title="System Explorer"]')).toHaveCount(0)
+}
+
 async function withRepository(run: (repository: string) => Promise<void>) {
   const repository = createSeededTestRepo({ publishPath: false })
   try {
@@ -450,14 +466,7 @@ async function startWithoutExploring(testInfo: TestInfo, repository: string) {
     await build(frame)
     const built = indexesOf(session.userDataDir)
     expect(built).toHaveLength(1)
-    await page.evaluate(() => {
-      const state = window.__store!.getState()
-      const tab = Object.values(state.unifiedTabsByWorktree)
-        .flat()
-        .find(({ contentType }) => contentType === 'plugin')
-      state.closeUnifiedTab(tab!.id)
-    })
-    await expect(page.locator('iframe[title="System Explorer"]')).toHaveCount(0)
+    await closeExplorer(page)
 
     await session.close(running.app)
     running = undefined
@@ -583,6 +592,209 @@ async function exploreRemoteFolder(testInfo: TestInfo, repository: string) {
   }
 }
 
+const RECORDED = 'plugins/code-intelligence/src/fixtures/interrupted-loop'
+const STEP_MANIFEST = 'loop-steps.json'
+const MISSING = 'No span here, so it is not known whether this ran'
+
+/** Asks for one recorded run as an agent would, and answers as its owner in Needs you. */
+async function importRun(
+  page: Page,
+  callTool: (name: string, input: unknown) => Promise<unknown>,
+  { workspaceId, commit, name }: { workspaceId: string; commit: string; name: string }
+) {
+  // Whoever exported the run recorded the commit it was built from. Here that is this repository's.
+  const text = (await readFile(join(RECORDED, `${name}.json`), 'utf8')).replaceAll(
+    'a'.repeat(40),
+    commit
+  )
+  const { approvalId } = z.object({ approvalId: z.string() }).parse(
+    await callTool('request_observations', {
+      binding: {
+        workspaceId,
+        source: 'loop-recovery',
+        environment: 'ci',
+        run: name === 'recovered' ? 'loop-send-before-writing' : 'loop-send-after-writing',
+        build: { kind: 'commit', digest: commit }
+      }
+    })
+  )
+  const inbox = page.getByTestId('needs-you-panel')
+  if (!(await inbox.isVisible())) {
+    await page.locator('[data-rail-tool="needs-you"]').click()
+  }
+  const row = inbox.locator('[data-needs-you-row]').filter({ hasText: 'loop-recovery' })
+  await row.getByRole('button', { name: 'Review before deciding', exact: true }).click()
+  await inbox.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(row).toHaveCount(0, { timeout: 15_000 })
+  const status = z.object({ approvals: z.array(z.object({ state: z.string() })) })
+  await expect
+    .poll(
+      async () =>
+        status.parse(await callTool('observation_status', { approvalId })).approvals[0]?.state
+    )
+    .toBe('active')
+  expect(await callTool('import_observations', { approvalId, export: { text } })).toMatchObject({
+    receipt: { accepted: 4, rejected: 0 }
+  })
+}
+
+const recordedPath = (frame: FrameLocator) => frame.getByRole('region', { name: 'Recorded path' })
+
+async function showRun(frame: FrameLocator, run: string) {
+  const option = frame.locator('#run option').filter({ hasText: run })
+  await expect(option).toHaveCount(1)
+  await frame.locator('#run').selectOption((await option.getAttribute('value')) ?? '')
+  await frame.locator('#run-files').fill(STEP_MANIFEST)
+  await frame.locator('#run-files').press('Enter')
+}
+
+/** Opens the path from the channel down to both functions that record spans, with the keyboard. */
+async function openLoop(frame: FrameLocator) {
+  await search(frame, 'loops:retry')
+  await question(frame).press('ArrowDown')
+  for (const name of [
+    'loops:retry',
+    'Leads to',
+    'relaunchLoopAgent',
+    'relaunchAgentInNewTab',
+    'deliverIterationPrompt'
+  ]) {
+    await goTo(frame, name)
+    if (name !== 'relaunchAgentInNewTab') {
+      await key(frame, 'ArrowRight')
+    }
+  }
+  await expect(names(frame)).toContainText(['relaunchAgentInNewTab', 'sendAgentPrompt'])
+}
+
+/** Puts a recovered and a failed run of the interrupted Loop beside the code of their commit. */
+async function showRecordedRuns(testInfo: TestInfo, repository: string) {
+  await writeFiles(repository, {
+    ...LOOP_WORKSPACE,
+    ...LOOP_RETRY,
+    [STEP_MANIFEST]: await readFile(join(RECORDED, 'steps.json'), 'utf8')
+  })
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
+  git('add', '-A')
+  git('commit', '-qm', 'Add the Loop that was interrupted')
+  const commit = git('rev-parse', 'HEAD')
+
+  const session = createRestartSession(testInfo)
+  const callTool = async (name: string, input: unknown) => {
+    const command = ['plugin', 'call', pluginKey, name, '--project', project]
+    const { json, stderr } = await runCompiledQuirkyCli(
+      session.userDataDir,
+      command.concat('--input', JSON.stringify(input), '--json')
+    )
+    expect(json, stderr).toMatchObject({ ok: true })
+    return z.object({ value: z.unknown() }).parse(json).value
+  }
+  let running: Awaited<ReturnType<typeof session.launch>> | undefined
+  try {
+    await seedProfile(session.userDataDir, repository)
+    running = await session.launch()
+    let { page } = running
+    await waitForSessionReady(page)
+    const worktree = await waitForActiveWorktree(page)
+    await approve(page)
+    let frame = await openFromWorkspace(page, worktree)
+    const [workspaceId] = z
+      .tuple([z.string()])
+      .rest(z.unknown())
+      .parse(JSON.parse(await frame.locator('#index').inputValue()))
+    const choose = (tree: 'working' | 'head') =>
+      frame.locator('#index').selectOption(JSON.stringify([workspaceId, tree, null, null]))
+    const update = async () => {
+      await press(frame, 'Update index')
+      await expect(frame.locator('#feedback')).toHaveText('1 capabilities.', { timeout: 120_000 })
+      await settled(frame)
+    }
+    await expect(frame.locator('#observe')).toBeHidden()
+    await importRun(page, callTool, { workspaceId, commit, name: 'recovered' })
+    await importRun(page, callTool, { workspaceId, commit, name: 'failed' })
+
+    await choose('head')
+    await build(frame)
+    await openLoop(frame)
+    const before = 'loop-send-before-writing'
+    await showRun(frame, before)
+    const recorded = recordedPath(frame)
+    await expect(recorded).toContainText('Recorded: 2. Unclear: 0.')
+    await expect(recorded).toContainText('Spans here: 4 of 4.')
+    await expect(recorded).toContainText(commit.slice(0, 7))
+    await expect(item(frame, 'relaunchAgentInNewTab')).toHaveAttribute('data-observed', 'observed')
+    await expect(item(frame, 'sendAgentPrompt')).toContainText('Recorded: Span 1, Span 3')
+    await capture(page, frame, 'system-explorer-recorded-recovery')
+    const recovered = await recorded.textContent()
+
+    // The span of the launch was left out of this run, which says nothing about the launch.
+    await showRun(frame, 'loop-send-after-writing')
+    await expect(recorded).toContainText('Recorded: 1. Unclear: 0.')
+    await expect(recorded).toContainText('Spans here: 4 of 5.')
+    await expect(recorded).toContainText('Numbers missing from the sequence: 3.')
+    await expect(recorded).toContainText(
+      'Span 1 reported an error. Whether its work was done is not known. Repeated by Span 4.'
+    )
+    await expect(item(frame, 'relaunchAgentInNewTab')).toHaveAttribute('data-observed', 'unknown')
+    await expect(item(frame, 'relaunchAgentInNewTab')).toContainText(MISSING)
+    await expect(item(frame, 'sendAgentPrompt')).toContainText('Recorded: Span 1, Span 4')
+    await press(frame, 'Show evidence for sendAgentPrompt')
+    await expect(recorded).toContainText(/Span 1 · [\d.]+ ms · Trace/)
+    await press(frame, 'Diagram')
+    await expect(item(frame, 'relaunchAgentInNewTab')).toContainText(MISSING)
+    await capture(page, frame, 'system-explorer-recorded-failure')
+    await press(frame, 'List')
+
+    // Another version of the code takes the whole path with it.
+    await choose('working')
+    await expect(recorded).toBeHidden()
+    await expect(frame.locator('[data-observed]')).toHaveCount(0)
+    await choose('head')
+    await settled(frame)
+    await closeExplorer(page)
+
+    await session.close(running.app)
+    running = undefined
+    running = await session.launch()
+    page = running.page
+    await waitForSessionReady(page)
+    await waitForActiveWorktree(page)
+    frame = await openFromWorkspace(page, worktree)
+    await choose('head')
+    await settled(frame)
+    await openLoop(frame)
+    await showRun(frame, before)
+    await expect(recordedPath(frame)).toContainText('Recorded: 2. Unclear: 0.')
+    expect(await recordedPath(frame).textContent()).toBe(recovered)
+
+    // The same files in a later commit are another build, which this run says nothing about.
+    git('commit', '-q', '--allow-empty', '-m', 'Release again')
+    await update()
+    await expect(recordedPath(frame)).toBeHidden()
+    await openLoop(frame)
+    await showRun(frame, before)
+    await expect(frame.getByRole('alert')).toContainText('recorded another build than this index')
+    await expect(frame.locator('[data-observed]')).toHaveCount(0)
+
+    git('reset', '-q', '--hard', commit)
+    await update()
+    await openLoop(frame)
+    await showRun(frame, before)
+    await expect(recordedPath(frame)).toContainText('Recorded: 2. Unclear: 0.')
+    await callTool('erase_observations', { approvalId: 'all' })
+    // Nobody touches the panel, which notices by itself.
+    await expect(recordedPath(frame)).toBeHidden({ timeout: 45_000 })
+    await expect(frame.getByRole('alert')).toContainText('no longer available')
+    await expect(frame.locator('#observe')).toBeHidden()
+    await expect(frame.locator('[data-observed]')).toHaveCount(0)
+    await expect(frame.locator('main')).not.toContainText('Span ')
+    await capture(page, frame, 'system-explorer-recorded-erased')
+  } finally {
+    await session.dispose(running?.app)
+  }
+}
+
 test('follows a channel to its handler and its source with the keyboard, one page at a time', async () => {
   test.setTimeout(420_000)
   await withRepository((repository) => explore(test.info(), repository))
@@ -596,4 +808,9 @@ test('does nothing until the explorer is opened, and then says that its index is
 test('explores a folder on a paired host without sending its source', async () => {
   test.setTimeout(300_000)
   await withRepository((repository) => exploreRemoteFolder(test.info(), repository))
+})
+
+test('shows what a recovered and a failed run recorded beside the code of their commit only', async () => {
+  test.setTimeout(420_000)
+  await withRepository((repository) => showRecordedRuns(test.info(), repository))
 })

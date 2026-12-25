@@ -9,7 +9,9 @@ const UNMATCHED = {
   no_step_manifest: 'Its step manifest is missing',
   step_manifest_not_given: 'Its step manifest is missing',
   source_map_not_given: 'Its source map is missing',
-  step_not_declared: "The step manifest doesn't name it"
+  step_not_declared: "The step manifest doesn't name it",
+  conflicting_evidence: 'What it says about its code contradicts itself',
+  limit_reached: 'This took too long, so something can be missing.'
 }
 
 const MATCHES = {

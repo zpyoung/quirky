@@ -320,6 +320,7 @@ async function loadPage(isLatest) {
       true
     )
     if (answer?.reason === 'generation_unavailable') {
+      observed.clear()
       void choice.reload()
     }
     return false
@@ -435,6 +436,7 @@ async function showMore() {
 /** Runs when an index was chosen or built. Everything on screen belonged to the last one. */
 async function openIndex() {
   observed.clear()
+  void observed.list()
   const { wanted } = state
   state.wanted = null
   history.length = 0
@@ -462,7 +464,6 @@ async function openProject(key) {
   Object.assign(state, { key, context: null, query: null, cursor: null, plugins: [] })
   scope.value = key
   history.length = 0
-  void observed.list()
   const { wanted } = state
   let place = wanted?.view ?? null
   if (wanted?.contextId) {

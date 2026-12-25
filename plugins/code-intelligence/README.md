@@ -454,8 +454,8 @@ while it is put together.
 prompt went out twice because an answer was lost, with one span left out on purpose. To change one, change the
 recorder and copy what CI uploads as `recovery-observations`, with the build set to 40 times `a`.
 
-The [System Explorer](#system-explorer) doesn't show recorded spans yet. A client can draw the answer over a flow
-by the step IDs, which are those of `trace_flow` for the same index.
+The [System Explorer](#a-recorded-path) draws the answer over a flow by the step IDs, which are those of
+`trace_flow` for the same index. Other clients can do the same.
 
 ### Native clients
 
@@ -512,6 +512,25 @@ opens nothing.
 Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
 is still loading stops its question on the host. A constant is listed by its place in the code, because
 the index only holds a digest of its text, but a search for that text finds it.
+
+### A recorded path
+
+When the owner approved a [recorded run](#recorded-spans) of the project, the panel lists it under **Recorded run**.
+Select a capability or a place, name the step manifest and any source maps, and choose **Show recorded path**. The
+path starts at the handler or place you are in, and is the answer of [`match_observations`](#observed-paths):
+
+- Each step of the tree is marked ● recorded, ◐ unclear or ○ not known, with the reason in words. Steps that the
+  question didn't reach have no mark.
+- The list below it says the same as text, with the spans, their known order, attempts, failures and what is missing.
+  **Show evidence** reads the spans behind a step again.
+
+A step without a span is never said to have been skipped, and the lines of the diagram don't change, because a span
+doesn't tell which call started it. The path names its run and build. It goes away when you choose or build another
+index, and a run of another build is refused, so choose **Last commit** or the commit the run recorded.
+
+Every read checks the grant and the approval again. While a path is shown, the panel also asks every 15 seconds
+whether the run is still there, and drops the path once it isn't. A reload keeps only which run and start were
+shown, and asks for them again. A paired device sees the same answer.
 
 ### Opening it from a turn, a review or a range
 

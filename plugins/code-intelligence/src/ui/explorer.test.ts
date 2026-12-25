@@ -8,6 +8,14 @@ import { explorerCaller } from '../fixtures/explorer-caller'
 import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
 import { APP_WORKSPACE } from '../fixtures/flow-workspace'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
+import {
+  LOOP_RETRY,
+  LOOP_RUNS,
+  LOOP_STEPS,
+  LOOP_WORKSPACE,
+  loopBinding
+} from '../fixtures/interrupted-loop'
+import { matchedWorkspace } from '../fixtures/matched-run'
 
 type Input = Record<string, unknown>
 type Slot = { slotId: string; projectKey: string; resourceId?: string }
@@ -68,16 +76,20 @@ async function loadPanel(saved?: unknown) {
   await settled()
 }
 
-/** The panel over the real commands, which read an index of these files. */
-async function openPanel(files: Record<string, string>, { indexed = true } = {}) {
-  const workspace = indexedWorkspace(files)
-  const generationId = indexed ? await workspace.refresh() : null
+async function openPanelOver(workspace: Parameters<typeof explorerCaller>[0]) {
   const caller = explorerCaller(workspace)
   panel.invoke.mockImplementation(async (command, input) =>
     command === 'explorer.projects' ? listProjects(caller.context()) : caller.ask(command, input)
   )
   await loadPanel()
-  return { ...workspace, ...caller, generationId }
+  return caller
+}
+
+/** The panel over the real commands, which read an index of these files. */
+async function openPanel(files: Record<string, string>, { indexed = true } = {}) {
+  const workspace = indexedWorkspace(files)
+  const generationId = indexed ? await workspace.refresh() : null
+  return { ...workspace, ...(await openPanelOver(workspace)), generationId }
 }
 
 beforeEach(() => {
@@ -410,4 +422,121 @@ it('opens a review by ID with only what it points at', async () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('no longer available')
   )
   expect(names()).toContain('plugins:list')
+})
+
+const observed = () => find<HTMLElement>('#observed')
+const marks = () =>
+  items().flatMap((node) =>
+    node.dataset.observed ? [[nameOf(node), node.dataset.observed] as const] : []
+  )
+
+async function click(name: string) {
+  itemNamed(name).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await settled()
+}
+
+async function openLoopPath() {
+  await search('loops:retry')
+  for (const name of ['loops:retry', 'Leads to', 'relaunchLoopAgent', 'deliverIterationPrompt']) {
+    await click(name)
+  }
+}
+
+function showRecordedPath() {
+  find<HTMLInputElement>('#run-files').value = 'steps.json'
+  find<HTMLFormElement>('#observe').dispatchEvent(new Event('submit', { cancelable: true }))
+}
+
+/** The panel on the commit that an interrupted Loop recorded, after that run was imported. */
+async function openRecordedLoop() {
+  const files = { ...LOOP_WORKSPACE, ...LOOP_RETRY, 'steps.json': LOOP_STEPS }
+  const workspace = await matchedWorkspace({ files })
+  const { run, text } = LOOP_RUNS.failed
+  const binding = loopBinding(workspace.host.workspaceId, run)
+  const approvalId = await workspace.imported(text, { binding })
+  await openPanelOver(workspace)
+  await vi.waitFor(() => expect(find<HTMLElement>('#observe').hidden).toBe(false))
+  await openLoopPath()
+  showRecordedPath()
+  await vi.waitFor(() => expect(observed().hidden).toBe(false))
+  return { ...workspace, approvalId }
+}
+
+it('marks a recorded path on the tree and says the same as text, without reading a gap as absence', async () => {
+  await openRecordedLoop()
+  expect(marks()).toEqual([
+    ['@handle', 'unknown'],
+    ['relaunchLoopAgent', 'unknown'],
+    ['relaunchAgentInNewTab', 'unknown'],
+    ['deliverIterationPrompt', 'unknown'],
+    ['sendAgentPrompt', 'observed']
+  ])
+  const missing = 'No span here, so it is not known whether this ran'
+  expect(itemNamed('relaunchAgentInNewTab').textContent).toContain(missing)
+  expect(itemNamed('relaunchLoopAgent').textContent).toContain('Not instrumented')
+  expect(itemNamed('sendAgentPrompt').textContent).toContain('Recorded: Span 1, Span 4')
+
+  const lines = [...observed().querySelectorAll('li')].map(({ textContent }) => textContent)
+  expect(lines).toEqual(
+    expect.arrayContaining([
+      'Spans here: 4 of 5.',
+      'Numbers missing from the sequence: 3.',
+      'Only a share of the spans was kept: 80%.',
+      'sendAgentPrompt: 2 attempts, where each later one repeats an earlier one: Span 1, Span 4',
+      'Span 1 reported an error. Whether its work was done is not known. Repeated by Span 4.'
+    ])
+  )
+  expect(lines.find((line) => line?.startsWith('relaunchAgentInNewTab'))).toContain(missing)
+
+  const list = observed().textContent
+  button('Diagram').click()
+  expect(marks()).toHaveLength(5)
+  expect(observed().textContent).toBe(list)
+  button('Close recorded path').click()
+  expect(marks()).toEqual([])
+  expect(observed().hidden).toBe(true)
+})
+
+it('drops a recorded path with its index, and shows none of it on another one', async () => {
+  const { refresh } = await openRecordedLoop()
+  await refresh()
+  const saved = JSON.parse(JSON.stringify(panel.capture()))
+  await loadPanel(saved)
+  await vi.waitFor(() => expect(marks()).toHaveLength(5))
+
+  const index = find<HTMLSelectElement>('#index')
+  index.value = JSON.stringify(['worktree:w1', 'working', null, null])
+  index.dispatchEvent(new Event('change'))
+  expect(observed().textContent).toBe('')
+  await settled()
+  expect(marks()).toEqual([])
+  await openLoopPath()
+  showRecordedPath()
+  await vi.waitFor(() =>
+    expect(find('[role="alert"]').textContent).toContain("doesn't prove which commit")
+  )
+  expect(marks()).toEqual([])
+  expect(observed().hidden).toBe(true)
+})
+
+it('shows nothing of a run that was erased, and nothing again after a reload', async () => {
+  const { approvalId, call } = await openRecordedLoop()
+  const saved = JSON.parse(JSON.stringify(panel.capture()))
+  const evidence = find<HTMLButtonElement>('[aria-label="Show evidence for sendAgentPrompt"]')
+  evidence.click()
+  await vi.waitFor(() => expect(evidence.parentElement?.textContent).toContain('Span 1 · 3 ms'))
+
+  await call('erase_observations', { approvalId })
+  evidence.click()
+  await vi.waitFor(() => expect(observed().hidden).toBe(true))
+  expect(marks()).toEqual([])
+  expect(document.body.textContent).not.toContain('Span 1')
+  await vi.waitFor(() => expect(find<HTMLElement>('#observe').hidden).toBe(true))
+
+  await loadPanel(saved)
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('no longer available')
+  )
+  expect(marks()).toEqual([])
+  expect(observed().textContent).toBe('')
 })

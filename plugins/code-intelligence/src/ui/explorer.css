@@ -204,13 +204,13 @@ nav {
   padding-left: 1.25rem;
 }
 .item[data-observed] .mark::before {
-  content: '○ ';
+  content: '○ ' / '';
 }
 .item[data-observed='ambiguous'] .mark::before {
-  content: '◐ ';
+  content: '◐ ' / '';
 }
 .item[data-observed='observed'] .mark::before {
-  content: '● ';
+  content: '● ' / '';
 }
 .item[data-observed='observed'] .mark {
   color: var(--foreground);

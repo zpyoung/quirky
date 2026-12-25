@@ -69,13 +69,16 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     if (answer?.status !== 'ok') {
       return
     }
-    runs = answer.runs
-    const chosen = select.value || preferred
-    select.replaceChildren(
-      ...runs.map((run) => element('option', { value: run.approvalId }, runText(run)))
-    )
-    const kept = runs.some(({ approvalId }) => approvalId === chosen)
-    select.value = kept ? chosen : (runs[0]?.approvalId ?? '')
+    // An unchanged list stays as it is, since someone can be choosing from it.
+    if (JSON.stringify(runs) !== JSON.stringify(answer.runs)) {
+      runs = answer.runs
+      const chosen = select.value || preferred
+      select.replaceChildren(
+        ...runs.map((run) => element('option', { value: run.approvalId }, runText(run)))
+      )
+      const kept = runs.some(({ approvalId }) => approvalId === chosen)
+      select.value = kept ? chosen : (runs[0]?.approvalId ?? '')
+    }
     form.hidden = runs.length === 0
     if (shown && !runs.some(({ approvalId }) => approvalId === shown.asked.approvalId)) {
       clear()
@@ -130,6 +133,7 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
 
   async function show(asked) {
     clear()
+    say(t('Loading…'))
     const first = await page(asked)
     if (!first) {
       return
@@ -230,6 +234,9 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     /** The question to ask again after a reload. No answer is kept anywhere. */
     capture: () => shown?.asked ?? null,
     restore(asked) {
+      if (typeof asked.approvalId !== 'string' || !Array.isArray(asked.files)) {
+        return
+      }
       preferred = asked.approvalId
       select.value = asked.approvalId
       field.value = asked.files.join(', ')

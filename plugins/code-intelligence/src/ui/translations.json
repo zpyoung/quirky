@@ -197,7 +197,8 @@
     "Recorded run": "Ejecución grabada",
     "Step manifest and source maps, as paths in the workspace": "Manifiesto de pasos y mapas de origen, como rutas en el espacio de trabajo",
     "Show recorded path": "Mostrar ruta grabada",
-    "Recorded path": "Ruta grabada"
+    "Recorded path": "Ruta grabada",
+    "What it says about its code contradicts itself": "Lo que dice de su código se contradice"
   },
   "fr": {
     "Both ways": "Dans les deux sens",
@@ -397,7 +398,8 @@
     "Recorded run": "Exécution enregistrée",
     "Step manifest and source maps, as paths in the workspace": "Manifeste d’étapes et source maps, sous forme de chemins dans l’espace de travail",
     "Show recorded path": "Afficher le chemin enregistré",
-    "Recorded path": "Chemin enregistré"
+    "Recorded path": "Chemin enregistré",
+    "What it says about its code contradicts itself": "Ce qu’il indique sur son code se contredit"
   },
   "ja": {
     "Both ways": "両方向",
@@ -597,7 +599,8 @@
     "Recorded run": "実行記録",
     "Step manifest and source maps, as paths in the workspace": "ステップマニフェストとソースマップ（ワークスペース内のパス）",
     "Show recorded path": "記録された経路を表示",
-    "Recorded path": "記録された経路"
+    "Recorded path": "記録された経路",
+    "What it says about its code contradicts itself": "コードについての記録が矛盾しています"
   },
   "ko": {
     "Both ways": "양방향",
@@ -797,7 +800,8 @@
     "Recorded run": "실행 기록",
     "Step manifest and source maps, as paths in the workspace": "단계 매니페스트와 소스 맵(작업 공간 내 경로)",
     "Show recorded path": "기록된 경로 표시",
-    "Recorded path": "기록된 경로"
+    "Recorded path": "기록된 경로",
+    "What it says about its code contradicts itself": "코드에 대한 정보가 서로 모순됨"
   },
   "zh": {
     "Both ways": "双向",
@@ -997,6 +1001,7 @@
     "Recorded run": "运行记录",
     "Step manifest and source maps, as paths in the workspace": "步骤清单和源映射（工作区中的路径）",
     "Show recorded path": "显示记录的路径",
-    "Recorded path": "记录的路径"
+    "Recorded path": "记录的路径",
+    "What it says about its code contradicts itself": "它所指明的代码信息相互矛盾"
   }
 }
