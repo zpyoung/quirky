@@ -48,7 +48,7 @@ export function unavailable(reason: string): Refusal {
 
 export function explorerCommand<T extends { projectKey: string; requestId?: string | undefined }>(
   schema: z.ZodType<T>,
-  run: (call: ExplorerCall<T>) => Promise<object> | object
+  run: (call: ExplorerCall<T>) => unknown
 ): ExplorerCommand {
   return withPairedWorkspaceIds(async (context: ExplorerContext, raw, open) => {
     const caller = panelCaller(context)

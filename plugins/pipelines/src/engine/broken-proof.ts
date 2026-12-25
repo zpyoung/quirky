@@ -1,3 +1,4 @@
+import { lacksProof } from '../history/stage-completion'
 import type { BrokenProof, PipelineRunRecord, StageRunState } from './run-state'
 
 /** What failed the attempt the stage has just used up. */
@@ -5,7 +6,10 @@ export function currentBrokenProof({ brokenProof, attempts }: StageRunState): Br
   return (brokenProof ?? []).filter(({ attempt }) => attempt === attempts)
 }
 
-/** The last reason each earlier stage gave to fail this one, unless its proof has counted again since. */
+/**
+ * The last reason each earlier stage gave to fail this one, unless its proof has counted again since
+ * or its workspace has left.
+ */
 export function unresolvedBrokenProof(
   { stages }: PipelineRunRecord,
   { brokenProof }: StageRunState
@@ -13,10 +17,12 @@ export function unresolvedBrokenProof(
   const latest = new Map(
     (brokenProof ?? []).map((proof) => [JSON.stringify([proof.stageId, proof.memberKey]), proof])
   )
-  return [...latest.values()].filter(
-    ({ stageId, memberKey }) =>
-      stages[stageId]?.applicability?.[memberKey]?.applicability !== 'applies'
-  )
+  return [...latest.values()].filter(({ stageId, memberKey }) => {
+    const { applicability = {} } = stages[stageId] ?? {}
+    return (
+      applicability[memberKey]?.applicability !== 'applies' && !lacksProof(applicability, memberKey)
+    )
+  })
 }
 
 export function affectedRequirements(ids: readonly string[]): string {

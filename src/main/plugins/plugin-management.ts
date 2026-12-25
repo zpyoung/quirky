@@ -169,6 +169,8 @@ async function manage(
     for (const directory of new Set([pluginsDataDir, secretsDataDir])) {
       await rm(pluginDataDir(directory, pluginKey), { force: true, recursive: true })
     }
+    // Last, because views that can't be read would otherwise keep every plugin's data.
+    await service.workflows.liveResources.views.forget(pluginKey)
     return { pluginKey, generation: null, revision: current.revision }
   }
   if (status().generation !== request.expectedGeneration) {

@@ -5,8 +5,8 @@ import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import {
+  lastRefusedLaunch,
   mayHaveUnheardAgent,
-  STAGE_LAUNCH,
   startHoldingNextAgent,
   unresolvedStageLaunch
 } from '../engine/stage-launch-intent'
@@ -35,7 +35,6 @@ export function oneOffLaunchState(
       ? { state: 'saved', reason: STOPPED_UNCONFIRMED }
       : { state: 'saved' }
   }
-  const key = { runId: run.runId, stageId: stage.id }
   const at = { stageId: stage.id, attempt: state.attempts + 1 }
   const unresolved = unresolvedStageLaunch(runs, run, stage.id)
   if (unresolved) {
@@ -47,8 +46,7 @@ export function oneOffLaunchState(
     if (startHoldingNextAgent(runs, run)) {
       return { state: 'unknown', reason: UNCONFIRMED_LAUNCH }
     }
-    const failed = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, ['failed'])
-    const parsed = refusal.safeParse(failed?.result)
+    const parsed = refusal.safeParse(lastRefusedLaunch(runs, run, stage.id)?.result)
     // an agent is due, so with nothing saved yet it is still on its way.
     return parsed.success
       ? { state: 'refused', reason: parsed.data.reason }

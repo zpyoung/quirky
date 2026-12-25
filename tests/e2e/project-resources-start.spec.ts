@@ -228,7 +228,7 @@ async function startWorkstream(page: Page, frame: FrameLocator) {
   const goal = 'Ship the July release'
   const instructions = await preview(frame, { name: releasePlan, target: 'Workstream', goal })
   await expect(frame.getByRole('region', { name: 'Preview', exact: true })).toContainText(
-    'This name is visible on paired devices.'
+    'This name and the goal sent to the coordinator are visible on paired devices.'
   )
   await capturePanel(page, frame, 'project-resources-start-preview-workstream')
   expect(await listWorkstreams(page)).toEqual([])

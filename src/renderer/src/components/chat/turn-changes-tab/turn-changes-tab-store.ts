@@ -173,7 +173,7 @@ export async function selectAllTurnChanges(
     ...view,
     loadingAll: false,
     selected: new Map(
-      modifiedPaths.map((path) => [path, revertibleHunkIds(view.patches.get(path), reverted)])
+      modifiedPaths.map((path) => [path, revertibleHunkIds(path, view.patches.get(path), reverted)])
     )
   }))
 }

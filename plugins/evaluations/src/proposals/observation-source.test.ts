@@ -53,7 +53,12 @@ it('observes work without a pull request, such as in a folder, that a person mar
 it('keeps what nobody knows as unknown, and leaves experiments out', async () => {
   const price = { quality: 'reported' as const }
   fixture.commit('SHOP-1', { runId: 'run-unpriced', cost: unavailableCost })
-  fixture.commit('SHOP-2', { runId: 'run-euro', cost: { ...price, currency: 'EUR', micros: '5' } })
+  fixture.commit('SHOP-2', {
+    runId: 'run-euro',
+    cost: { ...price, currency: 'EUR', micros: '5' },
+    // Its clock was set back while it ran.
+    finishedAt: '2026-08-01T09:00:00.000Z'
+  })
   fixture.commit(
     'SHOP-3',
     { runId: 'run-working', status: 'running', finishedAt: null, cost: usd('9') },
@@ -67,7 +72,7 @@ it('keeps what nobody knows as unknown, and leaves experiments out', async () =>
   expect([...byRun.keys()].toSorted()).toEqual(['run-euro', 'run-unpriced', 'run-working'])
   const unknown = { cost: { micros: null, quality: 'unavailable' }, humanMs: null }
   expect(byRun.get('run-unpriced')).toMatchObject(unknown)
-  expect(byRun.get('run-euro')).toMatchObject(unknown)
+  expect(byRun.get('run-euro')).toMatchObject({ ...unknown, durationMs: null })
   expect(byRun.get('run-working')).toMatchObject({
     endedAt: null,
     durationMs: null,

@@ -4,6 +4,7 @@ import {
   armResultSchema,
   evaluationVerdictDigest,
   trialOriginSchema,
+  type ArmResult,
   type EvaluationVerdict
 } from '../evidence/evaluation-verdict'
 import {
@@ -17,6 +18,7 @@ import {
   taskCohortSchema,
   tokenSchema
 } from '../evidence/evidence-records'
+import { lacksEvidence } from '../experiments/experiment-verdict'
 
 const natureSchema = z.enum(['measured', 'simulated'])
 
@@ -160,6 +162,17 @@ export function frontierDigest(record: FrontierRecord): string {
   return canonicalDigest('cohort-frontier', record)
 }
 
+/** The verdict counts the independent cases once, for both arms and every metric. */
+const countedCases = ({ coverage }: EvaluationVerdict, result: ArmResult): ArmResult => ({
+  ...result,
+  measurements: Object.fromEntries(
+    Object.entries(result.measurements).map(([id, measurement]) => [
+      id,
+      { ...measurement, samples: coverage.units }
+    ])
+  )
+})
+
 /** Both arms, because the baseline is always shown next to its alternatives. */
 export function frontierEntriesFrom(
   verdict: EvaluationVerdict,
@@ -179,14 +192,15 @@ export function frontierEntriesFrom(
   return [
     {
       ...shared,
-      result: verdict.candidate,
+      result: countedCases(verdict, verdict.candidate),
       parentDigest: verdict.baseline.configurationDigest
     },
     {
       ...shared,
-      // a rejection is about the candidate alone
-      outcome: verdict.outcome === 'inconclusive' ? 'inconclusive' : 'eligible',
-      result: verdict.baseline,
+      // a rejection is about the candidate alone, and a few cases can be enough for it
+      outcome:
+        verdict.outcome === 'inconclusive' || lacksEvidence(verdict) ? 'inconclusive' : 'eligible',
+      result: countedCases(verdict, verdict.baseline),
       parentDigest: null
     }
   ]

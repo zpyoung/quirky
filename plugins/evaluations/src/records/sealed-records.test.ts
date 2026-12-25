@@ -92,7 +92,7 @@ it('does not open a state, request or reply that was moved to another row or col
 })
 
 it('records without a key only while every case is a public sample', async () => {
-  const records = openRecords(datasets.db, await EvaluatorVault.open(undefined))
+  const records = openRecords(datasets.db, await EvaluatorVault.open(undefined, false))
   records.putDocument(PROJECT, 'plan', DIGEST, { trials: 1 }, 1)
   datasets.admit(smallCase('sum', 'defect'))
   expect(() => records.putDocument(PROJECT, 'plan', OTHER_DIGEST, verdict, 1)).toThrow(

@@ -42,7 +42,7 @@ afterEach(async () => {
   await cleanupTemporaryDirectories(temporaryDirectories)
 })
 
-const sha256 = (content: string) => createHash('sha256').update(content).digest('hex')
+const sha256 = (content: string | Buffer) => createHash('sha256').update(content).digest('hex')
 const MAP = {
   ...OWNERSHIP_FIXTURE_MAP,
   mechanisms: OWNERSHIP_FIXTURE_MAP.mechanisms.map((mechanism) => ({
@@ -72,6 +72,8 @@ type RunOptions = {
   provider?: OwnershipProvider
   /** The map file's content; false for none. */
   map?: unknown
+  /** Files there before the run starts, in place of the default ones. */
+  files?: Record<string, Buffer>
   tier?: 'express' | 'standard'
   requirements?: 'advisory' | 'enforced'
 }
@@ -118,7 +120,7 @@ async function ownershipHost(options: RunOptions) {
     mode === null
       ? rmSync(modePath, { force: true })
       : writeFileSync(modePath, JSON.stringify({ mode }))
-  const write = (path: string, content: string) => {
+  const write = (path: string, content: string | Buffer) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), content)
   }
@@ -133,6 +135,7 @@ async function ownershipHost(options: RunOptions) {
     if (options.map !== false) {
       write(DEFAULT_OWNERSHIP_MAP_PATH, JSON.stringify(options.map ?? MAP))
     }
+    Object.entries(options.files ?? {}).forEach(([path, content]) => write(path, content))
     if (target.kind === 'git') {
       await commitAll(root, 'ownership map')
     }
@@ -513,6 +516,39 @@ describe('ownership review of a running objective', () => {
     expect(landed(run)).toBe(1)
     expect(run.host.objectiveStore.ownership.decisions(run.watcherId)).toEqual([])
   })
+
+  it.each([
+    ['baseline_unread', []],
+    ['malformed_query', ['owner-unavailable']]
+  ])('lets the map answer when the owner is unavailable (%s)', async (reason, asked) => {
+    const provider = async () => ({ version: 1, status: 'unavailable', reason })
+    const run = await ownershipHost({ mode: 'advisory', plan: CONSUMER, provider })
+    await run.run()
+
+    expect(history(run).map(({ source }) => source)).toContain('map')
+    expect(codes(run)).toEqual(asked)
+  })
+
+  it.each(['folder', 'git'] as const)(
+    'compares a writer with the map by its stored bytes, whatever its encoding (%s)',
+    async (workspace) => {
+      const latin1 = Buffer.from('// caf\u00e9\n', 'latin1')
+      const map = structuredClone(MAP)
+      for (const module of map.mechanisms.flatMap(({ authority }) => authority.modules)) {
+        module.digest = module.path === RUN_STORE ? sha256(latin1) : module.digest
+      }
+      const run = await ownershipHost({
+        mode: 'advisory',
+        plan: CONSUMER,
+        map,
+        files: { [RUN_STORE]: latin1 },
+        workspace
+      })
+      await run.run()
+
+      expect(codes(run)).toEqual([])
+    }
+  )
 
   it('never waits for a missing owner or mapping while advisory', async () => {
     const run = await ownershipHost({
