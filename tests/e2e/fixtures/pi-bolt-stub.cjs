@@ -8,13 +8,15 @@
 // FILE_WORK change files in the working directory, as do "edit on your own" in a run of its own.
 // Like a Pi extension, it also reports statuses: a todo count, and during a slow run a long colored
 // one. Every prompt it receives is kept in stand-in-prompts.jsonl. "show the report" calls the
-// `present` tool of the extension it was started with.
+// `present` tool of the extension it was started with, and "show the coding <name>" calls it with
+// that report of the shared coding fixtures.
 
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 const { runPiExtension } = require('./pi-extension-runner.cjs')
+const CODING_REPORTS = require('../../../src/shared/harness-bridge/report-templates/coding-report-fixtures.json')
 
 const VERSION = process.env.PI_BOLT_STAND_IN_VERSION || '1.5.0'
 const PLATFORM = process.env.PI_BOLT_STAND_IN_PLATFORM || 'darwin-arm64'
@@ -41,6 +43,12 @@ const writing = (file, content) => ({ name: 'write', args: { path: file, content
 const running = (command) => ({ name: 'bash', args: { command } })
 
 const FILE_WORK = {
+  ...Object.fromEntries(
+    Object.entries(CODING_REPORTS).map(([name, args]) => [
+      `show the coding ${name}`,
+      { reply: `The coding ${name} is above.`, calls: [{ name: 'present', args }] }
+    ])
+  ),
   'make a small change': {
     reply: 'Made a small change.',
     calls: [bump('src/retry.ts', 'retry', 3), bump('src/retry.test.ts', 'expected', 3)]
