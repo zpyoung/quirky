@@ -39,6 +39,8 @@ vi.mock('@/store/plugin-panels', () => ({
   ) => selector({ setPanelHealth: setPanelHealthMock, fetchStatus: panelCatalogState.fetchStatus })
 }))
 
+vi.mock('@/lib/plugin-capture-offer', () => ({ panelCaptures: () => undefined }))
+
 vi.mock('./plugin-panel-watchdog', async (importOriginal) => {
   const actual = await importOriginal<typeof PanelWatchdogModule>()
   return {

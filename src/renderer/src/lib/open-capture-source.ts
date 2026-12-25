@@ -1,8 +1,5 @@
 import { toast } from 'sonner'
-import {
-  readChatReadingPosition,
-  saveChatReadingPosition
-} from '@/components/native-chat/native-chat-reading-position-store'
+import { saveChatReadingPosition } from '@/components/native-chat/native-chat-reading-position-store'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
@@ -28,32 +25,28 @@ function openChat({
     sessionId,
     target: LOCAL_TARGET
   })
+  if (!tab) {
+    return false
+  }
   const message = () =>
     part.kind === 'message'
       ? document.querySelector(`[data-chat-reply-item="${CSS.escape(part.id)}"]`)
       : null
-  const before = readChatReadingPosition(sessionId)
-  const position = { atBottom: false, anchorItemId: part.id, offsetPx: 0 } as const
   if (part.kind === 'message' && !message()) {
     // A chat that isn't on screen yet scrolls to its saved place when it opens.
-    saveChatReadingPosition(sessionId, position)
+    saveChatReadingPosition(sessionId, { atBottom: false, anchorItemId: part.id, offsetPx: 0 })
   }
   const opened =
-    tab !== null &&
     activateAndRevealWorkspace(worktreeId, {
       executionHostId: LOCAL_EXECUTION_HOST_ID,
       providesInitialSurface: true
     }) !== false &&
     activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id, target: LOCAL_TARGET })
-  if (!opened) {
-    saveChatReadingPosition(sessionId, before ?? { atBottom: true })
-    return false
-  }
   // The frame after the one that lays the tab out, where the chat keeps itself at the bottom.
   requestAnimationFrame(() =>
     requestAnimationFrame(() => message()?.scrollIntoView({ block: 'start' }))
   )
-  return true
+  return opened
 }
 
 function openRecord({
