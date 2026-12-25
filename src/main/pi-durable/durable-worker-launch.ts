@@ -1,13 +1,12 @@
 import { runProcess } from '@quirky/process-host'
+import type { z } from 'zod'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
-import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-session-failure'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import {
   BUN_STANDALONE_INTERPRETER_ARGS,
   isBunCompiledExecutable
 } from '../../shared/bun-compiled-executable'
-import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { BUN_INTERPRETER_ENV } from '../daemon/daemon-child-environment'
 import { buildPluginWorkerEnv } from '../plugins/plugin-worker-env'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
@@ -16,6 +15,7 @@ import type {
   ComposedStructuredLaunch,
   StructuredAgentLaunchPartResolver
 } from '../runtime/structured-agent-launch-composition'
+import { piDurableRefusal, refuseOlderPiDurableWorker } from './durable-session-owner'
 import {
   isPiDurableSessionSaved,
   piDurableSessionStorage,
@@ -32,6 +32,8 @@ const RECEIPTS_OUTPUT_LIMIT = 16 * 1024 * 1024
 export type PiDurableProgram = {
   path: string
   args: readonly string[]
+  /** The release it reported just now; null when nothing read one. */
+  version: string | null
   start: DeclaredProgramStart
 }
 
@@ -88,16 +90,14 @@ export function piDurableLaunchPart(
     const saved = piDurableSavedConversation(previous)
     const storage = piDurableSessionStorage(home.path, sessionId, saved)
     if (saved && !isPiDurableSessionSaved(storage)) {
-      const message =
+      throw piDurableRefusal(
         'The saved session for this chat is missing, so it cannot go on. Its messages stay readable. Start a new chat to continue.'
-      throw withProviderDiagnostic(
-        new AgentSessionAcquisitionRefusal(message),
-        providerDiagnostic(message, 'person')
       )
     }
     const cwd = await basis.launchDirectory()
     const env = piDurableWorkerEnvironment(await basis.environment())
     const program = await profile.clearProgram({ env, cwd })
+    await refuseOlderPiDurableWorker(storage, program.version)
     return {
       launch: { program, storage, previous },
       env,
@@ -106,26 +106,37 @@ export function piDurableLaunchPart(
   }
 }
 
-export function piDurableProcessLaunch(launch: PiDurableResolvedLaunch): ProviderProcessLaunch {
+export function piDurableProcessLaunch(
+  launch: PiDurableResolvedLaunch,
+  owner: Record<string, string>
+): ProviderProcessLaunch {
   const { path, args } = launch.program
   const worker = piDurableWorkerCommand(path, [...args, 'session', launch.storage.directory])
   return {
     command: worker.program,
     args: worker.args,
     cwd: launch.cwd,
-    env: launch.env,
+    env: { ...launch.env, ...owner },
     envToDelete: launch.envToDelete
   }
 }
+
+export type PiDurableReceipts = Pick<
+  z.infer<typeof piDurableReceiptsSchema>,
+  'receipts' | 'position'
+>
 
 /** Every message the saved session holds, by the request id it was sent under. The worker reads
  *  them under its own lock and resumes nothing. */
 export async function readPiDurableReceipts(
   profile: PiDurableAgentProfile,
-  { directory }: PiDurableSessionStorage
-): Promise<{ requestId: string; submission: string }[]> {
-  const env = piDurableWorkerEnvironment()
-  const { path, args, start } = await profile.clearProgram({ env, cwd: directory })
+  storage: PiDurableSessionStorage,
+  owner: Record<string, string>
+): Promise<PiDurableReceipts> {
+  const { directory } = storage
+  const env = { ...piDurableWorkerEnvironment(), ...owner }
+  const { path, args, version, start } = await profile.clearProgram({ env, cwd: directory })
+  await refuseOlderPiDurableWorker(storage, version)
   const result = await start(path, () =>
     runProcess({
       ...piDurableWorkerCommand(path, [...args, 'receipts', directory]),
@@ -139,5 +150,5 @@ export async function readPiDurableReceipts(
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error(`${profile.displayName} could not read its saved session`)
   }
-  return piDurableReceiptsSchema.parse(JSON.parse(result.stdout)).receipts
+  return piDurableReceiptsSchema.parse(JSON.parse(result.stdout))
 }

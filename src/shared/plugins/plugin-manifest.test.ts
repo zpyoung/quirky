@@ -403,6 +403,24 @@ it.each(['sessions.limits', 'sessions.isolated', 'sessions.readOnly', 'sessions.
   }
 )
 
+it('admits workspaces.discard only beside workspaces', () => {
+  const discard = (requires: Record<string, unknown>, capabilities: unknown[]) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { projects: 1, invocation: 1, 'workspaces.discard': 1, ...requires },
+        capabilities: [{ kind: 'projects:read' }, ...capabilities]
+      })
+    )
+
+  expect(discard({ workspaces: 1 }, [{ kind: 'workspaces:manage' }])).toMatchObject({ ok: true })
+  expect(discard({}, [])).toEqual({
+    ok: false,
+    error: expect.stringContaining('workspaces.discard@1 requires workspaces@1')
+  })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(

@@ -63,7 +63,10 @@ function fakeHost() {
     inspect: unused,
     readFile: unused,
     writeFile: unused,
-    copyFile: unused
+    copyFile: unused,
+    createBareWorktree: unused,
+    discardPreview: unused,
+    discardWorktree: unused
   }
   const contracts = { sessions: 1, 'sessions.directory': 1, workspaces: 1 }
   return {

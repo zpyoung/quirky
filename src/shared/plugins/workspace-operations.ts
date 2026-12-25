@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { projectScope } from './project-catalog'
 
-const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
-const handle = z.string().min(1).max(256)
+export const workspaceOperationId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export const workspaceHandle = z.string().min(1).max(256)
 const branchName = z
   .string()
   .min(1)
@@ -33,19 +33,19 @@ const seedFile = z.strictObject({
 })
 
 export const workspaceCreateWorktreeParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
-  repoId: handle,
+  repoId: workspaceHandle,
   branch: branchName,
   baseRef: z.string().min(1).max(256).optional(),
-  hostId: handle.optional()
+  hostId: workspaceHandle.optional()
 })
 
 export const workspaceCreateWorktreeResult = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('created'),
-    workspaceId: handle,
-    hostId: handle,
+    workspaceId: workspaceHandle,
+    hostId: workspaceHandle,
     branch: branchName,
     path: z.string().min(1).max(4096)
   }),
@@ -63,10 +63,10 @@ export const workspaceCreateWorktreeResult = z.discriminatedUnion('status', [
 ])
 
 export const workspaceRemoveWorktreeParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
-  workspaceId: handle,
-  hostId: handle.optional(),
+  workspaceId: workspaceHandle,
+  hostId: workspaceHandle.optional(),
   expectedHeadOid: z
     .string()
     .regex(/^[a-f0-9]{40}$/)
@@ -91,7 +91,7 @@ export const workspaceRemoveWorktreeResult = z.discriminatedUnion('status', [
 ])
 
 export const workspaceCreateFolderParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
   name: z
     .string()
@@ -104,8 +104,8 @@ export const workspaceCreateFolderParams = z.strictObject({
 export const workspaceCreateFolderResult = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('created'),
-    workspaceId: handle,
-    hostId: handle,
+    workspaceId: workspaceHandle,
+    hostId: workspaceHandle,
     path: z.string().min(1).max(4096),
     createdFiles: z.array(safeRelativeFilePath)
   }),
@@ -117,9 +117,9 @@ export const workspaceCreateFolderResult = z.discriminatedUnion('status', [
 ])
 
 export const workspaceDeleteFolderParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
-  workspaceId: handle
+  workspaceId: workspaceHandle
 })
 
 export const workspaceDeleteFolderResult = z.discriminatedUnion('status', [
@@ -133,8 +133,8 @@ export const workspaceDeleteFolderResult = z.discriminatedUnion('status', [
 
 export const workspaceInspectParams = z.strictObject({
   projectKey: projectScope,
-  workspaceId: handle,
-  hostId: handle.optional()
+  workspaceId: workspaceHandle,
+  hostId: workspaceHandle.optional()
 })
 
 export const workspaceInspectResult = z.strictObject({
@@ -152,7 +152,7 @@ export const workspaceInspectResult = z.strictObject({
 
 export const workspaceReadFileParams = z.strictObject({
   projectKey: projectScope,
-  workspaceId: handle,
+  workspaceId: workspaceHandle,
   relativePath: safeRelativeFilePath
 })
 
@@ -166,9 +166,9 @@ export const workspaceReadFileResult = z.discriminatedUnion('found', [
 ])
 
 export const workspaceWriteFileParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
-  workspaceId: handle,
+  workspaceId: workspaceHandle,
   relativePath: safeRelativeFilePath,
   content: z.string().max(1_048_576),
   expectedSha256: z
@@ -193,11 +193,11 @@ export const workspaceWriteFileResult = z.discriminatedUnion('status', [
 ])
 
 export const workspaceCopyFileParams = z.strictObject({
-  operationId: token,
+  operationId: workspaceOperationId,
   projectKey: projectScope,
-  fromWorkspaceId: handle,
+  fromWorkspaceId: workspaceHandle,
   fromRelativePath: safeRelativeFilePath,
-  toWorkspaceId: handle,
+  toWorkspaceId: workspaceHandle,
   toRelativePath: safeRelativeFilePath
 })
 

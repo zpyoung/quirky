@@ -89,7 +89,10 @@ async function fixture() {
     removeWorktree: vi.fn(),
     readFile: vi.fn(),
     writeFile: vi.fn(),
-    copyFile: vi.fn()
+    copyFile: vi.fn(),
+    createBareWorktree: vi.fn(),
+    discardPreview: vi.fn(),
+    discardWorktree: vi.fn()
   }
   const ports = { sessions, workspaces }
   const coordination = new WorkstreamCoordination(db, ports)

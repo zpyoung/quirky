@@ -16,6 +16,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-edit-versions-approval",
+      "sourceSha": "bd5fed153d5abb8f15f3f27cadb95e15523e5da9",
+      "runId": 51804453872,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-agent-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1554,6 +1561,13 @@
         "tests/e2e/system-explorer-comparison.spec.ts",
         "tests/e2e/turn-behavior-review.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "consult-estimated-cost",
+      "sourceSha": "332afa4435e308ed949cbae1d557795eb7871b21",
+      "runId": 51796506211,
+      "specs": ["tests/e2e/consult-issue-export.spec.ts", "tests/e2e/native-chat-reply.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]

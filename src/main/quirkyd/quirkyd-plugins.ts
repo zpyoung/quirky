@@ -1,5 +1,7 @@
 import { join } from 'node:path'
 import type { Store } from '../persistence'
+import { openChatsWithSavedWork } from '../pi-durable/durable-saved-work-startup'
+import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import { bindPluginOwner, pluginOwnerOptions } from '../plugins/plugin-owner'
@@ -44,6 +46,10 @@ export function startQuirkydPlugins(
   }
   bindPluginOwner(store, plugins, bootstrap)
   installPluginAgentHost(plugins)
+  const stopLookingForSavedWork = openChatsWithSavedWork({
+    stateDirectory: getProfileUserDataPath(),
+    openChatHost: () => runtime.prepareStructuredAgentSessionStartupRestoration()
+  })
   const report = () => console.warn('[plugins] Could not initialize headless plugin services')
   void plugins.initialize().catch(report)
   void bootstrap()
@@ -65,6 +71,7 @@ export function startQuirkydPlugins(
   })
   return async () => {
     unsubscribe()
+    stopLookingForSavedWork()
     await bootstrapping
     setPluginServiceForRpc(null)
     plugins.setRuntimeDelegate(null)

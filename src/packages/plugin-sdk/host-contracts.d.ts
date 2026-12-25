@@ -1,19 +1,6 @@
 import type { ChildTasksView, SessionChildEvent, SessionChildOutcome } from './child-tasks.js'
 import type { SessionChatsContext } from './session-chats.js'
 
-export type WorkspaceInspectResult = {
-  exists: boolean
-  kind: 'git' | 'folder' | 'missing'
-  reachable: boolean
-  branch: string | null
-  headOid: string | null
-  dirty: boolean | null
-  dirtyPaths: string[]
-  unpushedCommits: number | null
-  merged: boolean | null
-  activeSessions: number
-}
-
 export type ExecutionLeaseSnapshot = {
   leaseId: string
   projectKey: string
@@ -332,78 +319,6 @@ export type LanguageNavigationContext = {
     closed: boolean
     usage: { answers: number; staleAnswers: number; cancelledQueries: number } | null
   }>
-}
-
-export type WorkspacesContext = {
-  createWorktree(input: {
-    operationId: string
-    projectKey: string
-    repoId: string
-    branch: string
-    baseRef?: string
-    hostId?: string
-  }): Promise<
-    | { status: 'created'; workspaceId: string; hostId: string; branch: string; path: string }
-    | { status: 'refused'; code: string; reason: string }
-  >
-  removeWorktree(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-    hostId?: string
-    expectedHeadOid?: string
-  }): Promise<{ status: 'removed' } | { status: 'refused'; code: string; reason: string }>
-  createFolder(input: {
-    operationId: string
-    projectKey: string
-    name: string
-    seedFiles?: { relativePath: string; content: string }[]
-  }): Promise<
-    | {
-        status: 'created'
-        workspaceId: string
-        hostId: string
-        path: string
-        createdFiles: string[]
-      }
-    | { status: 'refused'; code: string; reason: string }
-  >
-  deleteFolder(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-  }): Promise<{ status: 'deleted' } | { status: 'refused'; code: string; reason: string }>
-  inspect(input: {
-    projectKey: string
-    workspaceId: string
-    hostId?: string
-  }): Promise<WorkspaceInspectResult>
-  readFile(input: {
-    projectKey: string
-    workspaceId: string
-    relativePath: string
-  }): Promise<{ found: true; content: string; sha256: string } | { found: false }>
-  writeFile(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-    relativePath: string
-    content: string
-    expectedSha256?: string | null
-  }): Promise<
-    { status: 'written'; sha256: string } | { status: 'conflict'; currentSha256: string | null }
-  >
-  copyFile(input: {
-    operationId: string
-    projectKey: string
-    fromWorkspaceId: string
-    fromRelativePath: string
-    toWorkspaceId: string
-    toRelativePath: string
-  }): Promise<
-    | { status: 'copied'; bytes: number; sha256: string }
-    | { status: 'refused'; code: string; reason: string }
-  >
 }
 
 export type SessionsContext = SessionChatsContext & {

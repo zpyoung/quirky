@@ -228,7 +228,10 @@ describe('admitted plugin host calls', () => {
           inspect: vi.fn(),
           readFile: vi.fn(),
           writeFile: vi.fn(),
-          copyFile: vi.fn()
+          copyFile: vi.fn(),
+          createBareWorktree: vi.fn(),
+          discardPreview: vi.fn(),
+          discardWorktree: vi.fn()
         },
         sessions: {
           launch: (params) => {

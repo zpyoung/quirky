@@ -2,6 +2,7 @@ import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { purgeStructuredClaudeTranscripts } from '../ai-vault/structured-claude-transcript-purge'
 import { deleteAntigravityConversationSlot } from '../antigravity/antigravity-session-process'
+import { deletePiDurableChatFolder, piDurableHome } from '../pi-durable/durable-session-storage'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { getAvatarHold } from '../avatar/avatar-hold'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -40,6 +41,7 @@ export async function purgeBotChannelSession(
     ) {
       await deleteAntigravityConversationSlot(getProfileUserDataPath(), sessionId)
     }
+    await deletePiDurableChatFolder(piDurableHome(getProfileUserDataPath()), sessionId)
   })
 }
 

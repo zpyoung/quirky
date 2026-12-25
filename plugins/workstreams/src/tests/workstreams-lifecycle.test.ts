@@ -94,7 +94,10 @@ function createFakeHostPorts() {
       }
       files.set(`${input.toWorkspaceId}::${input.toRelativePath}`, content)
       return { status: 'copied', bytes: content.length, sha256: '3'.repeat(64) }
-    }
+    },
+    createBareWorktree: vi.fn(),
+    discardPreview: vi.fn(),
+    discardWorktree: vi.fn()
   }
   return { files, workspaces }
 }
