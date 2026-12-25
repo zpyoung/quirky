@@ -420,12 +420,37 @@ test('the packed plugin keeps entries and collections per scope across a restart
   assert.equal((await call('resources.unlink', scopes[1], checksGone)).ok, true)
   const copy = { id: frozen.copy.id }
   assert.equal((await call('inputs.read', scopes[1], copy)).value.text, 'Run the checks')
+  const { revision, digest } = frozen.copy
+  const nightly = { kind: 'loop', placeId: 'loop-release', name: 'Nightly checks' }
+  const openCopy = async (projectKey) =>
+    (
+      await invoke('provide.inputs.open', context(projectKey), {
+        ...copy,
+        revision,
+        digest,
+        use: nightly
+      })
+    ).value
+  const handed = await openCopy(scopes[1])
+  assert.deepEqual([handed.status, handed.text], ['ok', 'Run the checks'])
+  assert.deepEqual(await openCopy(scopes[0]), { status: 'missing' })
+  const { value: offered } = await invoke('provide.inputs.list', context(scopes[1]), {})
+  assert.deepEqual(
+    offered.items.map(({ id, origin }) => [id, origin.kind]),
+    [[copy.id, 'snippet']]
+  )
   assert.equal((await call('inputs.read', scopes[0], copy)).code, 'not_found')
   assert.equal((await call('inputs.delete', scopes[1], copy)).value.status, 'deleted')
+  assert.deepEqual(await openCopy(scopes[1]), { status: 'deleted' })
   const { value: copies } = await call('inputs.list', scopes[1])
   assert.deepEqual(
-    copies.items.map(({ id, state, hasResource }) => [id, state, hasResource]),
-    [[copy.id, 'deleted', false]]
+    copies.items.map(({ id, state, hasResource, usedBy }) => [
+      id,
+      state,
+      hasResource,
+      usedBy.loops
+    ]),
+    [[copy.id, 'deleted', false, 1]]
   )
   assert.equal((await call('inputs.read', scopes[1], copy)).value.text, null)
 

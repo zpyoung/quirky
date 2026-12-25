@@ -115,7 +115,7 @@ export function requireConfirmedUses(
   return placements
 }
 
-function refusalOf(error: unknown): CommandResult {
+export function refusalOf(error: unknown): CommandResult {
   if (error instanceof ReferenceRefusal) {
     return { ok: false, code: error.code, message: error.message }
   }
@@ -211,7 +211,7 @@ export function readCommand<T extends ReadRequest>(
 }
 
 /** The first read after a change also indexes it, which needs the write lock. */
-const readIndexed = <V>(db: DatabaseSync, index: SearchIndex, read: () => V): V =>
+export const readIndexed = <V>(db: DatabaseSync, index: SearchIndex, read: () => V): V =>
   index.isComplete()
     ? inTransaction(db, read, 'DEFERRED')
     : inTransaction(db, () => {
@@ -312,7 +312,7 @@ export const steppedCommand = <T extends ReadRequest>(
   command(schema, access, { prepare: work, run: ({ prepared }) => prepared, finish: asIs })
 
 /** Runs `apply` once for each operation and answers a retry from what is there now. */
-function performOnce<T extends { operationId: string }>(
+export function performOnce<T extends { operationId: string }>(
   { db, receipts }: { db: DatabaseSync; receipts: OperationReceipts },
   name: string,
   input: T,
@@ -380,74 +380,6 @@ export const hostRead =
       return refusalOf(error)
     }
   }
-
-type ProvidedCall<T> = Stores & {
-  input: T
-  projectKey: string
-  /** The plugin that asked. It only ever speaks for its own records. */
-  consumer: string
-  index: SearchIndex
-}
-type Provided<T> = { name: string; version: number; schema: z.ZodType<T> }
-
-/** Answers another plugin about the one project its caller is in. */
-function providedCommand<T>(
-  { name, version, schema }: Provided<T>,
-  run: (call: ProvidedCall<T>, db: DatabaseSync, receipts: OperationReceipts) => object
-): Command {
-  return async (context, raw, checkGeneration) => {
-    const caller = context.invocation
-    const [projectKey, ...others] = caller?.projectKeys ?? []
-    if (caller?.kind !== 'plugin' || !caller.authority || !projectKey || others.length > 0) {
-      throw new Error('scope_denied')
-    }
-    const { subject: consumer, authority } = caller
-    if (!(await context.requests.verify({ consumer, projectKey, name, version, authority }))) {
-      throw new Error('scope_denied')
-    }
-    const parsed = schema.safeParse(raw)
-    try {
-      if (!parsed.success) {
-        throw new ReferenceRefusal('invalid_argument')
-      }
-      const value = await openedStore(
-        context,
-        checkGeneration,
-        requireApproved(projectKey),
-        (db) => {
-          const { receipts, ...stores } = storesOf(db, projectKey)
-          const index = new SearchIndex(db, [projectKey])
-          const call = { ...stores, input: parsed.data, projectKey, consumer, index }
-          return run(call, db, receipts)
-        }
-      )
-      return { ok: true, value }
-    } catch (error) {
-      const refusal = refusalOf(error)
-      return refusal.ok ? refusal : { ok: false, code: refusal.code, message: refusal.message }
-    }
-  }
-}
-
-export const providedRead = <T>(
-  route: Provided<T>,
-  run: (call: ProvidedCall<T>) => object
-): Command => providedCommand(route, (call, db) => readIndexed(db, call.index, () => run(call)))
-
-export const providedWrite = <T extends { operationId: string }>(
-  route: Provided<T>,
-  apply: (call: ProvidedCall<T>) => Receipt,
-  describe: (call: ProvidedCall<T>, receipt: Receipt) => object
-): Command =>
-  providedCommand(route, (call, db, receipts) =>
-    performOnce(
-      { db, receipts },
-      `${call.consumer}/${route.name}`,
-      call.input,
-      () => apply(call),
-      (receipt) => describe(call, receipt)
-    )
-  )
 
 /**
  * `apply` runs once for each operation. `describe` also answers a retry, from what is there now.

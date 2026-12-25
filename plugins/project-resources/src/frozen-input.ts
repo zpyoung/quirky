@@ -8,7 +8,7 @@ export const MAX_COPY_CHARACTERS = 24_000
 export const MAX_COPY_BYTES = 40_000
 
 const count = z.int().nonnegative()
-const digest = z.string().regex(/^[a-f0-9]{64}$/)
+export const digest = z.string().regex(/^[a-f0-9]{64}$/)
 
 export const COPIED_KINDS = [
   'project-path',

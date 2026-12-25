@@ -314,6 +314,21 @@ good when the resource is kept to people or the project is taken back from this 
 nobody gets the text, and the next time the store is opened it is erased. Deleting a copy erases it at once.
 The digests stay in both cases.
 
+Loops and Pipelines name a copy by its ID, revision and digest, and ask for it through two requests. The app
+asks as the owner's desktop, for one project. A plugin needs to be a named consumer that the host confirms.
+Anyone else gets `scope_denied`, and so do agents and paired devices.
+
+| Request         | Input                                                    | Value                                                                                                 |
+| --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `inputs.open@1` | `id`, `revision`, `digest`, `use: {kind, placeId, name}` | `{status: "ok", revision, digest, salt, label, text}`, or a `status` that says why not                |
+| `inputs.list@1` | `limit?` up to 25, `cursor?`                             | `{items, total, nextCursor}`: what can be opened now, with an `origin` that names no path, never text |
+
+The other states are `expired`, `deleted`, `withdrawn`, `mismatch` and `missing`. A copy of another project is
+`missing`. The digest is the SHA-256 of the salt, a NUL and the text, so the consumer can check what it got.
+
+`inputs.open` notes the loop or run as one that opened the copy, at most once an hour. That says who asked, not
+that an agent got the text. A copy with less than 60 days left is then kept for 90 more.
+
 A paired device sees the name, dates and state of a copy, and how many loops and runs opened it. It never gets
 the text, a digest, a revision or where the copy came from.
 

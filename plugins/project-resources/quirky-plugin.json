@@ -135,6 +135,18 @@
         "version": 1,
         "handler": "provide.loops.verifyDraft",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "inputs.open",
+        "version": 1,
+        "handler": "provide.inputs.open",
+        "consumers": ["quirky.host", "quirky.pipelines"]
+      },
+      {
+        "name": "inputs.list",
+        "version": 1,
+        "handler": "provide.inputs.list",
+        "consumers": ["quirky.host", "quirky.pipelines"]
       }
     ],
     "slots": [
