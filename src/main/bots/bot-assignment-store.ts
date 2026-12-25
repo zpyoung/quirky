@@ -242,6 +242,14 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
+  /** Open assignments whose item was canceled under them, parents before children. */
+  openWithCanceledItems(): BotAssignmentRow[] {
+    return this.many(
+      `SELECT a.* FROM bot_assignments AS a JOIN bot_items AS i ON i.id = a.item_id
+       WHERE a.state = 'open' AND i.status = 'canceled' ORDER BY a.depth`
+    )
+  }
+
   insert(row: BotAssignmentRow, at: number): void {
     this.database
       .connection()
