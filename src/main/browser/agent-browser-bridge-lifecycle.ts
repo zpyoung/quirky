@@ -13,6 +13,9 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const owningWorktreeId = browserPageId
       ? this.browserManager.getWorktreeIdForTab(browserPageId)
       : undefined
+    if (browserPageId) {
+      this.recordDisplacedRoutes(webContentsId, browserPageId, owningWorktreeId)
+    }
     let nextWorktreeActiveWebContentsId: number | null = null
     if (
       owningWorktreeId &&

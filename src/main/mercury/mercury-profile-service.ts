@@ -332,6 +332,13 @@ export class MercuryProfileService {
     return this.deps.unsettledWork(this.ref(slot)).catch(() => null)
   }
 
+  private async requireSettled(slot: MercuryProfileSlot): Promise<void> {
+    const unsettled = await this.unsettled(slot)
+    if (unsettled !== 0) {
+      throw new MercuryResetRefusedError(unsettled)
+    }
+  }
+
   resetPreview(slot: MercuryProfileSlot, unsettled: number | null): MercuryResetPreview {
     const { storeGeneration } = this.deps.registry.get(slot)
     return {
@@ -343,9 +350,10 @@ export class MercuryProfileService {
   }
 
   /**
-   * A fresh, empty store under a new generation. New starts are fenced first, then the old client;
-   * the open turns are counted again after that, and any unsettled or unreadable one refuses the
-   * reset with nothing changed, so that work stays recoverable on the old store. Only then are the
+   * A fresh, empty store under a new generation. New starts are fenced first; an unsettled or
+   * unreadable turn then refuses the reset before the old client closes, so the chat running it
+   * stays live. The open turns are counted again once that client is fenced, and refuse the reset
+   * the same way, so that work stays recoverable on the old store. Only then are the
    * routes revoked and the owner drained. The old store stays on disk, and no key, memory or grant
    * is carried into the new one.
    */
@@ -362,11 +370,9 @@ export class MercuryProfileService {
     this.resetting.add(oldKey)
     this.notify()
     try {
+      await this.requireSettled(slot)
       await this.deps.closeSessions(oldRef)
-      const unsettled = await this.unsettled(slot)
-      if (unsettled !== 0) {
-        throw new MercuryResetRefusedError(unsettled)
-      }
+      await this.requireSettled(slot)
       this.deps.relay.revokeProfile(oldKey)
       await this.deps.retireOwner(oldRef)
       this.deps.registry.advanceGeneration(slot, fromGeneration)

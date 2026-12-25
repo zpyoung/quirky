@@ -12,6 +12,12 @@ import {
   floorToMinute,
   startOfLocalDay
 } from './automation-cron-occurrence'
+import {
+  instantOfWallDate,
+  wallDateAt,
+  zoneClockFor,
+  type ZoneClock
+} from './automation-wall-clock'
 
 const MINUTE_MS = 60 * 1000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -19,17 +25,17 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 const CRON_SCAN_DAYS = 9 * 366
 const CRON_SCAN_MINUTES = CRON_SCAN_DAYS * 24 * 60
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
-function atLocalTime(dayMs: number, hour: number, minute: number): number {
-  const date = new Date(dayMs)
-  date.setHours(hour, minute, 0, 0)
-  return date.getTime()
+function atLocalTime(dayMs: number, hour: number, minute: number, zone?: ZoneClock): number {
+  const date = wallDateAt(dayMs, zone)
+  date.setUTCHours(hour, minute, 0, 0)
+  return instantOfWallDate(date, zone)
 }
 
-function dayMatches(rule: ParsedRrule, timestamp: number): boolean {
+function dayMatches(rule: ParsedRrule, timestamp: number, zone?: ZoneClock): boolean {
   if (rule.freq === 'DAILY') {
     return true
   }
-  const code = DAY_CODES[new Date(timestamp).getDay()]
+  const code = DAY_CODES[wallDateAt(timestamp, zone).getUTCDay()]
   return rule.byDay.includes(code)
 }
 
@@ -38,9 +44,10 @@ function scanDayCandidates(
   anchor: number,
   direction: 1 | -1,
   days: number,
-  timesOn: (day: number) => number[]
+  timesOn: (day: number) => number[],
+  zone?: ZoneClock
 ): number | null {
-  let day = startOfLocalDay(anchor)
+  let day = startOfLocalDay(anchor, zone)
   for (let i = 0; i < days; i += 1) {
     let nearest: number | null = null
     for (const candidate of timesOn(day)) {
@@ -52,39 +59,39 @@ function scanDayCandidates(
     if (nearest !== null) {
       return nearest
     }
-    day = addLocalDays(day, direction)
+    day = addLocalDays(day, direction, zone)
   }
   return null
 }
 
-function rruleTimesOn(rule: ParsedRrule, day: number): number[] {
-  const candidate = atLocalTime(day, rule.byHour, rule.byMinute)
-  return dayMatches(rule, candidate) ? [candidate] : []
+function rruleTimesOn(rule: ParsedRrule, day: number, zone?: ZoneClock): number[] {
+  const candidate = atLocalTime(day, rule.byHour, rule.byMinute, zone)
+  return dayMatches(rule, candidate, zone) ? [candidate] : []
 }
 
 // Why: a fixed time resolves as an RRULE time does (RFC 5545): a fall-back repeat fires once, on
 // its first pass, and a time spring-forward skips fires the gap's length later.
-function fixedCronTimesOn(rule: ParsedCron, day: number): number[] {
-  if (!cronDateMatches(rule, day)) {
+function fixedCronTimesOn(rule: ParsedCron, day: number, zone?: ZoneClock): number[] {
+  if (!cronDateMatches(rule, day, zone)) {
     return []
   }
   const times: number[] = []
   for (const hour of rule.hours) {
     for (const minute of rule.minutes) {
-      times.push(atLocalTime(day, hour, minute))
+      times.push(atLocalTime(day, hour, minute, zone))
     }
   }
   return times
 }
 
-function timesOnDay(rule: ParsedSchedule): (day: number) => number[] {
+function timesOnDay(rule: ParsedSchedule, zone?: ZoneClock): (day: number) => number[] {
   return rule.kind === 'cron'
-    ? (day) => fixedCronTimesOn(rule, day)
-    : (day) => rruleTimesOn(rule, day)
+    ? (day) => fixedCronTimesOn(rule, day, zone)
+    : (day) => rruleTimesOn(rule, day, zone)
 }
 
-function hourlyMatches(rule: ParsedRrule, timestamp: number): boolean {
-  return new Date(timestamp).getMinutes() === rule.byMinute
+function hourlyMatches(rule: ParsedRrule, timestamp: number, zone?: ZoneClock): boolean {
+  return wallDateAt(timestamp, zone).getUTCMinutes() === rule.byMinute
 }
 
 // Why: walk absolute minutes; recomposing local fields can't address the second pass of a fall-back hour.
@@ -163,23 +170,27 @@ export function buildAutomationCronSchedule(args: {
   return `${minute} ${hour} * * *`
 }
 
+/** `timeZone` is the schedule's saved zone; without a known one, times are the host's. */
 export function nextAutomationOccurrenceAfter(
   rrule: string,
   dtstart: number,
-  after: number
+  after: number,
+  timeZone?: string
 ): number {
   const rule = parseSchedule(rrule)
+  const zone = zoneClockFor(timeZone)
   if (rule.kind === 'cron' && !rule.fixedTime) {
-    return nextMatchingMinute(dtstart, after, (candidate) => cronMatches(rule, candidate))
+    return nextMatchingMinute(dtstart, after, (candidate) => cronMatches(rule, candidate, zone))
   }
   if (rule.kind === 'rrule' && rule.freq === 'HOURLY') {
-    return nextMatchingMinute(dtstart, after, (candidate) => hourlyMatches(rule, candidate))
+    return nextMatchingMinute(dtstart, after, (candidate) => hourlyMatches(rule, candidate, zone))
   }
   const candidate = scanDayCandidates(
     Math.max(dtstart - 1, after),
     1,
     CRON_SCAN_DAYS,
-    timesOnDay(rule)
+    timesOnDay(rule, zone),
+    zone
   )
   if (candidate === null) {
     throw new Error('Unable to compute next automation run.')
@@ -190,20 +201,38 @@ export function nextAutomationOccurrenceAfter(
 export function latestAutomationOccurrenceAtOrBefore(
   rrule: string,
   dtstart: number,
-  now: number
+  now: number,
+  timeZone?: string
 ): number | null {
   if (now < dtstart) {
     return null
   }
   const rule = parseSchedule(rrule)
+  const zone = zoneClockFor(timeZone)
   if (rule.kind === 'cron' && !rule.fixedTime) {
-    return latestMatchingMinute(dtstart, now, (candidate) => cronMatches(rule, candidate))
+    return latestMatchingMinute(dtstart, now, (candidate) => cronMatches(rule, candidate, zone))
   }
   if (rule.kind === 'rrule' && rule.freq === 'HOURLY') {
-    return latestMatchingMinute(dtstart, now, (candidate) => hourlyMatches(rule, candidate))
+    return latestMatchingMinute(dtstart, now, (candidate) => hourlyMatches(rule, candidate, zone))
   }
   // Back to dtstart and no further; the two spare days cover partial ends and short DST days.
   const days = Math.min(CRON_SCAN_DAYS, Math.ceil((now - dtstart) / DAY_MS) + 2)
-  const candidate = scanDayCandidates(now, -1, days, timesOnDay(rule))
+  const candidate = scanDayCandidates(now, -1, days, timesOnDay(rule, zone), zone)
   return candidate !== null && candidate >= dtstart ? candidate : null
+}
+
+/** Whether a saved next run misses its zone's schedule, as builds that ignored the zone saved it. */
+export function isNextRunOutsideZoneSchedule(
+  schedule: { rrule: string; dtstart: number; timezone: string },
+  nextRunAt: number
+): boolean {
+  const { rrule, dtstart, timezone } = schedule
+  if (!zoneClockFor(timezone)) {
+    return false
+  }
+  try {
+    return latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone) !== nextRunAt
+  } catch {
+    return false
+  }
 }

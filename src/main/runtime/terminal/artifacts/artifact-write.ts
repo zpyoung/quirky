@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { chmod, constants, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -21,7 +22,8 @@ export async function writeTerminalArtifactFile(
   grantId: string,
   absolutePath: string,
   content: string,
-  clientId?: string
+  clientId?: string,
+  requireLosslessUtf8?: boolean
 ): Promise<{ ok: true }> {
   if (Buffer.byteLength(content, 'utf8') > MOBILE_FILE_READ_MAX_BYTES) {
     throw new Error('file_too_large')
@@ -53,7 +55,7 @@ export async function writeTerminalArtifactFile(
         assertTerminalFileGrantFresh(grant, fileStats)
         const buffer = await readFileHandleBufferBounded(handle, MOBILE_FILE_READ_MAX_BYTES + 1)
         assertTerminalArtifactContentUnchanged(grant, buffer)
-        if (isBinaryBuffer(buffer)) {
+        if (isBinaryBuffer(buffer) || (requireLosslessUtf8 && !isUtf8(buffer))) {
           throw new Error('binary_file')
         }
       } finally {
