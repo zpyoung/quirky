@@ -77,8 +77,9 @@ async function excerptOf(
       endLine: Math.min(endLine + CONTEXT_LINES, firstLine + MAX_LINES - 1)
     })
     if (read.status !== 'ok') {
-      const gone = read.status === 'unavailable' && read.reason === 'not_in_snapshot'
-      return { state: read.status === 'stale' ? 'changed' : gone ? 'missing' : 'offline' }
+      const reason = read.status === 'unavailable' ? read.reason : read.status
+      const changed = reason === 'stale' || reason === 'range_unavailable'
+      return { state: changed ? 'changed' : reason === 'not_in_snapshot' ? 'missing' : 'offline' }
     }
     if (read.citation.anchor.contentDigest !== contentDigest) {
       return { state: 'changed' }

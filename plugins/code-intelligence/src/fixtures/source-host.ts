@@ -167,7 +167,12 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
       if (text === undefined || digest(text) !== entry.contentDigest) {
         return { status: 'stale' }
       }
-      const bytes = Buffer.from(text)
+      const { startLine, endLine } = 'cursor' in range ? {} : range
+      const lines = text.split('\n').slice((startLine ?? 1) - 1, endLine)
+      if (lines.length === 0) {
+        return { status: 'unavailable', reason: 'range_unavailable' }
+      }
+      const bytes = Buffer.from(startLine === undefined ? text : lines.join('\n'))
       const from = 'cursor' in range ? Number(range.cursor) : 0
       let end = Math.min(bytes.length, from + pageBytes)
       // Never cut a character in half, as the real host promises.
