@@ -1,11 +1,18 @@
 import type { FlowNode, IndexedModule } from '../flow/indexed-modules'
-import { isWithin, regionsAround, tryStatementOf, type TryStatement } from '../flow/region-tree'
+import {
+  catcherOf,
+  isWithin,
+  regionsAround,
+  tryStatementOf,
+  type TryStatement
+} from '../flow/region-tree'
 import { BlockEndings, type Endings } from './block-endings'
 import type { FailureFrame, Recovery, StepReason } from './failure-contract'
 import type { ListedStep } from './listed-steps'
 import { isReturned, promiseUse } from './promise-use'
 import {
   StepLedger,
+  citedExits,
   type DecidedStep,
   type Decision,
   type FailureCite,
@@ -61,6 +68,8 @@ export class FailedCall {
   private readonly finalized = new Set<number>()
   private readonly recoveries: FoundRecovery[] = []
   private readonly unread: FailureCite[] = []
+  /** Handlers in a promise chain that failed again. */
+  private readonly passed: FailureCite[] = []
   private turn: LoopTurn | null = null
 
   constructor(
@@ -101,7 +110,7 @@ export class FailedCall {
 
   /** Follows a rejected promise through its chain and joins to whatever waits for it. */
   private settle(delivery: 'async' | 'unknown'): FrameOutcome {
-    const { calls } = this.module.facts
+    const { calls, regions } = this.module.facts
     let at = this.at
     let mode = delivery
     for (;;) {
@@ -111,7 +120,7 @@ export class FailedCall {
           return this.raise(at, 'awaited')
         case 'returned':
           // Only an error that is thrown at once reaches a `catch` around a `return` without `await`.
-          if (mode === 'unknown' && this.isCaught(calls[at]!.region)) {
+          if (mode === 'unknown' && catcherOf(regions, calls[at]!.region) !== null) {
             return this.lost('sync_or_async_unknown')
           }
           return this.leave(at)
@@ -170,6 +179,7 @@ export class FailedCall {
             if (ends.size > 1) {
               this.ledger.doubt ??= 'handler_outcome_varies'
             }
+            this.passed.push(...this.recoveries.at(-1)!.cites)
           }
           at = by
           break
@@ -187,7 +197,7 @@ export class FailedCall {
     let decision: Decision = {
       category: 'stopped',
       reason: 'waits_for_failed_step',
-      basis: [this.ledger.cite(this.at, 'failure')]
+      basis: [this.ledger.cite(this.at, 'failure'), ...this.passed]
     }
     let varies = false
     for (;;) {
@@ -198,7 +208,7 @@ export class FailedCall {
         decision
       )
       if (!statement) {
-        return this.escape(handling, varies)
+        return this.escape(handling)
       }
       const handler = statement.handler!
       const cite: FailureCite = {
@@ -288,7 +298,7 @@ export class FailedCall {
     this.ledger.place(rest, {
       category: 'affected',
       reason: ends.size > 1 ? 'handler_outcome_varies' : 'after_retries',
-      basis
+      basis: [...basis, ...this.asking(loop)]
     })
   }
 
@@ -297,8 +307,8 @@ export class FailedCall {
     const [certain, open] = this.ledger.byCondition(steps, from)
     this.ledger.assumed.add('handler_completes')
     this.ledger.place(certain, { category: 'recovered', reason: 'continues_after_fallback', basis })
-    this.ledger.place(open, { category: 'affected', reason: 'depends_on_branch', basis })
     this.ledger.assumed.delete('handler_completes')
+    this.ledger.place(open, { category: 'affected', reason: 'depends_on_branch', basis })
   }
 
   /** The rest of a function whose failed promise was turned into a value. */
@@ -308,11 +318,17 @@ export class FailedCall {
     let use = promiseUse(this.module, by)
     for (; use.way === 'chained'; use = promiseUse(this.module, by)) {
       by = use.by
-      this.ledger.callbacks(by, null, {
-        category: use.member === 'finally' ? 'independent' : 'recovered',
-        reason: use.member === 'finally' ? 'runs_in_finally' : 'continues_after_fallback',
-        basis
-      })
+      this.ledger.callbacks(
+        by,
+        null,
+        use.member === 'finally'
+          ? {
+              category: 'independent',
+              reason: 'runs_in_finally',
+              basis: [this.ledger.cite(by, 'finally')]
+            }
+          : { category: 'recovered', reason: 'continues_after_fallback', basis }
+      )
     }
     if (use.way === 'dropped') {
       return this.unnoticed(false)
@@ -328,7 +344,11 @@ export class FailedCall {
       later.filter(({ region }) => loop !== null && !isWithin(regions, region, loop))
     ]
     this.resumed(inside, sequence, basis)
-    this.ledger.place(outside, { category: 'affected', reason: 'after_retries', basis })
+    this.ledger.place(outside, {
+      category: 'affected',
+      reason: 'after_retries',
+      basis: [...basis, ...this.asking(loop)]
+    })
     return this.outcome(
       'awaited',
       this.ledger.doubt ? 'depends' : 'recovered',
@@ -349,13 +369,13 @@ export class FailedCall {
         })
   }
 
-  private escape(handling: FrameOutcome['handling'], varies: boolean): FrameOutcome {
+  private escape(handling: FrameOutcome['handling']): FrameOutcome {
     if (this.yields) {
       return this.lost('generator_consumer_unknown')
     }
     return this.outcome(
       handling,
-      varies ? 'depends' : 'leaves',
+      this.ledger.doubt ? 'depends' : 'leaves',
       this.node.symbol === null
         ? null
         : { delivery: this.asyncOr('sync'), certain: this.ledger.doubt === null }
@@ -446,9 +466,9 @@ export class FailedCall {
       this.recoveries.push({ kind: 'rejection_handler', ends, cites })
       return ends
     }
-    const endings = new BlockEndings(node.module.facts, symbol)
-    const ends = endings.of(null)
-    this.recoveries.push({ kind: 'rejection_handler', ends, cites })
+    const ends = new BlockEndings(node.module.facts, symbol).of(null)
+    const exits = citedExits(node.module, ends)
+    this.recoveries.push({ kind: 'rejection_handler', ends, cites: [...cites, ...exits] })
     const throws = ends.has('throws')
     this.ledger.callback(node, {
       category: throws ? 'affected' : 'recovered',
@@ -457,7 +477,7 @@ export class FailedCall {
         : ends.size === 1
           ? 'handler_rethrows'
           : 'handler_outcome_varies',
-      basis: cites
+      basis: [...cites, ...(throws ? exits : [])]
     })
     return ends
   }
@@ -512,13 +532,6 @@ export class FailedCall {
     })
   }
 
-  private isCaught(region: number | null): boolean {
-    const { regions } = this.module.facts
-    return [...regionsAround(regions, region)].some(
-      (at) => regions[at]!.kind === 'try' && tryStatementOf(regions, at)!.handler !== null
-    )
-  }
-
   /** Whether the caller gets an answer that a handler gave, or the code after it. */
   private givesValue(handler: number, resume: number): boolean {
     const { regions, exits } = this.module.facts
@@ -529,6 +542,15 @@ export class FailedCall {
         value !== undefined &&
         (sequence > resume || isWithin(regions, region, handler))
     )
+  }
+
+  /** What decides whether a loop takes another turn. */
+  private asking(loop: number | null): FailureCite[] {
+    const { regions, guards } = this.module.facts
+    const guard = loop === null ? null : regions[loop]!.guard
+    return guard === null
+      ? []
+      : [{ module: this.module, range: guards[guard]!.range, role: 'condition' }]
   }
 
   private loopAround(region: number | null): number | null {

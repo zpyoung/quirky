@@ -3,8 +3,8 @@ import type { NamedValues } from '../behavior/named-values'
 import { encloses } from '../behavior/source-ranges'
 import type { SourceRange } from '../extraction/module-facts'
 import type { FlowNode, IndexedModule } from '../flow/indexed-modules'
-import { excludeEachOther, isWithin, regionsAround } from '../flow/region-tree'
-import { BlockEndings, type Ending, type Endings } from './block-endings'
+import { catcherOf, excludeEachOther, isWithin, regionsAround } from '../flow/region-tree'
+import { BlockEndings, type Endings } from './block-endings'
 import type { CallNature } from './call-nature'
 import type { AffectedStep, Category, FailureCitation, StepReason } from './failure-contract'
 import { cancels, isListed, isTimer, type ListedStep } from './listed-steps'
@@ -29,7 +29,15 @@ export type DecidedStep = Decision & {
 
 export type Reading = { steps: FunctionSteps; values: NamedValues; nature: CallNature }
 
+const BRANCHES: ReadonlySet<string> = new Set(['true', 'false', 'case', 'default'])
 const DEFINITE: ReadonlySet<Category> = new Set(['stopped', 'unreachable', 'recovered'])
+
+/** The statements that end a block, for a reader to check. */
+export function citedExits(module: IndexedModule, ends: Endings): FailureCite[] {
+  return [...ends].flatMap(([ending, range]): FailureCite[] =>
+    range && ending !== 'continues' ? [{ module, range, role: 'exit' }] : []
+  )
+}
 
 /** The steps of one function around the call that fails, and what was decided about each. */
 export class StepLedger {
@@ -91,11 +99,13 @@ export class StepLedger {
     const basis = [this.cite(this.at, 'failure')]
     const listed = this.usable(before)
     this.assumed.add('not_cancelled_elsewhere')
-    this.place(listed.filter(running), {
-      category: 'independent',
-      reason: 'not_waited_for',
-      basis
-    })
+    for (const step of listed.filter(running)) {
+      this.place([step], {
+        category: 'independent',
+        reason: 'not_waited_for',
+        basis: [...basis, this.cite(step.at, 'step')]
+      })
+    }
     this.assumed.delete('not_cancelled_elsewhere')
     this.place(listed, { category: 'independent', reason: 'precedes_failure', basis })
   }
@@ -200,20 +210,43 @@ export class StepLedger {
           !this.handlers.has(at) &&
           !isWithin(regions, this.region, at)
       )
-      return !otherHandler && !excludeEachOther(regions, this.region, step.region)
+      return !otherHandler && !this.exclude(this.region, step.region) && !this.isLeftBehind(step)
     })
+  }
+
+  /** Whether no turn runs both of two regions. */
+  private exclude(left: number | null, right: number | null): boolean {
+    return (
+      excludeEachOther(this.module.facts.regions, left, right) ||
+      this.endings.areDifferentCases(left, right)
+    )
+  }
+
+  /** Whether a step is in an earlier branch that leaves the function, so no turn runs both. */
+  private isLeftBehind({ region, sequence }: Step): boolean {
+    const { regions } = this.module.facts
+    return [...regionsAround(regions, region)].some(
+      (at) =>
+        sequence < this.sequence &&
+        BRANCHES.has(regions[at]!.kind) &&
+        !isWithin(regions, this.region, at) &&
+        [...this.endings.of(at).keys()].every(
+          (ending) =>
+            ending === 'returns' || (ending === 'throws' && catcherOf(regions, at) === null)
+        )
+    )
   }
 
   /** Splits steps into those that run whatever the values are, and those a condition decides. */
   byCondition(steps: readonly ListedStep[], from: number): [ListedStep[], ListedStep[]] {
-    const { regions } = this.module.facts
     const runs = (step: ListedStep) =>
       this.extra(step).length === 0 &&
       !this.endings.exits.some(
-        ({ sequence, region }) =>
-          sequence > from &&
-          sequence < step.sequence &&
-          !excludeEachOther(regions, region, step.region)
+        (exit) =>
+          exit.sequence > from &&
+          exit.sequence < step.sequence &&
+          !this.exclude(exit.region, step.region) &&
+          this.endings.skips(exit, step.region)
       )
     return [steps.filter(runs), steps.filter((step) => !runs(step))]
   }
@@ -257,9 +290,7 @@ export class StepLedger {
   }
 
   exits(ends: Endings): FailureCite[] {
-    const cite = ([ending, range]: [Ending, SourceRange | null]): FailureCite[] =>
-      range && ending !== 'continues' ? [{ module: this.module, range, role: 'exit' }] : []
-    return [...ends].flatMap(cite)
+    return citedExits(this.module, ends)
   }
 
   cite(at: number, role: FailureCite['role']): FailureCite {

@@ -10,6 +10,9 @@ type Exit = { ends: Ending; region: number | null; sequence: number; range: Sour
 
 const JUMPS = { break: 'leaves_loop', continue: 'next_turn' } as const
 
+const CASES: ReadonlySet<string> = new Set(['case', 'default'])
+const LOOPS: ReadonlySet<string> = new Set(['loop'])
+
 function without(endings: Endings, ending: Ending): Map<Ending, SourceRange | null> {
   const rest = new Map(endings)
   rest.delete(ending)
@@ -112,6 +115,45 @@ export class BlockEndings {
       .map(({ ends }) => ends)
   }
 
+  /** Whether an exit keeps what comes after it in a region from running in this turn. */
+  skips({ ends, region }: Exit, later: number | null): boolean {
+    const { regions } = this.facts
+    const left =
+      ends === 'leaves_switch'
+        ? CASES
+        : ends === 'leaves_loop' || ends === 'next_turn'
+          ? LOOPS
+          : null
+    const around =
+      left && [...regionsAround(regions, region)].find((at) => left.has(regions[at]!.kind))
+    // What follows the statement that a jump leaves runs all the same.
+    return around === null || around === undefined || isWithin(regions, later, around)
+  }
+
+  /** Whether two regions are in different cases of one switch, and the first doesn't fall through. */
+  areDifferentCases(left: number | null, right: number | null): boolean {
+    const { regions } = this.facts
+    const casesAround = (region: number | null) =>
+      [...regionsAround(regions, region)].filter((at) => CASES.has(regions[at]!.kind))
+    const others = casesAround(right)
+    return casesAround(left).some((one) => {
+      const other = others.find((at) => this.switchOf(at) === this.switchOf(one))
+      return other !== undefined && other !== one && !this.of(Math.min(one, other)).has('continues')
+    })
+  }
+
+  /** The guard of the switch a case belongs to, which comes right before those of its cases. */
+  private switchOf(at: number): number | null {
+    const { regions, guards } = this.facts
+    const { guard, region, owner, kind } = regions[at]!
+    return kind === 'default' || guard === null
+      ? guard
+      : guards.findLastIndex(
+          (one, index) =>
+            index < guard && one.kind === 'switch' && one.region === region && one.owner === owner
+        )
+  }
+
   /** The same for regions that belong to one statement. */
   private statementOf(at: number): string {
     const { kind, guard } = this.facts.regions[at]!
@@ -122,7 +164,7 @@ export class BlockEndings {
         return `try ${tryStatementOf(this.facts.regions, at)?.tried ?? at}`
       case 'case':
       case 'default':
-        return 'switch'
+        return `switch ${this.switchOf(at)}`
       default:
         return `guard ${guard ?? `loop ${at}`}`
     }

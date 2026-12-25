@@ -131,7 +131,7 @@ async function answer(
   const policies = new RetryPolicies(modules, reading)
   const question = { generationId: record.id, fault, depth }
   const analysis = new FailureAnalysis(reach, reading, policies, budget, question)
-  const { sites, reason } = new FailureTargets(modules, parts, reach, nature, fault).of(target)
+  const { sites, reason } = new FailureTargets(modules, parts, reach, nature).of(target)
   await analysis.follow(sites.slice(0, MAX_FLOWS))
 
   const records = new FailureRecords(values)
@@ -150,7 +150,7 @@ async function answer(
   ]
   const steps = all.slice(0, limit)
   const omittedFrames = analysis.frames.length - kept + analysis.unfollowed
-  if (all.length > steps.length || omittedFrames > 0 || sites.length > MAX_FLOWS) {
+  if (all.length > steps.length || analysis.frames.length > kept || sites.length > MAX_FLOWS) {
     budget.limits.add('nodes')
   }
   const searched = [...budget.limits]

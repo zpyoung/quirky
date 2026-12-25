@@ -4,7 +4,7 @@ import { runningOwners } from '../flow/downstream-edges'
 import { siteAt } from '../flow/flow-edge'
 import { nodeKey, type FlowNode } from '../flow/indexed-modules'
 import type { CallEdge, CallSite, FlowReach } from './flow-reach'
-import { hasEffect, isListed, iterates, type ListedStep } from './listed-steps'
+import { hasEffect, isListed, runsCallbacks, type ListedStep } from './listed-steps'
 
 const MAX_DEPTH = 3
 const MAX_FUNCTIONS = 40
@@ -28,7 +28,7 @@ function runs({ kind, status, via, next, call }: CallEdge): boolean {
     !next.module.test &&
     (kind === 'call' ||
       (kind === 'may_dispatch' && via !== undefined) ||
-      (kind === 'callback' && via === undefined && iterates(call.module, call.at)))
+      (kind === 'callback' && via === undefined && runsCallbacks(call.module, call.at)))
   )
 }
 
@@ -91,7 +91,7 @@ export class NestedEffects {
         return []
       }
       const call = { module, at: step.at }
-      const carries = step.kind === 'call' && iterates(module, step.at)
+      const carries = step.kind === 'call' && runsCallbacks(module, step.at)
       return [
         ...(hasEffect(module, step) && !carries ? [{ node, step, ...around }] : []),
         ...(step.kind === 'call' ? this.below(call, around, seen) : [])

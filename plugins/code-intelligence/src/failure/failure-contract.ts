@@ -59,9 +59,9 @@ const citation = z.strictObject({
 })
 
 export const category = z.enum([
-  /** Can't start: it waits for the failed step and nothing in between takes the failure. */
+  /** Doesn't run in the attempt that fails: it waits for the step, and nothing takes the failure. */
   'stopped',
-  /** Can't start: what handles the failure returns, throws or jumps before it. */
+  /** Doesn't run in the attempt that fails: its handler returns, throws or jumps before it. */
   'unreachable',
   /** Runs as an explicit fallback, or after one. */
   'recovered',
@@ -105,6 +105,8 @@ export const stepNote = z.enum([
   'effect_before_failure',
   /** A retry runs it again. */
   'repeated',
+  /** A later attempt that succeeds still gets to it. */
+  'retry_can_reach_it',
   /** It repeats an effect and no argument looks like a key by which the target could notice. */
   'no_idempotency_evidence',
   /** Its name says that it undoes something. Nothing proves that it does. */
@@ -220,12 +222,14 @@ const flow = z.strictObject({
 const retry = z.strictObject({
   id: digestSchema,
   frame: digestSchema,
-  form: z.enum(['loop', 'timer', 'handler']),
+  /** `recursion`: a handler calls the function it is in. `handler`: it makes the same call again. */
+  form: z.enum(['loop', 'timer', 'handler', 'recursion']),
   /** What runs again. */
   repeats: z.string(),
   /** How many times. Says nothing about how long each pause is. */
   attempts: z.strictObject({
     state: z.enum(['capped', 'once', 'one_per_member', 'no_cap_found']),
+    /** The number the source compares with. Whether the first attempt counts is up to its counter. */
     value: z.number().optional(),
     label: z.string().optional()
   }),

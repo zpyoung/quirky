@@ -35,13 +35,14 @@ export function mayCompensate(name: string): boolean {
 export function undone<T extends { name: string }>(name: string, earlier: readonly T[]): T | null {
   const [verb = '', ...objects] = words(name)
   const verbs = UNDOES.get(verb)
-  return (
-    earlier.findLast((step) => {
-      const [first = '', ...others] = words(step.name)
-      const shares = objects.some((word) => word.length > 2 && others.includes(word))
-      return verbs
-        ? verbs.includes(first) && (shares || objects.length === 0 || others.length === 0)
-        : shares
-    }) ?? null
-  )
+  const known = earlier.map((step) => {
+    const [first = '', ...others] = words(step.name)
+    const fits = !verbs || verbs.includes(first)
+    const shares = objects.some((word) => word.length > 2 && others.includes(word))
+    // Without an object on one side there is only the verb to go by.
+    const bare = verbs !== null && (objects.length === 0 || others.length === 0)
+    return { step, close: fits && shares, loose: fits && bare }
+  })
+  const found = known.findLast(({ close }) => close) ?? known.findLast(({ loose }) => loose)
+  return found?.step ?? null
 }

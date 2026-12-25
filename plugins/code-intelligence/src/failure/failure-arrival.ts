@@ -1,8 +1,7 @@
 import type { Delivery, FrameOutcome } from './failed-call'
-import type { FaultKind } from './failure-contract'
-import { sentOver, type CallNature } from './call-nature'
+import { sentOver } from './call-nature'
 import type { CallEdge, CallSite } from './flow-reach'
-import { iterates } from './listed-steps'
+import { makesPromise, runsCallbacks } from './listed-steps'
 import { chainOf, promiseUse } from './promise-use'
 
 export type Arrival = {
@@ -14,22 +13,13 @@ export type Arrival = {
 
 type Leaves = NonNullable<FrameOutcome['leaves']>
 
-function makesPromise({ module, at }: CallSite): boolean {
-  const target = module.target(module.links.calls[at]!.target)
-  return (
-    module.facts.calls[at]!.kind === 'new' &&
-    target.to === 'global' &&
-    target.members.join('.') === 'Promise'
-  )
-}
-
 /** How the failure of a function handed to a call gets to the function that made the call. */
 function fromCallback(call: CallSite, { delivery, certain }: Leaves): Arrival {
   const { module, at } = call
-  if (chainOf(module, at) || makesPromise(call)) {
+  if (chainOf(module, at) || makesPromise(module, at)) {
     return { delivery: 'async', certain, unhandled: false }
   }
-  if (!iterates(module, at)) {
+  if (!runsCallbacks(module, at)) {
     return { delivery: 'callback', certain: false, unhandled: false }
   }
   if (delivery === 'sync') {
@@ -69,16 +59,4 @@ export function arrivalAt(edge: CallEdge, leaves: Leaves): Arrival | null {
     return value ? null : { delivery: 'one_way', certain, unhandled: true }
   }
   return { delivery: leaves.delivery, certain, unhandled: false }
-}
-
-/** How a call that fails itself shows it to the function around it. */
-export function arrivalOf(
-  { module, at }: CallSite,
-  fault: FaultKind,
-  nature: CallNature
-): Pick<Arrival, 'delivery'> {
-  const found = nature.of(module, at)
-  // Something that waits for an answer gives a promise, whatever it is called.
-  const waits = found === 'unknown' && (fault === 'timeout' || fault === 'lost_acknowledgement')
-  return { delivery: waits ? 'async' : found }
 }

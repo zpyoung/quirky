@@ -2,13 +2,14 @@ import type { FunctionSteps, Step } from '../behavior/function-steps'
 import type { AskedCondition, RetryPolicies, RetryPolicy } from '../behavior/retry-policy'
 import { encloses } from '../behavior/source-ranges'
 import { siteAt } from '../flow/flow-edge'
+import type { SourceRange } from '../extraction/module-facts'
 import type { FlowNode } from '../flow/indexed-modules'
 import { isWithin } from '../flow/region-tree'
 import { BlockEndings } from './block-endings'
 import type { FrameOutcome } from './failed-call'
 import type { FailureRetry, FailureUnknown } from './failure-contract'
 import type { FrameStep } from './frame-steps'
-import { isTimer } from './listed-steps'
+import { isTimer, makesPromise } from './listed-steps'
 import type { FailureCite } from './step-ledger'
 
 const WAITS = /^(?:sleep|delay|wait|pause|backoff)/i
@@ -16,7 +17,7 @@ const WAITS = /^(?:sleep|delay|wait|pause|backoff)/i
 export type FoundRetry = Pick<FailureRetry, 'form' | 'repeats' | 'attempts' | 'delay'> & {
   conditions: AskedCondition[]
   cites: FailureCite[]
-  /** Steps before the failure that run again with it. */
+  /** Whether another round comes by a step of the frame. */
   again: (step: FrameStep) => boolean
   unknowns: { reason: FailureUnknown['reason']; cite: FailureCite }[]
 }
@@ -36,6 +37,14 @@ function attemptsOf(limit: Limit | null): FailureRetry['attempts'] {
 
 function delayOf({ kind, ms }: RetryPolicy['delay']): FailureRetry['delay'] {
   return { state: kind, ...(ms === undefined ? {} : { ms }) }
+}
+
+/** What a reader has to know when nothing shows where a number comes from. */
+function unproven(
+  reason: 'limit_source_unproven' | 'delay_source_unproven',
+  found: { proven: boolean; cites: Limit['cites'] } | null
+): FoundRetry['unknowns'] {
+  return found && !found.proven ? [{ reason, cite: asCite(found.cites.at(-1)!) }] : []
 }
 
 /** Finds what runs the failed step again: a loop, a timer or its own handler. One round of each. */
@@ -66,13 +75,12 @@ export class RepeatedAttempts {
     const conditions = this.nextTurn(node, turn)
     const { each, counted } = guard === null ? {} : guards[guard]!
     const limit = each ? null : this.policies.limitOf(conditions)
-    const wait = this.wait(node, turn.loop)
+    const wait = this.wait(node, [range])
     const cite: FailureCite = {
       module,
       range: guard === null ? range : guards[guard]!.range,
       role: 'condition'
     }
-    const waited = wait && { module, range: wait.cites.at(-1)!.range, role: 'step' as const }
     return {
       form: 'loop',
       repeats: this.failedStep(failed)?.name ?? '',
@@ -83,12 +91,8 @@ export class RepeatedAttempts {
       again: ({ root }) => isWithin(regions, root.step.region, turn.loop),
       unknowns: [
         ...(each ? [{ reason: 'may_repeat_for_another_item' as const, cite }] : []),
-        ...(limit && !limit.proven && !counted
-          ? [{ reason: 'limit_source_unproven' as const, cite: asCite(limit.cites.at(-1)!) }]
-          : []),
-        ...(waited && !wait.proven
-          ? [{ reason: 'delay_source_unproven' as const, cite: waited }]
-          : [])
+        ...(counted ? [] : unproven('limit_source_unproven', limit)),
+        ...unproven('delay_source_unproven', wait)
       ]
     }
   }
@@ -114,25 +118,19 @@ export class RepeatedAttempts {
       .map((condition) => ({ module, condition }))
   }
 
-  /** How long a turn of a loop pauses, or null when nothing in it looks like a pause. */
-  private wait({ module }: FlowNode, loop: number): RetryPolicy['delay'] | null {
-    const { calls, regions } = module.facts
-    const { range } = regions[loop]!
+  /** How long the code in some ranges pauses, or null when nothing in it looks like a pause. */
+  private wait({ module }: FlowNode, ranges: readonly SourceRange[]): RetryPolicy['delay'] | null {
+    const { calls } = module.facts
     const at = calls.findIndex((call, index) => {
       const target = module.target(module.links.calls[index]!.target)
       const name = target.to === 'symbol' ? target.symbol : call.target.members.at(-1)
-      const queued = isTimer(module, { kind: 'call', at: index })
       // A timer that only ends a slow request is no pause. One that settles a promise is.
       const settles =
-        queued &&
-        calls.some(
-          ({ kind, target: made, range: around }) =>
-            kind === 'new' &&
-            made.to === 'global' &&
-            made.members[0] === 'Promise' &&
-            encloses(around, call.range)
-        )
-      return encloses(range, call.range) && (settles || WAITS.test(name ?? ''))
+        isTimer(module, { kind: 'call', at: index }) &&
+        calls.some((one, made) => makesPromise(module, made) && encloses(one.range, call.range))
+      return (
+        ranges.some((range) => encloses(range, call.range)) && (settles || WAITS.test(name ?? ''))
+      )
     })
     return at === -1 ? null : this.policies.delay({ module, symbol: calls[at]!.owner }, at)
   }
@@ -159,10 +157,8 @@ export class RepeatedAttempts {
           cites: [cite, ...(limit?.cites ?? []).map(asCite), ...delay.cites.map(asCite)],
           again: () => true,
           unknowns: [
-            ...(limit && !limit.proven
-              ? [{ reason: 'limit_source_unproven' as const, cite: asCite(limit.cites.at(-1)!) }]
-              : []),
-            ...(delay.proven ? [] : [{ reason: 'delay_source_unproven' as const, cite }]),
+            ...unproven('limit_source_unproven', limit),
+            ...unproven('delay_source_unproven', delay),
             ...(policy.byName ? [{ reason: 'dispatch_not_resolved' as const, cite }] : [])
           ]
         }
@@ -170,27 +166,54 @@ export class RepeatedAttempts {
     })
   }
 
+  /** A handler that makes the failed call again, or calls the function it is in. */
   private handlers(failed: Failed): FoundRetry[] {
+    const { node, outcome } = failed
     const first = this.failedStep(failed)
-    return failed.steps.flatMap(({ node, step, category, conditions }): FoundRetry[] =>
-      first &&
-      step.kind === 'call' &&
-      step.key === first.key &&
-      step.name === first.name &&
-      (category === 'recovered' || category === 'affected')
-        ? [
-            {
-              form: 'handler',
-              repeats: step.name,
-              attempts: { state: 'once' },
-              delay: { state: 'none_found' },
-              conditions,
-              cites: [{ module: node.module, range: step.range, role: 'step' }],
-              again: () => false,
-              unknowns: []
-            }
+    return failed.steps.flatMap((found): FoundRetry[] => {
+      const { node: around, step, root, category, conditions } = found
+      const runs = category === 'recovered' || category === 'affected'
+      if (!first || step.kind !== 'call' || !runs) {
+        return []
+      }
+      const recurses = this.leadsTo(around, step.at, node)
+      if (!recurses && (step.key !== first.key || step.name !== first.name)) {
+        return []
+      }
+      const handlers = outcome.recoveries.flatMap(({ kind, cites }) =>
+        kind === 'catch' ? cites.filter(({ role }) => role === 'handler') : []
+      )
+      const wait = this.wait(
+        root.node,
+        handlers.map(({ range }) => range).filter((range) => encloses(range, root.step.range))
+      )
+      const limit = recurses ? this.policies.limitOf(conditions) : null
+      const cite: FailureCite = { module: around.module, range: step.range, role: 'step' }
+      return [
+        {
+          form: recurses ? 'recursion' : 'handler',
+          repeats: step.name,
+          attempts: recurses ? attemptsOf(limit) : { state: 'once' },
+          delay: wait ? delayOf(wait) : { state: 'none_found' },
+          conditions,
+          cites: [cite, ...(limit?.cites ?? []).map(asCite), ...(wait?.cites ?? []).map(asCite)],
+          again: () => recurses,
+          unknowns: [
+            ...unproven('limit_source_unproven', limit),
+            ...unproven('delay_source_unproven', wait)
           ]
-        : []
+        }
+      ]
+    })
+  }
+
+  private leadsTo({ module }: FlowNode, at: number, goal: FlowNode): boolean {
+    const target = module.target(module.links.calls[at]!.target)
+    return (
+      target.to === 'symbol' &&
+      target.path === goal.module.path &&
+      goal.symbol !== null &&
+      goal.module.symbol(target.symbol) === goal.symbol
     )
   }
 }

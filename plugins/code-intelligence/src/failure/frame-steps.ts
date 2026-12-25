@@ -1,7 +1,7 @@
 import type { AskedCondition } from '../behavior/retry-policy'
 import type { FlowNode } from '../flow/indexed-modules'
 import type { FailureCitation, StepNote } from './failure-contract'
-import { cancels, hasEffect, iterates, type ListedStep } from './listed-steps'
+import { asksForWork, cancels, hasEffect, runsCallbacks, type ListedStep } from './listed-steps'
 import { mayCompensate, undone } from './compensating-names'
 import type { NestedEffects } from './nested-effects'
 import type { DecidedStep, FailureCite } from './step-ledger'
@@ -28,7 +28,7 @@ export function frameSteps(decided: readonly DecidedStep[], effects: NestedEffec
     const base = { ...one, root: { step, node }, notes: [] }
     const conditions = one.conditions.map((condition) => ({ module, condition }))
     const own: FrameStep[] =
-      step.kind === 'call' && iterates(module, step.at)
+      step.kind === 'call' && runsCallbacks(module, step.at)
         ? []
         : [{ ...base, through: [], conditions }]
     const nested = step.kind === 'call' ? effects.of({ module, at: step.at }) : []
@@ -88,16 +88,19 @@ export function annotated(
     const { module } = node
     const effect = hasEffect(module, step)
     const before = isEarlier(one) && category !== 'unknown'
-    const repeated = before && effect && isRepeated(one)
+    const again = isRepeated(one)
+    const repeated = before && effect && again
+    const waits = category === 'stopped' || category === 'unreachable'
     const key = step.kind === 'call' ? module.facts.calls[step.at]!.repeatKey : undefined
     const undoes = !before && runsAnyway(one) && mayCompensate(step.name)
     const original = undoes ? undone(step.name, earlier) : null
     const notes: StepNote[] = [
       ...(before && effect ? (['effect_before_failure'] as const) : []),
       ...(repeated ? (['repeated'] as const) : []),
-      ...(repeated && step.kind === 'call' && key === undefined
+      ...(repeated && key === undefined && asksForWork(module, step)
         ? (['no_idempotency_evidence'] as const)
         : []),
+      ...(waits && again ? (['retry_can_reach_it'] as const) : []),
       ...(undoes ? (['may_compensate'] as const) : []),
       ...(runsAnyway(one) && !before && cancels(module, step) ? (['cancels'] as const) : [])
     ]

@@ -15,16 +15,26 @@ const EVERYDAY_METHODS: ReadonlySet<string> = new Set(
   ).split(' ')
 )
 
+export function makesPromise(module: IndexedModule, at: number): boolean {
+  const target = module.target(module.links.calls[at]!.target)
+  return (
+    module.facts.calls[at]!.kind === 'new' &&
+    target.to === 'global' &&
+    target.members.join('.') === 'Promise'
+  )
+}
+
 function isEveryday(target: LinkTarget): boolean {
   return target.to === 'dynamic' && EVERYDAY_METHODS.has(target.members.at(-1) ?? '')
 }
 
-/** Whether a call runs a function for each of several values, such as `items.forEach(save)`. */
-export function iterates(module: IndexedModule, at: number): boolean {
+/** Whether a call that says nothing itself runs functions at once, such as `items.forEach(save)`. */
+export function runsCallbacks(module: IndexedModule, at: number): boolean {
   const { target, passes } = module.links.calls[at]!
   return (
-    isEveryday(module.target(target)) &&
-    passes.length + module.facts.calls[at]!.callbacks.length > 0
+    makesPromise(module, at) ||
+    (isEveryday(module.target(target)) &&
+      passes.length + module.facts.calls[at]!.callbacks.length > 0)
   )
 }
 
@@ -50,18 +60,34 @@ export function isListed(module: IndexedModule, step: Step): step is ListedStep 
     return false
   }
   if (target.to === 'dynamic') {
-    return !isEveryday(target) || iterates(module, step.at)
+    return !isEveryday(target) || runsCallbacks(module, step.at)
   }
   return target.to === 'global' ? step.outside : true
 }
+
+/** A method nobody can place that says by its name that it only reads. */
+const READS = /^(?:get|has|is)(?:[A-Z]|$)/
 
 /** Whether running a step twice, or after the failure, can matter to someone outside this code. */
 export function hasEffect(module: IndexedModule, step: Step): boolean {
   if (step.kind !== 'call' || step.outside) {
     return step.kind !== 'return' && step.kind !== 'throw'
   }
-  const { to } = module.target(module.links.calls[step.at]!.target)
-  return to === 'dynamic' || to === 'ambiguous' || to === 'unresolved'
+  const target = module.target(module.links.calls[step.at]!.target)
+  return target.to === 'dynamic'
+    ? !READS.test(target.members.at(-1) ?? '')
+    : target.to === 'ambiguous' || target.to === 'unresolved'
+}
+
+/** Whether a call asks for work that someone else would do twice when it is asked twice. */
+export function asksForWork(module: IndexedModule, step: Step): boolean {
+  if (step.kind !== 'call' || !hasEffect(module, step)) {
+    return false
+  }
+  const target = module.target(module.links.calls[step.at]!.target)
+  const member = 'members' in target ? (target.members.at(-1) ?? '') : ''
+  // Setting a value again gives the same value.
+  return target.to === 'global' ? member === 'fetch' : member !== 'set'
 }
 
 const CANCELS: ReadonlyMap<string, 'work' | 'timers'> = new Map([

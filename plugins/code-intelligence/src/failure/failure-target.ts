@@ -2,7 +2,7 @@ import type { SourceRange } from '../extraction/module-facts'
 import type { Contract } from '../flow/flow-contract'
 import { entriesOf, type StartParts } from '../flow/flow-start'
 import type { FlowNode, IndexedModules } from '../flow/indexed-modules'
-import { arrivalAt, arrivalOf } from './failure-arrival'
+import { arrivalAt } from './failure-arrival'
 import type { FailureSite } from './failure-analysis'
 import type { FailureInput } from './failure-contract'
 import type { CallEdge, FlowReach } from './flow-reach'
@@ -25,8 +25,7 @@ export class FailureTargets {
     private readonly modules: IndexedModules,
     private readonly parts: StartParts,
     private readonly reach: FlowReach,
-    private readonly nature: CallNature,
-    private readonly fault: FailureInput['fault']
+    private readonly nature: CallNature
   ) {}
 
   of(target: Target): Sites {
@@ -73,7 +72,7 @@ export class FailureTargets {
     // Where the call goes can be open. That it is the one that fails is what the question says.
     const [edge] = this.reach.edgesOf(call)
     const site: FailureSite = {
-      ...arrivalOf(call, this.fault, this.nature),
+      delivery: this.nature.of(call.module, call.at),
       certain: true,
       unhandled: false,
       call,
@@ -103,7 +102,7 @@ export class FailureTargets {
 
   private site({ call, status, via }: CallEdge): FailureSite {
     return {
-      ...arrivalOf(call, this.fault, this.nature),
+      delivery: this.nature.of(call.module, call.at),
       certain: status === 'resolved',
       unhandled: false,
       call,
