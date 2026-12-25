@@ -254,7 +254,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           accept({ ...send, ...(cursor ? { recordedCursor: cursor } : {}) }, images),
         onError: onSendError
       })
-      if (queuedAgent && outcome === 'accepted') {
+      if (queuedAgent && (outcome === 'accepted' || outcome === 'queued')) {
         clearMessagePick?.()
       }
       if (outcome === 'unknown') {
