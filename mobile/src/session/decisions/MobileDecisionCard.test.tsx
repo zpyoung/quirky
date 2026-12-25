@@ -1,10 +1,7 @@
 import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session-journal-types'
-import {
-  decisionForms,
-  rowLabel
-} from '../../../../src/shared/harness-bridge/report-templates/decision-form'
+import { decisionForms } from '../../../../src/shared/harness-bridge/report-templates/decision-form'
 import { readOnlyViewSummary } from '../../../../src/shared/view-spec/read-only-view-summary'
 import { clearViewReplyProgressForTests } from '../../../../src/shared/view-spec/view-reply-progress'
 import { EVERY_FIELD_VIEW } from '../../../../src/shared/view-spec/view-interaction.test-fixture'
@@ -97,7 +94,7 @@ describe('answering on a phone', () => {
     }
     const { asks, connected } = decisionHost()
     const card = drawDecision({ item: decisionItem(spec), host: connected })
-    const boxes = options.map(rowLabel)
+    const boxes = ['step-1 · Add a test', 'step-2 · Fix it', 'step-3 · Write it down']
     expect(boxes.map((box) => card.choice(box).props.accessibilityState.checked)).toEqual([
       false,
       false,
