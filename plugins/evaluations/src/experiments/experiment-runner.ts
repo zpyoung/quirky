@@ -1,0 +1,221 @@
+import { randomUUID } from 'node:crypto'
+import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
+import {
+  decisionReason,
+  decisionReasonSchema,
+  type Actor,
+  type DecisionReason
+} from '../evidence/evidence-records'
+import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
+import { freezeExperimentPlan, type FrozenPlan } from './experiment-plan'
+import {
+  CALL_WINDOW_MS,
+  changeExperiment,
+  foldOrThrow,
+  isDue,
+  openRun,
+  PLAN_DOCUMENT,
+  workerNote,
+  type ExperimentRun
+} from './experiment-run'
+import { decideExperiment } from './experiment-verdict'
+import { nextTrials } from './pair-admission'
+import { trialOperationId } from './trial-budget'
+import {
+  foldTrialLedger,
+  openTrialLedger,
+  outstandingTrials,
+  type TrialOutcome
+} from './trial-ledger'
+import type { TrialLauncher, TrialScorer, TrialSend } from './trial-ports'
+import { plannedTrial, type PlannedTrial } from './trial-schedule'
+import { launchTrial, settleTrial } from './trial-settlement'
+
+const VERDICT_DOCUMENT = 'verdict'
+/** Lists the digests of an experiment's verdicts under its plan digest, so they are decided once. */
+const VERDICT_LIST_DOCUMENT = 'experiment-verdicts'
+const SEND_LIFETIME_MS = 300_000
+
+type OpenedExperiment =
+  | { ok: true; key: StateKey; digest: string }
+  | { ok: false; reasons: DecisionReason[] }
+
+const isOpenSend = ({ status }: Send): boolean => status !== 'closed'
+
+/**
+ * Every call creates another experiment, whatever ID the draft has: a launcher that kept its
+ * receipts would otherwise answer the same plan with its old runs.
+ */
+export function openExperiment(
+  records: EvaluationRecords,
+  projectKey: string,
+  draft: unknown,
+  now: number
+): OpenedExperiment {
+  const experimentId = `experiment_${randomUUID()}`
+  const result = freezeExperimentPlan(
+    typeof draft === 'object' && draft !== null ? { ...draft, experimentId } : draft
+  )
+  if (!result.ok) {
+    return result
+  }
+  const { frozen } = result
+  const { plan, digest } = frozen
+  // only a scripted launcher exists, and its results must never pass for measured ones
+  if (plan.nature === 'measured') {
+    return { ok: false, reasons: [decisionReason('measured_launch_unavailable', plan.nature)] }
+  }
+  const key = { projectKey, kind: 'experiment', stateId: experimentId }
+  records.transaction(() => {
+    records.putDocument(projectKey, PLAN_DOCUMENT, digest, plan, now)
+    records.openState(key, { documentDigest: digest, state: openTrialLedger(frozen), at: now })
+  })
+  return { ok: true, key, digest }
+}
+
+/** Nothing new starts after this. `advanceExperiment` then stops what is running. */
+export function cancelExperiment(
+  records: EvaluationRecords,
+  key: StateKey,
+  reason: DecisionReason,
+  now: number
+): TrialOutcome {
+  const refuse = (code: string): TrialOutcome => ({
+    ok: false,
+    reasons: [decisionReason(code, key.stateId)]
+  })
+  if (!decisionReasonSchema.safeParse(reason).success) {
+    return refuse('reason_malformed')
+  }
+  const opened = openRun(records, key)
+  if (opened === null) {
+    return refuse('experiment_unknown')
+  }
+  const { run } = opened
+  return changeExperiment(run, now, ({ ledger, sends }) => {
+    const step = foldTrialLedger(run.frozen, ledger, {
+      type: 'cancel',
+      operationId: null,
+      reason,
+      now
+    })
+    if (step.ledger !== ledger) {
+      for (const send of sends) {
+        if (send.status === 'running') {
+          const status = workerNote(send).endedAt === null ? 'stopping' : 'running'
+          records.moveSend(key.projectKey, send.operationId, 'running', { status, dueAt: now })
+        }
+      }
+    }
+    return { ledger: step.ledger, result: step.outcome }
+  })
+}
+
+/** An omitted trial frees its place in the ledger while its worker may still run, so rows count. */
+function hasFreeSlot(frozen: FrozenPlan, sends: readonly Send[], trial: PlannedTrial): boolean {
+  const { experiment, perArm } = frozen.plan.limits
+  const working = sends.filter((send) => isOpenSend(send) && workerNote(send).endedAt === null)
+  const inArm = working.filter(
+    ({ subjectId }) => plannedTrial(frozen, subjectId)?.armId === trial.armId
+  )
+  return working.length < experiment.concurrency && inArm.length < perArm.concurrency
+}
+
+/** Reserves, dispatches and stores the next request together. Send it only after that. */
+function takeNextTrial(run: ExperimentRun, now: number): TrialSend | null {
+  const { records, key, frozen } = run
+  const { plan, digest } = frozen
+  return changeExperiment<TrialSend | null>(run, now, ({ ledger, sends }) => {
+    const isHeldBack = sends.some((send) => !isOpenSend(send) && !isDue(send, now))
+    const [trial] = isHeldBack ? [] : nextTrials(frozen, ledger, now)
+    if (!trial || !hasFreeSlot(frozen, sends, trial)) {
+      return { ledger, result: null }
+    }
+    const { operationId } = trial
+    const { deadlineAt } = plan.limits
+    const request: TrialSend = {
+      operationId: `evaluations:${trialOperationId(operationId, ledger.trials[operationId].attempt)}`,
+      trial,
+      planDigest: digest,
+      expiresAt: Math.min(now + SEND_LIFETIME_MS, deadlineAt ?? Infinity)
+    }
+    const reserved = foldOrThrow(frozen, ledger, { type: 'reserve', operationId, now })
+    records.addSend({
+      key,
+      operationId: request.operationId,
+      kind: 'trial',
+      subjectId: operationId,
+      request,
+      at: now,
+      dueAt: now + CALL_WINDOW_MS
+    })
+    return {
+      ledger: foldOrThrow(frozen, reserved, { type: 'dispatch', operationId, now }),
+      result: request
+    }
+  })
+}
+
+/** The verdicts are stored once and don't wait for a worker whose trial was left out. */
+function concludeExperiment(
+  run: ExperimentRun,
+  evaluator: Actor,
+  now: number
+): 'waiting' | 'closed' {
+  const { records, key, frozen } = run
+  const { projectKey } = key
+  return changeExperiment(run, now, ({ ledger: before, sends }) => {
+    const ledger = foldOrThrow(frozen, before, { type: 'advance', now })
+    if (ledger.phase === 'running' || outstandingTrials(ledger).length > 0) {
+      return { ledger, result: 'waiting' }
+    }
+    if (records.document(projectKey, VERDICT_LIST_DOCUMENT, frozen.digest) === null) {
+      const digests = decideExperiment({ frozen, ledger, evaluator, decidedAt: now }).map(
+        (verdict) => {
+          const digest = evaluationVerdictDigest(verdict)
+          records.putDocument(projectKey, VERDICT_DOCUMENT, digest, verdict, now)
+          return digest
+        }
+      )
+      records.putDocument(projectKey, VERDICT_LIST_DOCUMENT, frozen.digest, digests, now)
+    }
+    return sends.some(isOpenSend)
+      ? { ledger, result: 'waiting' }
+      : { ledger, result: 'closed', isOpen: false }
+  })
+}
+
+/** Settles what is due, starts what may start, and decides when no trial is outstanding. */
+export async function advanceExperiment(
+  records: EvaluationRecords,
+  ports: { launcher: TrialLauncher; scorer: TrialScorer; evaluator: Actor },
+  key: StateKey,
+  clock: { now(): number; deadline: number }
+): Promise<'waiting' | 'closed'> {
+  const opened = openRun(records, key)
+  if (opened === null) {
+    throw new Error('experiment_unknown')
+  }
+  if (!opened.stored.isOpen) {
+    return 'closed'
+  }
+  const { run } = opened
+  const hasTime = (): boolean => clock.now() < clock.deadline
+  const due = records
+    .sends(key)
+    .filter((send) => isOpenSend(send) && isDue(send, clock.now()))
+    .sort((left, right) => left.dueAt - right.dueAt)
+  for (const { operationId } of due) {
+    if (hasTime()) {
+      await settleTrial(run, ports, operationId, clock)
+    }
+  }
+  while (hasTime()) {
+    const request = takeNextTrial(run, clock.now())
+    if (request === null) {
+      break
+    }
+    await launchTrial(run, ports.launcher, request, clock)
+  }
+  return concludeExperiment(run, ports.evaluator, clock.now())
+}
