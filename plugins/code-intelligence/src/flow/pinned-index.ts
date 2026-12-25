@@ -23,6 +23,22 @@ export function lookUp(
   )
 }
 
+/** The latest index of an earlier commit to compare one with, of the same workspace and folder. */
+export function baselineOf(
+  store: IndexStore,
+  projectKey: string,
+  { source: { tree, workspaceId }, within }: GenerationRecord
+): GenerationRecord | undefined {
+  return tree === 'base'
+    ? undefined
+    : store
+        .generationsOf(THIS_HOST, projectKey)
+        .find(
+          ({ source, within: folder }) =>
+            source.tree === 'base' && source.workspaceId === workspaceId && folder === within
+        )
+}
+
 export function described({
   id,
   source,

@@ -1,5 +1,6 @@
 import type {
   BehaviorReviewState,
+  ObservedRunResults,
   RequirementFindings,
   RequirementReason,
   RequirementResults
@@ -41,6 +42,13 @@ export type RequirementWords = {
   comparedInPart: string
   approvalInPart: string
   unlinkedChanges: (count: number) => string
+  runs: {
+    used: Record<'before' | 'after', (run: string, environment: string) => string>
+    completed: (symbol: string, count: number) => string
+    expectsOnce: (scenario: string) => string
+    omitted: (count: number) => string
+    notCompared: (count: number, commit: string | undefined) => string
+  }
 }
 
 type Changed = RequirementFindings['changed'][number]
@@ -148,7 +156,26 @@ export function requirementLines(
   ]
 }
 
-const endingOf = ({ text }: RequirementResults): string => `\n${text}`
+/** What recorded runs show, one sentence or more on each line. A run is never a verdict. */
+export function observedRunLines(
+  { findings, omitted, notCompared, missingCommit }: Omit<ObservedRunResults, 'text'>,
+  { runs, scenario }: RequirementWords
+): string[] {
+  return [
+    ...findings.map(({ scenarioId, title, symbol, run, environment, side, completions }) =>
+      [
+        runs.used[side](run, environment),
+        runs.completed(symbol, completions),
+        runs.expectsOnce(scenario(scenarioId, title))
+      ].join(' ')
+    ),
+    ...(omitted > 0 ? [runs.omitted(omitted)] : []),
+    ...(notCompared > 0 ? [runs.notCompared(notCompared, missingCommit)] : [])
+  ]
+}
+
+const endingOf = ({ text, observed }: RequirementResults): string =>
+  [text, ...(observed ? [observed.text] : [])].map((part) => `\n${part}`).join('')
 
 /** Puts the results last in the summary, for a client that draws no more than that. */
 export function withRequirementText(state: BehaviorReviewState): BehaviorReviewState {

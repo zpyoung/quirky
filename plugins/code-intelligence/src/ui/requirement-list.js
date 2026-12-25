@@ -1,11 +1,13 @@
 import { copyText } from './copy-text.js'
+import { createObservedRequirements } from './observed-requirements.js'
 import {
   clockText,
   comparisonHints,
   requirementCountsText,
   verificationHint
 } from './proof-wording.js'
-import { noWorkspace, readDetails, readPage } from './requirement-pages.js'
+import { restingUntil } from './question-rest.js'
+import { noWorkspace, readDetails, readPage, versionsOf } from './requirement-pages.js'
 import { createRequirementView } from './requirement-view.js'
 import { changeRefusalText, countsText, gapText } from './requirement-wording.js'
 
@@ -13,10 +15,6 @@ const SELECTION_DELAY_MS = 300
 /** Rows that a saved view remembers as open. */
 const MAX_SAVED_ROWS = 20
 const SHOWN = ['attention', 'all', 'step']
-/** A verdict reads every file of the workspace, so looking again takes at most this share of the time. */
-const REST_FACTOR = 10
-const MIN_REST_MS = 15_000
-const MAX_REST_MS = 120_000
 
 function flip(members, one) {
   if (!members.delete(one)) {
@@ -43,6 +41,7 @@ export function createRequirementList(
     checkIndex,
     selected,
     showPath,
+    showRun,
     showChange,
     linksChanged
   }
@@ -63,6 +62,8 @@ export function createRequirementList(
   let openHistories = new Set()
   /** Rows whose other reviews are open. */
   let openReviews = new Set()
+  /** Rules whose runs of other versions are open, by their mapping. */
+  let openRuns = new Set()
   /** Changes that the comparison beside this doesn't list, so nothing can be shown for them. */
   let unlisted = new Set()
   let choices = new Map()
@@ -71,7 +72,7 @@ export function createRequirementList(
   let question = null
   /** The turn that reads the list, until it is done. */
   let listing = null
-  /** Nobody looks again on their own before this time. */
+  /** A verdict reads every file of the workspace, so nobody looks again on their own before this. */
   let restUntil = 0
   /** Puts the keyboard back on what led here from another view. False when that is gone. */
   let returnFocus = null
@@ -102,7 +103,12 @@ export function createRequirementList(
           void loadDetails()
         } else {
           render()
+          followRuns()
         }
+      },
+      toggleRuns(mappingId) {
+        flip(openRuns, mappingId)
+        render()
       },
       toggleHistory({ linkId }) {
         flip(openHistories, linkId)
@@ -123,11 +129,12 @@ export function createRequirementList(
           say(t("This change isn't in the list of the comparison."), true)
         }
       },
-      showSource({ path, range, contentDigest }, key) {
-        const { generationId } = page
+      showSource({ path, range, contentDigest, generationId = page.generationId }, key) {
         void sources.show({ path, range, contentDigest, generationId }, () => view.returnTo(key))
       },
       showPath: ({ path, symbol }) => showPath({ path, symbol }),
+      showRun: (run, key) => showRun(run, () => view.returnTo(key)),
+      showScenario: (scenario) => void showScenario(scenario),
       startLink(row) {
         const code = selected()
         if (!code?.target) {
@@ -150,6 +157,26 @@ export function createRequirementList(
       reject: (row, link) => void reject(row, link)
     }
   })
+
+  const runs = createObservedRequirements({ ask, askPlain, changed: render })
+
+  /** Asks what runs show about the list on the screen, without letting anything wait for it. */
+  function followRuns() {
+    if (page.gap !== null || page.generationId === null) {
+      runs.clear()
+      return
+    }
+    // A row of the selected step can be of any objective, and is asked about once it is open.
+    const open = page.rows.flatMap((row) => (opened.has(row.id) ? [row.whole ?? row] : []))
+    void runs.follow({
+      versions: versionsOf(question),
+      generationId: page.generationId,
+      approvalRevision: page.approval?.approvalRevision ?? null,
+      objectiveId: question.show === 'step' ? null : chosen,
+      rows: open.filter(({ evidence }) => evidence),
+      links: page.rows.flatMap((row) => (row.whole ?? row).links)
+    })
+  }
 
   function closeRow(id) {
     opened.delete(id)
@@ -176,6 +203,9 @@ export function createRequirementList(
       histories: new Map(page.histories.filter(([linkId]) => openHistories.has(linkId))),
       openReviews,
       otherReviews: new Map(page.otherReviews),
+      openRuns,
+      observed: runs.of,
+      disagreements: runs.disagreements(),
       /** Whether the changes can be selected in the tree. */
       canShow: (id) =>
         question.comparison !== null && question.comparison === comparison() && !unlisted.has(id),
@@ -244,6 +274,7 @@ export function createRequirementList(
     opened = new Set()
     openHistories = new Set()
     openReviews = new Set()
+    openRuns = new Set()
     unlisted = new Set()
     choices = new Map()
     form = null
@@ -263,6 +294,7 @@ export function createRequirementList(
     epoch += 1
     clearTimeout(moved)
     nextTurn()
+    runs.clear()
     forget()
     isOpen = false
     isSaving = false
@@ -347,14 +379,13 @@ export function createRequirementList(
     listing = null
     view.busy(false)
     ;({ chosen } = next)
-    const ended = performance.now()
-    const rest = Math.min(REST_FACTOR * (ended - began), MAX_REST_MS)
     // What couldn't be read is worth another try as soon as anyone looks again.
-    restUntil = rest > MIN_REST_MS && next.gap === null ? ended + rest : 0
+    restUntil = next.gap === null ? restingUntil(began) : 0
     if (!quiet || JSON.stringify(next) !== JSON.stringify(page)) {
       page = next
       render()
     }
+    followRuns()
     if (told) {
       const { rows, cursor } = page
       const text = cursor
@@ -380,6 +411,7 @@ export function createRequirementList(
       view.busy(false)
       page = next
       render()
+      followRuns()
     }
   }
 
@@ -388,6 +420,32 @@ export function createRequirementList(
     if (await load({ told: true, more: 1 })) {
       view.focusOn(`row:${page.rows.find(({ id }) => !known.has(id))?.id}`)
     }
+  }
+
+  /** Opens the row of a scenario, and lists every requirement when the filter leaves it out. */
+  async function showScenario({ scenarioId }) {
+    const rowIn = () => page.rows.find((row) => row.scenarioId === scenarioId)
+    if (!rowIn() && show !== 'all') {
+      show = 'all'
+      forget()
+      if (!(await load({ told: true }))) {
+        return
+      }
+    }
+    while (!rowIn() && page.cursor !== null) {
+      if (!(await load({ told: true, more: 1 }))) {
+        return
+      }
+    }
+    const row = rowIn()
+    if (!row) {
+      say(gapText('scenario_unknown', t), true)
+      return
+    }
+    opened.add(row.id)
+    render()
+    followRuns()
+    view.focusOn(`row:${row.id}`)
   }
 
   /** Sends one change. Whatever the answer is, the list then shows what is stored now. */
@@ -562,6 +620,9 @@ export function createRequirementList(
     },
     /** Looks for a change without a word, and leaves a question alone that is still on its way. */
     recheck() {
+      if (isOpen) {
+        void runs.recheck()
+      }
       const isReading = request !== null || listing === turns
       if (isOpen && !isReading && !isSaving && performance.now() >= restUntil) {
         void load({ quiet: true })

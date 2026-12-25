@@ -267,22 +267,31 @@ function closerOf(
 }
 
 /** What the links of one objective say about each other. */
-export type OtherLinks = { closers: readonly StoredMapping[]; ruled: ReadonlySet<string> }
+export type OtherLinks = {
+  closers: readonly StoredMapping[]
+  counted: ReadonlyMap<string, EvaluatedLink>
+  /** What counts instead once the counted version is rejected. */
+  successors: ReadonlyMap<string, EvaluatedLink>
+}
 
 export function otherLinks(links: readonly EvaluatedLink[]): OtherLinks {
-  const counted = [...countedVersions(links)]
-  return {
-    closers: closersIn(links),
-    ruled: new Set(counted.flatMap(([place, { mapping }]) => (mapping.expects ? [place] : [])))
-  }
+  const counted = countedVersions(links)
+  const others = links.filter(
+    ({ mapping }) => counted.get(versionPlace(mapping))?.mapping.id !== mapping.id
+  )
+  return { closers: closersIn(links), counted, successors: countedVersions(others) }
 }
 
 export function linkView(
   { mapping, status, notices, alternatives }: EvaluatedLink,
-  { closers, ruled }: OtherLinks
+  { closers, counted, successors }: OtherLinks
 ): LinkView {
+  const place = versionPlace(mapping)
+  const current = counted.get(place)?.mapping
+  const counts = current?.id === mapping.id
+  const successor = counts ? successors.get(place)?.mapping : undefined
   const endsRule =
-    mapping.decision === 'proposed' && mapping.expects === null && ruled.has(versionPlace(mapping))
+    mapping.decision === 'proposed' && mapping.expects === null && Boolean(current?.expects)
   return {
     linkId: mapping.linkId,
     mappingId: mapping.id,
@@ -295,6 +304,8 @@ export function linkView(
     rationale: mapping.rationale,
     confidence: mapping.confidence,
     expects: mapping.expects,
+    counts,
+    successor: successor ? { decidedAt: successor.decidedAt, expects: successor.expects } : null,
     proposer: mapping.proposer,
     decidedOn: mapping.decidedOn,
     rejectionReason: mapping.decision === 'rejected' ? mapping.rejectionReason : null,

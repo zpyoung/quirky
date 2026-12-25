@@ -119,7 +119,7 @@ function pageFrom(answer, before, { show, index }) {
 }
 
 /** What an answer about proof is asked for: one index, or both versions of a comparison. */
-const versionsOf = ({ comparison, workspaceId, index }) =>
+export const versionsOf = ({ comparison, workspaceId, index }) =>
   comparison === null
     ? { workspaceId, ...(index ? { generationId: index.generationId } : {}) }
     : { contextId: comparison }

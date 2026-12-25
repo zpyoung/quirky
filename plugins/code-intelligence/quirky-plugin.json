@@ -105,6 +105,18 @@
         "consumers": ["quirky.host"]
       },
       {
+        "name": "find_behavior_drift",
+        "version": 1,
+        "handler": "drift.find",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "behavior_drift_counts",
+        "version": 1,
+        "handler": "drift.counts",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
         "name": "index_pinned_tree",
         "version": 1,
         "handler": "index.pinned",
@@ -180,6 +192,7 @@
         "internal": true
       },
       { "id": "explorer.gaps", "title": "Read what is not verified", "internal": true },
+      { "id": "explorer.drift", "title": "Read where runs disagree", "internal": true },
       { "id": "explorer.mapping", "title": "Suggest or decide a link", "internal": true }
     ],
     "panelCommands": [
@@ -203,6 +216,7 @@
       { "id": "explorer.changes", "access": "project" },
       { "id": "explorer.requirements", "access": "project" },
       { "id": "explorer.gaps", "access": "project" },
+      { "id": "explorer.drift", "access": "project" },
       { "id": "explorer.mapping", "access": "project" }
     ]
   }

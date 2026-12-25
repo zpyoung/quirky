@@ -35,8 +35,10 @@ const driftCase = z.strictObject({
   description: z.string(),
   /** What the index, the rule and the run show of it. */
   evidence: z.string(),
-  /** Filled in by somebody who hasn't seen `expected`. */
-  truth: z.enum(['conflict', 'no_conflict']).nullable(),
+  /** Decided by somebody who hadn't seen `expected`. */
+  truth: z.enum(['conflict', 'no_conflict']),
+  /** Their reason. */
+  why: z.string(),
   /** Files that were otherwise when a person confirmed the rule. */
   confirmedFiles: files.default({}),
   /** Files that are otherwise in the version of the run. */

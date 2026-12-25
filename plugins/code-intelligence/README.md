@@ -157,6 +157,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `trace_requirements`     | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
 | `propose_mapping`        | an obligation, `targets`, `rationale`, `confidence`, `replaces?`, `expects?`                         |
 | `find_verification_gaps` | `workspaceId`, `generationId?`, `of?`, `before?`, `paths?`, `requireCurrent?`, `show?`, `cursor?`    |
+| `find_behavior_drift`    | `workspaceId`, `generationId?`, `before?`, `of?`, `requireCurrent?`, `runsOnly?`                     |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -435,14 +436,16 @@ order, changes no count of spans, gaps or refusals.
 Gaps stay visible. `missing_parent` and `missing_link` mark a span that points to one that isn't here,
 `missing` lists the first 10 holes in a sequence with the rest counted in `omittedMissing`, and `{ "unknown": ... }` says why a value is absent. Spans are listed by
 ID, never by time. **A missing span doesn't show that code didn't run.** Spans change no check, no answer of
-the tools above and nothing in the program.
+the tools above and nothing in the program. Only [`find_behavior_drift`](#where-runs-disagree) holds them against
+what was approved.
 
 A project has up to 32 approvals and 20,000 spans, and an approval up to 64 exports. One import runs at a time
 in a project; a second gets `busy` and nothing is queued.
 
 - **Stop** ends importing at once, also for an import under way. Spans stay readable until they expire.
-- **Erase** deletes them. Every read is refused from then on, and nothing else holds a copy: no answer is
-  cached. `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
+- **Erase** deletes them. Every read is refused from then on. A review can keep a sentence about a run for at most
+  2 minutes. It asks whether the run is still there before it shows that sentence. Nothing else holds a copy.
+  `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
   call or sweep tries again.
 - **Expiry** erases after `keepDays`, 7 unless the owner approved another number up to 30.
 - When a project or workspace is no longer granted, its spans are removed by the next call or sweep, also when
@@ -575,7 +578,8 @@ run that recorded its digest. A rule needs a scenario and one function: it is re
 `rule_needs_scenario` for other approved text, and with `rule_needs_one_function` for a step, a test, a gap
 or several places. It is a part of the version that a person confirms, so another rule is another version.
 The version that is still `confirmed` counts, the last decision first, or else the last one that a person
-confirmed. A suggestion without a rule carries the notice `rule_left_out` when it would end one.
+confirmed. A link says so with `counts`, and `successor` names the version that counts once a person rejects it.
+A suggestion without a rule carries the notice `rule_left_out` when it would end one.
 
 Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
 reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
@@ -653,6 +657,51 @@ which approved requirements they touch and whether each one is verified. That ve
 now, not about the two versions. The phone app gets it as the last lines of the summary. Without an approved
 objective, or with a version of this plugin from before this operation, the comparison stays as it was.
 
+With the same answer it asks `find_behavior_drift` about runs of exactly these two versions, and adds up to three
+findings and how many runs name a version that isn't indexed. A review compares trees, so a run of a commit counts
+only when a `head` or `base` index of that commit is there. Each line names its run, and none of them is a verdict.
+
+### Where runs disagree
+
+`find_behavior_drift` holds the [rules](#requirements-and-code) that a person confirmed against recorded runs. It
+judges no requirement, starts nothing and stores nothing. Five outcomes stay apart, and `counts` has one number
+for each:
+
+| Outcome                 | Where          | When                                                                                      |
+| ----------------------- | -------------- | ----------------------------------------------------------------------------------------- |
+| Changed implementation  | `changes`      | The linked function differs between two indexes. It says nothing about runs               |
+| Observed counterexample | `findings`     | One operation reported success more than once in the linked function, in one run          |
+| Missing check           | `missingCheck` | No independent review looked at the requirement                                           |
+| Tried again             | `retries`      | An attempt failed and a later one completed. Whether the first had the effect isn't known |
+| Insufficient evidence   | `insufficient` | Anything else that leaves the question open, each with its `reason`                       |
+
+A finding names the run, the build, the spans, the function with its lines and digest, and the approved words. It
+is one occurrence and no verdict: `proof` keeps what the independent review says. Its `id` stays the same after
+another import, a new index or a review. `none_seen` is no pass, and a run never makes a requirement verified.
+
+- **Give each piece of work an operation ID of its own**, and keep it when the work is tried again. Two test cases
+  that share one look like a duplicate, and without an ID nothing can be counted.
+- A run is compared only when an index of its exact build is there, of the commit or of the file manifest. Runs of
+  the asked index and of `before` count. Those of other versions are only listed.
+- Nothing is flagged from time, order alone or span names. A missing parent, sampling, a span without an outcome or
+  a place that several functions fit leaves it open.
+- When the approved words changed since the rule was confirmed, the reason is `rule_outdated` until a person
+  confirms it again. After a change of the code the rule still counts, and `confirmedForEarlierCode` says so.
+- Without `before`, `changes` compares with the latest `base` index of the workspace. `baseline_unavailable` in
+  `limits` says that there was none.
+- When a run is erased or changes while the question is answered, the answer is `stale` with `spans_changed`.
+
+It can be wrong in ways that the spans don't show. It misses a second effect in code that records no span, when the
+run says that it is complete. It flags a second call that returned early without an effect, and two pieces of work
+with one operation ID. The spans don't say which configuration a run used.
+
+An answer has up to 10 findings and 16 rules in at most 40 KiB. `omitted` counts the rest. One question reads up to
+8 runs. `text` has the whole answer in words. `runsOnly` leaves out verdicts and changes.
+
+The analyzer is measured on a fixed set of 27 cases, whose truth was labeled by somebody who hadn't seen the
+expected results. CI keeps the numbers as `code-intelligence-drift.json`. They show a regression, not how often
+findings are right in practice, because the cases were chosen by hand.
+
 ### Cited answers for a prompt
 
 `cited_summary` answers a question for `trace_flow`, `change_impact` or `compare_behavior` in at most
@@ -697,8 +746,8 @@ same question, beside reading the cited files again.
 ### Native clients
 
 The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `cited_summary@1`,
-`analyze_failure@1`, `observation_status@1`, `read_observations@1`, `match_observations@1` and
-`find_verification_gaps@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
+`analyze_failure@1`, `observation_status@1`, `read_observations@1`, `match_observations@1`,
+`find_verification_gaps@1` and `find_behavior_drift@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
 the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 Two more operations are only for the host, which uses them to review a turn or another pair of trees:
@@ -711,6 +760,14 @@ Two more operations are only for the host, which uses them to review a turn or a
   and the `current` index of the saved files, or null for each that is missing or that an older
   analyzer made. It builds neither. For a folder without Git they are the only two sides there can be,
   and nothing says that they enclose one turn.
+
+`behavior_drift_counts@1` is only for Evaluations (`quirky.evaluations`). It takes no input and answers with numbers:
+`rules`, and how many of them are `true`, `disputed`, `missed` or `unknown`. `true` and `missed` compare a finding,
+or none, with a review of the current files that found the requirement partly met or not met, and only when the
+requirement has one scenario. `disputed` is a finding beside a review that passed. A review judges a whole
+requirement, so it may have found something else than the runs show. Only runs of the saved files count. The
+operation looks at up to 4 running objectives for up to 20 seconds, and `complete` is false when a rule can be
+missing.
 
 ## System Explorer
 
@@ -794,7 +851,8 @@ the panel lists what changed since a `base` index of the workspace, if there is 
 [each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
 objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
 without a link, a suggestion, a link that is out of date, one that nobody can settle, or a requirement that no
-current review verifies. **All requirements** adds the rest, and **For the selected step** shows only what leads
+current review verifies. A suggestion that would start or end a rule for recorded runs is there too, also beside a
+link that holds. **All requirements** adds the rest, and **For the selected step** shows only what leads
 to the item you selected in the tree. When you compare two versions, that can be a change, also of a function
 that moved or is gone.
 
@@ -816,6 +874,23 @@ none is chosen for you. **Reject** takes an optional reason. A rejected link sta
 - **Changed here** is there while you compare two versions. It names each change in the linked code, and
   **Show change** selects it in the tree. When more than one function fits, it says that nobody can tell which.
   The verdict is always about the workspace as it is now, and not about the versions you compare.
+
+**Recorded runs** below it is there when a link has a [rule](#requirements-and-code) that counts. It has what
+[`find_behavior_drift`](#where-runs-disagree) finds in runs of the versions on the screen, and no verdict:
+
+- **Observed otherwise** has one operation that completed more than once in one run, with the run, the commit it
+  says it used and each attempt. **Show source** opens the function as that run had it, and **Show recorded path**
+  draws the [path](#a-recorded-path) from the index of that commit, also when another one is open.
+- **Tried again** has attempts that failed before one completed, and **Not known** says what leaves the question open.
+- **Nothing seen** counts runs without a disagreement, and says that they don't verify the requirement.
+- **To reproduce it** names the linked tests, the commit and the environment. Nothing is run or written.
+
+A line above the list counts the scenarios that a run disagrees with, and leads to each of them. The list never
+waits for runs. They are asked for when it is there, and the block says so when they couldn't be compared. When a
+run was erased, the panel drops everything it showed about runs within 15 seconds.
+
+A link with a rule says in which environments it is checked. Before **Confirm** it says what the rule needs to be
+true, and **Reject** says which rule counts afterwards.
 
 Lines above the list count the requirements and say when they were checked, what couldn't be read or compared,
 and how many changes no requirement is linked to.
@@ -847,7 +922,8 @@ doesn't tell which call started it. The path names its run and build. It goes aw
 index, and a run of another build is refused, so choose **Last commit** or the commit the run recorded.
 
 Every read checks the grant and the approval again. While a path is shown, the panel also asks every 15 seconds
-whether the run is still there, and drops the path once it isn't. A reload keeps only which run and start were
+whether the run is still there, and drops the path once it isn't. A path that you opened from a requirement is drawn
+from the index of its run. It says so, and marks no step of the tree while another index is open. A reload keeps only which run and start were
 shown, and asks for them again. A paired device sees the same answer.
 
 ### Opening it from a turn, a review or a range
@@ -917,6 +993,7 @@ npm run trace:repository -- trace.json /path/to/quirky
 npm run replay:recovery -- replay.json /path/to/quirky /path/to/recorded-spans
 npm run measure:queries -- query-cost.json /path/to/quirky
 npm run compare:cases -- records.json /path/to/quirky
+QUIRKY_DRIFT_REPORT="$PWD/drift.json" npx vitest run src/drift/drift-measurement.test.ts
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,

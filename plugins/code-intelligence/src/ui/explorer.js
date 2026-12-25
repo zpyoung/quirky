@@ -143,6 +143,7 @@ const observed = createObservedRun(
     askPlain,
     say,
     place: chosenPlace,
+    generation: () => choice.current().index?.generationId,
     changed: () => view.render(),
     back: () => view.focusFirst()
   }
@@ -184,6 +185,7 @@ const requirements = createRequirementList(
       return item ? selectedCode(tree.ancestors(item), t) : null
     },
     showPath: (start) => void showLinked(start),
+    showRun: (run, returnTo) => void observed.open(run, returnTo),
     showChange,
     linksChanged: () => failures.linksChanged()
   }

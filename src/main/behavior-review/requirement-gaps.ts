@@ -18,6 +18,8 @@ import {
   type AskAnalyzer,
   type BehaviorComparison
 } from './behavior-comparison'
+import { areStillReadable, readObservedRuns, type ObservedRuns } from './observed-runs'
+import { shortened } from './one-line-text'
 import { ENGLISH_REQUIREMENT_WORDS } from './requirement-words'
 
 const MAX = {
@@ -117,11 +119,6 @@ async function readPages(ask: AskAnalyzer, input: object): Promise<Read> {
     cursor = page.data.cursor
   } while (cursor !== null && pages.length < MAX_PAGES)
   return { pages, isWhole: cursor === null }
-}
-
-function shortened(text: string, length: number): string {
-  const line = text.replaceAll(/\s+/g, ' ').trim()
-  return line.length > length ? `${line.slice(0, length - 1)}…` : line
 }
 
 const isKnownReason = (reason: string): reason is RequirementReason =>
@@ -289,6 +286,30 @@ async function readRequirementGaps(
   })
 }
 
+type Known = { results: RequirementResults | null; runs: ObservedRuns | null }
+
+const NOTHING: Known = { results: null, runs: null }
+
+/** What runs show stays apart from the verdicts, so that an erased one can go without them. */
+async function readKnown(
+  ...[ask, comparison, review]: Parameters<typeof readRequirementGaps>
+): Promise<Known> {
+  const results = await readRequirementGaps(ask, comparison, review).catch((error: unknown) =>
+    // A lost grant takes the results with it, and an older analyzer never had any.
+    error instanceof ComparisonUnavailable || saysWhy(error, 'scope_denied', 'stale_generation')
+      ? null
+      : FAILED
+  )
+  if (results === null || results.state === 'objective_needed') {
+    return { results, runs: null }
+  }
+  // It only throws for a lost grant.
+  return readObservedRuns(ask, comparison, review).then(
+    (runs) => ({ results, runs }),
+    () => NOTHING
+  )
+}
+
 const REFRESH = { times: 10, atLeastMs: 25_000, atMostMs: 120_000 } as const
 /** An older answer is no longer about what the reader has in front of them. */
 const SHOWN_MS = 120_000
@@ -298,11 +319,7 @@ const SHOWN_MS = 120_000
  * happens in the background, one at a time, and only while somebody asks.
  */
 export class RequirementGaps {
-  private known: {
-    results: RequirementResults | null
-    askedAt: number
-    tookMs: number
-  } | null = null
+  private known: (Known & { askedAt: number; tookMs: number }) | null = null
   private isReading = false
 
   constructor(
@@ -311,18 +328,40 @@ export class RequirementGaps {
     private readonly now: () => number
   ) {}
 
+  private age(): number {
+    return this.known ? this.now() - this.known.askedAt : Infinity
+  }
+
+  /**
+   * What recorded runs show, once the analyzer said that each of them may still be read. Ask before
+   * the grant is checked, and give the answer to `latest`.
+   */
+  async readableRuns(ask: AskAnalyzer): Promise<ObservedRuns | null> {
+    const runs = this.known?.runs
+    if (!runs || this.age() > SHOWN_MS) {
+      return null
+    }
+    const isReadable = await areStillReadable(ask, runs)
+    if (isReadable === false && this.known?.runs === runs) {
+      this.known.runs = null
+    }
+    return isReadable ? runs : null
+  }
+
   /** What is known, without a wait: whoever hands it out has only just checked the reader's grant. */
-  latest(ask: AskAnalyzer): RequirementResults | null {
+  latest(ask: AskAnalyzer, readable: ObservedRuns | null = null): RequirementResults | null {
     const { known } = this
-    const age = known ? this.now() - known.askedAt : Infinity
+    const age = this.age()
     const { times, atLeastMs, atMostMs } = REFRESH
     if (!known || age >= Math.min(Math.max(known.tookMs * times, atLeastMs), atMostMs)) {
       this.refresh(ask)
     }
-    if (known && (known.results === null || age <= SHOWN_MS)) {
-      return known.results
+    if (!known || (known.results !== null && age > SHOWN_MS)) {
+      return READING
     }
-    return READING
+    const { results, runs } = known
+    // Runs that were read after somebody asked about the last ones have to wait for the next read.
+    return results && runs && runs === readable ? { ...results, observed: runs.results } : results
   }
 
   /** Reads them again as whoever `ask` stands for. */
@@ -332,16 +371,9 @@ export class RequirementGaps {
     }
     this.isReading = true
     const askedAt = this.now()
-    void readRequirementGaps(ask, this.comparison, this.review)
-      .catch((error: unknown) =>
-        // A lost grant takes the results with it, and an older analyzer never had any.
-        error instanceof ComparisonUnavailable || saysWhy(error, 'scope_denied', 'stale_generation')
-          ? null
-          : FAILED
-      )
-      .then((results) => {
-        this.known = { results, askedAt, tookMs: this.now() - askedAt }
-        this.isReading = false
-      })
+    void readKnown(ask, this.comparison, this.review).then((known) => {
+      this.known = { ...known, askedAt, tookMs: this.now() - askedAt }
+      this.isReading = false
+    })
   }
 }

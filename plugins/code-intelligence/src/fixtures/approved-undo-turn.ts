@@ -41,7 +41,10 @@ const recordedScope = (
 const objectiveOf = ({ list }: ReturnType<typeof recordedScope>) => list.objectives[0]!.objectiveId
 export const UNDO_OBJECTIVE = objectiveOf(recordedScope('undo-turn'))
 
-/** What Heimdall really answered in each case, about the third revision. */
+/** The requirement whose verdict each recorded case is about. */
+const REVIEWED = 'R4'
+
+/** What Heimdall really answered in each case, about the third revision of Undo Turn. */
 export const RECORDED_VERDICTS: {
   cases: Record<VerdictCase, Answer<'verdicts'>>
   earlierReviews: Answer<'verdicts'>
@@ -75,6 +78,16 @@ function verdictOn(
 }
 
 export const approvedUndoTurn = () => approvedObjective('undo-turn')
+
+/** What the same reviews leave behind when they are about the one requirement of an objective. */
+function verdictsOfOnly(
+  verdicts: readonly RequirementVerdict[],
+  { id, digest: wording }: Pick<RequirementVerdict, 'id' | 'digest'>
+): RequirementVerdict[] {
+  return verdicts
+    .filter((verdict) => verdict.id === REVIEWED)
+    .map((verdict) => ({ ...verdict, id, digest: wording }))
+}
 
 /** Stands in for the host's approved requirements of one objective. */
 export function approvedObjective(folder: RecordedScope) {
@@ -163,7 +176,11 @@ export function approvedObjective(folder: RecordedScope) {
         throw new Error('scope_denied')
       }
       const { asOfMs, workspaceRead, requirements } = RECORDED_VERDICTS.cases[state.reviews]
-      const known = new Map(requirements.map((one) => [one.id, one]))
+      const recorded =
+        folder === 'undo-turn'
+          ? requirements
+          : verdictsOfOnly(requirements, approved()!.requirements[0]!)
+      const known = new Map(recorded.map((one) => [one.id, one]))
       const wanted = state.status === 'approved' ? approved()!.requirements : []
       return {
         state: 'ok',
@@ -179,7 +196,9 @@ export function approvedObjective(folder: RecordedScope) {
           ? {}
           : {
               history:
-                state.reviews === 'lateAfterPass' && requirementId === 'R4'
+                state.reviews === 'lateAfterPass' &&
+                requirementId === REVIEWED &&
+                folder === 'undo-turn'
                   ? RECORDED_VERDICTS.earlierReviews.history!
                   : { entries: [], earlierOmitted: 0 }
             })

@@ -298,6 +298,7 @@ export async function runTool(
         toolInfo('trace_requirements'),
         toolInfo('propose_mapping'),
         toolInfo('find_verification_gaps'),
+        toolInfo('find_behavior_drift'),
         toolInfo('cited_summary')
       ]
     }

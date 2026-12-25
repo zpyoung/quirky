@@ -389,22 +389,29 @@ fieldset {
 #requirements dd + dt {
   margin-top: 0.375rem;
 }
-.proof {
+.proof,
+.runs {
   display: grid;
   gap: 0.375rem;
   min-width: 0;
 }
 @media (min-width: 36rem) {
-  #requirements .proof dl {
+  #requirements :is(.proof, .runs) dl {
     grid-template-columns: max-content minmax(0, 1fr);
     gap: 0.375rem 0.75rem;
   }
-  #requirements .proof dd + dt {
+  #requirements :is(.proof, .runs) dd + dt {
     margin-top: 0;
   }
 }
 .proof dd .about {
   display: block;
+}
+.runs dd,
+.runs dd > div:not(.actions) {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
 }
 .copy-source {
   position: fixed;

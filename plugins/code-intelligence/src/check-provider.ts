@@ -16,10 +16,9 @@ import { relatedTests } from './check-proposal/related-tests'
 import { coverageOf, runsBeside } from './check-proposal/test-evidence'
 import { failureInput, type FailureFrame } from './failure/failure-contract'
 import { readWholeFailure } from './failure/failure-queries'
-import { lookUp, type PinnedIndex } from './flow/pinned-index'
+import { baselineOf, lookUp, type PinnedIndex } from './flow/pinned-index'
 import { questionOf, type OpenIndex } from './flow-provider'
 import type { IndexContext } from './refresh/index-context'
-import { THIS_HOST } from './refresh/index-request'
 
 const MAX_CHANGES = 8
 const COMPARE_MS = 4000
@@ -28,26 +27,6 @@ type Functions = readonly FailureFrame['function'][]
 
 /** The version that the caller already compares the index with, and the only files it compares. */
 export type ComparedWith = { generationId: string; paths?: readonly string[] | undefined }
-
-/** The base index of the same workspace, which nobody has to choose. */
-function baselineOf(
-  { store }: OpenIndex,
-  projectKey: string,
-  { source, within }: PinnedIndex['record']
-): ComparedWith | null {
-  const baseline =
-    source.tree === 'base'
-      ? undefined
-      : store
-          .generationsOf(THIS_HOST, projectKey)
-          .find(
-            (one) =>
-              one.source.tree === 'base' &&
-              one.source.workspaceId === source.workspaceId &&
-              one.within === within
-          )
-  return baseline ? { generationId: baseline.id } : null
-}
 
 /** What an earlier version had otherwise in these functions. */
 async function changedSince(
@@ -163,8 +142,9 @@ export async function answerChecks(
   const functions = failure.frames.map((frame) => frame.function)
   const tests = await relatedTests(functions, found, open)
   const runs = await recordedRuns(context, open, projectKey, found)
-  const before = comparedWith ?? baselineOf(open, projectKey, found.record)
-  const changed = before && (await changedSince(context, open, before, found, functions))
+  const baseline = baselineOf(open.store, projectKey, found.record)
+  const before = comparedWith ?? (baseline && { generationId: baseline.id })
+  const changed = before ? await changedSince(context, open, before, found, functions) : null
   const coverage = coverageOf(tests, {
     results,
     runs,

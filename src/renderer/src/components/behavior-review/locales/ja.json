@@ -188,7 +188,16 @@
         "comparedInPart": "すべてを比較していないため、ここにない変更があるかもしれません。",
         "approvalInPart": "承認済みの要件をすべて読み取っていないため、ここにないものがあるかもしれません。",
         "unlinkedOne": "ここの変更 {{count}} 件は、どの要件にもリンクされていません。",
-        "unlinkedMany": "ここの変更 {{count}} 件は、どの要件にもリンクされていません。"
+        "unlinkedMany": "ここの変更 {{count}} 件は、どの要件にもリンクされていません。",
+        "runUsedBefore": "実行記録 {{run}} ({{environment}}) は古いバージョンを使ったとしています。",
+        "runUsedAfter": "実行記録 {{run}} ({{environment}}) は新しいバージョンを使ったとしています。",
+        "runCompleted": "その中で {{symbol}} は1つの操作に対して {{count}} 回完了しました。それぞれで効果が生じたかどうかは、スパンからはわかりません。",
+        "runExpectsOnce": "{{scenario}} が想定しているのは1回です。これは1回の事例であり、判定ではありません。",
+        "runsOmitted": "実行記録でのその他の検出: {{count}} 件。",
+        "runNotCompared": "{{count}} 件の実行記録を比較できませんでした。そのバージョンはインデックスされていません。",
+        "runsNotCompared": "{{count}} 件の実行記録を比較できませんでした。それらのバージョンはインデックスされていません。",
+        "runCommitMissing": "{{count}} 件の実行記録を比較できませんでした。コミット {{commit}} はインデックスされていません。",
+        "runsCommitMissing": "{{count}} 件の実行記録を比較できませんでした。コミット {{commit}} はインデックスされていません。"
       }
     }
   }

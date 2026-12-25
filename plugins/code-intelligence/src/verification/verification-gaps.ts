@@ -1,20 +1,16 @@
-import { compareIndexes, mismatch } from '../behavior/behavior-queries'
 import type { BehaviorChange } from '../behavior/behavior-contract'
 import { digestOf } from '../content-digest'
 import { GenerationGone } from '../flow/indexed-modules'
-import { described, lookUp, outdated, stillPublished, type PinnedIndex } from '../flow/pinned-index'
-import { questionOf, type OpenIndex } from '../flow-provider'
+import { described, stillPublished } from '../flow/pinned-index'
+import type { OpenIndex } from '../flow-provider'
 import {
   answerMapping,
   confirmWorkspace,
-  indexOf,
   readCode,
   unanswered,
   type MappingAnswer,
   type MappingQuestion
 } from '../mapping/mapping-answer'
-import type { ObligationQuestion } from '../mapping/mapping-contract'
-import type { EvaluatedLink } from '../mapping/mapping-currency'
 import {
   answerChanged,
   approvalOfScope,
@@ -25,70 +21,24 @@ import {
 } from '../mapping/objective-page'
 import {
   isStillApproved,
-  listObjectives,
   readApprovedScope,
   type ApprovedScope
 } from '../mapping/requirement-provider'
 import { linkedRows, type LinkedRow } from '../mapping/requirement-rows'
 import type { IndexContext } from '../refresh/index-context'
-import { changeAtLink, placesOfAlternative } from './changed-links'
+import { changeAtLink, linkedPlaces } from './changed-links'
+import { citedChange, compareVersions } from './compared-versions'
 import { keptGaps, pageOfGaps, type JoinedGaps } from './kept-gaps'
+import { indexesOf, runningObjective, type Refused } from './question-target'
 import { askVerifier, joinVerdicts, type JoinedVerdicts } from './verdict-provider'
 import {
   GAP_LIMITS,
   linkFindingId,
-  type CitedChange,
-  type ComparedVersions,
   type GapRow,
   type GapsAnswer,
   type GapsInput,
   type RequirementProof
 } from './verification-contract'
-
-type Refused = { refusal: MappingAnswer }
-type Compared = { changes: BehaviorChange[]; summary: Omit<ComparedVersions, 'unlinked'> }
-
-const notCompared = (reason: string): Compared => ({
-  changes: [],
-  summary: { status: 'unavailable', reason, complete: false, changesOmitted: 0, limits: [] }
-})
-
-async function compareVersions(
-  { open: { store, budget } }: MappingQuestion,
-  { before, after }: Record<'before' | 'after', PinnedIndex | null>,
-  paths: GapsInput['paths']
-): Promise<Compared> {
-  if (!before || !after) {
-    return notCompared(before ? 'after_unavailable' : 'baseline_unavailable')
-  }
-  const differing = mismatch({ before: before.record, after: after.record })
-  if (differing) {
-    return notCompared(differing.reason)
-  }
-  const { status, reason, changes, omitted, limits } = await compareIndexes(
-    { paths, changes: GAP_LIMITS.changes },
-    { before, after },
-    { store, budget }
-  )
-  return {
-    changes,
-    summary: {
-      status: status === 'stale' ? 'unavailable' : status,
-      ...(reason === undefined ? {} : { reason }),
-      complete: status === 'ok' || status === 'empty',
-      changesOmitted: omitted.high + omitted.medium + omitted.low,
-      limits
-    }
-  }
-}
-
-function linkedPlaces(links: readonly EvaluatedLink[]) {
-  return links
-    .filter(({ status }) => status.status !== 'rejected')
-    .flatMap(({ alternatives, mapping: { choice } }) =>
-      alternatives.filter((_, at) => choice === null || choice === at).flatMap(placesOfAlternative)
-    )
-}
 
 /** One obligation with what changed at its links. No change ever says that it works, or that it doesn't. */
 function gapRow(
@@ -125,24 +75,12 @@ function unlinkedChanges(changes: readonly BehaviorChange[], rows: readonly Link
   return { count: ids.length, ids: ids.slice(0, GAP_LIMITS.unlinked) }
 }
 
-function citedChange(change: BehaviorChange): CitedChange {
-  const { id, kind, materiality, capability } = change
-  const linesOf = (side: BehaviorChange['before']) => {
-    const [first] = side?.citations ?? []
-    return first
-      ? { path: first.path, range: first.range, contentDigest: first.contentDigest }
-      : null
-  }
-  return {
-    id,
-    kind,
-    materiality,
-    path: capability.path,
-    symbol: capability.symbol,
-    before: linesOf(change.before),
-    after: linesOf(change.after)
-  }
-}
+/** A suggestion that starts or ends a check against recorded runs, beside a link that still holds. */
+const asksAboutRule = ({ links }: GapRow): boolean =>
+  links.some(
+    ({ status, expects, notices }) =>
+      status === 'proposed' && (expects !== null || notices.includes('rule_left_out'))
+  )
 
 function isShown(
   row: GapRow,
@@ -157,7 +95,12 @@ function isShown(
   // When nothing at all could be verified, saying so once is enough for a person.
   const isTold = state !== 'read' || !hasResults || workspaceRead !== 'yes'
   const unproven = proofs.get(row.requirementId)?.verified === false
-  return row.status !== 'confirmed' || changed || (unproven && (show === 'gaps' || !isTold))
+  return (
+    row.status !== 'confirmed' ||
+    changed ||
+    (show === 'attention' && asksAboutRule(row)) ||
+    (unproven && (show === 'gaps' || !isTold))
+  )
 }
 
 function requirementCounts(
@@ -174,54 +117,6 @@ function requirementCounts(
     verified: count(isJudged, ({ verified }) => verified),
     contradicted: count(isJudged, ({ contradicted }) => contradicted !== null)
   }
-}
-
-/** The one objective that runs in this workspace, or a refusal that names the ones to choose from. */
-async function runningObjective(
-  { context, projectKey }: MappingQuestion,
-  workspaceId: string
-): Promise<{ of: ObligationQuestion } | Refused> {
-  const listed = await listObjectives(context, projectKey)
-  if (!listed) {
-    return { refusal: unanswered('unavailable', 'requirements_unavailable') }
-  }
-  const objectiveIds = listed.objectives
-    .filter((one) => one.workspaceId === workspaceId && !one.ended && one.status === 'approved')
-    .map(({ objectiveId }) => objectiveId)
-  const [objectiveId, ...others] = objectiveIds
-  if (objectiveId === undefined) {
-    return {
-      refusal: unanswered('unavailable', listed.complete ? 'no_objective' : 'limit_reached')
-    }
-  }
-  // Part of a list can't show that no other objective runs here.
-  return others.length === 0 && listed.complete
-    ? { of: { objectiveId } }
-    : { refusal: unanswered('refused', 'objective_needed', { objectiveIds }) }
-}
-
-/** The index to read and the one to compare it with. Neither is ever replaced by another one. */
-async function indexesOf(
-  question: MappingQuestion,
-  input: GapsInput
-): Promise<{ found: PinnedIndex | null; before: PinnedIndex | null } | Refused> {
-  const { context, open, projectKey } = question
-  const { generationId, before: baseline, requireCurrent } = input
-  const found = indexOf(question, input)
-  if (!found && (generationId !== undefined || requireCurrent)) {
-    const reason = generationId === undefined ? 'not_indexed' : 'generation_unavailable'
-    return { refusal: unanswered('unavailable', reason) }
-  }
-  const old =
-    found && requireCurrent ? await outdated(found, questionOf(context, open).index.status) : null
-  if (old) {
-    return { refusal: unanswered(old.status, old.reason) }
-  }
-  const before = baseline ? lookUp(open.store, projectKey, baseline) : null
-  if (before) {
-    await confirmWorkspace(question, before.record.source.workspaceId)
-  }
-  return { found, before }
 }
 
 async function joinGaps(
@@ -254,7 +149,7 @@ async function joinGaps(
   const readCodeSide = async () => {
     const linked = await linkedRows(scope, stored, code)
     const comparison = input.before
-      ? await compareVersions(question, { before, after: found }, paths)
+      ? await compareVersions(question.open, { before, after: found }, paths)
       : null
     return { linked, comparison }
   }

@@ -48,6 +48,38 @@ it('adds the results as the last lines and takes exactly those off again', () =>
   expect(withoutRequirements(other)).toBe(other)
 })
 
+const observed = {
+  text: 'Recorded run ci-1.',
+  findings: [
+    {
+      scenarioId: 'SC-1',
+      title: 'Once',
+      symbol: 'send',
+      run: 'ci-1',
+      environment: 'ci',
+      side: 'after',
+      completions: 2
+    }
+  ],
+  omitted: 0,
+  notCompared: 0
+}
+
+it('puts what runs show after the results, and takes both off again', () => {
+  const state = ready({ state: 'ready', text: 'Checked.', findings, observed })
+  const told = withRequirementText(state)
+  expect(told).toMatchObject({
+    summary: '1 behavioral change.\nTwo versions.\nChecked.\nRecorded run ci-1.'
+  })
+  expect(JSON.stringify(withoutRequirements(told))).toBe(JSON.stringify(ready()))
+  // A version that this client can't name is no reason to lose the verdicts.
+  const [one] = observed.findings
+  const newer = { ...observed, findings: [{ ...one, side: 'merged' }] }
+  expect(ready({ state: 'ready', text: 'Checked.', findings, observed: newer })).toEqual(
+    ready({ state: 'ready', text: 'Checked.', findings })
+  )
+})
+
 it('keeps the review of a newer host whose results it can’t read', () => {
   expect(
     ready({ state: 'ready', text: 'Checked.', findings: { ...findings, changed: 'many' } })

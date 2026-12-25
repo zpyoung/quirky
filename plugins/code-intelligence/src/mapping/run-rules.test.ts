@@ -137,7 +137,7 @@ it('counts the version that a person confirmed last, also an older one', async (
   const gap = await link({ kind: 'missing' }, PROMPT_ONCE)
   const rule = await link(SEND_PROMPT, ruled)
   later(1)
-  await link(SEND_PROMPT, PROMPT_ONCE)
+  const plain = await link(SEND_PROMPT, PROMPT_ONCE)
   const open = await suggest({ ...PROMPT_ONCE, replaces: gap.linkId })
   expect(open.notices).toEqual([])
 
@@ -146,7 +146,14 @@ it('counts the version that a person confirmed last, also an older one', async (
   await confirm(await version(rule.mappingId))
   expect(await version(open.mappingId)).toMatchObject({
     status: 'proposed',
-    notices: ['rule_left_out']
+    notices: ['rule_left_out'],
+    counts: false,
+    successor: null
+  })
+  expect(await version(plain.mappingId)).toMatchObject({ counts: false, successor: null })
+  expect(await version(rule.mappingId)).toMatchObject({
+    counts: true,
+    successor: { decidedAt: Date.UTC(2026, 11, 1, 12, 1), expects: null }
   })
 })
 

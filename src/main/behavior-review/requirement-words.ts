@@ -74,5 +74,21 @@ export const ENGLISH_REQUIREMENT_WORDS: RequirementWords = {
   unlinkedChanges: (count) =>
     count === 1
       ? '1 change here isn’t linked to any requirement.'
-      : `${count} changes here aren’t linked to any requirement.`
+      : `${count} changes here aren’t linked to any requirement.`,
+  runs: {
+    used: {
+      before: (run, environment) =>
+        `Recorded run ${run} (${environment}) says it used the old version.`,
+      after: (run, environment) =>
+        `Recorded run ${run} (${environment}) says it used the new version.`
+    },
+    completed: (symbol, count) =>
+      `In it, ${symbol} completed ${count} times for one operation; the spans don’t show whether each one had the effect.`,
+    expectsOnce: (scenario) => `${scenario} expects once. This is one occurrence, not a verdict.`,
+    omitted: (count) => `More findings in recorded runs: ${count}.`,
+    notCompared: (count, commit) =>
+      count === 1
+        ? `1 recorded run couldn’t be compared: ${commit === undefined ? 'its version' : `commit ${commit}`} isn’t indexed.`
+        : `${count} recorded runs couldn’t be compared: ${commit === undefined ? 'their versions aren’t' : `commit ${commit} isn’t`} indexed.`
+  }
 }

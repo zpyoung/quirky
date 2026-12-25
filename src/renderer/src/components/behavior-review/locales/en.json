@@ -188,7 +188,16 @@
         "comparedInPart": "Not everything was compared, so changes here may be missing.",
         "approvalInPart": "Not every approved requirement was read, so some may be missing.",
         "unlinkedOne": "{{count}} change here isn’t linked to any requirement.",
-        "unlinkedMany": "{{count}} changes here aren’t linked to any requirement."
+        "unlinkedMany": "{{count}} changes here aren’t linked to any requirement.",
+        "runUsedBefore": "Recorded run {{run}} ({{environment}}) says it used the old version.",
+        "runUsedAfter": "Recorded run {{run}} ({{environment}}) says it used the new version.",
+        "runCompleted": "In it, {{symbol}} completed {{count}} times for one operation; the spans don’t show whether each one had the effect.",
+        "runExpectsOnce": "{{scenario}} expects once. This is one occurrence, not a verdict.",
+        "runsOmitted": "More findings in recorded runs: {{count}}.",
+        "runNotCompared": "{{count}} recorded run couldn’t be compared: its version isn’t indexed.",
+        "runsNotCompared": "{{count}} recorded runs couldn’t be compared: their versions aren’t indexed.",
+        "runCommitMissing": "{{count}} recorded run couldn’t be compared: commit {{commit}} isn’t indexed.",
+        "runsCommitMissing": "{{count}} recorded runs couldn’t be compared: commit {{commit}} isn’t indexed."
       }
     }
   }

@@ -63,7 +63,7 @@ const REFUSALS = {
   invalid_argument: "Those file paths can't be used. Name up to 4 files inside the workspace."
 }
 
-const shortId = (id) => id.slice(0, 7)
+export const shortId = (id) => id.slice(0, 7)
 
 /** Whether a refusal means that nothing of the run may stay on the screen or be asked for again. */
 export const isEnded = (reason) => REFUSALS[reason] === ENDED
@@ -123,6 +123,12 @@ export function stepWords({ observation: { status, reason, spans, omitted = 0 } 
   }
 }
 
+/** How a span ended by its own account, and the spans that started before it for sure. */
+export const attemptWords = ({ outcome, startedAfter }, nameOf, t) => [
+  t(OUTCOMES[outcome]),
+  ...startedAfter.map(({ span, basis }) => t(EARLIER[basis], { span: nameOf(span) }))
+]
+
 export function spanWords({ match, outcome, gaps, startedAfter }, path, t) {
   const { status, reason } = match
   return [
@@ -132,8 +138,7 @@ export function spanWords({ match, outcome, gaps, startedAfter }, path, t) {
         ? (UNMATCHED[reason] ?? 'It names no code that this index has')
         : MATCHES[status]
     ),
-    t(OUTCOMES[outcome]),
-    ...startedAfter.map(({ span, basis }) => t(EARLIER[basis], { span: path.nameOf(span) })),
+    ...attemptWords({ outcome, startedAfter }, path.nameOf, t),
     ...gaps.map((gap) => t(GAPS[gap] ?? 'It was recorded with gaps'))
   ]
 }
