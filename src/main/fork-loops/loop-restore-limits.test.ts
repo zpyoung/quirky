@@ -199,31 +199,87 @@ describe('what a loop may restore by itself', () => {
     })
   })
 
-  it.each(['stop', 'quit'])('sends nothing after a %s while the step is filed', async (kind) => {
+  it('still knows its own work when a stop finds that the agent already exited', async () => {
     const workspace = createWorkspace('git', { 'score.txt': '100\n' })
     const h = createCheckpointHarness({ workspace })
-    h.store.addSteerNote('loop-1', 'keep it small')
-    const { store } = h.recording
-    const openStep = store.openStep.bind(store)
-    let left = Promise.resolve()
-    vi.spyOn(store, 'openStep').mockImplementationOnce((...args) => {
-      left = kind === 'quit' ? h.service.shutdown() : h.service.stop('loop-1', 'now').then()
-      return openStep(...args)
+    h.runtime.sendTerminal.mockRejectedValueOnce(new Error('terminal_not_writable'))
+    h.steps.push(async () => {
+      workspace.write('score.txt', '70\n')
+      h.runtime.getPtyLivenessVerdict.mockReturnValue({ status: 'exited' })
+      await h.service.stop('loop-1', 'now')
+      return { kind: 'aborted' }
     })
-    await h.service.resume('loop-1')
-    await vi.waitFor(() => expect(store.openStep).toHaveBeenCalled(), { timeout: 10_000 })
-    await left
-    if (kind === 'stop') {
-      await h.settled()
-    }
+    await h.run()
+    expect(h.row().state).toBe('stopped')
 
-    expect(h.prompts).toEqual([])
-    expect(new LoopCheckpointStore(h.database).listSteps('loop-1', 0)).toEqual([])
-    expect(h.store.listIterations('loop-1')).toMatchObject([
-      { promptSent: '', endReason: kind === 'quit' ? null : 'stopped' }
-    ])
-    expect(h.store.takePendingSteerNotes('loop-1', 1)).toMatchObject([{ body: 'keep it small' }])
+    await vi.waitFor(async () => {
+      const { files } = await h.checkpoints.preview('loop-1', 1)
+      expect(files).toMatchObject([{ path: 'score.txt', owner: 'loop', state: 'ready' }])
+    })
   })
+
+  it('keeps what the user wrote while a send waited that was then refused', async () => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+    const h = createCheckpointHarness({
+      workspace,
+      policy: { recovery: 'automatic' },
+      config: { caps: { maxIterations: 3 } },
+      work: [
+        () => workspace.write('score.txt', '70\n'),
+        () => workspace.write('score.txt', '90\n'),
+        () => undefined
+      ]
+    })
+    const send = h.runtime.sendTerminalAgentPrompt.getMockImplementation() ?? vi.fn()
+    h.runtime.sendTerminalAgentPrompt
+      .mockImplementationOnce(send)
+      .mockImplementationOnce(async () => {
+        workspace.write('user.txt', 'mine\n')
+        throw new Error('terminal_not_writable')
+      })
+    await h.run()
+
+    const { restores } = await h.checkpoints.list('loop-1')
+    expect(restores).toMatchObject([{ state: 'applied', files: ['score.txt'] }])
+    expect(workspace.read('user.txt')).toBe('mine\n')
+  })
+
+  it.each([
+    ['stop', undefined],
+    ['quit', undefined],
+    ['stop', 'clean'],
+    ['quit', 'clean']
+  ] as const)(
+    'sends nothing after a %s while the step is filed (handoff: %s)',
+    async (kind, policy) => {
+      const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+      const h = createCheckpointHarness({
+        workspace,
+        ...(policy ? { config: { handoff: { version: 1, policy } } } : {})
+      })
+      h.store.addSteerNote('loop-1', 'keep it small')
+      const { store } = h.recording
+      const openStep = store.openStep.bind(store)
+      let left = Promise.resolve()
+      vi.spyOn(store, 'openStep').mockImplementationOnce((...args) => {
+        left = kind === 'quit' ? h.service.shutdown() : h.service.stop('loop-1', 'now').then()
+        return openStep(...args)
+      })
+      await h.service.resume('loop-1')
+      await vi.waitFor(() => expect(store.openStep).toHaveBeenCalled(), { timeout: 10_000 })
+      await left
+      if (kind === 'stop') {
+        await h.settled()
+      }
+
+      expect(h.prompts).toEqual([])
+      expect(new LoopCheckpointStore(h.database).listSteps('loop-1', 0)).toEqual([])
+      expect(h.store.listIterations('loop-1')).toMatchObject([
+        { promptSent: '', endReason: kind === 'quit' ? null : 'stopped' }
+      ])
+      expect(h.store.takePendingSteerNotes('loop-1', 1)).toMatchObject([{ body: 'keep it small' }])
+    }
+  )
 
   it('counts an agent in a folder workspace that holds the same files', async () => {
     const workspace = createWorkspace('git', { 'score.txt': '100\n' })

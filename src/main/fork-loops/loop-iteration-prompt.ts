@@ -170,15 +170,16 @@ export async function deliverIterationPrompt(args: {
         } else {
           handoff.releaseNotes()
         }
-        if (!dialogOpen && !typedOver) {
+        if (error instanceof LoopPromptOutcomeUnknownError) {
           setNeedsYou(false)
-          if (error instanceof LoopPromptOutcomeUnknownError) {
-            return { kind: 'unconfirmed', message: error.message }
-          }
-          return { kind: 'failed', message: errorMessage(error) }
+          return { kind: 'unconfirmed', message: error.message }
         }
         args.onRefused?.()
         deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+        if (!dialogOpen && !typedOver) {
+          setNeedsYou(false)
+          return { kind: 'failed', message: errorMessage(error) }
+        }
       }
       if (signal.aborted || args.stopped()) {
         return { kind: 'aborted' }

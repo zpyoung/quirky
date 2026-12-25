@@ -376,6 +376,27 @@ describe('adaptive loops on the host', () => {
     expect(replay(h).at(-1)).toEqual(decisions(h).at(-1)?.explanation)
   })
 
+  it('accepts what a person finished after no terminal took the prompt', async () => {
+    let tree = 'broken'
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), { protectedPaths: ['secrets'] }),
+      tree: () => tree,
+      checks: [FAIL, PASS, PASS]
+    })
+    h.steps.push(({ sentAt }) => {
+      h.runtime.sendTerminalAgentPrompt.mockRejectedValue(new Error('terminal_not_writable'))
+      return { kind: 'settled', settledAt: sentAt }
+    })
+    await h.run()
+    expect(h.row().pauseReason).toBe('crashed')
+    tree = 'fixed by hand'
+    h.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+    h.driver.resume()
+    await h.driver.whenIdle()
+
+    expect(h.row().state).toBe('completed')
+  })
+
   it('pauses on a prompt that may have reached the agent, and can explain that after a restart', async () => {
     const h = createHarness({ config: adaptiveConfig(adaptive(complete)), checks: [PASS] })
     h.runtime.sendTerminalAgentPrompt.mockImplementationOnce(async (_handle, _prompt, options) => {

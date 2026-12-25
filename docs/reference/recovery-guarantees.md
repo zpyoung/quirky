@@ -232,8 +232,8 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   iteration. The state before an automatic restore is itself a checkpoint, so such an edit can be brought back.
   Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. A file
   git may have ignored at the checkpoint is never taken for the loop's own, because no tree says whether it
-  was already there. An iteration whose send couldn't be confirmed, or whose agent a stop couldn't
-  interrupt, never counts as finished.
+  was already there. An iteration whose send couldn't be confirmed, or whose live agent a stop
+  couldn't interrupt, never counts as finished.
 - **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
