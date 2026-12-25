@@ -60,6 +60,20 @@ export const adjustRun = (
     { pluginKey: pipelines, args: { projectKey, ...change } }
   )
 
+export const LIVE_UPDATES_OFF = 'Live updates are off. Refresh to see changes.'
+
+/** Turns live updates on in one open panel. */
+export async function turnOnLiveUpdates(panel: FrameLocator) {
+  const toggle = panel.getByLabel('Live updates')
+  await expect(toggle).toBeEnabled({ timeout: 30_000 })
+  // Another panel can have saved the choice already.
+  if (!(await toggle.isChecked())) {
+    // Native pointer coordinates in hidden Electron can miss a sandboxed frame.
+    await toggle.dispatchEvent('click')
+  }
+  await expect(toggle).toBeChecked()
+}
+
 /** Opens the panel once for each place, beside each other, because a hidden panel stops following. */
 export async function openRunHistory(page: Page, count: number): Promise<FrameLocator[]> {
   await page.evaluate(

@@ -12,6 +12,8 @@ function fallbackText(reason) {
 /** One line for screen readers and everyone else. It changes only when the condition does. */
 export function liveText({ phase, reason, run }) {
   switch (phase) {
+    case 'off':
+      return 'Live updates are off. Refresh to see changes.'
     case 'loading':
       return 'Loading run…'
     case 'reconnecting':

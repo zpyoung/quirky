@@ -56,9 +56,17 @@ export default definePlugin({
       }
     })
     registry.command('history.filter', async (ctx) => {
-      const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
-      // The plugin can lose the project the view was saved in.
-      return { ...filter, view: isReadable(ctx, view.value) ? view.value : null }
+      const [filter, view, live] = await Promise.all([
+        ctx.storage.get('status'),
+        ctx.storage.get('view'),
+        ctx.storage.get('live')
+      ])
+      return {
+        ...filter,
+        // The plugin can lose the project the view was saved in.
+        view: isReadable(ctx, view.value) ? view.value : null,
+        live: live.value === true
+      }
     })
     registry.command('history.save', async (ctx, input) => {
       if (input && typeof input === 'object' && 'view' in input) {
@@ -86,6 +94,12 @@ export default definePlugin({
           scroll: view.scroll,
           ...('project' in view ? { project: view.project } : {})
         })
+      }
+      if (input && typeof input === 'object' && 'live' in input) {
+        if (typeof input.live !== 'boolean') {
+          throw new Error('Invalid live preference')
+        }
+        await ctx.storage.set('live', input.live)
       }
       if (input && typeof input === 'object' && 'status' in input) {
         const { status } = input

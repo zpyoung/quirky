@@ -160,11 +160,11 @@ CPU rules at 100 runs, and that retained heap at 1,000 stays inside its limit.
 
 ### Where the missed rules stand
 
-FAB-146 added live run resources to the Pipelines plugin, and FAB-148 made the Run History example follow
-the run on screen through them. The list still pages by cursor. The amendment below adds that code to this
-benchmark. **No run has measured it yet**, so the missed rules are not shown to be fixed. Until a run on
-this code meets the `live-run` rules, don't merge Run History 0.3.0, move other panels onto live runs or
-quote a saving.
+FAB-146 added live run resources to the Pipelines plugin, and FAB-148 made the Run History example able to
+follow the run on screen through them. The list still pages by cursor. The amendment below adds that code to
+this benchmark. Its first measurement missed the CPU rule at 100 runs, so **live updates are off by default**
+in Run History, behind a switch in the panel. Until a run meets every `live-run` rule, don't turn them on by
+default, move other panels onto live runs or quote a CPU saving.
 
 What the design settles without a measurement:
 
@@ -175,11 +175,8 @@ What the design settles without a measurement:
 - A change carries only the records that changed, and an open stage's checks and sessions are a separate
   resource that is read on request.
 
-What a benchmark run must still show, against cursor reads:
-
-- Phone bytes at 100 runs, at most 50%. The bytes of paging the list count too.
-- CPU at 100 runs, at most 100%.
-- Retained heap at 1,000 runs, at most 150%, on the host, in the plugin worker and in the panel.
+What a benchmark run must still show, against cursor reads: CPU at 100 runs, at most 100%. The other
+`live-run` rules were met in the results below.
 
 ## Amendment, 25 December 2026 (FAB-148)
 
@@ -235,5 +232,28 @@ shipped panel had the same gap when someone loaded more runs.
 The panel now looks at the top of the list again after it loads more, and `live-run` reads its list with the
 panel's own code. That adds at least one page to a list of more than 100 runs. No rule or gate changed.
 
-The experiment stays only for these decisions. Delete its folder and workflow once Run History uses live
-subscriptions, or once that change has been dropped.
+### Results of the new arms
+
+Actions run [51778765236](https://github.com/zpyoung/quirky/actions/runs/51778765236) measured
+`e377f8ed9127984b010ad192ec411cffbbdea802`. All gates passed.
+
+| `live-run` against `cursor-reads` | Runs  | Reference   | Live run    | Share  | Limit | Met |
+| --------------------------------- | ----- | ----------- | ----------- | ------ | ----- | --- |
+| Phone bytes                       | 100   | 536.3 KiB   | 160.3 KiB   | 29.9%  | 50%   | yes |
+| Phone bytes                       | 1,000 | 3,853.2 KiB | 773.5 KiB   | 20.1%  | 50%   | yes |
+| CPU                               | 100   | 429.9 ms    | 893.9 ms    | 207.9% | 100%  | no  |
+| CPU                               | 1,000 | 11,621.2 ms | 9,543.3 ms  | 82.1%  | 100%  | yes |
+| Retained heap                     | 1,000 | 3,917.2 KiB | 4,729.9 KiB | 120.7% | 150%  | yes |
+
+**Decision: inconclusive. Defer, and keep cursor reads by default.** `live-run` read the store 382 times at
+100 runs and `cursor-reads` 156 times.
+
+Against `cursor-visible-run` it met only its latency and heap rules. Desktop p95 latency fell to 13–33%, but
+phone bytes were 150% at 100 runs and 131% at 1,000, and CPU 435% and 328%. So the byte saving above comes
+from reading only the visible run, and live updates buy speed.
+
+Every read of a run still adds up the costs of the whole project. Measure again once Pipelines can read the
+costs of one run alone. If the CPU rule is met then, turn live updates on by default.
+
+The experiment stays only for these decisions. Delete its folder and workflow once live updates are on by
+default in Run History, or once they have been dropped.

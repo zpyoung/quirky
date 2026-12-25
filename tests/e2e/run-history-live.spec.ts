@@ -13,8 +13,10 @@ import {
   adjustRun,
   approvePlugin,
   linkAndApprove,
+  LIVE_UPDATES_OFF,
   openRunHistory,
-  releaseWithout
+  releaseWithout,
+  turnOnLiveUpdates
 } from './helpers/run-history-panels'
 
 const history = 'lab.run-history'
@@ -113,6 +115,7 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
   const panels = await openRunHistory(page, 2)
   try {
     for (const panel of panels) {
+      await turnOnLiveUpdates(panel)
       await expect(panel.locator('#live')).toHaveText('Live', { timeout: 30_000 })
       await expect(panel.locator('#stage-list')).toContainText('1.20')
       await expect(panel.locator('#delivery')).toContainText('In progress')
@@ -162,6 +165,40 @@ test('shows a delayed cost and the delivery summary in two open Run History pane
   }
 })
 
+test('reads a run and its delivery only on a refresh until live updates are turned on', async ({
+  quirkyPage: page,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(180_000)
+  const base = await mkdtemp(join(tmpdir(), 'run-history-refreshed-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  await linkAndApprove(page, await buildLiveRunProvider(base, true), pipelines)
+  await linkAndApprove(page, (await buildPilot(base)).root, history)
+  const [panel, live] = await openRunHistory(page, 2)
+  try {
+    await expect(panel.locator('#live')).toHaveText(LIVE_UPDATES_OFF, { timeout: 30_000 })
+    await expect(panel.locator('#stage-list')).toContainText('1.20')
+    await expect(panel.locator('#delivery')).toContainText('1.20')
+    await turnOnLiveUpdates(live)
+    await expect(live.locator('#live')).toHaveText('Live', { timeout: 30_000 })
+
+    await adjustRun(page, alpha, { micros: '4500000' })
+    // The other panel shows that the change was there to follow.
+    await expect(live.locator('#delivery')).toContainText('4.50')
+    await expect(panel.locator('#stage-list')).toContainText('1.20')
+    await expect(panel.locator('#delivery')).toContainText('1.20')
+    await capture(page, 'run-history-live-updates-off')
+
+    await panel.getByRole('button', { name: 'Refresh' }).dispatchEvent('click')
+    await expect(panel.locator('#stage-list')).toContainText('4.50')
+    await expect(panel.locator('#delivery')).toContainText('4.50')
+    await expect(panel.locator('main')).not.toContainText('1.20')
+    await expect(panel.locator('#live')).toHaveText(LIVE_UPDATES_OFF)
+  } finally {
+    await attachLogs(page)
+  }
+})
+
 test('takes the costs out of the delivery once Pipelines stops sharing them', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
@@ -175,6 +212,7 @@ test('takes the costs out of the delivery once Pipelines stops sharing them', as
   const [panel] = await openRunHistory(page, 1)
   const delivery = panel.locator('#delivery')
   try {
+    await turnOnLiveUpdates(panel)
     await expect(delivery).toContainText('1.20', { timeout: 30_000 })
     // The changed right needs a new review, and nothing may stay on screen until then.
     await releaseWithout(page, provider, 'run-cost')
@@ -211,6 +249,7 @@ test('gives an agent in a shell the revisions that the panel shows, and only wha
   const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const agent = agentIn(userDataDir)
   try {
+    await turnOnLiveUpdates(panel)
     await adjustRun(page, alpha, { micros: '4500000' })
     await expect(delivery).toContainText('4.50', { timeout: 30_000 })
     const handles = await agent.handles()
@@ -273,6 +312,7 @@ test('keeps the older reads when Pipelines has no live runs', async ({
   await linkAndApprove(page, (await buildPilot(base)).root, history)
   const [panel] = await openRunHistory(page, 1)
   try {
+    await turnOnLiveUpdates(panel)
     await expect(panel.locator('#live')).toHaveText(
       'Live updates need a newer Pipelines plugin. Refresh to see changes.',
       { timeout: 30_000 }

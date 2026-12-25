@@ -64,6 +64,11 @@
     text-align: left;
     padding: 0.75rem;
   }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
   #live {
     margin: 0;
   }
@@ -86,6 +91,7 @@
     <option value="stopped">Stopped</option>
     <option value="completed">Completed</option>
   </select>
+  <label><input type="checkbox" id="follow" disabled />Live updates</label>
   <button id="refresh">Refresh</button>
 </header>
 <p id="coverage">Loading coverage…</p>

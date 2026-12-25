@@ -260,10 +260,10 @@ same project. While it is disabled, the run list is empty and marked `degraded`.
 Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
 The panel lists runs for the granted project, including archived workstreams and
 replaced runs recorded since history was enabled. Older records can have partial coverage.
-Select a run to inspect attempts, gates, decisions and costs. The selected run stays current by
-itself while its panel is visible, including costs that arrive after it ended. The rest of the list
-changes when you choose **Refresh**. With a Pipelines version that has no live runs, the panel says so and
-the selected run also needs a refresh. Session links are rechecked against the owning host and project. The panel has no pipeline mutation commands.
+Select a run to inspect attempts, gates, decisions and costs. Choose **Refresh** to see
+changes. With **Live updates** on, the selected run stays current by itself while its panel is visible,
+including costs that arrive after it ended. With a Pipelines version that has no live runs, the panel says so
+and the selected run still needs a refresh. Session links are rechecked against the owning host and project. The panel has no pipeline mutation commands.
 
 ## Follow-ups example
 

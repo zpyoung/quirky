@@ -11,9 +11,11 @@ const element = (id) => document.getElementById(id)
 let projectKey = ''
 let rows = []
 let selected
-/** Follows the selected run, and only that one. */
+/** Off by default: following a run costs Pipelines more than the reads that a refresh makes. */
+let isLive = false
+/** Follows the selected run, and only that one. Null while live updates are off. */
 let follower = null
-/** Follows that run's delivery summary, whose rights can change on their own. */
+/** Follows that run's delivery summary, whose rights can change on their own, or reads it once. */
 let deliveryFollower = null
 let isHidden = false
 let listVersion = 0
@@ -156,25 +158,40 @@ function showRun(runId, state) {
   }
 }
 
+function acceptDelivery(state) {
+  showDelivery(element('delivery'), state)
+  if (!isLive && state.view && state.phase !== 'reconnecting') {
+    // The answer stays on screen until its own expiry.
+    deliveryFollower?.pause()
+  }
+}
+
 /** A refresh also asks again for a run that is already open. Another page of the list doesn't. */
 function inspect(runId, isRefresh = true) {
   for (const button of element('runs').children) {
     button.setAttribute('aria-pressed', String(button.dataset.run === runId))
   }
-  const isNew = !follower || selected !== runId
+  const isNew = !deliveryFollower || selected !== runId || (follower !== null) !== isLive
   if (isNew) {
     closeRun()
     selected = runId
     showRunHeader(element('run'), { runId })
-    follower = new RunFollower({ projectKey, runId }, invoke, (state) => showRun(runId, state))
+    follower = isLive
+      ? new RunFollower({ projectKey, runId }, invoke, (state) => showRun(runId, state))
+      : null
     deliveryFollower = new ResourceFollower(
       { projectKey, type: 'run-delivery', key: runId },
       invoke,
-      (state) => showDelivery(element('delivery'), state)
+      acceptDelivery
     )
   }
-  if (!isHidden && (isNew || isRefresh)) {
-    follower.start()
+  if ((isNew || isRefresh) && !(isLive && isHidden)) {
+    if (follower) {
+      follower.start()
+    } else {
+      setText('live', liveText({ phase: 'off' }))
+      void readRun(runId)
+    }
     deliveryFollower.start()
   }
 }
@@ -336,6 +353,13 @@ element('filter').onchange = () => {
   })
   void load()
 }
+element('follow').onchange = ({ target }) => {
+  isLive = target.checked
+  render()
+  invoke('history.save', { live: isLive }).catch(() => {
+    setText('notice', 'Live updates could not be saved.')
+  })
+}
 onPanelHidden(() => {
   isHidden = true
   follower?.pause()
@@ -343,8 +367,10 @@ onPanelHidden(() => {
 })
 onPanelShown(() => {
   isHidden = false
-  follower?.start()
-  deliveryFollower?.start()
+  if (follower) {
+    follower.start()
+    deliveryFollower.start()
+  }
 })
 let resyncTimer
 window.quirky.on('publish', ({ topic }) => {
@@ -358,6 +384,9 @@ window.quirky.on('publish', ({ topic }) => {
 invoke('history.filter')
   .catch(() => ({}))
   .then((saved) => {
+    isLive = saved.live === true
+    element('follow').checked = isLive
+    element('follow').disabled = false
     if (listVersion) {
       return
     }

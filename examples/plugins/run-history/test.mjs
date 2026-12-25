@@ -65,12 +65,29 @@ test('restores a saved view only while its project is granted', async () => {
       'history.filter',
       {
         invocation: { ...invocation, projectKeys },
-        storage: { get: async (key) => saved[key] }
+        storage: { get: async (key) => saved[key] ?? { value: null } }
       },
       {}
     )
-  assert.deepEqual(await shownTo([PROJECT, 'project:other']), { value: 'running', view })
-  assert.deepEqual(await shownTo([PROJECT]), { value: 'running', view: null })
+  const status = { value: 'running', live: false }
+  assert.deepEqual(await shownTo([PROJECT, 'project:other']), { ...status, view })
+  assert.deepEqual(await shownTo([PROJECT]), { ...status, view: null })
+})
+
+test('follows runs only once someone turned live updates on', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const saved = new Map()
+  const ctx = {
+    invocation,
+    storage: {
+      get: async (key) => ({ value: saved.get(key) ?? null }),
+      set: async (key, value) => saved.set(key, value)
+    }
+  }
+  assert.equal((await invoke('history.filter', ctx, {})).live, false)
+  await assert.rejects(invoke('history.save', ctx, { live: 'yes' }), /Invalid live preference/)
+  await invoke('history.save', ctx, { live: true })
+  assert.equal((await invoke('history.filter', ctx, {})).live, true)
 })
 
 test('shows a paired device only its own projects and no host paths', async () => {

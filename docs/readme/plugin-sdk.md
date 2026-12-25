@@ -1583,8 +1583,9 @@ save each view you proposed to a plugin that requests that route. A proposal is 
 
 #### Moving an existing panel
 
-The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
-keeps its older reads. `@quirky/plugin-sdk/resource-follower` has both halves of this:
+The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen once
+someone turns its live updates on, and keeps its older reads.
+`@quirky/plugin-sdk/resource-follower` has both halves of this:
 
 - **Worker.** `followResource(ctx, input)` answers one turn for each call and keeps nothing between calls, so
   any number of panels can use it. It waits 12 seconds, because a paired desktop gives up on a panel command

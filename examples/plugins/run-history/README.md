@@ -1,6 +1,6 @@
 # Run History
 
-Inspect live and archived pipeline runs, stage attempts and session costs. The run on screen follows Pipelines' live `run` resource. The list, and older versions of Pipelines, use the versioned `quirky.pipelines` v1 exports (`runs.list`, `runs.get`, `runs.changes`).
+Inspect live and archived pipeline runs, stage attempts and session costs. With live updates on, the run on screen follows Pipelines' live `run` resource. Everything else uses the versioned `quirky.pipelines` v1 exports (`runs.list`, `runs.get`, `runs.changes`).
 
 Use Node 24 and a Quirky CLI and host that support API 2, `liveResources@1`, `resourceCatalog@1` and `resourceViews@1`. The standalone archive includes the SDK in `sdk/`. If copying this folder from Quirky source, copy `src/packages/plugin-sdk` into `sdk/` first.
 
@@ -14,10 +14,17 @@ npm run dev
 
 Grant both `quirky.pipelines` and `lab.run-history` the target projects or folders on the owning host using `QUIRKY_PLUGIN_PROJECT_SCOPES`. Enable the plugin system in Settings → Plugins and review permissions. With more than one granted, choose between them at the top of the panel.
 
+## Live updates
+
+**Live updates** at the top of the panel is off at first. A refresh then reads the list, the run and its delivery once. Turn it on to follow the run on screen, which the panel remembers.
+
+It's off because following a run costs Pipelines more processor time than those reads in a project of about 100 runs. The [benchmark](https://github.com/zpyoung/quirky/blob/main/docs/architecture/run-history-subscription-benchmark.md#where-the-missed-rules-stand) has the numbers, and what has to change before it can be on by default.
+
 ## What the panel shows
 
 | State        | When                                                                             | On screen                                     |
 | ------------ | -------------------------------------------------------------------------------- | --------------------------------------------- |
+| Off          | Live updates are off                                                             | The run as it was at the last refresh         |
 | Loading      | The first answer hasn't arrived                                                  | No run details yet                            |
 | Live         | The host confirmed the run in the last 12 seconds or so                          | The run, its revision and when it was checked |
 | Archived     | Live, for a run that was archived                                                | The same. Late costs still arrive             |
@@ -94,6 +101,7 @@ Ask an agent for a dashboard to keep, such as the cost and progress of one run. 
 
 ## What it holds
 
+- With live updates off, nothing is followed. The delivery is read once and leaves the screen after five minutes.
 - Only the selected run is followed, through two subscriptions for each visible panel: the run and its delivery. The host shares the reads of Pipelines between panels of the same owner.
 - A hidden panel releases its subscription and resumes from its last revision when it's shown again.
 - A closed tab or a dropped connection can't release it. The host does, 60 seconds after the last waiting call, which lasts up to 12 seconds.
@@ -111,5 +119,3 @@ Ask an agent for a dashboard to keep, such as the cost and progress of one run. 
 | Update from 0.6.0 or earlier                | Asks for approval again. Preferences and the selected run are kept.                |
 | Pipelines without catalog descriptions      | `resources_list` is empty. The panel and `run_delivery` still work.                |
 | Pipelines without `run-delivery`            | The run is live. The delivery section stays hidden.                                |
-
-Whether following a run costs a phone less than the v1 reads [hasn't been measured](https://github.com/zpyoung/quirky/blob/main/docs/architecture/run-history-subscription-benchmark.md#where-the-missed-rules-stand) yet.
