@@ -122,6 +122,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'loop attempts': { excluded: 'user-only' },
   'loop budget': { excluded: 'user-only' },
   'loop checkpoints': { excluded: 'user-only' },
+  'loop choose': { excluded: 'user-only' },
   'loop create': { verb: 'loops:create' },
   'loop decide': { excluded: 'user-only' },
   'loop draft': { excluded: 'user-only' },
