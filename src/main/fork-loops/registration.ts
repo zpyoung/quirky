@@ -4,10 +4,12 @@ import {
   getRepoRoutingConnectionId,
   parseExecutionHostId
 } from '../../shared/execution-host'
+import { projectGroupIdFromRepoId } from '../../shared/folder-workspace-worktree'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { agentHookServer } from '../agent-hooks/server'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { inspectGitRepoAccessAsync } from '../git/repo-detection'
 import { createUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import { editorWorkspaceRootIn } from '../native-chat/turn-review/unsaved-text/editor-workspace-root'
 import type { Store } from '../persistence'
@@ -62,14 +64,18 @@ type LoopTargetRuntime = {
   ): Promise<{ repoId: string; path: string; hostId?: string | null }>
 }
 
+/** A folder workspace has no repo row, so only its folder says whether Git works there. */
+async function isFolderWithoutGit(path: string): Promise<boolean> {
+  const { isRepo, ownershipError } = await inspectGitRepoAccessAsync(path)
+  return !isRepo && ownershipError === undefined
+}
+
 export async function resolveLoopTargets(
   runtime: LoopTargetRuntime,
   store: Pick<Store, 'getRepo' | 'getRepos'>,
   worktreeId: string
 ): Promise<LoopTargets> {
   const worktree = await runtime.showManagedWorktree(`id:${worktreeId}`)
-  const repo = store.getRepo(worktree.repoId)
-  const kind = repo && isFolderRepo(repo) ? 'folder' : 'git'
   const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
   const executionHostId = routing.kind === 'resolved' ? routing.hostId : LOCAL_EXECUTION_HOST_ID
   const host = parseExecutionHostId(executionHostId)
@@ -81,6 +87,12 @@ export async function resolveLoopTargets(
     )
   }
   if (host.kind === 'local') {
+    const repo = store.getRepo(worktree.repoId)
+    const isFolder =
+      projectGroupIdFromRepoId(worktree.repoId) === null
+        ? repo !== undefined && isFolderRepo(repo)
+        : await isFolderWithoutGit(path)
+    const kind = isFolder ? 'folder' : 'git'
     return {
       executionHostId,
       check: { type: 'local', cwd: path },
