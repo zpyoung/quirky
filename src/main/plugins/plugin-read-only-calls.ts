@@ -12,6 +12,8 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'executionSnapshots.readState',
   'agentUsage.changes',
   'agentUsage.session',
+  'loopHistory.list',
+  'loopHistory.read',
   'sourceSnapshots.open',
   'sourceSnapshots.list',
   'sourceSnapshots.read',

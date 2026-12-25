@@ -218,6 +218,42 @@ issue's status aren't findings. Record one as **Reopened** to judge it.
 These figures describe what happened. They don't show what would have happened without a check, and
 they change no pipeline, gate or run.
 
+## Loops
+
+**Outcomes › Show loops** lists the loops of a project, also those of a folder workspace. It needs a
+Quirky version that shares the history of its loops, and one new permission, **loopHistory:read**. An
+older Quirky refuses this release and keeps the one you have.
+
+A loop can end as **finished and checked**, but those are its own checks. They never count as a
+success. The outcome comes only from the issue that a person links to the loop, under the project's
+success rule. It is unknown without a link, when a run or another loop also worked on that issue, and
+when the issue was delivered or had failed before the loop started. An issue that only loops worked
+on has a page where a person records what became of it, but it isn't part of the project's report.
+
+Loops that run over SSH aren't listed, and neither are those of a repository in several projects.
+
+- **Reading.** The plugin's job lists the loops every 5 minutes and reads those that changed, an open
+  one at most every 5 minutes. A loop is deleted here only when a complete list no longer has it. Its
+  link to an issue stays, because the loop did work on that issue, and it has the link again if it
+  comes back. When the permission is taken back, the host doesn't answer or a record can't be read,
+  everything stays and the page says what is missing. A list too long for one pass goes on in the next.
+  **Read loops now** reads every loop that changed or couldn't be read, and goes on with such a list too.
+  When more than an hour passes between two complete lists, the page keeps showing when, because a loop
+  deleted in that time is missing.
+- **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put
+  side by side, by the setup a person chose. Each setup needs 20 loops, 80% of them with a known
+  outcome. One is named only if its range lies above every other one's, with every unknown outcome
+  counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
+  settings aren't in the record, such as the size of a limit, how often progress advice is asked for
+  and whether a loop pauses without progress. Setups that differ only there count as one.
+- **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
+  model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
+  unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
+  cost, or one that somebody typed in, isn't part of the typical cost.
+- **Not recorded anywhere.** The time people spent and how long a loop waited for a usage limit.
+
+A paired device sees only counts, and whether some history is missing.
+
 ## Behavior drift
 
 The overview has a section that sets recorded runs beside independent reviews. It needs
@@ -932,8 +968,9 @@ A paired phone or another computer sees only how many there are.
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
-[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
-also holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. It keeps the totals and
+settings of each loop, the issue linked to it and who linked it. With delivery outcomes on, it also
+holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
 and times of checks and findings, and what people recorded, with their names. The text of a finding is
 read from Pipelines when someone opens it and is not stored. The text of a pull request is searched for issue IDs and not kept. Run
 history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
@@ -966,8 +1003,8 @@ again, **Delete plugin data** removes the key first.
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
-- **Delete stored runs** removes one project's runs, success rules, delivery outcomes and the patterns
-  found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
+- **Delete stored runs** removes one project's runs, loops, success rules, delivery outcomes and the
+  patterns found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
   experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
   cites. Do this before you revoke a project's access, because the panel can't reach its data
   afterwards.
@@ -985,7 +1022,12 @@ know which agent calls them. Pipelines must be a version that lets `quirky.evalu
 what folders closed without a result cost. It can't close the folders of a search either, and runs no
 hidden tests while one is open. Before you go back, take their results or close them.
 
-Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
+Version 1.5.0 adds no tables. It asks for approval again, because it wants to read loops, and it needs a
+Quirky that shares their history. Version 1.4.0 opens the same database, but doesn't show loops, and
+**Delete stored runs** leaves them there. Before you go back, delete them with this version.
+
+Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
+What a loop did meanwhile is read once Evaluations is back.
 
 ## Extending it
 

@@ -31,6 +31,7 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'events:subscribe',
     'executionSnapshots:run',
     'jobs:own',
+    'loopHistory:read',
     'panel:invoke',
     'profile:own',
     'projects:read',
@@ -45,7 +46,7 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   assert.ok(jobs.some(({ id, command }) => id === 'evaluations.work' && command === 'work.tick'))
   // `preparePlugin` below fails when the worker and `commands` differ, so this covers each section.
   const forPanel = commands.map(({ id }) => id).filter((id) => /\.(read|act)$/.test(id))
-  assert.ok(forPanel.includes('experiments.act'))
+  assert.ok(forPanel.includes('experiments.act') && forPanel.includes('loops.act'))
   for (const id of forPanel) {
     assert.ok(
       panelCommands.some((command) => command.id === id),

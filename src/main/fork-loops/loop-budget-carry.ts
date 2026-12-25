@@ -17,6 +17,16 @@ import type { StoredLoop } from './loop-database'
 
 const IterationSlotSchema = z.object({ n: z.number(), attempt: z.number() })
 
+function carriedPrefix(loopId: string): string {
+  return `loop:${loopId}:carry:`
+}
+
+/** Whether the loop spent anything its ledger never saw, as while it was a Standard loop. */
+export function hasCarriedSpending({ operations }: BudgetState, loopId: string): boolean {
+  const prefix = carriedPrefix(loopId)
+  return Object.keys(operations).some((opId) => opId.startsWith(prefix))
+}
+
 type Carried = { state: BudgetState; notes: ReadonlyMap<string, LoopOperationNote> }
 
 /** What the row says was spent, unless it is only this ledger's own total with its rounding. */
@@ -78,7 +88,7 @@ export function withEarlierSpending(
   { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
   now: number
 ): Carried {
-  const prefix = `loop:${loop.id}:carry:`
+  const prefix = carriedPrefix(loop.id)
   const totals = loopBudgetTotals(state)
   const iterations = Math.max(0, loop.iterationsCompleted - totals.iterations.used)
   const activeMs = Math.max(0, Math.round(loop.activeMs) - (totals.activeMs.spent ?? 0))

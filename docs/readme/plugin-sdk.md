@@ -2193,6 +2193,45 @@ and in `session()`, `sessionId` is the lowercase hex SHA-256 of
 returned. The derivation is part of `agentUsage@1`, and `usageSessionId(projectKey, sessionId)` from
 `@quirky/plugin-sdk/agent-usage` makes it.
 
+### Loop history (experimental)
+
+Version 1 can still change or go. Declare `loopHistory@1`, `projects@1` and `invocation@1` with
+`loopHistory:read` and `projects:read`. The host reads its own loops when you ask; it keeps no feed,
+and no loop waits for your plugin.
+
+- `ctx.loopHistory.list({ projectKey, cursor?, limit? })` names the project's loops in the order they
+  were created, up to 50 a page, each with a `revision`. Pass the returned `cursor` until it is null.
+- `ctx.loopHistory.read({ projectKey, id })` returns one [`LoopRecord`](../../src/packages/plugin-sdk/loop-history.d.ts):
+  how the loop ended, its attempts, decisions, checkpoints, restores and questions to its owner, with
+  cost, time and policy. It holds codes, numbers, hashed IDs, the agent and a plain model name. It
+  never holds prompts, output, commands or paths.
+
+Keep one record per `id` and replace it when its `revision` differs. Late usage, a withdrawn
+checkpoint and a restored backup all show up that way, and reading twice counts nothing twice.
+
+- Run one sync at a time per project.
+- Delete a stored loop only when it is missing from a list you read from start to end. It can come
+  back with the same `id`, for example once its repository is in one project again, so keep what a
+  person added to it.
+- Never treat a failed call as an empty list. `cursor_expired` means start the list again.
+- Keep the old record on `loop_unreadable`: the loop is there, but this host can't read it.
+- `project_unavailable`, `loop_history_unavailable` and `unsupported_contract` say nothing about
+  which loops exist.
+
+Null means unknown, never zero. `verified` means the loop's own checks passed, not that its work was
+delivered, and `stopped` is neither a success nor a failure. A loop isn't listed when it runs over SSH
+or its repository is in several projects, or while its worktree is assigned to another project. After
+a worktree is removed, its loops count for its repository's project.
+
+When an Improve loop's results trade one number for another, someone can choose between them.
+`interventions.resultChosen` names the current choice, even if that checkpoint was withdrawn since. It is
+null for a choice that was taken back.
+
+With a handoff policy, `policy.sessionPolicy` decides nothing. Each attempt's `sessionPolicy` says
+whether it got a new session, and is null when the host no longer knows. `policy.advice` says whether
+progress advice was followed, not what it said. `limits` names every limit that was set and never its
+size, and all spending counts in the one `total`, whatever limit it counts against.
+
 ### Generic workspaces, sessions, execution leases and owner approvals
 
 An API 2 worker can also declare the following project-scoped contracts alongside
