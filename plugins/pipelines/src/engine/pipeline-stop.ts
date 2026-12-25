@@ -3,24 +3,31 @@ import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { finalizeTerminalRun } from './stage-transitions'
 
-/** Persists a stopped run before releasing its lease, and retries unacknowledged cleanup. */
+/**
+ * Persists a stopped run before releasing its lease, and retries unacknowledged cleanup. A caller
+ * who names the revision they saw stops nothing once the run has moved on.
+ */
 export async function stopPipelineRun(
   runs: PipelineRunStore,
   scope: WorkstreamsScopePort,
   projectKey: string,
   runId: string,
   reason: 'stopped' | 'switched' | 'worktree-removed',
-  nowIso: string
+  nowIso: string,
+  expectedRevision?: number
 ): Promise<PipelineRunRecord | null> {
   const run = runs.getRun(projectKey, runId)
   if (!run) {
     return null
   }
+  if (expectedRevision !== undefined && expectedRevision !== run.revision) {
+    throw new Error('stale_run_revision')
+  }
   if (run.status !== 'running') {
     await finalizeTerminalRun(scope, run, runs)
     return run
   }
-  const expectedRevision = run.revision
+  const stoppedFrom = run.revision
   run.status = 'stopped'
   run.finishedAt = nowIso
   run.updatedAt = nowIso
@@ -42,7 +49,7 @@ export async function stopPipelineRun(
     }
   }
   run.revision += 1
-  runs.commitRun(run, expectedRevision)
+  runs.commitRun(run, stoppedFrom)
   await finalizeTerminalRun(scope, run, runs)
   return run
 }

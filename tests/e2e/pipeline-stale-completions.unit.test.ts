@@ -11,6 +11,7 @@ import { WorkstreamsDb } from '../../plugins/workstreams/src/store/workstreams-d
 import { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
 import { PipelineRunStore } from '../../plugins/pipelines/src/engine/run-store'
 import { createRequestScopePort } from '../../plugins/pipelines/src/engine/scope-port'
+import { RunRecoveryGuard } from '../../plugins/pipelines/src/engine/run-recovery-guard'
 import { resumeWaitingStages } from '../../plugins/pipelines/src/engine/waiting-stage-resume'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
@@ -294,7 +295,11 @@ async function setup() {
   }
   const tick = async () => {
     await sync()
-    await resumeWaitingStages(projectKey, { runs, engine, scope }, Date.now() + 5_000)
+    await resumeWaitingStages(
+      projectKey,
+      { runs, engine, scope, guard: new RunRecoveryGuard() },
+      Date.now() + 5_000
+    )
   }
 
   return {

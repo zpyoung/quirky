@@ -6,8 +6,11 @@ import { presentOneOffStart } from './one-off/one-off-launch-state'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { changeReplayContent } from './worker-replay-settings'
+import { recoverRunFromRequest, type RunRecoveryMemory } from './worker-run-recovery'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { saveTestCommand } from './worker-test-commands'
+
+const runRevision = z.number().int().positive().optional()
 
 /** Changes the library, its settings or a run for the desktop, and the few a paired device may make. */
 export async function handlePanelAction(
@@ -15,10 +18,12 @@ export async function handlePanelAction(
   rawInput: unknown,
   {
     openContextDb,
-    requireProject
+    requireProject,
+    recovery
   }: {
     openContextDb: (context: Context) => Promise<OpenedPluginContext>
     requireProject: (approved: Set<string>, projectKey: string) => string
+    recovery: RunRecoveryMemory
   }
 ) {
   const input = z
@@ -41,7 +46,8 @@ export async function handlePanelAction(
         'run.apply',
         'run.switch',
         'run.advance',
-        'run.stop'
+        'run.stop',
+        'run.recover'
       ]),
       payload: z.record(z.string(), z.unknown())
     })
@@ -49,7 +55,8 @@ export async function handlePanelAction(
   const caller = context.invocation
   const pairedScopedActions: Record<string, true> = {
     'oneOff.preflight': true,
-    'run.advance': true
+    'run.advance': true,
+    'run.recover': true
   }
   if (
     !caller ||
@@ -139,7 +146,11 @@ export async function handlePanelAction(
       }
       case 'oneOff.stop': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return await oneOff.stop(projectKey, z.string().parse(p.runId))
+        return await oneOff.stop(
+          projectKey,
+          z.string().parse(p.runId),
+          runRevision.parse(p.expectedRevision)
+        )
       }
       case 'run.apply': {
         const { engine } = buildRuntimeCoordinators(context, opened)
@@ -168,8 +179,15 @@ export async function handlePanelAction(
       }
       case 'run.stop': {
         const { engine } = buildRuntimeCoordinators(context, opened)
-        return await engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
+        return await engine.stopRun(
+          projectKey,
+          z.string().parse(p.runId),
+          'stopped',
+          runRevision.parse(p.expectedRevision)
+        )
       }
+      case 'run.recover':
+        return await recoverRunFromRequest(context, opened, projectKey, p, recovery)
     }
   } catch (error) {
     // Only an error's message reaches the panel.

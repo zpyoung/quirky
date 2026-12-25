@@ -408,8 +408,14 @@ export class PipelineEngine {
   }
 
   /** Checks the current stage's gate and moves the run on when it passes. */
-  async advanceStage(projectKey: string, input: StageAdvanceInput): Promise<StageAdvanceResult> {
+  async advanceStage(
+    projectKey: string,
+    input: StageAdvanceInput & { expectedRevision?: number }
+  ): Promise<StageAdvanceResult> {
     const initial = this.requireRunning(projectKey, input.runId)
+    if (input.expectedRevision !== undefined && input.expectedRevision !== initial.revision) {
+      throw new Error('stale_run_revision')
+    }
     if (initial.currentStageId !== input.stageId) {
       return { outcome: 'stale-discarded', run: initial }
     }
@@ -497,7 +503,8 @@ export class PipelineEngine {
   async stopRun(
     projectKey: string,
     runId: string,
-    reason: 'stopped' | 'switched' | 'worktree-removed' = 'stopped'
+    reason: 'stopped' | 'switched' | 'worktree-removed' = 'stopped',
+    expectedRevision?: number
   ): Promise<PipelineRunRecord | null> {
     return stopPipelineRun(
       this.deps.runs,
@@ -505,7 +512,8 @@ export class PipelineEngine {
       projectKey,
       runId,
       reason,
-      this.nowIso()
+      this.nowIso(),
+      expectedRevision
     )
   }
 

@@ -54,7 +54,7 @@ const REASON_TEXT = {
 
 const CHANGED = 'This has already changed. Showing the current state.'
 const REFUSAL_TEXT = {
-  'wrong-scope': 'This work belongs to another project.',
+  'wrong-scope': "This work isn't in this project.",
   'stale-occurrence': CHANGED,
   'stale-revision': CHANGED,
   'not-permitted': "You can't do this from here.",

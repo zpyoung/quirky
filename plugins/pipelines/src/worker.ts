@@ -1,6 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { BackgroundTickClock } from './engine/background-tick-clock'
 import { PipelineRunStore } from './engine/run-store'
 import { stageAdviceSummary } from './engine/stage-referee'
 import { withStageCompletions } from './history/stage-completion'
@@ -15,7 +14,7 @@ import {
 } from './worker-providers'
 import { reportRunChanges } from './worker-live-runs'
 import { handlePanelAction } from './worker-panel-actions'
-import { readRunRecovery } from './worker-run-recovery'
+import { readRunRecovery, RunRecoveryMemory } from './worker-run-recovery'
 import { dispatchPipelineTools } from './worker-tools'
 import { readReplayPanel } from './worker-replay-settings'
 import { readTestCommandPreview } from './worker-test-commands'
@@ -26,7 +25,7 @@ import { oneOffLaunchState } from './one-off/one-off-launch-state'
 import { readWaitingDiffs } from './replay/diff-capture'
 
 let disposed = false
-let clock = new BackgroundTickClock()
+let recovery = new RunRecoveryMemory()
 
 async function openContextDb(context: Context): Promise<OpenedPluginContext> {
   if (disposed) {
@@ -176,20 +175,20 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     }
     if (input.view === 'run-recovery') {
       const runId = z.string().parse(input.runId)
-      const { recovery } = await readRunRecovery(context, runs, projectKey, runId, clock)
-      return { recovery }
+      const read = await readRunRecovery(context, runs, projectKey, runId, recovery)
+      return { recovery: read.recovery }
     }
     if (input.view === 'run-detail') {
       if (!input.runId) {
         throw new Error('invalid_request')
       }
       await syncProjectUsage(context, history, projectKey)
-      const { run, wait, recovery } = await readRunRecovery(
+      const { run, wait, ...read } = await readRunRecovery(
         context,
         runs,
         projectKey,
         input.runId,
-        clock
+        recovery
       )
       const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
       return (
@@ -198,7 +197,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
           launch: oneOffLaunchState(runs, run),
           handoffs: runs.replay.handoffs(projectKey, input.runId),
           wait,
-          recovery,
+          recovery: read.recovery,
           stages: detail.stages.map((stage) => ({
             ...stage,
             advice: stageAdviceSummary(run, stage.stageId)
@@ -215,13 +214,13 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
 const contextDeps = { openContextDb, requireProject }
 
 async function handleTools(context: Context, rawInput: unknown) {
-  return dispatchPipelineTools(context, rawInput, { ...contextDeps, syncProjectUsage, clock })
+  return dispatchPipelineTools(context, rawInput, { ...contextDeps, syncProjectUsage, recovery })
 }
 
 export default definePlugin({
   prepare(registry) {
     disposed = false
-    clock = new BackgroundTickClock()
+    recovery = new RunRecoveryMemory()
     registry.command('open', async () => ({ panelId: 'pipelines' }))
     registry.command('slot.run', async () => ({ panelId: 'pipelines', tab: 'run' }))
     registry.command('slot.history', async () => ({ panelId: 'pipelines', tab: 'history' }))
@@ -251,7 +250,7 @@ export default definePlugin({
     })
     registry.command('panel.read', handlePanelRead)
     registry.command('panel.action', (context, input) =>
-      handlePanelAction(context, input, contextDeps)
+      handlePanelAction(context, input, { ...contextDeps, recovery })
     )
     registry.command('tools.dispatch', handleTools)
     // when this worker last finished trying the running stages again.
@@ -263,7 +262,7 @@ export default definePlugin({
       if (!parsed.success || disposed) {
         return { ok: true }
       }
-      clock.noteTick(Date.now())
+      recovery.clock.noteTick(Date.now())
       // scope work ends early so usage always has the rest of the 20 s tick.
       const deadline = Date.now() + 15_000
       await context.jobs.checkpoint({
@@ -318,7 +317,8 @@ export default definePlugin({
                     console.error('Could not sync pipeline scope events', projectKey, error)
                   }
                   try {
-                    await resumeWaitingStages(projectKey, { runs, engine, scope }, deadline)
+                    const { guard } = recovery
+                    await resumeWaitingStages(projectKey, { runs, engine, scope, guard }, deadline)
                   } catch (error) {
                     console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }
