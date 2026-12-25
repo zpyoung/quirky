@@ -7,6 +7,8 @@ import frontierTexts from './translations-frontier.json'
 import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
 import verificationTexts from './translations-verification.json'
+import workTexts from './translations-work.json'
+import { workPanel } from './work-panel.js'
 
 /** Texts that more than one section shows. */
 export const SHARED_TEXTS = [reasonTexts, frontierTexts]
@@ -22,6 +24,7 @@ export const SECTIONS = [
     panel: outcomesPanel,
     texts: [outcomeTexts, verificationTexts]
   },
+  { id: 'work', nameKey: 'work.tab', panel: workPanel, texts: [workTexts] },
   { id: 'datasets', nameKey: 'datasets', panel: datasetsPanel, texts: [] },
   { id: 'reviewers', nameKey: 'reviewers', panel: reviewersPanel, texts: [] },
   {

@@ -34,13 +34,17 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'projects:read',
     'pullRequests:read',
     'requests:send',
-    'secrets'
+    'secrets',
+    'workEvidence:read'
   ])
 
   // Tests go on by themselves only when the job and its command are both in the packed manifest.
   const { commands, jobs, panelCommands } = manifest.contributes
   assert.ok(jobs.some(({ id, command }) => id === 'evaluations.work' && command === 'work.tick'))
-  const forPanel = ['experiments.read', 'experiments.act', 'frontiers.read', 'frontiers.act']
+  const forPanel = ['experiments', 'frontiers', 'workEvidence'].flatMap((section) => [
+    `${section}.read`,
+    `${section}.act`
+  ])
   for (const id of [...forPanel, 'work.tick']) {
     assert.ok(commands.some((command) => command.id === id))
   }

@@ -226,6 +226,23 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
     })
 
+    await press('Verified work')
+    await press('Start reading work from chats')
+    await expect(frame.getByRole('region', { name: 'Where this comes from' })).toContainText(
+      'Last read completely:',
+      { timeout: 30000 }
+    )
+    const work = frame.getByRole('region', { name: 'Tasks', exact: true })
+    await expect(work.locator('tbody tr')).toHaveCount(2)
+    await expect(work).toContainText('Unknown: still running')
+    await expect(frame.getByRole('region', { name: 'Observed together' })).toContainText(
+      'Not the result of an experiment.'
+    )
+    await captureThemes('evaluations-work', async () => {
+      await press('Verified work')
+      await expect(work).toContainText('Unknown: still running')
+    })
+
     await press('Datasets')
     await press('Add the built-in cases')
     const cases = frame.getByRole('region', { name: 'Cases' }).locator('tbody tr')

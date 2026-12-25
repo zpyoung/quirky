@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.3.0",
-  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, and experiments that compare whole setups and show their trade-offs.",
+  "version": "1.4.0",
+  "description": "Overview of pipeline runs and what became of the issues they worked on, what became of the work in chats, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, and experiments that compare whole setups and show their trade-offs.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -23,7 +23,8 @@
     "executionSnapshots": 1,
     "secrets": 1,
     "pullRequests": 1,
-    "repositoryReviews": 1
+    "repositoryReviews": 1,
+    "workEvidence": 1
   },
   "capabilities": [
     {
@@ -52,6 +53,9 @@
     },
     {
       "kind": "pullRequests:read"
+    },
+    {
+      "kind": "workEvidence:read"
     }
   ],
   "contributes": {
@@ -152,6 +156,16 @@
         "internal": true
       },
       {
+        "id": "workEvidence.read",
+        "title": "Read verified work",
+        "internal": true
+      },
+      {
+        "id": "workEvidence.act",
+        "title": "Follow or import work",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -221,6 +235,14 @@
       },
       {
         "id": "frontiers.act",
+        "access": "project"
+      },
+      {
+        "id": "workEvidence.read",
+        "access": "project"
+      },
+      {
+        "id": "workEvidence.act",
         "access": "project"
       }
     ],
