@@ -194,8 +194,9 @@ class HostLink {
   offeredTools() {
     const inPi = this.pi.getAllTools().map(({ name }) => name)
     return this.tools
-      .filter((offer) =>
-        offer.inPi ? offer.inPi !== 'name-taken' : !inPi.includes(offer.tool.name)
+      .filter(
+        ({ id, inPi: state, tool }) =>
+          this.isOn(id) && (state ? state !== 'name-taken' : !inPi.includes(tool.name))
       )
       .map(({ tool }) => tool.name)
   }

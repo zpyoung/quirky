@@ -478,6 +478,26 @@ const cases = [
     }
   },
   {
+    title: 'a tool of another Quirky module can’t be pinned, and is only claimed while that is on',
+    async run(chat) {
+      await openChat(chat)
+      await connected(chat)
+      await choose(chat, 'pin present', /^present isn’t a tool this chat can use/)
+      await chat.stop()
+      await openChat(chat, { ...ON, modules: ['tool-selection', 'present'] })
+      await say(chat)
+      assert.deepEqual(toolNames(chat.requests().at(-1)), [...PI_TOOLS, FINDER, 'present'])
+      await choose(chat, 'pin present', /^present is one of Quirky’s own tools/)
+      await chat.decide('extension', ON)
+      await eventually('present to go', async () => {
+        await say(chat)
+        return !toolNames(chat.requests().at(-1)).includes('present')
+      })
+      await choose(chat, 'pin present', /^present isn’t a tool this chat can use/)
+      await choose(chat, '', /^Tools for: all\.$/)
+    }
+  },
+  {
     title: 'a name another extension already has is reported and left alone',
     ownExtension: takes(SHOW),
     async run(chat, issues) {

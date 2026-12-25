@@ -111,7 +111,7 @@ const AS_A_RUN_STARTS = usersOwnPresent(`let added = false
     added = true
   })`)
 
-export const offered = (body) => body.tools.some(({ name }) => name === 'present')
+const offered = (body) => body.tools.some(({ name }) => name === 'present')
 const texts = (rows, role) =>
   rows.flatMap(({ body }) =>
     body.kind === 'message' && body.role === role

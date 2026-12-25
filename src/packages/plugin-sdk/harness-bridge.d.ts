@@ -373,7 +373,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
    *  from `start`. A tool another extension adds later under the same name stays hidden until Pi
    *  starts without this one: Pi doesn't say that it was added. */
   offerTool(tool: HarnessTool): void
-  /** The names of every module's `offerTool`, except one that another extension already had. */
+  /** The names of the tools that modules which are on gave to `offerTool`, except one that another
+   *  extension already had. */
   offeredTools(): string[]
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
    *  does nothing while the module is off. */
