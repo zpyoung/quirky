@@ -99,9 +99,10 @@ describe("an update's last terminal census", () => {
   it('reopens admission when a deferred update asks with 0, and a plain census never closes it', async () => {
     collect.mockResolvedValue(idle)
     const runtime = new QuirkyRuntimeService(store)
-    await expect(census(runtime, { releaseFinishedAutomationTerminals: true })).resolves.toEqual(
-      idle
-    )
+    await expect(census(runtime, { releaseFinishedAutomationTerminals: true })).resolves.toEqual({
+      ...idle,
+      workingChats: 0
+    })
     ;(await runtime.acquireWorktreeTerminalSpawn(target))()
 
     await census(runtime, updateRecount)

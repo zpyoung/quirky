@@ -30,6 +30,7 @@ import { readHostLedger } from './sources/ledger-port'
 import { PermissionSource, setPermissionSource, type HooklessWaitAlert } from './sources/permission'
 import { PullRequestSource, setPullRequestSource } from './sources/pull-request'
 import { hasConfirmedAvatarRule } from '../runtime/rpc/methods/avatar'
+import { settleOrphanedApprovals } from '../fork-ask-question-tool/ask-orphaned-approval-settlement'
 import {
   AskedPullRequestRecheck,
   settleAsksOfEndedPullRequest,
@@ -176,7 +177,8 @@ function followChatPrompts(chatPrompts: ChatPromptSource): () => void {
 /**
  * Starts the producers that follow other systems: terminal-agent permission prompts, native chat
  * prompts, and the PR state in the persisted GitHub cache. The rest record from the code that
- * already knows (asks, automation runs, workspace unread flags). Call after the ledger exists.
+ * already knows (asks, automation runs, workspace unread flags). Call after the ledger exists and
+ * before anything can hold a call for approval, since approvals already open are settled here.
  * Returns a function that stops them.
  */
 export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store): () => void {
@@ -189,6 +191,11 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
         : null
     return address ? runtime.orchestrationSenderNames.sender(address).name : null
   })
+  try {
+    settleOrphanedApprovals(runtime.getAskServices().registry)
+  } catch (error) {
+    console.warn('[needs-you] could not settle approvals left open by the last run', error)
+  }
 
   const approvalReads = new Set<string>()
   let stopped = false

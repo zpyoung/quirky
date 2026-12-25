@@ -1,9 +1,9 @@
 /**
  * Updating a managed quirkyd on connect, through the same update the Managed servers action runs.
  *
- * The connect only picks whether to try: the update planner still defers over live or uncounted
- * terminals, and a rejected candidate is restored through the activation journal, so the old
- * version keeps serving. A host a newer Quirky activated is never downgraded.
+ * The connect only picks whether to try: the update planner still defers over working chats and live
+ * or uncounted terminals, and a rejected candidate is restored through the activation journal, so
+ * the old version keeps serving. A host a newer Quirky activated is never downgraded.
  */
 import { compareAppVersions, isValidAppVersion } from '../../../shared/app-version'
 import type { QuirkydActivationRecord } from '../activation/quirkyd-activation-record'
@@ -116,7 +116,8 @@ const WAITING_CODES: ReadonlySet<string> = new Set<
   'quirkyd_update_terminal_census_unavailable',
   'quirkyd_update_strands_live_terminals',
   'quirkyd_update_daemon_protocol_unverifiable',
-  'quirkyd_update_ends_in_process_terminals'
+  'quirkyd_update_ends_in_process_terminals',
+  'quirkyd_update_chats_working'
 ])
 
 /**
