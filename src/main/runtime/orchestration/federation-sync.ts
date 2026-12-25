@@ -13,6 +13,7 @@ import {
   armHomeAutoReleaseForOlderHost,
   resolveFederatedLifecycleSettlementCapability
 } from './federation-sync-capability'
+import { ANSWERABLE_FEDERATED_WORKER_STATES, isWorkerStateIn } from './worker-report-admission'
 import { getOrchestrationPeerCapabilityCache } from './orchestration-peer-capability-cache'
 import { parseFederatedLifecycle, parseRelayedMessage } from './federation-sync-message'
 export { parseRelayedMessage } from './federation-sync-message'
@@ -241,26 +242,41 @@ async function syncFederatedDispatchPages(
       () => undefined
     )
   }
-  const toWorker =
-    db.getWorkerDispatch(dispatchId)?.state === 'ready'
-      ? db.listPendingFederationRelay(dispatchId, 'to_worker')
-      : []
+  const workerState = db.getWorkerDispatch(dispatchId)?.state
+  const toWorker = isWorkerStateIn(ANSWERABLE_FEDERATED_WORKER_STATES, workerState)
+    ? db.listPendingFederationRelay(dispatchId, 'to_worker')
+    : []
   if (toWorker.length > 0) {
-    const delivered = (await runtime.callOrchestrationWorkerServer(
-      federated.environment_id,
-      'orchestration.federationImport',
-      { dispatchId, items: toWorker },
-      15_000,
-      {
-        orchestrationRequestId: `relay_import_${dispatchId}_${toWorker.at(-1)?.sequence ?? 0}`
-      },
-      { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
-    )) as { acknowledgedThrough: number }
-    db.acknowledgeFederationRelay({
-      dispatchId,
-      direction: 'to_worker',
-      throughSequence: delivered.acknowledgedThrough
-    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns an untyped peer response; federationImport always answers with its acknowledged cursor.
+    const delivered = (await runtime
+      .callOrchestrationWorkerServer(
+        federated.environment_id,
+        'orchestration.federationImport',
+        { dispatchId, items: toWorker },
+        15_000,
+        {
+          orchestrationRequestId: `relay_import_${dispatchId}_${toWorker.at(-1)?.sequence ?? 0}`
+        },
+        { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
+      )
+      .catch((error: unknown) => {
+        // A host still starting, or one that answers only ready workers, refuses; the next sync retries.
+        if (
+          workerState === 'start_unknown' &&
+          error instanceof OrchestrationError &&
+          error.code === 'dispatch_inactive'
+        ) {
+          return null
+        }
+        throw error
+      })) as { acknowledgedThrough: number } | null
+    if (delivered) {
+      db.acknowledgeFederationRelay({
+        dispatchId,
+        direction: 'to_worker',
+        throughSequence: delivered.acknowledgedThrough
+      })
+    }
   }
   if (
     isCurrent() &&
