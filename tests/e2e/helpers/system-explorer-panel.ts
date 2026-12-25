@@ -41,8 +41,28 @@ export const item = (frame: FrameLocator, name: string) =>
 export async function key(frame: FrameLocator, name: string) {
   const current = frame.locator('#tree [tabindex="0"]')
   await expectKeyboardOn(current)
-  await current.press(name)
+  await pressUntilHeard(frame, current, name)
   await settled(frame)
+}
+
+/** A hidden window can drop a key before its frame gets it. A key that the frame got is sent once. */
+async function pressUntilHeard(frame: FrameLocator, target: Locator, name: string) {
+  const root = frame.locator('html')
+  await root.evaluate((element) => {
+    delete element.dataset.heard
+    const hear = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        element.dataset.heard = event.key
+      }
+    }
+    element.addEventListener('keydown', hear, { capture: true, once: true })
+  })
+  await expect(async () => {
+    if ((await root.getAttribute('data-heard')) === null) {
+      await target.press(name)
+    }
+    await expect(root).toHaveAttribute('data-heard', name, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
 }
 
 /** Goes down to the next item of this name, as a person with only a keyboard would. */
