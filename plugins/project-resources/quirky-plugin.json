@@ -32,7 +32,8 @@
     "sessions.directory": 1,
     "sessions.reviewedStart": 1,
     "sidebar": 1,
-    "panels.menus": 1
+    "panels.menus": 1,
+    "workspaceTabs": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -47,6 +48,7 @@
     { "kind": "liveResources:read" },
     { "kind": "projectActivity:read" },
     { "kind": "sessions:manage" },
+    { "kind": "workspaceTabs:open" },
     { "kind": "sidebar:contribute" },
     { "kind": "shell:openExternal" }
   ],
@@ -279,7 +281,20 @@
       { "id": "starts.confirm", "title": "Start the previewed work", "internal": true },
       { "id": "starts.check", "title": "Check what became of a start", "internal": true },
       { "id": "starts.cancel", "title": "Cancel a start", "internal": true },
-      { "id": "starts.list", "title": "List what was started", "internal": true }
+      { "id": "starts.list", "title": "List what was started", "internal": true },
+      { "id": "presets.list", "title": "List workspace presets", "internal": true },
+      { "id": "presets.read", "title": "Read a workspace preset", "internal": true },
+      { "id": "presets.save", "title": "Save a workspace preset", "internal": true },
+      { "id": "presets.delete", "title": "Delete a workspace preset", "internal": true },
+      { "id": "presets.preview", "title": "Preview what a preset would open", "internal": true },
+      { "id": "presets.open", "title": "Open the previewed preset", "internal": true },
+      { "id": "presets.resume", "title": "Continue or retry an opened preset", "internal": true },
+      {
+        "id": "presets.startTerminal",
+        "title": "Start a blank terminal of a preset",
+        "internal": true
+      },
+      { "id": "presets.run", "title": "Read what a preset opened", "internal": true }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
@@ -332,7 +347,16 @@
       { "id": "starts.confirm", "access": "project" },
       { "id": "starts.check", "access": "project" },
       { "id": "starts.cancel", "access": "project" },
-      { "id": "starts.list", "access": "project" }
+      { "id": "starts.list", "access": "project" },
+      { "id": "presets.list", "access": "project" },
+      { "id": "presets.read", "access": "project" },
+      { "id": "presets.save", "access": "project" },
+      { "id": "presets.delete", "access": "project" },
+      { "id": "presets.preview", "access": "project" },
+      { "id": "presets.open", "access": "project" },
+      { "id": "presets.resume", "access": "project" },
+      { "id": "presets.startTerminal", "access": "project" },
+      { "id": "presets.run", "access": "project" }
     ]
   }
 }

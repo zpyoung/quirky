@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAgentLaunchResult, type AgentLaunchResult } from '../../shared/agent-launch-intent'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { parsePaneKey } from '../../shared/stable-pane-id'
 import { isAvatarSession } from '../avatar/avatar-session-identity'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -35,6 +36,8 @@ export type PluginSessionRuntime = {
   /** Why this host cannot run agents in a worktree or `folder:` workspace, or null when it can. */
   unservedReason(workspaceKey: string): Promise<string | null>
   paneHandle(paneKey: string): string | null
+  /** Opening this pane resumes the agent it holds. Only counts while nothing runs in it. */
+  isAsleep(workspaceId: string, paneKey: string): boolean
   renameChat(sessionId: string, title: string): Promise<void>
   stopChat(sessionId: string): Promise<void>
   /** Reads the ledger only: asking for a replay would launch what never ran. */
@@ -104,6 +107,14 @@ export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessi
       }
     },
     paneHandle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
+    isAsleep: (workspaceId, paneKey) => {
+      const records = runtime.workspaceTabRecords(workspaceId.replace(/^worktree:/, ''))
+      const leafId = parsePaneKey(paneKey)?.leafId
+      // By its leaf in every workspace, because a user can move the pane to another tab or workspace.
+      return Object.values(records?.layout.workspaces ?? {}).some(
+        ({ leaves }) => leafId !== undefined && !!leaves?.[leafId]?.sleeping
+      )
+    },
     async renameChat(sessionId, title) {
       const host = await chatHost()
       const record = host.deps.store.getRecord(sessionId)

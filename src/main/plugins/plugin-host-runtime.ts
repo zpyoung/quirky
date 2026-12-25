@@ -198,6 +198,11 @@ export function createPluginWorkerRuntime(
             list: method('approvedRequirements.list'),
             read: method('approvedRequirements.read')
           },
+          workspaceTabs: {
+            find: method('workspaceTabs.find'),
+            open: method('workspaceTabs.open'),
+            startTerminal: method('workspaceTabs.startTerminal')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

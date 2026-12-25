@@ -80,7 +80,8 @@ export const sessionInspectResult = z.strictObject({
   state: z.enum(['active', 'idle', 'waiting', 'ended', 'missing']),
   workspaceId: handle.nullable(),
   hostId: handle.nullable(),
-  waitingReason: z.string().max(500).nullable()
+  waitingReason: z.string().max(500).nullable(),
+  asleep: z.literal(true).optional()
 })
 
 export const sessionSetTitleParams = z.strictObject({

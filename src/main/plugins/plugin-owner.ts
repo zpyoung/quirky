@@ -16,6 +16,7 @@ import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
+import { workspaceTabsOwner } from './plugin-workspace-tabs-owner'
 import { externalFileHandles } from './external-file-handle'
 import { fileSightings } from './file-sighting'
 import { sourceCitationSeals } from './source-citation-seal'
@@ -98,6 +99,7 @@ export function pluginOwnerOptions(
       watchers: () => requireHeimdallKernel(runtime).list(),
       requirements: () => requireHeimdallObjectiveStore(runtime).requirements
     }),
+    workspaceTabs: workspaceTabsOwner(runtime, snapshotWorkspaceResolver(store, runtime)),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     loopStarts: loopStartsOwner(runtime),

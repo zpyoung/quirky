@@ -2,11 +2,9 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { profileDataDirectory } from '../../../src/main/plugins/plugin-project-scopes'
-import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
-import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
 import { folder, hostGrants, project, resources, seedProfile } from './project-resources-profile'
+import { inStore, newStepId, seedPreset, storeDirectory } from './project-resources-store'
 import { expect } from './quirky-app'
 
 export const savedPlan = 'Read before changing CI'
@@ -33,19 +31,11 @@ export const startedTask = {
   place: 'Release desk'
 }
 
-const storeDirectory = (userDataDir: string) =>
-  profileDataDirectory(
-    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userDataDir),
-    resources
-  )
-
 /** Leaves what this version saves for a started task, once the plugin has upgraded the store. */
 export function seedStartedTask(userDataDir: string) {
-  const db = new DatabaseSync(join(storeDirectory(userDataDir), 'project-resources.db'))
   const { id, digest, goal, place } = startedTask
   const at = 1790000002000
-  try {
-    db.exec('PRAGMA busy_timeout = 5000')
+  inStore(userDataDir, (db) => {
     for (const key of [project, folder]) {
       db.prepare(
         `INSERT INTO starts (host_id, project_key, id, target, summary, place_name, subject, digest,
@@ -59,8 +49,34 @@ export function seedStartedTask(userDataDir: string) {
          VALUES ('local', ?, ?, ?, 3, 1, 1)`
       ).run(key, id, savedLink.id)
     }
-  } finally {
-    db.close()
+  })
+}
+
+export const savedPreset = {
+  id: 'pst_00000000-0000-4000-8000-000000000001',
+  name: 'Release day',
+  steps: [
+    {
+      kind: 'resource',
+      id: newStepId(),
+      required: false,
+      resourceId: savedLink.id,
+      bindingRevision: 1
+    },
+    {
+      kind: 'terminal',
+      id: newStepId(),
+      required: false,
+      profile: 'default',
+      title: 'Release shell'
+    }
+  ]
+}
+
+/** Leaves a preset in both, in a store that the plugin has upgraded. */
+export function seedSavedPreset(userDataDir: string) {
+  for (const projectKey of [project, folder]) {
+    seedPreset(userDataDir, { projectKey, ...savedPreset })
   }
 }
 

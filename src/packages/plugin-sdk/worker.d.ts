@@ -15,6 +15,7 @@ import type { ResourceViewsContext } from './resource-views.js'
 import type { ReviewNotesContext } from './review-notes.js'
 import type { ApprovedRequirementsContext } from './approved-requirements.js'
 import type { SessionsContext } from './sessions.js'
+import type { WorkspaceTabsContext } from './workspace-tabs.js'
 export type * from './captures.js'
 export type * from './project-activity.js'
 export type * from './chat.js'
@@ -26,6 +27,7 @@ export type * from './resource-views.js'
 export type * from './review-notes.js'
 export type * from './approved-requirements.js'
 export type * from './sessions.js'
+export type * from './workspace-tabs.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -269,6 +271,7 @@ export type Context = {
   languageNavigation: LanguageNavigationContext
   reviewNotes: ReviewNotesContext
   approvedRequirements: ApprovedRequirementsContext
+  workspaceTabs: WorkspaceTabsContext
   agentUsage: {
     changes(input: {
       projectKey: string

@@ -297,9 +297,10 @@ it('lets a plugin review picked items only with the contract, the permission and
 })
 
 it.each([
-  ['what a project is doing', 'projectActivity', 'projectActivity:read'],
-  ['approved requirements', 'approvedRequirements', 'approvedRequirements:read']
-])('lets a plugin read %s only with the contract and the permission', (_name, contract, kind) => {
+  ['read what a project is doing', 'projectActivity', 'projectActivity:read'],
+  ['read approved requirements', 'approvedRequirements', 'approvedRequirements:read'],
+  ['open tabs in a workspace', 'workspaceTabs', 'workspaceTabs:open']
+])('lets a plugin %s only with the contract and the permission', (_name, contract, kind) => {
   const reader = {
     pluginApi: 2,
     main: 'worker.mjs',

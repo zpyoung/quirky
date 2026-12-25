@@ -8,6 +8,7 @@ import { createLivePins } from './live-pins.js'
 import { button, element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 import { createSourceChecks } from './source-checks.js'
+import { createWorkspacePresets } from './workspace-presets.js'
 
 const PAGE = 50
 const MAX_PAGE = 100
@@ -90,7 +91,13 @@ export function createProjectHome(panel, main, root) {
   )
 
   const isLive = () => home.layout.updates !== 'off'
-  const live = createLivePins(panel, { at: (moment) => time.format(moment), isOn: isLive })
+  const at = (moment) => time.format(moment)
+  const presets = createWorkspacePresets(panel, { at, isLive })
+  const live = createLivePins(panel, { at, isOn: isLive })
+  const restartLive = () => {
+    live.restart()
+    presets.restartLive()
+  }
 
   const compact = button(t('Compact'), 'compact', () =>
     writeLayout({ ...home.layout, compact: !home.layout.compact })
@@ -98,7 +105,7 @@ export function createProjectHome(panel, main, root) {
   const updates = button(t('Keep pins updated'), 'updates', () => {
     const { updates: _off, ...layout } = home.layout
     writeLayout(isLive() ? { ...layout, updates: 'off' } : layout)
-    live.restart()
+    restartLive()
   })
   const arrange = button(t('Arrange pins'), 'arrange', () => {
     home.arranging = !home.arranging
@@ -133,6 +140,7 @@ export function createProjectHome(panel, main, root) {
       arrange
     ),
     note.node,
+    presets.node,
     ...nodesOf(SHELVES),
     more,
     ...nodesOf(SECTIONS)
@@ -236,6 +244,7 @@ export function createProjectHome(panel, main, root) {
     reads += 1
     turn += 1
     queue = []
+    presets.pause()
   }
 
   /** Leaves nothing of what was read, because a lost grant looks like a lost connection. */
@@ -250,6 +259,7 @@ export function createProjectHome(panel, main, root) {
 
   function lose(reply) {
     forget()
+    presets.forget()
     note.show(null)
     draw()
     say(reply ? refusalMessage(reply.code) : panel.unreachable, true)
@@ -295,7 +305,7 @@ export function createProjectHome(panel, main, root) {
     say('')
     draw()
     if (wasLive !== isLive()) {
-      live.restart()
+      restartLive()
     }
     return true
   }
@@ -309,6 +319,7 @@ export function createProjectHome(panel, main, root) {
     checks.forgetAll()
     checks.refresh()
     live.refresh()
+    void presets.load()
     Object.keys(SECTIONS)
       .filter((name) => !isCollapsed(name))
       .forEach(ask)
@@ -535,7 +546,7 @@ export function createProjectHome(panel, main, root) {
     get canEdit() {
       return state.canEdit
     },
-    at: (moment) => time.format(moment),
+    at,
     open: (...item) => void open(...item)
   }
   const pinView = {
@@ -564,15 +575,19 @@ export function createProjectHome(panel, main, root) {
     load,
     pause,
     draw,
-    holdsDraft: note.holdsDraft,
-    focus: note.focus,
+    holdsDraft: () => note.holdsDraft() || presets.holdsDraft(),
+    focus: () => (note.holdsDraft() ? note : presets).focus(),
     reset() {
       forget()
       home.arranging = false
       note.reset()
+      presets.reset()
       draw()
     },
-    capture: note.capture,
-    restore: note.restore
+    capture: () => ({ note: note.capture(), preset: presets.capture() }),
+    restore(view, key) {
+      note.restore(view.note, key)
+      presets.restore(view.preset, key)
+    }
   }
 }

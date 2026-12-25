@@ -8,6 +8,9 @@ import { HealthStore } from './store/health-store'
 import { HomeStore } from './store/home-store'
 import { MembershipStore } from './store/membership-store'
 import { OperationReceipts } from './store/operation-receipts'
+import { PresetRunStore } from './store/preset-run-store'
+import { PresetSlotStore } from './store/preset-slot-store'
+import { PresetStore } from './store/preset-store'
 import { ResourceStore } from './store/resource-store'
 import { ResourceUses } from './store/resource-uses'
 import { openResourcesDb } from './store/resources-db'
@@ -22,6 +25,9 @@ export type Stores = {
   associations: AssociationStore
   uses: ResourceUses
   starts: StartStore
+  presets: PresetStore
+  presetSlots: PresetSlotStore
+  presetRuns: PresetRunStore
   home: HomeStore
 }
 
@@ -55,6 +61,7 @@ export function storesOf(db: DatabaseSync, projectKey: string) {
   const scope = { db, projectKey, now: Date.now }
   const collections = new CollectionStore(scope)
   const resources = new ResourceStore(scope)
+  const presetSlots = new PresetSlotStore(scope)
   return {
     resources,
     bindings: new BindingStore(scope, resources),
@@ -64,6 +71,9 @@ export function storesOf(db: DatabaseSync, projectKey: string) {
     associations: new AssociationStore(scope),
     uses: new ResourceUses(scope),
     starts: new StartStore(scope),
+    presets: new PresetStore(scope, presetSlots),
+    presetSlots,
+    presetRuns: new PresetRunStore(scope),
     home: new HomeStore(scope),
     receipts: new OperationReceipts(scope)
   }

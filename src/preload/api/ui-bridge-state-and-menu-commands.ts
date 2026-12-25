@@ -1,5 +1,8 @@
 import type { MarkdownDocument } from '../../shared/filesystem-entry-types'
-import type { BrowserTabCreateRequest } from '../../shared/browser-tab-create-request'
+import type {
+  BrowserTabCreateReply,
+  BrowserTabCreateRequest
+} from '../../shared/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
 import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
@@ -159,7 +162,7 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('browser:requestTabCreate', listener)
     return () => ipcRenderer.removeListener('browser:requestTabCreate', listener)
   },
-  replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }): void => {
+  replyTabCreate: (reply: BrowserTabCreateReply): void => {
     ipcRenderer.send('browser:tabCreateReply', reply)
   },
   onRequestRemoteCliBrowserScope: (

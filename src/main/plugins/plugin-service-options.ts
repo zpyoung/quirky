@@ -16,6 +16,7 @@ import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from '../language-navigation/language-lease'
 import type { SourceSnapshotsPort } from './plugin-source-snapshots'
 import type { WorkspacesPort } from './plugin-workspaces'
+import type { WorkspaceTabsPort } from './plugin-workspace-tabs'
 import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
@@ -65,6 +66,7 @@ export type PluginServiceOptions = {
   projectActivity?: PluginProjectActivity
   reviewNotes?: ReviewNotesPort
   approvedRequirements?: ApprovedRequirementsPort
+  workspaceTabs?: WorkspaceTabsPort
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort

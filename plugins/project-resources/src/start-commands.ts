@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
+import { claimForAgent, linkOf, lookForAgent } from './preset-agent-start'
 import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import {
@@ -55,7 +56,9 @@ async function endReviewed(
   { projectKey: project, id: startId }: One,
   row: StartRow,
   reason: EndReason,
-  inStore: InStore<Confirmed>
+  inStore: InStore<Confirmed>,
+  /** Why its preset can't start it. */
+  refusal?: ReferenceRefusal
 ): Promise<Outcome> {
   // Also while a loop can't be withdrawn: its button asks this plugin before anything runs.
   voidStart(row.id)
@@ -67,8 +70,17 @@ async function endReviewed(
     }
   }
   await inStore(({ starts }) => starts.end(row, 'canceled', reason))
-  throw new ReferenceRefusal(reason === 'expired' ? 'start_expired' : 'start_changed')
+  throw refusal ?? new ReferenceRefusal(reason === 'expired' ? 'start_expired' : 'start_changed')
 }
+
+/** A refusal is an answer here, because it ends the start. Losing access or the host doesn't. */
+const orRefusal = <T>(asked: Promise<T>): Promise<T | ReferenceRefusal> =>
+  asked.catch((error: unknown) => {
+    if (error instanceof ReferenceRefusal) {
+      return error
+    }
+    throw error
+  })
 
 async function confirmOnce(
   context: ResourceContext,
@@ -93,11 +105,19 @@ async function confirmOnce(
     return endReviewed(context, input, row, 'expired', inStore)
   }
   const payload = isVoided(row) ? null : reviewedIn(row, input.projectKey)
-  const look = payload && (await lookAgain(context, payload, inStore))
+  const link = linkOf(row)
+  const linked = link && { projectKey: input.projectKey, link, startId: row.id }
+  const [look, seen] = await Promise.all([
+    payload && lookAgain(context, payload, inStore),
+    linked && orRefusal(lookForAgent(context, linked, inStore))
+  ])
+  if (seen instanceof ReferenceRefusal) {
+    return endReviewed(context, input, row, 'changed', inStore, seen)
+  }
   if (!payload || !look) {
     return endReviewed(context, input, row, 'changed', inStore)
   }
-  const next = await inStore((call): { sending: StartRow } | { found: StartRow } | EndReason => {
+  const send = inStore((call): { sending: StartRow } | { found: StartRow } | EndReason => {
     const now = call.starts.require(input.id, call.caller.subject)
     if (now.status !== row.status) {
       return { found: now }
@@ -108,10 +128,18 @@ async function confirmOnce(
     if (isVoided(now) || !isAsReviewed(call, payload, look)) {
       return 'changed'
     }
-    return call.starts.change(now, { status: 'sending', sentAt: Date.now() })
-      ? { sending: call.starts.require(input.id, call.caller.subject) }
-      : 'changed'
+    if (!call.starts.change(now, { status: 'sending', sentAt: Date.now() })) {
+      return 'changed'
+    }
+    if (linked && seen) {
+      claimForAgent(call, linked, seen)
+    }
+    return { sending: call.starts.require(input.id, call.caller.subject) }
   })
+  const next = await (linked ? orRefusal(send) : send)
+  if (next instanceof ReferenceRefusal) {
+    return endReviewed(context, input, row, 'changed', inStore, next)
+  }
   if (typeof next === 'string') {
     return endReviewed(context, input, row, next, inStore)
   }

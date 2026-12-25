@@ -60,4 +60,11 @@ describe('browser automation bootstrap lease ownership', () => {
     vi.advanceTimersByTime(1)
     expect(mocks.releaseVisibility.mock.calls).toEqual([['lease-1'], ['lease-2'], ['lease-3']])
   })
+
+  it('mounts no terminal when it is asked for none, and still shows the page', () => {
+    acquireBrowserAutomationBootstrapLease('wt-1', 'page-1', [])
+
+    expect(mocks.requestBackgroundMount.mock.calls).toEqual([[{ worktreeId: 'wt-1', tabIds: [] }]])
+    expect(mocks.acquireVisibility).toHaveBeenCalledExactlyOnceWith('page-1')
+  })
 })

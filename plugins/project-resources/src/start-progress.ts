@@ -9,7 +9,7 @@ import { isExpired, payloadOf, UNRESOLVED, type StartRow } from './store/start-s
 /** Sooner than this, a request may still be on its way to its owner. */
 const SETTLED_AFTER_MS = 60_000
 /** Later than this, its owner may have forgotten it, so `missing` proves nothing. */
-const REMEMBERED_FOR_MS = 24 * 60 * 60 * 1000
+export const REMEMBERED_FOR_MS = 24 * 60 * 60 * 1000
 const LINK_PURPOSE = 'Started from this'
 
 /** Starts being confirmed right now. Another press of the same button joins the first. */
@@ -61,6 +61,7 @@ export function describeStart(
   { answer = null, preview = false }: { answer?: StartAnswer | null; preview?: boolean } = {}
 ) {
   const { id, target, placeName, worker, prompt, sentAt, createdAt, updatedAt } = row
+  const { presetRunId, presetStepId } = row
   const state = stateOf(row, answer)
   const shown = {
     id,
@@ -82,6 +83,11 @@ export function describeStart(
         reason: state === 'canceled' && row.status === 'draft' ? ('expired' as const) : row.reason,
         reference: row.reference,
         canSend: canSend(row, answer),
+        /** The step of a preset run that it was reviewed for, or null. */
+        preset:
+          presetRunId !== null && presetStepId !== null
+            ? { runId: presetRunId, stepId: presetStepId }
+            : null,
         ...(preview ? { preview: payloadOf(row) } : {})
       }
     : shown

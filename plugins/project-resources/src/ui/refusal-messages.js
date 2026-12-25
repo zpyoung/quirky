@@ -37,6 +37,10 @@ const MESSAGES = {
   start_too_large:
     'The goal and the saved text are too long to send together. Shorten the goal or include less.',
   start_unresolved: "It isn't known whether this started. Check it before you cancel it.",
+  preset_changed: 'Something changed after you reviewed this. Preview it again.',
+  preset_blocked:
+    "A required entry isn't available now, so nothing was opened. Preview the preset again.",
+  workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.',
   people_only: 'Only people can use one of these. Choose Let agents use this first.',
   other_workspace:
     'One of these files is in another workspace. Start there, or save the project file.',

@@ -125,6 +125,7 @@ describe('session-addressed terminal agent receipts', () => {
         chats: async () => [],
         unservedReason: async () => null,
         paneHandle: () => row.handle,
+        isAsleep: () => false,
         renameChat: async () => {},
         stopChat: async () => {},
         launchOutcome: async () => ({ status: 'unknown' })

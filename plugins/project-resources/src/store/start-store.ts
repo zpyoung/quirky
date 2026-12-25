@@ -45,6 +45,9 @@ const rowSchema = z.object({
   worker: z.enum(['pending', 'started', 'not_started', 'stopped', 'unknown']).nullable(),
   prompt: z.enum(['sent', 'missed', 'unconfirmed']).nullable(),
   reason: startReasonSchema.nullable(),
+  /** The run and step of a preset that it was planned for. Both or neither. */
+  presetRunId: z.string().nullable(),
+  presetStepId: z.string().nullable(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -55,7 +58,8 @@ type Change = Partial<
 
 const COLUMNS = `id, target, summary, place_name AS placeName, subject, payload, digest,
   expires_at AS expiresAt, status, sent_at AS sentAt, reference, worker, prompt, reason,
-  created_at AS createdAt, updated_at AS updatedAt`
+  preset_run_id AS presetRunId, preset_step_id AS presetStepId, created_at AS createdAt,
+  updated_at AS updatedAt`
 
 /** What someone reviewed, and what became of it. */
 export class StartStore {
@@ -69,10 +73,10 @@ export class StartStore {
     return [OWNING_HOST, this.scope.projectKey]
   }
 
-  private one(where: string, value: string): StartRow | null {
+  private one(where: string, ...values: string[]): StartRow | null {
     const row = this.scope.db
       .prepare(`SELECT ${COLUMNS} FROM starts WHERE host_id = ? AND project_key = ? AND ${where}`)
-      .get(...this.at, value)
+      .get(...this.at, ...values)
     return row ? rowSchema.parse({ ...row }) : null
   }
 
@@ -85,8 +89,23 @@ export class StartStore {
     return row
   }
 
+  /** For what this plugin itself keeps about the start. Never for what a caller names. */
+  find(id: string): StartRow | null {
+    return this.one('id = ?', id)
+  }
+
   byDigest(digest: string): StartRow | null {
     return this.one('digest = ?', digest)
+  }
+
+  /** The newest one for a step of a preset run that ended before anything was started. */
+  lastEnded(runId: string, stepId: string): StartRow | null {
+    return this.one(
+      `preset_run_id = ? AND preset_step_id = ? AND status IN ('canceled', 'refused')
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      runId,
+      stepId
+    )
   }
 
   /** Newest first. A change of state never moves one between pages. */
@@ -128,15 +147,25 @@ export class StartStore {
   }
 
   draft(
-    start: Pick<StartRow, 'id' | 'summary' | 'placeName' | 'subject' | 'digest' | 'expiresAt'>,
+    start: Pick<
+      StartRow,
+      | 'id'
+      | 'summary'
+      | 'placeName'
+      | 'subject'
+      | 'digest'
+      | 'expiresAt'
+      | 'presetRunId'
+      | 'presetStepId'
+    >,
     payload: { text: string; value: StartPayload }
   ): void {
     const { db, now } = this.scope
     const time = now()
     db.prepare(
       `INSERT INTO starts (host_id, project_key, id, target, summary, place_name, subject, payload,
-         digest, expires_at, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`
+         digest, expires_at, status, preset_run_id, preset_step_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`
     ).run(
       ...this.at,
       start.id,
@@ -147,6 +176,8 @@ export class StartStore {
       payload.text,
       start.digest,
       start.expiresAt,
+      start.presetRunId,
+      start.presetStepId,
       time,
       time
     )

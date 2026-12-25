@@ -1,5 +1,6 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 import { element } from './panel-element.js'
+import { controlIn, focusIfActive, redraw } from './panel-focus.js'
 import { refusalMessage } from './refusal-messages.js'
 import { readRows } from './resource-pages.js'
 import { CHANGED_ELSEWHERE, SHARED } from './row-editing.js'
@@ -16,7 +17,20 @@ const DRAFT_GONE = 'This draft was replaced or deleted.'
 /** These end what was reviewed, so it can only be previewed again. */
 const ENDED = ['start_changed', 'start_expired', 'not_found']
 
+/** A preset asks for a new preview after these, and a start for it can't be planned again. */
+const PRESET_ENDED = [
+  'preset_changed',
+  'preset_blocked',
+  'start_unresolved',
+  'workspace_not_opened'
+]
+
 const emptyDraft = () => ({
+  /**
+   * `{runId, stepId, name, peopleOnly}` of the preset that this agent is for. Everything but the
+   * goal and the resources was chosen there.
+   */
+  preset: null,
   target: null,
   goal: '',
   workspaceId: null,
@@ -25,21 +39,20 @@ const emptyDraft = () => ({
   chosen: new Map()
 })
 
-/** What someone reviewed, as choices they can change. */
-const draftOf = ({ target, goal, workspace, agent, resources }) => ({
+/** What someone reviewed, as choices they can change. `known` says more about its preset. */
+const draftOf = ({ preset, preview: { target, goal, workspace, agent, resources } }, known) => ({
+  preset: preset && {
+    name: null,
+    peopleOnly: [],
+    ...(known?.stepId === preset.stepId ? known : {}),
+    ...preset
+  },
   target,
   goal,
   workspaceId: workspace?.id ?? null,
   agent,
   chosen: new Map(resources.map(({ id, includedText }) => [id, includedText !== null]))
 })
-
-/** Someone may be typing in another part of Quirky by the time an answer is here. */
-function focusIfActive(node) {
-  if (document.hasFocus()) {
-    node?.focus()
-  }
-}
 
 /** Chooses, previews and starts work from resources. It takes the place of the list while open. */
 export function createStartWork(panel, main, root) {
@@ -50,8 +63,9 @@ export function createStartWork(panel, main, root) {
   const history = element('section', { 'aria-label': t('Started work') })
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
   /**
-   * `{key, collection, draft, options, choices, choicesProblem, cursor, isAsking, isPlanning,
-   * preview, plannedId, isSending, starts, startsCursor}`. Options, choices and starts are null until they are read.
+   * `{key, collection, back, draft, options, choices, choicesProblem, cursor, isAsking, isPlanning,
+   * preview, plannedId, isSending, starts, startsCursor}`. Options, choices and starts are null until
+   * they are read.
    */
   let open = null
   /** `{key, draft}` of an earlier view, until its project is shown. */
@@ -67,30 +81,6 @@ export function createStartWork(panel, main, root) {
   const sayProblem = (reply) => say(reply ? refusalMessage(reply.code) : unreachable, true)
   const sayStartProblem = (reply) =>
     reply?.code === 'not_found' ? say(DRAFT_GONE, true) : sayProblem(reply)
-  const control = (part, name) =>
-    [...part.querySelectorAll('[data-control]')].find((node) => node.dataset.control === name)
-
-  /** Redraws one part without moving the keyboard focus, the text cursor or a scrolled list. */
-  function redraw(part, nodes) {
-    const active = part.contains(document.activeElement) ? document.activeElement : null
-    const name = active?.dataset.control
-    const start = active?.closest('[data-start]')?.dataset.start
-    const [from, to] = [active?.selectionStart, active?.selectionEnd]
-    const scrolled = part.querySelector('.choices')?.scrollTop ?? 0
-    part.replaceChildren(...nodes)
-    part.querySelector('.choices')?.scrollTo?.(0, scrolled)
-    if (!active || !document.hasFocus()) {
-      return
-    }
-    const next =
-      (name && control(part, name)) ??
-      (start && part.querySelector(`[data-start="${start}"]`)) ??
-      part.querySelector('h2')
-    next?.focus()
-    if (typeof from === 'number' && next?.setSelectionRange) {
-      next.setSelectionRange(from, to)
-    }
-  }
 
   function drawForm() {
     form.hidden = !open || !state.canEdit || Boolean(open.preview)
@@ -162,6 +152,9 @@ export function createStartWork(panel, main, root) {
   /** Keeps what was chosen while it can still be used, and otherwise takes what is usual. */
   function settleDraft() {
     const { draft, options } = open
+    if (draft.preset) {
+      return
+    }
     const { targets, workspaceId } = options
     draft.workspaceId = workspaceId
     draft.target ??= Object.keys(TARGETS).find((target) => targets[target] === null) ?? null
@@ -180,7 +173,7 @@ export function createStartWork(panel, main, root) {
     if (open !== at || turn !== turns.options) {
       return
     }
-    if (reply?.code === 'unknown_workspace' && workspaceId) {
+    if (reply?.code === 'unknown_workspace' && workspaceId && !at.draft.preset) {
       at.draft.workspaceId = null
       await loadOptions(null)
       return
@@ -319,8 +312,9 @@ export function createStartWork(panel, main, root) {
     }
     at.isPlanning = true
     say('Loading…')
-    const { target, goal, workspaceId, agent, chosen } = at.draft
+    const { preset, target, goal, workspaceId, agent, chosen } = at.draft
     const reply = await ask('starts.plan', {
+      ...(preset ? { preset: { runId: preset.runId, stepId: preset.stepId } } : {}),
       target,
       goal,
       ...(target === 'workstream' ? {} : { workspaceId }),
@@ -334,6 +328,11 @@ export function createStartWork(panel, main, root) {
       return
     }
     at.isPlanning = false
+    if (preset && PRESET_ENDED.includes(reply?.code)) {
+      await leave()
+      sayProblem(reply)
+      return
+    }
     if (!reply?.ok) {
       sayProblem(reply)
       if (reply) {
@@ -375,8 +374,7 @@ export function createStartWork(panel, main, root) {
   }
 
   function editPreview() {
-    const { preview } = open.preview
-    open.draft = draftOf(preview)
+    open.draft = draftOf(open.preview, open.draft.preset)
     leavePreview()
     focusIfActive(form.querySelector('h2'))
     void loadOptions()
@@ -443,7 +441,9 @@ export function createStartWork(panel, main, root) {
   }
 
   async function refuse(start, reply) {
-    if (!open.preview) {
+    if (start.preset && PRESET_ENDED.includes(reply.code)) {
+      await leave()
+    } else if (!open.preview) {
       await loadStarts()
     } else if (ENDED.includes(reply.code)) {
       take({ ...start, state: 'canceled', canSend: false })
@@ -500,7 +500,7 @@ export function createStartWork(panel, main, root) {
       choice.entry.id === entry.id ? { ...choice, entry: result.value.entry } : choice
     )
     drawForm()
-    focusIfActive(control(form, `use-${entry.id}`))
+    focusIfActive(controlIn(form, `use-${entry.id}`))
     say(SHARED)
   }
 
@@ -533,7 +533,7 @@ export function createStartWork(panel, main, root) {
       drawForm()
     },
     preview: () => void plan(),
-    cancel: () => leave()
+    cancel: () => void leave()
   }
 
   function load() {
@@ -544,11 +544,13 @@ export function createStartWork(panel, main, root) {
     void loadStarts()
   }
 
-  function begin(draft = null) {
+  /** `back` returns the keyboard to where this was opened from, when that isn't the header. */
+  function begin(draft = null, back = null) {
     const { key, collection, workspace } = state
     open = {
       key,
       collection,
+      back,
       draft: draft ?? {
         ...emptyDraft(),
         workspaceId: workspace?.key === key ? workspace.id : null
@@ -581,10 +583,11 @@ export function createStartWork(panel, main, root) {
 
   /** The rows name what was started from them, so they are read again. */
   function leave() {
+    const back = open.back ?? (() => opener.focus())
     close()
     panel.redraw()
-    opener.focus()
-    void panel.read()
+    back()
+    return panel.read()
   }
 
   const editor = {
@@ -594,16 +597,35 @@ export function createStartWork(panel, main, root) {
     toggle() {
       panel.leaveDrafts(() => {
         if (open) {
-          leave()
+          void leave()
         } else {
           begin()
           ;(state.canEdit ? form : history).querySelector('h2').focus()
         }
       })
     },
+    /** Reviews one agent of a preset, with what the preset says about it filled in. */
+    beginFor(preset, { resources, ...choices }, back) {
+      panel.leaveDrafts(() => {
+        const draft = { ...emptyDraft(), ...choices, preset }
+        begin({ ...draft, chosen: new Map(resources.map((id) => [id, false])) }, back)
+        form.querySelector('h2').focus()
+      })
+    },
+    /** Shows a start that never happened, so it can be reviewed and sent again. */
+    review(start, back) {
+      panel.leaveDrafts(() => {
+        begin(null, back)
+        history.querySelector('h2').focus()
+        void showAgain(start)
+      })
+    },
     holdsDraft: () =>
-      Boolean(open?.preview || (open && (open.draft.goal.trim() || open.draft.chosen.size > 0))),
-    focus: () => control(open.preview ? review : form, 'cancel')?.focus(),
+      Boolean(
+        open?.preview ||
+        (open && (open.draft.goal.trim() || (!open.draft.preset && open.draft.chosen.size > 0)))
+      ),
+    focus: () => controlIn(open.preview ? review : form, 'cancel')?.focus(),
     reset: close,
     /** Asks again after the projects or the records may have changed. */
     refresh() {
@@ -627,11 +649,12 @@ export function createStartWork(panel, main, root) {
     },
     restore(view, key) {
       if (typeof view?.goal === 'string' && Array.isArray(view.chosen)) {
-        const { target, goal, workspaceId, agent, chosen } = view
+        const { preset, target, goal, workspaceId, agent, chosen } = view
         const isKnown = Object.hasOwn(TARGETS, target ?? '')
         kept = {
           key,
           draft: {
+            preset: Array.isArray(preset?.peopleOnly) ? preset : null,
             target: isKnown ? target : null,
             goal,
             workspaceId,

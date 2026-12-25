@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { PRESETS_V10 } from './preset-schema'
 
 const SCHEMA_V1 = `
 CREATE TABLE IF NOT EXISTS resources (
@@ -293,7 +294,6 @@ CREATE TABLE homes (
 ) STRICT;
 `
 
-/** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
 const STARTS_V9 = `
 CREATE TABLE starts (
   host_id TEXT NOT NULL,
@@ -338,6 +338,7 @@ CREATE INDEX start_resources_of_resource
   ON start_resources(host_id, project_key, resource_id);
 `
 
+/** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
 const UPGRADES = [
   SCHEMA_V1,
   COLLECTIONS_V2,
@@ -347,7 +348,8 @@ const UPGRADES = [
   ASSOCIATIONS_V6,
   BINDINGS_V7,
   HOMES_V8,
-  STARTS_V9
+  STARTS_V9,
+  PRESETS_V10
 ]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }

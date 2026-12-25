@@ -35,6 +35,9 @@ export type RefusalCode =
   | 'start_unresolved'
   | 'people_only'
   | 'other_workspace'
+  | 'preset_changed'
+  | 'preset_blocked'
+  | 'workspace_not_opened'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -51,7 +54,7 @@ const MESSAGES: Record<RefusalCode, string> = {
   already_removed: 'This resource was saved and then removed.',
   already_in_collection: 'This collection already has that resource.',
   name_in_use: 'Another collection in the project has this name.',
-  limit_reached: 'This would pass the limit for collections or their size.',
+  limit_reached: 'This would pass a limit of the project or of the collection.',
   lines_changed: 'These lines changed after they were chosen.',
   lines_too_large: 'The file is too large to save some of its lines.',
   lines_secret: 'The file may hold secrets, so its lines cannot be saved.',
@@ -73,7 +76,10 @@ const MESSAGES: Record<RefusalCode, string> = {
   start_too_large: 'The goal and the included text are too long to send together.',
   start_unresolved: 'It is not known whether this started. Check again before you cancel it.',
   people_only: 'Only people can use one of these. Let agents use it first.',
-  other_workspace: 'One of these files is in another workspace.'
+  other_workspace: 'One of these files is in another workspace.',
+  preset_changed: 'Something changed after you reviewed this. Preview it again.',
+  preset_blocked: 'Something that this preset requires is not available now.',
+  workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.'
 }
 
 export class ReferenceRefusal extends Error {

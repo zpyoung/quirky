@@ -27,9 +27,25 @@ const TARGET_PROBLEMS = {
   not_granted: "Workstreams doesn't have access to this project."
 }
 
+/** Why nothing can be started that way here, or null when it can. */
+export const targetProblem = ({ targets }, target, t) =>
+  targets[target] ? t(TARGET_PROBLEMS[targets[target]]) : null
+
 /** What the target can start with here. An investigation has one agent and a loop asks later. */
 export const agentsFor = ({ agents, coordinators }, target) =>
   target === 'task' ? agents : target === 'workstream' ? coordinators : []
+
+/** Why the agent that a preset names can't be started where the preset is open, or null. */
+function presetProblem({ draft: { preset, target, agent }, options }, t) {
+  if (!preset || !options) {
+    return null
+  }
+  const isOffered = target !== 'task' || options.agents.some(({ id }) => id === agent)
+  return (
+    targetProblem(options, target, t) ??
+    (isOffered ? null : t("{agent} can't be started in this workspace.", { agent }))
+  )
+}
 
 /** Why an agent can't be given this one where the work would start, or null when it can. */
 export function refusalOf({ source, visibility }, { draft, options }, t) {
@@ -73,8 +89,13 @@ export function missingIn(open, t) {
 
 const hint = (id, text) => element('p', { class: 'hint', id }, text)
 
+export const fact = (name, value, note = null) => [
+  element('dt', {}, name),
+  element('dd', {}, value, note && element('p', { class: 'hint' }, note))
+]
+
 /** A box or a radio button with its reason, which a screen reader reads with it. */
-function choice({ control, label, reason, checked, change, ...attributes }) {
+export function choice({ control, label, reason, checked, change, ...attributes }) {
   const why = reason ? `why-${control}` : null
   const input = element('input', {
     'data-control': control,
@@ -127,6 +148,22 @@ function resourceChoice({ entry }, open, { t, choose, include, share }) {
   )
 }
 
+/** How many resources of a preset agents still can't use, so nobody thinks that they were given. */
+function leftOut({ draft: { preset }, choices }, t) {
+  const isShared = (id) =>
+    choices?.some(({ entry }) => entry.id === id && entry.visibility === 'agents')
+  const count = preset?.peopleOnly.filter((id) => !isShared(id)).length ?? 0
+  if (count === 0) {
+    return null
+  }
+  return hint(
+    null,
+    count === 1
+      ? t('1 left out because only people can use it.')
+      : t('{count} left out because only people can use them.', { count })
+  )
+}
+
 function resourceChoices(open, actions) {
   const { t, more } = actions
   const { choices, cursor, collection } = open
@@ -138,6 +175,7 @@ function resourceChoices(open, actions) {
       {},
       collection ? t('Resources in “{name}”', { name: collection.name }) : t('Resources')
     ),
+    leftOut(open, t),
     choices === null
       ? element('p', { class: 'hint' }, t(open.choicesProblem ?? 'Loading…'))
       : choices.length > 0
@@ -156,21 +194,20 @@ const targetChoices = ({ draft, options }, { t, change }) =>
     'fieldset',
     {},
     element('legend', {}, t('Start as')),
-    ...Object.entries(TARGETS).flatMap(([target, label]) => {
-      const problem = options?.targets[target]
-      return choice({
+    ...Object.entries(TARGETS).flatMap(([target, label]) =>
+      choice({
         control: `target-${target}`,
         type: 'radio',
         name: 'start-as',
         label: t(label),
-        reason: problem ? t(TARGET_PROBLEMS[problem]) : null,
+        reason: options && targetProblem(options, target, t),
         checked: draft.target === target,
         change: () => change({ target })
       })
-    })
+    )
   )
 
-function picker(label, control, options, value, change, attributes = {}) {
+export function picker(label, control, options, value, change, attributes = {}) {
   const select = element(
     'select',
     { 'data-control': control, change: () => change(select.value), ...attributes },
@@ -212,6 +249,24 @@ function agentChoice({ draft, options }, { t, change }) {
   )
 }
 
+/** What the preset already says. It can only be changed there. */
+function presetFacts({ draft, options }, { t }) {
+  const { preset, target, workspaceId, agent } = draft
+  const nameIn = (list, id, name) => list?.find((one) => one.id === id)?.[name] ?? id
+  return element(
+    'dl',
+    {},
+    ...(preset.name ? fact(t('Preset'), preset.name) : []),
+    ...fact(t('Start as'), t(TARGETS[target])),
+    ...(options
+      ? [
+          ...fact(t('Where'), nameIn(options.workspaces, workspaceId, 'name')),
+          ...fact(t('Agent'), nameIn(options.agents, agent, 'label'))
+        ]
+      : [])
+  )
+}
+
 /** Everything someone chooses before they see the preview. */
 export function startForm(open, actions) {
   const { t, setGoal, preview, cancel } = actions
@@ -223,22 +278,24 @@ export function startForm(open, actions) {
     input: () => setGoal(goal.value)
   })
   goal.value = draft.goal
-  const { target } = draft
+  const { preset, target } = draft
+  const problem = presetProblem(open, t)
   return element(
     'div',
     { class: 'form' },
     resourceChoices(open, actions),
-    targetChoices(open, actions),
+    preset ? presetFacts(open, actions) : targetChoices(open, actions),
+    problem ? element('p', { class: 'problem' }, problem) : null,
     element('label', { class: 'field' }, element('span', {}, t('Goal')), goal),
-    options && target !== 'workstream' ? placeChoice(open, actions) : null,
-    options && target && target !== 'loop' ? agentChoice(open, actions) : null,
+    options && !preset && target !== 'workstream' ? placeChoice(open, actions) : null,
+    options && !preset && target && target !== 'loop' ? agentChoice(open, actions) : null,
     open.isAsking ? hint(null, t('Loading…')) : null,
     element(
       'div',
       { class: 'actions' },
       button(t('Preview'), 'preview', preview, {
         class: 'primary',
-        disabled: options && open.choices && !open.isAsking ? null : ''
+        disabled: options && open.choices && !open.isAsking && !problem ? null : ''
       }),
       button(t('Cancel'), 'cancel', cancel, { class: 'quiet' })
     )

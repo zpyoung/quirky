@@ -46,6 +46,8 @@ export type SessionsContext = {
     workspaceId: string | null
     hostId: string | null
     waitingReason: string | null
+    /** With `ended`: opening its terminal resumes this agent, so a new one would be a second. */
+    asleep?: true
   }>
   setTitle(input: { projectKey: string; sessionId: string; title: string }): Promise<{ ok: true }>
   /** Agents this host can start in the project. Requires sessions.directory@1. */

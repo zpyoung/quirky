@@ -1,6 +1,6 @@
 import { healthProblem, shortRevision } from './health-description.js'
 import { button, element } from './panel-element.js'
-import { TARGETS } from './start-draft.js'
+import { fact, TARGETS } from './start-draft.js'
 
 const PERMISSIONS = {
   'full-access': "Full access: it won't ask before it runs commands or changes files.",
@@ -32,11 +32,6 @@ const CHOSEN_LATER = 'You choose this in New loop.'
 
 const permissionOf = ({ agent, permissionMode }) =>
   agent === 'codex' && permissionMode === 'ask' ? CODEX_ASKS : PERMISSIONS[permissionMode]
-
-const fact = (name, value, hint = null) => [
-  element('dt', {}, name),
-  element('dd', {}, value, hint && element('p', { class: 'hint' }, hint))
-]
 
 function facts(preview, view) {
   const { target, goal, workspace, agent, surface, title } = preview

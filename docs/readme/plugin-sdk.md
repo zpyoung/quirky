@@ -473,6 +473,9 @@ Retrying with the same `operationId` never starts a second agent, also after a r
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
 and do not retry under a new id.
 
+`ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
+opening its terminal resumes it. Starting a new agent then leaves the user with two.
+
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
@@ -1904,6 +1907,50 @@ text or a path arrives as null.
 An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
 projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
 answers for its own objectives.
+
+### Workspace tabs
+
+`workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a
+worktree or a folder of an approved project. Declare `workspaceTabs@1`, `projects@1` and `invocation@1` with
+`workspaceTabs:open` and `projects:read`. Nothing here closes a tab, runs a command, brings Quirky to the
+front, or changes which tab or workspace is shown.
+
+- `ctx.workspaceTabs.find({ projectKey, workspaceId, items })` looks for up to 20 items and opens nothing. A
+  read-only command and a paired device can call it, but not an agent or another plugin. An item is `{ kind: 'file', reference }` with a
+  [file reference](#file-references), `{ kind: 'page', url }`, or `{ kind: 'terminal' }`.
+- `ctx.workspaceTabs.open({ projectKey, workspaceId, operationId, item })` opens a file or a page unless the
+  workspace already shows it, in any split and any browser profile. A match answers `reused`.
+- `ctx.workspaceTabs.startTerminal({ projectKey, workspaceId, operationId, title })` starts a shell in the
+  workspace, without a command. It never takes over a terminal the user opened.
+
+Only the desktop app can call `open` and `startTerminal`. An `operationId` is your own name for one tab, 8 to
+100 letters, digits, `_`, `:` or `-`. Store it before you call. If you lose the answer, ask again with the same
+one: it always means the same tab, also after a restart, so you never get a second one. Give it to `find` to
+look for that tab too. `elsewhere` says that the tab shows something else now. `find` adds the reason
+`no_window` to an item that isn't open on a host without a window to open it in.
+
+| `find` state | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `open`       | The workspace has the item, or the tab of the operation.                                     |
+| `closed`     | Only for a terminal. It was closed, or the host has too many recent closes to rule that out. |
+| `absent`     | Neither. A file or a page that was closed is also `absent`.                                  |
+| `unknown`    | The same operation still runs, the host has no window, or its window didn't answer.          |
+
+| `unavailable` reason | Meaning                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `remote`             | The workspace is on another computer over SSH.                                     |
+| `offline`            | Its disk isn't connected, or didn't answer.                                        |
+| `missing`            | The file isn't in this workspace.                                                  |
+| `ambiguous`          | More than one place matches the reference.                                         |
+| `replaced`           | Something else took the file's place.                                              |
+| `outside`            | The reference leads out of the workspace.                                          |
+| `no_window`          | Quirky has no window on this host.                                                 |
+| `no_answer`          | The window didn't answer in time. The page may still open: ask again.              |
+| `never_opened`       | The user never opened this workspace. A first tab would make it skip its own tabs. |
+| `not_owned`          | Another Quirky keeps the tabs of this workspace.                                   |
+
+You never get a tab's ID, an absolute path or the address a page shows now. If your access ends while a tab
+opens, the call fails with `scope_denied` and the tab stays.
 
 ### Captures
 

@@ -41,6 +41,15 @@ describe('a file main opens itself', () => {
     expect(h.reveal).toHaveBeenCalledWith({ ...OPEN, tabId: 'main-tab', frameSeq: 7 })
   })
 
+  it('names the tab as its caller asked, also when it has to try again', async () => {
+    const h = host([{ ok: false, code: 'group_not_found' }], 'gone')
+    await openEditorFileThroughLayoutOwner(h.value, OPEN, 'asked-tab')
+    expect(h.sent.map((command) => 'tabId' in command && command.tabId)).toEqual([
+      'asked-tab',
+      'asked-tab'
+    ])
+  })
+
   it('opens by main’s own rule when the reported group has closed', async () => {
     const h = host(
       [

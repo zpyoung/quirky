@@ -274,11 +274,18 @@ export function sessionsOwner(
   }
 
   const inspectLaunched = async (
-    session: StartedSession
-  ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason'>> => {
+    session: StartedSession,
+    workspaceId: string
+  ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason' | 'asleep'>> => {
     const of = (state: SessionInspectResult['state'], waitingReason: string | null = null) => ({
       state,
       waitingReason
+    })
+    const stopped = () => ({
+      ...of('ended'),
+      ...(session.paneKey && host.isAsleep(workspaceId, session.paneKey)
+        ? { asleep: true as const }
+        : {})
     })
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
@@ -287,16 +294,19 @@ export function sessionsOwner(
       }
       return of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null)
     }
-    const match = launchedTerminal(host, session, await readTerminals(host))
+    // absent only counts from a fresh process listing; this throws without one.
+    const match =
+      launchedTerminal(host, session, await readTerminals(host)) ??
+      launchedTerminal(host, session, await readFreshTerminals(host))
     if (!match || match.exitCause || match.verdict === 'exited') {
-      return of('ended')
+      return stopped()
     }
     if (match.verdict === 'unverifiable') {
       throw new Error('peer_offline: the host running this session cannot be reached.')
     }
     const status = await readTerminalAgent(host, match.handle)
     if (!status) {
-      return of('ended')
+      return stopped()
     }
     if (status.status === 'permission') {
       return of('waiting', 'Waiting for permission.')
@@ -390,7 +400,7 @@ export function sessionsOwner(
       }
       return {
         found: true,
-        ...(await inspectLaunched(row.session)),
+        ...(await inspectLaunched(row.session, row.workspaceId)),
         workspaceId: row.workspaceId,
         hostId: row.hostId
       }
