@@ -1109,6 +1109,13 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-approved-modules",
+      "sourceSha": "71daa11abae5e0f63258315ee1cba276806dbdfa",
+      "runId": 51703338581,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

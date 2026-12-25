@@ -19,6 +19,7 @@
     },
     "./harness-bridge": {
       "types": "./harness-bridge.d.ts",
+      "quirky-source": "./harness-bridge.js",
       "default": "./harness-bridge.js"
     },
     "./check-results": "./check-results.js",
