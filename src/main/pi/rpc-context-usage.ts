@@ -71,10 +71,15 @@ export class PiRpcContextUsage {
   stats(value: unknown, at: number): ProviderTimelineEvent[] {
     const parsed = statsSchema.safeParse(value)
     const { contextUsage: context, cost = 0 } = parsed.data ?? {}
-    // Pi counts a model it has no price for as 0, which would read as free
+    // Pi works from its own prices, and counts a model it has none for as 0, which would read as free
     const spent: ProviderTimelineEvent[] =
       cost > 0
-        ? [{ type: 'context.usage', usage: { sessionCost: { usd: cost, capturedAt: at } } }]
+        ? [
+            {
+              type: 'context.usage',
+              usage: { sessionCost: { usd: cost, capturedAt: at, quality: 'estimated' } }
+            }
+          ]
         : []
     if (!context) {
       return spent

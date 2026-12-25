@@ -20,10 +20,10 @@ function recordedStats(capture: string): unknown {
     .at(-1)
 }
 
-it('reports what a session cost', () => {
+it('reports what a session cost as the estimate it is', () => {
   expect(new PiRpcContextUsage().stats(recordedStats('compaction'), 7)).toContainEqual({
     type: 'context.usage',
-    usage: { sessionCost: { usd: 0.018085, capturedAt: 7 } }
+    usage: { sessionCost: { usd: 0.018085, capturedAt: 7, quality: 'estimated' } }
   })
 })
 
