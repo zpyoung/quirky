@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { claudeApiRetryRowBody } from '../../main/claude/claude-api-retry-row'
 import { codexProviderRetryRowBody } from '../../main/codex/codex-provider-retry-row'
 import { codexStreamingJournalItem } from '../../main/codex/codex-structured-item-translation'
+import { codexApprovalItem } from '../../main/codex/codex-structured-prompt-items'
+import { CODEX_COMMAND_APPROVAL_METHOD } from '../../main/codex/codex-structured-prompt-replies'
 import { interruptedCodexItemBody } from '../../main/codex/codex-unfinished-item-body'
 import {
   createMemoryTrajectory,
@@ -790,6 +792,40 @@ describe('what a row proves', () => {
       { type: 'intervention', action: 'approve' }
     ])
     expect(result.gaps).toEqual([{ reason: 'unplaced_answer', count: 1 }])
+  })
+})
+
+describe('answers to a Codex approval', () => {
+  it('tells a stop, which ends the turn, from a denial', () => {
+    const journal = new FixtureJournal('codex')
+    const turn = journal.turn('turn-1', { state: 'running' })
+    const approval = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: {},
+      detail: null
+    })
+    for (const { id } of approval.options) {
+      journal.write(
+        own(id),
+        {
+          ...approval,
+          resolution: {
+            state: 'resolved',
+            selectedOptionId: id,
+            resolvedBy: 'client',
+            resolvedAt: 1
+          }
+        },
+        inTurn(turn)
+      )
+    }
+    journal.turn('turn-1', { state: 'interrupted', outcome: 'cancellation' })
+    const { events, gaps } = read(journal.items)
+    const answers = events.filter((event) => event.type === 'intervention')
+    expect(answers.map(({ action }) => action)).toEqual(['approve', 'approve', 'deny', 'stop'])
+    const end = events.find(({ type }) => type === 'settlement')
+    expect(answers.at(-1)?.scope).toEqual(end?.scope)
+    expect(gaps).toEqual([])
   })
 })
 
