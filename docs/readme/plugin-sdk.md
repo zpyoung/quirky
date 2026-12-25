@@ -54,6 +54,8 @@ selected host. Only the local desktop can delete project data. Providers own app
   The new document receives the value only for the same version, host, source,
   project, panel and grant. Validate the value in `restore`. Always support
   a cold start, including on older clients, phones and host reconnects.
+  `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
+  `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,

@@ -1,13 +1,13 @@
-import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
-import { panelMessages } from './messages.js'
+import { invoke, onPanelSlot, panelMessages, registerView } from '@quirky/plugin-sdk/panel'
 import { refusalMessage } from './refusal-messages.js'
 import { nameOf, resourceRow } from './resource-row.js'
 import { scopeOptions } from './scope-options.js'
+import catalogs from './translations.json'
 
 const LOADING_NOTICE_DELAY_MS = 200
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."
 
-const { language, t } = panelMessages(document.documentElement.lang || navigator.language)
+const { language, t } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
 document.documentElement.lang = language
 
 const find = (selector) => document.querySelector(selector)
