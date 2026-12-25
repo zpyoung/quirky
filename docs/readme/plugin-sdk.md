@@ -1575,8 +1575,9 @@ contract or grant, and stores nothing. Each engine keeps its own receipts. See t
 Save an `EffectIdentity` before you act. It names the effect (`kind`, `operationId`,
 `hostId`, `workspaceId`, `taskId`), digests its input, and records who authorized it and
 under which `policy`. Put IDs and digests in it, never tokens, prompts, commands or logs.
-Hash [canonical JSON](#canonical-json) for the input digest. A folder workspace has
-`observedRevision: null`.
+Hash `canonicalEffectInput(value)` for the input digest. It is
+[canonical JSON](#canonical-json) that leaves out keys set to `undefined`. A folder workspace
+has `observedRevision: null`.
 
 `decideEffect({ stored, current, observed })` answers what to do:
 

@@ -1,5 +1,25 @@
+import { canonicalJson } from './canonical-json.js'
+
 const POLICIES = ['never', 'after-failure', 'same-operation']
 const TARGET = ['kind', 'operationId', 'hostId', 'workspaceId', 'taskId', 'inputDigest']
+
+function withoutUndefined(value) {
+  if (Array.isArray(value)) {
+    return value.map(withoutUndefined)
+  }
+  if (typeof value !== 'object' || value === null || value.constructor !== Object) {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, entry]) =>
+      entry === undefined ? [] : [[key, withoutUndefined(entry)]]
+    )
+  )
+}
+
+export function canonicalEffectInput(value) {
+  return canonicalJson(withoutUndefined(value))
+}
 
 export function decideEffect({ stored, current, observed }) {
   if (!stored) {
