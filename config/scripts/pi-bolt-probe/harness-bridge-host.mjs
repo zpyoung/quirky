@@ -515,6 +515,7 @@ export async function openHost(
     }
     // As the real host does: told of every commit, whether or not a module is on.
     const moreObservers = []
+    let readyToSend = async () => {}
     const observe = () => {
       moreObservers.forEach((tell) => tell())
       checks.observe(sessionId, rig.journal)
@@ -567,6 +568,8 @@ export async function openHost(
         logger
       },
       onCommit: (tell) => moreObservers.push(tell),
+      /** What a send waits for, as the host waits for its snapshot. */
+      beforeSend: (wait) => (readyToSend = wait),
       decide,
       statusRows,
       agentData,
@@ -613,10 +616,12 @@ export async function openHost(
       /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
       async send(text, until, id) {
         messages += 1
+        const clientMessageId = id ?? `message-${messages}`
         const already = (await endedTurns()).length
+        await readyToSend(clientMessageId)
         await adapter.dispatch({
           sessionId,
-          clientMessageId: id ?? `message-${messages}`,
+          clientMessageId,
           fence: 1,
           body: { role: 'user', blocks: [{ type: 'text', text }] }
         })

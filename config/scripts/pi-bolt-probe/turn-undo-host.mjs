@@ -93,6 +93,7 @@ export function openUndoHost(host, chat, { windows = openWindows(), journalDatab
   )
   const observer = host.createHostTurnObserver(() => deps, review, chat.editVersions)
   chat.onCommit(() => observer.observe(sessionId, journal))
+  chat.beforeSend((clientMessageId) => review.captureStart(sessionId, clientMessageId))
   observer.observe(sessionId, journal)
 
   const cardRow = async (turnId) =>
